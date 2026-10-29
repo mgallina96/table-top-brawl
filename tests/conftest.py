@@ -45,10 +45,7 @@ def status(hp=20, stamina=10, **kw) -> dict:
         "stamina": stamina,
         "max_stamina": 10,
         "conditions": {},
-        "range": {},
         "holding": None,
-        "pinned_by": None,
-        "submission_progress": 0,
         "low_hp_checked": False,
         "knockdowns": 0,
     }
@@ -249,6 +246,12 @@ def saved_status(path) -> dict:
     return status[fid] if fid in status else R.fresh_status(data)
 
 
+def saved_grapples() -> list:
+    """The grapples the open fight saved in its fight.state (none when nothing was saved)."""
+    state = R.CLI_FIGHT / R.STATE
+    return state_of(R.CLI_FIGHT)["grapples"] if state.exists() else []
+
+
 class Ground:
     """A list-like handle on a fight's ground, for tests that arrange it: reads and writes go through the session."""
 
@@ -374,6 +377,76 @@ def pair(make_char, _fight):
     a, b = make_char("A"), make_char("B")
     _fight.set_range(a, b, "striking")
     return a, b
+
+
+def grapple(kind, holder, held, **fields):
+    """Arrange a grapple between two fighters of a fight (a test's setup, logged): the relation `kind` with `holder`
+    and `held` (R.grapple_scene(): both placed next to each other). A pin or a hold gets its clinch if it has none."""
+
+    def add(scene):
+        h, d = scene.by_id[R.fid(holder)], scene.by_id[R.fid(held)]
+        if kind != "clinch":
+            R.make_clinch(h, d, while_out=R.unable(h, d))
+        R.grapple_scene(kind, h, d, **fields)
+
+    holder.session.update(add)
+
+
+def arrange(c, **kw):
+    """Update a fighter's status in place (a test's arrangement). The keys grapples used to live in become relations:
+    `pinned_by` a pin by that fighter (None: released), `submission_progress` / `submission_hold` / `submission_by` a
+    hold (the lock from `submission_hold`; progress 0 ends it)."""
+    pin_by = kw.pop("pinned_by", False)
+    progress = kw.pop("submission_progress", None)
+    lock = kw.pop("submission_hold", None)
+    by = kw.pop("submission_by", None) or (lock or {}).get("by") or (pin_by or None)
+    R.st(c).update(kw)
+    if pin_by is None:
+        R.release_pin(c)
+    elif pin_by:
+        pin(c.session.fighter(pin_by), c)
+    if progress == 0 and lock is None:
+        c.session.update(lambda sc: R.end_hold(sc.by_id[R.fid(c)]))
+    elif progress or lock:
+        spec = None
+        if lock:
+            spec = {
+                "action": lock.get("action", "lock"),
+                "name": lock.get("name", "lock"),
+                "escape_penalty": lock.get("escape_penalty", 0),
+                "hold": lock.get("hold", {}),
+            }
+        grapple("hold", c.session.fighter(by), c, progress=progress or 1, lock=spec)
+
+
+put = arrange
+
+
+def only(*chars):
+    """The fight is between these fighters: whoever else the test's session holds (an earlier round's) leaves the scene."""
+    session = chars[0].session
+    session.state = session.state.replace(present=frozenset(R.fid(c) for c in chars))
+
+
+def only(*chars):
+    """The fight is between these fighters: whoever else the test's session holds (an earlier round's) leaves the scene."""
+    session = chars[0].session
+    session.state = session.state.replace(present=frozenset(R.fid(c) for c in chars))
+
+
+def clinch(a, b, **fields):
+    """A clinch between two fighters standing next to each other (grapple())."""
+    grapple("clinch", a, b, **fields)
+
+
+def pin(holder, held):
+    """`holder` pins `held` down, in their clinch (grapple())."""
+    grapple("pin", holder, held)
+
+
+def end_grapples(a, b):
+    """Every grapple between `a` and `b` ends (a test's setup, logged)."""
+    a.session.update(lambda scene: R.end_grapples(scene.by_id[R.fid(a)], scene.by_id[R.fid(b)]))
 
 
 def common(aid: str) -> dict:

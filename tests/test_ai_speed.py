@@ -33,7 +33,6 @@ def crowd(seed: int, n: int = 5) -> list[dict]:
         d["_id"] = f"f{i}"
         d.pop("current_status", None)
         c = scene.add(d, copy.deepcopy(d["starting_status"]))
-        R.st(c)["range"] = {}
         if cond := rng.choice(CONDS):
             R.st(c)["conditions"][cond] = None if cond == "prone" else 3
         R.st(c)["stamina"] = rng.randint(0, R.st(c)["max_stamina"])
@@ -41,7 +40,6 @@ def crowd(seed: int, n: int = 5) -> list[dict]:
     cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
     for c, cell in zip(chars, cells, strict=True):
         R.st(c)["position"] = list(cell)
-    R.sync_ranges(chars)
     return chars
 
 
@@ -65,22 +63,6 @@ def test_split_legality_check_agrees_with_the_single_one(seed):
                     )
 
 
-@pytest.mark.parametrize("seed", range(8))
-def test_a_move_updates_the_same_ranges_as_a_full_pass(seed):
-    chars = crowd(seed, 6)
-    grid = R.default_grid()
-    rng = random.Random(seed)
-    for _ in range(6):
-        mover = rng.choice(chars)
-        cell = rng.choice([c for c in grid["cells"] if not R.place_problem(mover, c, chars, grid)])
-        b = R.copy_fighters(chars)
-        R.move_to(mover, cell, chars)  # only the mover's pairs
-        i = chars.index(mover)
-        R.st(b[i])["position"] = list(cell)
-        R.sync_ranges(b)  # every pair
-        assert [R.st(c)["range"] for c in chars] == [R.st(c)["range"] for c in b]
-
-
 @pytest.mark.parametrize("seed", range(6))
 def test_at_puts_everything_back(seed):
     chars = crowd(seed, 6)
@@ -88,7 +70,7 @@ def test_at_puts_everything_back(seed):
     before = copy.deepcopy([R.st(c) for c in chars])
     actor = chars[0]
     for cell in [c for c in grid["cells"] if not R.place_problem(actor, c, chars, grid)][:12]:
-        with AI.at(actor, cell, chars):
+        with AI.at(actor, cell):
             assert R.position(actor) == tuple(cell)
         assert [R.st(c) for c in chars] == before
 

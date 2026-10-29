@@ -394,10 +394,10 @@ class TestRecovery:
                  died_at=[1, 1], let_go=True)
         out = T.recover(s)
         assert out["conditions"] == {} and out["knockdowns"] == 0 and out["holding"] is None
-        assert out["pinned_by"] is None and out["submission_progress"] == 0 and out["range"] == {}
         assert out["low_hp_checked"] is False
-        for key in ("submission_hold", "submission_by", "compelled", "position", "died_at", "let_go"):
-            assert key not in out
+        for key in ("pinned_by", "submission_progress", "range", "submission_hold", "submission_by", "compelled",
+                    "position", "died_at", "let_go"):
+            assert key not in out  # a status holds no grapple
         assert s["hp"] == 4  # the status given is left as it was
 
     def test_winners_recover_between_rounds_and_losers_leave(self, tmp_path):

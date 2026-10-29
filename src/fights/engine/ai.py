@@ -442,7 +442,7 @@ def hit_table(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0
         atk -= 2  # paying for it leaves them empty
     wep = s.get("holding")
     if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
-        atk += wep.get("range_mod", {}).get(R.get_range(actor, target), 0)
+        atk += wep.get("range_mod", {}).get(R.band_between(actor, target), 0)
     dfn = R.stat(target, a["defense"]) + R.mods(target)[1] + cover
     if R.has(target, "cornered") and "AGI" in a["defense"].split("|"):
         dfn -= 2
@@ -630,7 +630,7 @@ def value(
         "drag_to": tuple(to) if to is not None and a.get("drag") else None,
     }
     if moving and a.get("target", "opponent") != "self":
-        with at(actor, to, scene, grid):
+        with at(actor, to, grid):
             body(
                 a,
                 actor,
@@ -908,7 +908,7 @@ def _harm_conditions(
             knobs[len(harm)] = "grapple" if c == "pinned" else "debuff"
             harm.append((f"{c} on a crit", crit * harm_of(c)))
     for c in a.get("remove_target_conditions", []):
-        if R.has(target, c) and c in R.st(target)["conditions"]:
+        if R.has(target, c) and (c == "pinned" or c in R.st(target)["conditions"]):
             harm.append((f"rid of {c}", -p * harm_of(c)))
     if a.get("disarm"):
         knobs[len(harm)] = "debuff"
@@ -933,7 +933,7 @@ def _harm_hold_compel(
 ) -> None:
     if spec := R.submission_spec(a):
         # each hit is worth its share of the payoff (the lock, and passing out if it can), over the hits still needed
-        progress = ts.get("submission_progress", 0) if ts.get("submission_by") in (None, R.fid(actor)) else 0
+        progress = R.hold_progress(target, by=actor)
         end = spec["pass_out"]["at"] if spec.get("pass_out") else spec["lock_at"]
         payoff = LOCK_WORTH + (PASS_OUT_WORTH if spec.get("pass_out") else 0)
         if progress < end:
@@ -1068,7 +1068,7 @@ def _add_self_costs(a: dict, actor: dict, scene: Sequence[dict], p: float, add: 
 
 
 def _add_range(a: dict, actor: dict, target: dict | None, *, friend: bool, p: float, add: Callable[..., None]) -> None:
-    r = R.get_range(actor, target)
+    r = R.band_between(actor, target)
     after = range_after(a)
     if a.get("push") and not a.get("set_range"):
         after = None  # the target is moved, the actor stays put: whatever range is left, it isn't backing off
@@ -1369,8 +1369,7 @@ def _in_the_way(
 
 def held(c: dict) -> bool:
     """Pinned by someone or caught in a submission hold."""
-    s = R.st(c)
-    return bool(s.get("pinned_by") or s.get("submission_hold"))
+    return bool(R.pinned_by(c) or R.hold_lock(c))
 
 
 def spare(c: dict, stamina: int) -> bool:
@@ -1390,13 +1389,14 @@ def hold_cost(c: dict, scene: Sequence[dict] = ()) -> float:
     of each of their turns (damage, stamina, conditions), plus PASS_OUT_WORTH if it can choke them out (the
     holder's action, found in `scene`). 0 when they aren't in a hold.
     """
-    hold = R.st(c).get("submission_hold")
+    rel = R.hold_on(c)
+    hold = rel["lock"] if rel else None
     if not hold:
         return 0.0
     h = hold.get("hold") or {}
     per_turn = mean_dice(h.get("damage")) + STAMINA_WEIGHT * h.get("stamina", 0)
     per_turn += sum(harm_of(x) for x, _ in R.cond_entries(h.get("conditions", [])))
-    holder = next((o for o in scene if R.fid(o) == hold.get("by")), None)
+    holder = next((o for o in scene if R.fid(o) == rel["holder"]), None)
     act = next((a for a in R.all_actions(holder) if a["id"] == hold.get("action")), None) if holder else None
     spec = R.submission_spec(act) if act else None
     return HOLD_TURNS * per_turn + (PASS_OUT_WORTH if spec and spec.get("pass_out") else 0.0)
@@ -1411,7 +1411,9 @@ def ally_readiness(c: dict, scene: Sequence[dict], sides: dict | None) -> float:
     """How much a buff is worth on ally `c`: little if they can't act, more if an enemy is within their reach."""
     if not R.can_act(c):
         return 0.2
-    near = any(o is not c and not R.dead(o) and not allied(c, o, sides) and R.get_range(c, o) != "apart" for o in scene)
+    near = any(
+        o is not c and not R.dead(o) and not allied(c, o, sides) and R.band_between(c, o) != "apart" for o in scene
+    )
     return 1.5 if near else 1.0
 
 
@@ -1513,20 +1515,17 @@ _ABSENT = object()
 
 
 @contextmanager
-def at(actor: dict, cell: Sequence[int], scene: Sequence[dict], grid: dict | None = None) -> Iterator[None]:
-    """The actor standing on `cell` for a while, the scene's distances updated to match.
+def at(actor: dict, cell: Sequence[int], grid: dict | None = None) -> Iterator[None]:
+    """The actor standing on `cell` for a while, the scene's grapples updated to match.
 
-    The actor standing on `cell` for a while, the scene's distances updated to match (what the actor would see
-    after moving there, on `grid`: the ends of a stair are adjacent); positions and distances are put back as they
-    were. Only the actor's own range entries and everyone's entry for the actor change (move_to() touches nothing
-    else), so that is all that is saved.
+    The actor standing on `cell` for a while, the scene's grapples updated to match (what the actor would see after
+    moving there, on `grid`: a clinch that the move breaks is gone); the position and the grapples are put back as
+    they were.
     """
-    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
-    sa, me = R.st(actor), R.fid(actor)
+    sa = R.st(actor)
     pos = sa.get("position", _ABSENT)
-    mine = dict(sa.get("range", {}))
-    theirs = [(c, R.st(c)["range"].get(me, _ABSENT)) for c in chars if c is not actor]
-    R.move_to(actor, cell, chars, grid)
+    held = list(actor.scene.grapples)
+    R.move_to(actor, cell, grid)
     try:
         yield
     finally:
@@ -1534,12 +1533,17 @@ def at(actor: dict, cell: Sequence[int], scene: Sequence[dict], grid: dict | Non
             sa.pop("position", None)
         else:
             sa["position"] = pos
-        sa["range"] = mine
-        for c, r in theirs:
-            if r is _ABSENT:
-                R.st(c)["range"].pop(me, None)
-            else:
-                R.st(c)["range"][me] = r
+        actor.scene.grapples[:] = held
+
+
+def grips(c: dict) -> tuple:
+    """What holds `c` to others, as the repeat fingerprint says it: who they are clinched with, who pins or holds them."""
+    held = R.hold_on(c)
+    return (
+        tuple(sorted(R.clinch_partners(c))),
+        R.pinned_by(c),
+        held["holder"] if held else None,
+    )
 
 
 @contextmanager
@@ -1563,7 +1567,7 @@ def engage_cell(a: dict, actor: dict, target: dict, scene: Sequence[dict], grid:
     cell it steps into (None when there is no room).
     """
     d = R.dist(actor, target, grid)
-    if d == STEP_IN_DIST and R.closing(a) and R.get_range(actor, target) == "apart":
+    if d == STEP_IN_DIST and R.closing(a) and R.band_between(actor, target, grid) == "apart":
         return R.step_in_cell(actor, target, scene, grid)
     return R.position(actor)
 
@@ -1629,7 +1633,7 @@ def hold_threat(actor: dict, holder: dict) -> float:
     The best control_of() among the holder's opening actions that work in a clinch, by THREAT_HIT: what breaking
     free of them ends.
     """
-    if R.get_range(actor, holder) != "clinch":
+    if R.band_between(actor, holder) != "clinch":
         return 0.0
     best = 0.0
     for a in R.all_actions(holder):
@@ -1937,7 +1941,15 @@ def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> l
     Cached per suggestion on each enemy's id, cell, stamina and conditions.
     """
     key = tuple(
-        (id(o), R.fid(o), R.position(o), R.st(o)["stamina"], tuple(sorted(R.st(o)["conditions"])), R.can_act(o))
+        (
+            id(o),
+            R.fid(o),
+            R.position(o),
+            R.st(o)["stamina"],
+            tuple(sorted(R.st(o)["conditions"])),
+            R.has(o, "pinned"),
+            R.can_act(o),
+        )
         for o in foes
     )
     if _CACHE is not None and key in (hit := _CACHE.setdefault("pushers", {})):
@@ -1976,6 +1988,7 @@ def shove_exposure(
             id(me),
             tuple(cell),
             tuple(sorted(R.st(me)["conditions"])),
+            R.has(me, "pinned"),
             tuple((id(c), R.position(c)) for c in scene if c is not me),
             id(rows),
         )
@@ -2331,7 +2344,7 @@ def _shove_cell(m: Move, actor: dict, chars: list[dict], sides: dict | None, gri
     if (throw and m.land is not None) or (a.get("drag") and m.to is not None):
         return m
     if throw and m.to is not None and tuple(m.to) != R.position(actor):
-        with at(actor, m.to, chars, grid):
+        with at(actor, m.to, grid):
             return _best_shove_cell(m, actor, chars, sides, grid)
     return _best_shove_cell(m, actor, chars, sides, grid)
 
@@ -2526,14 +2539,14 @@ def _found_from_cells(
 ) -> dict[tuple, list[tuple]]:
     found: dict = {}
     for d in cells:
-        with at(actor, d, scene, grid):  # the actor on that cell for a moment: what they would see from there
+        with at(actor, d, grid):  # the actor on that cell for a moment: what they would see from there
             tgt = [t for t in targets if id(t) in idx]
             fits = [
                 a
                 for a in plain
                 if a.get("target", "opponent") == "self"
                 or any(
-                    R.get_range(actor, t2) in a.get("range", R.RANGES) or R.closing(a) for t2 in tgt if t2 is not actor
+                    R.band_between(actor, t2) in a.get("range", R.RANGES) or R.closing(a) for t2 in tgt if t2 is not actor
                 )
             ]
             for a, t, obj, ct in options(
@@ -3004,7 +3017,7 @@ def then_moves(
             if d != start and caught:
                 per_cell[d] = []
             else:
-                with at(actor, d, scene, grid):
+                with at(actor, d, grid):
                     cells = R.then_cells(actor, scene, grid, sides, speed - reach.get(d, 0), one=caught)
                 ed = exposure(d, foes, threats, engaged, rows, grid=grid)
                 got = [
@@ -3191,11 +3204,11 @@ def trouble(c: dict) -> float:
     t = s["max_hp"] - s["hp"]
     for cond, timer in s["conditions"].items():
         t += harm_of(cond) * (len(timer) if cond == "bleeding" and isinstance(timer, list) else 1)
-    if s.get("pinned_by"):
-        t += PIN_TROUBLE
-    if s.get("submission_hold"):
+    if R.pinned_by(c):
+        t += harm_of("pinned") + PIN_TROUBLE
+    if R.hold_lock(c):
         t += HOLD_TROUBLE
-    t += PROGRESS_TROUBLE * s.get("submission_progress", 0)
+    t += PROGRESS_TROUBLE * R.hold_progress(c)
     # held down, stamina beyond half is spare: all they can do with it is struggle (stamina_cost())
     t -= STAMINA_WEIGHT * (min(s["stamina"], s["max_stamina"] / 2) if held(c) else s["stamina"])
     if s.get("holding"):
@@ -3262,7 +3275,8 @@ def potential(
 def situation_key(scene: Sequence[dict]) -> str:
     """Everything that decides what the fighters can do and how well (for caching potential())."""
     ground = R.ground_of(scene[0]) if scene else ()
-    return repr([(R.fid(c), R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in ground))
+    grips = scene[0].scene.grapples if scene else ()
+    return repr([(R.fid(c), R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in ground)) + repr(list(grips))
 
 
 HP_SCALE = 20.0  # evaluate()'s "hp" control: a share of HP counts as this many HP (a fighter's worth, about)
@@ -3603,8 +3617,8 @@ def hp_share(c: dict) -> float:
 
 def holder_id(c: dict) -> str | None:
     """Who holds `c` down (a pin or a submission hold), by fighter id."""
-    s = R.st(c)
-    return s.get("pinned_by") or (s.get("submission_hold") or {}).get("by")
+    hold = R.hold_on(c)
+    return R.pinned_by(c) or (hold["holder"] if hold and hold["lock"] else None)
 
 
 def neighbourhood(
@@ -3732,7 +3746,7 @@ def _choose_bound(chosen: dict[int, dict], near: list[dict], victims: dict[str, 
         if (by := holder_id(c)) in by_id:  # who holds them
             chosen[id(by_id[by])] = by_id[by]
         for o in near:
-            if o is not c and R.get_range(c, o) == "clinch":
+            if o is not c and R.band_between(c, o) == "clinch":
                 chosen[id(o)] = o
 
 
@@ -4341,7 +4355,7 @@ class Repeats:
                 R.fid(c),
                 R.st(c)["hp"],
                 R.position(c),
-                tuple(sorted(R.st(c).get("range", {}).items())),
+                grips(c),
                 tuple(sorted(k for k in R.st(c)["conditions"] if k not in R.STANCES)),
             )
             for c in members
@@ -4566,8 +4580,8 @@ class Stall:
             fighters[R.fid(c)] = (
                 s["hp"],
                 R.can_act(c),
-                bool(s.get("pinned_by") or "pinned" in s["conditions"]),
-                bool(s.get("submission_hold")),
+                R.has(c, "pinned"),
+                bool(R.hold_lock(c)),
             )
         by_fixture = bool(SCENERY and actor is not None and R.fixed(actor))
         return {"fighters": fighters, "gap": gap(chars, grid, sides, lethal), "by_fixture": by_fixture}

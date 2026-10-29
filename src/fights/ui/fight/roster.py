@@ -133,10 +133,10 @@ class RosterPane(VerticalScroll):
 
         Thresholds come from the holder's action (not stored on the sheet); without it, progress only.
         """
-        s = R.st(c)
-        hold = s.get("submission_hold") or {}
-        n = s.get("submission_progress", 0)
-        by = s.get("submission_by") or hold.get("by")
+        rel = R.hold_on(c)
+        hold = (rel or {}).get("lock") or {}
+        n = rel["progress"] if rel else 0
+        by = rel["holder"] if rel else None
         if not n or not by:
             return ""
         holder = next((x for x in self.fight.chars if R.fid(x) == by), None)
@@ -278,7 +278,7 @@ class RosterPane(VerticalScroll):
         """
         b = R.band(c)
         out = []
-        for k, v in R.st(c)["conditions"].items():
+        for k, v in {**R.st(c)["conditions"], **({"pinned": None} if R.has(c, "pinned") else {})}.items():
             if k == "wounded":
                 continue
             if k == "bleeding":

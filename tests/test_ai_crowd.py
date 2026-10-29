@@ -8,7 +8,7 @@ from collections import Counter
 
 import pytest
 
-from conftest import Dice, ground_slot, spawn_creature, use_grid, rec
+from conftest import Dice, ground_slot, spawn_creature, use_grid, rec, clinch, put
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from invariants import SHEETS, check_chars, fresh
@@ -37,7 +37,6 @@ def crowd(fight, n_people: int, n_wolves: int, grid: dict, rng: random.Random, t
     use_grid(fight, grid)
     for w in wolves:
         w["side"] = "blue"
-        R.st(w)["range"] = {}
     chars = people + wolves
     taken: set = set()
     for c in chars:
@@ -49,7 +48,6 @@ def crowd(fight, n_people: int, n_wolves: int, grid: dict, rng: random.Random, t
                 taken.add(cell)
                 R.st(c)["position"] = list(cell)
                 break
-    R.sync_ranges(chars)
     return chars
 
 
@@ -134,13 +132,11 @@ def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_
     people = [make_char(f"P{i}", side="red", file=f"p{i}.json") for i in range(6)]
     wolf = spawn_creature(fight, "wolf", tmp_path / "den", [c["name"] for c in people], count=1)[0]
     wolf["side"] = "blue"
-    R.st(wolf)["range"] = {}
     chars = [*people, wolf]
     cells = [(20, 4), (19, 3), (21, 3), (20, 2), (19, 1), (21, 1)]
     for c, cell in zip(people, cells, strict=True):
         R.st(c)["position"] = list(cell)
     R.st(wolf)["position"] = [20, 10]
-    R.sync_ranges(chars)
     assert R.steps_to(grid, (20, 10), (20, 4)) == 6 > R.speed(wolf) + 1  # no blow possible this turn
     assert R.st(wolf)["stamina"] == R.st(wolf)["max_stamina"]
     ranked = AI.suggest(wolf, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
@@ -164,7 +160,6 @@ def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene
     chars = crowd(fight, 3, 3, grid, rng, tmp_path)
     for c, cell in zip(chars, [(10, 10), (11, 10), (12, 11), (14, 10), (15, 11), (13, 12)], strict=True):
         R.st(c)["position"] = list(cell)
-    R.sync_ranges(chars)
     for actor in chars:
         a = AI.suggest(actor, chars, ENV, grid=grid, deep=deep, budget=AI.DUEL)
         b = AI.suggest(actor, chars, ENV, grid=grid, deep=deep, budget=AI.FIGHT)
@@ -183,7 +178,6 @@ def melee(fight, tmp_path, n=24, seed=2, size=20):
     rng.shuffle(cells)
     for c, cell in zip(chars, cells, strict=False):
         R.st(c)["position"] = list(cell)
-    R.sync_ranges(chars)
     return grid, chars
 
 
@@ -223,9 +217,9 @@ class TestNeighbourhood:
             R.place_scene(c, cell, chars, grid)
         holder = foes[5]  # the sixth nearest
         R.place_scene(ally, (R.position(holder)[0], R.position(holder)[1] + 1), chars, grid)
-        R.relate_scene(ally, holder, "clinch")
-        R.st(ally)["pinned_by"] = R.fid(holder)
-        R.st(ally)["conditions"].update(pinned=None, prone=None)
+        clinch(ally, holder)
+        put(ally, pinned_by=R.fid(holder))
+        R.st(ally)["conditions"].update(prone=None)
         members, _, pruned, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
         assert pruned and holder in members and ally in members
         assert foes[7] not in members  # while the eighth is not

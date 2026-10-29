@@ -806,7 +806,7 @@ def marker(c: dict) -> str | None:
     The background marker of a fighter's cell: HELD_BG pinned or in a submission hold, else BLEED_BG bleeding, else
     None.
     """
-    if R.has(c, "pinned") or R.st(c).get("submission_hold"):
+    if R.has(c, "pinned") or R.hold_lock(c):
         return HELD_BG
     if R.bleeds(c):
         return BLEED_BG

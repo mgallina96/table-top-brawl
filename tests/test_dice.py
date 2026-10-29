@@ -132,8 +132,8 @@ class TestScripted:
         for order in ("AC", "CA"):
             fight.set_ground([])
             a, b, c = (make_char(n) for n in "ABC")
-            R.set_range_scene(a, b, "clinch")
-            R.set_range_scene(c, b, "clinch")
+            a.session.set_range(a, b, "clinch")
+            c.session.set_range(c, b, "clinch")
             R.st(b)["conditions"]["prone"] = None
             scene = [b, *(a if n == "A" else c for n in order)]
             d = ScriptedDice({"attack": [7, 7], "defense:C": 6, "defense:A": 5})

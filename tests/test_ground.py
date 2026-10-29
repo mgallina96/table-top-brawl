@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import use_grid, ScriptedDice, common, Ground, rec
+from conftest import use_grid, ScriptedDice, common, Ground, rec, clinch
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -194,7 +194,7 @@ class TestSoft:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 3)), (b, (1, 3)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         assert R.land_cells(a, b, scene, g)[0] == (3, 3)  # behind the thrower: the mat
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 4, "damage": 5})))
@@ -208,7 +208,7 @@ class TestSoft:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 3)), (b, (1, 3)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=scene, land=(2, 4)), ScriptedDice({"attack": 6, "defense": 4, "damage": 5})))
         assert ev["landed"] == [2, 4] and ev["damage"] == 5 and "cushioned" not in ev
@@ -291,7 +291,7 @@ class TestAI:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (2, 3)), (b, (1, 3)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         throw = next(x for x in R.all_actions(a) if x["id"] == "throw")
         mat, floor = (3, 3), (2, 4)
         assert {mat, floor} <= set(R.land_cells(a, b, scene, g))

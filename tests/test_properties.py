@@ -213,9 +213,9 @@ def test_grapple_fights_keep_the_invariants(data):
 
     def arrange(state):
         state = R.set_range(R.set_range(state, R.fid(a), R.fid(b), "clinch"), R.fid(c), R.fid(a), "striking")
+        state = R.grapple(state, "pin", R.fid(a), R.fid(b))
         pinned = copy_status(state.fighters[R.fid(b)])
-        pinned.update(pinned_by=R.fid(a))
-        pinned["conditions"].update(pinned=None, prone=None)
+        pinned["conditions"].update(prone=None)
         return state.with_status(R.fid(b), pinned)
 
     run(data, [a, b, c, d], prefer=GRAPPLE, arrange=arrange)

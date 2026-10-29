@@ -97,9 +97,9 @@ STATUS_SCALARS = (str, int, float, bool, type(None))  # values copy_status() sha
 def copy_status(s: Mapping) -> dict:
     """A copy of a fighter's status that the rules can change freely.
 
-    The known nested keys by hand (`conditions`, whose values may be lists, `range`, `position`, `died_at`), the
-    rest of the nested values (`holding`, `compelled`, `submission_hold`, anything a later change adds) through
-    `copy.deepcopy`. About ten times cheaper than deep-copying the whole dict.
+    The known nested keys by hand (`conditions`, whose values may be lists, `position`, `died_at`), the rest of the
+    nested values (`holding`, `compelled`, anything a later change adds) through `copy.deepcopy`. About ten times
+    cheaper than deep-copying the whole dict.
     """
     out = {}
     for k, v in s.items():
@@ -107,13 +107,16 @@ def copy_status(s: Mapping) -> dict:
             out[k] = v
         elif k == "conditions":
             out[k] = {c: (list(t) if isinstance(t, list) else t) for c, t in v.items()}
-        elif k == "range":
-            out[k] = dict(v)
         elif k in ("position", "died_at"):
             out[k] = list(v)
         else:
             out[k] = copy.deepcopy(v)
     return out
+
+
+def copy_grapples(grapples: Iterable[Mapping]) -> list[dict]:
+    """The grapple relations as the rules may change them: each entry copied, its `while_out` and `lock` with it."""
+    return [copy.deepcopy(dict(g)) for g in grapples]
 
 
 def copy_ground(ground: Iterable[Mapping]) -> list[dict]:
@@ -188,7 +191,8 @@ class Scene:
     Made by `FightState.thaw()` (statuses, ground and traps copied) or `FightState.view()` (the state's own, to be
     read only), and turned back into a state by `freeze()`. It holds what the engine used to reach through module
     globals: `ground` (the objects on the ground), `traps` (`{"spent": set, "revealed": set}`), `hide_unrevealed`
-    (the AI's view), the `sides`, the scene tags `env`, the map `grid` and the `library`.
+    (the AI's view), the `sides`, the scene tags `env`, the map `grid`, the `library` and the `grapples` (the clinch,
+    pin and hold relations of everyone in the fight, not only of the fighters in this scene).
     """
 
     def __init__(self, *, ground: list | None = None, traps: dict | None = None) -> None:
@@ -196,6 +200,7 @@ class Scene:
         self.fighters: list[Fighter] = []
         self.by_id: dict[str, Fighter] = {}
         self.ground: list[dict] = [] if ground is None else ground
+        self.grapples: list[dict] = []
         self.traps: dict = {"spent": set(), "revealed": set()} if traps is None else traps
         self.hide_unrevealed = False
         self.sides: dict[str, str] = {}
@@ -224,6 +229,7 @@ class Scene:
             fighters=fighters,
             present=origin.present,
             ground=tuple(self.ground),
+            grapples=tuple(self.grapples),
             traps=Traps(frozenset(self.traps["spent"]), frozenset(self.traps["revealed"])),
             sides=origin.sides,
             env=origin.env,
@@ -307,8 +313,9 @@ class FightState:
 
     `fighters` maps an id to the fighter's status (the keys `current_status` had), in join order; `present` says who is
     in the scene now (the others left or fled, their entry is kept); `ground` is the objects on the ground, `traps`
-    the traps' state, `sides` the fight's override of each fighter's side, `env` the scene tags and `hide_unrevealed`
-    the AI's view (unrevealed hidden cells don't fire). `defs` is what it is played with (`Defs`). `turns` and
+    the traps' state, `grapples` the clinch, pin and hold relations between fighters (by id, see resolve.grapple()),
+    `sides` the fight's override of each fighter's side, `env` the scene tags and `hide_unrevealed` the AI's view
+    (unrevealed hidden cells don't fire). `defs` is what it is played with (`Defs`). `turns` and
     `scenario` (the fight screen's `ScenarioState.to_json()`, the round included) are carried for the screen and
     never read by the rules; None outside it.
     """
@@ -317,6 +324,7 @@ class FightState:
     fighters: Mapping[str, dict]
     present: frozenset[str] = frozenset()
     ground: tuple[dict, ...] = ()
+    grapples: tuple[dict, ...] = ()
     traps: Traps = field(default_factory=Traps)
     sides: Mapping[str, str] = field(default_factory=dict)
     env: frozenset[str] = frozenset()
@@ -329,6 +337,7 @@ class FightState:
             self.fighters,
             self.present,
             self.ground,
+            self.grapples,
             self.traps,
             self.sides,
             self.env,
@@ -354,6 +363,7 @@ class FightState:
             {i: copy_status(s) for i, s in self.fighters.items()},
             self.present,
             copy.deepcopy(self.ground),
+            copy.deepcopy(self.grapples),
             self.traps,
             dict(self.sides),
             self.env,
@@ -390,9 +400,11 @@ class FightState:
         scene.hide_unrevealed, scene.sides, scene.env = self.hide_unrevealed, dict(self.sides), set(self.env)
         if copy_it:
             scene.ground = copy_ground(self.ground)
+            scene.grapples = copy_grapples(self.grapples)
             scene.traps = {"spent": set(self.traps.spent), "revealed": set(self.traps.revealed)}
         else:
             scene.ground = list(self.ground)
+            scene.grapples = list(self.grapples)
             scene.traps = {"spent": self.traps.spent, "revealed": self.traps.revealed}
         for i in self.ids() if ids is None else list(ids):
             status = self.fighters[i]

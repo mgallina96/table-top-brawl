@@ -134,7 +134,7 @@ class Board:
         copies = R.copy_fighters(self.fight.chars)
         me = next(c for c in copies if R.fid(c) == R.fid(self.fight.actor))
         if to is not None:
-            R.move_to(me, to, copies)
+            R.move_to(me, to)
         why = R.then_block(
             me, self.fight.then, copies, self.fight.grid, self.fight.sides, budget=left, caught=caught, moved=moved
         )
@@ -182,7 +182,7 @@ class Board:
         by = {R.fid(c): c for c in copies}
         me = by[R.fid(self.fight.actor)]
         if (to := self.to_for(a)) is not None:
-            R.move_to(me, to, copies)
+            R.move_to(me, to)
         if R.landing_action(a):
             return R.land_cells(me, by[R.fid(t)], copies, self.fight.grid)
         return R.slip_cells(me, by[R.fid(t)], copies, self.fight.grid, self.fight.sides)

@@ -13,7 +13,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine import vocab
-from conftest import ScriptedDice, action, common, rec
+from conftest import ScriptedDice, action, common, rec, clinch
 
 ROOTED = {"conditions": {"rooted": 1}}
 
@@ -174,7 +174,7 @@ class TestRootedForced:
         a, b = make_char("A"), make_char("B", current=ROOTED)
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(1, 4)), ScriptedDice({"attack": 10, "defense": 1}))
         assert R.position(a) == (1, 4) and R.position(b) == (2, 4)
 
@@ -182,7 +182,7 @@ class TestRootedForced:
         a, b = make_char("A"), make_char("B", current=ROOTED)
         put(a, 3, 3)
         put(b, 4, 3, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3})))
         assert R.position(b) == (2, 3) and ev["landed"] == [2, 3]
 
@@ -211,7 +211,7 @@ class TestActions:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         ev = rec(a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
         assert ev["result"] == "hit"
         assert R.st(b)["conditions"]["rooted"] == 1
@@ -222,7 +222,7 @@ class TestActions:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         ev = rec(a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 4, "damage": 1})))
         assert ev["result"] == "hit" and "rooted" not in R.st(b)["conditions"]
 

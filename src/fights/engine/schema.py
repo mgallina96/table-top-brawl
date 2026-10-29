@@ -612,8 +612,9 @@ def _conditions(v: object) -> object:
 class Status(BaseModel):
     """starting_status / current_status.
 
-    Keys the engine adds during a fight (knockdowns, submission_hold, compelled, ...) are allowed; real sheets don't all
-    have them.
+    Keys the engine adds during a fight (knockdowns, compelled, ...) are allowed; real sheets don't all have them. A
+    starting status holds no grapple: `range`, `pinned_by` and `submission_progress` of older sheets are allowed and
+    dropped when a fighter joins (resolve.fresh_status()).
     """
 
     model_config = ConfigDict(strict=True, extra="allow")
@@ -623,10 +624,7 @@ class Status(BaseModel):
     stamina: int
     max_stamina: int
     conditions: Annotated[dict, PlainValidator(_conditions)]
-    range: dict[str, Range]
     holding: GameObject | None
-    pinned_by: str | None
-    submission_progress: int
     low_hp_checked: bool
     position: Annotated[list, PlainValidator(_position)] = None  # [x, y] on the map; absent = not placed
 

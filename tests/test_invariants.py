@@ -9,7 +9,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from conftest import use_grid, ScriptedDice, always, common, set_traps, Ground, rec
+from conftest import use_grid, ScriptedDice, always, common, set_traps, Ground, rec, put
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import (
@@ -49,7 +49,7 @@ def test_a_clinch_on_both_sheets(pair):
     a, b = pair
     ev = rec(a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=[a, b]), faces(HIT)))
     R.cleanup_scene([a, b])
-    assert R.get_range(a, b) == R.get_range(b, a) == "clinch"
+    assert R.band_between(a, b) == R.band_between(b, a) == "clinch"
     assert R.cell_dist(R.position(a), R.position(b)) == 1
     check_chars([a, b], ev)
 
@@ -67,16 +67,16 @@ def test_killed(pair):
 
 def test_the_holder_goes_down(make_char):
     a, b, c = make_char("A"), make_char("B"), make_char("C")
-    R.set_range_scene(a, b, "clinch")
+    a.session.set_range(a, b, "clinch")
     R.set_range_scene(c, a, "striking", [b])
-    R.st(b).update(pinned_by="A", submission_progress=1, submission_hold={"by": "A"})
-    R.st(b)["conditions"].update(pinned=None, prone=None)
+    put(b, pinned_by="A", submission_progress=1, submission_hold={"by": "A"})
+    R.st(b)["conditions"].update(prone=None)
     R.st(a)["hp"] = 1
     ev = rec(c.session.resolve(R.Command(actor=c, action=act(damage="1d4"), target=a, others=[a, b, c]), faces(HIT, rest=4)))
     R.cleanup_scene([a, b, c])
     assert not R.can_act(a)
-    assert R.st(b)["pinned_by"] != "A" and "pinned" not in R.st(b)["conditions"]
-    assert not R.st(b).get("submission_hold")
+    assert R.pinned_by(b) != "A" and not R.has(b, "pinned")
+    assert not R.hold_lock(b)
     check_chars([a, b, c], ev)
 
 
@@ -155,11 +155,11 @@ def test_shoved_at_a_blade_trap(make_char):
     for aid in ("shove", "grab", "tackle", "pin"):
         if R.why_not(a.session.state, R.Command(actor=a, action=common(aid), target=trap, others=[a, trap], env=set())) is None:
             ev = rec(a.session.resolve(R.Command(actor=a, action=common(aid), target=trap, others=[a, trap]), faces(HIT)))
-            R.cleanup_scene([a, trap])
+            a.session.cleanup()
             check_chars([a, trap], ev)
         check_fixtures([a, trap], fixtures)
     assert R.position(trap) == (4, 4)
-    assert "pinned" not in R.st(trap)["conditions"] and "clinch" not in R.st(trap)["range"].values()
+    assert not R.has(trap, "pinned") and not R.clinched(trap)
 
 
 def test_move_strike_step_away(make_char):

@@ -87,9 +87,6 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
         "max_stamina": d["stamina"],
         "conditions": {},
         "holding": None,
-        "range": {},
-        "pinned_by": None,
-        "submission_progress": 0,
         "low_hp_checked": False,
     }
     return {

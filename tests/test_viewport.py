@@ -801,10 +801,10 @@ class TestOverlays:
         R.st(b)["conditions"]["bleeding"] = [3]
         text = M.map_text(grid, [a, b], tileset="dark")
         assert bg_of(cell_of(text, grid, 3, 2)[1]) == M.BLEED_BG and bg_of(cell_of(text, grid, 2, 2)[1]) != M.BLEED_BG
-        R.st(b)["conditions"]["pinned"] = None  # pinned wins over bleeding
+        b.scene.grapples.append({"kind": "pin", "holder": "A", "held": "B"})  # pinned wins over bleeding
         assert bg_of(cell_of(M.map_text(grid, [a, b], tileset="dark"), grid, 3, 2)[1]) == M.HELD_BG
         R.st(b)["conditions"] = {}
-        R.st(b)["submission_hold"] = {"by": "A"}
+        b.scene.grapples[:] = [{"kind": "hold", "holder": "A", "held": "B", "progress": 1, "lock": {"action": "x"}}]
         assert M.marker(b) == M.HELD_BG
         sel = M.map_text(grid, [a, b], tileset="dark", cursor=(3, 2))
         assert cell_of(sel, grid, 3, 2)[1].endswith(M.CURSOR_BG)  # the selection wins

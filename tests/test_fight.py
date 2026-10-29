@@ -26,7 +26,7 @@ from fights.ui.fight import auto as AP
 from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, always, initiative, saved_status, sheet, spring_trap, state_of, trap_dict, use_library, Events, made
+from conftest import Dice, ScriptedDice, action, always, initiative, saved_grapples, saved_status, sheet, spring_trap, state_of, trap_dict, use_library, Events, made, clinch, arrange
 from tui import click, press, settled, start, until
 
 
@@ -332,9 +332,8 @@ class TestAct:
             await choose(app, pilot, "close_in", "B")
             app.action_act()
             await settled(pilot)
-            assert on_disk(duo[0])["range"] == {"B": "striking"}
-            assert on_disk(duo[1])["range"] == {"A": "striking"}
-            assert on_disk(duo[0])["stamina"] == 9
+            assert R.band_between(duo[0], duo[1]) == "striking" and saved_grapples() == []
+            assert "range" not in on_disk(duo[0]) and on_disk(duo[0])["stamina"] == 9
             assert app.actor["name"] == "B" and app.turn == 1
             assert any(
                 line.startswith("[ACT] A moves") and "A tries: close the distance on B" in line
@@ -591,8 +590,8 @@ class TestControls:
             for _ in range(3):
                 app.action_cycle_range()
                 await settled(pilot)
-                seen.append(on_disk(duo[1])["range"]["A"])
-                assert on_disk(duo[0])["range"]["B"] == seen[-1]
+                seen.append(R.band_between(duo[0], duo[1]))
+                assert [g["kind"] for g in saved_grapples()] == (["clinch"] if seen[-1] == "clinch" else [])
             assert seen == ["striking", "clinch", "apart"]
             assert "Range A / B set to striking" in app.logged
             assert app.turn == 0
@@ -611,7 +610,7 @@ class TestControls:
         async def t(app, pilot):
             app.query_one("#actions", OptionList).focus()
             await press(pilot, "r")
-            assert R.get_range(duo[0], duo[1]) == "striking"
+            assert R.band_between(duo[0], duo[1]) == "striking"
 
         drive(duo, t, init=(5, 5))
 
@@ -1035,7 +1034,7 @@ class TestMain:
         assert R.st(ran[0].chars[1])["hp"] == 20
         saved = json.loads((folder / R.STATE).read_text())
         assert saved["ground"] == [] and saved["terrain"] == {"spent": [], "revealed": []}
-        assert saved["fighters"]["B"]["hp"] == 20 and saved["fighters"]["B"]["range"] == {}  # everyone fresh again
+        assert saved["fighters"]["B"]["hp"] == 20 and saved["grapples"] == []  # everyone fresh again
         assert list(ran[0].session.state.ground) == [] and open(b["_path"], "rb").read() == before
         assert ran[0].session.state.traps == R.Traps()
 
@@ -1072,24 +1071,12 @@ class TestMain:
 
 def holding_scene(make_char):
     """A (init 1) has B pinned; C (init 9) is next to A."""
-    return [
-        make_char("C", initiative=9, current={"range": {"A": "striking"}}),
-        make_char(
-            "A",
-            initiative=1,
-            current={"range": {"B": "clinch", "C": "striking"}},
-        ),
-        make_char(
-            "B",
-            initiative=0,
-            current={
-                "range": {"A": "clinch"},
-                "pinned_by": "A",
-                "submission_progress": 1,
-                "conditions": {"pinned": None, "prone": None},
-            },
-        ),
-    ]
+    c, a = make_char("C", initiative=9), make_char("A", initiative=1)
+    b = make_char("B", initiative=0, current={"conditions": {"prone": None}})
+    a.session.set_range(a, b, "clinch")
+    a.session.set_range(c, a, "striking")
+    arrange(b, pinned_by="A", submission_progress=1)
+    return [c, a, b]
 
 
 @pytest.mark.tui_fight
@@ -1141,9 +1128,8 @@ class TestSubmissionsInTheApp:
             await choose(app, pilot, "pull_off", "A")
             app.action_act()
             await settled(pilot)
-            s = on_disk(b)
-            assert s["pinned_by"] is None and "pinned" not in s["conditions"]
-            assert s["range"]["A"] == "striking"
+            assert R.pinned_by(b) is None and R.band_between(app.by_name("A"), b) == "striking"
+            assert not any("B" in (g["holder"], g["held"]) for g in saved_grapples())  # B is in no grapple any more
             assert "   ! B:released" in app.logged
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 6, "defense": 5}))
@@ -1158,7 +1144,7 @@ class TestSubmissionsInTheApp:
             app.action_dry_run()
             await settled(pilot)
             assert open(b["_path"]).read() == before
-            assert R.st(b)["pinned_by"] == "A"
+            assert R.pinned_by(b) == "A"
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 6, "defense": 5}))
 
@@ -1197,8 +1183,7 @@ class TestSubmissionsInTheApp:
             await choose(app, pilot, "smash", "A")
             app.action_act()
             await settled(pilot)
-            s = on_disk(b)
-            assert s["pinned_by"] is None and s["range"]["A"] == "striking"  # the clinch ends with them
+            assert saved_grapples() == [] and R.band_between(app.by_name("A"), b) == "striking"  # the clinch ends with them
             assert "A can't hold B any more" in app.logged
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 5, "defense": 5, "damage": 6}))
@@ -1259,7 +1244,7 @@ class TestRoster:
             make_char("B"),
             make_char("C"),
         ]
-        R.set_range_scene(chars[4], chars[5], "clinch")
+        chars[4].session.set_range(chars[4], chars[5], "clinch")
 
         async def t(app, pilot):
             by = app.by_name
@@ -1282,8 +1267,8 @@ class TestRoster:
             assert app.leave("B") is None
             assert app.order == ["A", "C"] and app.actor["name"] == "A"
             assert [c["name"] for c in app.chars] == ["A", "C"]
-            assert R.get_range(trio[0], trio[1]) == "apart"  # no stale striking with the leaver
-            assert on_disk(trio[0])["range"]["B"] == "apart"
+            assert R.band_between(trio[0], trio[1]) == "apart"  # no stale striking with the leaver
+            assert saved_grapples() == [] and "B" not in R.reach_of(trio[0])
             assert app.target_id == "C"
             assert list(roster_of(app)) == ["A", "C"]
 
@@ -1324,8 +1309,8 @@ class TestRoster:
             assert app.order == ["D", "A", "B"]  # 5+7=12 beats A's 6
             assert app.actor["name"] == "A"
             assert "D" in [o["name"] for o in app.opponents()]
-            assert R.get_range(app.by_name("A"), app.by_name("D")) == "apart"
-            assert on_disk(app.by_name("D"))["range"]["A"] == "apart"
+            assert R.band_between(app.by_name("A"), app.by_name("D")) == "apart"
+            assert "range" not in on_disk(app.by_name("D")) and app.by_name("D")["_id"] not in R.reach_of(app.by_name("A"))
             assert any("D joins the fight: 12 (d10 5 + 7)" in line for line in app.logged)
 
         drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 5}))
@@ -1398,7 +1383,7 @@ class TestRoster:
 
         async def t(app, pilot):
             assert app.join(newcomer["_path"], reset=False) is None
-            assert R.get_range(app.by_name("D"), app.by_name("A")) == "apart"
+            assert R.band_between(app.by_name("D"), app.by_name("A")) == "apart"
 
         drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
@@ -1444,7 +1429,7 @@ class TestRoster:
 
     def test_roster_summary_and_dimming(self, duo, make_char):
         make_char("D", current={"hp": 0, "conditions": {"down": None}})
-        R.set_range_scene(duo[0], duo[1], "clinch")
+        duo[0].session.set_range(duo[0], duo[1], "clinch")
 
         async def t(app, pilot):
             await press(pilot, "f")
@@ -2875,19 +2860,19 @@ class TestGridInTheApp:
         async def t(app, pilot):
             west = {c["name"] for c in chars if R.position(c)[0] < 5}
             assert west == {"A", "C"}
-            assert all(R.get_range(x, y) == "apart" for x in chars for y in chars if x is not y)
+            assert all(R.band_between(x, y) == "apart" for x in chars for y in chars if x is not y)
             assert all(on_disk(c)["position"] == list(R.position(c)) for c in chars)  # saved
             assert any(line.startswith("On Arena: A at ") for line in app.logged)
 
         drive(chars, t, init=(1, 1, 1))
 
-    def test_recorded_distances_are_kept(self, make_char):
-        chars = holding_scene(make_char)  # saved before the grid: C next to A, who pins B
+    def test_a_placed_scene_keeps_its_grapples(self, make_char):
+        chars = holding_scene(make_char)  # C next to A, who pins B
         c, a, b = chars
 
         async def t(app, pilot):
-            assert R.dist(a, b) == 1 and R.get_range(a, b) == "clinch" and R.st(b)["pinned_by"] == "A"
-            assert R.dist(c, a) == 1 and R.get_range(c, b) == "apart"
+            assert R.dist(a, b) == 1 and R.band_between(a, b) == "clinch" and R.pinned_by(b) == "A"
+            assert R.dist(c, a) == 1 and R.band_between(c, b) == "apart"
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -3077,7 +3062,7 @@ class TestDestination:
     def test_walking_away_from_a_downed_clinch_partner(self, make_char, fight):
         """A re-clinched B, who is down (and let go once already): A's reachable cells are shaded, not just A's own."""
         a, b = self.chars(make_char, bx=3, by=4)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         R.st(b)["hp"] = 0
         R.st(b)["conditions"]["down"] = None
         R.st(b)["let_go"] = True
@@ -3086,7 +3071,7 @@ class TestDestination:
         async def t(app, pilot):
             view = app.query_one("#map", F.MapView)
             await until(pilot, lambda: app.actor is not None and app.actor["name"] == "A")
-            assert R.get_range(app.actor, app.by_name("B")) == "clinch"
+            assert R.band_between(app.actor, app.by_name("B")) == "clinch"
             await press(pilot, "m")
             assert (1, 4) in view.shade and len(view.shade) > 1  # two cells from B
 
@@ -3102,7 +3087,7 @@ class TestDestination:
             assert app.actions.check(app.selected_action(), real=True) is None
             app.action_act()
             await settled(pilot)
-            assert on_disk(chars[0])["position"] == [4, 4] and R.get_range(*chars) == "striking"
+            assert on_disk(chars[0])["position"] == [4, 4] and R.band_between(*chars) == "striking"
             assert "   A moves 2,4 -> 4,4" in app.logged
             assert any(line.startswith("[ACT]") and "jab" in line for line in app.logged)
             assert app.actor["name"] == "B" and app.dest is None  # the next turn starts standing still
@@ -3204,7 +3189,7 @@ class TestDestination:
             assert "Slips away to 2,3" in str(app.query_one("#detail", Static).render())
             app.action_act()
             await settled(pilot)
-            assert on_disk(a)["position"] == [2, 3] and R.get_range(a, b) == "apart"
+            assert on_disk(a)["position"] == [2, 3] and R.band_between(a, b) == "apart"
 
         drive([a, b], t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 2}))
 
@@ -3366,7 +3351,7 @@ class TestPlacement:
             view.cursor = (first[0] + 2, first[1])
             await press(pilot, "enter")  # right next to A
             assert not isinstance(app.screen, F.PlacementScreen)
-            assert R.position(chars[1]) == (first[0] + 2, first[1]) and R.get_range(*chars) == "striking"
+            assert R.position(chars[1]) == (first[0] + 2, first[1]) and R.band_between(*chars) == "striking"
             assert on_disk(chars[1])["position"] == [first[0] + 2, first[1]]
             assert "--- Turn 1: A's turn ---" in app.logged
 
@@ -3804,7 +3789,7 @@ class TestFeaturesInTheApp:
 
     def test_w_picks_where_a_thrown_defender_lands(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 3, 4), (make_char("B", initiative=1), 4, 4))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         a.session.save()
         b.session.save()
 
@@ -3836,7 +3821,7 @@ class TestFeaturesInTheApp:
 
     def test_a_drag_shades_its_cells_and_goes_where_picked(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 4, 4), (make_char("B", initiative=1), 5, 4))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         a.session.save()
         b.session.save()
 
@@ -3852,7 +3837,7 @@ class TestFeaturesInTheApp:
             app.action_act()
             await settled(pilot)
             assert on_disk(a)["position"] == [2, 4] and on_disk(b)["position"] == [3, 4]
-            assert R.get_range(a, b) == "clinch" and "   A moves 4,4 -> 2,4" in app.logged
+            assert R.band_between(a, b) == "clinch" and "   A moves 4,4 -> 2,4" in app.logged
 
         drive([a, b], t, init=(5, 5), rng=ScriptedDice({"attack": 10, "defense": 1}))
 
@@ -4269,7 +4254,6 @@ class TestLayout:
             lines = str(view.render()).split("\n")
             assert len(lines) == rows + 1 and lines[-1] == ""  # nobody off screen: blank
             R.st(app.by_name("B"))["position"] = [1, 5]  # far to the north-west
-            R.sync_ranges(app.chars)
             app.board.refresh_map()
             lines = str(view.render()).split("\n")
             assert len(lines) == rows + 1 and lines[-1].startswith("off screen:")
@@ -5021,7 +5005,7 @@ class TestMapPicker:
     @pytest.mark.tui_fight
     def test_a_pick_clears_every_cell(self, duo, key):
         a, b = on_map((duo[0], 3, 4), (duo[1], 4, 4))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         a.session.save()
         b.session.save()
         app = picker_app(duo, placement=True)
@@ -5030,7 +5014,7 @@ class TestMapPicker:
             await press(pilot, key)
             assert isinstance(app.screen, F.PlacementScreen)
             assert R.position(a) is None and R.position(b) is None
-            assert R.get_range(a, b) == "apart"
+            assert R.band_between(a, b) == "apart"
             assert "On Arena: everyone is placed fresh (A was at 3,4, B was at 4,4)" in app.logged
             assert app.logged.index("Rolling initiative...") > 0  # the line waited for the log
             await press(pilot, "a")  # auto-place the rest
@@ -5089,7 +5073,9 @@ class TestMisfits:
         for c, cell in zip(chars, [(30, 40), (0, 0), (3, 4), (3, 4), (5, 5)]):
             set_cell(c, *cell)
         a, e = chars[0], chars[4]
-        R.st(a)["range"]["E"] = R.st(e)["range"]["A"] = "clinch"  # from the old map
+        a.session.state = a.session.state.replace(  # a clinch from the old map, the two far apart now
+            grapples=({"kind": "clinch", "holder": "A", "held": "E", "while_out": []},)
+        )
         a.session.save()
         e.session.save()
         app = RecordingApp(chars, "", None, map_path=ARENA)
@@ -5103,7 +5089,7 @@ class TestMisfits:
             assert R.position(chars[2]) == (3, 4) and R.position(e) == (5, 5)
             cells = [R.position(c) for c in chars]
             assert len(set(cells)) == 5 and all(not R.blocking(app.grid, x) for x in cells)
-            assert R.get_range(a, e) != "clinch"
+            assert R.band_between(a, e) != "clinch"
             assert on_disk(a)["position"] == list(R.position(a))
 
         run_app(app, t)
@@ -5263,7 +5249,7 @@ class TestFightState:
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
         assert [open(c["_path"], "rb").read() for c in duo] == before
         state = state_of(fight.folder)
-        assert state["fighters"]["A"]["range"] == {"B": "striking"} and state["fighters"]["A"]["stamina"] == 9
+        assert "range" not in state["fighters"]["A"] and state["fighters"]["A"]["stamina"] == 9 and state["grapples"] == []
         assert state["ground"] == []
 
     def test_resume_brings_back_hp_positions_and_the_ground(self, monkeypatch, ran, make_char, fight):

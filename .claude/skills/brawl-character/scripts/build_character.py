@@ -633,9 +633,6 @@ def _starting_status(stats: dict, holding: dict | None) -> dict:
         "max_stamina": max_st,
         "conditions": {},
         "holding": holding,
-        "range": {},
-        "pinned_by": None,
-        "submission_progress": 0,
         "low_hp_checked": False,
     }
 

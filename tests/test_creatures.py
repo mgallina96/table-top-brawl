@@ -16,7 +16,7 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_status, spawn_creature, rec, Events
+from conftest import ScriptedDice, action, common, initiative, saved_grapples, saved_status, spawn_creature, rec, Events
 from tui import press, settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -160,18 +160,18 @@ class TestSpawn:
         a = make_char("A")
         w1, w2 = spawn_creature(fight, "wolf", den, count=2)
         scene = [a, w1, w2]
-        R.set_range_scene(a, w1, "clinch")
+        a.session.set_range(a, w1, "clinch")
         R.st(a)["conditions"]["prone"] = None
         bite = next(x for x in R.all_actions(w2) if x["id"] == "bite")
         R.set_range_scene(a, w2, "striking")
         w2.session.resolve(R.Command(actor=w2, action=bite, target=a, others=scene), ScriptedDice(HIT | {"damage": 3}))
         w1.session.resolve(R.Command(actor=w1, action=common("pin"), target=a, others=scene), ScriptedDice(HIT))
-        assert R.st(a)["pinned_by"] == R.fid(w1)
-        assert R.st(a)["range"] == {R.fid(w1): "clinch", R.fid(w2): "striking"}
-        assert R.st(w2)["range"] == {"A": "striking"}  # the wolves aren't in reach of each other
+        assert R.pinned_by(a) == R.fid(w1)
+        assert R.reach_of(a) == {R.fid(w1): "clinch", R.fid(w2): "striking"}
+        assert R.reach_of(w2) == {"A": "striking"}  # the wolves aren't in reach of each other
         for c in scene:
             c.session.save()
-        assert saved_status(w1["_path"])["range"] == {"A": "clinch"}
+        assert sorted(g["kind"] for g in saved_grapples()) == ["clinch", "pin"]  # w1 clinches and pins A
 
 
 # =========================================================================== fixed creatures
@@ -237,7 +237,7 @@ class TestFixed:
     def test_no_pin_drag_throw_or_compulsion(self, make_char, trap):
         a = make_char("A", stats={"STR": 8, "TEC": 6})
         scene = at((a, (3, 4)), (trap, (4, 4)))
-        R.set_range_scene(a, trap, "clinch")  # a setup only: no action gets there
+        a.session.set_range(a, trap, "clinch")  # a setup only: no action gets there
         R.st(trap)["conditions"]["prone"] = None
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("pin"), target=trap, others=scene, env=set())) == "Blade trap 1 can't be grappled"
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=trap, others=scene, env=set())) == "Blade trap 1 can't be moved"
@@ -251,7 +251,7 @@ class TestFixed:
         ev = Events()
         assert R.apply_all(trap, [("pinned", None), ("dazed", None)], ev) == ["dazed"]
         R.apply(trap, "pinned", ev)
-        assert "pinned" not in R.st(trap)["conditions"] and R.st(trap)["pinned_by"] is None
+        assert not R.has(trap, "pinned") and R.pinned_by(trap) is None
 
     def test_walking_past(self, make_char, trap):
         a = make_char("A")

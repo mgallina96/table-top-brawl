@@ -146,8 +146,9 @@ def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
             ds = held.get("damage_stat") or a.get("damage_stat")
             bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
             if "ranged" in held.get("tags", []) and t:
-                rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
-                out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
+                band = R.band_between(actor, t)
+                rm = held.get("range_mod", {}).get(band, 0)
+                out.append(f"Weapon at this distance ({band}): {rm:+d} to hit\n")
             if held.get("bleeds") or "sharp" in held.get("tags", []):
                 out.append("A hit makes the target bleed\n")
             out.append(

@@ -169,8 +169,10 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
             out.append("down")
         elif R.has(c, "unconscious"):
             out.append("out cold")
-        pin = s.get("pinned_by") if R.has(c, "pinned") else None
-        locked = [o["name"] for o in listed if o is not c and R.fid(o) != pin and R.get_range(c, o) == "clinch"]
+        pin = R.pinned_by(c)
+        locked = [
+            o["name"] for o in listed if o is not c and R.fid(o) != pin and R.band_between(c, o, grid) == "clinch"
+        ]
         if locked:
             out.append("locked up with " + names_list(locked))
         if pin and pin in names:
@@ -179,7 +181,7 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
             near_ = [
                 o["name"]
                 for o in listed
-                if o is not c and R.dist(c, o, grid) == 1 and R.get_range(c, o) != "clinch" and R.fid(o) != pin
+                if o is not c and R.band_between(c, o, grid) == "striking" and R.fid(o) != pin
             ]
             if near_:
                 out.append("close to " + names_list(near_))

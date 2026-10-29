@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from conftest import use_grid, ScriptedDice, always, common, spring_trap, Ground, rec
+from conftest import use_grid, ScriptedDice, always, common, spring_trap, Ground, rec, clinch
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -123,7 +123,7 @@ class TestShoveCells:
     def test_a_drag_default_and_given(self, make_char, plain, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(plain, (a, (8, 4)), (b, (9, 4)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         drag = common("drag")
         cells, end, _ = recorded(monkeypatch, a, drag, b, scene, plain)
         assert foreseen(a, drag, b, scene, plain) == cells and end == cells[-1]
@@ -136,7 +136,7 @@ class TestShoveCells:
     def test_a_throw_default_and_given(self, make_char, g, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (7, 5)), (b, (8, 5)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         throw = common("throw")
         cells, end, _ = recorded(monkeypatch, a, throw, b, scene, g)
         assert foreseen(a, throw, b, scene, g) == cells == [(6, 5)] and end == (6, 5)
@@ -168,7 +168,7 @@ class TestShovedInto:
     def test_not_backing_off(self, make_char):
         a, b = make_char("A"), make_char("B")
         scene = put(R.default_grid(), (a, (4, 4)), (b, (5, 4)))
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
         _, parts = value_parts(common("shove"), a, b, scene, None)
         assert all("backing off" not in label for label, _ in parts)
 
@@ -221,7 +221,7 @@ class TestLandAndDrag:
     def test_thrown_into_the_glass(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (7, 5)), (b, (8, 5)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         assert GLASS in R.land_cells(a, b, scene, g) and R.land_cells(a, b, scene, g)[0] != GLASS
         [m] = self.throws(a, scene, g)
         assert m.land == GLASS
@@ -233,7 +233,7 @@ class TestLandAndDrag:
     def test_plain_floor_all_round(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (3, 6)), (b, (4, 6)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         [m] = self.throws(a, scene, g)
         assert m.land is None
         ranked = AI.suggest(a, scene, ENV, grid=g, deep=False)
@@ -242,7 +242,7 @@ class TestLandAndDrag:
     def test_a_drag_to_the_stairwell(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (5, 3)), (b, (6, 3)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         drag = next(x for x in R.all_actions(a) if x["id"] == "drag")
         [m] = [m for m in AI.moves(a, scene, [drag], ENV, scene, grid=g) if m.action is drag]
         assert m.to is not None
@@ -266,9 +266,9 @@ class TestShovedIntoExposure:
         jab = common("jab")
         foes, threats = [e], {id(e): AI.threat(e)}
         kw = dict(grid=g, run_from=(7, 2), foes=foes, threats=threats)
-        with AI.at(a, (10, 1), scene):
+        with AI.at(a, (10, 1)):
             by_window = AI.place_score(jab, a, e, scene, None, **kw)
-        with AI.at(a, (10, 3), scene):
+        with AI.at(a, (10, 3)):
             by_floor = AI.place_score(jab, a, e, scene, None, **kw)
         assert by_window < by_floor
         best = AI.suggest(a, scene, ENV, grid=g, deep=False)[0]

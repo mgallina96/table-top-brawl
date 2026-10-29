@@ -15,7 +15,7 @@ from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import schema as S
-from conftest import Ground, ScriptedDice, action, common, use_grid, working, rec, Events
+from conftest import Ground, ScriptedDice, action, common, use_grid, working, rec, Events, clinch, end_grapples, arrange
 
 
 def put(c, x, y, *others, grid=None):
@@ -52,12 +52,12 @@ class TestNear:
         a, b = make_char("A"), make_char("B")
         put(a, 4, 4)
         put(b, 5, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         slam = common("wall_slam")
         assert R.why_not(a.session.state, R.Command(actor=a, action=slam, target=b, others=(), env=set())) == "defender isn't next to a wall"
         put(a, 2, 4, b)  # next to the wall: x = 0 is the wall, 1 is next to it
-        R.move_to(b, (1, 4), [a])
-        R.relate_scene(a, b, "clinch")
+        R.move_to(b, (1, 4))
+        clinch(a, b)
         assert R.why_not(a.session.state, R.Command(actor=a, action=slam, target=b, others=(), env=set())) is None
 
     def test_standing_on_the_feature_counts_and_neighbours_too(self, make_char):
@@ -75,7 +75,7 @@ class TestNear:
         a, b = make_char("A"), make_char("B")
         put(a, 4, 4)
         put(b, 5, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         rub = common("bark_rub")
         assert R.why_not(a.session.state, R.Command(actor=a, action=rub, target=b, others=(), env=set())) == "not next to a tree"
         grove = write_map(tmp_path, ["#####", "#.T.#", "#...#", "#####"], {
@@ -83,7 +83,7 @@ class TestNear:
             "T": {"name": "an oak", "tags": ["tree"], "blocks": True}})
         put(a, 2, 2, grid=grove)
         put(b, 3, 2, a, grid=grove)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         use_grid(a.session, grove)
         assert R.why_not(a.session.state, R.Command(actor=a, action=rub, target=b, others=(), env=set())) is None
 
@@ -237,7 +237,7 @@ class TestObjects:
         R.st(a)["holding"] = dict(BOTTLE)
         throw = common("throw_object")
         assert R.why_not(a.session.state, R.Command(actor=a, action=throw, target=b, others=(), env=set())) == "too far to throw"
-        R.move_to(b, (7, 4), [a])  # 6 cells
+        R.move_to(b, (7, 4))  # 6 cells
         assert R.why_not(a.session.state, R.Command(actor=a, action=throw, target=b, others=(), env=set())) is None
 
     def test_the_far_modifier_for_a_shot_from_afar(self, make_char, ground):
@@ -249,7 +249,7 @@ class TestObjects:
         shoot = common("shoot")
         ev = rec(a.session.resolve(R.Command(actor=a, action=shoot, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert ev["range_mod"] == -2  # far takes precedence over apart
-        R.move_to(b, (4, 4), [a])  # 3 cells: apart
+        R.move_to(b, (4, 4))  # 3 cells: apart
         ev = rec(a.session.resolve(R.Command(actor=a, action=shoot, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert ev["range_mod"] == -1
         assert R.range_mod(sling, a, b) == -1
@@ -310,7 +310,7 @@ class TestFlanking:
         a, d, f = trio
         base = jab_roll(a, d, [f])
         assert "flanked_by" not in base
-        R.move_to(f, (4, 3), [a, d])  # opposite the attacker
+        R.move_to(f, (4, 3))  # opposite the attacker
         flanked = jab_roll(a, d, [f])
         assert flanked["flanked_by"] == "F"
         assert flanked["attack_roll"] == base["attack_roll"] + 1
@@ -319,44 +319,44 @@ class TestFlanking:
     @pytest.mark.parametrize("cell", [(4, 2), (4, 4)])
     def test_the_two_cells_beside_the_opposite_one_count(self, trio, cell):
         a, d, f = trio
-        R.move_to(f, cell, [a, d])
+        R.move_to(f, cell)
         assert jab_roll(a, d, [f])["flanked_by"] == "F"
 
     @pytest.mark.parametrize("cell", [(2, 4), (3, 2), (3, 4), (2, 2)])
     def test_side_by_side_is_not_flanking(self, trio, cell):
         a, d, f = trio
-        R.move_to(f, cell, [a, d])
+        R.move_to(f, cell)
         assert "flanked_by" not in jab_roll(a, d, [f])
 
     def test_an_ally_who_cannot_act_does_not_flank(self, trio):
         a, d, f = trio
-        R.move_to(f, (4, 3), [a, d])
+        R.move_to(f, (4, 3))
         R.st(f)["hp"] = 0
         R.st(f)["conditions"]["down"] = None
         assert "flanked_by" not in jab_roll(a, d, [f])
 
     def test_an_enemy_or_a_stranger_does_not_flank(self, trio):
         a, d, f = trio
-        R.move_to(f, (4, 3), [a, d])
+        R.move_to(f, (4, 3))
         assert "flanked_by" not in jab_roll(a, d, [f], sides={"A": "us", "F": "them", "D": "them"})
         assert "flanked_by" not in jab_roll(a, d, [f], sides={})  # nobody is anybody's ally
 
     def test_it_does_not_stack(self, trio, make_char):
         a, d, f = trio
         g = make_char("G")
-        R.move_to(f, (4, 3), [a, d])
+        R.move_to(f, (4, 3))
         put(g, 4, 2, a, d, f)
         base_roll = jab_roll(a, d, [f])["attack_roll"]
         both = jab_roll(a, d, [f, g])
         assert both["attack_roll"] == base_roll  # one bonus whoever stands there
-        R.leave_grid(f, [a, d, g])
+        R.leave_grid(f)
         assert jab_roll(a, d, [g])["attack_roll"] == base_roll
 
     def test_only_opposed_attacks_on_an_adjacent_defender(self, trio):
         a, d, f = trio
-        R.move_to(f, (4, 3), [a, d])
+        R.move_to(f, (4, 3))
         assert R.flank_ally(a, d, [a, d, f], SIDES) is f
-        R.move_to(d, (3, 5), [a, f])
+        R.move_to(d, (3, 5))
         assert R.flank_ally(a, d, [a, d, f], SIDES) is None  # not next to each other any more
 
     def test_odds_take_the_bonus(self, trio):
@@ -376,7 +376,7 @@ class TestDrag:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         return a, b
 
     def test_the_common_action(self):
@@ -390,20 +390,19 @@ class TestDrag:
         a, b = clinched
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(1, 4)), ScriptedDice({"attack": 10, "defense": 1})))
         assert R.position(a) == (1, 4) and R.position(b) == (2, 4)  # the cell A left last
-        assert R.get_range(a, b) == "clinch" and R.get_range(b, a) == "clinch"
+        assert R.band_between(a, b) == "clinch" and R.band_between(b, a) == "clinch"
         assert ev["dragged"]["to"] == [1, 4] and ev["moved"]["dragging"] == "B"
         assert ev["dragged"]["place"] == {"rel": "by", "name": "the wall", "at": [0, 0]}
         assert "A hauls B toward the wall" in ev["summary"]  # A ends by the wall
 
     def test_pins_and_holds_survive_the_drag(self, clinched):
         a, b = clinched
-        R.st(b)["conditions"]["pinned"] = None
-        R.st(b)["pinned_by"] = "A"
+        arrange(b, pinned_by="A")
         R.st(b)["conditions"]["prone"] = None
-        R.st(b)["submission_hold"] = {"by": "A", "action": "choke", "name": "choke", "escape_penalty": 1, "hold": {}}
+        arrange(b, submission_hold={"by": "A", "action": "choke", "name": "choke", "escape_penalty": 1, "hold": {}})
         a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(3, 2)), ScriptedDice({"attack": 10, "defense": 1}))
-        assert R.st(b)["pinned_by"] == "A" and "pinned" in R.st(b)["conditions"]
-        assert R.st(b)["submission_hold"]["by"] == "A"
+        assert R.pinned_by(b) == "A" and R.has(b, "pinned")
+        assert R.hold_on(b)["holder"] == "A"
         assert R.dist(a, b) == 1
 
     def test_a_miss_moves_nobody(self, clinched):
@@ -433,10 +432,9 @@ class TestDrag:
 
     def test_not_while_pinned_and_a_drag_needs_a_clinch(self, clinched, make_char):
         a, b = clinched
-        R.st(a)["conditions"]["pinned"] = None
+        arrange(a, pinned_by="B")
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=(), env=set())) == "actor is pinned"
-        R.st(a)["conditions"].pop("pinned")
-        R.relate_scene(a, b, "striking")
+        end_grapples(a, b)
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=(), env=set())).startswith("wrong range")
 
     def test_schema(self):
@@ -557,14 +555,14 @@ class TestLanding:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 3)
         put(b, 4, 3, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         return a, b
 
     def test_lands_behind_the_thrower(self, clinched):
         a, b = clinched
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3})))
         assert R.position(b) == (2, 3) and R.has(b, "prone") and ev["landed"] == [2, 3]
-        assert R.get_range(a, b) == "striking" and R.dist(a, b) == 1
+        assert R.band_between(a, b) == "striking" and R.dist(a, b) == 1
 
     def test_the_first_free_cell_clockwise(self, clinched, make_char):
         a, b = clinched
@@ -589,7 +587,7 @@ class TestLanding:
         a, b = make_char("A"), make_char("B")
         put(a, 1, 1, grid=g)
         put(b, 2, 1, a, grid=g)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3})))
         assert R.position(b) == (2, 1) and R.has(b, "prone")
@@ -605,7 +603,7 @@ class TestLanding:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 3)
         put(b, 4, 3, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         a.session.save()
         b.session.save()
         code = R.main(["act", a["_path"], "throw", b["_path"], "--land", "3,2", "--seed", "1", "--dry-run"])
@@ -630,7 +628,7 @@ class TestSummaries:
         a, b = make_char("A2"), make_char("B2")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(1, 4)), ScriptedDice({"attack": 10, "defense": 1})))
         assert not re.search(r"\d", ev["summary"].replace("A2", "").replace("B2", ""))
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3})))

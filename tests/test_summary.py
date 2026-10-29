@@ -14,7 +14,7 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import narration as N
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, rec
+from conftest import ScriptedDice, action, common, initiative, rec, put
 from tui import press, settled, start
 
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
@@ -99,9 +99,9 @@ class TestWording:
     def test_numbers_in_flags_are_reworded(self, pair):
         a, b = pair
         R.st(b)["conditions"]["bleeding"] = [3, 3]
-        R.st(b)["submission_hold"] = {
+        put(b, submission_hold={
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
-        }
+        })
         ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 2})))
         assert "B loses 2 HP to bleeding" in ev["flags"] and "B takes 2 damage from the hold" in ev["flags"]
         assert ev["summary"] == (

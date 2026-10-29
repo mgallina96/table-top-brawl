@@ -308,7 +308,7 @@ def referee_outcome(side: str) -> dict:
     }
 
 
-RESET_KEYS = ("submission_hold", "submission_by", "compelled", "let_go", "position", "died_at")
+RESET_KEYS = ("compelled", "position", "died_at")
 KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdowns (wounds) into a match
 
 
@@ -327,7 +327,7 @@ def recover(status: dict, *, start: int | None = None) -> dict:
 
     Half their max HP back (rounded down) on top of the HP they ended with, below 0 included, at least 1 and never above
     the max; all their stamina;
-    no condition, hold, pin, submission progress, held object, range, position or `died_at`. Their knockdowns are
+    no condition, held object, position or `died_at` (a status holds no grapple). Their knockdowns are
     wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
     they played none, a bye or a walkover); `wounded` stays while any is left.
     """
@@ -337,11 +337,11 @@ def recover(status: dict, *, start: int | None = None) -> dict:
     end = s.get("knockdowns", 0)
     knockdowns = wounds_after(end if start is None else start, end)
     kept = {KEPT_WOUND: s.get("conditions", {}).get(KEPT_WOUND)} if knockdowns else {}
-    s.update(conditions=kept, knockdowns=knockdowns, holding=None, pinned_by=None, submission_progress=0, range={})
+    s.update(conditions=kept, knockdowns=knockdowns, holding=None)
     s["low_hp_checked"] = False
     for key in RESET_KEYS:
         s.pop(key, None)
-    return s
+    return R.drop_grapple_keys(s)
 
 
 def find_fighter(record: dict, arg: str) -> str | None:
@@ -460,7 +460,7 @@ class TournamentState:
         state.stages = data.get("stages", [])
         for stage in state.stages:
             stage.setdefault("kind", KNOCKOUT)
-        state.status = data.get("status", {})
+        state.status = {n: R.drop_grapple_keys(s) for n, s in data.get("status", {}).items()}  # older: grapple keys
         state.control.update(data.get("control", {}))
         state.current = data.get("current")
         state.winner = data.get("winner")

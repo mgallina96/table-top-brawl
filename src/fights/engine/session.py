@@ -6,10 +6,11 @@ which computes the new state with the engine's pure functions and commits it: on
 with the dice an `act` or `upkeep` rolled, so a fight can be replayed (`replay()`) and its last change taken back
 (`Session.undo()`).
 
-`fight.state` (version 4): `{"version": 4, "seq", "fighters": {id: status}, "present", "ground", "terrain", "sides",
-"env", "turns"?, "scenario"?, "map"?}`. Older files (by name, by id, none at all) are migrated on read. `turns` and
-`scenario` are the fight screen's (whose turn it is; the scenario's progress, the round included): the engine carries
-them and reads none.
+`fight.state` (version 5): `{"version": 5, "seq", "fighters": {id: status}, "present", "ground", "grapples",
+"terrain", "sides", "env", "turns"?, "scenario"?, "map"?}`. `grapples` are the clinch, pin and hold relations by
+fighter id; nothing stores a range. Older files (by name, by id, with the grapples in the statuses, none at all) are
+migrated on read. `turns` and `scenario` are the fight screen's (whose turn it is; the scenario's progress, the round
+included): the engine carries them and reads none.
 """
 
 from __future__ import annotations
@@ -152,7 +153,7 @@ class LiveFighter(Fighter):
 
 
 def state_record(state: FightState, seq: int = 0) -> dict:
-    """The state as `fight.state` keeps it (version 4), cells as files write them."""
+    """The state as `fight.state` keeps it (version 5), cells as files write them."""
     grid = state.defs.grid
     out = {
         "version": R.STATE_VERSION,
@@ -160,6 +161,7 @@ def state_record(state: FightState, seq: int = 0) -> dict:
         "fighters": {i: R.status_cells(copy.deepcopy(s), R.from_cell, None, grid) for i, s in state.fighters.items()},
         "present": [i for i in state.fighters if i in state.present],
         "ground": R.ground_record(state.ground, grid),
+        "grapples": copy.deepcopy(list(state.grapples)),
         "terrain": R.traps_record(state.traps, grid),
         "sides": dict(state.sides),
         "env": sorted(state.env),
@@ -174,9 +176,15 @@ def state_record(state: FightState, seq: int = 0) -> dict:
 
 
 def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -> FightState:
-    """The state a version-4 record keeps (cells back to the engine's); who has no sheet in `defs` isn't present."""
+    """The state a record keeps (cells back to the engine's); who has no sheet in `defs` isn't present.
+
+    A record from before version 5 has the grapples in its statuses (`range`, `pinned_by`, ...): they become relations
+    (R.migrate_grapples()).
+    """
     grid = defs.grid
     fighters = {i: R.status_cells(copy.deepcopy(s), R.to_cell, where, grid) for i, s in rec["fighters"].items()}
+    legacy = R.migrate_grapples(fighters, grid)
+    grapples = copy.deepcopy(rec["grapples"]) if isinstance(rec.get("grapples"), list) else legacy
     ground = [R.object_cells(o, R.to_cell, where, grid) for o in copy.deepcopy(rec.get("ground", []))]
     R.place_pool(ground, grid)
     return FightState(
@@ -184,6 +192,7 @@ def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -
         fighters=fighters,
         present=frozenset(i for i in rec.get("present", []) if i in fighters),
         ground=tuple(ground),
+        grapples=tuple(grapples),
         traps=R.traps_from(rec.get("terrain") or {}, grid),
         sides=dict(rec.get("sides", {})),
         env=frozenset(rec.get("env", [])),
@@ -236,7 +245,7 @@ def _old_scenario(folder: Path, sheet_paths: Sequence[str | Path], index: dict[s
 
 
 def _v3_record(folder: Path, data: Mapping, sheet_paths: Sequence[str | Path]) -> dict:
-    """A version-4 record from a version-3 one: the same, plus the scenario progress from the folder's settings."""
+    """A current record from a version-3 one: the same, plus the scenario progress from the folder's settings."""
     out = dict(data)
     out["version"] = R.STATE_VERSION
     if (scenario := _old_scenario(folder, sheet_paths, None)) is not None:
@@ -245,7 +254,7 @@ def _v3_record(folder: Path, data: Mapping, sheet_paths: Sequence[str | Path]) -
 
 
 def _migrated_record(folder: Path, data: Mapping | None, sheet_paths: Sequence[str | Path]) -> dict:
-    """A version-4 record from whatever the folder holds: a version-2 or name-keyed state, or only a fight.settings.
+    """A current record from whatever the folder holds: a version-2 or name-keyed state, or only a fight.settings.
 
     Older files give `present`, `sides` and `env` through the folder's `fight.settings` when it has them (the fight
     screen's fights), else everyone recorded is present with the sheets' own sides and no scene tags.
@@ -277,9 +286,11 @@ def _migrated_record(folder: Path, data: Mapping | None, sheet_paths: Sequence[s
 
 
 def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[dict | None, bool]:
-    """The record a fight folder holds as version 4, and whether it came from an older form (None: nothing there).
+    """The record a fight folder holds, and whether it came from an older form (None: nothing there).
 
-    A version-3 file keeps its command log (the entries replay the same): only a form older than that starts a new one.
+    A record of a version before 5 still has the grapples in its statuses (state_from_record() moves them). A
+    version-3 or version-4 file keeps its command log (the entries replay the same): only a form older than that
+    starts a new one.
 
     `fight.state` of a newer version stops with a message; an invalid one names the file.
     """
@@ -299,8 +310,10 @@ def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[di
     if version > R.STATE_VERSION:
         msg = f"fight.state: version {version} is newer than this program"
         raise SystemExit(msg)
-    if version == R.STATE_VERSION - 1:
+    if version == R.STATE_VERSION - 2:
         return _v3_record(folder, data, sheet_paths), False
+    if version == R.STATE_VERSION - 1:
+        return data, False  # version 4: the grapples are in the statuses, state_from_record() moves them
     if version < R.STATE_VERSION:
         return _migrated_record(folder, data, sheet_paths), True
     return data, False
@@ -515,7 +528,7 @@ class Session:
     def cleanup(self) -> list[tuple[str, str]]:
         """R.cleanup() of everyone present, logged as a `cleanup` entry when it changed something."""
         new, notes = R.cleanup(self.state)
-        if notes or new.fighters != self.state.fighters:
+        if notes or new.fighters != self.state.fighters or new.grapples != self.state.grapples:
             self._commit({"op": "cleanup"}, new)
         return notes
 
@@ -529,11 +542,6 @@ class Session:
         """`a` and `b` placed to be `r` apart (R.set_range())."""
         ida, idb = (x if isinstance(x, str) else x["_id"] for x in (a, b))
         self._commit({"op": "range", "a": ida, "b": idb, "r": r}, R.set_range(self.state, ida, idb, r))
-
-    def relate(self, a: str | Fighter, b: str | Fighter, r: str) -> None:
-        """The distance between `a` and `b` set to `r` without moving anyone (R.relate())."""
-        ida, idb = (x if isinstance(x, str) else x["_id"] for x in (a, b))
-        self._commit({"op": "relate", "a": ida, "b": idb, "r": r}, R.relate(self.state, ida, idb, r))
 
     def join(self, sheet: dict, status: dict | None = None) -> LiveFighter:
         """`sheet`'s fighter joins the scene: with `status`, else the one the fight recorded, else a fresh one."""
@@ -558,7 +566,11 @@ class Session:
         """`who` leaves the scene (their status is kept)."""
         fid = who if isinstance(who, str) else who["_id"]
         if fid in self.state.present:
-            self._commit({"op": "leave", "id": fid}, self.state.replace(present=self.state.present - {fid}))
+            left = self.state.replace(
+                present=self.state.present - {fid},
+                grapples=tuple(g for g in self.state.grapples if fid not in (g["holder"], g["held"])),
+            )
+            self._commit({"op": "leave", "id": fid}, left)
 
     def set_status(self, who: str | Fighter, status: dict) -> None:
         """`who`'s status replaced by a copy of `status`."""
@@ -582,8 +594,8 @@ class Session:
         """Change the state through a working copy: `fn(scene)` plays on a copy of everyone present.
 
         For setup and app code that arranges fighters in place (placing, taking off the map, re-relating): whoever's
-        status changed becomes a `status` entry and a changed ground a `ground` entry, so the log stays complete. The
-        traps and the scene's inputs are not changed this way.
+        status changed becomes a `status` entry, a changed ground a `ground` entry and changed grapples a `grapples`
+        entry, so the log stays complete. The traps and the scene's inputs are not changed this way.
         """
         scene = self.state.thaw()
         fn(scene)
@@ -595,6 +607,9 @@ class Session:
         if tuple(scene.ground) != tuple(state.ground):
             state = state.replace(ground=tuple(scene.ground))
             self._commit({"op": "ground", "ground": R.ground_record(state.ground, self.grid)}, state)
+        if tuple(scene.grapples) != state.grapples:
+            state = state.replace(grapples=tuple(scene.grapples))
+            self._commit({"op": "grapples", "grapples": copy.deepcopy(list(state.grapples))}, state)
 
     def set_ground(self, objects: Iterable[dict]) -> None:
         """The ground replaced by these objects (copied)."""
@@ -715,7 +730,7 @@ def joined_state(state: FightState, sheet: dict, status: dict | None = None) -> 
     fid = sheet["_id"]
     fighters = dict(state.fighters)
     if status is not None:
-        fighters[fid] = copy_status(status)
+        fighters[fid] = R.drop_grapple_keys(copy_status(status))
     elif fid not in fighters:
         fighters[fid] = R.fresh_status(sheet)
     return state.replace(
@@ -726,13 +741,15 @@ def joined_state(state: FightState, sheet: dict, status: dict | None = None) -> 
 
 
 def _reset(state: FightState, ids: Iterable[str]) -> FightState:
+    ids = list(ids)
     fighters = dict(state.fighters)
     for i in ids:
         if i in state.defs.sheets:
             fighters[i] = R.fresh_status(state.defs.sheets[i])
         else:
             fighters.pop(i, None)
-    return state.replace(fighters=fighters, ground=(), traps=Traps(), turns=None, scenario=None)
+    kept = tuple(g for g in state.grapples if not {g["holder"], g["held"]} & set(ids))
+    return state.replace(fighters=fighters, ground=(), grapples=kept, traps=Traps(), turns=None, scenario=None)
 
 
 def _acted(state: FightState) -> FightState:
@@ -762,7 +779,7 @@ def _moved(state: FightState, grid: dict) -> FightState:
     scene = state.thaw()
     for c in scene.fighters:
         if R.position(c) is not None:
-            R.unplace_scene(c, scene.fighters)
+            R.unplace_scene(c)
     for c in scene.fighters:
         R.st(c).pop("died_at", None)
     fighters = dict(state.fighters)
@@ -774,7 +791,9 @@ def _moved(state: FightState, grid: dict) -> FightState:
             fighters[i].pop("died_at", None)
     ground = [copy.deepcopy(o) for o in state.ground]
     R.place_pool(ground, grid, missing=False)
-    return state.replace(defs=state.defs.with_grid(grid), fighters=fighters, ground=tuple(ground), traps=Traps())
+    return state.replace(
+        defs=state.defs.with_grid(grid), fighters=fighters, ground=tuple(ground), grapples=(), traps=Traps()
+    )
 
 
 def _op_grid(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
@@ -801,7 +820,23 @@ def _op_join(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
 
 def _op_status(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
     status = R.status_cells(copy.deepcopy(e["status"]), R.to_cell, None, state.defs.grid)
-    return state.with_status(e["id"], status)
+    return state.with_status(e["id"], R.drop_grapple_keys(status))
+
+
+def _op_grapples(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    return state.replace(grapples=tuple(copy.deepcopy(e["grapples"])))
+
+
+def _op_relate(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    """An entry of a log from before grapples were relations: the distance between two set without moving anyone."""
+    scene = state.thaw([e["a"], e["b"]])
+    a, b = scene.by_id[e["a"]], scene.by_id[e["b"]]
+    if e["r"] == "clinch":
+        if R.clinch_problem(a, b) is None:
+            R.make_clinch(a, b, while_out=R.unable(a, b))
+    else:
+        R.end_grapples(a, b)
+    return scene.freeze()
 
 
 def _op_ground(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
@@ -821,9 +856,12 @@ OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
     "place": lambda s, e, _d: R.place(s, e["id"], R.to_cell(e["cell"], s.defs.grid)),
     "range": lambda s, e, _d: R.set_range(s, e["a"], e["b"], e["r"]),
-    "relate": lambda s, e, _d: R.relate(s, e["a"], e["b"], e["r"]),
+    "relate": _op_relate,
+    "grapples": _op_grapples,
     "join": _op_join,
-    "leave": lambda s, e, _d: s.replace(present=s.present - {e["id"]}),
+    "leave": lambda s, e, _d: s.replace(
+        present=s.present - {e["id"]}, grapples=tuple(g for g in s.grapples if e["id"] not in (g["holder"], g["held"]))
+    ),
     "status": _op_status,
     "ground": _op_ground,
     "sides": lambda s, e, _d: s.replace(sides=dict(e["sides"])),

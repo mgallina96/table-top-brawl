@@ -64,7 +64,18 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import paths, schema
 from fights.engine.events import Events
-from fights.engine.state import Command, Defs, Fighter, FightState, Library, Scene, Traps, copy_ground, copy_status
+from fights.engine.state import (
+    Command,
+    Defs,
+    Fighter,
+    FightState,
+    Library,
+    Scene,
+    Traps,
+    copy_grapples,
+    copy_ground,
+    copy_status,
+)
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
     COMPEL_FALLBACKS,
@@ -94,7 +105,7 @@ COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subf
 COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
 COMMON_CREATURES_PATH = paths.COMMON_CREATURES
 STATE = "fight.state"  # in a fight's folder: {"version": 3, "seq", "fighters": {id: status}, "present", "ground", ...}
-STATE_VERSION = 4  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
+STATE_VERSION = 5  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
 CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
 # traps (cell effects with `once`, legend entries with `hidden`) are the fight state's (`Traps`): `spent` holds
 # (x, y, i) for the i-th effect of the cell's entry once it fired there, `revealed` the hidden cells set off
@@ -140,7 +151,7 @@ def fresh_status(c: dict) -> dict:
     s = copy.deepcopy(c["starting_status"])
     s.pop("position", None)
     s.pop("died_at", None)
-    return s
+    return drop_grapple_keys(s)  # a starting status never holds a grapple (older sheets list the keys)
 
 
 def fid(c: dict) -> str:
@@ -535,9 +546,6 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         "max_stamina": max_st,
         "conditions": {},
         "holding": None,
-        "range": {},
-        "pinned_by": None,
-        "submission_progress": 0,
         "low_hp_checked": False,
     }
     sheet = {
@@ -757,12 +765,11 @@ def copy_fighters(chars: Iterable[Fighter], *, private: bool = True) -> list[Fig
     """Copies of the fighters that the rules may change freely: the statuses copied, the sheets shared.
 
     With `private` (the default) the copies live in a scene of their own (a copy of the ground and the traps of the
-    scene they were in): playing on them touches nothing of the original. Without it they share that scene, for
-    judging a command from another cell (why_not_scene()) where nothing is written but their own statuses.
+    scene they were in): playing on them touches nothing of the original. Without it they share the ground and the
+    traps of that scene, for judging a command from another cell (why_not_scene()) where nothing is written but their
+    own statuses and grapples (a copy of those in either case).
     """
     chars = list(chars)
-    if not private:
-        return [Fighter(c.sheet, copy_status(st(c)), c.scene) for c in chars]
     scenes: dict[int, Scene] = {}
     out = []
     for c in chars:
@@ -770,11 +777,14 @@ def copy_fighters(chars: Iterable[Fighter], *, private: bool = True) -> list[Fig
         new = scenes.get(id(old))
         if new is None:
             new = scenes[id(old)] = Scene(
-                ground=copy_ground(old.ground),
-                traps={"spent": set(old.traps["spent"]), "revealed": set(old.traps["revealed"])},
+                ground=copy_ground(old.ground) if private else old.ground,
+                traps={"spent": set(old.traps["spent"]), "revealed": set(old.traps["revealed"])}
+                if private
+                else old.traps,
             )
+            new.grapples = copy_grapples(old.grapples)  # the copies' relations are theirs in both cases
             new.hide_unrevealed, new.sides, new.env = old.hide_unrevealed, dict(old.sides), set(old.env)
-            new.grid, new.library = old.grid, old.library
+            new.grid, new.library, new.state = old.grid, old.library, old.state
         out.append(new.add(c.sheet, copy_status(st(c))))
     return out
 
@@ -813,7 +823,9 @@ def ai_view(c: dict) -> Iterator[None]:
 
 
 def has(c: dict, cond: str) -> bool:
-    """`c` has the condition (down or unconscious count as prone)."""
+    """`c` has the condition (down or unconscious count as prone; `pinned` is the pin relation on them)."""
+    if cond == "pinned":
+        return pin_on(c) is not None
     conds = st(c)["conditions"]
     return cond in conds or (cond == "prone" and ("down" in conds or "unconscious" in conds))
 
@@ -828,16 +840,21 @@ def dead(c: dict) -> bool:
     return dead_status(st(c))
 
 
+def can_act_status(s: dict) -> bool:
+    """A status with HP above 0 that is not unconscious: it can act."""
+    return s["hp"] > 0 and "unconscious" not in s["conditions"]
+
+
 def can_act(c: dict) -> bool:
     """Alive, above 0 HP and awake. Everyone else skips their turn (upkeep only)."""
-    return st(c)["hp"] > 0 and "unconscious" not in st(c)["conditions"]
+    return can_act_status(st(c))
 
 
 def knock_down(c: dict, ev: Events) -> None:
     """`c` goes down: out of any hold, one knockdown more, down and wounded, dropping what they hold."""
     s = st(c)
     s["conditions"].pop("unconscious", None)  # down supersedes being out cold
-    clear_hold(c)
+    end_hold(c)
     s["knockdowns"] = s.get("knockdowns", 0) + 1
     s["conditions"]["down"] = None
     s["conditions"]["wounded"] = None
@@ -852,7 +869,7 @@ def settle(c: dict, ev: Events, *, was_down: bool, was_dead: bool) -> None:
     if dead(c):
         st(c)["conditions"]["down"] = None
         st(c)["conditions"].pop("unconscious", None)
-        clear_hold(c)
+        end_hold(c)
         if not was_dead:
             ev.emit(EV.Died(who=fid(c)))
             if st(c).get("holding"):
@@ -922,6 +939,8 @@ def mod_parts(c: dict, which: str) -> list[list]:
     parts = [
         [x, CONDITIONS[x][i]] for x in st(c)["conditions"] if CONDITIONS[x][i] and not (i == 1 and x == "cornered")
     ]
+    if CONDITIONS["pinned"][i] and pin_on(c) is not None:  # derived: never in the stored conditions
+        parts.append(["pinned", CONDITIONS["pinned"][i]])
     if k := st(c).get("knockdowns", 0):
         parts.append([f"knocked down x{k}", -k])
     if st(c)["stamina"] <= 0:
@@ -935,48 +954,399 @@ def mods(c: dict) -> tuple[int, int]:
     k = st(c).get("knockdowns", 0)  # each knockdown is a permanent -1 to attack and defense
     atk = sum(CONDITIONS[x][0] for x in conds) - k
     dfn = sum(CONDITIONS[x][1] for x in conds if x != "cornered") - k
+    if pin_on(c) is not None:
+        atk, dfn = atk + CONDITIONS["pinned"][0], dfn + CONDITIONS["pinned"][1]
     if st(c)["stamina"] <= 0:
         atk, dfn = atk - 2, dfn - 2
     return atk, dfn
 
 
-def get_range(a: dict, b: dict) -> str:
-    """The distance between a and b as `a`'s sheet records it (default apart)."""
-    return st(a)["range"].get(fid(b), "apart")
+# --------------------------------------------------------------------------- grapples: clinch, pin, hold
+
+GRAPPLE_KINDS = ("clinch", "pin", "hold")
+LEGACY_GRAPPLE_KEYS = ("range", "pinned_by", "submission_by", "submission_progress", "submission_hold", "let_go")
 
 
-def relate_scene(a: dict, b: dict, r: str) -> None:
-    """Write the distance between a and b on both sheets (the `range` cache) without moving anyone.
+def drop_grapple_keys(s: dict) -> dict:
+    """A status without the keys grapples used to live in (LEGACY_GRAPPLE_KEYS) and a stored `pinned` condition."""
+    for key in LEGACY_GRAPPLE_KEYS:
+        s.pop(key, None)
+    s.get("conditions", {}).pop("pinned", None)
+    return s
 
-    Leaving a clinch releases a pin or a submission between the two.
+
+def _status_in(scene: Scene, i: str) -> dict | None:
+    """The status of fighter `i` in the fight `scene` plays on: the scene's own, else its origin state's (if present)."""
+    f = scene.by_id.get(i)
+    if f is not None:
+        return st(f)
+    state = scene.state
+    return state.fighters.get(i) if state is not None and i in state.present else None
+
+
+def scene_statuses(c: dict) -> dict[str, dict]:
+    """The status of everyone in the fight `c` is in (the scene's fighters, and those of its origin state besides)."""
+    sc = c.scene
+    out = {i: s for i, s in sc.state.fighters.items() if i in sc.state.present} if sc.state is not None else {}
+    out.update({i: st(f) for i, f in sc.by_id.items()})
+    return out
+
+
+def scene_name(scene: Scene, i: str) -> str:
+    """The name of fighter `i` in the fight `scene` plays on (the id when nothing knows a sheet for it)."""
+    f = scene.by_id.get(i)
+    if f is not None:
+        return f["name"]
+    sheets = scene.state.defs.sheets if scene.state is not None else {}
+    return sheets[i]["name"] if i in sheets else i
+
+
+def _clinch_in(grapples: Iterable[dict], ia: str, ib: str) -> dict | None:
+    """The clinch relation joining fighters `ia` and `ib` in `grapples`, or None."""
+    for g in grapples:
+        if g["kind"] == "clinch" and (
+            (g["holder"] == ia and g["held"] == ib) or (g["holder"] == ib and g["held"] == ia)
+        ):
+            return g
+    return None
+
+
+def pin_on(c: dict) -> dict | None:
+    """The pin relation holding `c` down, or None."""
+    i = fid(c)
+    for g in c.scene.grapples:
+        if g["kind"] == "pin" and g["held"] == i:
+            return g
+    return None
+
+
+def pinned_by(c: dict) -> str | None:
+    """The id of whoever pins `c` down, or None."""
+    g = pin_on(c)
+    return g["holder"] if g else None
+
+
+def hold_on(c: dict) -> dict | None:
+    """The submission hold relation on `c` (its `progress` and `lock`), or None."""
+    i = fid(c)
+    for g in c.scene.grapples:
+        if g["kind"] == "hold" and g["held"] == i:
+            return g
+    return None
+
+
+def hold_lock(c: dict) -> dict | None:
+    """The lock of the submission hold on `c` ({action, name, escape_penalty, hold}), None until it closes."""
+    g = hold_on(c)
+    return g["lock"] if g else None
+
+
+def hold_progress(c: dict, by: dict | None = None) -> int:
+    """The progress of the submission hold on `c` (0 for none; with `by`, only if they are the holder)."""
+    g = hold_on(c)
+    return g["progress"] if g and (by is None or g["holder"] == fid(by)) else 0
+
+
+def clinch_between(a: dict, b: dict) -> dict | None:
+    """The clinch relation joining `a` and `b`, or None."""
+    return _clinch_in(a.scene.grapples, fid(a), fid(b))
+
+
+def clinch_partners(c: dict) -> list[str]:
+    """The ids of everyone `c` is in a clinch with, in the order the relations were made."""
+    i = fid(c)
+    return [
+        g["held"] if g["holder"] == i else g["holder"]
+        for g in c.scene.grapples
+        if g["kind"] == "clinch" and i in (g["holder"], g["held"])
+    ]
+
+
+def clinched(c: dict) -> bool:
+    """`c` is in a clinch with someone."""
+    return bool(clinch_partners(c))
+
+
+def band_between(a: dict, b: dict, grid: dict | None = None) -> str:
+    """The range band between `a` and `b`, from their cells and the clinch relations: clinch, striking or apart.
+
+    Apart when either has no cell (unplaced, fled), is dead, or is not next to the other (reach_dist() on `grid`,
+    else the map the scene is played on: the two ends of a stair are 1 apart); otherwise clinch when a clinch
+    relation joins them, else striking. Nothing stores it.
     """
-    old = get_range(a, b)
-    st(a)["range"][fid(b)] = r
-    st(b)["range"][fid(a)] = r
-    if old == "clinch" and r != "clinch":
-        for x, y in ((a, b), (b, a)):
-            if st(x).get("pinned_by") == fid(y):
-                release_pin(x)
-            elif fid(y) in ((st(x).get("submission_hold") or {}).get("by"), st(x).get("submission_by")):
-                clear_hold(x)
+    pa, pb = position(a), position(b)
+    if pa is None or pb is None or fid(a) == fid(b) or dead(a) or dead(b):
+        return "apart"
+    sc = a.scene
+    if reach_dist(pa, pb, grid if grid is not None else sc.grid or shown_map()) != 1:
+        return "apart"
+    return "clinch" if _clinch_in(sc.grapples, fid(a), fid(b)) else "striking"
+
+
+def state_band(state: FightState, a: str, b: str) -> str:
+    """band_between() for fighters `a` and `b` (ids) of a state."""
+    view = state.view([a, b])
+    return band_between(view.by_id[a], view.by_id[b])
+
+
+def reach_of(c: dict, grid: dict | None = None) -> dict[str, str]:
+    """Everyone within reach of `c` in the fight (alive, on a cell next to theirs): {id: "striking" | "clinch"}."""
+    p = position(c)
+    if p is None or dead(c):
+        return {}
+    sc, me = c.scene, fid(c)
+    grid = grid if grid is not None else sc.grid or shown_map()
+    near = {}
+    for i, s in scene_statuses(c).items():
+        q = s.get("position")
+        if i != me and q and not dead_status(s) and reach_dist(p, (q[0], q[1]), grid) == 1:
+            near[i] = "clinch" if _clinch_in(sc.grapples, me, i) else "striking"
+    return near
+
+
+def held_by(h: dict, others: Sequence[dict]) -> list:
+    """The characters of `others` that h is holding down: pinned by h, or caught in a submission h has locked."""
+    i = fid(h)
+    held = {
+        g["held"]
+        for g in h.scene.grapples
+        if g["holder"] == i and (g["kind"] == "pin" or (g["kind"] == "hold" and g["lock"]))
+    }
+    return [o for o in others if fid(o) != i and fid(o) in held]
+
+
+def clinchers(c: dict, others: Sequence[dict]) -> list:
+    """Everyone in `others` clinched with `c` who can still act.
+
+    Everyone in `others` clinched with `c` who can still act (down or unconscious holders don't keep anyone
+    down; the dead have let go already).
+    """
+    mine = set(clinch_partners(c))
+    return [o for o in others if o is not c and fid(o) in mine and not dead(o) and can_act(o)]
+
+
+def _add_grapple(c: dict, g: dict) -> dict:
+    c.scene.grapples.append(g)
+    return g
+
+
+def unable(*chars: dict) -> list[str]:
+    """The ids of those of `chars` who can't act (down, unconscious, dead): a clinch made now records them."""
+    return [fid(x) for x in chars if not can_act(x)]
+
+
+def make_clinch(holder: dict, held: dict, *, while_out: Iterable[str] = ()) -> dict:
+    """The clinch between two fighters standing next to each other (the one there already when they have one)."""
+    if (g := clinch_between(holder, held)) is not None:
+        return g
+    return _add_grapple(
+        holder, {"kind": "clinch", "holder": fid(holder), "held": fid(held), "while_out": sorted(while_out)}
+    )
+
+
+def clinch_problem(a: dict, b: dict, grid: dict | None = None) -> str | None:
+    """Why `a` and `b` can't be in a clinch (dead, not both placed, not next to each other), or None."""
+    for x in (a, b):
+        if dead(x):
+            return f"{x['name']} is dead"
+    pa, pb = position(a), position(b)
+    if pa is None or pb is None:
+        return "both need a cell to be in a clinch"
+    if reach_dist(pa, pb, grid if grid is not None else a.scene.grid or shown_map()) != 1:
+        return "a clinch needs fighters on adjacent cells"
+    return None
+
+
+def grapple_scene(kind: str, holder: dict, held: dict, **fields: object) -> dict:
+    """Add a grapple relation (setup, tests): the checks, then the relation (ValueError with the reason).
+
+    A `clinch` needs both fighters placed on adjacent cells and alive (`while_out`: the ids of the pair who can't
+    act); a `pin` or a `hold` (`progress`, `lock`) needs the clinch between them already. A pin replaces the one on
+    `held`, a hold the one on `held`. Returns the relation.
+    """
+    if kind not in GRAPPLE_KINDS:
+        msg = f"unknown grapple {kind!r} (known: {', '.join(GRAPPLE_KINDS)})"
+        raise ValueError(msg)
+    if why := clinch_problem(holder, held):
+        raise ValueError(why)
+    if kind == "clinch":
+        return make_clinch(holder, held, while_out=fields.get("while_out") or ())
+    if clinch_between(holder, held) is None:
+        msg = f"a {kind} needs a clinch between {holder['name']} and {held['name']}"
+        raise ValueError(msg)
+    if kind == "pin":
+        end_pin(held)
+        return _add_grapple(holder, {"kind": "pin", "holder": fid(holder), "held": fid(held)})
+    end_hold(held)
+    return _add_grapple(
+        holder,
+        {
+            "kind": "hold",
+            "holder": fid(holder),
+            "held": fid(held),
+            "progress": fields.get("progress", 1),
+            "lock": fields.get("lock"),
+        },
+    )
+
+
+def add_pin(holder: dict, held: dict) -> bool:
+    """A hit pinned `held`: the pin, and the clinch it lives in when they are next to each other and not in one yet.
+
+    False when the two can't be in a clinch (nothing is pinned).
+    """
+    if clinch_problem(holder, held) is not None:
+        return False
+    make_clinch(holder, held, while_out=unable(holder, held))
+    grapple_scene("pin", holder, held)
+    return True
+
+
+def _drop(c: dict, keep: Callable[[dict], bool]) -> None:
+    """Keep only the relations of `c`'s scene for which `keep(relation)` holds."""
+    gl = c.scene.grapples
+    if gl:
+        gl[:] = [g for g in gl if keep(g)]
+
+
+def end_grapples(a: dict, b: dict) -> None:
+    """Every relation between `a` and `b` ends: the clinch, a pin either way, a hold either way."""
+    ia, ib = fid(a), fid(b)
+    _drop(a, lambda g: {g["holder"], g["held"]} != {ia, ib})
+
+
+def end_all_grapples(c: dict) -> None:
+    """Every relation `c` is in ends (they left the fight, or fell)."""
+    i = fid(c)
+    _drop(c, lambda g: i not in (g["holder"], g["held"]))
+
+
+def end_pin(c: dict) -> None:
+    """The pin on `c` ends."""
+    i = fid(c)
+    _drop(c, lambda g: not (g["kind"] == "pin" and g["held"] == i))
+
+
+def end_hold(c: dict) -> None:
+    """The submission hold on `c` ends: no progress, no hold effects at the end of their turns."""
+    i = fid(c)
+    _drop(c, lambda g: not (g["kind"] == "hold" and g["held"] == i))
+
+
+def release_pin(c: dict) -> None:
+    """`c` is free of the pin (and of any hold on them)."""
+    end_pin(c)
+    end_hold(c)
+
+
+def clear_while_out(c: dict) -> None:
+    """`c` can act again: they are in no clinch's `while_out` any more (going down again ends their clinches)."""
+    i = fid(c)
+    for g in c.scene.grapples:
+        if g["kind"] == "clinch" and i in g["while_out"]:
+            g["while_out"] = [x for x in g["while_out"] if x != i]
+
+
+def _clinch_holds(scene: Scene, g: dict, grid: dict | None) -> bool:
+    """A clinch relation can stand: both fighters alive, placed and next to each other.
+
+    A scene made by hand (no state behind it) does not judge a fighter it does not hold.
+    """
+    ends = [_status_in(scene, g["holder"]), _status_in(scene, g["held"])]
+    if scene.state is None:
+        ends = [s for s in ends if s is not None]
+    elif None in ends:
+        return False
+    cells = []
+    for s in ends:
+        if dead_status(s) or not s.get("position"):
+            return False
+        cells.append(tuple(s["position"]))
+    return len(cells) < 2 or reach_dist(cells[0], cells[1], grid) == 1
+
+
+def prune_grapples(scene: Scene, grid: dict | None = None) -> None:
+    """Drop the relations that can't hold any more; run after every change of position and by cleanup().
+
+    A clinch ends when its pair is not both alive, placed and next to each other (`grid`, else the scene's map); a
+    pin or a hold ends with the clinch between its pair.
+    """
+    gl = scene.grapples
+    if not gl:
+        return
+    grid = grid if grid is not None else scene.grid or shown_map()
+    kept = [g for g in gl if g["kind"] != "clinch" or _clinch_holds(scene, g, grid)]
+    pairs = {frozenset((g["holder"], g["held"])) for g in kept if g["kind"] == "clinch"}
+    kept = [g for g in kept if g["kind"] == "clinch" or frozenset((g["holder"], g["held"])) in pairs]
+    if len(kept) != len(gl):
+        gl[:] = kept
+
+
+def migrate_grapples(fighters: dict[str, dict], grid: dict | None = None) -> list[dict]:
+    """The grapple relations an older record's statuses stand for; the old keys leave the statuses.
+
+    `fighters` maps an id to its status (cells as the engine has them): a clinch for each pair either status records
+    as clinch, when both are alive, placed and next to each other on `grid`; a pin for each `pinned_by` and a hold for
+    each `submission_by` with progress inside such a clinch (its lock from `submission_hold`); the fighters whose
+    `let_go` was true in the `while_out` of their clinches. The keys of LEGACY_GRAPPLE_KEYS and a stored `pinned`
+    condition are dropped from every status.
+    """
+    grid = grid if grid is not None else shown_map()
+    clinches: dict[frozenset, dict] = {}
+    for i, s in fighters.items():
+        for o, r in (s.get("range") or {}).items():
+            pair = frozenset((i, o))
+            if r != "clinch" or o not in fighters or pair in clinches:
+                continue
+            a, b = fighters[i], fighters[o]
+            if any(dead_status(x) or not x.get("position") for x in (a, b)):
+                continue
+            if reach_dist(tuple(a["position"]), tuple(b["position"]), grid) == 1:
+                clinches[pair] = {
+                    "kind": "clinch",
+                    "holder": i,
+                    "held": o,
+                    "while_out": [x for x in (i, o) if fighters[x].get("let_go")],
+                }
+    grapples = list(clinches.values())
+    for i, s in fighters.items():
+        if (by := s.get("pinned_by")) and frozenset((i, by)) in clinches:
+            grapples.append({"kind": "pin", "holder": by, "held": i})
+        lock = s.get("submission_hold") or None
+        by = s.get("submission_by") or (lock or {}).get("by")
+        if by and s.get("submission_progress", 0) >= 1 and frozenset((i, by)) in clinches:
+            grapples.append(
+                {
+                    "kind": "hold",
+                    "holder": by,
+                    "held": i,
+                    "progress": s["submission_progress"],
+                    "lock": {k: lock[k] for k in ("action", "name", "escape_penalty", "hold") if k in lock}
+                    if lock
+                    else None,
+                }
+            )
+    for s in fighters.values():
+        drop_grapple_keys(s)
+    return grapples
 
 
 def set_range_scene(a: dict, b: dict, r: str, others: Sequence[dict] = (), grid: dict | None = None) -> None:
     """Setup helper: make the distance between a and b `r`, placing them on the map to match.
 
     Setup helper (tests, the CLI's `range`, balance scenarios, the fight screen's range key): make the distance
-    between a and b `r`, placing them on the map to match. Two unplaced fighters: the first goes to the free cell
-    two left of the centre of the middle row, the second east of them (distance 1, or APART_SETUP for apart). One
-    placed: the other goes to the nearest free cell at that distance. Both placed: clinch <-> striking is only the
-    relation; a distance change moves the second one. `others` (the rest of the scene) are avoided and, as far as
-    possible, kept at the distance the mover's sheet records; without them, whoever set_range()/place() last put
-    on the grid under those names is avoided. The engine itself only moves fighters through move_to() and push().
+    between a and b `r`, placing them on the map to match, and add the clinch relation between them (clinch) or end
+    every relation between them (striking, apart). Two unplaced fighters: the first goes to the free cell two left of
+    the centre of the middle row, the second east of them (distance 1, or APART_SETUP for apart). One placed: the
+    other goes to the nearest free cell at that distance. Both placed: clinch <-> striking is only the relation; a
+    distance change moves the second one. Every other placed fighter of the scene (and `others`) is avoided. The
+    engine itself only moves fighters through move_to() and push().
     """
     for x in (a, b):
         if dead(x):
             msg = f"{x['name']} is dead"
             raise ValueError(msg)
-    grid = grid or default_grid()
+    grid = grid or a.scene.grid or default_grid()
     anchor, mover = (b, a) if position(a) is None and position(b) is not None else (a, b)
     known = known_cells(anchor, mover, others)
     if position(anchor) is None:
@@ -985,8 +1355,11 @@ def set_range_scene(a: dict, b: dict, r: str, others: Sequence[dict] = (), grid:
     ok = pm is not None and pm != pa and (cell_dist(pa, pm) >= APART if r == "apart" else cell_dist(pa, pm) == 1)
     if not ok:
         st(mover)["position"] = list(setup_cell(mover, pa, r, pm, grid, known=known))
-
-    relate_scene(a, b, r)
+    prune_grapples(a.scene, grid)  # the move may have taken the mover out of other clinches
+    if r == "clinch":
+        make_clinch(a, b, while_out=unable(a, b))
+    else:
+        end_grapples(a, b)
 
 
 # --------------------------------------------------------------------------- the grid
@@ -2026,82 +2399,45 @@ def place_problem(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), gr
 
 
 def place_scene(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), grid: dict | None = None) -> None:
-    """Put `c` on `cell` (ValueError with the reason when it can't) and update the distances to `chars`."""
+    """Put `c` on `cell` (ValueError with the reason when it can't); the grapples the move breaks end."""
     if why := place_problem(c, cell, chars, grid):
         raise ValueError(why)
     st(c)["position"] = list(cell)
+    prune_grapples(c.scene, grid)
 
-    sync_ranges([c, *(o for o in chars if o is not c)], grid=grid)
 
-
-def move_to(c: dict, cell: tuple[int, int], chars: Sequence[dict], grid: dict | None = None) -> None:
-    """The engine moving `c` (its legality is the caller's): new cell, distances updated for everyone (on `grid`)."""
+def move_to(c: dict, cell: tuple[int, int], grid: dict | None = None) -> None:
+    """The engine moving `c` (its legality is the caller's): new cell, the grapples it breaks ended (on `grid`)."""
     st(c)["position"] = list(cell)
-    sync_ranges(chars, mover=c, grid=grid)
+    prune_grapples(c.scene, grid)
 
 
-def unplace_scene(c: dict, chars: Sequence[dict]) -> None:
-    """Take `c` off the map (a recorded cell that means nothing here): no position, apart from everyone."""
-    st(c).setdefault("range", {})
+def unplace_scene(c: dict) -> None:
+    """Take `c` off the map (a recorded cell that means nothing here): no position, in no grapple."""
     st(c).pop("position", None)
-    for o in chars:
-        if o is not c:
-            st(o).setdefault("range", {})
-            relate_scene(c, o, "apart")
+    end_all_grapples(c)
 
 
-def leave_grid(c: dict, others: Sequence[dict]) -> None:
-    """Dead or fled: apart from everyone (pins and holds between them end) and no cell any more."""
-    for o in others:
-        if o is not c:
-            relate_scene(c, o, "apart")
+def leave_grid(c: dict) -> None:
+    """Dead or fled: in no grapple and no cell any more."""
+    end_all_grapples(c)
     st(c).pop("position", None)
-
-
-def sync_ranges(chars: Iterable[dict], mover: dict | None = None, grid: dict | None = None) -> None:
-    """Rewrite the `range` cache of every placed pair from their cells.
-
-    Rewrite the `range` cache of every placed pair from their cells: clinch stays clinch while they are adjacent,
-    otherwise striking at distance 1 and apart beyond; a clinch whose pair is no longer adjacent ends through
-    relate() (pins and holds are released). Pairs where someone isn't placed keep what they have. With `mover`
-    (the one who just moved) only that fighter's pairs are rewritten: the others haven't changed. Distances are
-    reach_dist() on `grid` (default: shown_map()): the two ends of a stair are adjacent.
-    """
-    grid = grid if grid is not None else shown_map()
-    live, seen = [], set()
-    for c in chars:
-        if id(c) not in seen and on_grid(c):
-            seen.add(id(c))
-            live.append(c)
-    if mover is not None:
-        if not on_grid(mover):
-            return
-        pairs = [(mover, b) for b in live if b is not mover]
-    else:
-        pairs = [(a, b) for i, a in enumerate(live) for b in live[i + 1 :]]
-    for a, b in pairs:
-        d = reach_dist(position(a), position(b), grid)
-        old = get_range(a, b)
-        new = "clinch" if old == "clinch" and d == 1 else "striking" if d == 1 else "apart"
-        if new != old or fid(b) not in st(a)["range"]:
-            relate_scene(a, b, new)
-
-
-def derived_range(a: dict, b: dict, grid: dict | None = None) -> str | None:
-    """What the cache should say about a and b given their cells on `grid` (None when one isn't on the grid)."""
-    d = dist(a, b, grid)
-    if d is None or dead(a) or dead(b):
-        return None
-    return ("clinch" if get_range(a, b) == "clinch" else "striking") if d == 1 else "apart"
 
 
 def known_cells(anchor: dict, mover: dict, others: Sequence[dict] = ()) -> dict:
     """set_range()'s picture of who else stands where.
 
-    set_range()'s picture of who else stands where: `others` (the rest of the scene), keyed by fighter id.
+    set_range()'s picture of who else stands where: every other fighter of the fight on a cell (the scene's, and
+    `others`), keyed by fighter id.
     """
     skip = {fid(anchor), fid(mover)}
-    return {fid(o): position(o) for o in others if fid(o) not in skip and on_grid(o)}
+    found = {
+        i: (s["position"][0], s["position"][1])
+        for i, s in scene_statuses(anchor).items()
+        if i not in skip and s.get("position") and not dead_status(s)
+    }
+    found.update({fid(o): position(o) for o in others if fid(o) not in skip and on_grid(o)})
+    return found
 
 
 def start_cell(grid: dict, taken: Collection[tuple[int, int]] = ()) -> tuple:
@@ -2122,8 +2458,9 @@ def setup_cell(
     """Where set_range() puts `mover` to be `r` from anchor_cell.
 
     Where set_range() puts `mover` to be `r` from anchor_cell: a free cell at distance 1 (striking, clinch) or
-    APART_SETUP (apart; farther, then 2, when there's no room), keeping as many of the mover's recorded distances
-    to `known` fighters as it can, then the nearest to where they stand (or to the east of the anchor).
+    APART_SETUP (apart; farther, then 2, when there's no room), keeping as many of the mover's distances to `known`
+    fighters (in reach or not, as where they stand now) as it can, then the nearest to where they stand (or to the
+    east of the anchor).
     """
     rings = [1] if r != "apart" else [APART_SETUP, *range(APART_SETUP + 1, 3 * max(grid["w"], grid["h"])), 2]
     taken = set(known.values()) | {tuple(anchor_cell)}
@@ -2137,8 +2474,8 @@ def setup_cell(
 
         def miss(cell: tuple[int, int]) -> int:
             return sum(
-                (st(mover)["range"].get(i, "apart") == "apart") != (cell_dist(cell, at) >= APART)
-                for i, at in known.items()
+                (current is None or cell_dist(current, at) >= APART) != (cell_dist(cell, at) >= APART)
+                for at in known.values()
             )
 
         return min(cells, key=lambda c: (miss(c), (c[0] - ideal[0]) ** 2 + (c[1] - ideal[1]) ** 2, c[1], c[0]))
@@ -2211,8 +2548,8 @@ def rooted(c: dict) -> bool:
 def move_block(c: dict, others: Sequence[dict] | None = None) -> str | None:
     """Why `c` can't move at all (fixed, not placed, clinched, pinned, on the ground), or None.
 
-    `others`: the scene. With it, a clinch with someone who can't act (down, unconscious) doesn't hold `c` (they
-    walk away, and the move ends the clinch); without it, every clinch holds (the safe answer).
+    A clinch with someone who can't act (down, unconscious) doesn't hold `c` (they walk away, and the move ends the
+    clinch). `others`: the scene, to find that someone in (else the fight `c` is in has them).
     """
     if fixed(c):
         return "fixed"
@@ -2222,12 +2559,12 @@ def move_block(c: dict, others: Sequence[dict] | None = None) -> str | None:
 
 
 def _held_still(c: dict, others: Sequence[dict] | None = None) -> str | None:
-    """move_block() for a placed fighter: clinched (with someone who can act, when `others` tell), pinned, down."""
+    """move_block() for a placed fighter: clinched (with someone who can act), pinned, rooted, down."""
     scene = {fid(o): o for o in others} if others is not None else {}
-    if n := next(
-        (n for n, r in st(c)["range"].items() if r == "clinch" and (n not in scene or can_act(scene[n]))), None
-    ):
-        return f"clinched with {scene[n]['name'] if n in scene else n}"
+    for n in clinch_partners(c):
+        s = st(scene[n]) if n in scene else _status_in(c.scene, n)
+        if s is None or can_act_status(s):
+            return f"clinched with {scene[n]['name'] if n in scene else scene_name(c.scene, n)}"
     if has(c, "pinned"):
         return "pinned"
     if rooted(c):
@@ -2740,7 +3077,7 @@ def ghost(c: dict, cell: tuple[int, int]) -> Fighter:
     g = {"_id": fid(c), "name": c["name"], "stats": c["stats"]}
     if c.get("speed"):
         g["speed"] = c["speed"]
-    return Fighter.stub(g, {"position": list(cell), "conditions": {}, "range": {}, "hp": 1})
+    return Fighter.stub(g, {"position": list(cell), "conditions": {}, "hp": 1})
 
 
 def then_budget(
@@ -3020,7 +3357,7 @@ def push(
             "name"
         ]  # the ground they skid on
     if way.cells:
-        move_to(target, way.cells[-1], chars, grid)
+        move_to(target, way.cells[-1], grid)
     return max(0, n - len(way.cells))
 
 
@@ -3174,7 +3511,7 @@ def fall(c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, dice
         return
     below, n, obstacle, dest = fall_landing(start, c, scene, grid)
     edge = shown_entry(grid, start, traps_of(c))["name"]
-    move_to(c, dest, scene, grid)
+    move_to(c, dest, grid)
     shoved_onto(trail, c, [below, dest] if obstacle else [dest])
     ck = Roll().die(dice.roll("fall_check", c)).stat(c, "AGI")
     check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
@@ -3467,31 +3804,7 @@ def range_mod(weapon: dict, actor: dict, target: dict, grid: dict | None = None)
     mods, d = weapon.get("range_mod", {}), throw_dist(actor, target, grid)
     if "far" in mods and d is not None and d >= THROW_RANGE:
         return mods["far"]
-    return mods.get(get_range(actor, target), 0)
-
-
-def clear_hold(c: dict) -> None:
-    """The submission on c is over: no progress, no hold effects at the end of their turns."""
-    st(c)["submission_progress"] = 0
-    st(c)["submission_hold"] = None
-    st(c)["submission_by"] = None
-
-
-def release_pin(c: dict) -> None:
-    """`c` is free of the pin (and of any hold on them)."""
-    st(c)["pinned_by"] = None
-    st(c)["conditions"].pop("pinned", None)
-    clear_hold(c)
-
-
-def held_by(h: dict, others: Sequence[dict]) -> list:
-    """The characters h is holding down: pinned by h, or caught in a submission h applied."""
-    return [
-        o
-        for o in others
-        if fid(o) != fid(h)
-        and (st(o).get("pinned_by") == fid(h) or (st(o).get("submission_hold") or {}).get("by") == fid(h))
-    ]
+    return mods.get(band_between(actor, target, grid), 0)
 
 
 def pass_out(c: dict, turns: int, ev: Events) -> None:
@@ -3505,7 +3818,7 @@ def pass_out(c: dict, turns: int, ev: Events) -> None:
     if s.get("holding"):
         ev.emit(EV.Dropped(who=fid(c), item=s["holding"]["name"]))
         drop_held(c)
-    clear_hold(c)
+    end_hold(c)
     ev.emit(EV.PassedOut(who=fid(c), turns=turns))
 
 
@@ -3515,11 +3828,6 @@ def wake(c: dict, ev: Events) -> None:
         del st(c)["conditions"]["unconscious"]
         ev.emit(EV.WokeUp(who=fid(c)))
         apply(c, "dazed", ev)
-
-
-def clinched(c: dict) -> bool:
-    """`c` is in a clinch with someone."""
-    return any(r == "clinch" for r in st(c)["range"].values())
 
 
 def bleeds(c: dict) -> list:
@@ -3533,10 +3841,10 @@ def apply(c: dict, cond: str, ev: Events, turns: int | None = None) -> None:
 
     Conditions that last until removed (prone, pinned, cornered, ...) ignore `turns`. `unconscious` knocks them out
     through pass_out() (event, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a
-    hold's effects.
+    hold's effects. `pinned` is not a condition that is stored: a hit that pins adds the relation (add_pin()).
     """
     s = st(c)
-    if cond == "pinned" and fixed(c):  # nothing to hold down
+    if cond == "pinned":  # a pin is a relation (add_pin()), made where the holder is known
         return
     default = CONDITIONS[cond][2]
     timer = default if default is None else (turns or default)
@@ -3595,6 +3903,15 @@ def apply_all(c: dict, entries: list, ev: Events) -> list[str]:
     return order + (["bleeding"] if bleeding else [])
 
 
+def remove_condition(c: dict, cond: str) -> bool:
+    """Take the condition off `c` (the pin on them for `pinned`); whether they had it."""
+    if cond == "pinned":
+        had = pin_on(c) is not None
+        release_pin(c)
+        return had
+    return st(c)["conditions"].pop(cond, "-") != "-"
+
+
 def given(ev: Events, c: dict, conds: Iterable[str], *, new_only: bool = False) -> None:
     """The action gave `c` these conditions: a `ConditionApplied` each (`new_only`: not one they were just given)."""
     for cond in conds:
@@ -3642,13 +3959,13 @@ def band(c: dict) -> dict:
         "stamina": s["stamina"],
         "max_stamina": s["max_stamina"],
         "stamina_band": "fresh" if sp > SP_FRESH else "tiring" if sp > SP_TIRING else "exhausted",
-        "conditions": sorted(s["conditions"]),
+        "conditions": sorted([*s["conditions"], *(["pinned"] if pin_on(c) else [])]),
         "bleeding_stacks": len(bleeds(c)),
         "holding": (s["holding"] or {}).get("name"),
-        "range": dict(s["range"]),
+        "range": reach_of(c),
         "position": s.get("position"),
         "died_at": s.get("died_at"),
-        "pinned_by": s.get("pinned_by"),
+        "pinned_by": pinned_by(c),
     }
 
 
@@ -3689,7 +4006,7 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
         copies = copy_fighters(scene, private=False)
         mirror = {id(c): x for c, x in zip(scene, copies, strict=True)}
         me = mirror[id(actor)]
-        move_to(me, to, copies, grid)
+        move_to(me, to, grid)
         return why_not_scene(
             a,
             me,
@@ -3864,7 +4181,7 @@ def why_not_free(
 
 def _own_problem(a: dict, actor: dict, obj: dict | None, s: dict, req: dict, *, grid: dict) -> str | None:
     """why_not_free(): the actor's clinch, reach and surroundings, footing, and the object it picks up."""
-    if why := _clinch_problem(actor, s, req):
+    if why := _clinch_problem(actor, req):
         return why
     if rooted(actor) and (slipping(a) or a.get("flee")):  # the actor's own way out: a rooted one can't take it
         return "rooted"
@@ -3873,14 +4190,14 @@ def _own_problem(a: dict, actor: dict, obj: dict | None, s: dict, req: dict, *, 
     return _pickup_problem(a, actor, obj)
 
 
-def _clinch_problem(actor: dict, s: dict, req: dict) -> str | None:
+def _clinch_problem(actor: dict, req: dict) -> str | None:
     """why_not_free(): in or out of a clinch, within anyone's reach."""
     if req.get("not_clinched") and clinched(actor):
         return "actor is in a clinch"
     if req.get("clinched") and not clinched(actor):
         return "actor is not in a clinch"
     if req.get("not_in_reach"):
-        near = sorted(n for n, r in s["range"].items() if r != "apart")
+        near = sorted(scene_name(actor.scene, i) for i in reach_of(actor))
         if near:
             return f"actor is within reach of {', '.join(near)}"
     return None
@@ -3918,7 +4235,7 @@ def _range_problem(a: dict, actor: dict, target: dict, others: Sequence[dict], g
     """why_not_free(): the throw's range, the action's ranges, closing in, line of sight."""
     if a.get("held_after") == "drop" and (d := throw_dist(actor, target, grid)) is not None and d > THROW_RANGE:
         return "too far to throw"
-    r = get_range(actor, target)
+    r = band_between(actor, target, grid)
     if r not in a.get("range", RANGES):
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
     if (
@@ -3973,7 +4290,7 @@ def _defender_conditions_problem(target: dict, req: dict) -> str | None:
 
 def _defender_hold_problem(a: dict, actor: dict, target: dict, others: Sequence[dict], req: dict) -> str | None:
     """why_not_free(): the defender pinned by the actor, holding something, holding someone down."""
-    if req.get("target_pinned_by_self") and st(target).get("pinned_by") != fid(actor):
+    if req.get("target_pinned_by_self") and pinned_by(target) != fid(actor):
         return "defender is not pinned by actor"
     if req.get("target_holding") and not st(target).get("holding"):
         return "defender is not holding anything"
@@ -4235,7 +4552,7 @@ def flee(actor: dict, others: Sequence[dict], ev: Events) -> None:
     Everyone in the scene ends up apart from them (they leave the grid), nobody stays compelled to go after them, and
     their own compulsion is over. Callers take them out of the fight (`Fled`).
     """
-    leave_grid(actor, others)
+    leave_grid(actor)
     for o in others:
         if o is not actor:
             forget_target(o, fid(actor))
@@ -4342,14 +4659,15 @@ def apply_hold_effects(c: dict, ev: Events, dice: D.Dice) -> None:
     End of the turn of a character locked in a submission: the hold's own cost (stamina, conditions,
     then damage, which can down them), as set by the action that locked it.
     """
-    hold = st(c).get("submission_hold")
+    rel = hold_on(c)
+    hold = rel["lock"] if rel else None
     if not hold or dead(c) or st(c)["hp"] <= 0:
         return
     h = hold.get("hold") or {}
     if h.get("stamina"):
         st(c)["stamina"] = max(0, st(c)["stamina"] - h["stamina"])
     apply_all(c, cond_entries(h.get("conditions", [])), ev)
-    ev.emit(EV.HoldSqueezed(who=fid(c), by=hold.get("by"), hold=hold.get("name") or "submission"))
+    ev.emit(EV.HoldSqueezed(who=fid(c), by=rel["holder"], hold=hold.get("name") or "submission"))
     if h.get("damage"):
         hurt(c, dice.roll("hold_damage", c, h["damage"]), dice, ev, cause="hold")
 
@@ -4357,22 +4675,20 @@ def apply_hold_effects(c: dict, ev: Events, dice: D.Dice) -> None:
 def bury(c: dict, others: Sequence[dict]) -> list:
     """A dead character lets go of everyone and leaves the grid.
 
-    A dead character lets go of everyone: distance to the others becomes apart (which also ends any pin
-    between them), holds on them are cleared and they leave the grid (no cell, nobody's way blocked). The cell they
-    died on is kept as `died_at` (for the map only: no rule reads it); a later bury() finds no position and leaves
-    it alone. Needs the other sheets, so callers pass them. Idempotent; returns the characters whose sheet changed.
+    A dead character lets go of everyone: every grapple they are in ends, and they leave the grid (no cell, nobody's
+    way blocked). The cell they died on is kept as `died_at` (for the map only: no rule reads it); a later bury()
+    finds no position and leaves it alone. Needs the other sheets, so callers pass them. Idempotent; returns the
+    characters who were within reach of them (their sheet is the one that changed).
     """
-    changed = []
-    for o in others:
-        if o is c:
-            continue
-        if get_range(c, o) != "apart" or st(o).get("pinned_by") == fid(c):
-            relate_scene(c, o, "apart")
-            if st(o).get("pinned_by") == fid(c):
-                release_pin(o)
-            changed.append(o)
-    clear_hold(c)
-    if (p := st(c).get("position")) is not None:
+    p = position(c)
+    changed = [
+        o
+        for o in others
+        if o is not c and p is not None and not dead(o) and (q := position(o)) is not None and reach_dist(p, q, c.scene.grid or shown_map()) == 1
+    ]
+    end_hold(c)
+    end_all_grapples(c)
+    if p is not None:
         st(c)["died_at"] = list(p)
     st(c).pop("position", None)
     return changed
@@ -4399,27 +4715,38 @@ def cleanup_scene(chars: Sequence[dict]) -> list[tuple[str, str]]:
             for o in held_by(c, chars):
                 release_pin(o)
                 notes.append((fid(o), f"{c['name']} can't hold {o['name']} any more"))
+            end_holds_by(c)
             notes += let_go(c, chars)
         else:
-            st(c).pop("let_go", None)  # able again: going down again lets go again
+            clear_while_out(c)  # able again: going down again lets go again
+    if chars:
+        prune_grapples(chars[0].scene)
     return notes
+
+
+def end_holds_by(c: dict) -> None:
+    """The pins and locked holds `c` has on anyone end (whether or not their sheets are in the scene)."""
+    i = fid(c)
+    _drop(c, lambda g: not (g["holder"] == i and (g["kind"] == "pin" or (g["kind"] == "hold" and g["lock"]))))
 
 
 def let_go(c: dict, chars: Sequence[dict]) -> list[tuple[str, str]]:
     """cleanup() for `c`, who can't act: every clinch they are in ends, once.
 
-    The first clean-up after they stopped being able to act ends their clinches (striking) and marks them
-    (`let_go` in their status); while the mark stays, a clinch an opponent starts with them afterwards stays.
-    cleanup() pops the mark when they can act again. Returns cleanup()'s notes.
+    The first clean-up after they stopped being able to act ends their clinches (striking), and a pin or hold with
+    them; a clinch an opponent starts with them afterwards, while they stay out, has them in its `while_out` and stays.
+    cleanup() takes them out of every `while_out` when they can act again. Returns cleanup()'s notes.
     """
-    if st(c).get("let_go"):
-        return []
-    st(c)["let_go"] = True
     notes = []
-    for o in chars:
-        if o is not c and not dead(o) and get_range(c, o) == "clinch":
-            relate_scene(c, o, "striking")  # releases a pin or hold between the two either way
-            notes.append((fid(o), f"{c['name']} can't keep hold: {o['name']} is out of the clinch"))
+    i = fid(c)
+    by_id = {fid(o): o for o in chars}
+    for g in [g for g in c.scene.grapples if g["kind"] == "clinch" and i in (g["holder"], g["held"])]:
+        if i in g["while_out"]:
+            continue
+        other = g["held"] if g["holder"] == i else g["holder"]
+        _drop(c, lambda x, pair={i, other}: {x["holder"], x["held"]} != pair)  # the pin or hold goes with it
+        if (o := by_id.get(other)) is not None and not dead(o):
+            notes.append((other, f"{c['name']} can't keep hold: {o['name']} is out of the clinch"))
     return notes
 
 
@@ -4498,17 +4825,20 @@ def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None
     neither: the progress and the lock count, and nothing is rolled.
     """
     spec = submission_spec(a)
-    ts = st(target)
-    if ts.get("submission_by") not in (None, fid(actor)):
-        clear_hold(target)  # somebody else's progress doesn't carry over
-    ts["submission_by"] = fid(actor)
-    ts["submission_progress"] = n = ts.get("submission_progress", 0) + 1
+    if (rel := hold_on(target)) is not None and rel["holder"] != fid(actor):
+        end_hold(target)  # somebody else's progress doesn't carry over
+        rel = None
+    if rel is None:
+        if clinch_problem(actor, target) is not None:
+            return
+        make_clinch(actor, target, while_out=unable(actor, target))  # a hold lives inside a clinch
+        rel = grapple_scene("hold", actor, target, progress=0)
+    rel["progress"] = n = rel["progress"] + 1
     ev.emit(EV.SubmissionProgress(who=fid(target), by=fid(actor), progress=n))
     if n < spec["lock_at"]:
         return
     ev.emit(EV.Locked(who=fid(target), by=fid(actor), hold=a["name"]))
-    ts["submission_hold"] = {
-        "by": fid(actor),
+    rel["lock"] = {
         "action": a["id"],
         "name": a["name"],
         "escape_penalty": spec.get("escape_penalty", 0),
@@ -4540,15 +4870,6 @@ def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None
         )
         if r < NERVE_DC and target.get("willing_to_yield", True) and not fixed(target):
             want_to_yield(target, ev)
-
-
-def clinchers(c: dict, others: Sequence[dict]) -> list:
-    """Everyone in `others` clinched with `c` who can still act.
-
-    Everyone in `others` clinched with `c` who can still act (down or unconscious holders don't keep anyone
-    down; the dead have let go already).
-    """
-    return [o for o in others if o is not c and not dead(o) and can_act(o) and get_range(c, o) == "clinch"]
 
 
 def contest_clinchers(actor: dict, a: dict, others: Sequence[dict], dice: D.Dice, ev: Events) -> bool:
@@ -4584,7 +4905,7 @@ def contest_clinchers(actor: dict, a: dict, others: Sequence[dict], dice: D.Dice
 
 def escape_penalty(actor: dict, a: dict) -> int:
     """Attack penalty for an action that frees the actor from a pin while they are locked in a submission."""
-    hold = st(actor).get("submission_hold")
+    hold = hold_lock(actor)
     if hold and has(actor, "pinned") and "pinned" in a.get("remove_self_conditions", []):
         return hold.get("escape_penalty", 0)
     return 0
@@ -4810,7 +5131,7 @@ def enter_cell(
     """
     cell = tuple(cell)
     entered(trail, [cell])
-    move_to(c, cell, scene, grid)
+    move_to(c, cell, grid)
     if not grid.get("hazards") or dead(c):
         return None
     stop = None
@@ -4853,7 +5174,7 @@ def step_back(
         return
     k = way.index(tuple(cell)) if tuple(cell) in way else len(way)
     back = next((x for x in reversed(way[:k]) if not occupant(x, scene, c)), start)
-    move_to(c, back, scene, grid)
+    move_to(c, back, grid)
 
 
 def terrain_effects(actor: dict, trail: dict, grid: dict, dice: D.Dice, ev: Events, *, fresh: list) -> None:
@@ -5053,31 +5374,36 @@ def apply_set_range(
     ev: Events,
     trail: dict | None = None,
     dice: D.Dice | None = None,
+    while_out: Iterable[str] = (),
 ) -> dict | None:
     """A hit's `set_range` on the grid.
 
-    A hit's `set_range` on the grid: clinch <-> striking is only the relation; slipping away (apart from
-    striking or clinch) steps the actor one cell out of reach (`away` if it is one of those cells, else the one
-    farthest from the enemies), or leaves them where they are, out of the grip, when there is none. Returns the
-    stop of the slip-away's cell effects (enter_cell()), if any.
+    A hit's `set_range` on the grid: clinch <-> striking is only the relation (the clinch is made or every grapple
+    between the two ends); slipping away (apart from striking or clinch) steps the actor one cell out of reach (`away`
+    if it is one of those cells, else the one farthest from the enemies), or leaves them where they are, out of the
+    grip, when there is none. `while_out`: the ids of the pair who couldn't act before the action, kept in the clinch
+    it makes. Returns the stop of the slip-away's cell effects (enter_cell()), if any.
     """
-    r, cur = a["set_range"], get_range(actor, target)
+    r, cur = a["set_range"], band_between(actor, target, grid)
     if position(actor) is None or position(target) is None:
-        relate_scene(actor, target, r)  # not on the grid (old setups): only the relation
-    elif r == "apart":
+        return None  # a grapple needs both on the map
+    if r == "apart":
         if cur != "apart" and slipping(a):
             cells = slip_cells(actor, target, scene, grid, sides)
             if cells:
                 dest = tuple(away) if away is not None and tuple(away) in cells else cells[0]
                 if trail is None:
-                    move_to(actor, dest, scene, grid)
+                    move_to(actor, dest, grid)
                 else:
                     return enter_cell(actor, dest, scene, grid, trail, dice=dice or D.Dice(), ev=ev, during="action")
             else:
-                relate_scene(actor, target, "striking")
+                end_grapples(actor, target)
                 ev.emit(EV.NowhereToGo(who=fid(actor)))
     elif dist(actor, target, grid) == 1:
-        relate_scene(actor, target, r)
+        if r == "clinch":
+            make_clinch(actor, target, while_out=while_out)
+        else:
+            end_grapples(actor, target)
     return None
 
 
@@ -5106,7 +5432,7 @@ def walk(
     way = way if way is not None else [tuple(dest)]
     if not grid.get("hazards"):  # nothing happens on the way: straight there
         entered(trail, way)
-        move_to(c, dest, scene, grid)
+        move_to(c, dest, grid)
         return None
     for cell in way:
         if stop := enter_cell(
@@ -5203,7 +5529,7 @@ def _approach(
         stop is None
         and target is not None
         and closing(a)
-        and get_range(actor, target) == "apart"
+        and band_between(actor, target, grid) == "apart"
         and dist(actor, target, grid) == CLOSE_IN
         and (cell := step_in_cell(actor, target, scene, grid))
     ):
@@ -5217,7 +5543,7 @@ def _catch_breath(actor: dict, a: dict, sa: dict, ev: Events) -> None:
     """A self action's stamina gain (and the guard it drops with someone near)."""
     gain = a["stamina_gain"] + actor["stats"]["END"] // 4
     sa["stamina"] = min(sa["max_stamina"], sa["stamina"] + gain)
-    near = [n for n, r in sa["range"].items() if r != "apart"]
+    near = reach_of(actor)
     if near:
         apply(actor, "off_balance", ev)
         given(ev, actor, ["off_balance"])
@@ -5244,8 +5570,7 @@ def _resolve_self(
         return ev
     given(ev, actor, apply_all(actor, cond_entries(a.get("self_conditions", [])), ev))
     for c in a.get("remove_self_conditions", []):
-        if c in sa["conditions"]:
-            del sa["conditions"][c]
+        if remove_condition(actor, c):
             ev.emit(EV.ConditionRemoved(who=fid(actor), condition=c))
     if a.get("stamina_gain"):
         _catch_breath(actor, a, sa, ev)
@@ -5441,7 +5766,7 @@ def _land(
         frm = tuple(position(target))
         if dest != position(target):
             shoved_onto(trail, target, [dest])
-            move_to(target, dest, scene, grid)
+            move_to(target, dest, grid)
         ev.emit(EV.Landed(who=fid(target), frm=frm, to=tuple(dest), place=place_of(dest, grid)))
 
 
@@ -5475,7 +5800,7 @@ def _drag(
                 if stop := enter_cell(actor, cell, scene, grid, trail, dice=dice, ev=ev, during="action"):
                     interrupt(ev, actor, stop)
                     break
-        sync_ranges(scene, grid=grid)
+        prune_grapples(actor.scene, grid)
         # the actor's end
         ev.emit(
             EV.Dragged(who=fid(target), by=fid(actor), to=tuple(position(actor)), place=place_of(position(actor), grid))
@@ -5554,10 +5879,16 @@ def _hit_moves(
     trail: dict,
     dice: D.Dice,
     ev: Events,
+    while_out: Iterable[str] = (),
 ) -> None:
-    """Where a hit moves people: the set range, the landing, the drag, the disengage, the push."""
+    """Where a hit moves people: the set range, the landing, the drag, the disengage, the push.
+
+    `while_out`: the ids of the pair who couldn't act before the action (a clinch it makes records them).
+    """
     if a.get("set_range") and (
-        stop := apply_set_range(actor, target, a, scene, grid, away=away, sides=sides, ev=ev, trail=trail, dice=dice)
+        stop := apply_set_range(
+            actor, target, a, scene, grid, away=away, sides=sides, ev=ev, trail=trail, dice=dice, while_out=while_out
+        )
     ):
         interrupt(ev, actor, stop)  # the slip-away's cell stopped them (the action stands)
     if landing_action(a) and position(actor) is not None and position(target) is not None:
@@ -5575,8 +5906,8 @@ def _hit_moves(
 def _hit_target(actor: dict, a: dict, target: dict, conds: list[tuple[str, int | None]], *, ev: Events) -> None:
     """The hit's conditions on the defender, the disarm, and the conditions it takes away."""
     for c in apply_all(target, conds, ev):
-        if c == "pinned":
-            st(target)["pinned_by"] = fid(actor)
+        if c == "pinned" and not add_pin(actor, target):
+            continue  # nothing to hold them down with: not next to each other
         given(ev, target, [c], new_only=True)
     if a.get("disarm") and st(target).get("holding"):
         ev.emit(EV.Disarmed(who=fid(target), by=fid(actor), item=st(target)["holding"]["name"]))
@@ -5584,7 +5915,7 @@ def _hit_target(actor: dict, a: dict, target: dict, conds: list[tuple[str, int |
     for c in a.get("remove_target_conditions", []):
         if c == "unconscious":
             wake(target, ev)
-        elif st(target)["conditions"].pop(c, "-") != "-":
+        elif remove_condition(target, c):
             if c == "compelled":
                 end_compulsion(target)
             ev.emit(EV.ConditionRemoved(who=fid(target), condition=c))
@@ -5598,9 +5929,9 @@ def _break_holds(
     for v in held_by(target, others):
         release_pin(v)  # the hold is over whatever the distance becomes
         if end == "apart" and dist(target, v, grid) == 1 and (cells := slip_cells(v, target, scene, grid, sides)):
-            move_to(v, cells[0], scene, grid)
-        else:
-            relate_scene(target, v, end if end != "apart" or dist(target, v) is None else "striking")
+            move_to(v, cells[0], grid)
+        elif end != "clinch":
+            end_grapples(target, v)  # striking (or apart with no room to step away): out of the grip
         ev.emit(EV.Released(who=fid(v), by=fid(target)))
 
 
@@ -5702,6 +6033,7 @@ def _resolve(
     conds += [(c, None) for c in extra]
     # damage from the action that knocked them out must not wake them again
     was_out = "unconscious" in st(target)["conditions"]
+    out_pre = unable(actor, target)  # who can't act before this hit: a clinch it makes keeps them in
     _hit_moves(
         actor,
         a,
@@ -5715,6 +6047,7 @@ def _resolve(
         trail=trail,
         dice=dice,
         ev=ev,
+        while_out=out_pre,
     )
     _hit_target(actor, a, target, conds, ev=ev)
     if a.get("interrupt") is not None and (margin is None or margin >= a["interrupt"].get("min_margin", 0)):
@@ -6350,18 +6683,20 @@ def place(state: FightState, fid_: str, cell: tuple[int, int]) -> FightState:
     return scene.freeze()
 
 
-def relate(state: FightState, a: str, b: str, r: str) -> FightState:
-    """The distance between fighters `a` and `b` set to `r` without moving anyone (relate_scene())."""
-    scene = state.thaw([a, b])
-    relate_scene(scene.by_id[a], scene.by_id[b], r)
+def set_range(state: FightState, a: str, b: str, r: str) -> FightState:
+    """Fighters `a` and `b` placed to be `r` apart (set_range_scene()), everyone else present kept clear.
+
+    The clinch relation is added, or every grapple between the two ends; grapples the move breaks end with it.
+    """
+    scene = state.thaw()
+    set_range_scene(scene.by_id[a], scene.by_id[b], r, grid=scene.grid)
     return scene.freeze()
 
 
-def set_range(state: FightState, a: str, b: str, r: str) -> FightState:
-    """Fighters `a` and `b` placed to be `r` apart (set_range_scene()), everyone else present kept clear."""
+def grapple(state: FightState, kind: str, holder: str, held: str, **fields: object) -> FightState:
+    """A grapple relation added between fighters `holder` and `held` (grapple_scene(): ValueError when it can't be)."""
     scene = state.thaw()
-    ca, cb = scene.by_id[a], scene.by_id[b]
-    set_range_scene(ca, cb, r, [c for c in scene.fighters if c is not ca and c is not cb], scene.grid)
+    grapple_scene(kind, scene.by_id[holder], scene.by_id[held], **fields)
     return scene.freeze()
 
 
@@ -6437,22 +6772,6 @@ def _compel_args(a: dict, actor: dict, args: argparse.Namespace, scene: list[dic
                 None,
             )
     return None, compel_t
-
-
-def _unseen_holds(scene: list[dict]) -> list[EV.Note]:
-    """A holder who can't act lets go, but only of the sheets we have: a warning for the others."""
-    loaded = {fid(c) for c in scene}
-    notes = []
-    for c in scene:  # a holder who can't act lets go, but only of the sheets we have
-        if not can_act(c):
-            unseen = sorted(n for n, r in st(c)["range"].items() if r != "apart" and n not in loaded)
-            if unseen:
-                text = (
-                    f"warning: {c['name']} can't act but is still in reach of {', '.join(unseen)}; "
-                    "pass their sheet with --with so any hold on them is released"
-                )
-                notes.append(EV.Note(kind="warning", text=text))
-    return notes
 
 
 def _report_unplaced(scene: Sequence[dict]) -> bool:
@@ -6548,22 +6867,25 @@ def _held_sheets_error(a: dict, actor: dict, target: dict | None, scene: list[di
     The act command's error when the clinch the actor fights out of, or the hold the action breaks, involves a
     sheet not given.
     """
-    if a.get("vs_clinchers"):
-        loaded = {fid(c) for c in scene}
-        missing = sorted(n for n, r in st(actor)["range"].items() if r == "clinch" and n not in loaded)
-        if missing:
-            return {
-                "error": "more sheets needed",
-                "reason": (f"{actor['name']} is in a clinch with {', '.join(missing)}: pass the sheet(s) with --with"),
-                "action": a["id"],
-            }
+    loaded = {fid(c) for c in scene}
+    if a.get("vs_clinchers") and (missing := sorted(set(clinch_partners(actor)) - loaded)):
+        return {
+            "error": "more sheets needed",
+            "reason": (
+                f"{actor['name']} is in a clinch with "
+                f"{', '.join(scene_name(actor.scene, n) for n in missing)}: pass the sheet(s) with --with"
+            ),
+            "action": a["id"],
+        }
     if target and (a.get("interrupt") is not None or a.get("requires", {}).get("target_pins_someone")):
-        loaded = {fid(c) for c in scene}
-        missing = sorted(n for n, r in st(target)["range"].items() if r != "apart" and n not in loaded)
-        if missing:
+        grips = {n for g in target.scene.grapples if fid(target) in (g["holder"], g["held"]) for n in (g["holder"], g["held"])}
+        if missing := sorted(grips - loaded):
             return {
                 "error": "more sheets needed",
-                "reason": f"{target['name']} is in reach of {', '.join(missing)}: pass the sheet(s) with --with",
+                "reason": (
+                    f"{target['name']} is in a grapple with "
+                    f"{', '.join(scene_name(target.scene, n) for n in missing)}: pass the sheet(s) with --with"
+                ),
                 "action": a["id"],
             }
     return None
@@ -6615,9 +6937,7 @@ def cmd_act(args: argparse.Namespace) -> int:
             session.join(c.sheet)
         outcome = session.act(command, dice, forced=reason)
         new = session.state
-    notes = _unseen_holds(new.view([fid(c) for c in scene]).fighters)
-    if reason:
-        notes.append(EV.Note(kind="forced", text=f"forced: {reason}"))
+    notes = [EV.Note(kind="forced", text=f"forced: {reason}")] if reason else []
     from fights.engine import narration as N  # noqa: PLC0415  narration imports this module
 
     out(N.record(dataclasses.replace(outcome, events=(*outcome.events, *notes), cleanup=()), grid))
@@ -6771,7 +7091,7 @@ def cmd_place(args: argparse.Namespace) -> int:
         {
             "placed": fid(c),
             "position": st(c)["position"],
-            "range": dict(st(c)["range"]),
+            "range": reach_of(c),
             "names": {fid(o): o["name"] for o in session.chars if fid(o) in {fid(x) for x in sheets}},
         }
     )
@@ -6824,6 +7144,12 @@ def cmd_initiative(args: argparse.Namespace) -> int:
     return 0
 
 
+def hold_view(c: dict) -> dict | None:
+    """The submission hold on `c` as `status` prints it: {by, progress, locked}, or None."""
+    g = hold_on(c)
+    return {"by": g["holder"], "progress": g["progress"], "locked": bool(g["lock"])} if g else None
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     """The `status` command: each fighter's state, or with --prose where everyone is."""
     session = args.session
@@ -6840,7 +7166,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
         print(N.positions_prose(chars, session.grid, actor))
         return 0
-    res = {fid(c): band(c) for c in chars}
+    res = {fid(c): {**band(c), "hold": hold_view(c)} for c in chars}
     res["names"] = {fid(c): c["name"] for c in chars}
     if state.ground:
         res["_ground"] = list(state.ground)  # what lies on the floor, each with its cell

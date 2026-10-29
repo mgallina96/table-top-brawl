@@ -190,7 +190,7 @@ class TestRecord:
 
     def test_a_throw_lands(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         before = R.copy_fighters([a, b])
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 3, "damage": 3})))
         assert ev["landed_from"] == [5, 4] and ev["landed"] == [3, 4]  # behind the thrower
@@ -201,7 +201,7 @@ class TestRecord:
 
     def test_a_drag_moves_the_pair(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         before = R.copy_fighters([a, b])
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(2, 4)), ScriptedDice({"attack": 8, "defense": 2})))
         assert ev["moved"]["path"] == [[3, 4], [2, 4]] and R.position(b) == (3, 4)

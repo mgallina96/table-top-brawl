@@ -8,7 +8,7 @@ import pytest
 
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import saved_status
+from conftest import saved_grapples, saved_status
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
@@ -38,8 +38,9 @@ class TestAct:
         a, b = files
         code, ev = run(capsys, "act", a, "close_in", b, "--seed", 1)
         assert code == 0 and ev["result"] == "auto"
-        assert saved_status(a)["range"] == {"B": "striking"}
-        assert saved_status(b)["range"] == {"A": "striking"}
+        pa, pb = (saved_status(p)["position"] for p in (a, b))
+        assert R.cell_dist(pa, pb) == 1 and saved_grapples() == []  # striking: next to each other, no grapple
+        assert "range" not in saved_status(a) and "range" not in saved_status(b)
         assert "_path" not in json.loads(a.read_text())
 
     def test_blocked_exits_1_and_changes_nothing(self, capsys, files):
@@ -181,8 +182,8 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "range", a, b, r)
         assert code == 0 and out["range"] == r and out["between"] == ["A", "B"]
-        assert saved_status(a)["range"]["B"] == r
-        assert saved_status(b)["range"]["A"] == r
+        assert [g["kind"] for g in saved_grapples()] == (["clinch"] if r == "clinch" else [])  # one relation, no range
+        assert "range" not in saved_status(a) and "range" not in saved_status(b)
         pa, pb = (saved_status(p)["position"] for p in (a, b))
         assert out["positions"] == {"A": pa, "B": pb}
         assert (R.cell_dist(pa, pb) >= 2) == (r == "apart")  # placed to match
