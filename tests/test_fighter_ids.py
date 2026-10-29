@@ -315,6 +315,7 @@ class TestMigration:
         (folder / F.SETTINGS).write_text(json.dumps({"sheets": [str(luz), str(aida)]}), encoding="utf-8")
         session = R.open_fight(folder, sheets=[str(luz), str(aida)])
         session.join(R.load(str(aida)))
+        session.save()
         assert state_of(folder, "lucia")["hp"] == 5 and state_of(folder)["version"] == 3
 
     def test_nobody_by_that_name(self, tmp_path, capsys):

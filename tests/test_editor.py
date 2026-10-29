@@ -576,7 +576,7 @@ def test_sheet_edit_and_save_when_fresh(data):
 @pytest.mark.tui_editor
 def test_a_leftover_current_status_survives_a_save(data):
     path = with_leftover(data, hp=3)
-    leftover = R.st(json.loads(path.read_text(encoding="utf-8")))
+    leftover = json.loads(path.read_text(encoding="utf-8"))["current_status"]
 
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
@@ -593,7 +593,7 @@ def test_a_leftover_current_status_survives_a_save(data):
 
     drive(make_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
-    assert d["stats"]["STR"] == 8 and R.st(d) == leftover
+    assert d["stats"]["STR"] == 8 and d["current_status"] == leftover
 
 
 @pytest.mark.tui_editor
@@ -897,7 +897,7 @@ def test_sheet_json_has_no_status(data):
         app.main.query_one("#json", TextArea).load_text(json.dumps(dict(shown, notes="edited")))
         app.apply_json()
         await until(pilot, lambda: o.record().get("notes") == "edited")
-        assert R.st(o.record())["hp"] == 3  # kept
+        assert o.record()["current_status"]["hp"] == 3  # kept
         assert o.record()["actions"] is o.actions
 
     drive(make_app(data), test)
@@ -1944,9 +1944,8 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         assert doc.data["fighters"][-1] == {"creature": "guard_dog", "at": [22, 4]}
         assert app.entry == ("fighters", 3) and doc.source.dirty
         p = app.scenario_form.placer()
-        assert {"name": "Guard dog 4", "side": None, "current_status": {
-            "hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}} in [
-                {k: v for k, v in s.items() if k != "_id"} for s in p.stubs]  # a stand-in's id: its place
+        assert ("Guard dog 4", None, {"hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}) in [
+            (s["name"], s["side"], R.st(s)) for s in p.stubs]  # a stand-in's id: its place
         assert "G4" in str(p.render())
         await select_entry(app, pilot, "slots", 0)
         p.focus()
