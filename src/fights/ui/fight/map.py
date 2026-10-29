@@ -130,7 +130,7 @@ class Board:
         to = self.to_for(a)
         left, caught, moved = R.then_budget(self.fight.actor, to, self.fight.chars, self.fight.grid, self.fight.sides)
         copies = R.fork(self.fight.chars)
-        me = next(c for c in copies if c["name"] == self.fight.actor["name"])
+        me = next(c for c in copies if R.fid(c) == R.fid(self.fight.actor))
         if to is not None:
             R.move_to(me, to, copies)
         why = R.then_block(
@@ -177,13 +177,13 @@ class Board:
         ):
             return []
         copies = R.fork(self.fight.chars)
-        by = {c["name"]: c for c in copies}
-        me = by[self.fight.actor["name"]]
+        by = {R.fid(c): c for c in copies}
+        me = by[R.fid(self.fight.actor)]
         if (to := self.to_for(a)) is not None:
             R.move_to(me, to, copies)
         if R.landing_action(a):
-            return R.land_cells(me, by[t["name"]], copies, self.fight.grid)
-        return R.slip_cells(me, by[t["name"]], copies, self.fight.grid, self.fight.sides)
+            return R.land_cells(me, by[R.fid(t)], copies, self.fight.grid)
+        return R.slip_cells(me, by[R.fid(t)], copies, self.fight.grid, self.fight.sides)
 
     def fit_dest(self) -> bool:
         """Drop a destination the selection can't reach any more (and an away cell that's no longer one).
@@ -224,7 +224,7 @@ class Board:
         chars = self.fight.chars if scene is None else scene
         actor = None
         if not self.fight.over and self.fight.order and self.fight.turn_no:
-            actor = next((c for c in chars if c["name"] == self.fight.order[self.fight.turn]), None)
+            actor = next((c for c in chars if R.fid(c) == self.fight.order[self.fight.turn]), None)
         shown = view.frame_now if view.playing and scene is None else None  # a turn being animated
         if shown is not None:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
@@ -441,10 +441,10 @@ class Board:
         if "threat" in self.fight.overlays:
             key = (
                 id(self.fight.grid),
-                actor["name"],
+                R.fid(actor),
                 tuple(sorted(self.fight.sides.items())) if self.fight.sides else (),
                 tuple(
-                    (c["name"], R.position(c), R.can_act(c), R.move_block(c, chars), R.speed(c))
+                    (R.fid(c), R.position(c), R.can_act(c), R.move_block(c, chars), R.speed(c))
                     for c in chars
                     if R.on_grid(c)
                 ),
@@ -562,7 +562,7 @@ class Board:
 
     def fighter_cells(self) -> list:
         """The cells [ and ] go through: everyone on the map, in initiative order."""
-        return [R.position(self.fight.by_name(n)) for n in self.fight.order if R.on_grid(self.fight.by_name(n))]
+        return [R.position(self.fight.by_id(n)) for n in self.fight.order if R.on_grid(self.fight.by_id(n))]
 
     def set_expanded(self, *, on: bool) -> None:
         """`M`: the map takes the whole screen, or comes back to its pane.
@@ -607,7 +607,7 @@ class Board:
         view = self.map_view()
         if view is None or view.window is None or not R.on_grid(self.fight.actor):
             return
-        if self.fight.actor["name"] not in self.fight.auto or view.follow:
+        if R.fid(self.fight.actor) not in self.fight.auto or view.follow:
             view.window.centre_on(R.position(self.fight.actor))
 
     def turn_callouts(self, ev: dict, actor: dict, a: dict | None = None) -> list:
@@ -626,14 +626,14 @@ class Board:
         ):
             return []
 
-        def cell(name: str | None) -> tuple | None:
-            c = next((x for x in self.fight.chars if x["name"] == name), None)
+        def cell(fid: str | None) -> tuple | None:
+            c = next((x for x in self.fight.chars if R.fid(x) == fid), None)
             if c is None:
                 return None
             return R.position(c) or (tuple(R.st(c)["died_at"]) if R.st(c).get("died_at") else None)
 
         colour = side_color(actor, self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset))
-        return callout_specs(ev, cell(actor["name"]), cell(ev.get("target")), colour, a)
+        return callout_specs(ev, cell(R.fid(actor)), cell(ev.get("target")), colour, a)
 
     def animates(self) -> bool:
         """A played turn is animated: motion on (Z, --motion) and the map pane showing."""

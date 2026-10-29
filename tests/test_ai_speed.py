@@ -28,6 +28,7 @@ def crowd(seed: int, n: int = 5) -> list[dict]:
     for i in range(n):
         d = json.loads(Path(rng.choice(SHEETS)).read_text(encoding="utf-8"))
         d["name"], d["side"] = f"F{i}", "red" if i % 2 else "blue"
+        d["_id"] = f"f{i}"
         d["current_status"] = copy.deepcopy(d["starting_status"])
         d["current_status"]["range"] = {}
         if cond := rng.choice(CONDS):

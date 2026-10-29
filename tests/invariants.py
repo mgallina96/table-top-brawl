@@ -93,6 +93,7 @@ HELD_FIELDS = {"name", "tags", "requires", "damage", "damage_stat", "bleeds", "r
 
 def fresh(path: str) -> dict:
     c = json.loads(Path(path).read_text(encoding="utf-8"))
+    c["_id"] = Path(path).stem  # as R.load() gives it: the fixtures' stems are not their names
     c["current_status"] = copy.deepcopy(c["starting_status"])
     c["current_status"]["range"] = {}
     return c
@@ -191,7 +192,7 @@ def narrator_text(ev: dict, chars: list[dict], grid: dict | None = None) -> str:
         art, _, rest = name.partition(" ")
         if art.lower() in ("a", "an") and rest:
             feats |= {f"the {rest}", f"another {rest}"}
-    words = {c["name"] for c in chars} | {ev["actor"], ev.get("target") or ""} | feats
+    words = {c["name"] for c in chars} | set((ev.get("names") or {}).values()) | feats
     for name in sorted(words, key=len, reverse=True):
         text = text.replace(name, "") if name else text
     return text
@@ -257,10 +258,31 @@ def check_status(c: dict, by: dict) -> None:
         assert {"name", "tags"} <= set(s["holding"]) <= HELD_FIELDS, s["holding"]
 
 
-def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None):
-    by = {c["name"]: c for c in chars}
+def status_refs(c: dict) -> list:
+    """Every reference to a fighter in `c`'s status: the range keys, the pin, the hold, the compulsion's compeller
+    and forced target (None where there is none)."""
+    s = R.st(c)
+    comp = s.get("compelled") or {}
+    return [*s.get("range", {}), s.get("pinned_by"), s.get("submission_by"),
+            (s.get("submission_hold") or {}).get("by"), comp.get("by"), comp.get("target")]
+
+
+def check_refs(chars: list[dict], known: set | None = None) -> None:
+    """References are ids (fight-invariants): each one in a status is None or the id of a fighter in the scene, or
+    one `known` (everyone who was ever in it, a fled fighter's id included). Without `known`, a range entry for
+    someone gone (fled: apart from everyone) is the only reference allowed to a fighter outside the scene."""
+    ids = {R.fid(c) for c in chars}
+    for c in chars:
+        gone = {k for k, r in R.st(c).get("range", {}).items() if r == "apart"} if known is None else set(known)
+        for ref in status_refs(c):
+            assert ref is None or ref in ids or ref in gone, (R.fid(c), ref, sorted(ids))
+
+
+def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None, known: set | None = None):
+    by = {R.fid(c): c for c in chars}
     check_parts(ev)
     check_grid(chars, grid)
+    check_refs(chars, known)
     for c in chars:
         check_status(c, by)
         for other in chars:
@@ -378,7 +400,8 @@ def record(seen: Counter | None, ev: dict, a: dict | None = None) -> None:
         seen.update("trap sprung" for r in ev.get("terrain", []) if r.get("sprung"))
 
 
-def skipped_turn(actor: dict, chars: list[dict], env: set, dice, grid: dict, seen: Counter | None) -> bool:
+def skipped_turn(actor: dict, chars: list[dict], env: set, dice, grid: dict, seen: Counter | None,
+                 known: set | None = None) -> bool:
     """Play the actor's turn as skipped when it is (down, out cold, compelled with no way to comply, or a trap with
     nobody in reach): timers still tick (upkeep), then the checks. False when the actor has a real turn."""
     if R.can_act(actor) and not R.compel_stuck(actor, env, chars) and not R.fixed_idle(actor, env, chars, grid):
@@ -387,7 +410,7 @@ def skipped_turn(actor: dict, chars: list[dict], env: set, dice, grid: dict, see
         traps = R.save_traps()
         ev = R.upkeep(actor, dice, grid)
         R.cleanup(chars)
-        check_invariants(chars, ev, grid)
+        check_invariants(chars, ev, grid, known)
         check_traps(traps, ev, grid)
         record(seen, ev)
     return True
@@ -475,6 +498,7 @@ def play(
     turns, i = 0, 0
     sheets = sheets_outside_status(chars)
     fixtures = {id(c): R.position(c) for c in chars if R.fixed(c)}  # a trap's cell, for good
+    known = {R.fid(c) for c in chars}  # a fled fighter's id stays in the others' range maps
     while turns < max_turns:
         check_sheets_unchanged(chars, sheets)
         check_fixtures(chars, fixtures)
@@ -483,7 +507,7 @@ def play(
         actor = order[i % len(order)]
         i += 1
         turns += 1
-        if skipped_turn(actor, chars, env, dice, grid, seen):
+        if skipped_turn(actor, chars, env, dice, grid, seen, known):
             continue
         a, ev = play_turn(actor, chars, env, dice, choose, grid, prefer, seen)
         R.cleanup(chars)
@@ -492,7 +516,7 @@ def play(
             i = order.index(actor)
             order.pop(i)
             chars.remove(actor)
-        check_invariants(chars, ev, grid)
+        check_invariants(chars, ev, grid, known)
         record(seen, ev, a)
     return turns
 

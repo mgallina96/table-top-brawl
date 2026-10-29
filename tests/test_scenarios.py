@@ -398,16 +398,17 @@ class TestSetup:
         assert cells["Guard dog 1"] == (29, 4) and cells["Guard dog 2"] == (28, 5)
         assert all(F.in_zone(cells[n], (1, 3, 3, 5)) for n in "AB") and cells["A"] != cells["B"]
         assert cells["A"] == (2, 4)  # the zone's centre first
-        assert sides == {"Guard dog 1": "dogs", "Guard dog 2": "dogs", "A": "players", "B": "players"}
-        assert auto == {"Guard dog 1", "Guard dog 2"} and lethal == {}
+        dog1, dog2 = (R.fid(c) for c in chars[:2])  # spawned: uuid ids; a.json and b.json: "a" and "b"
+        assert sides == {dog1: "dogs", dog2: "dogs", "a": "players", "b": "players"}
+        assert auto == {dog1, dog2} and lethal == {}
         assert zones == {"players": (1, 3, 3, 5)}
         assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert map_path == str(ALLEY.resolve()) and env == ""
         assert intro == ["Scenario: Dogs", "Dogs off the chain."] and refs == {}
-        assert (_fight / "guard_dog_1.json").exists() and (_fight / "guard_dog_2.json").exists()
+        assert (_fight / f"{dog1}.json").exists() and (_fight / f"{dog2}.json").exists()
         state = state_of(_fight)
-        assert state["status"]["A"]["position"] == [2, 4] and len(state["ground"]) == 2
-        assert R.st(chars[2])["range"]["B"] == "striking"
+        assert state["status"]["a"]["position"] == [2, 4] and len(state["ground"]) == 2
+        assert R.st(chars[2])["range"]["b"] == "striking"
 
     def test_presets_sheets_slots_and_overrides(self, setup, tmp_path):
         aida, a, b = sheet_file(tmp_path, "Aida"), sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")
@@ -423,9 +424,9 @@ class TestSetup:
         assert list(by) == ["Aida", "Guard dog 1", "A", "B"]
         assert R.position(by["Aida"]) == (20, 6) and R.position(by["A"]) == (2, 8)
         assert R.needs_cell(by["B"])  # neither a cell nor a zone: the placement screen's
-        assert sides == {"Aida": "dogs", "A": "players", "B": "loners"}
-        assert lethal == {"Aida": "down", "A": "unconscious"}
-        assert auto == {"Guard dog 1", "A", "B"} and zones == {}
+        assert sides == {"aida": "dogs", "a": "players", "b": "loners"}  # by id; given by name
+        assert lethal == {"aida": "down", "a": "unconscious"}
+        assert auto == {R.fid(by["Guard dog 1"]), "a", "b"} and zones == {}
         assert env == "blinding,wall"
 
     def test_creatures_avoid_the_slot_names(self, setup, tmp_path):
@@ -441,8 +442,8 @@ class TestSetup:
     def test_preset_ids_become_refs(self, setup, tmp_path):
         data = dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "id": "rex"},
                               {"creature": "guard_dog", "at": [28, 5], "id": "fido"}])
-        *_, refs = setup(data, [sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")])[2]
-        assert refs == {"rex": "Guard dog 1", "fido": "Guard dog 2"}
+        chars, *_, refs = setup(data, [sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")])[2]
+        assert refs == {"rex": R.fid(chars[0]), "fido": R.fid(chars[1])}  # preset id -> fighter id
 
     def test_wave_sheets_resolve_like_presets(self, tmp_path):
         sheet_file(tmp_path / "scenarios", "Cop")

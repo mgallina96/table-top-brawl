@@ -256,12 +256,13 @@ def test_lookahead_leaves_the_scene_alone(make_char, ground):
 def bear_hugged(stamina: int):
     """Luz Avalos (a real sheet, read-only) in the cyclops's bear hug: break free is about a 1% shot."""
     luz = json.loads((paths.FIGHTERS / "luz_avalos.json").read_text(encoding="utf-8"))
+    luz["_id"] = "luz_avalos"
     luz["current_status"] = copy.deepcopy(luz["starting_status"])
-    cy = R.creature_sheet(R.creature_template("cyclops"), "Cyclops")
+    cy = R.creature_sheet(R.creature_template("cyclops"), "Cyclops")  # its id: "cyclops"
     R.set_range(luz, cy, "clinch")
     s = R.st(luz)
-    s.update(hp=26, stamina=stamina, pinned_by="Cyclops", submission_progress=1, submission_by="Cyclops",
-             submission_hold={"by": "Cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
+    s.update(hp=26, stamina=stamina, pinned_by="cyclops", submission_progress=1, submission_by="cyclops",
+             submission_hold={"by": "cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
                               "hold": {"stamina": 2, "damage": "1d6", "conditions": ["winded"]}})
     s["conditions"].update(prone=None, pinned=None)
     R.st(cy).update(hp=44, stamina=2)

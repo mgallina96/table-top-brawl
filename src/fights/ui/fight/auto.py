@@ -59,7 +59,7 @@ class AutoPlay:
         best = ranked[0]
         self.fight.ai_note = {
             "turn": self.fight.turn_no,
-            "actor": actor["name"],
+            "actor": R.fid(actor),
             "lines": [self.explain_pick(r) for r in ranked[:4]],
         }
         self.select_pick(best)
@@ -81,7 +81,7 @@ class AutoPlay:
 
     def repeat_penalty(self) -> Callable[[dict], float]:
         """This fight's repeat penalty of a suggest() entry for the actor now (ai.Repeats.penalty())."""
-        return self.fight.memory.penalty(self.fight.actor["name"], self.fingerprint())
+        return self.fight.memory.penalty(R.fid(self.fight.actor), self.fingerprint())
 
     def note_stall(self, before: dict) -> None:
         """Count the turn just over on the stall clock (played or skipped).
@@ -100,15 +100,15 @@ class AutoPlay:
                     f"The fight has stalled ({self.fight.stall.quiet} rounds): idle moves cost more", severity="warning"
                 )
 
-    def repeats(self, name: str, action_id: str, fp: tuple) -> int:
-        """How many times `name` played `action_id` in the situation `fp`."""
-        return self.fight.memory.count(name, action_id, fp)
+    def repeats(self, fid: str, action_id: str, fp: tuple) -> int:
+        """How many times fighter `fid` played `action_id` in the situation `fp`."""
+        return self.fight.memory.count(fid, action_id, fp)
 
     def rank_with_repeats(self, ranked: list[dict]) -> list[dict]:
         """suggest()'s ranking with the anti-loop penalty of this fight (ai.Repeats.rank)."""
         if not any(r.get("simulated") for r in ranked):
             return ranked
-        return self.fight.memory.rank(ranked, self.fight.actor["name"], self.fingerprint())
+        return self.fight.memory.rank(ranked, R.fid(self.fight.actor), self.fingerprint())
 
     def explain_pick(self, r: dict, top: int = 4) -> str:
         """An AI pick in words for the log, with its repeat penalty and close calls."""
@@ -123,14 +123,14 @@ class AutoPlay:
     def move_key(r: dict) -> tuple:
         """What identifies a suggested move across two suggest() calls of the same turn."""
 
-        def name(c: dict | None) -> str | None:
-            return c["name"] if c is not None else None
+        def ref(c: dict | None) -> str | None:
+            return R.fid(c) if c is not None else None
 
         obj = r.get("object")
         return (
             r["action"]["id"],
-            name(r.get("target")),
-            name(r.get("compel_target")),
+            ref(r.get("target")),
+            ref(r.get("compel_target")),
             obj.get("name") if obj is not None else None,
             *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then")),
         )
@@ -144,7 +144,7 @@ class AutoPlay:
         """
         if not self.fight.variety:
             return ranked
-        name = self.fight.actor["name"]
+        name = R.fid(self.fight.actor)
         forced = bool((R.compulsion(self.fight.actor) or {}).get("target"))
         if not forced:
             ranked = AI.rank_recent(ranked, self.fight.recent, name)
@@ -171,7 +171,7 @@ class AutoPlay:
 
         Destination, target, action, the object to pick up, the compel target.
         """
-        self.fight.target_name = best["target"]["name"] if best["target"] is not None else SELF
+        self.fight.target_id = R.fid(best["target"]) if best["target"] is not None else SELF
         self.fight.action_id = best["action"]["id"]
         self.fight.dest = tuple(best["to"]) if best.get("to") else None
         cell = best.get("away") or best.get("land")
@@ -179,9 +179,9 @@ class AutoPlay:
         self.fight.away_mode = False
         self.fight.then = tuple(best["then"]) if best.get("then") else None
         self.fight.then_mode = False
-        self.fight.last_action[self.fight.actor["name"]] = self.fight.action_id
+        self.fight.last_action[R.fid(self.fight.actor)] = self.fight.action_id
         if best["compel_target"] is not None:
-            self.fight.compel_name = best["compel_target"]["name"]
+            self.fight.compel_id = R.fid(best["compel_target"])
         self.fight.actions.rebuild_targets()
         self.fight.actions.rebuild_actions()
         if best["object"] is not None:  # pick-ups: the object it had in mind
@@ -193,7 +193,7 @@ class AutoPlay:
     def auto_stop_reason(self) -> str | None:
         """Why auto-play should pause before this auto turn (None = go on)."""
         able = [c for c in self.fight.chars if standing(c)]
-        if all(c["name"] in self.fight.auto for c in able) and all(
+        if all(R.fid(c) in self.fight.auto for c in able) and all(
             AI.allied(a, b, self.fight.sides) for a in able for b in able
         ):
             return "nobody left to fight (only AI-played allies can act)"
@@ -253,12 +253,12 @@ class AutoPlay:
             except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 got = e
             with contextlib.suppress(Exception):  # the app is closing: nobody is waiting for it
-                self.fight.call_from_thread(self.thought, actor["name"], turn, got)
+                self.fight.call_from_thread(self.thought, R.fid(actor), turn, got)
 
         self.fight.run_worker(job, thread=True, group="ai", exit_on_error=False)
 
-    def thought(self, name: str, turn: int, got: list[dict] | Exception) -> None:
-        """The worker's result, on the main thread.
+    def thought(self, fid: str, turn: int, got: list[dict] | Exception) -> None:
+        """The worker's result (for fighter `fid`), on the main thread.
 
         The worker's result, on the main thread: applied if it is still this turn's auto fighter's and auto-play
         isn't paused, dropped otherwise.
@@ -273,14 +273,14 @@ class AutoPlay:
             not self.fight.over
             and (then == "play" or not self.fight.auto_paused)
             and turn == self.fight.turn_no
-            and self.fight.actor["name"] == name
-            and name in self.fight.auto
+            and R.fid(self.fight.actor) == fid
+            and fid in self.fight.auto
         )
         if not current:
             if again:
                 self.start_auto()
             return None
-        return self._apply_thought(name, turn, got, then)
+        return self._apply_thought(self.fight.actor["name"], turn, got, then)
 
     def _apply_thought(self, name: str, turn: int, got: list[dict] | Exception, then: str) -> None:
         """thought(): this turn's pick taken, checked, and played now (`then` "play") or after the delay."""
@@ -308,7 +308,7 @@ class AutoPlay:
         At the start of a turn: if the actor is AI-played and auto-play runs, pick their move now and play it
         after the delay (the pick shows in the meantime).
         """
-        if self.fight.over or self.fight.auto_paused or self.fight.actor["name"] not in self.fight.auto:
+        if self.fight.over or self.fight.auto_paused or R.fid(self.fight.actor) not in self.fight.auto:
             return None
         if self.fight.auto_timer and self.fight.auto_timer[1] == self.fight.turn_no:
             return None  # already scheduled for this turn
@@ -326,7 +326,7 @@ class AutoPlay:
             or self.fight.over
             or self.fight.auto_paused
             or turn != self.fight.turn_no
-            or self.fight.actor["name"] not in self.fight.auto
+            or R.fid(self.fight.actor) not in self.fight.auto
         ):
             return
         if self.fight.placing:  # someone is being placed: try again after the delay

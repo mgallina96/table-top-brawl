@@ -58,6 +58,7 @@ def sheet(
 ) -> dict:
     st = status()
     return {
+        "_id": name,  # in memory only, like R.load()'s: an in-memory sheet's id is its name
         "name": name,
         "stats": {**BASE_STATS, **(stats or {})},
         "actions": actions or [],
@@ -196,18 +197,21 @@ def saved_status(path) -> dict:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     state = R.FIGHT["dir"] / R.STATE
     status = state_of(R.FIGHT["dir"])["status"] if state.exists() else {}
-    return status[data["name"]] if data["name"] in status else R.fresh_status(data)
+    fid = Path(path).stem  # the fighter's id
+    return status[fid] if fid in status else R.fresh_status(data)
 
 
 @pytest.fixture
 def make_char(tmp_path):
     """Write a sheet (a definition: no current_status) to tmp_path and return it loaded; `current` is laid over its
-    status and saved in the open fight, so loading the file again gives it back."""
+    status and saved in the open fight, so loading the file again gives it back. The file is `<name>.json`, so the
+    fighter's id is its name (`file=` names another file: its stem is the id)."""
 
     def make(name="A", stats=None, actions=None, current=None, file=None, **extra):
         data = sheet(name, stats, actions, **extra)
         del data["current_status"]
-        path = tmp_path / (file or f"{name.lower().replace(' ', '_')}.json")
+        del data["_id"]
+        path = tmp_path / (file or f"{name}.json")
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         c = R.load(str(path))
         if current:

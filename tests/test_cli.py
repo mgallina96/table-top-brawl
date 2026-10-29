@@ -24,7 +24,7 @@ def files(make_char, tmp_path):
     R.set_range(a, b, "apart")
     R.save(a)
     R.save(b)
-    return tmp_path / "a.json", tmp_path / "b.json"
+    return tmp_path / "A.json", tmp_path / "B.json"
 
 
 def snapshot(*paths):
@@ -203,7 +203,7 @@ class TestOtherCommands:
         assert code == 0 and out["fight"] == str(R.CLI_FIGHT)
         assert snapshot(a, b)[:2] == before  # no sheet written
         state = json.loads((R.CLI_FIGHT / R.STATE).read_text())
-        assert state == {"status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # all fresh
+        assert state == {"version": 2, "status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # fresh
         for p in (a, b):
             d = json.loads(p.read_text())
             assert R.load(str(p))["current_status"] == d["starting_status"]
@@ -212,12 +212,13 @@ class TestOtherCommands:
         make_char(
             "C", stats={"AGI": 9, "WIT": 9}
         )  # no "initiative" field: (2*9+9)//3 = 9
-        c = tmp_path / "c.json"
+        c = tmp_path / "C.json"
         a, b = files
         code, out = run(capsys, "initiative", a, b, c, "--seed", 5)
         assert code == 0
         rows = out["rolls"]
-        assert [r["name"] for r in rows] == out["order"]
+        assert [r["id"] for r in rows] == out["order"]
+        assert out["names"] == {r["id"]: r["name"] for r in rows}
         assert sorted(out["order"]) == ["A", "B", "C"]
         assert {r["name"]: r["initiative"] for r in rows} == {"A": 3, "B": 1, "C": 9}
         for r in rows:
@@ -230,13 +231,14 @@ class TestOtherCommands:
     def test_status(self, capsys, files):
         a, b = files
         code, out = run(capsys, "status", a, b)
-        assert code == 0 and set(out) == {"A", "B", "fight"}
+        assert code == 0 and set(out) == {"A", "B", "fight", "names"}
+        assert out["names"] == {"A": "A", "B": "B"}
         assert out["A"]["hp_band"] == "fresh" and out["A"]["hp"] == 20
         assert out["fight"] == str(R.CLI_FIGHT)
 
     def test_status_of_a_newcomer_is_fresh(self, capsys, files, make_char, tmp_path):
         make_char("C")
-        code, out = run(capsys, "status", tmp_path / "c.json")
+        code, out = run(capsys, "status", tmp_path / "C.json")
         assert code == 0 and out["C"]["hp"] == 20 and out["C"]["position"] is None
         assert out["C"]["hp_band"] == "fresh"
 
@@ -250,7 +252,7 @@ class TestOtherCommands:
         R.place(lu, (17, 12), [m, d], grid)
         for c in (m, d, lu):
             R.save(c)
-        return [tmp_path / f"{n}.json" for n in ("marco", "dario", "lucia")]
+        return [tmp_path / f"{n}.json" for n in ("Marco", "Dario", "Lucia")]
 
     def test_status_prose(self, capsys, trio):
         before = snapshot(*trio)
@@ -381,7 +383,7 @@ class TestTheDead:
     @pytest.fixture
     def dead(self, make_char, tmp_path):
         make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
-        return tmp_path / "dario.json"
+        return tmp_path / "Dario.json"
 
     def test_acting_next_to_a_body(self, capsys, files, dead):
         a, b = files

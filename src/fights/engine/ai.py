@@ -273,8 +273,8 @@ def range_after(a: dict) -> str | None:
 
 
 def lethality_of(c: dict, lethal: dict | None = None) -> str:
-    """How far `c` takes an enemy: the fight's override, else the sheet's `lethality`, else down."""
-    v = (lethal or {}).get(c["name"]) or c.get("lethality") or DEFAULT_LETHALITY
+    """How far `c` takes an enemy: the fight's override (by fighter id), else the sheet's `lethality`, else down."""
+    v = (lethal or {}).get(R.fid(c)) or c.get("lethality") or DEFAULT_LETHALITY
     return v if v in LETHALITY else DEFAULT_LETHALITY
 
 
@@ -930,7 +930,7 @@ def _harm_hold_compel(
 ) -> None:
     if spec := R.submission_spec(a):
         # each hit is worth its share of the payoff (the lock, and passing out if it can), over the hits still needed
-        progress = ts.get("submission_progress", 0) if ts.get("submission_by") in (None, actor["name"]) else 0
+        progress = ts.get("submission_progress", 0) if ts.get("submission_by") in (None, R.fid(actor)) else 0
         end = spec["pass_out"]["at"] if spec.get("pass_out") else spec["lock_at"]
         payoff = LOCK_WORTH + (PASS_OUT_WORTH if spec.get("pass_out") else 0)
         if progress < end:
@@ -1174,10 +1174,10 @@ def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: di
     key = None
     if _CACHE is not None:
         key = (
-            actor["name"],
+            R.fid(actor),
             R.position(actor),
             tuple(to),
-            tuple((c["name"], R.position(c), R.can_act(c)) for c in scene),
+            tuple((R.fid(c), R.position(c), R.can_act(c)) for c in scene),
         )
         hit = _CACHE.setdefault("stop", {})
         if key in hit:
@@ -1309,10 +1309,10 @@ def in_the_way(
     key = None
     if _CACHE is not None:
         key = (
-            actor["name"],
+            R.fid(actor),
             start,
-            tuple((c["name"], R.position(c), R.can_act(c)) for c in scene),
-            tuple(o["name"] for o in foes),
+            tuple((R.fid(c), R.position(c), R.can_act(c)) for c in scene),
+            tuple(R.fid(o) for o in foes),
         )
         hit = _CACHE.setdefault("way", {})
         if key in hit:
@@ -1393,7 +1393,7 @@ def hold_cost(c: dict, scene: Sequence[dict] = ()) -> float:
     h = hold.get("hold") or {}
     per_turn = mean_dice(h.get("damage")) + STAMINA_WEIGHT * h.get("stamina", 0)
     per_turn += sum(harm_of(x) for x, _ in R.cond_entries(h.get("conditions", [])))
-    holder = next((o for o in scene if o["name"] == hold.get("by")), None)
+    holder = next((o for o in scene if R.fid(o) == hold.get("by")), None)
     act = next((a for a in R.all_actions(holder) if a["id"] == hold.get("action")), None) if holder else None
     spec = R.submission_spec(act) if act else None
     return HOLD_TURNS * per_turn + (PASS_OUT_WORTH if spec and spec.get("pass_out") else 0.0)
@@ -1516,10 +1516,10 @@ def at(actor: dict, cell: Sequence[int], scene: Sequence[dict], grid: dict | Non
     else), so that is all that is saved.
     """
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
-    sa, name = R.st(actor), actor["name"]
+    sa, me = R.st(actor), R.fid(actor)
     pos = sa.get("position", _ABSENT)
     mine = dict(sa.get("range", {}))
-    theirs = [(c, R.st(c)["range"].get(name, _ABSENT)) for c in chars if c is not actor]
+    theirs = [(c, R.st(c)["range"].get(me, _ABSENT)) for c in chars if c is not actor]
     R.move_to(actor, cell, chars, grid)
     try:
         yield
@@ -1531,9 +1531,9 @@ def at(actor: dict, cell: Sequence[int], scene: Sequence[dict], grid: dict | Non
         sa["range"] = mine
         for c, r in theirs:
             if r is _ABSENT:
-                R.st(c)["range"].pop(name, None)
+                R.st(c)["range"].pop(me, None)
             else:
-                R.st(c)["range"][name] = r
+                R.st(c)["range"][me] = r
 
 
 @contextmanager
@@ -1928,10 +1928,10 @@ def shoved_near(grid: dict | None, cell: Sequence[int] | None, n: int) -> bool:
 def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> list[tuple[dict, list[dict]]]:
     """The enemies who could push someone next turn, with their push actions (usable(): stamina, stances ...).
 
-    Cached per suggestion on each enemy's name, cell, stamina and conditions.
+    Cached per suggestion on each enemy's id, cell, stamina and conditions.
     """
     key = tuple(
-        (id(o), o["name"], R.position(o), R.st(o)["stamina"], tuple(sorted(R.st(o)["conditions"])), R.can_act(o))
+        (id(o), R.fid(o), R.position(o), R.st(o)["stamina"], tuple(sorted(R.st(o)["conditions"])), R.can_act(o))
         for o in foes
     )
     if _CACHE is not None and key in (hit := _CACHE.setdefault("pushers", {})):
@@ -3255,7 +3255,7 @@ def potential(
 
 def situation_key(scene: Sequence[dict]) -> str:
     """Everything that decides what the fighters can do and how well (for caching potential())."""
-    return repr([(c["name"], R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in R.POOL))
+    return repr([(R.fid(c), R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in R.POOL))
 
 
 HP_SCALE = 20.0  # evaluate()'s "hp" control: a share of HP counts as this many HP (a fighter's worth, about)
@@ -3293,7 +3293,7 @@ def evaluate(
         key = situation_key(scene)
         pos = 0.0
         for c in scene:
-            k = (key, c["name"])
+            k = (key, R.fid(c))
             if cache is None or k not in cache:
                 p = potential(c, scene, env, sides, lethal, grid=grid)
                 if cache is not None:
@@ -3397,15 +3397,15 @@ def turn_order(actor: dict, scene: list, order: Sequence[dict | str] | None = No
     """The rollout's turns after `actor`'s, as indices into `scene`.
 
     The rollout's turns after `actor`'s, as indices into `scene`, cyclic from the next fighter and ending with
-    the actor: `order` (sheets or names, the fight's turn order; fighters of the scene it doesn't name follow in
+    the actor: `order` (sheets or ids, the fight's turn order; fighters of the scene it doesn't name follow in
     scene order), else initiative order (the scene's order breaks ties).
     """
-    names = [c["name"] for c in scene]
+    ids = [R.fid(c) for c in scene]
     if order is None:
         seq = sorted(range(len(scene)), key=lambda i: -R.initiative_of(scene[i]))
     else:
-        want = [o if isinstance(o, str) else o["name"] for o in order]
-        seq = [names.index(n) for n in want if n in names]
+        want = [o if isinstance(o, str) else R.fid(o) for o in order]
+        seq = [ids.index(n) for n in want if n in ids]
         seq += [i for i in range(len(scene)) if i not in seq]
     me = next(i for i, c in enumerate(scene) if c is actor)
     k = seq.index(me)
@@ -3458,7 +3458,7 @@ def roll_on(
         played += 1
         if _WORK is not None:
             _WORK[0] += 1
-        ev = play_turn(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(c["name"]))
+        ev = play_turn(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(R.fid(c)))
         if ev and ev.get("fled"):
             if c is me:
                 return True
@@ -3502,7 +3502,7 @@ def lookahead(
     if before is None:
         before = evaluate(actor, scene, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
     rot = turn_order(actor, scene, order) if depth else []
-    own = {actor["name"]: acts} if acts is not None else {}
+    own = {R.fid(actor): acts} if acts is not None else {}
     saved = list(R.POOL)
     out = []
     leaving = wants_out(actor)  # fleeing is what they want
@@ -3583,8 +3583,8 @@ def hp_share(c: dict) -> float:
     return s["hp"] / s["max_hp"]
 
 
-def holder_name(c: dict) -> str | None:
-    """Who holds `c` down (a pin or a submission hold), by name."""
+def holder_id(c: dict) -> str | None:
+    """Who holds `c` down (a pin or a submission hold), by fighter id."""
     s = R.st(c)
     return s.get("pinned_by") or (s.get("submission_hold") or {}).get("by")
 
@@ -3658,7 +3658,7 @@ def _split_by_horizon(
 
 def _must_targets(actor: dict, scene: Sequence[dict]) -> set[int]:
     forced = (R.compulsion(actor) or {}).get("target")  # who they are compelled to go after must be a target
-    return {id(c) for c in scene if c["name"] == forced and not R.dead(c)} if forced else set()
+    return {id(c) for c in scene if R.fid(c) == forced and not R.dead(c)} if forced else set()
 
 
 def _choose_members(
@@ -3675,9 +3675,9 @@ def _choose_members(
     enemies.sort(key=order)
     friends.sort(key=order)
     chosen = {id(c): c for c in [*enemies[:ke], *friends[:ka]]}
-    victims: dict = {}  # name of a holder -> the fighters they hold
+    victims: dict = {}  # id of a holder -> the fighters they hold
     for c in near:
-        if by := holder_name(c):
+        if by := holder_id(c):
             victims.setdefault(by, []).append(c)
     _choose_needed(actor, chosen, friends, enemies, victims, order=order, sides=sides)
     _choose_bound(chosen, near, victims)
@@ -3700,19 +3700,19 @@ def _choose_needed(
     for c in sorted((c for c in friends if hp_share(c) < 1), key=lambda c: (hp_share(c), order(c)))[:K_HURT]:
         chosen[id(c)] = c  # the most hurt allies (something to mend)
     for c in enemies:  # whoever holds an ally down
-        if any(allied(actor, v, sides) for v in victims.get(c["name"], ())):
+        if any(allied(actor, v, sides) for v in victims.get(R.fid(c), ())):
             chosen[id(c)] = c
     for c in sorted(enemies, key=lambda c: (hp_share(c), order(c)))[:K_WEAK]:  # the weakest enemies (one blow from
         chosen[id(c)] = c  # down: a shot from afar, a verbal jab, a finishing move)
 
 
 def _choose_bound(chosen: dict[int, dict], near: list[dict], victims: dict[str, list[dict]]) -> None:
-    byname = {c["name"]: c for c in near}
+    by_id = {R.fid(c): c for c in near}
     for c in list(chosen.values()):
-        for v in victims.get(c["name"], ()):  # who they hold
+        for v in victims.get(R.fid(c), ()):  # who they hold
             chosen[id(v)] = v
-        if (by := holder_name(c)) in byname:  # who holds them
-            chosen[id(byname[by])] = byname[by]
+        if (by := holder_id(c)) in by_id:  # who holds them
+            chosen[id(by_id[by])] = by_id[by]
         for o in near:
             if o is not c and R.get_range(c, o) == "clinch":
                 chosen[id(o)] = o
@@ -4310,7 +4310,7 @@ class Repeats:
         """The situation: the actor's neighbourhood, without timers or stances.
 
         The situation: the actor's neighbourhood (everyone, unless more than a few fighters are within their
-        horizon): name, HP, cell, range map and condition names (no timers, no stances: cover up makes and clears
+        horizon): id, HP, cell, range map and condition names (no timers, no stances: cover up makes and clears
         one every turn, which is not progress). A distant fight doesn't change it.
         """
         members = scene
@@ -4320,7 +4320,7 @@ class Repeats:
                 members = view
         return tuple(
             (
-                c["name"],
+                R.fid(c),
                 R.st(c)["hp"],
                 R.position(c),
                 tuple(sorted(R.st(c).get("range", {}).items())),
@@ -4329,13 +4329,13 @@ class Repeats:
             for c in members
         )
 
-    def count(self, name: str, action_id: str, fp: tuple) -> int:
-        """How often fighter `name` played `action_id` in situation `fp`."""
-        return self.history.get((name, action_id, fp), 0)
+    def count(self, who: str, action_id: str, fp: tuple) -> int:
+        """How often fighter `who` (an id) played `action_id` in situation `fp`."""
+        return self.history.get((who, action_id, fp), 0)
 
-    def record(self, name: str, action_id: str, fp: tuple) -> None:
-        """Count one more play of `action_id` by fighter `name` in situation `fp`."""
-        key = (name, action_id, fp)
+    def record(self, who: str, action_id: str, fp: tuple) -> None:
+        """Count one more play of `action_id` by fighter `who` (an id) in situation `fp`."""
+        key = (who, action_id, fp)
         self.history[key] = self.history.get(key, 0) + 1
 
     def penalty(self, name: str, fp: tuple) -> Callable[[dict], float]:
@@ -4384,16 +4384,16 @@ RECENT_LABELS = (RECENT_LAST, RECENT_BEFORE)
 
 
 class Recent(dict):
-    """Each fighter's last two action ids, {name: (last, before_that)}.
+    """Each fighter's last two action ids, {fighter id: (last, before_that)}.
 
-    Each fighter's last two action ids, {name: (last, before_that)}: noted after every real turn of theirs
+    Each fighter's last two action ids, {fighter id: (last, before_that)}: noted after every real turn of theirs
     (the fight screen; not saved, skipped turns don't count). pick_varied() makes those actions weigh a little
     less, in any situation.
     """
 
-    def note(self, name: str, action_id: str) -> None:
-        """Note that fighter `name` used `action_id` this turn."""
-        self[name] = (action_id, self.get(name, (None, None))[0])
+    def note(self, who: str, action_id: str) -> None:
+        """Note that fighter `who` (an id) used `action_id` this turn."""
+        self[who] = (action_id, self.get(who, (None, None))[0])
 
 
 def rank_recent(ranked: list[dict], recent: dict | None, name: str) -> list[dict]:
@@ -4545,7 +4545,7 @@ class Stall:
             if R.dead(c) or (SCENERY and R.fixed(c)):
                 continue
             s = R.st(c)
-            fighters[c["name"]] = (
+            fighters[R.fid(c)] = (
                 s["hp"],
                 R.can_act(c),
                 bool(s.get("pinned_by") or "pinned" in s["conditions"]),

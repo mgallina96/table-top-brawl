@@ -696,7 +696,7 @@ class EditorApp(App):
             return self.object.obj
         if self.mode == "tileset":
             return self.tileset_doc.data
-        return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
+        return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path", "_id")}
 
     def show_json(self) -> None:
         """The JSON tab shows the open record."""
@@ -1166,7 +1166,7 @@ class EditorApp(App):
         own fight.state). A `current_status` left over from before fight states is written back as loaded.
         """
         o = next(x for x in self.owners if x.source is src)
-        data = {k: v for k, v in src.data.items() if k != "_path"}
+        data = {k: v for k, v in src.data.items() if k not in ("_path", "_id")}
         o.orig_name = data.get("name", o.orig_name)
         return data
 

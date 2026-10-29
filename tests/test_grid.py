@@ -255,7 +255,7 @@ class TestPositions:
         R.set_range(a, b, "striking")
         R.save(a)
         assert R.main(["reset", a["_path"]]) == 0
-        assert "position" not in saved_status((tmp_path / "a.json"))
+        assert "position" not in saved_status((tmp_path / "A.json"))
 
 
 # =========================================================================== speed and reach
@@ -817,7 +817,7 @@ def cli(capsys, *argv):
 def sheets(make_char, tmp_path, monkeypatch):
     make_char("A")
     make_char("B")
-    return tmp_path / "a.json", tmp_path / "b.json"
+    return tmp_path / "A.json", tmp_path / "B.json"
 
 
 def on_disk(p):

@@ -730,7 +730,7 @@ def scene(make_char, tmp_path):
     conds(b).update(pinned=None, prone=None)
     for x in (a, b, c):
         R.save(x)
-    return tmp_path / "a.json", tmp_path / "b.json", tmp_path / "c.json"
+    return tmp_path / "A.json", tmp_path / "B.json", tmp_path / "C.json"
 
 
 class TestCli:

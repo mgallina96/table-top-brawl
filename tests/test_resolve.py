@@ -30,7 +30,7 @@ def put(c, **kw):
 class TestLoadSave:
     def test_load_sets_path(self, make_char):
         a = make_char("A")
-        assert a["_path"].endswith("a.json")
+        assert a["_path"].endswith("A.json")
         assert a["name"] == "A"
 
     @pytest.mark.parametrize(
@@ -48,11 +48,11 @@ class TestLoadSave:
 
     def test_save_roundtrip_keeps_path_and_leaves_the_file(self, make_char, tmp_path, _fight):
         a = make_char("A")
-        before = (tmp_path / "a.json").read_bytes()
+        before = (tmp_path / "A.json").read_bytes()
         R.st(a)["hp"] = 7
         R.save(a)
-        assert a["_path"].endswith("a.json")
-        assert (tmp_path / "a.json").read_bytes() == before
+        assert a["_path"].endswith("A.json")
+        assert (tmp_path / "A.json").read_bytes() == before
         assert json.loads((_fight / R.STATE).read_text())["status"]["A"]["hp"] == 7
         assert R.load(a["_path"])["current_status"]["hp"] == 7
 
@@ -60,11 +60,11 @@ class TestLoadSave:
         a = make_char("A")
         R.save(a)
         R.save(a)
-        assert sorted(os.listdir(tmp_path)) == ["a.json", "fight"]
+        assert sorted(os.listdir(tmp_path)) == ["A.json", "fight"]
         assert os.listdir(_fight) == [R.STATE]
 
     def test_save_keeps_unicode(self, make_char, tmp_path, _fight):
-        a = make_char("Zoë", file="z.json")
+        a = make_char("Zoë")  # Zoë.json: its id is "Zoë"
         R.save(a)
         assert "Zoë" in (_fight / R.STATE).read_text(encoding="utf-8")
 

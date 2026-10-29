@@ -1945,7 +1945,8 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         assert app.entry == ("fighters", 3) and doc.source.dirty
         p = app.scenario_form.placer()
         assert {"name": "Guard dog 4", "side": None, "current_status": {
-            "hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}} in p.stubs
+            "hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}} in [
+                {k: v for k, v in s.items() if k != "_id"} for s in p.stubs]  # a stand-in's id: its place
         assert "G4" in str(p.render())
         await select_entry(app, pilot, "slots", 0)
         p.focus()

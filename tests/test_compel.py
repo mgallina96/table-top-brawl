@@ -429,7 +429,7 @@ class TestTUI:
             app.action_act()
             await settled(pilot)
             assert R.compulsion(app.by_name("B"))["target"] == "C"
-            assert app.actor["name"] == "B" and app.target_name == "C"  # pre-selected
+            assert app.actor["name"] == "B" and app.target_id == "C"  # pre-selected
             assert any("B:compelled" in line for line in app.logged)
 
         drive([a, b, c], t, init=(1, 1, 1))

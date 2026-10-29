@@ -522,7 +522,7 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
     one, two = shown
     assert one["folder"] != two["folder"] and two["open"] == two["folder"]
     assert two["names"] == ["Pete Rammer", "Lola Corredor"]
-    assert two["statuses"] <= {"Pete Rammer", "Lola Corredor"} and two["pool"] == []
+    assert two["statuses"] <= {"pete_rammer", "lola_corredor"} and two["pool"] == []  # by id
 
 
 @pytest.mark.tui_fight

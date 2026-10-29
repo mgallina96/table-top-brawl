@@ -54,14 +54,14 @@
 ```python
 @dataclass(frozen=True, slots=True)
 class FightState:
-    defs: Defs                      # read-only definitions, shared by every state of the fight (Decision 2)
-    fighters: Mapping[str, dict]    # id -> status: today's current_status dict, same keys (range keyed by id)
-    present: frozenset[str]         # who is in the scene now (joined, not left or fled)
-    ground: tuple[dict, ...]        # the objects on the ground (today's POOL entries)
-    traps: Traps                    # Traps(spent: frozenset[(x, y, i)], revealed: frozenset[cell])
-    sides: Mapping[str, str]        # id -> side (default: the sheet's side, else its own id)
-    env: frozenset[str]             # the scene tags
-    hide_unrevealed: bool = False   # the AI's view: unrevealed hidden cells don't fire (was HIDE_UNREVEALED)
+    defs: Defs  # read-only definitions, shared by every state of the fight (Decision 2)
+    fighters: Mapping[str, dict]  # id -> status: today's current_status dict, same keys (range keyed by id)
+    present: frozenset[str]  # who is in the scene now (joined, not left or fled)
+    ground: tuple[dict, ...]  # the objects on the ground (today's POOL entries)
+    traps: Traps  # Traps(spent: frozenset[(x, y, i)], revealed: frozenset[cell])
+    sides: Mapping[str, str]  # id -> side (default: the sheet's side, else its own id)
+    env: frozenset[str]  # the scene tags
+    hide_unrevealed: bool = False  # the AI's view: unrevealed hidden cells don't fire (was HIDE_UNREVEALED)
 ```
 
 - Methods: `status(id)`, `fighter(id)` (a view, Decision 3), `scene()` (views of `present`, in join order),
@@ -140,17 +140,17 @@ Alternatives considered:
 ```python
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Command:
-    actor: str                              # an id (a Fighter is accepted and turned into its id)
-    action: str | Mapping                   # an id in the actor's pool, or an inline action (tests, balance, the editor)
+    actor: str  # an id (a Fighter is accepted and turned into its id)
+    action: str | Mapping  # an id in the actor's pool, or an inline action (tests, balance, the editor)
     target: str | None = None
-    others: tuple[str, ...] | None = None   # the scene beside actor and target; None = everyone present
-    object: int | Mapping | None = None     # an index into state.ground (a pick-up from the ground), or a new object
+    others: tuple[str, ...] | None = None  # the scene beside actor and target; None = everyone present
+    object: int | Mapping | None = None  # an index into state.ground (a pick-up from the ground), or a new object
     compel_target: str | None = None
-    to: Cell | None = None                  # the move before the action, a dash's or a drag's cell
-    then: Cell | None = None                # the move after the action
-    away: Cell | None = None                # where a slip-away ends
-    land: Cell | None = None                # where a thrown defender lands
-    env: frozenset[str] | None = None       # None = state.env (the CLI's --env overrides per command)
+    to: Cell | None = None  # the move before the action, a dash's or a drag's cell
+    then: Cell | None = None  # the move after the action
+    away: Cell | None = None  # where a slip-away ends
+    land: Cell | None = None  # where a thrown defender lands
+    env: frozenset[str] | None = None  # None = state.env (the CLI's --env overrides per command)
 ```
 
 - `sides` and `grid` are no longer arguments: they are the state's (`state.sides`, `state.defs.grid`).

@@ -52,7 +52,8 @@ TIER_SUMS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
 EVEN = 0.5  # the score of a fighter as strong as the rung: the estimate is where the score crosses it
 LOPSIDED_LOW, LOPSIDED_HIGH = 0.1, 0.9  # a score outside these is one-sided (BIG_STEP)
 DUEL_GAP = 4  # cells between the two duellists at the start
-DUEL_SIDES = {"Fighter": "fighter", "Opponent": "opponent"}  # whatever side their sheets name, they're enemies here
+DUEL_SIDES = {"fighter": "fighter", "opponent": "opponent"}  # by the copies' ids: whatever side their sheets name,
+# they're enemies here
 
 # the AI that plays both sides lives in ai.py (fight.py's "AI suggest" uses the same one)
 actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.options, AI.moves, AI.value
@@ -62,7 +63,7 @@ actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.optio
 
 
 def fresh(c: dict, name: str) -> dict:
-    """A fresh copy of sheet `c` named `name`, for a duel (its own actions included)."""
+    """A fresh copy of sheet `c` named `name`, for a duel (its own actions included); its id is the name's slug."""
     out = B.fighter(c, name)
     out["actions"] = copy.deepcopy(c.get("actions", []))
     return out
@@ -110,8 +111,8 @@ class PickSuggest:
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
         if self.repeats:
             fp = self.memory.fingerprint(actor, scene, DUEL_SIDES, grid)
-            ranked = self.memory.rank(ranked, actor["name"], fp)
-            self.memory.record(actor["name"], ranked[0]["action"]["id"], fp)
+            ranked = self.memory.rank(ranked, R.fid(actor), fp)
+            self.memory.record(R.fid(actor), ranked[0]["action"]["id"], fp)
         r = ranked[0]
         return AI.Move(
             r["action"],
@@ -142,13 +143,13 @@ def duel(
     side its own; a picker with a new_duel() method is told when a duel starts.
     """
     pa, pb = picker if isinstance(picker, tuple) else (picker, picker)
-    pickers = {"Fighter": pa or pick_choose, "Opponent": pb or pick_choose}
+    pickers = {"fighter": pa or pick_choose, "opponent": pb or pick_choose}
     for p in {id(p): p for p in pickers.values()}.values():
         if hasattr(p, "new_duel"):
             p.new_duel()
     rng = random.Random(seed)
     x, y = fresh(a, "Fighter"), fresh(b, "Opponent")
-    acts = {"Fighter": actions_for(x, pool), "Opponent": actions_for(y, pool)}
+    acts = {"fighter": actions_for(x, pool), "opponent": actions_for(y, pool)}
     scene = [x, y]
     grid = R.default_grid()
     sx, sy = R.start_cell(grid)
@@ -174,8 +175,8 @@ def duel(
                     DUEL_SIDES,
                     env=set(),
                     grid=grid,
-                    acts=acts[actor["name"]],
-                    picker=pickers[actor["name"]],
+                    acts=acts[R.fid(actor)],
+                    picker=pickers[R.fid(actor)],
                     targets=foe,
                 )
                 if ev is not None:

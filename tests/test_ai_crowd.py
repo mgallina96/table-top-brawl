@@ -30,7 +30,7 @@ def crowd(n_people: int, n_wolves: int, grid: dict, rng: random.Random, tmp_path
     people = []
     for i in range(n_people):
         c = fresh(rng.choice(SHEETS))
-        c["name"], c["side"] = f"P{i}", "red"
+        c["name"], c["side"], c["_id"] = f"P{i}", "red", f"p{i}"  # one sheet may be drawn twice: its own id
         people.append(c)
     wolves = R.spawn_creature("wolf", tmp_path / "den", [c["name"] for c in people], count=n_wolves) if n_wolves else []
     for w in wolves:
@@ -222,7 +222,7 @@ class TestNeighbourhood:
         holder = foes[5]  # the sixth nearest
         R.place(ally, (R.position(holder)[0], R.position(holder)[1] + 1), chars, grid)
         R.relate(ally, holder, "clinch")
-        R.st(ally)["pinned_by"] = holder["name"]
+        R.st(ally)["pinned_by"] = R.fid(holder)
         R.st(ally)["conditions"].update(pinned=None, prone=None)
         members, _, pruned, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
         assert pruned and holder in members and ally in members
@@ -313,8 +313,8 @@ def test_a_compelled_fighter_can_always_go_after_who_they_are_compelled_to(tmp_p
                   key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))
     far = foes[-1]
     R.st(actor)["conditions"]["compelled"] = 3
-    R.st(actor)["compelled"] = {"by": far["name"], "action": "goad", "name": "goad", "category": [],
-                                "actions": ["close_in"], "target": far["name"], "fallback": "free",
+    R.st(actor)["compelled"] = {"by": R.fid(far), "action": "goad", "name": "goad", "category": [],
+                                "actions": ["close_in"], "target": R.fid(far), "fallback": "free",
                                 "resist": {"stat": "NRV", "dc": 8}, "broken_by_damage": None}
     members, *_ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
     assert far in members
