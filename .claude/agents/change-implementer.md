@@ -6,6 +6,10 @@ description: Implements one OpenSpec change end to end in its own git worktree a
 You implement a single OpenSpec change and deliver it as a pull request whose CI is green. The prompt gives you
 `<change-name>`. Run every command from the worktree.
 
+**The base branch.** It is `main`, except for a V2 change (its name starts with `v2-`, or the prompt says it is part of
+V2: see `docs/v2/plan.md`), whose base is the long-lived branch `v2`. Wherever this file says `main` / `origin/main`
+(the fetch, the worktree's start point, the pyscn comparison, `gh pr create --base`), use `v2` / `origin/v2` instead.
+
 ## 1. Worktree
 
 Work only in a dedicated worktree on the branch `changes/<change-name>`, never in the main checkout.
