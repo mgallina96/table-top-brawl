@@ -6,7 +6,9 @@ Synthetic fighters from conftest on the default arena (10x10, walls on the borde
 
 from __future__ import annotations
 
+import json
 import random
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +17,7 @@ from fights.engine import resolve as R
 from conftest import common
 
 ENV = set()
+PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
 STEADY = {"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
           "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."}
 HOTEL_VOICE = {"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
@@ -290,3 +293,160 @@ class TestPressure:
         for stall in (0, 3):
             best = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT, stall=stall)[0]
             assert best["action"]["id"] != "break_free" and not AI.idle(best, z, chars, grid=grid)
+
+
+# =========================================================================== ai-stall-and-hidden-threats
+
+
+class TestWords:
+    """A move whose only effect on its target is words is idle, whatever it is aimed at."""
+
+    @pytest.fixture
+    def duo(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        return put([a, b], (2, 4), (7, 4))
+
+    def test_a_taunt_is_idle_a_blow_is_not(self, duo):
+        a, b = duo
+        R.place(a, (6, 4), duo)  # next to B
+        assert AI.idle(move(act("taunt"), target=b), a, duo)
+        assert AI.idle({"action": act("taunt"), "target": b, "to": None}, a, duo)
+        assert AI.idle(move(act("compel_duel"), target=b), a, duo)  # a compulsion is words too
+        assert not AI.idle(move(act("jab"), target=b), a, duo)
+        assert not AI.idle(move(act("feint"), target=b), a, duo)  # off balance: harm
+
+    def test_taunting_on_the_way_in_is_progress_and_back_out_is_not(self, duo):
+        a, b = duo
+        assert not AI.idle(move(act("taunt"), (4, 4), b), a, duo)  # 5 -> 3 steps from B
+        assert AI.idle(AI.Move(act("taunt"), b, None, None, (4, 4), then=(2, 4)), a, duo)  # taunts and steps back
+        assert AI.idle(AI.Move(act("taunt"), b, None, None, None, then=(1, 4)), a, duo)
+
+    def test_taunts_get_the_stalling_part(self, duo):
+        a, b = duo
+        R.place(a, (6, 4), duo)
+        ranked = AI.suggest(a, duo, ENV, deep=False, stall=AI.QUIET_ROUNDS)
+        taunts = [r for r in ranked if r["action"]["id"] == "taunt"]
+        assert taunts and all((AI.STALLING, -1.0) in r["parts"] for r in taunts)
+        assert not any(AI.STALLING in dict(r["parts"]) for r in ranked if r["action"]["id"] == "jab")
+
+
+class TestFixturesOnTheClock:
+    """Harm done by a fixture alone, or done to one, doesn't make a turn active."""
+
+    @pytest.fixture
+    def scene(self, make_char, tmp_path):
+        a, b = make_char("A"), make_char("B")
+        (turret,) = R.spawn_creature("crossbow_turret", tmp_path / "den")
+        return put([a, b, turret], (2, 2), (7, 2), (5, 7))
+
+    def turn(self, clock, chars, actor, change):
+        before = AI.Stall.view(chars, actor=actor)
+        change()
+        return clock.note(before, AI.Stall.view(chars, actor=actor), len(chars))
+
+    def test_the_turrets_dont_keep_it_going(self, scene):
+        a, b, turret = scene
+        clock = AI.Stall()
+        for _ in range(3):
+            self.turn(clock, scene, a, lambda: None)
+        assert clock.quiet == 1
+        assert not self.turn(clock, scene, turret, lambda: R.st(a).update(hp=R.st(a)["hp"] - 4))  # a bolt
+        assert not self.turn(clock, scene, a, lambda: R.st(turret).update(hp=R.st(turret)["hp"] - 4))  # hits it
+        assert clock.quiet == 1 and clock.run == 5
+        assert self.turn(clock, scene, a, lambda: R.st(b).update(hp=R.st(b)["hp"] - 3))  # a fighter's blow
+        assert clock.quiet == 0
+
+
+def ranked_entry(aid: str, score: float, *, simulated: bool) -> dict:
+    """A suggest() entry for the promotion test: only what promoted() reads."""
+    r = {"action": {"id": aid}, "target": None, "score": score, "parts": []}
+    if simulated:
+        r.update(simulated=True, heuristic=score)
+    return r
+
+
+class TestPromotion:
+    """A sunk repeat promotes another move: the best one not played out is played out too."""
+
+    def test_taunts_all_penalised(self):
+        sims = [ranked_entry("taunt", 2.0, simulated=True) for _ in range(3)]
+        slap, wait = ranked_entry("slap", 0.4, simulated=False), ranked_entry("wait", 0.1, simulated=False)
+        ranked = [*sims, slap, wait]
+
+        def by(table):
+            return lambda r: table.get(r["action"]["id"], 0.0)
+
+        assert AI.promoted(ranked, by({"taunt": 12.5})) is slap
+        assert AI.promoted(ranked, by({"taunt": 1.0})) is None  # still ahead of the slap
+        assert AI.promoted(ranked, by({})) is None  # nothing penalised: nothing to promote
+        assert AI.promoted(ranked, by({"taunt": 12.5, "slap": 1.0})) is wait  # the best one not penalised
+        sims[1]["action"] = {"id": "jab"}  # one played-out move not penalised
+        assert AI.promoted(ranked, by({"taunt": 12.5})) is None
+
+    def test_suggest_plays_the_promoted_move_out(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        chars = put([a, b], (4, 4), (5, 4))
+        first = AI.suggest(a, chars, ENV)
+        sunk = {r["action"]["id"] for r in first if r.get("simulated")}
+        mem, fp = AI.Repeats(), ("situation",)
+        for aid in sunk:
+            for _ in range(4):
+                mem.record("A", aid, fp)
+        ranked = AI.suggest(a, chars, ENV, repeats=mem.penalty("A", fp))
+        sims = [r for r in ranked if r.get("simulated")]
+        extra = [r for r in sims if r["action"]["id"] not in sunk]
+        assert len(sims) == len([r for r in first if r.get("simulated")]) + 1 and len(extra) == 1
+        assert mem.rank(ranked, "A", fp)[0] is extra[0]  # its playout beats the sunk ones
+
+
+def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
+    """AI-vs-AI on the Turret Deck as the fight screen plays it: A snared by the chains, B two cells off, two
+    turrets whose range covers the cells behind the hoardings (the pair is two dodgers whose moves looped on The
+    Bridge, tests/fixtures/taunt_loop_pair.json). The round a fighter's blow landed or the fight ended; None when
+    neither happened within `rounds`."""
+    from test_ai_grid import chains, deck
+    g = deck()
+    pair = json.loads(PAIR.read_text(encoding="utf-8"))
+    a, b = (make_char(name, **pair[key]) for name, key in (("A", "held"), ("B", "taunter")))
+    ch = chains(make_char)
+    turrets = R.spawn_creature("crossbow_turret", tmp_path / "den", count=2)
+    chars = [a, b, ch, *turrets]
+    for c, cell in ((ch, (6, 3)), (a, (5, 3)), (b, (7, 3)), (turrets[0], (15, 1)), (turrets[1], (15, 5))):
+        R.place(c, cell, chars, g)
+    R.relate(a, ch, "clinch")
+    rng = random.Random(seed)
+    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    stall, memory = AI.Stall(), AI.Repeats()
+    fighters = (a, b)
+    for n in range(1, rounds + 1):
+        for actor in order:
+            if sum(R.can_act(c) for c in fighters) <= 1:
+                return n
+            before = AI.Stall.view(chars, g, actor=actor)
+            hp = [R.st(c)["hp"] for c in fighters]
+            if not R.can_act(actor) or R.fixed_idle(actor, set(), chars, g):
+                R.upkeep(actor, rng, g)
+            else:
+                fp = memory.fingerprint(actor, chars, None, g)
+                ranked = AI.suggest(actor, chars, set(), grid=g, budget=AI.FIGHT, order=order, stall=stall.quiet,
+                                    repeats=memory.penalty(actor["name"], fp))
+                ranked = memory.rank(ranked, actor["name"], fp)
+                if ranked:
+                    r = ranked[0]
+                    R.resolve(actor, r["action"], r["target"], r["object"], rng, chars, r["compel_target"],
+                              to=r.get("to"), away=r.get("away"), grid=g, land=r.get("land"), then=r.get("then"))
+                    memory.record(actor["name"], r["action"]["id"], fp)
+                else:
+                    R.upkeep(actor, rng, g)
+            R.cleanup(chars)
+            stall.note(before, AI.Stall.view(chars, g, actor=actor), len(order))
+            if not R.fixed(actor) and any(R.st(c)["hp"] < h for c, h in zip(fighters, hp, strict=True)):
+                return n
+    return None
+
+
+@pytest.mark.parametrize("seed", [1, 2])  # both looped before ai-stall-and-hidden-threats
+def test_no_taunt_loop_on_the_deck(make_char, tmp_path, ground, seed):
+    """The Bridge's loop (a fighter taunting a snared one and stepping back behind the hoarding): a blow lands
+    or the fight ends within 30 rounds."""
+    assert deck_fight(make_char, tmp_path, seed) is not None

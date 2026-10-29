@@ -1,0 +1,221 @@
+{
+  "held": {
+    "stats": {
+      "STR": 4,
+      "AGI": 8,
+      "END": 7,
+      "TEC": 3,
+      "WIT": 6,
+      "NRV": 5
+    },
+    "style": "dodger",
+    "initiative": 7,
+    "actions": [
+      {
+        "id": "heel_stab",
+        "name": "heel to the instep",
+        "description": "drives the narrow heel of her matched shoes straight down onto their foot",
+        "category": "dirty",
+        "target": "opponent",
+        "range": [
+          "striking",
+          "clinch"
+        ],
+        "attack": "AGI",
+        "defense": "AGI",
+        "damage": "1d4",
+        "damage_stat": "AGI",
+        "requires": {
+          "target_not": [
+            "prone"
+          ]
+        },
+        "on_hit": [
+          {
+            "cond": "off_balance",
+            "min_margin": 2
+          }
+        ],
+        "cost": 3
+      },
+      {
+        "id": "pirouette_out",
+        "name": "pirouette out of the grab",
+        "description": "spins under their arm like a partner turn on stage and is out of reach before they've closed their hands",
+        "category": "movement",
+        "target": "opponent",
+        "range": [
+          "clinch"
+        ],
+        "cost": 2,
+        "attack": "AGI",
+        "defense": "AGI|TEC",
+        "requires": {
+          "self_not": [
+            "pinned"
+          ]
+        },
+        "on_hit": [
+          "off_balance"
+        ],
+        "set_range": "striking"
+      },
+      {
+        "id": "showline_kick",
+        "name": "show-line high kick",
+        "description": "snaps a chorus-line battement straight up at their chin, toes pointed",
+        "category": "strike",
+        "target": "opponent",
+        "range": [
+          "striking"
+        ],
+        "cost": 3,
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -1,
+        "damage": "1d6",
+        "damage_stat": "AGI",
+        "requires": {
+          "min_stat": {
+            "AGI": 7
+          },
+          "target_not": [
+            "prone"
+          ]
+        },
+        "on_hit": [
+          {
+            "cond": "dazed",
+            "min_margin": 3
+          }
+        ],
+        "on_miss_self": [
+          "off_balance"
+        ]
+      },
+      {
+        "id": "nail_rake",
+        "name": "nail rake",
+        "description": "rakes her done nails across their face, bracelets rattling",
+        "category": "dirty",
+        "target": "opponent",
+        "range": [
+          "clinch"
+        ],
+        "cost": 2,
+        "attack": "WIT",
+        "defense": "AGI",
+        "damage": "1d4",
+        "on_hit": [
+          {
+            "cond": "bleeding",
+            "min_margin": 3
+          }
+        ]
+      }
+    ]
+  },
+  "taunter": {
+    "stats": {
+      "STR": 5,
+      "AGI": 7,
+      "END": 6,
+      "TEC": 3,
+      "WIT": 7,
+      "NRV": 5
+    },
+    "style": "dodger",
+    "initiative": 8,
+    "actions": [
+      {
+        "id": "stuff_block",
+        "name": "stuff block",
+        "description": "reads the swing early and throws both long arms up into it like a middle blocker at the net, jamming it back at the attacker",
+        "category": "defense",
+        "target": "opponent",
+        "range": [
+          "striking"
+        ],
+        "cost": 1,
+        "attack": "WIT",
+        "defense": "TEC",
+        "on_hit": [
+          "off_balance"
+        ],
+        "self_conditions": [
+          "guarding"
+        ]
+      },
+      {
+        "id": "spike_slap",
+        "name": "spike",
+        "description": "rises onto her toes and brings an open hand down from above head height with her jump-serve arm swing",
+        "category": "strike",
+        "target": "opponent",
+        "range": [
+          "striking"
+        ],
+        "cost": 3,
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -1,
+        "damage": "1d8",
+        "damage_stat": "STR",
+        "on_hit": [
+          {
+            "cond": "dazed",
+            "min_margin": 3
+          }
+        ],
+        "on_miss_self": [
+          "off_balance"
+        ]
+      },
+      {
+        "id": "serve_throw",
+        "name": "serve it at them",
+        "description": "tosses whatever she holds and fires it with a hard, flat jump-serve arm, aimed exactly where she wants",
+        "category": "improvised",
+        "target": "opponent",
+        "range": [
+          "apart",
+          "striking"
+        ],
+        "cost": 3,
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": 1,
+        "held_damage": true,
+        "damage_stat": "STR",
+        "held_after": "drop",
+        "requires": {
+          "holding_tag": "throwable"
+        },
+        "on_crit": [
+          "dazed"
+        ]
+      },
+      {
+        "id": "dance_floor_spin",
+        "name": "spin out",
+        "description": "turns out of the opponent's reach with a club-floor pivot, leaving them leaning into empty space",
+        "category": "movement",
+        "target": "opponent",
+        "range": [
+          "striking",
+          "clinch"
+        ],
+        "cost": 2,
+        "attack": "AGI",
+        "defense": "STR|AGI",
+        "set_range": "apart",
+        "on_hit": [
+          "off_balance"
+        ],
+        "remove_self_conditions": [
+          "cornered"
+        ]
+      }
+    ]
+  }
+}

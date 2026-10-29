@@ -12,6 +12,7 @@ import time
 import pytest
 
 from fights.engine import ai as AI
+from fights.engine import paths
 from fights.engine import resolve as R
 
 ENV = {"open"}
@@ -786,3 +787,82 @@ class TestCover:
         assert R.cover_of((1, 3), behind, g) == 1 and R.cover_of((1, 3), open_, g) == 0
         assert AI.exposure(behind, foes, threats, grid=g) < AI.exposure(open_, foes, threats, grid=g)
         assert AI.COVER_SHARE * 2 < AI.REACH_SHARE  # out of sight stays safer than high cover
+
+
+# =========================================================================== out of sight, control (ai-stall-and-hidden-threats)
+
+DECK = paths.DATA / "maps" / "turret_deck.json"  # a deck between two hoardings, cells behind them out of sight
+SNARE = {"id": "snare", "name": "snare", "category": "grapple", "target": "opponent", "range": ["striking"], "cost": 0,
+         "attack": "AGI", "defense": "AGI|TEC", "set_range": "clinch"}
+HAUL_DOWN = {"id": "haul_down", "name": "haul down", "category": "grapple", "target": "opponent", "range": ["clinch"],
+             "cost": 0, "attack": "STR", "defense": "STR|AGI", "requires": {"target_not": ["prone"]},
+             "on_hit": ["prone"]}
+BIND = {"id": "bind", "name": "bind", "category": "grapple", "target": "opponent", "range": ["clinch"], "cost": 0,
+        "attack": "STR", "defense": "STR|AGI", "to_hit": 1,
+        "requires": {"target_has": ["prone"], "target_not": ["pinned"]}, "on_hit": ["pinned"]}
+
+
+def chains(make_char, name="Chains"):
+    """A snare-and-bind fixture: no damage, only control (the moves of the shipped chains)."""
+    return make_char(name, actions=copy.deepcopy([SNARE, HAUL_DOWN, BIND]), fixed=True, side="traps",
+                     stats={"STR": 6, "AGI": 6, "END": 8, "TEC": 4, "WIT": 0, "NRV": 10})
+
+
+def deck():
+    return R.load_map(str(DECK))
+
+
+class TestOutOfSight:
+    """Out of a shooter's sight is no safer than out of its reach."""
+
+    def test_behind_the_hoarding(self, make_char, ground, tmp_path):
+        g = deck()
+        a, turret = make_char("A"), fixture("crossbow_turret", tmp_path)
+        for c, cell in ((a, (2, 3)), (turret, (15, 1))):
+            R.place(c, cell, [a, turret], g)
+        hidden, beyond, seen = (12, 3), (5, 3), (16, 3)
+        assert R.shot_dist((15, 1), hidden, g) <= R.THROW_RANGE and not R.sees((15, 1), hidden, g)
+        assert R.shot_dist((15, 1), beyond, g) > R.THROW_RANGE
+        assert R.shot_dist((15, 1), seen, g) <= R.THROW_RANGE and R.sees((15, 1), seen, g)
+        foes, threats = [turret], {id(turret): AI.threat(turret)}
+        assert AI.exposure(hidden, foes, threats, grid=g) == AI.exposure(beyond, foes, threats, grid=g)
+        assert AI.exposure(seen, foes, threats, grid=g) > AI.exposure(hidden, foes, threats, grid=g)
+
+    def test_cover_never_beats_out_of_reach(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, ["############", "#..........#", "#..........#", "#....n.....#", "#..........#",
+                                   "############"],
+                        n={"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 2})
+        shooter = make_char("S", speed=1, current={"holding": {"name": "crossbow", "tags": ["ranged"],
+                                                               "damage": "1d8"}})
+        R.place(shooter, (1, 3), [], g)
+        foes, threats = [shooter], {id(shooter): AI.threat(shooter)}
+        behind, beyond = (6, 3), (9, 3)  # high cover against the shooter; out of their range
+        assert R.cover_of((1, 3), behind, g) == 2 and R.shot_dist((1, 3), beyond, g) > R.THROW_RANGE
+        assert AI.exposure(behind, foes, threats, grid=g) >= AI.exposure(beyond, foes, threats, grid=g)
+
+
+class TestControlThreat:
+    """Control is a threat: snaring, knocking down, pinning count even without damage."""
+
+    def test_next_to_the_chains(self, make_char, ground):
+        a, ch = make_char("A"), chains(make_char)
+        put([a, ch], (1, 1), (5, 5))
+        assert AI.threat(ch) > 0
+        foes, threats = [ch], {id(ch): AI.threat(ch)}
+        assert AI.exposure((5, 4), foes, threats) > AI.exposure((1, 8), foes, threats)
+
+    def test_a_blow_on_the_chains_is_worth_the_threat(self, make_char, ground):
+        a, ch = make_char("A"), chains(make_char)
+        put([a, ch], (4, 5), (5, 5))
+        assert AI.menace(ch, a, [a, ch]) > 0
+        jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
+        parts: list = []
+        assert AI.value(jab, a, ch, None, [a, ch], why=parts) > 0
+        assert any(lab == AI.TRAP_PART and x > 0 for lab, x in parts)
+
+    def test_breaking_free(self, make_char, ground):
+        a, ch = make_char("A"), chains(make_char)
+        put([a, ch], (4, 5), (5, 5))
+        R.relate(a, ch, "clinch")  # snared
+        free = next(x for x in R.all_actions(a) if x["id"] == "break_free")
+        assert AI.value(free, a, ch, None, [a, ch]) > -AI.stamina_cost(a, free["cost"])
