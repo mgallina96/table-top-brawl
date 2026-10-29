@@ -33,6 +33,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `W` | Then move to |
 | `r` | Range |
 | `h` | Show or hide blocked actions |
+| `u` `^z` | Take the last turn back |
 
 ### Panes
 

@@ -115,7 +115,8 @@ author's request.
 - #2: an unscripted roll fails the test unless the script passes `otherwise=`; a scripted value never rolled fails
   it too (`spare=True` opts out, with a reason).
 - #3: undo on the fight screen is a follow-up (below); the CLI gets `fights-resolve undo` here. Turn order, round and
-  `scenario_state` stay out of the state until that follow-up. `sides` and `env` move into `fight.state`.
+  `scenario_state` stay out of the state until that follow-up. `sides` and `env` move into `fight.state`. (The
+  follow-up moved them in, and a resume keeps the saved order and actor instead of rolling initiative again.)
 - #4: the CLI JSON keeps its flat keys next to `events` (#8 doesn't trim them). Events for facts not reported today
   come with the change that needs them.
 - #5: CLI `status` stays per fighter.
@@ -127,9 +128,9 @@ author's request.
 
 ## Follow-ups (not written as changes yet)
 
-- **Undo on the fight screen** (`v2-fight-screen-undo`, written; runs alongside #4): `u` / `ctrl+z` takes the last
-  turn back; turn order, round and the scenario state move into `fight.state` (version 4). A resume now keeps the
-  saved turn order instead of re-rolling initiative (on purpose).
+- **Undo on the fight screen** (`v2-fight-screen-undo`, done, merged after #3 and alongside #4): `u` / `ctrl+z` takes
+  the last turn back; turn order, round and the scenario state moved into `fight.state` (version 4). A resume now keeps
+  the saved turn order instead of re-rolling initiative (on purpose).
 - **Cell effects as steps**, after #7: only if `R.expect_cells()` turns out to duplicate the `condition` and
   `damage` steps.
 

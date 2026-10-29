@@ -170,7 +170,11 @@ uv run fight --resume data/logs/<date>_<time>_tournament
 ```
 
 goes back to the bracket, or straight into the match that was being played (so does picking it in the start
-menu).
+menu), with the same fighter up.
+
+Inside a match, `u` takes the last turn back, as in any fight (a high-risk match's extra round comes back with it),
+until the match's result is recorded; then it says "The match is recorded: it can't be taken back". Who the AI plays is
+kept as you set it.
 
 ## Writing one
 

@@ -157,6 +157,27 @@ turn on jab and Dario.
 A fighter who is down, out cold, or compelled with nothing they are allowed to do loses their turn: the log says so,
 and their bleeding and conditions still tick.
 
+### Taking a turn back
+
+`u` (or `ctrl+z`) takes the last turn that was played back, and again for the one before it, down to the fight's first
+turn. The fight is as it stood when that turn began: the same fighter is up, in the same round and turn number, with
+everyone where they stood and as hurt as they were, the same objects on the ground, and a scenario's waves and
+objectives as they were (a wave that had arrived hasn't, and arrives again when its round comes). A fight that had
+ended is open again. The turn panel, the roster and the map show that turn's start, with no destination chosen.
+
+- What isn't taken back: who the AI plays (`A`), the delay, lethality and the zones, and the dice. A turn you play
+  again rolls new dice, so it may come out differently. Who joined or left through `f` after the turn began, the
+  sides and the scene tags changed after it began go back with it; initiative, the placement and the start of a
+  scenario are not turns and stay.
+- `u` says "Nothing to undo" at the first turn, and refuses while the AI is thinking.
+- With a fighter on the AI, taking a turn back pauses auto-play (otherwise the AI would play the same turn again before
+  you could take the fighter over): `p` resumes it, `.` plays one turn.
+- In a tournament, `u` works inside a match until its result is recorded; after that the match can't be taken back.
+- The log pane and `log.txt` keep everything that was written and add a line, "# Undone: back to the start of turn 12
+  (Aida Grassi's turn)"; the big map's strip drops the narrator lines of the turns taken back, and `s` has nothing
+  to copy until the next turn is played. `narration.txt` loses exactly those narrator lines (see below), so the narrator
+  never reads a turn that didn't happen.
+
 ### Objects on the ground
 
 Whatever a fighter drops (knocked down, disarmed, thrown) lies on the ground where it fell, and the map shows it. To
@@ -210,14 +231,16 @@ that do nothing (a fighter who does nothing without moving, a trap with nothing 
 then does nothing keeps only the move. Bleeding, holds, waking up and waves arriving stay. A round is written when it
 ends, and the round in progress when the fight ends or you quit; a round where nothing happened writes nothing, not
 even its heading. A resumed fight goes on in the same file (a round you quit halfway through gets its heading again).
+A turn you take back with `u` takes its narrator lines off the end of the file (the other lines are not touched, and
+a round left empty loses its heading); the turns played in its place are written under `Round N` again.
 
 ## Saving and resuming
 
 Everything is saved after every turn. Every fight has a folder in `data/logs/`, named after when it started
 (`data/logs/<date>_<time>/`). The folder holds the fight's log (`log.txt`, everything the log pane shows), the
 narration log (`narration.txt`, see above), everyone's status, the ground, the spawned creatures' sheets and the
-fight's settings (who is in it, sides, lethality, AI players, scene tags, the map, the zones, the round, the
-scenario's progress). `--no-log` writes neither log file; `--logs DIR` puts the fights' folders in `DIR` instead.
+fight's settings (who is in it, sides, lethality, AI players, scene tags, the map, the zones) and its state
+(the turn order, whose turn it is, the round, the scenario's progress). `--no-log` writes neither log file; `--logs DIR` puts the fights' folders in `DIR` instead.
 Character sheets in `data/fighters/` are never written by a fight.
 
 To go on with a fight, pick it in the start menu's **Resume** list, or give its folder:
@@ -227,7 +250,8 @@ uv run fight --resume data/logs/<date>_<time>
 ```
 
 Everyone comes back where they stood and as hurt as they were, with the same map and settings, in the same round;
-both logs go on in the same files and initiative is rolled again. A fight from before the logs moved into the folder
+both logs go on in the same files. The turn order and whose turn it is are saved too, so the same fighter is up and
+nothing is rolled again (a fight saved before the order was kept rolls initiative once more, as does `--reset`). A fight from before the logs moved into the folder
 has its log beside it, as `data/logs/<date>_<time>.txt`: resuming it moves that file into the folder as `log.txt`
 and goes on there. If the folder already has a `log.txt`, the old file is left where it is and the log says so. Options given with `--resume` win over the saved ones (`--side`,
 `--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
