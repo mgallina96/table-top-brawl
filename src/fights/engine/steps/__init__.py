@@ -9,6 +9,7 @@ an action with).
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from fights.engine.steps import query
@@ -281,6 +282,24 @@ def _place_problem(step: Step, p: dict, a: dict, name: str) -> str | None:
     if name == "on_miss" and p.get("on", "target") != "self":
         return "can only be for the actor (on: self) in on_miss"
     return None
+
+
+def needs(req: dict) -> list[str]:
+    """An action's `requires` in words, key by key in the order written: ['TEC 5+', 'defender: prone']."""
+    out: list[str] = []
+    for key, v in req.items():
+        pred = BY_KEY.get(key)
+        out += pred.describe({key: v}) if pred else [f"{key} {json.dumps(v)}"]
+    return out
+
+
+def describe(a: dict, actor: dict | None = None, target: dict | None = None) -> list[str]:
+    """What the steps of an action do, in words, in the order they play (the details pane, the manual)."""
+    out: list[str] = []
+    for name in query.LISTS:
+        for p in a.get(name) or ():
+            out += STEPS[p["step"]].describe(p, View(actor, target, a, name))
+    return out
 
 
 def kinds_of(a: dict) -> Iterable[str]:

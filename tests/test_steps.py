@@ -370,3 +370,31 @@ def test_expected_damage_matches_the_simulation():
         assert got == pytest.approx(want, abs=0.45), f"{source}: {a['id']}"
         checked += 1
     assert checked > 10
+
+
+# --------------------------------------------------------------------------- words
+
+
+class TestWords:
+    def test_the_shove_in_words(self):
+        lines = ST.describe(common("shove"))
+        assert "Pushes the defender 1 cell away" in lines
+        assert any(line.startswith("On crit: prone") for line in lines) or "On crit: prone" in lines
+
+    def test_a_tier_and_the_price_of_a_miss(self):
+        lines = ST.describe(action(on_hit=[{"cond": "dazed", "min_margin": 3}], on_miss_self=["off_balance"],
+                                    damage="1d8", damage_stat="STR"))  # fmt: skip
+        assert "On hit: dazed (margin>=3)" in lines and "On miss, self: off_balance" in lines
+        assert lines[0].startswith("Damage: 1d8 + ((STR-4)//2)")
+
+    def test_a_hold_and_a_compulsion(self):
+        choke = ST.describe(common("choke"))
+        assert "Submission hold: 2 hits lock it" in choke and "  one nerve check to yield when the lock closes" in choke
+        duel = ST.describe(common("compel_duel"))
+        assert duel[0].startswith("Compels the defender to use close_in against you for 1 of their turns")
+
+    def test_the_requirements_in_words(self):
+        assert ST.needs({"min_stat": {"TEC": 5}, "target_pinned_by_self": True, "not_holding": False}) == [
+            "TEC 5+", "you pin the defender",
+        ]  # fmt: skip
+        assert ST.needs({"new_key": [1]}) == ["new_key [1]"]

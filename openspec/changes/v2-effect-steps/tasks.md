@@ -79,10 +79,10 @@
 
 ## 6. Words: the details pane
 
-- [ ] 6.1 `describe()` on every step and predicate; `ui/fight/actions.py`'s `_detail_effects()`,
+- [x] 6.1 `describe()` on every step and predicate; `ui/fight/actions.py`'s `_detail_effects()`,
   `_detail_submission()`, `_detail_compel()` and the static half of `_detail_damage()` become the steps' lines
   ("Needs:" from the predicates)
-- [ ] 6.2 Tests: describe lines for the design.md examples; `tests/test_fight.py`'s details assertions updated
+- [x] 6.2 Tests: describe lines for the design.md examples; `tests/test_fight.py`'s details assertions updated
 
 ## 7. The editor's action form
 

@@ -189,9 +189,11 @@ class Predicate:
         """Why the requirement isn't met (today's reason), or None."""
         return None
 
-    def describe(self, req: dict) -> list[str]:  # noqa: ARG002  its words ("defender: prone")
-        """The lines of the details pane's "Needs:"."""
-        return []
+    def describe(self, req: dict) -> list[str]:
+        """Its words for the details pane's "Needs:" ("defender: prone"), for the keys of `req` it owns."""
+        from fights.engine.steps.requires import words  # noqa: PLC0415  that module imports this one
+
+        return [bit for k in self.keys if k in req for bit in words(k, req[k])]
 
     def arrange(self, req: dict, sc: dict) -> None:  # noqa: ARG002  what balance.scenario() sets up
         """Set up the scenario `sc` so the requirement holds (nothing by default)."""

@@ -154,8 +154,6 @@ from fights.ui.fight.text import (  # re-exported: F.fmt_roll, F.out_label, ...
     risk_text,
     terrain_risks,
     requires_text,
-    _require_bits,
-    _require_tag_bit,
     obj_details,
 )
 
@@ -200,11 +198,6 @@ from fights.ui.fight.actions import (  # re-exported: F.Selector, F.TurnPanel, .
     TurnPanel,
     _detail_head,
     _detail_contest,
-    _detail_damage,
-    _detail_conds,
-    _detail_effects,
-    _detail_submission,
-    _detail_compel,
 )
 
 from fights.ui.fight.auto import (  # re-exported: F.AUTO_ROUNDS, ...

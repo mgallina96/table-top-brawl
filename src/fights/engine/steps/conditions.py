@@ -47,10 +47,14 @@ class Condition(Step):
 
     def describe(self, p: dict, view: View) -> list[str]:
         """Who gets it, and when."""
-        who = "you get" if _who(p) == "self" else "the defender gets"
-        when = {"on_miss": "On a miss, ", "on_crit": "On a crit, "}.get(view.where, "")
-        text = f"{p['cond']}{_margin_words(p)}"
-        return [f"{when}{who}: {text}" if when else f"{who.capitalize()}: {text}"]
+        label = {
+            ("target", "on_hit"): "On hit",
+            ("target", "on_crit"): "On crit",
+            ("self", "on_hit"): "Self gains",
+            ("self", "on_crit"): "On crit, self",
+            ("self", "on_miss"): "On miss, self",
+        }.get((_who(p), view.where or "on_hit"), "Gives")
+        return [f"{label}: {p['cond']}{_margin_words(p)}"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
         """`ConditionApplied`."""

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from fights.engine import resolve as R
 from fights.engine.steps.base import Check, Predicate
 
@@ -11,6 +13,49 @@ def _b():  # noqa: ANN202  balance sets the scenarios up; it imports the rules, 
     from fights.engine import balance  # noqa: PLC0415
 
     return balance
+
+
+# requires keys that are a plain yes/no, in words
+FLAGS = {
+    "not_holding": "empty hands",
+    "not_clinched": "not in a clinch",
+    "clinched": "in a clinch",
+    "target_pinned_by_self": "you pin the defender",
+    "target_holding": "the defender holds something",
+    "target_pins_someone": "the defender holds someone down",
+    "not_in_reach": "nobody in reach",
+}
+
+
+def groups_text(entries: list) -> str:
+    """A `*_any` list: 'prone+dazed or unconscious'."""
+    return " or ".join("+".join(g) for g in R.tag_groups(entries))
+
+
+def words(key: str, v: object) -> list[str]:
+    """One `requires` key in words (none for a flag that is off; a key nobody taught the engine, as it is)."""
+    who = "you" if key.startswith("self") else "defender"
+    if key == "min_stat":
+        return [f"{s} {n}+" for s, n in v.items()]
+    if key in FLAGS:
+        return [FLAGS[key]] if v else []
+    if key in ("self_has", "target_has", "self_type", "target_type"):
+        return [f"{who}: {', '.join(v)}"]
+    if key in ("self_not", "target_not"):
+        return [f"{who} not: {', '.join(v)}"]
+    if key == "target_has_any":
+        return [f"defender: {groups_text(v)}"]
+    if key.endswith("_tags"):
+        return [f"{who} tagged {', '.join(v)}"]
+    if key.endswith("_tags_any"):
+        return [f"{who} tagged {groups_text(v)}"]
+    if key.endswith("_tags_not"):
+        return [f"{who} not tagged {', '.join(v)}"]
+    if key == "env_tag":
+        return [f"scene: {v}"]
+    if key == "holding_tag":
+        return [f"holding something {v}"]
+    return [f"{key} {json.dumps(v)}"]
 
 
 class SelfType(Predicate):

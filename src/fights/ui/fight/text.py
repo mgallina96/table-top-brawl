@@ -10,7 +10,10 @@ import json
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine import steps as ST
 from fights.engine.steps import query as Q
+from fights.engine.steps.requires import FLAGS as REQUIRES_FLAGS  # noqa: F401  re-exported
+from fights.engine.steps.requires import groups_text  # noqa: F401  re-exported
 from fights.engine.vocab import STATS
 from fights.ui.mapview import standing
 
@@ -69,23 +72,6 @@ def out_label(c: dict) -> str:
 def is_self(a: dict) -> bool:
     """The action targets its user."""
     return a.get("target", "opponent") == "self"
-
-
-def groups_text(entries: list) -> str:
-    """A `*_any` list: 'prone+dazed or unconscious'."""
-    return " or ".join("+".join(g) for g in R.tag_groups(entries))
-
-
-# requires keys that are a plain yes/no, in words
-REQUIRES_FLAGS = {
-    "not_holding": "empty hands",
-    "not_clinched": "not in a clinch",
-    "clinched": "in a clinch",
-    "target_pinned_by_self": "you pin the defender",
-    "target_holding": "the defender holds something",
-    "target_pins_someone": "the defender holds someone down",
-    "not_in_reach": "nobody in reach",
-}
 
 
 def risk_text(eff: dict) -> str:
@@ -147,42 +133,7 @@ def terrain_risks(
 
 def requires_text(req: dict) -> str:
     """An action's `requires`, readable: 'TEC 5+; defender: prone; you tagged cop'."""
-    bits = []
-    for key, v in req.items():
-        bits += _require_bits(key, v)
-    return "; ".join(bits)
-
-
-def _require_bits(key: str, v: object) -> list[str]:
-    """requires_text(): one `requires` key in words (none for a flag that is off)."""
-    who = "you" if key.startswith("self") else "defender"
-    if key == "min_stat":
-        return [f"{s} {n}+" for s, n in v.items()]
-    if key in REQUIRES_FLAGS:
-        return [REQUIRES_FLAGS[key]] if v else []
-    if key in ("self_has", "target_has", "self_type", "target_type"):
-        return [f"{who}: {', '.join(v)}"]
-    if key in ("self_not", "target_not"):
-        return [f"{who} not: {', '.join(v)}"]
-    if key == "target_has_any":
-        return [f"defender: {groups_text(v)}"]
-    return [_require_tag_bit(key, v, who)]
-
-
-def _require_tag_bit(key: str, v: object, who: str) -> str:
-    """_require_bits(): a tag, scene or held-object `requires` key in words (or a key added later, as it is)."""
-    if key.endswith("_tags"):
-        return f"{who} tagged {', '.join(v)}"
-    if key.endswith("_tags_any"):
-        return f"{who} tagged {groups_text(v)}"
-    if key.endswith("_tags_not"):
-        return f"{who} not tagged {', '.join(v)}"
-    if key == "env_tag":
-        return f"scene: {v}"
-    if key == "holding_tag":
-        return f"holding something {v}"
-    # a key added later: still shown
-    return f"{key} {json.dumps(v)}"
+    return "; ".join(ST.needs(req))
 
 
 def obj_details(o: dict) -> str:
