@@ -79,6 +79,38 @@ def test_a_new_level(data):
 
 
 @pytest.mark.tui_editor
+def test_the_keys_follow_the_bar(data):
+    """`<` paints the level whose button is on the left of the highlighted one, `>` the one on the right (compared by
+    the buttons' place on screen, so the test follows the bar whatever its order)."""
+
+    async def test(app, pilot):
+        await open_map(app, pilot, LOFT)
+        bar, p = app.map_form.level_bar(), app.map_form.painter()
+        bar.add_level()
+        await settled(pilot)
+        assert len(bar.picks) == 3
+        bar.select_level(1)
+        p.focus()
+        await settled(pilot)
+
+        def shown_x():
+            (b,) = [b for b in bar.picks if b.has_class("-shown")]
+            return b.region.x
+
+        x = shown_x()
+        await press(pilot, "less_than_sign")
+        assert shown_x() < x and p.level == 0
+        x = shown_x()
+        await press(pilot, "greater_than_sign", "greater_than_sign")
+        assert shown_x() > x and p.level == 2
+        assert [b.region.x for b in bar.picks] == sorted(b.region.x for b in bar.picks)  # the ground is leftmost
+        assert all("on the left / right" in str(b.tooltip) for b in bar.picks)
+        assert "on the left / right" in EM.PAINTER_HELP or "left / right" in EM.PAINTER_HELP
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
 def test_a_second_level_reuses_open_air(data):
     """The open-air entry the map has is the new level's: no second one is made."""
 
@@ -105,7 +137,7 @@ def test_the_bar_and_the_painted_level(data):
         assert p.level == 0 and bar.level == 0
         p.focus()
         await settled(pilot)
-        await press(pilot, "less_than_sign")
+        await press(pilot, "greater_than_sign")
         assert p.level == 1 and bar.level == 1
         p.cursor = (2, 2 + 7)  # level 1's band starts at row h + 1
         ground = list(doc.data["rows"])
@@ -113,7 +145,7 @@ def test_the_bar_and_the_painted_level(data):
         p.action_paint()
         await settled(pilot)
         assert doc.data["levels"][0]["rows"][2] == "#.#.oooo.#" and doc.data["rows"] == ground
-        await press(pilot, "greater_than_sign")
+        await press(pilot, "less_than_sign")
         assert p.level == 0 and bar.level == 0
         bar.select_level(1)
         await settled(pilot)
@@ -499,7 +531,7 @@ def test_a_slot_upstairs(data):
         p = app.scenario_form.placer()
         p.focus()
         await settled(pilot)
-        await press(pilot, "less_than_sign")
+        await press(pilot, "greater_than_sign")
         assert p.level == 1
         p.cursor = (5, 4 + p.grid["h"] + 1)
         await press(pilot, "enter")
@@ -518,7 +550,7 @@ def test_a_zone_upstairs(data):
         p = app.scenario_form.placer()
         p.focus()
         await settled(pilot)
-        await press(pilot, "less_than_sign")
+        await press(pilot, "greater_than_sign")
         h = p.grid["h"] + 1
         await press(pilot, "z")
         p.cursor = (6, 3 + h)

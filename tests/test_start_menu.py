@@ -129,7 +129,7 @@ async def highlight(app, pilot, option_id: str) -> None:
 
 
 async def quit_menu(app, pilot):
-    await press(pilot, "q")
+    await press(pilot, "ctrl+q")  # a plain q does not quit any more
 
 
 async def quit_app(app, pilot):
@@ -213,7 +213,7 @@ def test_bare_fight(monkeypatch, tmp_path):
         shown["list"] = app.screen.query_one("#menu").border_title
         await press(pilot, "escape")
         shown["back"] = app.screen is home
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -224,9 +224,9 @@ def test_bare_fight(monkeypatch, tmp_path):
     assert abs(shown["centres"][0] - shown["centres"][1]) <= 1  # the buttons centred under the title
     assert shown["frame"] == ("TTBrawl", "start")
     assert shown["keys"] == ["Home", "Start menu"]
-    assert {k for k, _ in shown["rows"]} == {"q ^q", "?"}
+    assert {k for k, _ in shown["rows"]} == {"^q", "?"}
     assert shown["resume"] == ("nothing to resume yet", True)
-    assert shown["ids"] == ["new_fight", "new_scenario", "new_tournament"] and shown["list"] == "New"
+    assert shown["ids"] == ["new_fight", "new_scenario", "new_tournament"] and shown["list"] == "New (m)"
     assert [p.split("\n")[0] for p in shown["prompts"]] == ["New fight", "New scenario", "New tournament"]
     assert shown["back"]
 
@@ -256,7 +256,7 @@ def test_newest_first(monkeypatch, tmp_path):
         shown["prompts"] = menu_prompts(app)
         await highlight(app, pilot, "run0")
         shown["detail"] = app.screen.detail.plain
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -302,7 +302,7 @@ def test_a_broken_folder(monkeypatch, tmp_path):
         await press(pilot, "enter")
         shown["message"] = app.message
         shown["running"] = not exited(app)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -365,7 +365,7 @@ def test_not_enough_fighters(monkeypatch, tmp_path):
         shown["still"] = app.screen is screen and not exited(app)
         await press(pilot, "escape")
         shown["back"] = isinstance(app.screen, FS.MenuScreen)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path)
@@ -393,7 +393,7 @@ def test_a_name_ticked_once(monkeypatch, tmp_path):
         await until(pilot, lambda: screen.message == "Aida Grassi is already picked")
         await until(pilot, lambda: len(picks.selected) == 1)
         shown["selected"] = list(picks.selected)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path, "--fighters", folder)
@@ -419,12 +419,12 @@ def test_starting_a_cup(monkeypatch, tmp_path):
 
     async def bracket(app, pilot):
         shown["bracket"] = (app.state.record["name"], app.paused, app.countdown)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     async def menu_again(app, pilot):
         await open_list(app, pilot, FS.RESUME_MENU)
         shown["top"] = menu_prompts(app)[0]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick, bracket, menu_again])
     argv(monkeypatch, tmp_path)
@@ -455,7 +455,7 @@ def test_an_unusable_tournament(monkeypatch, tmp_path):
         await press(pilot, "enter")
         shown["message"] = screen.message
         shown["still"] = app.screen is screen
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path, "--tournaments", folder)
@@ -484,7 +484,7 @@ def test_a_fight_then_the_menu(monkeypatch, tmp_path):
         shown["top"] = menu_prompts(app)[0]
         await highlight(app, pilot, "run0")
         shown["path"] = app.screen.current_run()["path"]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick, fight, menu_again])
     argv(monkeypatch, tmp_path)
@@ -575,7 +575,7 @@ def test_no_usable_scenario(monkeypatch, tmp_path):
         await press(pilot, "enter")
         shown["message"] = app.message
         shown["running"] = not exited(app)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path, "--scenarios", tmp_path / "empty")
@@ -600,7 +600,7 @@ def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
 
     async def again(app, pilot):
         shown["message"] = app.message
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick, again])
     argv(monkeypatch, tmp_path)
@@ -612,6 +612,6 @@ def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
 def test_the_keys_reference_has_the_start_group():
     assert (FS.StartApp.HELP_GROUP, FS.HomeScreen.HELP_GROUP, FS.MenuScreen.HELP_GROUP) == (
         "Start menu", "Home", "New and Resume")
-    assert {b.key for b in FS.StartApp.BINDINGS} == {"q", "ctrl+q", "question_mark"}
+    assert {b.key for b in FS.StartApp.BINDINGS} == {"ctrl+q", "question_mark"}
     assert {"n", "r"} <= {b.key for b in FS.HomeScreen.BINDINGS}
     assert {"enter", "escape"} <= {b.key for b in FS.MenuScreen.BINDINGS}
