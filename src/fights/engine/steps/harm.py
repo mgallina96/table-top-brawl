@@ -124,8 +124,12 @@ class Heal(Step):
         return [f"Heals {p['dice']} HP"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
-        """`Healed`: the dice's exact distribution (before the cap at max HP)."""
-        return [Expect(EV.Healed, 1.0, dice_dist(p["dice"]))]
+        """`Healed`: the dice's exact distribution (before the cap at max HP); `BackUp` when it lifts them over 0."""
+        dist = dice_dist(p["dice"])
+        out = [Expect(EV.Healed, 1.0, dist)]
+        if ctx is not None and ctx.target is not None and (hp := R.st(ctx.target)["hp"]) <= 0 and not R.dead(ctx.target):
+            out.append(Expect(EV.BackUp, sum(q for v, q in dist if hp + v > 0)))
+        return out
 
 
 class SelfDamage(Step):
@@ -142,6 +146,10 @@ class SelfDamage(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """The cost."""
         return [f"Costs you {p['hp']} HP"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`Damaged` on the actor: the hit points it costs."""
+        return [Expect(EV.Damaged, 1.0, ((p["hp"], 1.0),), on="self")]
 
 
 class CatchBreath(Step):
@@ -168,5 +176,8 @@ class CatchBreath(Step):
         return [f"Recovers {p['stamina']} + END//4 stamina"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
-        """`CaughtBreath`: the stamina it gives."""
-        return [Expect(EV.CaughtBreath, 1.0, ((p["stamina"] + ctx.actor["stats"]["END"] // 4, 1.0),))]
+        """`CaughtBreath`: the stamina it gives, and `off_balance` when anyone is within reach."""
+        out = [Expect(EV.CaughtBreath, 1.0, ((p["stamina"] + ctx.actor["stats"]["END"] // 4, 1.0),), on="self")]
+        if R.reach_of(ctx.actor):
+            out.append(Expect(EV.ConditionApplied, 1.0, on="self", what="off_balance"))
+        return out

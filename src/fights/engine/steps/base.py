@@ -11,10 +11,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from fights.engine import dice as D
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fights.engine import dice as D
     from fights.engine.events import Event, Events
 
 
@@ -23,15 +24,7 @@ Dist = tuple[tuple[int, float], ...]  # (value, chance) pairs, by value: an exac
 
 def dice_dist(spec: str) -> Dist:
     """The exact distribution of the sum of dice like "2d6" (a bare "d6" is one die)."""
-    n, _, sides = spec.lower().partition("d")
-    dist: dict[int, float] = {0: 1.0}
-    for _ in range(int(n or 1)):
-        nxt: dict[int, float] = {}
-        for total, p in dist.items():
-            for face in range(1, int(sides) + 1):
-                nxt[total + face] = nxt.get(total + face, 0.0) + p / int(sides)
-        dist = nxt
-    return tuple(sorted(dist.items()))
+    return D.sum_dist(spec)
 
 
 def shifted(dist: Dist, add: int = 0, *, floor: int | None = None, after: int = 0) -> Dist:
@@ -50,11 +43,22 @@ def mean(dist: Dist) -> float:
 
 
 class Expect(NamedTuple):
-    """An event a step would emit: its chance, and for a number its exact distribution (the event holds the mean)."""
+    """A fact a step would bring about: its chance, and for a number its exact distribution.
 
-    event: type[Event]
+    `event` is the type of the event the step would emit, or the name of a fact the rules report without an event
+    (`"range"`: the band the pair ends at, in `what`; `"stamina"`: the cost; `"picked"`: an object taken up). `p` is
+    the chance within the outcome class the step plays in. `dist` the (value, chance) pairs of a number (the event
+    holds the mean): damage, healing, stamina, the turns of a compulsion, the progress of a submission. `on` says who
+    it happens to: `"target"` (the defender) or `"self"` (the actor). `what` names a condition, a band or an object;
+    `data` carries what only that fact has (a compulsion's resist chance, a submission's last step).
+    """
+
+    event: type[Event] | str
     p: float = 1.0
-    dist: tuple[tuple[int, float], ...] = ()
+    dist: Dist = ()
+    on: str = "target"
+    what: str = ""
+    data: dict | None = None
 
 
 @dataclass

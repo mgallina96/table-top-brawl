@@ -53,6 +53,10 @@ class Clinch(Step):
         """Words."""
         return ["Sets range: clinch"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """The pair ends at `clinch`."""
+        return [Expect("range", 1.0, what="clinch")]
+
 
 class Unclinch(Step):
     """Every grapple between the pair ends: they stand at striking range."""
@@ -73,6 +77,10 @@ class Unclinch(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["Sets range: striking"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """The pair ends at `striking`."""
+        return [Expect("range", 1.0, what="striking")]
 
 
 class SlipAway(Step):
@@ -108,6 +116,10 @@ class SlipAway(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["Slips away out of reach"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """The pair ends `apart`."""
+        return [Expect("range", 1.0, what="apart")]
 
 
 class Throw(Step):
@@ -149,8 +161,8 @@ class Throw(Step):
         return ["Throws the defender: they land next to you"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
-        """`Landed`."""
-        return [Expect(EV.Landed, 1.0)]
+        """`Landed` (the pair ends at `striking`)."""
+        return [Expect(EV.Landed, 1.0), Expect("range", 1.0, what="striking")]
 
 
 class CloseIn(Step):
@@ -270,6 +282,10 @@ class Dash(Step):
         """Words."""
         return ["Dashes: up to twice the speed"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """The pair ends at `striking`."""
+        return [Expect("range", 1.0, what="striking")]
+
 
 class Disengage(Step):
     """On a hit the actor gets away: up to the speed, free of the enemies next to them."""
@@ -306,6 +322,10 @@ class Disengage(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["Gets away on a hit: up to the speed, free of the enemies next to you"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """The pair ends `apart`."""
+        return [Expect("range", 1.0, what="apart")]
 
 
 class Push(Step):

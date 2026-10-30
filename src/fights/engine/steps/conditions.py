@@ -57,8 +57,8 @@ class Condition(Step):
         return [f"{label}: {p['cond']}{_margin_words(p)}"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
-        """`ConditionApplied`."""
-        return [Expect(EV.ConditionApplied, 1.0)]
+        """`ConditionApplied`, for the defender or the actor."""
+        return [Expect(EV.ConditionApplied, 1.0, on=_who(p), what=p["cond"])]
 
 
 class Remove(Step):
@@ -106,12 +106,11 @@ class Remove(Step):
         return [f"{who}: {', '.join(p['conds'])}"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
-        """`ConditionRemoved` for a removal that reports (the defender's, or the actor's in a self action)."""
-        if _who(p) == "self" and ctx.a.get("target") != "self":
-            return []
+        """`ConditionRemoved` for each of the conditions the one it is taken off has now."""
         who = ctx.actor if _who(p) == "self" else ctx.target
-        had = any(R.has(who, c) for c in p["conds"] if c != "unconscious")
-        return [Expect(EV.ConditionRemoved, 1.0 if had else 0.0)]
+        if who is None:
+            return []
+        return [Expect(EV.ConditionRemoved, 1.0, on=_who(p), what=c) for c in p["conds"] if R.has(who, c)]
 
 
 def _take_off(target: dict, cond: str, ev: R.Events) -> None:

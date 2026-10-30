@@ -50,11 +50,17 @@ class Submission(Step):
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
         """The progress, the lock when this hit reaches it, the pass-out check and its chance, the yield check."""
+        if ctx.target is None:
+            return []
         spec = {"lock_at": 2, **{k: v for k, v in p.items() if k not in ("step", "min_margin")}}
         rel = R.hold_on(ctx.target)
         n = (rel["progress"] if rel is not None and rel["holder"] == R.fid(ctx.actor) else 0) + 1
         locks = n >= spec["lock_at"]
-        out = [Expect(EV.SubmissionProgress, 1.0, ((n, 1.0),)), Expect(EV.Locked, 1.0 if locks else 0.0)]
+        end = spec["pass_out"]["at"] if spec.get("pass_out") else spec["lock_at"]  # the hit that pays the whole hold
+        out = [
+            Expect(EV.SubmissionProgress, 1.0, ((n, 1.0),), data={"end": end, "pass_out": bool(spec.get("pass_out"))}),
+            Expect(EV.Locked, 1.0 if locks else 0.0),
+        ]
         if locks and (po := spec.get("pass_out")) and n >= po["at"]:
             needed = po.get("dc", 10) + n - po["at"]
             stat = R.stat(ctx.target, po.get("check", "END"))
@@ -102,4 +108,6 @@ class BreakHolds(Step):
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
         """`Released`, when the defender holds someone down."""
+        if ctx.target is None:
+            return []
         return [Expect(EV.Released, 1.0 if R.held_by(ctx.target, ctx.others) else 0.0)]

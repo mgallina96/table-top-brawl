@@ -1549,23 +1549,14 @@ def margins(atk: int, dfn: int) -> list[int]:
 def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = False) -> tuple[int, int]:
     """The fixed parts of attack and defense for `a` in scenario `sc`, as resolve() adds them.
 
-    (after the start of the turn and the cost). `flanked`: an ally stands on the far side of the defender (+1 attack); a
-    charge action's run-up in the scenario counts too.
+    R.opposed_scene()'s, for the scenario's pair (after the start of the turn and the cost). `flanked`: an ally stands
+    on the far side of the defender (+1 attack); a charge action's run-up in the scenario counts too.
     """
     actor = R.copy_fighters([sc["actor"]])[0]
     target = vs or sc["defender"]
-    R.start_turn(actor)
-    R.st(actor)["stamina"] -= a.get("cost", 0)
-    atk = R.stat(actor, Q.attack(a)) + Q.to_hit(a) + R.mods(actor)[0] - R.escape_penalty(actor, a)
-    wep = R.st(actor).get("holding")
-    if Q.held_damage(a) and wep and "ranged" in wep.get("tags", []):
-        atk += R.range_mod(wep, actor, target, sc.get("grid"))
-    atk += (1 if flanked else 0) + (1 if Q.charge(a) and sc.get("to") else 0)
-    atk += R.high_ground_mod(a, actor, target, sc.get("grid"))  # thrown down from a level above, or up at it
-    dfn = R.stat(target, Q.defense(a)) + R.mods(target)[1]
-    if R.has(target, "cornered") and "AGI" in Q.defense(a).split("|"):
-        dfn -= 2
-    return atk, dfn
+    charged = bool(Q.charge(a) and sc.get("to"))
+    op = R.opposed_scene(actor, a, target, [actor, target], None, sc.get("grid"), charged=charged, flanked=flanked)
+    return op.atk, op.dfn
 
 
 def odds(atk: int, dfn: int) -> tuple[float, float]:

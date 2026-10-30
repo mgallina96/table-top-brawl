@@ -51,15 +51,18 @@ from __future__ import annotations
 
 import math
 from collections import namedtuple
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import lru_cache, cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fights.engine import balance as B
 from fights.engine import dice as D
 from fights.engine import events as EV
+from fights.engine import expect as X
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
+from fights.engine.steps.base import Expect
+from fights.engine.steps.base import mean as dist_mean
 
 if TYPE_CHECKING:
     import random
@@ -185,8 +188,8 @@ CUT_TOP = 3  # suggest_near(): the moves a suggestion over its work limit still 
 # or "hp" (the control: HP shares only, no position, no LATER).
 Budget = namedtuple(
     "Budget",
-    "name k_enemies k_allies small pad race max_units top runs race_small depth later weight score",
-    defaults=(None, None, False, 0, True, None, "trouble"),
+    "name k_enemies k_allies small pad race max_units top runs race_small depth later weight score exact branches bands",
+    defaults=(None, None, False, 0, True, None, "trouble", False, None, None),
 )
 # the rollouts chosen at deeper-ai-search's checkpoint: the reply is played (depth 1), 10 runs of the 3 best moves,
 # today's evaluation (measured: as strong as any deeper or longer setting, 57.5% against choose() in mirror duels)
@@ -453,7 +456,8 @@ def situation() -> Iterator[None]:
     if outer is None:
         _CACHE = {}
     try:
-        yield
+        with X.memo():
+            yield
     finally:
         _CACHE = outer
 
@@ -553,6 +557,381 @@ def compel_worth(
     return gain * max(0.0, best - max(0.0, comply)), gain
 
 
+# --------------------------------------------------------------------------- what the rules expect, in worth
+
+SCORE = "rules"  # "rules": value() asks R.expect() and worth(); "legacy": body(), the old model (the checkpoint's baseline)
+FINISH_WORTH = 6.0  # "can finish them": the damage brings the enemy to the goal HP
+GETTING_UP = 8.0  # a prone actor getting up (tempo, not a snapshot of trouble)
+LOW_BREATH = 5.0  # catching breath when low on stamina ...
+SPARE_BREATH = 0.3  # ... else
+FLEE_AGAINST = -20.0  # fleeing from a fight one doesn't want out of
+
+# a Part: its label, its amount for the actor, its style knob, and what it adds to the harm done to an enemy
+Part = namedtuple("Part", "label amount knob harm", defaults=(None, 0.0))
+# what a fact is judged against: the move's actor, its target, the scene around them and what the move is
+Look = namedtuple(
+    "Look", "actor target scene sides lethal a obj ct shallow grid", defaults=(None, None, None, None, False, None)
+)
+
+
+def cond_trouble(cond: str, c: dict | None = None) -> float:
+    """What the condition adds to the trouble() of `c`: its HARM, and a pin's setup on top.
+
+    A pin also stops the stamina beyond half counting for the one held (trouble()), unless a hold keeps them held
+    already.
+    """
+    if cond != "pinned":
+        return harm_of(cond)
+    spare_stamina = 0.0
+    if c is not None and not R.hold_lock(c):
+        s = R.st(c)
+        spare_stamina = STAMINA_WEIGHT * max(0.0, s["stamina"] - s["max_stamina"] / 2)
+    return harm_of(cond) + PIN_TROUBLE + spare_stamina
+
+
+def trouble_of(e: Expect, c: dict) -> float:
+    """What the fact `e` is expected to add to the trouble() of `c`, whom it happens to (negative: takes some away).
+
+    The default worth of an event, so the quick score and evaluate() share one scale (HP lost, the HARM of a
+    condition, half a held weapon's worth, STAMINA_WEIGHT a point). Facts about strategy (a hold's payoff, what a
+    compulsion takes away) have none here: worth() overrides them.
+    """
+    s, ev = R.st(c), e.event
+    mean = dist_mean(e.dist) if e.dist else 1.0
+    if ev is EV.Damaged:
+        return e.p * mean
+    if ev is EV.Healed:
+        missing = max(0, s["max_hp"] - s["hp"])
+        return -e.p * sum(min(v, missing) * q for v, q in e.dist)
+    if ev is EV.BackUp:
+        return -e.p * harm_of("down")
+    if ev is EV.ConditionApplied:
+        return e.p * cond_trouble(e.what, c)
+    if ev is EV.ConditionRemoved:
+        return -e.p * cond_trouble(e.what, c)
+    if ev in (EV.Disarmed, EV.ObjectThrown, EV.ObjectBroke):
+        return e.p * weapon_worth(c, s["holding"]) / 2 if s.get("holding") else 0.0
+    if ev is EV.CaughtBreath:
+        room = s["max_stamina"] - s["stamina"]
+        return -e.p * STAMINA_WEIGHT * sum(min(v, room) * q for v, q in e.dist)
+    if ev == "stamina":
+        return e.p * STAMINA_WEIGHT * mean
+    if ev is EV.Locked:
+        return e.p * HOLD_TROUBLE
+    if ev is EV.SubmissionProgress:
+        return e.p * PROGRESS_TROUBLE
+    return 0.0
+
+
+def worth(e: Expect, look: Look) -> list[Part]:
+    """What the fact `e` is worth to the actor: its `Part`s, signed by who it happens to.
+
+    By default the change it makes to the trouble() of whoever it happens to (trouble_of()), added for an enemy,
+    subtracted for an ally and for the actor; a few events are strategy and replace that: a submission hit's share
+    of the payoff, a compulsion (compel_worth_of()), a pick-up in full, getting up, catching breath, fleeing, a
+    rescue, a drag to a wall. A fact about a cell the move puts someone on is judged with the others (terrain_part()),
+    the distance after the move by range_parts().
+    """
+    if e.event == "range" or (e.data or {}).get("terrain"):
+        return []
+    return _worth_self(e, look) if e.on == "self" else _worth_target(e, look)
+
+
+def _worth_self(e: Expect, look: Look) -> list[Part]:
+    """worth() of a fact about the actor: their costs and gains, whoever the target is."""
+    c, ev, own = look.actor, e.event, look.a.get("target", "opponent") == "self"
+    mean = dist_mean(e.dist) if e.dist else 1.0
+    if ev == "stamina":
+        return [Part("stamina", -stamina_cost(c, mean), "stamina")]
+    if ev is EV.CaughtBreath:
+        s = R.st(c)
+        low = s["stamina"] <= LOW_STAMINA or s["stamina"] < s["max_stamina"] / 3
+        return [Part("catching breath" if low else "not winded", LOW_BREATH if low else SPARE_BREATH)]
+    if ev == "picked":
+        return [Part(f"picks up {e.what}", e.p * weapon_worth(c, look.obj))]
+    if ev is EV.Damaged:
+        return [Part("self damage", -trouble_of(e, c), "risk")]
+    if ev in (EV.ObjectThrown, EV.ObjectBroke):
+        return [Part("loses what they hold", -trouble_of(e, c))]
+    if ev is EV.ConditionRemoved:
+        if own and e.what == "prone":
+            return [Part("getting up", e.p * GETTING_UP, "defense")]
+        out = [Part(f"rid of {e.what}", -trouble_of(e, c), "defense")]
+        if e.what == "pinned" and not own and (cost := hold_cost_of(c, look.scene)):
+            out.append(Part(f"{LATER}out of the hold", e.p * cost, "defense"))  # even a long shot beats letting it run
+        return out
+    if ev is EV.ConditionApplied:
+        harm = e.p * harm_of(e.what)
+        if own and e.what == "off_balance" and Q.stamina_gain(look.a):  # resting in a clinch leaves them open
+            return [Part("off balance in reach", -harm if R.clinched(c) else 0.0, "defense")]
+        if own:
+            return [Part(e.what, -harm, "defense")]
+        return [Part(f"{e.what} on a miss" if (e.data or {}).get("miss") else f"self: {e.what}", -harm, "risk")]
+    return []
+
+
+def _worth_target(e: Expect, look: Look) -> list[Part]:
+    """worth() of a fact about the defender: signed by side, a buff on an ally by how ready they are for it."""
+    actor, t, ev = look.actor, look.target, e.event
+    friend = allied(actor, t, look.sides)
+    s = R.st(t)
+    if ev is EV.Damaged:
+        mean = dist_mean(e.dist)
+        x = e.p * mean
+        out = [Part(f"{e.p:.0%} x {mean:.1f} damage", _signed(x, friend), None if friend else "damage", _h(x, friend))]
+        goal = goal_hp(t, lethality_of(actor, look.lethal))
+        if not friend and goal < s["hp"]:
+            sure = FINISH_WORTH * e.p * sum(q for v, q in e.dist if s["hp"] - v <= goal)
+            out.append(Part("can finish them", sure, "damage", sure))
+        return out
+    if ev in (EV.Healed, EV.BackUp, EV.Disarmed):
+        x = trouble_of(e, t)
+        label = {EV.Healed: "healing", EV.BackUp: "back on their feet", EV.Disarmed: "disarm"}[ev]
+        knob = "debuff" if ev is EV.Disarmed and not friend else None
+        return [Part(label, _signed(x, friend), knob, _h(x, friend))]
+    if ev is EV.ConditionApplied:
+        if e.what != "bleeding" and R.has(t, e.what):
+            return []
+        return _condition_part(e.what, trouble_of(e, t), friend, look, "grapple" if e.what == "pinned" else "debuff")
+    if ev is EV.ConditionRemoved:
+        if not (e.what == "pinned" or e.what in s["conditions"]):
+            return []
+        x = trouble_of(e, t)
+        return [Part(f"rid of {e.what}", _signed(x, friend), None, _h(x, friend))]
+    if ev is EV.SubmissionProgress:
+        return _hold_part(e, look, friend)
+    if ev is EV.Compelled:
+        return _compel_parts(e, look, friend)
+    if ev is EV.Released:
+        if friend or not any(allied(actor, v, look.sides) for v in R.held_by(t, look.scene)):
+            return []
+        return [Part("pulls them off an ally", e.p * RESCUE)]
+    if ev is EV.Dragged:
+        far = drag_worth(look.a, actor, t, look.scene, look.sides, lethal=look.lethal, grid=look.grid)
+        return [Part(f"{LATER}dragged to a wall", far)]
+    return []
+
+
+def _signed(harm: float, friend: bool) -> float:
+    """A harm to the defender as the actor's gain: added for an enemy, subtracted for an ally."""
+    return -harm if friend else harm
+
+
+def _h(harm: float, friend: bool) -> float:
+    """What a part adds to the harm the move does to an enemy (an ally's support isn't harm)."""
+    return 0.0 if friend else harm
+
+
+def _condition_part(cond: str, x: float, friend: bool, look: Look, knob: str) -> list[Part]:
+    """A condition on the defender: its trouble for an enemy; for an ally, by how ready they are to use a buff."""
+    if not friend:
+        return [Part(cond, x, knob, x)]
+    ready = ally_readiness(look.target, look.scene, look.sides)
+    if x < 0 and ready != 1.0:
+        return [Part(f"{cond} ({'in the fight' if ready > 1 else 'can not use it'})", -x * ready)]
+    return [Part(cond, -x)]
+
+
+def _hold_part(e: Expect, look: Look, friend: bool) -> list[Part]:
+    """A submission hit: its share of the payoff (the lock, and passing out if it can) over the hits still needed."""
+    progress = R.hold_progress(look.target, by=look.actor)
+    end = e.data["end"]
+    if progress >= end:
+        return []
+    payoff = LOCK_WORTH + (PASS_OUT_WORTH if e.data["pass_out"] else 0)
+    x = e.p * payoff / (end - progress)
+    return [Part(f"hold ({progress + 1} of {end})", _signed(x, friend), None if friend else "grapple", _h(x, friend))]
+
+
+def _compel_parts(e: Expect, look: Look, friend: bool) -> list[Part]:
+    """A compulsion: shallow, a flat rate; else the turns it is expected to last times what obeying takes away."""
+    knob = None if friend else "debuff"
+    if look.shallow:
+        turns = max(v for v, _ in e.dist)
+        x = e.p * 3.0 * min(3, turns)
+        return [Part("compulsion", _signed(x, friend), knob, _h(x, friend))]
+    value_, turns = compel_worth_of(e, look)
+    left = " (already compelled)" if R.compulsion(look.target) else ""
+    x = e.p * value_
+    out = [Part(f"compulsion, {turns:.1f} more turns{left}", _signed(x, friend), knob, _h(x, friend))]
+    if look.ct is not None and turns:
+        who = "actor" if look.ct is look.actor else "ally" if allied(look.actor, look.ct, look.sides) else "enemy"
+        out.append(Part(f"sends them after {look.ct['name']}", e.p * turns * TURNED[who], "debuff"))
+    return out
+
+
+def compel_worth_of(e: Expect, look: Look) -> tuple[float, float]:
+    """The value of the compulsion `e` expects, and the obeyed turns gained.
+
+    The value is those turns times what obeying costs the defender: their best move now against their best obedient
+    one (the whole turn if nothing obeys and the fallback is skip). A compulsion already on them is replaced, so only
+    the turns beyond what is left of it count (the compel step's `gain`).
+    """
+    gain, comp = e.data["gain"], e.data["comp"]
+    if not gain:
+        return 0.0, 0.0
+    t, scene = look.target, look.scene
+    best, comply = None, None
+    for b, o, obj, c2 in options(t, scene, R.all_actions(t), set(), scene, free=True):
+        v = value(b, t, o, obj, scene, sides=look.sides, lethal=look.lethal, ct=c2, shallow=True, style=NEUTRAL)
+        best = v if best is None else max(best, v)
+        if R.obeys(comp, b, o):
+            comply = v if comply is None else max(comply, v)
+    best = max(0.0, best or 0.0)
+    if comply is None:
+        comply = best if comp["fallback"] == "free" else 0.0
+    return gain * max(0.0, best - max(0.0, comply)), gain
+
+
+def terrain_part(facts: Sequence[Expect], look: Look) -> list[Part]:
+    """The harm of the cells a move puts the defender on (their `shoved` effects), as one part named for the worst.
+
+    Counted as damage through the same harm path (signed by side, lethality and done-with, the style's damage knob).
+    """
+    if not HAZARD_WEIGHT:
+        return []
+    friend = allied(look.actor, look.target, look.sides)
+    if not friend and done_with(look.target, lethality_of(look.actor, look.lethal)):
+        return []  # done with them: the hazard is no gain either
+    by_cell: dict[str, float] = {}
+    for f in facts:
+        if (name := (f.data or {}).get("terrain")) and f.on == "target":
+            by_cell[name] = by_cell.get(name, 0.0) + trouble_of(f, look.target)
+    total = HAZARD_WEIGHT * sum(by_cell.values())
+    if total <= EPS:
+        return []
+    name = max(by_cell, key=by_cell.get)
+    return [Part(f"{SHOVED_INTO} {name}", _signed(total, friend), None if friend else "damage", _h(total, friend))]
+
+
+def range_parts(facts: Sequence[Expect], look: Look) -> list[Part]:
+    """What the pair's distance after the move is worth: into a clinch, out of a grip, backing off, going to help."""
+    actor, t = look.actor, look.target
+    rng = next((f for f in facts if f.event == "range"), None)
+    after, p = (rng.what, rng.p) if rng else (None, 0.0)
+    r = R.band_between(actor, t)
+    if not allied(actor, t, look.sides):
+        out = []
+        if after == "clinch" and r != "clinch":
+            out.append(Part("into a clinch", p * 0.5, "grapple"))  # a step towards a pin
+        if r == "clinch" and after in ("striking", "apart"):  # breaking free: what their grip threatened ends
+            out.append(Part(GRIP_PART, p * hold_threat(actor, t), "defense"))
+        if after == "apart" and r != "apart":
+            out.append(Part("backing off", -2.0, "defense"))  # a waste unless a compulsion forces it
+        return out
+    return [Part("going to help", 2.0)] if after == "striking" and r == "apart" and needs_help(t) else []
+
+
+def hold_cost_of(c: dict, scene: Sequence[dict] = ()) -> float:
+    """What staying in the submission hold on `c` costs them from now on.
+
+    HOLD_TURNS of what the hold does at the end of each of their turns (the facts X.hold_turn() reports), plus
+    PASS_OUT_WORTH if it can choke them out. 0 when they aren't in a hold.
+    """
+    events, chokes = X.hold_turn(c, scene)
+    if not events and not chokes:
+        return 0.0
+    return HOLD_TURNS * sum(trouble_of(e, c) for e in events) + (PASS_OUT_WORTH if chokes else 0.0)
+
+
+def _rules_parts(
+    a: dict,
+    actor: dict,
+    target: dict | None,
+    obj: dict | None,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    lethal: dict | None,
+    ct: dict | None,
+    shallow: bool,
+    to: Sequence[int] | None,
+    grid: dict | None,
+    land: Sequence[int] | None,
+    weights: dict | None,
+) -> list:
+    """value()'s parts for `a` from what the rules expect of it (R.expect()), in the actor's view of the room.
+
+    The facts of every outcome class, each worth() to the actor, with the chance the way stops the actor (MAY_NOT:
+    the parts count for the chance they get to act) and the strategy parts of the whole move on top (done-with,
+    focus, a trap's threat).
+    """
+    start = R.position(actor)
+    exp = X.expect_scene(actor, a, target, obj, scene, sides=sides, grid=grid, to=to, land=land, ct=ct, run_from=start)
+    moving = to is not None and start is not None and tuple(to) != start and not Q.move(a) and not Q.drag(a)
+    parts: list = []
+
+    def add(label: str, x: float, knob: str | None = None) -> None:
+        if x:
+            parts.append((label, styled(x, knob, weights)))
+
+    look = Look(actor, target, scene, sides, lethal, a, obj, ct, shallow, grid)
+    if a.get("target", "opponent") == "self":
+        _fold(exp.facts(), look, add)
+    else:
+        with at(actor, to, grid) if moving else nullcontext():
+            _opponent_parts(exp, a, look, add, run_from=start)
+    if moving and 0 < (stop := exp.stopped()) < 1:
+        parts.append((MAY_NOT, -stop * sum(x for _, x in parts)))
+    return parts
+
+
+def _fold(facts: Sequence[Expect], look: Look, add: Callable[..., None]) -> list[Part]:
+    """worth() of every fact, added to the parts; the Parts it made."""
+    done = []
+    for f in facts:
+        for p in worth(f, look):
+            add(p.label, p.amount, p.knob)
+            done.append(p)
+    return done
+
+
+def _opponent_parts(
+    exp: X.Expectation, a: dict, look: Look, add: Callable[..., None], *, run_from: tuple | None
+) -> None:
+    """The parts of an action aimed at someone, from where the actor will use it (value()'s body for the rules)."""
+    actor, target = look.actor, look.target
+    facts = exp.facts()
+    mine = [f for f in facts if f.on == "self"]
+    _fold([f for f in mine if f.event == "stamina"], look, add)
+    if any(f.event is EV.Fled for f in facts):
+        out = wants_out(actor)
+        add("fleeing, as they want" if out else "fleeing", YIELD_FLEE if out else FLEE_AGAINST)
+        return
+    friend = allied(actor, target, look.sides)
+    theirs = [f for f in facts if f.on == "target"]
+    if not friend and SCENERY and R.fixed(target):  # a trap: not the harm, only the threat a blow takes away
+        hit = next((f for f in theirs if f.event is EV.Damaged and not (f.data or {}).get("terrain")), None)
+        per_hit = dist_mean(hit.dist) if hit else 0.0
+        far = trap_worth(
+            a, actor, target, hit.p if hit else 0.0, per_hit,
+            scene=look.scene, sides=look.sides, lethal=look.lethal, run_from=run_from, grid=look.grid,
+        )  # fmt: skip
+        add(TRAP_PART, far)
+    else:
+        harm = _fold(theirs, look, add)
+        terrain = terrain_part(theirs, look)
+        for p in terrain:
+            add(p.label, p.amount, p.knob)
+        if not friend:
+            _done_and_focus(look, add, total=sum(p.harm for p in [*harm, *terrain]))
+    _fold([f for f in mine if f.event != "stamina"], look, add)
+    for p in range_parts(facts, look):
+        add(p.label, p.amount, p.knob)
+
+
+def _done_and_focus(look: Look, add: Callable[..., None], *, total: float) -> None:
+    """Harm to an enemy who is done with costs DONE_PENALTY; with several enemies the hurt one is the better target."""
+    actor, target = look.actor, look.target
+    ts, level = R.st(target), lethality_of(actor, look.lethal)
+    if total > 0 and done_with(target, level):
+        state = "dead" if R.dead(target) else "down" if ts["hp"] <= 0 else "out cold"
+        add(f"already {state} (lethality {level})", -DONE_PENALTY)
+    foes = [o for o in look.scene if o is not actor and real_foe(actor, o, look.sides) and not R.dead(o)]
+    if total > 0 and len(foes) > 1:
+        add("hurt already", FOCUS * (1 - max(0, ts["hp"]) / ts["max_hp"]))
+
+
 def value(
     a: dict,
     actor: dict,
@@ -607,8 +986,39 @@ def value(
                 if x:
                     parts.append((label, x))
             return sum(x for _, x in parts)
-    own: list = []
     weights = STYLE_WEIGHTS.get(style)
+    kw = {"sides": sides, "lethal": lethal, "ct": ct, "shallow": shallow, "to": to, "grid": grid, "land": land}
+    if SCORE == "legacy":
+        own = _legacy_parts(a, actor, target, obj, scene, weights=weights, **kw)
+    else:
+        own = _rules_parts(a, actor, target, obj, scene, weights=weights, **kw)
+    if key is not None:
+        memo[key] = list(own)
+    parts.extend(own)
+    for label, x in extra:
+        if x:
+            parts.append((label, x))
+    return sum(x for _, x in parts)
+
+
+def _legacy_parts(
+    a: dict,
+    actor: dict,
+    target: dict | None,
+    obj: dict | None,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    lethal: dict | None,
+    ct: dict | None,
+    shallow: bool,
+    to: Sequence[int] | None,
+    grid: dict | None,
+    land: Sequence[int] | None,
+    weights: dict | None,
+) -> list:
+    """value()'s parts from the old model of the rules (body()), the checkpoint's baseline."""
+    own: list = []
     start = R.position(actor)
     moving = to is not None and start is not None and tuple(to) != start and not Q.move(a) and not Q.drag(a)
     moved = {
@@ -651,16 +1061,10 @@ def value(
             **moved,
         )
     if moving and grid is not None and grid.get("hazards"):
-        worth = sum(x for _, x in own)
-        if worth > 0 and (chance := stop_chance(actor, to, scene, sides, grid)):
-            own.append((MAY_NOT, -chance * worth))  # a fall on the way ends the turn: the action is never taken
-    if key is not None:
-        memo[key] = list(own)
-    parts.extend(own)
-    for label, x in extra:
-        if x:
-            parts.append((label, x))
-    return sum(x for _, x in parts)
+        gain = sum(x for _, x in own)
+        if gain > 0 and (chance := stop_chance(actor, to, scene, sides, grid)):
+            own.append((MAY_NOT, -chance * gain))  # a fall on the way ends the turn: the action is never taken
+    return own
 
 
 def body(
@@ -750,7 +1154,7 @@ def body(
                 actor,
                 target,
                 p,
-                charged=charged,
+                blow_damage(a, actor, charged=charged),
                 scene=scene,
                 sides=sides,
                 lethal=lethal,
@@ -1229,8 +1633,8 @@ def trap_worth(
     actor: dict,
     fx: dict,
     p: float,
+    per_hit: float,
     *,
-    charged: bool,
     scene: Sequence[dict],
     sides: dict | None,
     lethal: dict | None,
@@ -1243,8 +1647,8 @@ def trap_worth(
     actor's side (menace(), the actor on the cell they started from: walking up to a trap doesn't make it a danger),
     over TRAP_TURNS turns, plus that threat over those turns again when the blow would break it. A fixture in the
     way to the enemy (in_the_way()) threatens the actor at least. 0 for a trap that reaches nobody of the side.
+    `p` is the chance to hit and `per_hit` the mean damage of a hit (the rules' expectation of the move).
     """
-    per_hit = blow_damage(a, actor, charged=charged)
     ts = R.st(fx)
     if per_hit <= 0 or ts["hp"] <= 0:
         return 0.0
@@ -1486,58 +1890,15 @@ def legal(
 _ABSENT = object()
 
 
-@contextmanager
-def at(actor: dict, cell: Sequence[int], grid: dict | None = None) -> Iterator[None]:
-    """The actor standing on `cell` for a while, the scene's grapples updated to match.
-
-    The actor standing on `cell` for a while, the scene's grapples updated to match (what the actor would see after
-    moving there, on `grid`: a clinch that the move breaks is gone); the position and the grapples are put back as
-    they were.
-    """
-    sa = R.st(actor)
-    pos = sa.get("position", _ABSENT)
-    held = list(actor.scene.grapples)
-    R.move_to(actor, cell, grid)
-    try:
-        yield
-    finally:
-        if pos is _ABSENT:
-            sa.pop("position", None)
-        else:
-            sa["position"] = pos
-        actor.scene.grapples[:] = held
+at = X.at  # the actor standing on a cell for a while (the rules' own: expect_scene() moves them there too)
+placed = X.placed  # only the actor's cell changes, for a moment
+engage_cell = X.engage_cell  # the cell the actor makes the roll from
 
 
 def grips(c: dict) -> tuple:
     """What holds `c` to others, for the repeat fingerprint: who they are clinched with, who pins or holds them."""
     held = R.hold_on(c)
     return (tuple(sorted(R.clinch_partners(c))), R.pinned_by(c), held["holder"] if held else None)
-
-
-@contextmanager
-def placed(actor: dict, cell: Sequence[int]) -> Iterator[None]:
-    """Only the actor's cell changes, for a moment (no distances: for a question about cells, like a flank)."""
-    old = R.st(actor).get("position", _ABSENT)
-    R.st(actor)["position"] = list(cell)
-    try:
-        yield
-    finally:
-        if old is _ABSENT:
-            R.st(actor).pop("position", None)
-        else:
-            R.st(actor)["position"] = old
-
-
-def engage_cell(a: dict, actor: dict, target: dict, scene: Sequence[dict], grid: dict | None) -> tuple[int, int] | None:
-    """The cell the actor makes the roll from (None when there is no room).
-
-    The cell the actor makes the roll from: where they stand, or for a closing action from 2 cells away the
-    cell it steps into (None when there is no room).
-    """
-    d = R.dist(actor, target, grid)
-    if d == STEP_IN_DIST and Q.closing(a) and R.band_between(actor, target, grid) == "apart":
-        return R.step_in_cell(actor, target, scene, grid)
-    return R.position(actor)
 
 
 def wants_out(c: dict) -> bool:
@@ -3569,6 +3930,277 @@ def apart(a: list[float], b: list[float]) -> bool:
     return abs(mean) > NOISE * (var / len(d)) ** 0.5
 
 
+# --------------------------------------------------------------------------- exact branches
+
+
+MAX_BRANCHES = 64  # branches a played-out move keeps (after merging and coarsening): the lightest go, "pruned"
+DAMAGE_BANDS = 3  # alike branches (same but for HP and stamina) are cut into at most this many weight bands
+
+# one way a played-out move can go: its chance, the state, whether the actor fled, who else fled (ids), where the
+# turn rotation stands, how many turns were played and whether it goes no further (decided, or the actor fled)
+Branch = namedtuple("Branch", "weight state fled gone k played done")
+
+
+def _bucket(b: Branch) -> tuple:
+    """What two branches that can be equal agree on (cheap): the fighters' HP, stamina and cells, the rotation."""
+    s = b.state
+    return (
+        tuple((i, f["hp"], f["stamina"], tuple(f.get("position") or ())) for i, f in s.fighters.items()),
+        len(s.grapples),
+        b.fled,
+        b.gone,
+        b.k,
+        b.played,
+    )
+
+
+def _merge(branches: list[Branch]) -> list[Branch]:
+    """Branches with equal states (and the same course) as one, their chances added."""
+    buckets: dict[tuple, list[int]] = {}
+    out: list[Branch] = []
+    for b in branches:
+        for i in buckets.setdefault(_bucket(b), []):
+            if out[i].state == b.state and out[i].done == b.done:
+                out[i] = out[i]._replace(weight=out[i].weight + b.weight)
+                break
+        else:
+            buckets[_bucket(b)].append(len(out))
+            out.append(b)
+    return out
+
+
+def _frame(b: Branch, ids: Sequence[str]) -> tuple:
+    """Everything of a branch but HP and stamina, and where each fighter stands in them (down, dead, low).
+
+    Two branches with the same frame differ only in how much HP and stamina they have: a threshold (a condition, a
+    check made, a fall, a dead or downed fighter) changes the frame, so coarsening never merges across one.
+    """
+    s = b.state
+    parts = []
+    for i in ids:
+        f = s.fighters[i]
+        light = {k: v for k, v in f.items() if k not in ("hp", "stamina")}
+        parts.append((i, repr(light), f["hp"] <= 0, R.dead_status(f), f["hp"] <= 0.3 * f["max_hp"]))
+    return (tuple(parts), repr(s.ground), repr(s.grapples), repr(sorted(s.traps.spent)), b.fled, b.gone, b.k, b.played, b.done)
+
+
+def _advantage(b: Branch, signs: dict[str, int]) -> float:
+    """How well a branch stands for the actor's side, by HP and stamina alone (more is better)."""
+    return sum(sg * (b.state.fighters[i]["hp"] + STAMINA_WEIGHT * b.state.fighters[i]["stamina"]) for i, sg in signs.items())
+
+
+def _coarsen(branches: list[Branch], signs: dict[str, int], bands: int) -> list[Branch]:
+    """Alike branches beyond `bands` of them cut into that many weight bands, each kept as its nearest to the mean."""
+    groups: dict[tuple, list[Branch]] = {}
+    for b in branches:
+        groups.setdefault(_frame(b, list(signs)), []).append(b)
+    out: list[Branch] = []
+    for group in groups.values():
+        if len(group) <= bands:
+            out += group
+            continue
+        group.sort(key=lambda b: _advantage(b, signs))
+        total = sum(b.weight for b in group)
+        cuts: list[list[Branch]] = [[] for _ in range(bands)]
+        run = 0.0
+        for b in group:
+            mid = (run + b.weight / 2) / total  # the middle of its weight decides its band
+            cuts[min(bands - 1, int(mid * bands))].append(b)
+            run += b.weight
+        for band in cuts:
+            if band:
+                w = sum(b.weight for b in band)
+                mean = sum(b.weight * _advantage(b, signs) for b in band) / w
+                rep = min(band, key=lambda b: abs(_advantage(b, signs) - mean))
+                out.append(rep._replace(weight=w))
+    return out
+
+
+def _shrink(branches: list[Branch], signs: dict[str, int], bands: int, cap: int, info: dict) -> list[Branch]:
+    """Merge equal branches, coarsen the alike ones, drop the lightest beyond `cap` (and renormalise)."""
+    out = _coarsen(_merge(branches), signs, bands)
+    if len(out) > cap:
+        out.sort(key=lambda b: -b.weight)
+        kept = out[:cap]
+        total = sum(b.weight for b in out)
+        share = sum(b.weight for b in kept) / total
+        info["pruned"] += 1 - share
+        out = [b._replace(weight=b.weight / share) for b in kept]
+    info["branches"] = max(info["branches"], len(out))
+    return out
+
+
+def _spec(m: Move | None, work: Any) -> tuple | None:  # noqa: ANN401  a Scene
+    """A Move as ids and cells, so it can be made again on another working copy of the scene."""
+    if m is None:
+        return None
+    slot = None
+    if m.object is not None:
+        slot = next((k for k, o in enumerate(work.ground) if o is m.object), None)
+    ref = None if m.object is None else ("slot", slot) if slot is not None else ("new", m.object)
+    tid = None if m.target is None else R.fid(m.target)
+    cid = None if m.compel_target is None else R.fid(m.compel_target)
+    return (m.action, tid, ref, cid, m.to, m.away, m.land, m.then)
+
+
+def _rebuild(spec: tuple | None, work: Any) -> Move | None:  # noqa: ANN401  a Scene
+    """The Move `_spec()` described, on the fighters of `work`."""
+    if spec is None:
+        return None
+    action, tid, ref, cid, to, away, land, then = spec
+    obj = None if ref is None else work.ground[ref[1]] if ref[0] == "slot" else ref[1]
+    return Move(action, work.by_id.get(tid), obj, work.by_id.get(cid), to, away, land, (), None, then)
+
+
+def _move_of(state: Any, ids: Sequence[str], who: str, ctx: dict) -> tuple | None:  # noqa: ANN401  a FightState
+    """What `choose()` picks for fighter `who` in `state` (the neighbourhood `ids`), as a spec; cached per state."""
+    hit = ctx["picks"].get(id(state))
+    if hit is not None and hit[0] is state:
+        return hit[1]
+    work = state.thaw(ids)
+    c = work.by_id[who]
+    spec = None
+    if R.can_act(c) and not R.compel_stuck(c, ctx["env"], work.fighters):
+        acts = ctx["acts"].get(who) or R.all_actions(c)
+        with R.seen_traps(work.traps):
+            opts = moves(
+                c, work.fighters, acts, ctx["env"] or set(), work.fighters,
+                sides=ctx["sides"], grid=ctx["grid"], lethal=ctx["lethal"],
+            )  # fmt: skip
+            m = choose(opts, c, None, work.fighters, ctx["sides"], lethal=ctx["lethal"], grid=ctx["grid"]) if opts else None
+        spec = _spec(m, work)
+    ctx["picks"][id(state)] = (state, spec)
+    return spec
+
+
+def _play(state: Any, ids: Sequence[str], who: str, dice: D.Dice, ctx: dict) -> tuple:  # noqa: ANN401  a FightState
+    """One turn of fighter `who` on a working copy of `state` with `dice`: (the state after, whether they fled)."""
+    spec = _move_of(state, ids, who, ctx)
+    work = state.thaw(ids)
+    c = work.by_id[who]
+    with R.seen_traps(work.traps):
+        ev = play_turn_scene(
+            c, work.fighters, dice, ctx["sides"], ctx["lethal"], env=ctx["env"], grid=ctx["grid"],
+            acts=ctx["acts"].get(who), picker=lambda *_: _rebuild(spec, work),
+        )  # fmt: skip
+    ctx["work"][0] += 1
+    return work.freeze(), bool(ev and ev.has(EV.Fled))
+
+
+def _upcoming(b: Branch, ids: Sequence[str], me_id: str, seq: Sequence[str], sides: dict | None) -> tuple[str | None, int]:
+    """Who plays next in a branch (and the rotation's place after them): None when the fight is decided there."""
+    scene = b.state.view(ids)
+    by = scene.by_id
+    if decided(by[me_id], scene.fighters, sides, {id(by[i]) for i in b.gone}):
+        return None, b.k
+    k = b.k
+    for _ in range(len(seq)):
+        who = seq[k % len(seq)]
+        k += 1
+        if who not in b.gone and not R.dead(by[who]):
+            return who, k
+    return None, k
+
+
+def lookahead_exact(
+    r: dict,
+    actor: dict,
+    scene: list,
+    sides: dict | None = None,
+    lethal: dict | None = None,
+    *,
+    env: set[str] | None = None,
+    cache: dict | None = None,
+    grid: dict | None = None,
+    before: float | None = None,
+    depth: int = 0,
+    order: Sequence[dict | str] | None = None,
+    acts: list | None = None,
+    weight: float | None = None,
+    score: str = "trouble",
+    branches: int | None = None,
+    bands: int | None = None,
+) -> tuple[float, dict]:
+    """Play suggestion `r` out through resolve() over every way its dice can fall: the mean change of evaluate().
+
+    The move resolves on a working copy of the state the actor's scene belongs to, once for each way its rolls can
+    go (D.explore(): the attack and defense pair as margin classes, damage as its exact distribution, other checks by
+    their values); branches whose states are equal merge, branches alike but for HP and stamina are cut into at most
+    `bands` (DAMAGE_BANDS) weight bands, and beyond `branches` (MAX_BRANCHES) the lightest are dropped. With `depth`
+    each branch goes on for that many turns (the fighters of `scene` in `order`, see turn_order(), each playing
+    choose(); the actor with `acts`), every turn branching on its dice the same way, until the fight is decided. A
+    branch where the actor fled scores YIELD_FLEE when they want out, else -20, as one run of lookahead() does.
+    Returns (the mean, {"branches": the most kept at once, "pruned": the share of weight dropped, "resolves": the
+    resolutions made}). `before`, `weight` and `score` are as in lookahead(). No dice are drawn.
+    """
+    branches = MAX_BRANCHES if branches is None else branches
+    bands = DAMAGE_BANDS if bands is None else bands
+    where = {id(c): i for i, c in enumerate(scene)}
+    pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
+    if before is None:
+        before = evaluate(actor, scene, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
+    origin = actor.scene.state
+    if origin is None:
+        msg = "lookahead needs fighters of a state"
+        raise ValueError(msg)
+    source = origin.ai_view()  # the playout sees the room as the fighter does
+    ids = [R.fid(c) for c in scene]
+    me_id = R.fid(actor)
+    ground = R.ground_of(actor)
+    slot = next((k for k, o in enumerate(ground) if o is r["object"]), None) if r["object"] is not None else None
+    signs = {R.fid(c): (1 if allied(actor, c, sides) else -1) for c in scene}
+    info = {"branches": 0, "pruned": 0.0, "resolves": 0}
+    ctx = {"picks": {}, "env": env, "sides": sides, "lethal": lethal, "grid": grid, "work": [0],
+           "acts": {me_id: acts} if acts is not None else {}}  # fmt: skip
+
+    def move(dice: D.Dice) -> tuple:
+        work = source.thaw(ids)
+        copies = work.fighters
+        me = copies[where[id(actor)]]
+        with R.seen_traps(work.traps):
+            ev = R.resolve_scene(
+                me, r["action"], pick(copies, r["target"]), r["object"] if slot is None else work.ground[slot],
+                dice, copies, pick(copies, r["compel_target"]),
+                to=r.get("to"), away=r.get("away"), sides=sides, grid=grid, land=r.get("land"), then=r.get("then"),
+            )  # fmt: skip
+            R.cleanup_scene(copies)
+        ctx["work"][0] += 1
+        return work.freeze(), ev.has(EV.Fled)
+
+    leaves = D.explore(move)
+    now = [Branch(w, st, fled, frozenset(), 0, 0, fled) for w, (st, fled) in leaves]
+    now = _shrink(now, signs, bands, branches, info)
+    rot = turn_order(actor, scene, order) if depth else []
+    seq = [ids[i] for i in rot]
+    for _ in range(depth):
+        nxt: list[Branch] = []
+        for b in now:
+            who, k = (None, b.k) if b.done else _upcoming(b, ids, me_id, seq, sides)
+            if who is None:
+                nxt.append(b._replace(done=True, k=k))
+                continue
+            for w, (st, fled) in D.explore(lambda dice, b=b, who=who: _play(b.state, ids, who, dice, ctx)):
+                mine = fled and who == me_id
+                gone = b.gone | {who} if fled and not mine else b.gone
+                nxt.append(Branch(b.weight * w, st, mine, gone, k, b.played + 1, mine))
+        now = _shrink(nxt, signs, bands, branches, info)
+    leaving = wants_out(actor)  # fleeing is what they want
+    total = 0.0
+    for b in now:
+        if b.fled:
+            total += b.weight * (YIELD_FLEE if leaving else -20.0 - before)
+            continue
+        work = b.state.thaw(ids)
+        me = work.by_id[me_id]
+        with R.seen_traps(work.traps):
+            after = evaluate(me, work.fighters, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
+        total += b.weight * (after - before)
+    info["resolves"] = ctx["work"][0]
+    if _WORK is not None:
+        _WORK[0] += ctx["work"][0]
+    return total, info
+
+
 # --------------------------------------------------------------------------- the neighbourhood
 
 
@@ -3891,6 +4523,12 @@ def play_out(
     when it sinks every played-out move, the move promoted() names is played out too, right after them.
     """
     depth = budget.depth if depth is None else depth
+    if budget.exact:
+        _play_out_exact(
+            ranked, actor, view, env, sides, lethal=lethal, grid=grid, top_n=top_n, wide=wide, budget=budget,
+            depth=depth, order=order, acts=acts, repeats=repeats,
+        )  # fmt: skip
+        return
     kw = {"depth": depth, "order": order, "acts": acts, "weight": budget.weight, "score": budget.score}
     keep_later = budget.score != "hp" and (budget.later or depth < LATER_DEPTH)
     top = ranked[:top_n]
@@ -3966,6 +4604,71 @@ def play_out(
             order=order,
             acts=acts,
         )
+
+
+def _play_out_exact(
+    ranked: list,
+    actor: dict,
+    view: list,
+    env: set[str] | None,
+    sides: dict | None,
+    *,
+    lethal: dict | None,
+    grid: dict | None,
+    top_n: int,
+    wide: list | None,
+    budget: Budget,
+    depth: int,
+    order: Sequence[dict | str] | None,
+    acts: list | None,
+    repeats: Callable[[dict], float] | None,
+) -> None:
+    """play_out() over exact branches (lookahead_exact()): one score per move, no runs, ties only when exact."""
+    keep_later = budget.score != "hp" and (budget.later or depth < LATER_DEPTH)
+    top = ranked[:top_n]
+    cache: dict = {}
+    scenes: dict = {}
+    for r in top:
+        r["heuristic"], r["simulated"] = r["score"], True
+        _style_delta(r, actor, view, sides, lethal, grid=grid)
+        later = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
+        later -= r.get("stalling", 0.0)  # the stall pressure, after the playout
+        sc = play_view(actor, r, view, wide)
+        key = tuple(id(c) for c in sc)
+        if key not in scenes:
+            scenes[key] = evaluate(
+                actor, sc, sides, lethal, env, cache=cache, grid=grid, weight=budget.weight, score=budget.score
+            )
+        mean, info = lookahead_exact(
+            r, actor, sc, sides, lethal, env=env, cache=cache, grid=grid, before=scenes[key], depth=depth,
+            order=order, acts=acts, weight=budget.weight, score=budget.score,
+            branches=budget.branches, bands=budget.bands,
+        )  # fmt: skip
+        r["_mean"], r["branches"], r["pruned"] = mean + later, info["branches"], info["pruned"]
+    for r in top:
+        r["score"] = r.pop("_mean") + r.get("style_delta", 0.0)
+    top.sort(key=lambda r: (-r["score"], r["_i"]))
+    tied = _mark_exact_ties(top)
+    ranked[:top_n] = tied + [r for r in top if r not in tied]
+    if repeats is not None and (extra := promoted(ranked, repeats)) is not None:
+        ranked.remove(extra)  # a sunk repeat: the best move left behind is played out too, after the others
+        ranked.insert(len(top), extra)
+        _play_out_exact(
+            [extra], actor, view, env, sides, lethal=lethal, grid=grid, top_n=1, wide=wide, budget=budget,
+            depth=depth, order=order, acts=acts, repeats=None,
+        )  # fmt: skip
+
+
+def _mark_exact_ties(top: list[dict]) -> list[dict]:
+    """The moves whose exact score is the best one's (within EPS): the heuristic orders them ahead of the rest."""
+    tied = [r for r in top if abs(r["score"] - top[0]["score"]) <= EPS]
+    tied.sort(key=lambda r: (-r["heuristic"], r["_i"]))
+    for r in tied[1:]:
+        r["tied"] = True
+    if len(tied) > 1:  # the whole group, its head too (pick_varied() treats them alike)
+        for r in tied:
+            r["tie_group"] = True
+    return tied
 
 
 def promoted(ranked: list[dict], penalty: Callable[[dict], float]) -> dict | None:
@@ -4279,6 +4982,8 @@ def explain(r: dict, top: int = 4) -> str:
     if r.get("stalling"):  # always said, whatever the other parts
         bits += f"{', ' if bits else ''}{STALLING} {-r['stalling']:+.1f}"
     cut = ", budget cut" if r.get("cut") else ""
+    if r.get("pruned"):
+        cut += f", pruned {r['pruned']:.0%}"
     if r.get("simulated"):
         close = ", too close to call" if r.get("tied") else ""
         return (
