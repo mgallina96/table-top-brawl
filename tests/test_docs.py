@@ -187,6 +187,11 @@ def checked_docs(root: Path) -> list[Path]:
     return [d for d in docs if d.exists()]
 
 
+def doc_size(path: Path) -> int:
+    """A file's size with LF newlines: the same on a CRLF (Windows) checkout as on Linux."""
+    return len(path.read_bytes().replace(b"\r\n", b"\n"))
+
+
 def budget_findings(root: Path, budgets: dict[str, int], claude_budget: int) -> list[str]:
     """The size and set problems of `docs/dev/` and CLAUDE.md."""
     dev = root / "docs" / "dev"
@@ -197,12 +202,12 @@ def budget_findings(root: Path, budgets: dict[str, int], claude_budget: int) -> 
     for name in sorted(set(budgets) - present):
         found.append(f"docs/dev/{name} is missing")
     for name in sorted(present & set(budgets)):
-        size = (dev / name).stat().st_size
+        size = doc_size(dev / name)
         if size > budgets[name]:
             found.append(f"docs/dev/{name} is {size} bytes, over its budget of {budgets[name] // KB} KB")
     claude = root / "CLAUDE.md"
-    if claude.exists() and claude.stat().st_size > claude_budget:
-        found.append(f"CLAUDE.md is {claude.stat().st_size} bytes, over its budget of {claude_budget // KB} KB")
+    if claude.exists() and doc_size(claude) > claude_budget:
+        found.append(f"CLAUDE.md is {doc_size(claude)} bytes, over its budget of {claude_budget // KB} KB")
     return found
 
 
