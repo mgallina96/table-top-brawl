@@ -1,0 +1,159 @@
+{
+  "name": "The Tower",
+  "rows": [
+    ",,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,",
+    ",,,#########,,,",
+    ",,,#########,,,",
+    ",,,#########,,,",
+    ",,,###.S.###,,,",
+    ",,,###.N.###,,,",
+    ",,,###...###,,,",
+    ",,,####.####,,,",
+    ",,,####.####,,,",
+    ",,,####D####,,,",
+    ",,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,",
+    ",,,,,,,,,,,,,,,"
+  ],
+  "ground_name": "the foot of the tower",
+  "levels": [
+    {
+      "name": "the first landing",
+      "rows": [
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo###...###ooo",
+        "ooo###.NS###ooo",
+        "ooo###...###ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo"
+      ]
+    },
+    {
+      "name": "the second landing",
+      "rows": [
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo###...###ooo",
+        "ooo###.N.###ooo",
+        "ooo###.S.###ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo"
+      ]
+    },
+    {
+      "name": "the third landing",
+      "rows": [
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo###...###ooo",
+        "ooo###SN.###ooo",
+        "ooo###...###ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooo#########ooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo"
+      ]
+    },
+    {
+      "name": "the tower top",
+      "rows": [
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "oooTTTTTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "oooTTThTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "oooTTTTTTTTTooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo",
+        "ooooooooooooooo"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {
+      "name": "the tower wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "stone_wall"
+    },
+    "N": {
+      "name": "the newel post",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "pillar"
+    },
+    ".": {
+      "name": "the stairwell",
+      "tags": [],
+      "tile": "floor"
+    },
+    "S": {
+      "name": "the spiral stair",
+      "tags": [],
+      "up": true,
+      "tile": "stairwell"
+    },
+    "D": {
+      "name": "the tower door",
+      "tags": [
+        "exit"
+      ],
+      "tile": "door"
+    },
+    ",": {
+      "name": "the grass",
+      "tags": [],
+      "tile": "grass"
+    },
+    "T": {
+      "name": "the flagstones",
+      "tags": [],
+      "tile": "floor"
+    },
+    "h": {
+      "name": "the stair head",
+      "tags": [],
+      "tile": "hatch"
+    },
+    "o": {
+      "name": "the drop",
+      "tags": [],
+      "open": true
+    }
+  }
+}

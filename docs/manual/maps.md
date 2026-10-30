@@ -223,7 +223,9 @@ paints every level: its level bar adds, renames, moves and removes them, and the
 open air and stairs ([Levels in the editor](editor.md#levels)). The Mezzanine Bar (and its scenario, Up on the
 Mezzanine) is a small map with a mezzanine to try them on. The Spike Bridge (The Bridge) is a deck over a gorge of
 spiked rocks, with rope ladders back up at either end; three duel maps have a floor above too: Riverside Loft's
-mezzanine (the duel starts up there), Club Nocturne's VIP gallery and Rec Center Court's stands.
+mezzanine (the duel starts up there), Club Nocturne's VIP gallery and Rec Center Court's stands. The Tower (Tower
+Top Duel) is five levels high: a spiral stair turns a quarter round the newel at each landing (a stair cell above a
+stair cell climbs on), and the duel starts on the bare top, with no railing and a four-level fall on every side.
 
 ## Tiles and tilesets
 

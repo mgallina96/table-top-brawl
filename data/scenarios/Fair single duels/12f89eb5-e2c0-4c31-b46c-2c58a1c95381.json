@@ -1,0 +1,42 @@
+{
+  "name": "Tower Top Duel",
+  "_note": "Mirror-symmetric top to bottom; the stair head sits on the axis. An empty nine-by-nine platform four levels up, no railing: every edge is a four-level fall (4d6, AGI check against 14) onto the grass. The only way down is the spiral stair around the newel, a quarter turn per landing, one wide, to the tower door.",
+  "briefing": "Wind across bare flagstones at the top of an old stone tower. No railing, no cover, nothing to hold on to: four floors of empty air on every side. A spiral stair winds down inside to the only door. Whoever goes over the edge doesn't get up.",
+  "map": "fafbdc1b-795c-4f82-80d5-ec589b10dccc.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {
+      "label": "North",
+      "side": "north",
+      "at": [
+        7,
+        4,
+        4
+      ]
+    },
+    {
+      "label": "South",
+      "side": "south",
+      "at": [
+        7,
+        10,
+        4
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "north",
+      "text": "north holds the tower"
+    },
+    {
+      "type": "last_side",
+      "side": "south",
+      "text": "south holds the tower"
+    }
+  ],
+  "waves": []
+}
