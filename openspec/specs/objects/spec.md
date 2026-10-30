@@ -19,16 +19,17 @@ object SHALL copy the whole record.
 
 ### Requirement: The ground pool
 
-Objects on the ground SHALL be a shared list (`POOL`), saved as the `ground` of the open fight's state
-(`fight.state`), available to anyone, each entry lying on a cell (`at: [x, y]`). Whenever a character loses a held
-object (knocked down, made prone, disarmed, knocked out, killed), it SHALL join the pool on that character's cell. A
-broken object SHALL be destroyed instead. Entries loaded without `at` SHALL be put on the free cells nearest the map's
-centre. Resetting the fight SHALL empty the pool. Objects SHALL never block movement.
+Objects on the ground SHALL be the fight state's `ground` (a tuple of entries in each state), saved as the `ground`
+of the fight's `fight.state`, available to anyone, each entry lying on a cell (`at: [x, y]`). Whenever a character
+loses a held object (knocked down, made prone, disarmed, knocked out, killed), it SHALL join the ground of the
+resulting state on that character's cell. A broken object SHALL be destroyed instead. Entries loaded without `at`
+SHALL be put on the free cells nearest the map's centre. Resetting the fight SHALL empty the ground. Objects SHALL
+never block movement.
 
 #### Scenario: Dropped on a knockdown
 
 - **WHEN** a character at 4,4 holding a bottle goes down
-- **THEN** the bottle is in the pool at 4,4 and they hold nothing
+- **THEN** the returned state's ground has the bottle at 4,4 and they hold nothing
 
 #### Scenario: Each fight its own ground
 
@@ -37,11 +38,11 @@ centre. Resetting the fight SHALL empty the pool. Objects SHALL never block move
 
 ### Requirement: Picking up
 
-A pick-up action SHALL take an object: it is held by the actor (a copy), and if the object is a pool entry (the same
-entry, not just the same name) it SHALL be removed from the pool. A pool entry SHALL be on the actor's cell or next to
-it after the turn's move, or the pick-up SHALL be refused ("bottle is out of reach"). A new scene object SHALL leave
-the pool alone. Every stat in the object's `requires` SHALL be met, or the pick-up SHALL be refused, naming the
-missing stats. The common `pick_up` SHALL need empty hands and no clinch.
+A pick-up action SHALL take an object: it is held by the actor (a copy), and if the command names it by its index in
+the ground (not a new object, not just the same name) it SHALL be removed from the ground. A ground entry SHALL be on
+the actor's cell or next to it after the turn's move, or the pick-up SHALL be refused ("bottle is out of reach"). A
+new scene object SHALL leave the ground alone. Every stat in the object's `requires` SHALL be met, or the pick-up
+SHALL be refused, naming the missing stats. The common `pick_up` SHALL need empty hands and no clinch.
 
 #### Scenario: Too heavy
 
@@ -50,8 +51,8 @@ missing stats. The common `pick_up` SHALL need empty hands and no clinch.
 
 #### Scenario: Equal objects stay separate
 
-- **WHEN** two stones are on the ground and one is picked up
-- **THEN** one stone is still on the ground
+- **WHEN** two stones are on the ground and the one of index 1 is picked up
+- **THEN** the stone of index 0 is still on the ground
 
 #### Scenario: Walk to the bottle
 
@@ -60,13 +61,13 @@ missing stats. The common `pick_up` SHALL need empty hands and no clinch.
 
 ### Requirement: Damage of a held object
 
-An action with `held_damage` SHALL use the held object's dice instead of its own:
+An action whose `damage` step has `held: true` SHALL use the held object's dice instead of the step's own `dice`:
 
 - the object's own `damage`; otherwise
 - from its highest `requires` value: ≤1 1d4, ≤3 1d6, ≤5 1d8, more 1d10; otherwise
 - from its tags: `heavy` 1d10, else 1d6.
 
-The object's `damage_stat`, when set, SHALL replace the action's.
+The object's `damage_stat`, when set, SHALL replace the step's `stat`.
 
 #### Scenario: From requirements
 
@@ -75,7 +76,7 @@ The object's `damage_stat`, when set, SHALL replace the action's.
 
 ### Requirement: Thrown objects
 
-An action with `held_after: "drop"` SHALL throw the object: it leaves the hand whether the throw hits or misses, and
+An action with a `throw_held` step (in `always`) SHALL throw the object: it leaves the hand whether the throw hits or misses, and
 joins the pool on the target's cell. A throw SHALL reach at most 6 cells. A thrown object SHALL do one die step less
 on the ladder d4, d6, d8, d10, d12 when it has its own damage. Without its own damage it SHALL do 1d4 / 1d6 / 1d8 by
 requirement (≤1 / ≤5 / more), or 1d8 heavy / 1d6 otherwise.
@@ -92,7 +93,7 @@ requirement (≤1 / ≤5 / more), or 1d8 heavy / 1d6 otherwise.
 
 ### Requirement: Breaking
 
-An action with `held_after: "break_if_breakable"` SHALL destroy a held object tagged `breakable` on a hit, so it doesn't
+An action with a `break_held` step SHALL destroy a held object tagged `breakable` on a hit, so it doesn't
 join the pool.
 
 #### Scenario: Bottle breaks

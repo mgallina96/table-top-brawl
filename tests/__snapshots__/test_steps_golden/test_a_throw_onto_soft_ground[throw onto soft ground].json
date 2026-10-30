@@ -1,0 +1,199 @@
+{
+  "mat": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            2,
+            3
+          ],
+          "stamina": 7
+        },
+        "Bo": {
+          "conditions": {
+            "prone": null
+          },
+          "holding": null,
+          "hp": 17,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            3
+          ],
+          "stamina": 10
+        }
+      },
+      "grapples": [],
+      "ground": [],
+      "present": [
+        "A",
+        "Bo"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "throw",
+      "action_name": "throw to the ground",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          2,
+          3
+        ],
+        "range": {
+          "Bo": "striking"
+        },
+        "stamina": 7,
+        "stamina_band": "fresh"
+      },
+      "aimed": true,
+      "category": "grapple",
+      "cleanup": [],
+      "description": null,
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                6
+              ],
+              [
+                "TEC",
+                5
+              ]
+            ],
+            "total": 11
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                4
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 9
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 2,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "hit",
+          "target": "Bo",
+          "type": "Attacked"
+        },
+        {
+          "from": [
+            1,
+            3
+          ],
+          "place": {
+            "at": [
+              3,
+              2
+            ],
+            "name": "the mat",
+            "rel": "by"
+          },
+          "to": [
+            3,
+            3
+          ],
+          "type": "Landed",
+          "who": "Bo"
+        },
+        {
+          "by": null,
+          "cause": "action",
+          "condition": "prone",
+          "turns": null,
+          "type": "ConditionApplied",
+          "who": "Bo"
+        },
+        {
+          "type": "Knockdown",
+          "who": "Bo"
+        },
+        {
+          "feature": "the mat",
+          "type": "Cushioned",
+          "who": "Bo"
+        },
+        {
+          "amount": 3,
+          "cause": "hit",
+          "max_hp": 20,
+          "type": "Damaged",
+          "who": "Bo"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "Bo": "Bo"
+      },
+      "narration": null,
+      "object": null,
+      "result": "hit",
+      "source": "common",
+      "target": "Bo",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "prone"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 17,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          3
+        ],
+        "range": {
+          "A": "striking"
+        },
+        "stamina": 10,
+        "stamina_band": "fresh"
+      }
+    }
+  }
+}

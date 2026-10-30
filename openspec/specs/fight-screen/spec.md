@@ -40,12 +40,20 @@ the ground; without `--resume` it SHALL change nothing and say on stderr that a 
 ### Requirement: Initiative and turn order
 
 The system SHALL roll d10 plus initiative for every fighter at the start, log the rolls and order them highest
-first, and cycle through that order.
+first, cycle through that order, and keep the order, whose turn it is, the turn number and whether the order wrapped
+in the fight's state (fight-state, `turns`), written when they change. A fight that already has a saved order (a
+resume) SHALL keep it and roll nothing.
 
 #### Scenario: Higher initiative goes first
 
 - **WHEN** A has initiative 5 and B 1, and both roll the same d10
 - **THEN** A acts first
+
+#### Scenario: The order is saved
+
+- **WHEN** Zoya Mitchell (14) goes before Aida Grassi (9) and Zoya has played turn 1
+- **THEN** `fight.state` has `turns.order` `["zoya_mitchell", "aida_grassi"]`, `turns.at` 1 and `turns.no` 2 once
+  Aida's turn begins
 
 ### Requirement: Turns that can't be played are skipped
 
@@ -61,14 +69,15 @@ narrator line, and moving on; the dead are skipped without upkeep.
 ### Requirement: Acting and dry runs
 
 The system SHALL check legality for the selected action, target, object and compel target and report why it is
-blocked. Act SHALL resolve it, save every fighter's status and the ground in the fight's state, clean up, log the
-beat, rolls, checks, flags and narrator line, and start the next turn; it SHALL write no sheet file. Dry run SHALL
-resolve it on copies of the whole scene and restore the pool, changing nothing.
+blocked. Act SHALL apply it to the fight's session (resolve, clean up, one `act` entry in `fight.commands`, every
+fighter's status and the ground in `fight.state`), log the beat, rolls, checks, flags and narrator line, and start the
+next turn; it SHALL write no sheet file. Dry run SHALL resolve it on the current state and show the state it returns,
+keeping nothing: the session's state, the ground and the fight's files stay as they were.
 
 #### Scenario: Dry run changes nothing
 
 - **WHEN** a dry run of a pick-up is made
-- **THEN** the fight's state and the ground pool are unchanged and the log is tagged DRY RUN
+- **THEN** the fight's state, its ground and `fight.commands` are unchanged and the log is tagged DRY RUN
 
 #### Scenario: Blocked action
 
@@ -135,14 +144,19 @@ actor as the actor) first, then those narrator lines, one per line.
 ### Requirement: Leaving the fight
 
 The system SHALL let a fighter leave only while the fight isn't over, when they are standing, not clinched with
-anyone alive, and at least two others stay alive. Leaving SHALL set their range to everyone to apart, drop any
-compulsion aimed at them, and remove them from the scene and the order (the next fighter is up if it was their
-turn).
+anyone alive, and at least two others stay alive. Leaving SHALL take them off the map and end every grapple they are
+in, drop any compulsion aimed at them, and remove them from the scene and the order (the next fighter is up if it was
+their turn).
 
 #### Scenario: Clinched can't leave
 
 - **WHEN** a fighter in a clinch with a living opponent tries to leave
 - **THEN** it is refused with "can't leave: clinched with <name>"
+
+#### Scenario: Leaving from arm's reach
+
+- **WHEN** A stands next to B, not clinched, and leaves
+- **THEN** A has no cell, B is apart from A, and the fight state's `grapples` hold no relation with A
 
 ### Requirement: Joining and spawning
 
@@ -219,23 +233,46 @@ each naming its move, without resolving anything.
 
 ### Requirement: Saved settings and resuming
 
-The system SHALL keep `fight.settings` in the fight's folder (sheets in the fight as absolute paths, sides,
-lethality, scene tags, the map as an absolute path, the deploy zones by side), written atomically and only when
-something changed: at every turn start, at the end, after the sides screen and when the scene tags change. `--resume
-DIR` SHALL bring back the listed sheets (one moved is looked for next to the settings, then by its file name in the fighters folder (`--fighters`, default
-`data/fighters/`), one gone is skipped with a message), their statuses and the ground from the folder's `fight.state`, the settings, the map (a missing map file
-falls back to the default arena with a message), the zones and the same log file, with `--side`, `--lethality`,
-`--env`, `--map` and `--zone` given too winning and extra sheet files joining; initiative is rolled again. A state
-entry that matches no sheet, neither a loaded one nor one in the loaded sheets' folders or the fight's folder, SHALL be
-kept and reported on stderr ("fight.state: no sheet named Marco (renamed?), its entry is kept"). A
-resumed fight SHALL never show the map picker. A settings file without zones SHALL load with none. Positions SHALL
-come from the fight's state, except recorded cells that don't fit the map, which are dropped and placed again.
+The system SHALL keep `fight.settings` in the fight's folder (sheets in the fight as absolute paths, lethality, the
+map as an absolute path, the deploy zones by side, a scenario's objectives and waves), written atomically and only
+when something changed: at every turn start, at the end and after the sides screen. The sides, the scene tags, the
+turn order and a scenario's progress (the round included) SHALL be saved in `fight.state` (changed through `sides`,
+`env` and `turn` entries of the fight's log); an older `fight.settings` that still has `sides`, `env`, `round` or
+`scenario_state` SHALL give the fight's state their values once and lose them at its next write. `--resume DIR` SHALL
+bring back the listed sheets (one moved is looked for next to the settings, then by its file name in the fighters
+folder (`--fighters`, default `data/fighters/`), one gone is skipped with a message), their statuses, the ground, the
+sides, the scene tags, the turn order, whose turn it is and the round from the folder's `fight.state`, the settings,
+the map (a missing map file falls back to the default arena with a message), the zones and the same log file, with
+`--side`, `--lethality`, `--env`, `--map` and `--zone` given too winning (as `sides` and `env` entries) and extra sheet
+files joining; initiative is rolled again only for a fight whose state has no turn order (saved before the order was
+kept, or reset), and a fighter who had already played the saved turn is followed by the next one; the fight's log
+goes on in the same `fight.commands`. A state entry that matches no sheet, neither a loaded one nor one in the loaded
+sheets' folders or the fight's folder, SHALL be kept and reported on stderr ("fight.state: no sheet named Marco
+(renamed?), its entry is kept"). A resumed fight SHALL never show the map picker. A settings file without zones SHALL
+load with none. Positions SHALL come from the fight's state, except recorded cells that don't fit the map, which are
+dropped and placed again.
 
 #### Scenario: Resume a fight
 
 - **WHEN** `--resume` points at a fight folder with two sheets, a wolf, sides, scene tags and a map saved
 - **THEN** the app starts with those three fighters, sides, lethality, scene tags and map, everyone where they stood
   and as hurt as they were, logging to the same file
+
+#### Scenario: The same actor is up
+
+- **WHEN** a fight is quit in round 3 at the start of Aida Grassi's turn 12 and resumed
+- **THEN** the log says "Order: " with the saved order and no "Rolling initiative...", Aida Grassi is up, and the turn
+  is numbered 12
+
+#### Scenario: Quit after acting
+
+- **WHEN** a fight is quit after Aida Grassi's act was saved and before the next turn began, and resumed
+- **THEN** the fighter after Aida Grassi in the order is up
+
+#### Scenario: A fight saved before the order was kept
+
+- **WHEN** a fight whose `fight.state` has no `turns` is resumed
+- **THEN** initiative is rolled and logged, as it always was
 
 #### Scenario: Not rewritten without a change
 
@@ -270,19 +307,20 @@ come from the fight's state, except recorded cells that don't fit the map, which
 ### Requirement: Objects on the ground
 
 The system SHALL show the ground pool when the highlighted action picks something up (objects the actor can't lift
-dimmed) and pass the highlighted entry itself so the engine takes it off the ground, and SHALL let the user add an
-instance of a common object to the ground with `n`.
+dimmed) and pass the highlighted entry's index in the ground so the engine takes it off the ground, and SHALL let
+the user add an instance of a common object to the ground with `n`.
 
 #### Scenario: Adding an object
 
 - **WHEN** a baseball bat is added with `n`
-- **THEN** it appears in the ground pool and the fight's state is saved with it
+- **THEN** it appears on the ground, the fight's state is saved with it and the log has a `ground` entry
 
 ### Requirement: AI-played fighters
 
-The fight screen SHALL keep a per-fight set of AI-played (auto) fighters, by name. The user SHALL be able to toggle the
-fighter whose turn it is with a key, set any fighter in the sides screen, and name fighters with `--auto NAME` (
-repeatable) on the command line; a name that isn't in the fight SHALL be rejected on the command line.
+The fight screen SHALL keep a per-fight set of AI-played (auto) fighters, by fighter id. The user SHALL be able to
+toggle the fighter whose turn it is with a key, set any fighter in the sides screen, and name fighters with `--auto
+NAME` (repeatable; a name or an id) on the command line; an argument that matches no fighter in the fight SHALL be
+rejected on the command line.
 
 #### Scenario: Marked on the command line
 
@@ -466,7 +504,7 @@ with `--resume` SHALL win over the saved value. A settings file without the entr
 ### Requirement: Repeating a move in an unchanged situation costs score
 
 The fight screen SHALL remember, for the fight, how often each fighter has played each action in each situation (a
-situation is the names, HP, range map, cells and condition names of the fighter and their neighbourhood, ignoring
+situation is the names, HP, cells, condition names and grapples of the fighter and their neighbourhood, ignoring
 condition timers, `guarding` and `bracing`; with at most 6 fighters within the horizon, everyone), counting every real
 turn, the user's included. When suggesting a move (the suggest key and auto turns)
 it SHALL subtract from each played-out move that was already played `n` times in the current situation by that
@@ -764,18 +802,18 @@ SHALL NOT get a footer of their own.
 ### Requirement: The keys screen
 
 The fight screen SHALL open, on `?`, a keys screen listing every key of the fight screen in groups, in this order:
-General (`?`, `ctrl+c`, `ctrl+q`, and `ctrl+p` for the command palette), Turn (`x`, `d`, `w`, `r`, `h`), Panes (`t`,
-`T`, `a`, `o`, `c`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`, `M`, `v`, `O`, `R`, `b`, `B`, `Z`, then the
-keys of the focused map: arrows and `h j k l`, `H J K L` and shift+arrows, PgUp and PgDn, Enter, Esc, `c`, `[` and
-`]`, `z`) and Fight (`f`, `g`, `e`, `n`, `s`, `P`, `K`), one row per description with every key bound to it. Opened over a modal screen, it SHALL list that
-screen's keys first. Esc, `?` or `q` SHALL close it, and opening or closing it SHALL change nothing in the fight
-(selection, destination, turn, auto-play timers).
+General (`?`, `ctrl+c`, `ctrl+q`, and `ctrl+p` for the command palette), Turn (`x`, `d`, `w`, `r`, `h`, `u` and
+`ctrl+z`), Panes (`t`, `T`, `a`, `o`, `c`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`, `M`, `v`, `O`, `R`, `b`,
+`B`, `Z`, then the keys of the focused map: arrows and `h j k l`, `H J K L` and shift+arrows, PgUp and PgDn, Enter, Esc,
+`c`, `[` and `]`, `z`) and Fight (`f`, `g`, `e`, `n`, `s`, `P`, `K`), one row per description with every key bound to it.
+Opened over a modal screen, it SHALL list that screen's keys first. Esc, `?` or `q` SHALL close it, and opening or
+closing it SHALL change nothing in the fight (selection, destination, turn, auto-play timers).
 
 #### Scenario: Every key listed
 
 - **WHEN** the user presses `?` on the fight screen
 - **THEN** the keys screen shows the groups General, Turn, Panes, AI, Map and Fight in that order, with `w` under
-  Turn, `+ =` on one row under AI and `shift+←` under Map
+  Turn, `u ctrl+z` on one row under Turn, `+ =` on one row under AI and `shift+←` under Map
 
 #### Scenario: Closing changes nothing
 
@@ -1590,7 +1628,8 @@ paragraph, then a blank line. It SHALL leave out:
 From a turn that moved and then waited, it SHALL keep the movement sentence and drop the do-nothing sentence. Narrator
 lines with other content (bleeding, a hold's effects, waking up, waves arriving) SHALL stay. A round SHALL be written
 when it ends. The round in progress SHALL be written when the fight finishes or the app quits, and a later resume SHALL
-go on with that round's number. A round with nothing kept SHALL write nothing, not even its heading.
+go on with that round's number. A round with nothing kept SHALL write nothing, not even its heading. The narrator
+lines of a turn that is taken back SHALL be removed (see "Taking a turn back"), and no other line SHALL change.
 
 #### Scenario: Waiting turns are left out
 
@@ -1941,3 +1980,154 @@ named, and picking a cell there SHALL show its level.
 
 - **WHEN** a scenario's slot zone is on the mezzanine and the fighter is auto-placed
 - **THEN** they stand on the mezzanine
+
+### Requirement: The fight screen keys fighters by id
+
+The fight screen SHALL keep every per-fighter structure by fighter id (fight-state, Fighter ids): the turn order, the
+initiative keys, the last action and target per fighter, the selected target and compel target, the sides, lethality
+and auto sets, the placement screen's undo steps and the animation frames; and SHALL save `sides`, `lethal` and
+`auto` in `fight.settings` by id with `"version": 2`. A `fight.settings` without `version` SHALL have those keys
+translated from names to ids on load (fight-state, Name-keyed states migrate on read). Everything it shows (the log,
+the roster, the map labels, the narration) SHALL still say names. On resume, a state entry whose id matches no sheet
+SHALL be reported as "no sheet for <id> (deleted?)".
+
+#### Scenario: A renamed sheet resumes
+
+- **WHEN** a fight is quit, a fighter's sheet is renamed from "Luz" to "Luz Avalos" in the editor, and the fight is
+  resumed
+- **THEN** Luz Avalos keeps her HP, cell and side, and no warning is shown
+
+#### Scenario: An old settings file
+
+- **WHEN** a fight folder's `fight.settings` has no `version` and `"sides": {"Luz Avalos": "cops"}`, and it is resumed
+- **THEN** Luz is on side cops, and the next save writes `sides` under her sheet's id
+
+### Requirement: Taking a turn back
+
+The fight screen SHALL take the last played turn back on `u` or `ctrl+z` ("Undo", in the Turn group, not in the
+footer), as often as asked down to the fight's first turn: the fight SHALL be as it stood when that turn began, with the
+same actor up, the same order and turn number, the same round, the same fighters present and where they stood, the
+same ground, sides and scene tags, and a scenario's waves and objectives as they were. The turn panel, the roster, the
+map, the sub-title and the details SHALL show that turn's start again, with the destination and the held callouts
+cleared. A fight that had ended SHALL be open again, with Act and Dry run enabled. A dry run, which changes nothing,
+SHALL never be what is taken back. The dice generator SHALL NOT be rewound: the turn played again rolls new dice. The
+screen SHALL log `# Undone: back to the start of turn 12 (Aida Grassi's turn)` (turn number and actor of the turn
+that is up again) and show it as a toast. Who is AI-played, the auto-play delay, lethality and zones SHALL be left as
+they are. Undo SHALL do nothing but say why when there is no played turn to take back ("Nothing to undo"), while the AI
+is thinking, and when the turn can't be rebuilt from the log.
+
+#### Scenario: A jab taken back
+
+- **WHEN** it is turn 12, Aida Grassi (hp 20) jabs Zoya Mitchell (hp 20 to 16), turn 13 begins with Zoya up, and the
+  user presses `u`
+- **THEN** Zoya has hp 20, Aida Grassi is up in turn 12 with the actions list and target as a turn start has them, the
+  log ends with "# Undone: back to the start of turn 12 (Aida Grassi's turn)", and acting jab again rolls new dice
+
+#### Scenario: Down to the first turn
+
+- **WHEN** three turns were played and the user presses `u` three times and a fourth time
+- **THEN** the fight is at the start of turn 1, the fourth press says "Nothing to undo" and changes nothing
+
+#### Scenario: The round comes back
+
+- **WHEN** round 2 has just begun in Dogs in the Alley and the user presses `u`
+- **THEN** the sub-title says "Round 1" and the last fighter of round 1 is up
+
+#### Scenario: A finished fight
+
+- **WHEN** Zoya Mitchell's jab leaves Aida Grassi as the last one in the fight ("Fight over: Aida Grassi is the last
+  one in the fight") and the user presses `u`
+- **THEN** the fight is open again at the start of Zoya Mitchell's turn, and Act and Dry run are enabled
+
+#### Scenario: Joiners and flights
+
+- **WHEN** a wolf joined by the roster after the start of turn 12 and Lucia fled on turn 12, and turn 12 is taken back
+- **THEN** the wolf is not in the fight and Lucia is, at her cell
+
+#### Scenario: The AI is thinking
+
+- **WHEN** `u` is pressed while the AI computes its pick
+- **THEN** a warning says "The AI is still thinking" and nothing changes
+
+#### Scenario: A quit after an undo
+
+- **WHEN** the user takes turn 12 back, quits and resumes the fight
+- **THEN** Aida Grassi is up in turn 12, in round 3, with `fight.commands` ending at the `begin` entry of turn 12
+
+### Requirement: Undo and the logs
+
+The fight screen SHALL keep `log.txt` append-only: an undo SHALL add its `# Undone` line and remove nothing, and the log
+pane SHALL keep its lines. The big map's log strip SHALL drop the narrator lines of the turns taken back and keep the
+detail lines, with the `# Undone` line. The `s` copy SHALL be empty ("No summary yet") until the next played turn.
+`narration.txt` SHALL lose exactly the narrator lines of the turns taken back, taken from the end of the file (or from
+the round still held), the words of every other line unchanged, a paragraph left empty going with its `Round N`
+heading; lines played afterwards in a round already written SHALL be written as a new paragraph under `Round N` again.
+A line that can't be found at the file's end (the file was edited) SHALL be left alone and reported in the log.
+
+#### Scenario: The transcript keeps what happened
+
+- **WHEN** turn 12 (Aida Grassi's jab) was logged with its beat and summary and then taken back
+- **THEN** `log.txt` still has those lines, followed by "# Undone: back to the start of turn 12 (Aida Grassi's turn)"
+
+#### Scenario: The held round
+
+- **WHEN** round 2's held lines are "Zoya Mitchell jabs Aida Grassi." and "Aida Grassi steps back." and Aida's turn is
+  taken back
+- **THEN** the held lines are only "Zoya Mitchell jabs Aida Grassi.", and `narration.txt` is unchanged
+
+#### Scenario: A round already written
+
+- **WHEN** `narration.txt` ends with the paragraph "Zoya Mitchell jabs Aida Grassi. Aida Grassi steps back." under
+  "Round 2", round 3 has begun with Zoya up, and the user presses `u` (Aida Grassi's step back is the last played turn)
+- **THEN** the paragraph under "Round 2" is "Zoya Mitchell jabs Aida Grassi.", and the narrator line of Aida Grassi's
+  next turn is written later under a new "Round 2" heading
+
+#### Scenario: An emptied round
+
+- **WHEN** round 3's only kept narrator line is Zoya Mitchell's, who is last in the order, round 3 was written, round 4
+  has begun, and the user presses `u`
+- **THEN** `narration.txt` has no "Round 3" heading
+
+#### Scenario: The strip follows the narrator
+
+- **WHEN** the big map's strip shows the narrator's lines and Aida Grassi's turn is taken back
+- **THEN** her summary line is gone from the strip, and the strip scrolls to its new end
+
+### Requirement: Undo and auto-play
+
+The fight screen SHALL, when it takes a turn back while any fighter is AI-played, pause auto-play (log and toast
+"Auto-play paused: undo: p resumes, . plays one turn"), cancel a scheduled auto turn and reset the count of auto turns in
+a row; with nobody AI-played it SHALL change nothing about auto-play. It SHALL NOT change who is AI-played.
+
+#### Scenario: The AI turn taken back
+
+- **WHEN** Zoya Mitchell is AI-played, auto-play runs, her turn 12 is played, and the user presses `u`
+- **THEN** Zoya Mitchell is up again in turn 12, auto-play is paused, no turn is played until `p` or `.` is pressed, and
+  she is still AI-played
+
+#### Scenario: No AI
+
+- **WHEN** nobody is AI-played and the user presses `u`
+- **THEN** the log has no "Auto-play paused" line
+
+### Requirement: Undo in a tournament match
+
+The fight screen SHALL allow undo inside a tournament match until the match's result is recorded in the tournament,
+and SHALL then refuse it with "The match is recorded: it can't be taken back"; control marks (which fighters the AI
+plays) SHALL not be undone. A high-risk match's extra round SHALL be restored with the turn taken back.
+
+#### Scenario: Mid-match
+
+- **WHEN** in the first match of "Back Alley Cup" Night Shift's fighter has jabbed and the user presses `u`
+- **THEN** the match is at the start of that turn and the bracket's record is unchanged
+
+#### Scenario: After the result
+
+- **WHEN** a match has its outcome recorded and the user presses `u`
+- **THEN** a warning says "The match is recorded: it can't be taken back" and nothing changes
+
+#### Scenario: The extra round comes back
+
+- **WHEN** a high-risk duel with two extra turns has played red's first extra turn and that turn is taken back
+- **THEN** red is up in the first extra round with the same fighters still to play, and the match isn't recorded
+

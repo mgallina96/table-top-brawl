@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Aria Calder",
   "tier": "average",
   "style": "trickster",
@@ -35,13 +35,17 @@
         "clinch"
       ],
       "cost": 3,
-      "auto": true,
-      "heal": "1d6",
       "requires": {
         "min_stat": {
           "WIT": 5
         }
-      }
+      },
+      "on_hit": [
+        {
+          "step": "heal",
+          "dice": "1d6"
+        }
+      ]
     },
     {
       "id": "sternal_rub",
@@ -53,12 +57,21 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "END",
-      "damage": "1d4",
+      "roll": {
+        "attack": "WIT",
+        "defense": "END"
+      },
       "on_hit": [
-        "rattled",
         {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "rattled"
+        },
+        {
+          "step": "condition",
           "cond": "off_balance",
           "min_margin": 3
         }
@@ -75,16 +88,22 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "NRV|WIT",
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV|WIT"
+      },
       "requires": {
         "target_not": [
           "down"
         ]
       },
       "on_hit": [
-        "rattled",
         {
+          "step": "condition",
+          "cond": "rattled"
+        },
+        {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 4
         }
@@ -98,9 +117,6 @@
     "max_stamina": 15,
     "conditions": {},
     "holding": null,
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

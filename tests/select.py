@@ -57,13 +57,21 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/ui/fight/*", frozenset({FIGHT})),
     ("src/fights/ui/mapview.py", frozenset({FIGHT})),
     ("src/fights/engine/resolve.py", frozenset({FIGHT})),
+    ("src/fights/engine/events.py", frozenset({FIGHT})),  # the typed events the fight screen's log and animation read
+    ("src/fights/engine/narration.py", frozenset({FIGHT})),  # the summary, the beat and the narration line
+    ("src/fights/engine/state.py", frozenset({FIGHT})),
+    ("src/fights/engine/session.py", frozenset({FIGHT})),
     ("src/fights/engine/ai.py", frozenset({FIGHT})),
+    ("src/fights/engine/expect.py", frozenset({FIGHT})),  # what a move would do: the AI's quick score
+    ("src/fights/engine/steps/*", BOTH),  # how an action reads: both screens' action forms and details
+    ("src/fights/engine/dice.py", frozenset({FIGHT})),  # the fight screen rolls initiative and every turn
     ("src/fights/engine/objectives.py", frozenset({FIGHT})),
     # the test files whose tests carry tui_fight (tests/test_select.py checks the list against the markers)
     ("tests/test_callouts.py", frozenset({FIGHT})),
     ("tests/test_compel.py", frozenset({FIGHT})),
     ("tests/test_creatures.py", frozenset({FIGHT})),
     ("tests/test_fight.py", frozenset({FIGHT})),
+    ("tests/test_fight_undo.py", frozenset({FIGHT})),
     ("tests/test_levels.py", frozenset({FIGHT})),
     ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
     ("tests/test_motion.py", frozenset({FIGHT})),

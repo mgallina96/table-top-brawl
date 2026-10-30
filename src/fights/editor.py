@@ -536,6 +536,7 @@ class EditorApp(App):
         self.new_category: str | None = None  # ... and its category, when a category node was highlighted
         self.action: dict | None = None
         self.rows: dict[str, FieldRow] = {}  # the action form
+        self.step_lists: dict = {}  # its five step lists, by name
         self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}, "object": {}}
         self.mode = "action"  # what the middle panel edits: action | sheet | creature
         self.char: dict | None = None  # the sheet or creature template being edited
@@ -664,6 +665,11 @@ class EditorApp(App):
         self.stash = {}
         for path, row in self.rows.items():
             row.write(get_path(a, path))
+        for lst in self.step_lists.values():
+            lst.load(a)
+        if o.migrated and not o.told:
+            o.told = True
+            self.notify("old action format: converted here, save to rewrite the file", severity="warning")
         self.records.refresh_visibility()
         self.show_json()
         self.sub_title = f"{o.scope}: {o.label}"
@@ -696,7 +702,7 @@ class EditorApp(App):
             return self.object.obj
         if self.mode == "tileset":
             return self.tileset_doc.data
-        return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
+        return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path", "_id")}
 
     def show_json(self) -> None:
         """The JSON tab shows the open record."""
@@ -731,6 +737,8 @@ class EditorApp(App):
         """A form field changed: to the area of the record it edits (an object, a character or an action)."""
         if row.form == "object":
             return self.object_form.object_field_changed(row)
+        if row.form == "step":
+            return self.records.step_field_changed(row)
         if row.form != "action":
             return self.records.char_field_changed(row)
         return self.records.action_field_changed(row)
@@ -1122,7 +1130,7 @@ class EditorApp(App):
         self.folders.after_save(saved)  # the moved files' old copies and the emptied folders go
         if not saved:
             return self.notify("Nothing to save")
-        R.forget_common()  # the engine rereads the folders
+        R.reload_library()  # the engine rereads the folders
         for d in self.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         self.peer_cache.clear()
@@ -1166,7 +1174,7 @@ class EditorApp(App):
         own fight.state). A `current_status` left over from before fight states is written back as loaded.
         """
         o = next(x for x in self.owners if x.source is src)
-        data = {k: v for k, v in src.data.items() if k != "_path"}
+        data = {k: v for k, v in src.data.items() if k not in ("_path", "_id")}
         o.orig_name = data.get("name", o.orig_name)
         return data
 
@@ -1234,9 +1242,7 @@ def main(argv: list[str] | None = None) -> int:
             MV.load_tileset(args.tiles)
         except SystemExit as e:
             p.error(f"--tiles: {e}")
-    R.COMMON_PATH = Path(args.common)
-    R.COMMON_CREATURES_PATH = Path(args.creatures)
-    R.COMMON_OBJECTS_PATH = Path(args.objects)
+    R.use_library(R.library(args.common, args.objects, args.creatures))
     EditorApp(
         Path(args.common),
         Path(args.creatures),

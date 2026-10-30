@@ -31,6 +31,7 @@ from fights.engine import ai  # noqa: E402
 from fights.engine import rating  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
+from fights.engine import session as SE  # noqa: E402
 
 FREEZE_CMD = "uv run pytest tests/test_frozen_ai.py --snapshot-update"  # this file only, never under -n
 OUT = Path(tempfile.gettempdir()) / "fights_bench_grid"
@@ -62,35 +63,60 @@ def mkmap(n: int, name: str, walls: float = 0.04):
         for x in range(n):
             r += "#" if x in (0, n - 1) or y in (0, n - 1) or rng.random() < walls else "."
         rows.append(r)
-    rows[n - 1] = rows[n - 1][: n // 2] + "D" + rows[n - 1][n // 2 + 1:]
+    rows[n - 1] = rows[n - 1][: n // 2] + "D" + rows[n - 1][n // 2 + 1 :]
     p = OUT / f"{name}.json"
-    p.write_text(json.dumps({"name": name, "rows": rows, "legend": {
-        "#": {"name": "wall", "tags": ["wall"], "blocks": True}, ".": {"name": "floor", "tags": []},
-        "D": {"name": "door", "tags": ["exit"]}}}))
+    p.write_text(
+        json.dumps(
+            {
+                "name": name,
+                "rows": rows,
+                "legend": {
+                    "#": {"name": "wall", "tags": ["wall"], "blocks": True},
+                    ".": {"name": "floor", "tags": []},
+                    "D": {"name": "door", "tags": ["exit"]},
+                },
+            }
+        )
+    )
     return R.load_map(str(p))
 
 
 def mkmap_rows(rows: list[str], name: str):
     OUT.mkdir(exist_ok=True)
     p = OUT / f"{name}.json"
-    p.write_text(json.dumps({"name": name, "rows": rows, "legend": {
-        "#": {"name": "wall", "tags": ["wall"], "blocks": True}, ".": {"name": "floor", "tags": []},
-        "D": {"name": "door", "tags": ["exit"]}}}))
+    p.write_text(
+        json.dumps(
+            {
+                "name": name,
+                "rows": rows,
+                "legend": {
+                    "#": {"name": "wall", "tags": ["wall"], "blocks": True},
+                    ".": {"name": "floor", "tags": []},
+                    "D": {"name": "door", "tags": ["exit"]},
+                },
+            }
+        )
+    )
     return R.load_map(str(p))
 
 
 def sheet(i: int, name: str, side: str) -> dict:
     d = json.loads(SHEETS[i % len(SHEETS)].read_text(encoding="utf-8"))
-    d["name"], d["side"] = name, side
-    d["current_status"] = copy.deepcopy(d["starting_status"])
-    d["current_status"]["range"] = {}
+    d["name"], d["side"], d["_id"] = name, side, name
+    d.pop("current_status", None)
     return d
+
+
+def live(sheets: list[dict], grid: dict | None = None) -> list:
+    """The sheets joined to a fight in memory (nothing written), as live fighters: statuses fresh, nobody placed."""
+    session = SE.Session(R.new_state(R.make_defs([], grid or R.default_grid()), []))
+    return [session.join(c, R.fresh_status(c)) for c in sheets]
 
 
 def scene(n: int, grid: dict, seed: int = 3, spread: float = 1.0) -> list[dict]:
     """n roster fighters in two camps (`spread` of the map apart: 0 = one melee), placed on free cells."""
     rng = random.Random(seed)
-    chars = [sheet(i, f"F{i}", "red" if i % 2 else "blue") for i in range(n)]
+    chars = live([sheet(i, f"F{i}", "red" if i % 2 else "blue") for i in range(n)], grid)
     w = grid["w"]
     mid = w // 2
     for i, c in enumerate(chars):
@@ -100,7 +126,6 @@ def scene(n: int, grid: dict, seed: int = 3, spread: float = 1.0) -> list[dict]:
             if not R.blocking(grid, cell) and all(R.position(o) != cell for o in chars[:i] if R.position(o)):
                 R.st(c)["position"] = list(cell)
                 break
-    R.sync_ranges(chars)
     return chars
 
 
@@ -133,8 +158,11 @@ def timings(sizes=(10, 20, 50), counts=(2, 6, 12, 24, 48), deep_max: int = 48, o
                 if n <= deep_max:
                     dt2, _ = timed(ai.suggest, chars[0], chars, set(), grid=grid, deep=True, **suggest_kw())
                 out[(kind, size, n)] = (dt1, dt2, len(r))
-                print(f"{kind:8} {size}x{size} n={n:2d} shallow {dt1 * 1000:8.0f} ms ({len(r):3d} moves)"
-                      + (f"  deep {dt2 * 1000:8.0f} ms" if dt2 is not None else ""), flush=True)
+                print(
+                    f"{kind:8} {size}x{size} n={n:2d} shallow {dt1 * 1000:8.0f} ms ({len(r):3d} moves)"
+                    + (f"  deep {dt2 * 1000:8.0f} ms" if dt2 is not None else ""),
+                    flush=True,
+                )
     if not only or "bar" in only:  # the terrain scene: the shipped bar, 6 and 12 fighters
         grid = R.load_map(str(BAR))
         for n in (6, 12):
@@ -142,8 +170,11 @@ def timings(sizes=(10, 20, 50), counts=(2, 6, 12, 24, 48), deep_max: int = 48, o
             dt1, r = timed(ai.suggest, chars[0], chars, set(), grid=grid, deep=False, **suggest_kw())
             dt2, _ = timed(ai.suggest, chars[0], chars, set(), grid=grid, deep=True, **suggest_kw())
             out[("bar", grid["w"], n)] = (dt1, dt2, len(r))
-            print(f"{'bar':8} {grid['w']}x{grid['h']} n={n:2d} shallow {dt1 * 1000:8.0f} ms ({len(r):3d} moves)"
-                  f"  deep {dt2 * 1000:8.0f} ms", flush=True)
+            print(
+                f"{'bar':8} {grid['w']}x{grid['h']} n={n:2d} shallow {dt1 * 1000:8.0f} ms ({len(r):3d} moves)"
+                f"  deep {dt2 * 1000:8.0f} ms",
+                flush=True,
+            )
     return out
 
 
@@ -152,8 +183,12 @@ def timings(sizes=(10, 20, 50), counts=(2, 6, 12, 24, 48), deep_max: int = 48, o
 
 def view(r: dict) -> list:
     to = r.get("to")
-    return [r["action"]["id"], r["target"]["name"] if r["target"] else None, list(to) if to else None,
-            round(r["score"], 4)]
+    return [
+        r["action"]["id"],
+        r["target"]["name"] if r["target"] else None,
+        list(to) if to else None,
+        round(r["score"], 4),
+    ]
 
 
 def frozen_cases() -> dict:
@@ -165,11 +200,12 @@ def frozen_cases() -> dict:
     for seed in (1, 2, 3, 4):
         for n in (2, 3, 4):
             rng = random.Random(seed * 10 + n)
-            chars = [sheet(rng.randrange(len(SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)]
+            chars = live(
+                [sheet(rng.randrange(len(SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)], grid
+            )
             cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
             for c, cell in zip(chars, cells, strict=True):
                 R.st(c)["position"] = list(cell)
-            R.sync_ranges(chars)
             for deep in (False, True):
                 r = ai.suggest(chars[0], chars, set(), grid=grid, deep=deep)
                 out["suggest"][f"{seed}-{n}-{'deep' if deep else 'shallow'}"] = [view(x) for x in r[:4]]
@@ -180,8 +216,14 @@ def frozen_cases() -> dict:
             if i < j and (i + j) % 3 == 0:
                 for seed in (11, 12):
                     r = rating.duel(a, b, seed, pool)
-                    out["duels"][f"{na}-{nb}-{seed}"] = [r["winner"], r["how"], r["turns"], r["dealt"], r["taken"],
-                                                         sorted(r["used"].items())]
+                    out["duels"][f"{na}-{nb}-{seed}"] = [
+                        r["winner"],
+                        r["how"],
+                        r["turns"],
+                        r["dealt"],
+                        r["taken"],
+                        sorted(r["used"].items()),
+                    ]
     return out
 
 
@@ -208,12 +250,20 @@ def main(argv=None) -> int:
         return 2
     if args.quality:
         import bench_quality  # noqa: PLC0415  (kept apart: it needs the profile code)
+
         return bench_quality.run(rest)
-    res = timings(tuple(int(x) for x in args.sizes.split(",")), tuple(int(x) for x in args.counts.split(",")),
-                  only=args.only)
+    res = timings(
+        tuple(int(x) for x in args.sizes.split(",")), tuple(int(x) for x in args.counts.split(",")), only=args.only
+    )
     if args.check:
-        bad = [(k, v[1], TARGETS[(k[0], k[2])]) for k, v in res.items()
-               if (k[1] == 50 or k[0] == "bar") and (k[0], k[2]) in TARGETS and v[1] is not None and v[1] > TARGETS[(k[0], k[2])]]
+        bad = [
+            (k, v[1], TARGETS[(k[0], k[2])])
+            for k, v in res.items()
+            if (k[1] == 50 or k[0] == "bar")
+            and (k[0], k[2]) in TARGETS
+            and v[1] is not None
+            and v[1] > TARGETS[(k[0], k[2])]
+        ]
         for k, got, want in bad:
             print(f"MISSED {k}: {got * 1000:.0f} ms > {want * 1000:.0f} ms")
         return 1 if bad else 0

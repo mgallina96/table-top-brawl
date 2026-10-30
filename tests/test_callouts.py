@@ -19,7 +19,8 @@ from fights import fight as F
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, common
+from fights.engine.steps.migrate import migrate_action
+from conftest import use_grid, ScriptedDice, common, initiative, Ground, made, rec
 from tui import press, settled, start, until
 
 BAR = paths.MAPS / "bar.json"
@@ -28,18 +29,15 @@ PLATE_CELL = (20, 1)
 
 def put(chars, cells, grid=None):
     for i, (c, cell) in enumerate(zip(chars, cells, strict=True)):
-        R.place(c, cell, chars[:i], grid)
+        R.place_scene(c, cell, chars[:i], grid)
     for c in chars:
-        R.save(c)
+        c.session.save()
     return chars
 
 
 @pytest.fixture
-def ground():
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    yield R.POOL
-    R.POOL[:] = saved
+def ground(fight):
+    return Ground(fight)
 
 
 def texts(specs) -> dict:
@@ -50,7 +48,7 @@ def specs_of(ev, chars, action=None):
     by = {c["name"]: c for c in chars}
     cell = (lambda n: R.position(by[n]) or (tuple(R.st(by[n])["died_at"]) if R.st(by[n]).get("died_at") else None)
             if n else None)
-    return M.callout_specs(ev, cell(ev["actor"]), cell(ev.get("target")), "#e69f00", action)
+    return M.callout_specs(ev.out, cell(ev["actor"]), cell(ev.get("target")), "#e69f00", action)
 
 
 def row_text(text, y: int) -> str:
@@ -63,7 +61,7 @@ def row_text(text, y: int) -> str:
 class TestLabels:
     def test_a_jab_that_lands(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(6, 4, 1), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
         assert ev["result"] == "hit"
         specs = specs_of(ev, [a, b])
         assert texts(specs) == {"actor": "jab", "target": "hit"}
@@ -72,85 +70,86 @@ class TestLabels:
 
     def test_a_miss(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(1, 10), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
         assert ev["result"] == "miss"
         specs = specs_of(ev, [a, b])
         assert texts(specs) == {"actor": "jab", "target": "miss"} and specs[1][3] == M.CALLOUT_MISS
 
     def test_a_crit(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 1, 2), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 1, "damage": 2})))
         assert ev["result"] == "crit" and texts(specs_of(ev, [a, b]))["target"] == "crit!"
 
     def test_down_and_dead(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario", current={"hp": 1})], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(6, 4, 4, 5), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 4})))
         assert "Dario:down" in ev["flags"]
         assert texts(specs_of(ev, [a, b]))["target"] == "down!"
         a, b = put([make_char("Aida"), make_char("Bo", current={"hp": -9})], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 1, 4), [a, b])
-        R.cleanup([a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 1, "damage": 4})))
+        R.cleanup_scene([a, b])
         assert "Bo:dead" in ev["flags"] and R.position(b) is None
         specs = specs_of(ev, [a, b])
         assert texts(specs)["target"] == "dead" and specs[1][1] == (4, 4)  # over the body, where it fell
 
     def test_out_cold_and_one_condition(self):
-        ev = {"actor": "A", "action": "x", "action_name": "x", "category": "strike", "target": "B",
-              "result": "hit", "damage": 2, "target_conditions": ["unconscious"], "flags": ["B:unconscious"]}
-        assert texts(M.callout_specs(ev, (1, 1), (2, 1)))["target"] == "out cold"
+        ev = migrate_action({"actor": "A", "action": "x", "action_name": "x", "category": "strike", "target": "B",
+              "result": "hit", "damage": 2, "target_conditions": ["unconscious"], "flags": ["B:unconscious"]})
+        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "out cold"
         ev |= {"target_conditions": ["prone"], "flags": []}
-        assert texts(M.callout_specs(ev, (1, 1), (2, 1)))["target"] == "prone"
+        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "prone"
         ev |= {"target_conditions": ["off_balance"]}
-        assert texts(M.callout_specs(ev, (1, 1), (2, 1)))["target"] == "off balance"
+        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "off balance"
         ev |= {"target_conditions": ["prone", "dazed"], "result": "crit"}  # two: the result instead
-        assert texts(M.callout_specs(ev, (1, 1), (2, 1)))["target"] == "crit!"
+        assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "crit!"
 
     def test_a_tackle_puts_them_down(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (5, 4)])
-        ev = R.resolve(a, common("tackle"), b, None, ScriptedRNG(7, 2, 1), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=[a, b]), ScriptedDice({"attack": 7, "defense": 2, "damage": 1})))
         assert "prone" in ev["target_conditions"]
         assert texts(specs_of(ev, [a, b])) == {"actor": "tackle", "target": "prone"}
 
     def test_a_self_action_has_no_target_callout(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("guard"), None, None, ScriptedRNG(), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a, b]), ScriptedDice()))
         assert texts(specs_of(ev, [a, b])) == {"actor": "cover up"}
 
     def test_a_pure_move_and_a_wait_say_nothing(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (7, 4)])
         dash = common("close_in")
-        ev = R.resolve(a, dash, b, None, ScriptedRNG(), [a, b], to=(6, 4))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=dash, target=b, others=[a, b], to=(6, 4)), ScriptedDice()))
         assert specs_of(ev, [a, b], dash) == [] and specs_of(ev, [a, b]) == []
-        ev = R.resolve(b, common("wait"), None, None, ScriptedRNG(), [a, b], to=(7, 3))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("wait"), others=[a, b], to=(7, 3)), ScriptedDice()))
         assert specs_of(ev, [a, b]) == []
 
     def test_a_shove_that_misses_says_miss(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
         shove = common("shove")
-        ev = R.resolve(a, shove, b, None, ScriptedRNG(1, 10), [a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=shove, target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
         assert texts(specs_of(ev, [a, b], shove)) == {"actor": "shove", "target": "miss"}
 
     def test_a_skipped_turn_says_nothing(self):
-        assert M.callout_specs({"actor": "A", "action": None, "skipped": True, "flags": []}, (1, 1), None) == []
+        assert M.callout_specs(made(actor="A", skipped=True), (1, 1), None) == []
 
     def test_the_twelve_character_cut(self):
         assert M.cut("close the distance") == "close the d…" and len(M.cut("close the distance")) == 12
         assert M.cut("haymaker") == "haymaker"
         ev = {"actor": "A", "action": "x", "action_name": "a very long signature move", "category": "strike",
               "target": None, "result": "auto", "flags": []}
-        (spec,) = M.callout_specs(ev, (1, 1), None)
+        (spec,) = M.callout_specs(made(**ev), (1, 1), None)
         assert spec[2] == "a very long…"
 
     def test_no_numbers(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
         for rolls in ((6, 4, 1), (1, 10), (9, 1, 2)):
-            ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(*rolls), [a, b])
+            ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice(dict(zip(("attack", "defense", "damage"), rolls)))))
             assert not any(ch.isdigit() for _, _, text, _ in specs_of(ev, [a, b]) for ch in text)
 
     def test_trap_only_when_sprung(self):
         ev = {"actor": "A", "action": "wait", "flags": [], "terrain": [
-            {"name": "A", "at": [5, 5], "sprung": True}, {"name": "A", "at": [6, 5]}]}
-        assert M.callout_specs(ev, (5, 5), None) == [("trap", (5, 5), "trap!", M.CALLOUT_TRAP)]
+            {"name": "A", "feature": "plate", "when": "enter", "at": [5, 5], "sprung": True},
+            {"name": "A", "feature": "plate", "when": "enter", "at": [6, 5]}]}
+        assert M.callout_specs(made(**ev), (5, 5), None) == [("trap", (5, 5), "trap!", M.CALLOUT_TRAP)]
 
 
 # =========================================================================== where they go
@@ -241,15 +240,15 @@ class TestDrawing:
 
     def test_timed_with_the_frames(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
-        before = R.fork([a, b])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(6, 4, 1), [a, b], to=(5, 4))
-        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        before = R.copy_fighters([a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)), ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
+        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         specs = specs_of(ev, [a, b])
         M.callout_frames(anim, specs)
         kinds = [[s[0] for s in f.calls] for f in anim]
         assert kinds[0] == ["actor"] and kinds[-1] == ["actor", "target"]  # the target's with the hit's flash
         assert all(k == ["actor"] for k in kinds[:-1])
-        ev = R.resolve(b, common("jab"), a, None, ScriptedRNG(1, 10), [a, b])  # a miss, no frame of its own
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=a, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))  # a miss, no frame of its own
         anim = M.Animation([M.Frame(0.1, {"Dario": (6, 4)}), M.Frame(0.1, {"Dario": (6, 4)})])
         M.callout_frames(anim, specs_of(ev, [a, b]))
         assert [[s[0] for s in f.calls] for f in anim] == [["actor"], ["actor", "target"]]  # the last frame
@@ -269,11 +268,11 @@ class TestHiddenPlate:
         """A jab next to the unrevealed plate: the same callouts, drawn the same, as on the bar without a plate;
         none covers the plate's cell."""
         bar, plain = R.load_map(str(BAR)), plain_bar(tmp_path)
-        fresh = [make_char("Aida"), make_char("Bo")]
         drawn, placed = [], []
         for g in (bar, plain):
-            aida, bo = put(copy.deepcopy(fresh), [(21, 2), (20, 2)], g)
-            ev = R.resolve(aida, common("jab"), bo, None, ScriptedRNG(6, 4, 2), [aida, bo], grid=g)
+            aida, bo = put([make_char("Aida"), make_char("Bo")], [(21, 2), (20, 2)], g)
+            use_grid(aida.session, g)
+            ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo]), ScriptedDice({"attack": 6, "defense": 4, "damage": 2})))
             assert "terrain" not in ev
             calls = M.place_callouts(specs_of(ev, [aida, bo]), g)
             assert not any(PLATE_CELL in cells(c) for c in calls) and not any(c.kind == "trap" for c in calls)
@@ -285,16 +284,18 @@ class TestHiddenPlate:
     def test_once_it_springs_it_says_trap(self, make_char, ground):
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(20, 2)], g)[0]
-        ev = R.resolve(aida, common("guard"), None, None, ScriptedRNG(6), [aida], to=PLATE_CELL, grid=g)
+        use_grid(aida.session, g)
+        ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("guard"), others=[aida], to=PLATE_CELL), ScriptedDice({"cell_check": 6})))
         assert not R.unrevealed(g, PLATE_CELL)
         assert ("trap", PLATE_CELL, "trap!", M.CALLOUT_TRAP) in specs_of(ev, [aida])
 
     def test_the_ai_playouts_record_nothing(self, make_char, ground):
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
-        with R.ai_view():
-            ev = R.resolve(R.fork([aida])[0], common("wait"), None, None, ScriptedRNG(), [], to=PLATE_CELL, grid=g)
-        assert M.callout_specs(ev, PLATE_CELL, None) == []
+        use_grid(aida.session, g)
+        _, ev = R.resolve(aida.session.state.ai_view(), R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
+        ev = rec(ev)
+        assert M.callout_specs(ev.out, PLATE_CELL, None) == []
 
 
 # =========================================================================== the fight screen
@@ -324,7 +325,7 @@ def hold(monkeypatch):
 
 
 def run(app, test, *, rolls=(5, 5), size=(180, 60)):
-    app.rng = ScriptedRNG(*rolls)
+    app.dice = initiative(app.chars, rolls)
 
     async def go():
         async with app.run_test(size=size) as pilot:
@@ -341,8 +342,8 @@ async def jab(app, pilot, *rolls, target="B"):
     ol = app.query_one("#actions")
     ol.highlighted = ol.get_option_index("jab")
     await settled(pilot)
-    assert app.action_id == "jab" and app.target_name == target
-    app.rng = ScriptedRNG(*rolls)
+    assert app.action_id == "jab" and app.target_id == target
+    app.dice = ScriptedDice(dict(zip(("attack", "defense", "damage"), rolls)))
 
 
 def shown(app) -> str:

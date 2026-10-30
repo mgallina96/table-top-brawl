@@ -10,15 +10,17 @@ spawned creatures. It never decides when a fight ends.
 ### Requirement: Act
 
 The `act ATTACKER ACTION [DEFENDER]` command SHALL resolve one action of the attacker (their own or a common
-one) as their whole turn, run the cleanup (bury the dead, release holds of those who can't act), save the status of
-every sheet given and the ground in the fight's state (`--fight`), and print the outcome record. It SHALL never write
+one) as their whole turn, run the cleanup (bury the dead, release holds of those who can't act), apply the result to
+the fight (`--fight`): one `act` entry in its `fight.commands` and its `fight.state` rewritten (every sheet given and
+the ground), and print the outcome record. It SHALL never write
 a sheet file. `--env` SHALL give comma-separated scene tags, `--with FILE` (repeatable) SHALL add more characters to
-the scene, `--seed N` SHALL make the rolls repeatable and `--dry-run` SHALL print the outcome without saving anything.
+the scene, `--seed N` SHALL make the rolls repeatable and `--dry-run` SHALL print the outcome without saving or logging
+anything.
 
 #### Scenario: A dry run changes nothing
 
 - **WHEN** `act a.json jab b.json --seed 3 --dry-run` is run
-- **THEN** the outcome is printed and neither the sheets nor the fight's state change
+- **THEN** the outcome is printed and neither the sheets nor the fight's `fight.state` and `fight.commands` change
 
 #### Scenario: Unknown action
 
@@ -28,7 +30,8 @@ the scene, `--seed N` SHALL make the rolls repeatable and `--dry-run` SHALL prin
 #### Scenario: The sheets stay as committed
 
 - **WHEN** `act a.json jab b.json --seed 3` is run and the jab hits
-- **THEN** `a.json` and `b.json` are unchanged and `data/logs/cli/fight.state` records B's lower hp
+- **THEN** `a.json` and `b.json` are unchanged, `data/logs/cli/fight.state` records B's lower hp and
+  `data/logs/cli/fight.commands` ends with the jab's entry
 
 ### Requirement: Blocked actions write nothing
 
@@ -45,19 +48,24 @@ file untouched. `--force` SHALL skip the legality check and add a `forced: <reas
 
 The system SHALL refuse with `{"error": "more sheets needed", ...}` and exit 1, writing nothing, when the action
 would touch someone whose sheet wasn't passed: getting up against clinchers not given, an interrupt or
-`target_pins_someone` action on a target in reach of someone not given, an actor compelled to go after someone
-not given, or a `--compel-target` not in the scene. After an action it SHALL warn in the flags when someone who
-can't act is still in reach of characters whose sheets weren't passed.
+`target_pins_someone` action on a target whose grapples join someone not given, an actor compelled to go after
+someone not given, or a `--compel-target` not in the scene. Grapples SHALL live in the fight's state, so a cleanup
+SHALL end them for a fighter who can't act whether or not the other sheets were passed, with no warning.
 
 #### Scenario: Pulling a holder off
 
 - **WHEN** `act a.json pull_off c.json` is run while C pins B and B's sheet isn't passed
 - **THEN** the command exits 1 asking for B's sheet with `--with`
 
+#### Scenario: A holder knocked out alone
+
+- **WHEN** `act a.json haymaker c.json` puts C down while C pins B, and B's sheet isn't passed
+- **THEN** the fight's state no longer has C's pin on B, and the flags carry no "pass their sheet" warning
+
 ### Requirement: Compulsion target
 
-The system SHALL require `--compel-target NAME` for a compulsion that lets the compeller choose the target, and
-that character's sheet in the scene; without it the action is refused.
+The system SHALL require `--compel-target NAME` (a name or an id) for a compulsion that lets the compeller choose the
+target, and that character's sheet in the scene; without it the action is refused.
 
 #### Scenario: Missing compel target
 
@@ -92,18 +100,19 @@ category, cost, source, description) and, for every other action, why not, using
 ### Requirement: Distance, initiative and status
 
 `range A B apart|striking|clinch` SHALL place the two fighters to match (unplaced ones on the map, the second at the
-nearest free cell at distance 1 for striking and clinch or 3 for apart) and save them in the fight's state. `place FILE
-X,Y [--with FILES]` SHALL put a fighter on a free cell, update the distances with the other sheets passed and save
-them all in the fight's state. `initiative FILES... [--seed N]` SHALL roll d10 + initiative for each (initiative falls
-back to (2×AGI + WIT) / 3, rounded down) and print the order, highest first, ties broken by initiative then at random.
-`status FILES...` SHALL print each character's state as the fight's state has it (fresh for a fighter it doesn't
-record), position and `died_at` (where a dead character fell, `null` otherwise) included, and the fight's folder as
-`fight`.
+nearest free cell at distance 1 for striking and clinch or 3 for apart, avoiding every placed fighter of the fight),
+add the clinch relation for clinch or end every grapple between the two otherwise, and save the fight's state. `place
+FILE X,Y [--with FILES]` SHALL put a fighter on a free cell and save the fight's state (grapples the move breaks end).
+`initiative FILES... [--seed N]` SHALL roll d10 + initiative for each (initiative falls back to (2×AGI + WIT) / 3,
+rounded down) and print the order, highest first, ties broken by initiative then at random. `status FILES...` SHALL
+print each character's state as the fight's state has it (fresh for a fighter it doesn't record), position and
+`died_at` (where a dead character fell, `null` otherwise) included, with `range` (the fighters within reach, derived),
+`pinned_by` and `hold` (`{by, progress, locked}` or null) read from the grapples, and the fight's folder as `fight`.
 
-#### Scenario: Range is symmetric
+#### Scenario: Range is one relation
 
 - **WHEN** `range a.json b.json clinch` is run
-- **THEN** both record clinch with the other in the fight's state and stand on adjacent cells
+- **THEN** the fight's state holds one clinch between A and B, and they stand on adjacent cells
 
 #### Scenario: Placing on a wall
 
@@ -120,6 +129,11 @@ record), position and `died_at` (where a dead character fell, `null` otherwise) 
 - **WHEN** `status c.json` is run for C, whom the fight's state doesn't record
 - **THEN** C's entry is their starting status with `"position": null`
 
+#### Scenario: Status of the pinned
+
+- **WHEN** A pins B and `status b.json` is run
+- **THEN** B's entry has `"pinned_by"` naming A, `"range"` with A as clinch, and `pinned` among its conditions
+
 ### Requirement: Skipping a turn
 
 The `upkeep FILE` command SHALL play the turn of a character who can't act (down, unconscious, or compelled with
@@ -134,8 +148,8 @@ outcome.
 
 ### Requirement: Reset
 
-`reset FILES...` SHALL drop each named fighter from the fight's state (so they are fresh again, with no `position` and
-no `died_at`) and empty the ground, writing no sheet.
+`reset FILES...` SHALL make each named fighter fresh again in the fight's state (their starting status, with no
+`position` and no `died_at`) and empty the ground, as one `reset` entry in the fight's log, writing no sheet.
 
 #### Scenario: Fresh again
 
@@ -188,7 +202,8 @@ save).
 ### Requirement: Safe saves
 
 The system SHALL save the fight's state atomically (write a temporary file, then replace), with the status of every
-sheet passed to `act`, including the `--with` ones.
+sheet passed to `act`, including the `--with` ones, after appending the change's entry to `fight.commands`; a fight
+whose state is behind its log SHALL catch up when it is next opened.
 
 #### Scenario: Interrupted save
 
@@ -363,4 +378,67 @@ All of them SHALL be derived from one module (`src/fights/engine/paths.py`), who
 #### Scenario: Map by name
 - **WHEN** `fights-resolve place "Aida Grassi" 3,4 --map "the bar"` runs
 - **THEN** it uses the map whose `name` is "The Bar"
+
+### Requirement: Printed fighters by id
+
+Every JSON the command line prints SHALL refer to fighters by id (fight-state, Fighter ids) and SHALL carry a
+top-level `names` object mapping each of those ids to the fighter's name: the outcome of `act` and `skip`, `options`'
+`actor` and `defender`, `range`'s `between` and `positions`, `initiative`'s `order`, `status`'s entries (keyed by id,
+with ids inside each status) and `spawn-creature`'s list (each entry with `id`, `name` and `path`). Command-line
+arguments SHALL still name sheets by path, stem or name, and `--compel-target` and `status --actor` SHALL match a
+fighter of the scene by name or id, ignoring case.
+
+#### Scenario: Range by id
+
+- **WHEN** `range "Aida Grassi" "Zoie Ross" clinch` is run with the fixtures' sheets
+- **THEN** the output's `positions` has the keys `aida_grassi` and `zoie_ross`, and `names` maps them to "Aida Grassi"
+  and "Zoie Ross"
+
+#### Scenario: A compel target by name
+
+- **WHEN** an action with compel target "choose" is run with `--compel-target "zoie ross"`
+- **THEN** the compulsion's `target` is `zoie_ross`
+
+### Requirement: Undo
+
+The `undo` command SHALL take the last change of the fight (`--fight`) back through its session (the last entry of
+`fight.commands` removed, `fight.state` rewritten as it was before it) and print `{"undone": <the entry>}`; with
+nothing to undo it SHALL print `{"error": "nothing to undo"}`, exit 1 and write nothing. It SHALL write no sheet.
+
+#### Scenario: A jab taken back
+
+- **WHEN** `act a.json jab b.json --seed 3` hits B for 3 and `undo` is run
+- **THEN** `status b.json` shows B's hp as before the jab and the printed entry is the jab's `act`
+
+#### Scenario: A fresh fight
+
+- **WHEN** `undo` is run with `--fight data/logs/new` on a folder with no log
+- **THEN** it prints `{"error": "nothing to undo"}`, exits 1 and creates no file
+
+### Requirement: The outcome JSON carries the events
+
+`act` and `upkeep` SHALL print the outcome as `narration.record()` builds it: every key printed before typed events
+(`summary`, `beat`, `flags`, `result`, the rolls and their parts, `damage`, the conditions, the states, `moved`,
+`moved_after`, `fell`, the checks, ...) with the same names, shapes and values, plus `events` (the turn's events in
+order, each a JSON object with its `type`, fighters by id) and `names` (each id in the record to its display name).
+`--force`'s `forced: <reason>` and the warning about holders whose sheets weren't passed SHALL be `Note` events,
+shown in `flags` as before.
+
+#### Scenario: A seeded jab
+
+- **WHEN** `act "Aida Grassi" jab "Zoie Ross" --seed 3` is run and the jab hits
+- **THEN** the JSON has the same `summary`, `beat`, `flags`, `damage` and `target_state` as before this change, and
+  `events` with an `{"type": "Attacked", ...}` object whose `result` is "hit"
+
+#### Scenario: Forced
+
+- **WHEN** `act a.json jab b.json --force` is run while they are apart
+- **THEN** `flags` ends with "forced: wrong range (apart; needs striking/clinch)" and `events` ends with
+  `{"type": "Note", "kind": "forced", "text": "forced: wrong range (apart; needs striking/clinch)"}`
+
+#### Scenario: A skipped turn
+
+- **WHEN** `upkeep` runs for a downed fighter who is bleeding
+- **THEN** the JSON has `skipped` true, the bleeding flag as before, and `events` starting with
+  `{"type": "Skipped", "why": "is down", ...}`
 

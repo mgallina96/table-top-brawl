@@ -1,30 +1,18 @@
 {
   "aida_grassi-daisy_murray-11": [
-    1,
+    0,
     "down",
-    27,
-    31,
-    15,
+    19,
+    29,
+    6,
     [
       [
-        "catch_breath",
-        1
-      ],
-      [
-        "kick",
-        1
-      ],
-      [
-        "low_blow",
-        7
-      ],
-      [
-        "slap",
+        "book_corner",
         4
       ],
       [
-        "throw_object",
-        1
+        "low_blow",
+        6
       ]
     ]
   ],
@@ -48,17 +36,21 @@
   "aida_grassi-wolf-11": [
     1,
     "down",
-    11,
-    1,
+    15,
+    0,
     25,
     [
       [
-        "low_blow",
-        3
+        "break_free",
+        2
+      ],
+      [
+        "get_up",
+        1
       ],
       [
         "scramble_up",
-        2
+        4
       ]
     ]
   ],
@@ -92,11 +84,11 @@
     ]
   ],
   "aria_calder-britney_rogers-11": [
-    1,
+    0,
     "down",
-    39,
-    26,
-    28,
+    48,
+    33,
+    18,
     [
       [
         "camp_gossip",
@@ -104,7 +96,11 @@
       ],
       [
         "catch_breath",
-        3
+        4
+      ],
+      [
+        "compel_duel",
+        2
       ],
       [
         "low_blow",
@@ -112,32 +108,36 @@
       ],
       [
         "pick_up",
-        2
+        1
       ],
       [
         "slap",
-        9
+        12
       ],
       [
-        "throw_object",
+        "taunt",
         1
       ]
     ]
   ],
   "aria_calder-britney_rogers-12": [
-    0,
+    1,
     "down",
-    38,
-    31,
-    15,
+    35,
+    22,
+    28,
     [
       [
         "catch_breath",
         3
       ],
       [
+        "compel_duel",
+        2
+      ],
+      [
         "low_blow",
-        4
+        3
       ],
       [
         "pick_up",
@@ -145,32 +145,28 @@
       ],
       [
         "slap",
-        10
-      ],
-      [
-        "throw_object",
-        1
+        8
       ]
     ]
   ],
   "aria_calder-irina_prikhodko-11": [
     0,
     "down",
-    17,
-    28,
+    15,
+    24,
     3,
     [
+      [
+        "body_shot",
+        1
+      ],
       [
         "low_blow",
         1
       ],
       [
-        "slap",
-        1
-      ],
-      [
         "sternal_rub",
-        7
+        6
       ]
     ]
   ],
@@ -182,15 +178,15 @@
     24,
     [
       [
+        "body_shot",
+        1
+      ],
+      [
         "catch_breath",
         2
       ],
       [
         "low_blow",
-        1
-      ],
-      [
-        "slap",
         1
       ],
       [
@@ -232,25 +228,25 @@
   "britney_rogers-hatsumi_masane-11": [
     1,
     "down",
-    40,
-    17,
-    30,
+    44,
+    14,
+    34,
     [
       [
-        "catch_breath",
+        "back_off",
         1
       ],
       [
+        "catch_breath",
+        2
+      ],
+      [
         "compel_duel",
-        6
+        8
       ],
       [
         "low_blow",
-        7
-      ],
-      [
-        "slap",
-        2
+        8
       ],
       [
         "throw_object",
@@ -258,7 +254,7 @@
       ],
       [
         "wait",
-        3
+        2
       ]
     ]
   ],
@@ -294,17 +290,21 @@
   "daisy_murray-wolf-11": [
     1,
     "down",
-    11,
-    1,
-    25,
+    12,
+    0,
+    22,
     [
       [
-        "low_blow",
-        3
+        "break_free",
+        2
+      ],
+      [
+        "get_up",
+        1
       ],
       [
         "scramble_up",
-        2
+        3
       ]
     ]
   ],
@@ -344,21 +344,13 @@
   "hatsumi_masane-irina_prikhodko-11": [
     0,
     "down",
-    17,
-    26,
-    9,
+    15,
+    27,
+    12,
     [
       [
         "body_shot",
-        2
-      ],
-      [
-        "catch_breath",
-        1
-      ],
-      [
-        "low_blow",
-        1
+        3
       ],
       [
         "slap",
@@ -373,21 +365,17 @@
   "hatsumi_masane-irina_prikhodko-12": [
     0,
     "down",
-    15,
-    27,
+    11,
+    26,
     1,
     [
       [
         "body_shot",
-        2
-      ],
-      [
-        "low_blow",
-        1
+        3
       ],
       [
         "slap",
-        3
+        1
       ],
       [
         "spike_slap",

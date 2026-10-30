@@ -10,7 +10,11 @@ StripLog and SelectableLog are the two RichLogs the screen shows.
 from __future__ import annotations
 
 import datetime as dt
+import os
+import re
+import tempfile
 from collections import deque
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rich.segment import Segment
@@ -18,19 +22,31 @@ from rich.style import Style
 from textual.strip import Strip
 from textual.widgets import RichLog, Static
 
+from fights.engine import events as EV
+from fights.engine import narration as N
 from fights.engine import resolve as R
 from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
+from fights.ui.fight.undo import Undo
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Sequence
 
     from rich.text import Text
     from textual import events
     from textual.selection import Selection
 
+    from fights.engine.events import Outcome
     from fights.fight import FightApp
 
 
+CHECK_ORDER = ("pass_out", "yield", "nerve", "resist", "steady")  # the order the log tells the checks in
+CHECK_WORDS = {  # a check's label in the log, and the word for passing it
+    "pass_out": ("pass-out check (END)", "resisted"),
+    "yield": ("yield check (NRV)", "resisted"),
+    "nerve": ("nerve check", "passed"),
+    "resist": ("compulsion resist check", "shaken off"),
+    "steady": ("steadying check (wants to yield)", "steadied"),
+}
 STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
 
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
@@ -41,6 +57,8 @@ LOG_FILE = "log.txt"  # the fight's log, in its folder (not *.json: the roster n
 
 NARRATION_FILE = "narration.txt"  # the narrator lines only, by round, beside it
 
+HEADING_END = re.compile(r"(?:\A|(?<=\n\n))Round \d+\n\Z")  # a paragraph that is only its heading, at a text's end
+
 
 def old_log(log_path: Path) -> Path:
     """Where a fight's log was kept before it moved into the fight's folder: `<folder>.txt` beside the folder."""
@@ -48,7 +66,7 @@ def old_log(log_path: Path) -> Path:
 
 
 class NarrationLog:
-    """narration.txt: the narrator lines kept (R.narration_line()), one paragraph per round under `Round N`.
+    """narration.txt: the narrator lines kept (N.narration_line()), one paragraph per round under `Round N`.
 
     The round's lines are held until write(): at the round change, when the fight finishes and when the app quits.
     It appends, so a resumed fight goes on in the same file; a round resumed partway gets its heading again. A round
@@ -77,6 +95,51 @@ class NarrationLog:
             with self.path.open("a", encoding="utf-8") as fh:
                 fh.write(f"Round {self.round}\n{' '.join(self.lines)}\n\n")
         self.lines = []
+
+    def take_back(self, says: Sequence[str]) -> list[str]:
+        """Take the narrator lines `says` (oldest first) off the end: the held lines first, then the file's tail.
+
+        Only the lines themselves go: a paragraph left empty goes with its heading and nothing else in the file
+        changes. Returns the lines it could not find at the end (the file was edited, or never held them); those are
+        left alone.
+        """
+        missing: list[str] = []
+        for text in reversed(says):
+            if self.lines and self.lines[-1] == text:
+                self.lines.pop()
+                continue
+            if self.path is None:  # --no-log: nothing was written, nothing to take back
+                continue
+            self.write()  # the lines still held are the file's tail now
+            if not self.cut_from_file(text):
+                missing.append(text)
+        return missing
+
+    def cut_from_file(self, text: str) -> bool:
+        """`text`, the last narrator line of the file, cut off its end (rewritten atomically); False when it isn't."""
+        if self.path is None or not self.path.is_file():
+            return False
+        raw = self.path.read_bytes().decode("utf-8")
+        crlf = "\r\n" in raw  # the file was written in text mode: its newlines are the platform's
+        data = raw.replace("\r\n", "\n")
+        if not data.endswith(text + "\n\n"):
+            return False
+        head = data[: -len(text) - 2]
+        if head.endswith(" "):
+            head = head[:-1] + "\n\n"
+        elif (m := HEADING_END.search(head)) is not None:
+            head = head[: m.start()]  # the paragraph held only this line
+        else:
+            return False
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write((head.replace("\n", "\r\n") if crlf else head).encode("utf-8"))
+            Path(tmp).replace(self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return True
 
 
 class StripLog(RichLog):
@@ -162,6 +225,7 @@ class LogStrip:
         self.fight = fight
         self.strip_buf = {"summary": deque(maxlen=STRIP_KEEP), "detail": deque(maxlen=STRIP_KEEP)}
         self.narration = NarrationLog()
+        self.undo = Undo(fight)  # taking a turn back (fight/undo.py)
 
     def open_log(self) -> None:
         """The fight's log file opened (appended to), with a line for the start, when the fight has one.
@@ -195,7 +259,7 @@ class LogStrip:
         shows its kind, into the strip: kept at the bottom while following, else counted for the "↓ N new" note.
         """
         self.fight.strip_seq += 1
-        self.strip_buf[kind].append((self.fight.strip_seq, line))
+        self.strip_buf[kind].append((self.fight.strip_seq, line, self.fight.session.seq))
         if not self.strip_shows(kind):
             return
         strip = self.strip_widget()
@@ -216,7 +280,17 @@ class LogStrip:
     def strip_lines(self) -> list:
         """The lines the strip shows in its mode, oldest first (from the buffers)."""
         kinds = ("summary", "detail") if self.fight.strip_mode == "all" else ("summary",)
-        return [t for _, t in sorted((e for k in kinds for e in self.strip_buf[k]), key=lambda e: e[0])]
+        return [e[1] for e in sorted((e for k in kinds for e in self.strip_buf[k]), key=lambda e: e[0])]
+
+    def drop_summaries_after(self, seq: int) -> None:
+        """The narrator lines the strip kept after log entry `seq` dropped (a turn taken back), the strip redrawn.
+
+        Each line is stamped with the session's entry count when it was added; the detail lines stay, like the log's.
+        """
+        kept = [e for e in self.strip_buf["summary"] if e[2] <= seq]
+        self.strip_buf["summary"].clear()
+        self.strip_buf["summary"].extend(kept)
+        self.redraw_strip()
 
     def redraw_strip(self) -> None:
         """The strip written again from the buffers (a switch of mode or size), at the bottom, following."""
@@ -271,33 +345,31 @@ class LogStrip:
         if self.fight.panes_up():
             self.strip_note()
 
-    def log_summary(self, ev: dict) -> None:
+    def log_summary(self, ev: Outcome) -> None:
         """The turn in plain words, without rolls or numbers: the line meant for the narrator.
 
-        Into the narration log too, without the part that does nothing (R.narration_line()).
+        Into the narration log too, without the part that does nothing (N.narration_line()).
         """
-        self.fight.summaries.append(f"[{ev['summary']}]")
+        self.fight.summaries.append(f"[{N.summary(ev)}]")
         self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
-        self.narration.add(self.fight.round_no, R.narration_line(ev))
+        self.keep_narration(N.narration_line(ev))
 
     def log_news(self, text: str) -> None:
         """A narrator line that isn't a turn's (a wave arriving): logged, copied with `s`, into the narration log."""
         self.fight.summaries.append(f"[{text}]")
         self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
-        self.narration.add(self.fight.round_no, text)
+        self.keep_narration(text)
 
-    def log_checks(self, ev: dict) -> None:
+    def keep_narration(self, line: str | None) -> None:
+        """A narrator line into the narration log and, when it was kept, the fight's log (what an undo takes back)."""
+        self.narration.add(self.fight.round_no, line)
+        if line is not None:
+            self.fight.session.say(line)
+
+    def log_checks(self, ev: Outcome) -> None:
         """Log the checks of an outcome (pass-out, yield, nerve, compulsion resist): roll, needed, result."""
-        for key, label, ok in (
-            ("pass_out_check", "pass-out check (END)", "resisted"),
-            ("yield_check", "yield check (NRV)", "resisted"),
-            ("nerve_check", "nerve check", "passed"),
-            ("resist_check", "compulsion resist check", "shaken off"),
-        ):
-            if ev.get(key):
-                n = ev[key]
-                what, good = ("steadying check (wants to yield)", "steadied") if n.get("yield") else (label, ok)
-                self.fight.log_line(
-                    f"   {what}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
-                    f"-> {good if n['passed'] else 'FAILED'}"
-                )
+        for c in sorted(ev.of(EV.Checked), key=lambda c: CHECK_ORDER.index(c.check)):
+            what, good = CHECK_WORDS[c.check]
+            self.fight.log_line(
+                f"   {what}: {fmt_roll(c.roll.total, c.roll.parts)} vs {c.needed} -> {good if c.passed else 'FAILED'}"
+            )

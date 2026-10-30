@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Britney Rogers",
   "tier": "fit",
   "style": "dodger",
@@ -33,8 +33,11 @@
       "range": [
         "clinch"
       ],
-      "attack": "AGI",
-      "defense": "AGI|STR",
+      "cost": 3,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI|STR"
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -44,13 +47,22 @@
         }
       },
       "on_hit": [
-        "off_balance",
-        "rattled"
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "cond": "rattled"
+        }
       ],
-      "on_miss_self": [
-        "off_balance"
-      ],
-      "cost": 3
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "toe_touch_kick",
@@ -63,25 +75,42 @@
         "striking"
       ],
       "cost": 3,
-      "attack": "AGI",
-      "defense": "AGI",
-      "to_hit": -1,
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "requires": {
         "min_stat": {
           "AGI": 7
         }
       },
+      "before": [
+        {
+          "step": "close_in"
+        }
+      ],
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "unclinch"
+        },
+        {
+          "step": "condition",
           "cond": "off_balance",
           "min_margin": 2
         }
       ],
-      "set_range": "striking",
-      "on_miss_self": [
-        "prone"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "prone"
+        }
       ]
     },
     {
@@ -93,15 +122,18 @@
       "range": [
         "clinch"
       ],
-      "attack": "WIT",
-      "defense": "NRV",
+      "cost": 2,
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
       "on_hit": [
         {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
-      ],
-      "cost": 2
+      ]
     }
   ],
   "starting_status": {
@@ -118,9 +150,6 @@
         "throwable"
       ]
     },
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

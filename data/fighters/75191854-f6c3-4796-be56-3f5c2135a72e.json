@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Julia Hartman",
   "tier": "average",
   "style": "dodger",
@@ -36,16 +36,22 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "NRV",
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
       "requires": {
         "target_not": [
           "rattled"
         ]
       },
       "on_hit": [
-        "off_balance",
         {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
           "cond": "rattled",
           "min_margin": 3
         }
@@ -61,13 +67,20 @@
         "striking"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "STR|AGI",
+      "roll": {
+        "attack": "AGI",
+        "defense": "STR|AGI"
+      },
       "on_hit": [
-        "off_balance"
-      ],
-      "self_conditions": [
-        "guarding"
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        }
       ]
     },
     {
@@ -80,9 +93,11 @@
         "clinch"
       ],
       "cost": 4,
-      "attack": "STR",
-      "defense": "STR|AGI",
-      "to_hit": -1,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI",
+        "to_hit": -1
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -90,12 +105,17 @@
       },
       "on_hit": [
         {
+          "step": "condition",
           "cond": "pinned",
           "min_margin": 2
         }
       ],
-      "on_miss_self": [
-        "off_balance"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     }
   ],
@@ -106,9 +126,6 @@
     "max_stamina": 16,
     "conditions": {},
     "holding": null,
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

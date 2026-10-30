@@ -1,19 +1,55 @@
-# Narration output
+# Narration
 
-Developer reference, moved from CLAUDE.md. Behaviour is specified in openspec/specs/narration-output/spec.md; cross-references like "see **Grid**" may point to another file in `docs/dev/`.
+From events to words. Behaviour: the `narration-output` spec; the model is in [architecture.md](architecture.md).
 
-**Output contract**: `summary` (from `resolve()` and `upkeep()`, built by `summary()`) is the turn for a narrator who knows nothing of the engine. Severity words: `SEVERITY`; flags in words: `FLAG_TEXT`; skipped turns: `ev["why"]`; what isn't said: `DOWN_KEEPS`, `still_matters()` (the summary is built before `cleanup()` buries the dead, so the range would still say clinch: hence no distance sentence when either side died). The TUI logs it as the last line of every real turn (not dry runs), `[text]` in `SUMMARY_STYLE`, a color nothing else uses. The log is a `SelectableLog` (a RichLog with mouse selection); ctrl+c copies the selection and never quits (ctrl+q quits, as in the editor); `s` copies `summaries`: the last played turn's line plus those of the turns skipped on their own after it, one per line. `P` (`action_toggle_positions()`, "Fight" group, not in the footer) toggles `FightApp.with_positions` (off at start, not saved; logged, notified, "with positions" in the sub-title): while on, `s` copies `positions_line()` first (`R.positions_prose()` of the fighters in turn order around `summary_actor`, the last played turn's actor). The simulation asserts the no-digits / no-"turn" rule, so a new flag or field that carries a number must be reworded there. `beat` is the debugging sentence. The outcome's cells for the map's animation are read by neither `summary()` nor `beat()` (`tests/test_motion.py` checks both are the same without them): `moved.path` (the free move, a dash or a disengage (`R.move_path()`, now computed by `walk()` on every map), a closing step, a slip-away, a drag's own cells; from the turn's trail), `fled_path` (the same for one who got away, who has no `moved`), `pushed_from` / `pushed_to` (a push that moved the defender), `landed_from`, `line` (from 2+ cells, `R.flight_line()`: a clear one of `R.sees()`' two Bresenham lines; `mapview.sight_line()` is the same), and `at` on each `terrain` record (the cell of the effect). (Behaviour: narration-output spec, "Summary for a narrator", "No numbers and no turns", "Flags in words", "What is not worth saying", "Skipped turns", "Beat for debugging", "Paths and lines in the outcome".)
+## Events, the record, the words
 
-**The narration log's line**: `narration_line(e)` is what the fight screen's `narration.txt` keeps of a turn (`docs/dev/fight-screen.md`, fight-screen spec "A narration-only log"). `summary()` is `_sentences_text(_summary_sentences(e, acted=True))`; for a `wait` (`WAIT`) or a skip whose `why` is "does nothing" it is `_summary_sentences(e, acted=False)`: the action's own sentences (`_turn_sentences()`: the skip, the interrupted action, `_action_sentences()`) and the closing ones are dropped, the move, terrain and flags (bleeding, a hold) stay; nothing left gives None. Any other outcome (down, out cold, a compelled skip, a played action) gives its `summary` unchanged. Built from the outcome, never by parsing the text.
+- **The rules emit facts, never prose.** `resolve()`, `step()` and `upkeep()` return an `Outcome` (`events.py`): the
+  header, `events` in the order they happened (frozen dataclasses, fighters by id), the two actors' bands, `names`
+  (every id the outcome mentions) and `cleanup`. Rules emit into an `Events` list with `emit()`, which also carries
+  two non-facts: `.result` (the action's result so far) and `.scratch` (the cells walked, where the move after the
+  action began). Each fact is emitted where it happens (`knock_down()` emits `Dropped` then `Down`).
+- **`narration.py` says the outcome and the rules never import it.** `TELL` maps each event type to a `Tell` (its flag,
+  its summary notice, its beat words, the record keys it fills).
+- **The summary's sections read a record derived from the events, not one template per event.** `_core(out)` derives
+  the record (the header, the states, each event's `record` hook) and the sections (`_summary_head()`,
+  `_condition_effects()`, `terrain_sentences()`, ...) read it unchanged through `said()`, a view that replaces every
+  fighter id by its name. This kept the words identical to V1 by construction. Only the notices and the beat's flag
+  part read events directly. Nothing parses a string anywhere.
+- `record(out, grid)` is the JSON the command line prints: every key it always printed, plus `flags`, `summary`,
+  `beat`, `events` and `names`. Nothing inside the program reads it but the command line and the tests; the readers
+  (the AI, the screens) read events. Most tests assert on `conftest.rec(out)`.
+- The AI's playouts, ratings and `balance.simulate()` never pay for prose.
 
-**Roll parts**: every d10 total in a record carries the terms that made it, `[label, value]` pairs summing to it: `attack_parts` / `defense_parts` beside `attack_roll` / `defense_roll` (None for an `auto` action), the same pair in each `contests` entry (`contest_clinchers()`), and `parts` in each check (`nerve_check` from `hurt()`, `pass_out_check` / `yield_check` from `submit()`, `resist_check` from `resist_compulsion()`, a terrain record's `check` from the cell effect; the check keys themselves are unchanged). They are built where the totals are, by `R.Roll` (`die(n)` always shown, `stat(c, spec)` the stat that counted by name through `stat_name()` (`A|B`: the higher, a tie the first listed), `add(label, v)` skipping 0, `extend(parts)`), so the draws and totals are what they were; `mod_parts(c, "attack"|"defense")` gives `mods()`'s terms by name (each condition with its own modifier in the sheet's order, `cornered` left out of defense, `knocked down xN`, `out of stamina` for 0 stamina, so a fighter also winded reads `- 1 winded - 2 out of stamina`) and sums to it. The other labels: `to hit`, `range`, `charge`, `flanked by NAME`, `escape penalty`, `cornered` (an AGI defense), the stance (`guarding`, `bracing`), `rattled` on the nerve and yield checks. Neither `summary()` nor `beat()` reads them. The fight screen prints them with `fmt_parts()` / `fmt_roll()` (`attack 9 (d10 5 + AGI 5 - 1 rattled) vs defense 7 (d10 2 + AGI 5)`, then `margin 2 -> hit, damage 3`; the die and a stat label first, other terms value first) and the initiative with `fmt_initiative()` (`Aida: 10 (d10 4 + 6)`). `tests/invariants.py`'s `check_parts()` checks every record of the random fights (seeded and property-based). (Behaviour: narration-output spec, "Every roll carries its parts"; fight-screen spec, "The log shows how each roll was made".)
+## The no-digits invariant
 
-**The map in words** (`src/fights/engine/resolve.py`; behaviour: narration-output spec, "The summary reads only the outcome", "Places in words", "Feature names in sentences", "The move is told", "Pushes, drags, throws and flanking in words", "Terrain effects in words", "Where everyone is"):
-- **Features and places:** `grid["floor"]` is the `.` entry's name; `features(grid)` (cached per grid) groups the instances (anchored on the first cell in reading order) and caches `place_of()` per cell. `place_of(cell, grid)` = `{rel, name, at}`; seen instances: `inst_seen()`; `near` is `NEAR_PLACE` = 3; no `middle` on the warehouse; legend order is `grid["legend_names"]`. `where()` words it.
-- **Names:** `Namer`.
-- **The move** (`describe_move()`, called at the end of `resolve()`, writes `ev["moved"]`); rows in order `exit`, `charge`, `flank`, `cut_off` "cuts X off from <exit>" (ends next to the target, who can act; `exit_near(target cell, THROW_RANGE)`; the end cell closer to that exit than the target; not when the actor started next to the target already closer to it), `close`, `circle`, `object`, `climb` (`ev["crossed"]`), `back_off`, `over`; a drag is `how: "drag"`. `move_sentence()` words it; a record without `how` (older logs) gets the old openers. The slot after the action's sentence is left for a later move-after record.
-- **Other sentences:** `dragged.place` is the actor's end place. Terrain: `terrain_sentences()`, skipped turns too. The beat adds "<name> vs <feature> (<when>): 5 vs 6, fails, prone".
-- **Positions line:** `positions_prose(chars, grid, actor=None)`, `PROSE_SMALL`.
-- **Checks:** the simulation's no-digits / no-"turn" check is `narrator_text()` (it also strips the "the"/"another" forms of feature names); it runs on the warehouse too. (Flags, engine facts and bands: narration-output spec, "Flags in words", "Engine facts for tools", "States in bands".) If you add a condition, update `CONDITIONS` (in `src/fights/engine/vocab.py`), `BEAT_COND`, and possibly `STANCES` together.
+`summary()` has no digits and never says "turn" (it is for a narrator who knows nothing of the engine): bleeding says
+"keeps bleeding", a hold "is hurt by the hold". A plain notice whose text still has a digit once the actor's and
+defender's names are out says nothing (`_plain()`), so a third fighter named "C0" isn't told. The simulation asserts
+the rule with `narrator_text()` on every turn (the warehouse too), `tests/test_events.py` on every `Tell`. A new
+notice is worded without a number. The words are the contract: `tests/test_narration_golden.py` pins the summary,
+beat, flags and narration line of seeded fights on four maps and the CLI's JSON, and is never updated by a change
+that doesn't mean to change the words.
 
-**The move after the action and turns cut short** (add-act-then-move; behaviour: narration-output spec, "The move after the action is told", "An action cut short by the terrain is told", "Terrain effects in words"): `ev["moved"]` covers the move before the action only (up to the cell the action ended on: a closing step or a slip-away still counts there); `ev["moved_after"]` is the move after it, `describe_move()` from that cell with the target's post-action cell and the ground as it was then (no `charge`, no `drag` row), with its own `path`. `summary()` tells, in order: the move's sentence, the `enter` effects of that move (`terrain_sentences(e, say, "move")`), the action (or "The <action name> never comes." when `result` is "interrupted": no head sentence), the effects during the action (`"action"`: a slip-away, a disengage, a drag), "Then " + `move_sentence(moved_after)`, the effects of the move after (`"then"`), then the end-of-turn effects (`shoved`, `stay`: records without `during`) and the flags. The terrain records carry `during` ("move", "action", "then"; none for `shoved`/`stay`; a dash's are "move"). `beat()`: "then <actor> moves X,Y -> X,Y", "(no move after: <then_blocked>)" at the end, "<actor> stopped on X,Y by <feature>; <action name> not taken" instead of the attempt for an interrupted turn, "stopped on X,Y by <feature>" otherwise. The outcome's `interrupted` is `{at, feature, text, during}`; `then_blocked` the reason a second move was dropped.
+## Adding an event type
+
+1. A frozen `Event` subclass in `events.py` (fighter fields typed `FighterId`; `to_json()` writes `{"type": ...}`).
+2. Emit it where the fact happens.
+3. Its `Tell` in `narration.py`: flag, notice (omit what another sentence already says: `PassedOut` has none when the
+   action gave `unconscious`), beat words, record keys.
+4. Where no sentence says it today, the notice or a section sentence; update the manual's `event-types` block with
+   `docs/manual/generate.py` (it refuses an event with no description or a field with no help).
+
+`tests/test_events.py` fails for a type without a `Tell`, whose JSON doesn't round-trip, or whose notice has a digit.
+A fact nobody reports yet gets its event from the change that needs it.
+
+## Pitfalls
+
+- The summary is built before `cleanup()` buries the dead, so the range would still say clinch: `still_matters()` and
+  `DOWN_KEEPS` decide what isn't said.
+- Cells for the map's animation (`Moved.path`, `Pushed.frm`, `Flew.cells`, ...) are read by neither `summary()` nor
+  `beat()`; `tests/test_motion.py` checks both are the same without them.
+- Every d10 total carries the terms that made it (`RollTotal`, built by `R.Roll`): if you add a modifier, add its
+  label, and `check_parts()` in `tests/invariants.py` checks the parts sum to the total.
+- `narration_line()` is what `narration.txt` keeps: built from the outcome, a `wait` or "does nothing" skip keeps only
+  its move, terrain and notices.

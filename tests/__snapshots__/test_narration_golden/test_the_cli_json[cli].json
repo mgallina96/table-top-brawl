@@ -1,0 +1,587 @@
+{
+  "bleeding upkeep": {
+    "action": null,
+    "actor": "D",
+    "actor_state": {
+      "bleeding_stacks": 1,
+      "conditions": [
+        "bleeding"
+      ],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 18,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": null,
+      "range": {},
+      "stamina": 10,
+      "stamina_band": "fresh"
+    },
+    "code": 0,
+    "flags": [
+      "D loses 2 HP to bleeding"
+    ],
+    "skipped": true,
+    "summary": "D does nothing. D keeps bleeding.",
+    "why": "does nothing"
+  },
+  "close_in": {
+    "action": "close_in",
+    "action_name": "close the distance",
+    "actor": "A",
+    "actor_conditions": [],
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 9,
+      "stamina_band": "fresh"
+    },
+    "aimed": false,
+    "attack_parts": null,
+    "attack_roll": null,
+    "beat": "A moves 3,4 -> 5,4; A tries: close the distance on B; done; they are within arm's reach.",
+    "category": "movement",
+    "code": 0,
+    "damage": 0,
+    "defense_parts": null,
+    "defense_roll": null,
+    "description": null,
+    "flags": [],
+    "margin": null,
+    "moved": {
+      "from": [
+        3,
+        4
+      ],
+      "how": "close",
+      "path": [
+        [
+          4,
+          4
+        ],
+        [
+          5,
+          4
+        ]
+      ],
+      "place": {
+        "at": null,
+        "name": null,
+        "rel": "middle"
+      },
+      "to": [
+        5,
+        4
+      ],
+      "toward": "B"
+    },
+    "narration": null,
+    "nerve_check": null,
+    "object": null,
+    "result": "auto",
+    "source": "common",
+    "summary": "A closes in on B. A: close the distance facing B. They are within arm's reach.",
+    "target": "B",
+    "target_conditions": [],
+    "target_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        6,
+        4
+      ],
+      "range": {
+        "A": "striking"
+      },
+      "stamina": 10,
+      "stamina_band": "fresh"
+    }
+  },
+  "dry run": {
+    "action": "jab",
+    "action_name": "jab",
+    "actor": "B",
+    "actor_conditions": [],
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        6,
+        4
+      ],
+      "range": {
+        "A": "striking"
+      },
+      "stamina": 9,
+      "stamina_band": "fresh"
+    },
+    "aimed": true,
+    "attack_parts": [
+      [
+        "d10",
+        8
+      ],
+      [
+        "TEC",
+        5
+      ],
+      [
+        "to hit",
+        1
+      ]
+    ],
+    "attack_roll": 14,
+    "beat": "B tries: jab on A; it misses; A's guarding absorbs part of it; A looks hurt.",
+    "category": "strike",
+    "code": 0,
+    "damage": 0,
+    "defense_parts": [
+      [
+        "d10",
+        10
+      ],
+      [
+        "AGI",
+        5
+      ],
+      [
+        "guarding",
+        3
+      ]
+    ],
+    "defense_roll": 18,
+    "description": null,
+    "flags": [
+      "A's guarding absorbs part of it"
+    ],
+    "margin": -4,
+    "narration": null,
+    "nerve_check": null,
+    "object": null,
+    "result": "miss",
+    "source": "common",
+    "summary": "B: jab against A, but it misses. A's guarding absorbs part of it. A looks hurt.",
+    "target": "A",
+    "target_conditions": [],
+    "target_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 15,
+      "hp_band": "hurt",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 8,
+      "stamina_band": "fresh"
+    }
+  },
+  "forced": {
+    "code": 1,
+    "error": "not placed",
+    "reason": "every sheet in the scene needs a cell: use `place FILE X,Y` (or `range`)"
+  },
+  "guard": {
+    "action": "guard",
+    "action_name": "cover up",
+    "actor": "A",
+    "actor_conditions": [
+      "guarding"
+    ],
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [
+        "guarding"
+      ],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 15,
+      "hp_band": "hurt",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 8,
+      "stamina_band": "fresh"
+    },
+    "aimed": false,
+    "attack_parts": null,
+    "attack_roll": null,
+    "beat": "A tries: cover up; done; A covers up.",
+    "category": "defense",
+    "code": 0,
+    "damage": 0,
+    "defense_parts": null,
+    "defense_roll": null,
+    "description": null,
+    "flags": [],
+    "margin": null,
+    "narration": null,
+    "nerve_check": null,
+    "object": null,
+    "result": "auto",
+    "source": "common",
+    "summary": "A covers up.",
+    "target": null,
+    "target_conditions": []
+  },
+  "jab": {
+    "action": "jab",
+    "action_name": "jab",
+    "actor": "A",
+    "actor_conditions": [],
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 9,
+      "stamina_band": "fresh"
+    },
+    "aimed": true,
+    "attack_parts": [
+      [
+        "d10",
+        4
+      ],
+      [
+        "TEC",
+        5
+      ],
+      [
+        "to hit",
+        1
+      ]
+    ],
+    "attack_roll": 10,
+    "beat": "A tries: jab on B; it misses.",
+    "category": "strike",
+    "code": 0,
+    "damage": 0,
+    "defense_parts": [
+      [
+        "d10",
+        10
+      ],
+      [
+        "AGI",
+        5
+      ]
+    ],
+    "defense_roll": 15,
+    "description": null,
+    "flags": [],
+    "margin": -5,
+    "narration": null,
+    "nerve_check": null,
+    "object": null,
+    "result": "miss",
+    "source": "common",
+    "summary": "A: jab against B, but it misses.",
+    "target": "B",
+    "target_conditions": [],
+    "target_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        6,
+        4
+      ],
+      "range": {
+        "A": "striking"
+      },
+      "stamina": 10,
+      "stamina_band": "fresh"
+    }
+  },
+  "jab again": {
+    "action": "jab",
+    "action_name": "jab",
+    "actor": "B",
+    "actor_conditions": [],
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        6,
+        4
+      ],
+      "range": {
+        "A": "striking"
+      },
+      "stamina": 9,
+      "stamina_band": "fresh"
+    },
+    "aimed": true,
+    "attack_parts": [
+      [
+        "d10",
+        10
+      ],
+      [
+        "TEC",
+        5
+      ],
+      [
+        "to hit",
+        1
+      ]
+    ],
+    "attack_roll": 16,
+    "beat": "B tries: jab on A; it lands perfectly; 5 damage; A looks hurt.",
+    "category": "strike",
+    "code": 0,
+    "damage": 5,
+    "defense_parts": [
+      [
+        "d10",
+        5
+      ],
+      [
+        "AGI",
+        5
+      ]
+    ],
+    "defense_roll": 10,
+    "description": null,
+    "flags": [],
+    "margin": 6,
+    "narration": null,
+    "nerve_check": null,
+    "object": null,
+    "result": "crit",
+    "source": "common",
+    "summary": "B: jab against A: a heavy hit, perfectly placed. A looks hurt.",
+    "target": "A",
+    "target_conditions": [],
+    "target_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 15,
+      "hp_band": "hurt",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 9,
+      "stamina_band": "fresh"
+    }
+  },
+  "shove": {
+    "action": "shove",
+    "action_name": "shove",
+    "actor": "A",
+    "actor_conditions": [],
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 15,
+      "hp_band": "hurt",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 8,
+      "stamina_band": "fresh"
+    },
+    "aimed": false,
+    "attack_parts": [
+      [
+        "d10",
+        1
+      ],
+      [
+        "STR",
+        5
+      ]
+    ],
+    "attack_roll": 6,
+    "beat": "A tries: shove on B; it fails; they are within arm's reach.",
+    "category": "movement",
+    "code": 0,
+    "damage": 0,
+    "defense_parts": [
+      [
+        "d10",
+        2
+      ],
+      [
+        "STR",
+        5
+      ]
+    ],
+    "defense_roll": 7,
+    "description": null,
+    "flags": [],
+    "margin": -1,
+    "narration": null,
+    "nerve_check": null,
+    "object": null,
+    "result": "miss",
+    "source": "common",
+    "summary": "A: shove facing B, but it fails. They are within arm's reach.",
+    "target": "B",
+    "target_conditions": [],
+    "target_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 20,
+      "hp_band": "fresh",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        6,
+        4
+      ],
+      "range": {
+        "A": "striking"
+      },
+      "stamina": 9,
+      "stamina_band": "fresh"
+    }
+  },
+  "upkeep": {
+    "action": null,
+    "actor": "A",
+    "actor_state": {
+      "bleeding_stacks": 0,
+      "conditions": [],
+      "dead": false,
+      "died_at": null,
+      "holding": null,
+      "hp": 15,
+      "hp_band": "hurt",
+      "knockdowns": 0,
+      "max_hp": 20,
+      "max_stamina": 10,
+      "pinned_by": null,
+      "position": [
+        5,
+        4
+      ],
+      "range": {
+        "B": "striking"
+      },
+      "stamina": 8,
+      "stamina_band": "fresh"
+    },
+    "code": 0,
+    "flags": [],
+    "skipped": true,
+    "summary": "A does nothing.",
+    "why": "does nothing"
+  }
+}

@@ -91,7 +91,8 @@ def test_resolve_sheets_by_name(capsys):
     """data-file-names, "A sheet by name"."""
     assert R.main(["initiative", "aida grassi", "Zoya Mitchell", "--seed", "1"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert set(out["order"]) == {"Aida Grassi", "Zoya Mitchell"}
+    assert set(out["order"]) == {"aida_grassi", "zoya_mitchell"}  # by id, the names in `names`
+    assert set(out["names"].values()) == {"Aida Grassi", "Zoya Mitchell"}
     assert {Path(r["file"]).name for r in out["rolls"]} == {"aida_grassi.json", "zoya_mitchell.json"}
 
 

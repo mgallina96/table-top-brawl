@@ -1,0 +1,3029 @@
+{
+  "compel": [
+    {
+      "beat": "A0 tries: turn them on B0; it fails.",
+      "flags": [],
+      "line": "A0: turn them against B0, but it fails.",
+      "summary": "A0: turn them against B0, but it fails."
+    },
+    {
+      "beat": "C0 tries: turn them on B0; it fails.",
+      "flags": [],
+      "line": "C0: turn them against B0, but it fails.",
+      "summary": "C0: turn them against B0, but it fails."
+    },
+    {
+      "beat": "B0 moves 4,4 -> 5,4; B0 tries: freeze on C0; it fails.",
+      "flags": [],
+      "line": "B0 closes in on C0. B0: freeze against C0, but it fails.",
+      "summary": "B0 closes in on C0. B0: freeze against C0, but it fails."
+    },
+    {
+      "beat": "A0 tries: turn them on B0; it fails.",
+      "flags": [],
+      "line": "A0: turn them against B0, but it fails.",
+      "summary": "A0: turn them against B0, but it fails."
+    },
+    {
+      "beat": "C0 tries: goad on A0; it works; A0 is compelled to use a strike action against C0 (2 turns).",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0: goad against A0: it works. A0 is compelled to use a strike action against C0.",
+      "summary": "C0: goad against A0: it works. A0 is compelled to use a strike action against C0."
+    },
+    {
+      "beat": "B0 moves 5,4 -> 5,5; B0 tries: freeze on C0; it fails.",
+      "flags": [],
+      "line": "B0 cuts C0 off from the door. B0: freeze against C0, but it fails.",
+      "summary": "B0 cuts C0 off from the door. B0: freeze against C0, but it fails."
+    },
+    {
+      "beat": "A0 moves 3,4 -> 4,5; A0 tries: goad on B0; it fails; A0 shakes off the compulsion.",
+      "flags": [
+        "A0:shook_off"
+      ],
+      "line": "A0 closes in on B0. A0: goad against B0, but it fails. A0 shakes off the compulsion.",
+      "summary": "A0 closes in on B0. A0: goad against B0, but it fails. A0 shakes off the compulsion."
+    },
+    {
+      "beat": "C0 moves 6,4 -> 7,5; C0 tries: turn them on B0; it works; B0 is compelled to use a strike action or a grapple action against A0 (3 turns).",
+      "flags": [
+        "B0:compelled"
+      ],
+      "line": "C0 backs off toward the wall. C0: turn them against B0: it works. B0 is compelled to use a strike action or a grapple action against A0.",
+      "summary": "C0 backs off toward the wall. C0: turn them against B0: it works. B0 is compelled to use a strike action or a grapple action against A0."
+    },
+    {
+      "beat": "B0 tries: slap on A0; it works; 2 damage; A0 is dazed; B0 shakes off the compulsion.",
+      "flags": [
+        "B0:shook_off"
+      ],
+      "line": "B0: slap against A0: a solid hit. A0 is dazed. B0 shakes off the compulsion.",
+      "summary": "B0: slap against A0: a solid hit. A0 is dazed. B0 shakes off the compulsion."
+    },
+    {
+      "beat": "A0 moves 4,5 -> 4,6; A0 tries: goad on B0; it works; B0 is compelled to use a strike action against A0 (2 turns).",
+      "flags": [
+        "B0:compelled"
+      ],
+      "line": "A0 cuts B0 off from the door. A0: goad against B0: it works. B0 is compelled to use a strike action against A0.",
+      "summary": "A0 cuts B0 off from the door. A0: goad against B0: it works. B0 is compelled to use a strike action against A0."
+    },
+    {
+      "beat": "C0 moves 7,5 -> 5,3; C0 tries: goad on A0; it works; A0 is compelled to use a strike action against C0 (2 turns).",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0 moves over near the wall. C0: goad against A0: it works. A0 is compelled to use a strike action against C0.",
+      "summary": "C0 moves over near the wall. C0: goad against A0: it works. A0 is compelled to use a strike action against C0."
+    },
+    {
+      "beat": "B0 moves 5,5 -> 4,4; B0 tries: goad on C0; it works; C0 is compelled to use a strike action against B0 (2 turns); B0 shakes off the compulsion.",
+      "flags": [
+        "C0:compelled",
+        "B0:shook_off"
+      ],
+      "line": "B0 cuts C0 off from the door. B0: goad against C0: it works. C0 is compelled to use a strike action against B0. B0 shakes off the compulsion.",
+      "summary": "B0 cuts C0 off from the door. B0: goad against C0: it works. C0 is compelled to use a strike action against B0. B0 shakes off the compulsion."
+    },
+    {
+      "beat": "A0 tries: goad on B0; it fails; A0 shakes off the compulsion.",
+      "flags": [
+        "A0:shook_off"
+      ],
+      "line": "A0: goad against B0, but it fails. A0 shakes off the compulsion.",
+      "summary": "A0: goad against B0, but it fails. A0 shakes off the compulsion."
+    },
+    {
+      "beat": "C0 moves 5,3 -> 5,4; C0 tries: haymaker on B0; it misses; C0 is off balance; C0 shakes off the compulsion.",
+      "flags": [
+        "C0:shook_off"
+      ],
+      "line": "C0 moves into the middle of the room. C0: haymaker against B0, but it misses. C0 is off balance. C0 shakes off the compulsion.",
+      "summary": "C0 moves into the middle of the room. C0: haymaker against B0, but it misses. C0 is off balance. C0 shakes off the compulsion."
+    },
+    {
+      "beat": "B0 tries: turn them on A0; it works; A0 is compelled to use a strike action or a grapple action against B0 (3 turns) (no move after: can't reach 5,4 after the action: taken by C0).",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "B0: turn them against A0: it works. A0 is compelled to use a strike action or a grapple action against B0.",
+      "summary": "B0: turn them against A0: it works. A0 is compelled to use a strike action or a grapple action against B0."
+    },
+    {
+      "beat": "A0 moves 4,6 -> 4,5; A0 tries: tackle on B0; it lands perfectly; 6 damage; B0 is on the ground; B0 looks hurt; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "A0 cuts B0 off from the door. A0: tackle against B0: a heavy hit, perfectly placed. B0 is on the ground. B0 looks hurt. They are locked together.",
+      "summary": "A0 cuts B0 off from the door. A0: tackle against B0: a heavy hit, perfectly placed. B0 is on the ground. B0 looks hurt. They are locked together."
+    },
+    {
+      "beat": "C0 tries: turn them on A0; it lands perfectly; A0 is compelled to use a strike action or a grapple action against B0 (3 turns).",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0: turn them against A0: it works perfectly. A0 is compelled to use a strike action or a grapple action against B0.",
+      "summary": "C0: turn them against A0: it works perfectly. A0 is compelled to use a strike action or a grapple action against B0."
+    },
+    {
+      "beat": "B0 tries: kick from the ground on C0; it works; 3 damage; C0 is off balance (no move after: can't move: clinched with A0).",
+      "flags": [],
+      "line": "B0: kick from the ground against C0: a solid hit. C0 is off balance.",
+      "summary": "B0: kick from the ground against C0: a solid hit. C0 is off balance."
+    },
+    {
+      "beat": "A0 tries: slap on B0; it misses; A0 shakes off the compulsion; B0 looks hurt.",
+      "flags": [
+        "A0:shook_off"
+      ],
+      "line": "A0: slap against B0, but it misses. A0 shakes off the compulsion. B0 looks hurt.",
+      "summary": "A0: slap against B0, but it misses. A0 shakes off the compulsion. B0 looks hurt."
+    },
+    {
+      "beat": "C0 moves 5,4 -> 6,5; C0 tries: goad on B0; it works; B0 is compelled to use a strike action against C0 (2 turns); B0 looks hurt.",
+      "flags": [
+        "B0:compelled"
+      ],
+      "line": "C0 backs off toward the wall. C0: goad against B0: it works. B0 is compelled to use a strike action against C0. B0 looks hurt.",
+      "summary": "C0 backs off toward the wall. C0: goad against B0: it works. B0 is compelled to use a strike action against C0. B0 looks hurt."
+    },
+    {
+      "beat": "B0 tries: kick from the ground on A0; it misses; B0 shakes off the compulsion.",
+      "flags": [
+        "B0:shook_off"
+      ],
+      "line": "B0: kick from the ground against A0, but it misses. B0 shakes off the compulsion.",
+      "summary": "B0: kick from the ground against A0, but it misses. B0 shakes off the compulsion."
+    },
+    {
+      "beat": "A0 tries: turn them on C0; it fails.",
+      "flags": [],
+      "line": "A0: turn them against C0, but it fails. A0 is exhausted.",
+      "summary": "A0: turn them against C0, but it fails. A0 is exhausted."
+    },
+    {
+      "beat": "C0 moves 6,5 -> 8,3; C0 tries: turn them on A0; it fails; then C0 moves 8,3 -> 7,3.",
+      "flags": [],
+      "line": "C0 backs off toward the wall. C0: turn them against A0, but it fails. Then C0 moves over near the wall.",
+      "summary": "C0 backs off toward the wall. C0: turn them against A0, but it fails. Then C0 moves over near the wall."
+    },
+    {
+      "beat": "B0 tries: kick from the ground on A0; it misses.",
+      "flags": [],
+      "line": "B0: kick from the ground against A0, but it misses.",
+      "summary": "B0: kick from the ground against A0, but it misses."
+    },
+    {
+      "beat": "A0 tries: goad on B0; it fails; B0 looks hurt (no move after: can't move: clinched with B0).",
+      "flags": [],
+      "line": "A0: goad against B0, but it fails. B0 looks hurt. A0 is exhausted.",
+      "summary": "A0: goad against B0, but it fails. B0 looks hurt. A0 is exhausted."
+    },
+    {
+      "beat": "C0 moves 7,3 -> 6,3; C0 tries: turn them on A0; it lands perfectly; A0 is compelled to use a strike action or a grapple action against B0 (3 turns).",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0 moves over near the wall. C0: turn them against A0: it works perfectly. A0 is compelled to use a strike action or a grapple action against B0. C0 is exhausted.",
+      "summary": "C0 moves over near the wall. C0: turn them against A0: it works perfectly. A0 is compelled to use a strike action or a grapple action against B0. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: break free on A0; it works; they are within arm's reach (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": "B0: break free against A0: it works. They are within arm's reach.",
+      "summary": "B0: break free against A0: it works. They are within arm's reach."
+    },
+    {
+      "beat": "A0 moves 4,5 -> 5,4; A0 tries: grab and clinch on B0; it lands perfectly; A0 shakes off the compulsion; B0 looks hurt; they are locked together.",
+      "flags": [
+        "A0:shook_off"
+      ],
+      "line": "A0 circles around B0. A0: grab and clinch against B0: it works perfectly. A0 shakes off the compulsion. B0 looks hurt. A0 is exhausted. They are locked together.",
+      "summary": "A0 circles around B0. A0: grab and clinch against B0: it works perfectly. A0 shakes off the compulsion. B0 looks hurt. A0 is exhausted. They are locked together."
+    },
+    {
+      "beat": "C0 moves 6,3 -> 7,3; C0 tries: goad on A0; it works; A0 is compelled to use a strike action against C0 (2 turns).",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0 backs off toward the wall. C0: goad against A0: it works. A0 is compelled to use a strike action against C0. C0 is exhausted.",
+      "summary": "C0 backs off toward the wall. C0: goad against A0: it works. A0 is compelled to use a strike action against C0. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: kick from the ground on A0; it works; 5 damage; A0 is off balance; A0 looks hurt.",
+      "flags": [],
+      "line": "B0: kick from the ground against A0: a heavy hit. A0 is off balance. A0 looks hurt. B0 is exhausted.",
+      "summary": "B0: kick from the ground against A0: a heavy hit. A0 is off balance. A0 looks hurt. B0 is exhausted."
+    },
+    {
+      "beat": "A0 tries: goad on B0; it lands perfectly; B0 is compelled to use a strike action against A0 (2 turns); A0 shakes off the compulsion; B0 looks hurt.",
+      "flags": [
+        "B0:compelled",
+        "A0:shook_off"
+      ],
+      "line": "A0: goad against B0: it works perfectly. B0 is compelled to use a strike action against A0. A0 shakes off the compulsion. B0 looks hurt. A0 is exhausted.",
+      "summary": "A0: goad against B0: it works perfectly. B0 is compelled to use a strike action against A0. A0 shakes off the compulsion. B0 looks hurt. A0 is exhausted."
+    },
+    {
+      "beat": "C0 moves 7,3 -> 4,3; C0 tries: freeze on A0; it works; A0 is compelled to use guard or wait (2 turns); A0 looks hurt.",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0 closes in on A0. C0: freeze against A0: it works. A0 is compelled to use guard or wait. A0 looks hurt. C0 is exhausted.",
+      "summary": "C0 closes in on A0. C0: freeze against A0: it works. A0 is compelled to use guard or wait. A0 looks hurt. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: kick from the ground on A0; it misses; B0 shakes off the compulsion; A0 looks hurt.",
+      "flags": [
+        "B0:shook_off"
+      ],
+      "line": "B0: kick from the ground against A0, but it misses. B0 shakes off the compulsion. A0 looks hurt. B0 is exhausted.",
+      "summary": "B0: kick from the ground against A0, but it misses. B0 shakes off the compulsion. A0 looks hurt. B0 is exhausted."
+    },
+    {
+      "beat": "A0 tries: cover up; done; A0 covers up; A0 shakes off the compulsion (no move after: can't move: clinched with B0).",
+      "flags": [
+        "A0:shook_off"
+      ],
+      "line": "A0 covers up. A0 shakes off the compulsion. A0 is exhausted.",
+      "summary": "A0 covers up. A0 shakes off the compulsion. A0 is exhausted."
+    },
+    {
+      "beat": "C0 moves 4,3 -> 5,3; C0 tries: goad on A0; it fails; A0's guarding absorbs part of it; A0 looks hurt.",
+      "flags": [
+        "A0's guarding absorbs part of it"
+      ],
+      "line": "C0 moves over near the wall. C0: goad against A0, but it fails. A0's guarding absorbs part of it. A0 looks hurt. C0 is exhausted.",
+      "summary": "C0 moves over near the wall. C0: goad against A0, but it fails. A0's guarding absorbs part of it. A0 looks hurt. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B0: do nothing (too spent or stunned to act, and lets the moment pass). B0 is exhausted."
+    },
+    {
+      "beat": "A0 tries: jab on B0; it works; 5 damage; B0 looks badly hurt.",
+      "flags": [],
+      "line": "A0: jab against B0: a heavy hit. B0 looks badly hurt. A0 is exhausted.",
+      "summary": "A0: jab against B0: a heavy hit. B0 looks badly hurt. A0 is exhausted."
+    },
+    {
+      "beat": "C0 tries: freeze on A0; it lands perfectly; A0 is compelled to use guard or wait (2 turns); A0 looks hurt.",
+      "flags": [
+        "A0:compelled"
+      ],
+      "line": "C0: freeze against A0: it works perfectly. A0 is compelled to use guard or wait. A0 looks hurt. C0 is exhausted.",
+      "summary": "C0: freeze against A0: it works perfectly. A0 is compelled to use guard or wait. A0 looks hurt. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: break free on A0; it lands perfectly; A0 looks hurt; they are within arm's reach.",
+      "flags": [],
+      "line": "B0: break free against A0: it works perfectly. A0 looks hurt. B0 is exhausted. They are within arm's reach.",
+      "summary": "B0: break free against A0: it works perfectly. A0 looks hurt. B0 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "A0 tries: cover up; done; A0 covers up; A0 shakes off the compulsion.",
+      "flags": [
+        "A0:shook_off"
+      ],
+      "line": "A0 covers up. A0 shakes off the compulsion. A0 is exhausted.",
+      "summary": "A0 covers up. A0 shakes off the compulsion. A0 is exhausted."
+    },
+    {
+      "beat": "A1 moves 3,4 -> 4,5; A1 tries: goad on C1; it fails.",
+      "flags": [],
+      "line": "A1 moves into the middle of the room. A1: goad against C1, but it fails.",
+      "summary": "A1 moves into the middle of the room. A1: goad against C1, but it fails."
+    },
+    {
+      "beat": "B1 moves 4,4 -> 3,4; B1 tries: tackle on A1; it works; 5 damage; A1 is on the ground; A1 looks hurt; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "B1 moves over near the wall. B1: tackle against A1: a heavy hit. A1 is on the ground. A1 looks hurt. They are locked together.",
+      "summary": "B1 moves over near the wall. B1: tackle against A1: a heavy hit. A1 is on the ground. A1 looks hurt. They are locked together."
+    },
+    {
+      "beat": "C1 tries: turn them on B1; it fails.",
+      "flags": [],
+      "line": "C1: turn them against B1, but it fails.",
+      "summary": "C1: turn them against B1, but it fails."
+    },
+    {
+      "beat": "A1 tries: kick from the ground on B1; it works; 3 damage; B1 is off balance (no move after: can't move: clinched with B1).",
+      "flags": [],
+      "line": "A1: kick from the ground against B1: a solid hit. B1 is off balance.",
+      "summary": "A1: kick from the ground against B1: a solid hit. B1 is off balance."
+    },
+    {
+      "beat": "B1 tries: turn them on C1; it works; C1 is compelled to use a strike action or a grapple action against B1 (3 turns).",
+      "flags": [
+        "C1:compelled"
+      ],
+      "line": "B1: turn them against C1: it works. C1 is compelled to use a strike action or a grapple action against B1.",
+      "summary": "B1: turn them against C1: it works. C1 is compelled to use a strike action or a grapple action against B1."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "C1:shook_off"
+      ],
+      "line": "C1 can't bring themselves to do what they're compelled to. C1 shakes off the compulsion.",
+      "summary": "C1 can't bring themselves to do what they're compelled to. C1 shakes off the compulsion."
+    },
+    {
+      "beat": "A1 tries: kick from the ground on B1; it misses (no move after: can't move: clinched with B1).",
+      "flags": [],
+      "line": "A1: kick from the ground against B1, but it misses.",
+      "summary": "A1: kick from the ground against B1, but it misses."
+    },
+    {
+      "beat": "B1 tries: goad on A1; it works; A1 is compelled to use a strike action against B1 (2 turns); A1 looks hurt.",
+      "flags": [
+        "A1:compelled"
+      ],
+      "line": "B1: goad against A1: it works. A1 is compelled to use a strike action against B1. A1 looks hurt.",
+      "summary": "B1: goad against A1: it works. A1 is compelled to use a strike action against B1. A1 looks hurt."
+    },
+    {
+      "beat": "C1 tries: throw something in the face on B1; it lands perfectly; B1 can't see.",
+      "flags": [],
+      "line": "C1: throw something in the face against B1: it works perfectly. B1 can't see.",
+      "summary": "C1: throw something in the face against B1: it works perfectly. B1 can't see."
+    },
+    {
+      "beat": "A1 tries: kick from the ground on B1; it lands perfectly; 7 damage; B1 is off balance; A1 shakes off the compulsion; B1 looks hurt.",
+      "flags": [
+        "A1:shook_off"
+      ],
+      "line": "A1: kick from the ground against B1: a brutal hit, perfectly placed. B1 is off balance. A1 shakes off the compulsion. B1 looks hurt.",
+      "summary": "A1: kick from the ground against B1: a brutal hit, perfectly placed. B1 is off balance. A1 shakes off the compulsion. B1 looks hurt."
+    },
+    {
+      "beat": "B1 tries: goad on C1; it fails.",
+      "flags": [],
+      "line": "B1: goad against C1, but it fails.",
+      "summary": "B1: goad against C1, but it fails."
+    },
+    {
+      "beat": "C1 moves 1,8 -> 4,8; C1 tries: turn them on A1; it fails; A1 looks hurt.",
+      "flags": [],
+      "line": "C1 makes for the door. C1: turn them against A1, but it fails. A1 looks hurt.",
+      "summary": "C1 makes for the door. C1: turn them against A1, but it fails. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B1 tries: goad on A1; it fails; A1 looks hurt.",
+      "flags": [],
+      "line": "B1: goad against A1, but it fails. A1 looks hurt.",
+      "summary": "B1: goad against A1, but it fails. A1 looks hurt."
+    },
+    {
+      "beat": "C1 moves 4,8 -> 7,7; C1 tries: turn them on A1; it fails; A1 looks hurt.",
+      "flags": [],
+      "line": "C1 moves over near the wall. C1: turn them against A1, but it fails. A1 looks hurt.",
+      "summary": "C1 moves over near the wall. C1: turn them against A1, but it fails. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: kick from the ground on B1; it misses; B1 looks hurt.",
+      "flags": [],
+      "line": "A1: kick from the ground against B1, but it misses. B1 looks hurt.",
+      "summary": "A1: kick from the ground against B1, but it misses. B1 looks hurt."
+    },
+    {
+      "beat": "B1 tries: goad on C1; it lands perfectly; C1 is compelled to use a strike action against B1 (2 turns).",
+      "flags": [
+        "C1:compelled"
+      ],
+      "line": "B1: goad against C1: it works perfectly. C1 is compelled to use a strike action against B1.",
+      "summary": "B1: goad against C1: it works perfectly. C1 is compelled to use a strike action against B1."
+    },
+    {
+      "beat": "C1 tries: goad on B1; it works; B1 is compelled to use a strike action against C1 (2 turns); C1 shakes off the compulsion; B1 looks hurt.",
+      "flags": [
+        "B1:compelled",
+        "C1:shook_off"
+      ],
+      "line": "C1: goad against B1: it works. B1 is compelled to use a strike action against C1. C1 shakes off the compulsion. B1 looks hurt.",
+      "summary": "C1: goad against B1: it works. B1 is compelled to use a strike action against C1. C1 shakes off the compulsion. B1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: break free on B1; it works; B1 looks hurt; they are within arm's reach.",
+      "flags": [],
+      "line": "A1: break free against B1: it works. B1 looks hurt. They are within arm's reach.",
+      "summary": "A1: break free against B1: it works. B1 looks hurt. They are within arm's reach."
+    },
+    {
+      "beat": "B1 tries: goad on A1; it fails; B1 shakes off the compulsion; A1 looks hurt.",
+      "flags": [
+        "B1:shook_off"
+      ],
+      "line": "B1: goad against A1, but it fails. B1 shakes off the compulsion. A1 looks hurt.",
+      "summary": "B1: goad against A1, but it fails. B1 shakes off the compulsion. A1 looks hurt."
+    },
+    {
+      "beat": "C1 tries: goad on A1; it fails; A1 looks hurt.",
+      "flags": [],
+      "line": "C1: goad against A1, but it fails. A1 looks hurt.",
+      "summary": "C1: goad against A1, but it fails. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: kick from the ground on B1; it lands perfectly; 7 damage; B1 is off balance; B1 looks barely standing (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": "A1: kick from the ground against B1: a brutal hit, perfectly placed. B1 is off balance. B1 looks barely standing.",
+      "summary": "A1: kick from the ground against B1: a brutal hit, perfectly placed. B1 is off balance. B1 looks barely standing."
+    },
+    {
+      "beat": "B1 tries: turn them on C1; it fails.",
+      "flags": [],
+      "line": "B1: turn them against C1, but it fails.",
+      "summary": "B1: turn them against C1, but it fails."
+    },
+    {
+      "beat": "C1 moves 7,7 -> 6,5; C1 tries: goad on A1; it lands perfectly; A1 is compelled to use a strike action against C1 (2 turns); A1 looks hurt.",
+      "flags": [
+        "A1:compelled"
+      ],
+      "line": "C1 moves over near the wall. C1: goad against A1: it works perfectly. A1 is compelled to use a strike action against C1. A1 looks hurt.",
+      "summary": "C1 moves over near the wall. C1: goad against A1: it works perfectly. A1 is compelled to use a strike action against C1. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: kick from the ground on B1; it misses; A1 shakes off the compulsion; B1 looks barely standing (no move after: can't move: on the ground).",
+      "flags": [
+        "A1:shook_off"
+      ],
+      "line": "A1: kick from the ground against B1, but it misses. A1 shakes off the compulsion. B1 looks barely standing.",
+      "summary": "A1: kick from the ground against B1, but it misses. A1 shakes off the compulsion. B1 looks barely standing."
+    },
+    {
+      "beat": "B1 moves 3,4 -> 2,5; B1 tries: goad on C1; it works; C1 is compelled to use a strike action against B1 (2 turns).",
+      "flags": [
+        "C1:compelled"
+      ],
+      "line": "B1 backs off toward the wall. B1: goad against C1: it works. C1 is compelled to use a strike action against B1.",
+      "summary": "B1 backs off toward the wall. B1: goad against C1: it works. C1 is compelled to use a strike action against B1."
+    },
+    {
+      "beat": "C1 moves 6,5 -> 5,2; C1 tries: goad on B1; it works; B1 is compelled to use a strike action against C1 (2 turns); C1 shakes off the compulsion; B1 looks barely standing.",
+      "flags": [
+        "B1:compelled",
+        "C1:shook_off"
+      ],
+      "line": "C1 moves over near the wall. C1: goad against B1: it works. B1 is compelled to use a strike action against C1. C1 shakes off the compulsion. B1 looks barely standing.",
+      "summary": "C1 moves over near the wall. C1: goad against B1: it works. B1 is compelled to use a strike action against C1. C1 shakes off the compulsion. B1 looks barely standing."
+    },
+    {
+      "beat": "A1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B1 tries: call them out on C1; it works; C1 is compelled to use close_in against B1 (1 turn); B1 shakes off the compulsion.",
+      "flags": [
+        "C1:compelled",
+        "B1:shook_off"
+      ],
+      "line": "B1: call them out (points at them across the room and dares them to come and settle it) against C1: it works. C1 is compelled to use close in against B1. B1 shakes off the compulsion.",
+      "summary": "B1: call them out (points at them across the room and dares them to come and settle it) against C1: it works. C1 is compelled to use close in against B1. B1 shakes off the compulsion."
+    },
+    {
+      "beat": "C1 moves 5,2 -> 6,3; C1 tries: close the distance on B1; done; C1 is no longer compelled; B1 looks barely standing; they are apart.",
+      "flags": [
+        "C1 is no longer compelled"
+      ],
+      "line": "C1 backs away from B1. C1: close the distance facing B1. C1 is no longer compelled. B1 looks barely standing. They are apart.",
+      "summary": "C1 backs away from B1. C1: close the distance facing B1. C1 is no longer compelled. B1 looks barely standing. They are apart."
+    },
+    {
+      "beat": "A1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B1 moves 2,5 -> 2,8; B1 tries: goad on C1; it fails.",
+      "flags": [],
+      "line": "B1 backs off toward the wall. B1: goad against C1, but it fails.",
+      "summary": "B1 backs off toward the wall. B1: goad against C1, but it fails."
+    },
+    {
+      "beat": "C1 moves 6,3 -> 8,5; C1 tries: goad on A1; it works; A1 is compelled to use a strike action against C1 (2 turns); A1 looks hurt.",
+      "flags": [
+        "A1:compelled"
+      ],
+      "line": "C1 backs off toward the wall. C1: goad against A1: it works. A1 is compelled to use a strike action against C1. A1 looks hurt.",
+      "summary": "C1 backs off toward the wall. C1: goad against A1: it works. A1 is compelled to use a strike action against C1. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: do nothing; done; A1 shakes off the compulsion.",
+      "flags": [
+        "A1:shook_off"
+      ],
+      "line": "A1 shakes off the compulsion.",
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass). A1 shakes off the compulsion."
+    },
+    {
+      "beat": "B1 tries: goad on C1; it works; then B1 moves 2,8 -> 1,7; C1 is compelled to use a strike action against B1 (2 turns).",
+      "flags": [
+        "C1:compelled"
+      ],
+      "line": "B1: goad against C1: it works. Then B1 backs away from C1. C1 is compelled to use a strike action against B1.",
+      "summary": "B1: goad against C1: it works. Then B1 backs away from C1. C1 is compelled to use a strike action against B1."
+    },
+    {
+      "beat": "C1 tries: turn them on A1; it fails; then C1 moves 8,5 -> 5,7; C1 shakes off the compulsion; A1 looks hurt.",
+      "flags": [
+        "C1:shook_off"
+      ],
+      "line": "C1: turn them against A1, but it fails. Then C1 moves over near the door. C1 shakes off the compulsion. A1 looks hurt.",
+      "summary": "C1: turn them against A1, but it fails. Then C1 moves over near the door. C1 shakes off the compulsion. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B1 tries: goad on A1; it works; then B1 moves 1,7 -> 1,6; A1 is compelled to use a strike action against B1 (2 turns); A1 looks hurt.",
+      "flags": [
+        "A1:compelled"
+      ],
+      "line": "B1: goad against A1: it works. Then B1 moves over by the wall. A1 is compelled to use a strike action against B1. A1 looks hurt.",
+      "summary": "B1: goad against A1: it works. Then B1 moves over by the wall. A1 is compelled to use a strike action against B1. A1 looks hurt."
+    },
+    {
+      "beat": "C1 tries: goad on A1; it lands perfectly; A1 is compelled to use a strike action against C1 (2 turns); A1 looks hurt.",
+      "flags": [
+        "A1:compelled"
+      ],
+      "line": "C1: goad against A1: it works perfectly. A1 is compelled to use a strike action against C1. A1 looks hurt.",
+      "summary": "C1: goad against A1: it works perfectly. A1 is compelled to use a strike action against C1. A1 looks hurt."
+    },
+    {
+      "beat": "A1 tries: cover up; done; A1 covers up; A1 shakes off the compulsion.",
+      "flags": [
+        "A1:shook_off"
+      ],
+      "line": "A1 covers up. A1 shakes off the compulsion.",
+      "summary": "A1 covers up. A1 shakes off the compulsion."
+    },
+    {
+      "beat": "C2 tries: turn them on A2; it fails.",
+      "flags": [],
+      "line": "C2: turn them against A2, but it fails.",
+      "summary": "C2: turn them against A2, but it fails."
+    },
+    {
+      "beat": "A2 moves 3,4 -> 2,5; A2 tries: goad on B2; it fails.",
+      "flags": [],
+      "line": "A2 backs off toward the wall. A2: goad against B2, but it fails.",
+      "summary": "A2 backs off toward the wall. A2: goad against B2, but it fails."
+    },
+    {
+      "beat": "B2 tries: turn them on A2; it fails.",
+      "flags": [],
+      "line": "B2: turn them against A2, but it fails.",
+      "summary": "B2: turn them against A2, but it fails."
+    },
+    {
+      "beat": "C2 tries: freeze on A2; it works; A2 is compelled to use guard or wait (2 turns).",
+      "flags": [
+        "A2:compelled"
+      ],
+      "line": "C2: freeze against A2: it works. A2 is compelled to use guard or wait.",
+      "summary": "C2: freeze against A2: it works. A2 is compelled to use guard or wait."
+    },
+    {
+      "beat": "A2 tries: do nothing; done; A2 shakes off the compulsion.",
+      "flags": [
+        "A2:shook_off"
+      ],
+      "line": "A2 shakes off the compulsion.",
+      "summary": "A2: do nothing (too spent or stunned to act, and lets the moment pass). A2 shakes off the compulsion."
+    },
+    {
+      "beat": "B2 tries: turn them on A2; it works; A2 is compelled to use a strike action or a grapple action against B2 (3 turns).",
+      "flags": [
+        "A2:compelled"
+      ],
+      "line": "B2: turn them against A2: it works. A2 is compelled to use a strike action or a grapple action against B2.",
+      "summary": "B2: turn them against A2: it works. A2 is compelled to use a strike action or a grapple action against B2."
+    },
+    {
+      "beat": "C2 moves 2,6 -> 3,7; C2 tries: turn them on A2; it lands perfectly; A2 is compelled to use a strike action or a grapple action against C2 (3 turns).",
+      "flags": [
+        "A2:compelled"
+      ],
+      "line": "C2 backs off toward the door. C2: turn them against A2: it works perfectly. A2 is compelled to use a strike action or a grapple action against C2.",
+      "summary": "C2 backs off toward the door. C2: turn them against A2: it works perfectly. A2 is compelled to use a strike action or a grapple action against C2."
+    },
+    {
+      "beat": "A2 moves 2,5 -> 2,6; A2 tries: tackle on C2; it misses; A2 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "A2 closes in on C2. A2: tackle against C2, but it misses. A2 is on the ground. They are within arm's reach.",
+      "summary": "A2 closes in on C2. A2: tackle against C2, but it misses. A2 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "B2 moves 4,4 -> 3,5; B2 tries: goad on C2; it fails.",
+      "flags": [],
+      "line": "B2 moves over near the wall. B2: goad against C2, but it fails.",
+      "summary": "B2 moves over near the wall. B2: goad against C2, but it fails."
+    },
+    {
+      "beat": "C2 tries: goad on A2; it works; then C2 moves 3,7 -> 2,7; A2 is compelled to use a strike action against C2 (2 turns).",
+      "flags": [
+        "A2:compelled"
+      ],
+      "line": "C2: goad against A2: it works. Then C2 moves over near the door. A2 is compelled to use a strike action against C2.",
+      "summary": "C2: goad against A2: it works. Then C2 moves over near the door. A2 is compelled to use a strike action against C2."
+    },
+    {
+      "beat": "A2 tries: kick from the ground on C2; it lands perfectly; 7 damage; C2 is off balance; A2 shakes off the compulsion; C2 looks hurt.",
+      "flags": [
+        "A2:shook_off"
+      ],
+      "line": "A2: kick from the ground against C2: a brutal hit, perfectly placed. C2 is off balance. A2 shakes off the compulsion. C2 looks hurt.",
+      "summary": "A2: kick from the ground against C2: a brutal hit, perfectly placed. C2 is off balance. A2 shakes off the compulsion. C2 looks hurt."
+    },
+    {
+      "beat": "B2 moves 3,5 -> 2,5; B2 tries: goad on A2; it fails.",
+      "flags": [],
+      "line": "B2 moves over near the wall. B2: goad against A2, but it fails.",
+      "summary": "B2 moves over near the wall. B2: goad against A2, but it fails."
+    },
+    {
+      "beat": "C2 moves 2,7 -> 3,8; C2 tries: goad on B2; it works; B2 is compelled to use a strike action against C2 (2 turns).",
+      "flags": [
+        "B2:compelled"
+      ],
+      "line": "C2 makes for the door. C2: goad against B2: it works. B2 is compelled to use a strike action against C2.",
+      "summary": "C2 makes for the door. C2: goad against B2: it works. B2 is compelled to use a strike action against C2."
+    },
+    {
+      "beat": "A2 tries: kick from the ground on B2; it misses.",
+      "flags": [],
+      "line": "A2: kick from the ground against B2, but it misses.",
+      "summary": "A2: kick from the ground against B2, but it misses."
+    },
+    {
+      "beat": "B2 tries: freeze on A2; it lands perfectly; then B2 moves 2,5 -> 3,6; A2 is compelled to use guard or wait (2 turns); B2 shakes off the compulsion.",
+      "flags": [
+        "A2:compelled",
+        "B2:shook_off"
+      ],
+      "line": "B2: freeze against A2: it works perfectly. Then B2 circles around A2. A2 is compelled to use guard or wait. B2 shakes off the compulsion.",
+      "summary": "B2: freeze against A2: it works perfectly. Then B2 circles around A2. A2 is compelled to use guard or wait. B2 shakes off the compulsion."
+    },
+    {
+      "beat": "C2 moves 3,8 -> 2,7; C2 tries: freeze on B2; it works; B2 is compelled to use guard or wait (2 turns).",
+      "flags": [
+        "B2:compelled"
+      ],
+      "line": "C2 cuts B2 off from the door. C2: freeze against B2: it works. B2 is compelled to use guard or wait.",
+      "summary": "C2 cuts B2 off from the door. C2: freeze against B2: it works. B2 is compelled to use guard or wait."
+    },
+    {
+      "beat": "A2 tries: do nothing; done; A2 shakes off the compulsion (no move after: can't move: on the ground).",
+      "flags": [
+        "A2:shook_off"
+      ],
+      "line": "A2 shakes off the compulsion.",
+      "summary": "A2: do nothing (too spent or stunned to act, and lets the moment pass). A2 shakes off the compulsion."
+    },
+    {
+      "beat": "B2 tries: do nothing; done (no move after: can't reach 2,5 after the action: next to C2, stay in reach).",
+      "flags": [],
+      "line": null,
+      "summary": "B2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C2 moves 2,7 -> 2,8; C2 tries: goad on B2; it fails.",
+      "flags": [],
+      "line": "C2 backs off toward the wall. C2: goad against B2, but it fails.",
+      "summary": "C2 backs off toward the wall. C2: goad against B2, but it fails."
+    },
+    {
+      "beat": "A2 tries: kick from the ground on B2; it misses (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": "A2: kick from the ground against B2, but it misses.",
+      "summary": "A2: kick from the ground against B2, but it misses."
+    },
+    {
+      "beat": "B2 tries: cover up; done; B2 covers up; B2 is no longer compelled.",
+      "flags": [
+        "B2 is no longer compelled"
+      ],
+      "line": "B2 covers up. B2 is no longer compelled.",
+      "summary": "B2 covers up. B2 is no longer compelled."
+    },
+    {
+      "beat": "C2 tries: turn them on A2; it works; A2 is compelled to use a strike action or a grapple action against C2 (3 turns).",
+      "flags": [
+        "A2:compelled"
+      ],
+      "line": "C2: turn them against A2: it works. A2 is compelled to use a strike action or a grapple action against C2.",
+      "summary": "C2: turn them against A2: it works. A2 is compelled to use a strike action or a grapple action against C2."
+    },
+    {
+      "beat": null,
+      "flags": [],
+      "line": "A2 can't bring themselves to do what they're compelled to.",
+      "summary": "A2 can't bring themselves to do what they're compelled to."
+    },
+    {
+      "beat": "B2 tries: goad on A2; it fails.",
+      "flags": [],
+      "line": "B2: goad against A2, but it fails.",
+      "summary": "B2: goad against A2, but it fails."
+    },
+    {
+      "beat": "C2 tries: turn them on A2; it fails.",
+      "flags": [],
+      "line": "C2: turn them against A2, but it fails.",
+      "summary": "C2: turn them against A2, but it fails."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "A2:shook_off"
+      ],
+      "line": "A2 can't bring themselves to do what they're compelled to. A2 shakes off the compulsion.",
+      "summary": "A2 can't bring themselves to do what they're compelled to. A2 shakes off the compulsion."
+    },
+    {
+      "beat": "B2 moves 3,6 -> 4,5; B2 tries: goad on A2; it fails.",
+      "flags": [],
+      "line": "B2 backs away from A2. B2: goad against A2, but it fails.",
+      "summary": "B2 backs away from A2. B2: goad against A2, but it fails."
+    },
+    {
+      "beat": "C2 tries: turn them on B2; it works; B2 is compelled to use a strike action or a grapple action against A2 (3 turns).",
+      "flags": [
+        "B2:compelled"
+      ],
+      "line": "C2: turn them against B2: it works. B2 is compelled to use a strike action or a grapple action against A2.",
+      "summary": "C2: turn them against B2: it works. B2 is compelled to use a strike action or a grapple action against A2."
+    },
+    {
+      "beat": "A2 tries: get back up; done; then A2 moves 2,6 -> 3,7.",
+      "flags": [],
+      "line": "A2 is back on their feet. Then A2 moves over near the door.",
+      "summary": "A2 is back on their feet. Then A2 moves over near the door."
+    },
+    {
+      "beat": "B2 moves 4,5 -> 4,6; B2 tries: tackle on A2; it works; 3 damage; A2 is on the ground; B2 shakes off the compulsion; they are locked together.",
+      "flags": [
+        "knockdown",
+        "B2:shook_off"
+      ],
+      "line": "B2 closes in on A2. B2: tackle against A2: a solid hit. A2 is on the ground. B2 shakes off the compulsion. They are locked together.",
+      "summary": "B2 closes in on A2. B2: tackle against A2: a solid hit. A2 is on the ground. B2 shakes off the compulsion. They are locked together."
+    },
+    {
+      "beat": "C2 tries: goad on A2; it lands perfectly; A2 is compelled to use a strike action against C2 (2 turns) (no move after: can't reach 1,8 after the action: next to A2, stay in reach).",
+      "flags": [
+        "A2:compelled"
+      ],
+      "line": "C2: goad against A2: it works perfectly. A2 is compelled to use a strike action against C2.",
+      "summary": "C2: goad against A2: it works perfectly. A2 is compelled to use a strike action against C2."
+    },
+    {
+      "beat": "A2 tries: kick from the ground on C2; it works; 4 damage; C2 is off balance; A2 shakes off the compulsion; C2 looks badly hurt.",
+      "flags": [
+        "A2:shook_off"
+      ],
+      "line": "A2: kick from the ground against C2: a heavy hit. C2 is off balance. A2 shakes off the compulsion. C2 looks badly hurt. A2 is exhausted.",
+      "summary": "A2: kick from the ground against C2: a heavy hit. C2 is off balance. A2 shakes off the compulsion. C2 looks badly hurt. A2 is exhausted."
+    },
+    {
+      "beat": "B2 tries: taunt on A2; it fails (no move after: can't move: clinched with A2).",
+      "flags": [],
+      "line": "B2: taunt against A2, but it fails.",
+      "summary": "B2: taunt against A2, but it fails."
+    },
+    {
+      "beat": "C2 moves 2,8 -> 1,8; C2 tries: goad on B2; it fails.",
+      "flags": [],
+      "line": "C2 backs away from B2. C2: goad against B2, but it fails.",
+      "summary": "C2 backs away from B2. C2: goad against B2, but it fails."
+    },
+    {
+      "beat": "A2 tries: kick from the ground on B2; it misses.",
+      "flags": [],
+      "line": "A2: kick from the ground against B2, but it misses. A2 is exhausted.",
+      "summary": "A2: kick from the ground against B2, but it misses. A2 is exhausted."
+    },
+    {
+      "beat": "B2 tries: goad on A2; it fails.",
+      "flags": [],
+      "line": "B2: goad against A2, but it fails.",
+      "summary": "B2: goad against A2, but it fails."
+    },
+    {
+      "beat": "C2 tries: turn them on B2; it works; B2 is compelled to use a strike action or a grapple action against C2 (3 turns).",
+      "flags": [
+        "B2:compelled"
+      ],
+      "line": "C2: turn them against B2: it works. B2 is compelled to use a strike action or a grapple action against C2.",
+      "summary": "C2: turn them against B2: it works. B2 is compelled to use a strike action or a grapple action against C2."
+    },
+    {
+      "beat": "A2 tries: cover up; done; A2 covers up.",
+      "flags": [],
+      "line": "A2 covers up. A2 is exhausted.",
+      "summary": "A2 covers up. A2 is exhausted."
+    },
+    {
+      "beat": null,
+      "flags": [],
+      "line": "B2 can't bring themselves to do what they're compelled to.",
+      "summary": "B2 can't bring themselves to do what they're compelled to."
+    },
+    {
+      "beat": "C2 moves 1,8 -> 2,6; C2 tries: goad on A2; it fails; A2's guarding absorbs part of it.",
+      "flags": [
+        "A2's guarding absorbs part of it"
+      ],
+      "line": "C2 closes in on A2. C2: goad against A2, but it fails. A2's guarding absorbs part of it.",
+      "summary": "C2 closes in on A2. C2: goad against A2, but it fails. A2's guarding absorbs part of it."
+    },
+    {
+      "beat": "A3 moves 3,4 -> 4,3; A3 tries: goad on C3; it works; C3 is compelled to use a strike action against A3 (2 turns).",
+      "flags": [
+        "C3:compelled"
+      ],
+      "line": "A3 moves over near the wall. A3: goad against C3: it works. C3 is compelled to use a strike action against A3.",
+      "summary": "A3 moves over near the wall. A3: goad against C3: it works. C3 is compelled to use a strike action against A3."
+    },
+    {
+      "beat": "C3 tries: turn them on A3; it fails; C3 shakes off the compulsion.",
+      "flags": [
+        "C3:shook_off"
+      ],
+      "line": "C3: turn them against A3, but it fails. C3 shakes off the compulsion.",
+      "summary": "C3: turn them against A3, but it fails. C3 shakes off the compulsion."
+    },
+    {
+      "beat": "B3 tries: goad on C3; it works; C3 is compelled to use a strike action against B3 (2 turns).",
+      "flags": [
+        "C3:compelled"
+      ],
+      "line": "B3: goad against C3: it works. C3 is compelled to use a strike action against B3.",
+      "summary": "B3: goad against C3: it works. C3 is compelled to use a strike action against B3."
+    },
+    {
+      "beat": "A3 moves 4,3 -> 3,3; A3 tries: freeze on B3; it lands perfectly; B3 is compelled to use guard or wait (2 turns).",
+      "flags": [
+        "B3:compelled"
+      ],
+      "line": "A3 moves over near the wall. A3: freeze against B3: it works perfectly. B3 is compelled to use guard or wait.",
+      "summary": "A3 moves over near the wall. A3: freeze against B3: it works perfectly. B3 is compelled to use guard or wait."
+    },
+    {
+      "beat": "C3 tries: goad on B3; it fails; C3 shakes off the compulsion.",
+      "flags": [
+        "C3:shook_off"
+      ],
+      "line": "C3: goad against B3, but it fails. C3 shakes off the compulsion.",
+      "summary": "C3: goad against B3, but it fails. C3 shakes off the compulsion."
+    },
+    {
+      "beat": "B3 tries: do nothing; done; B3 shakes off the compulsion (no move after: can't reach 5,4 after the action: next to A3, stay in reach).",
+      "flags": [
+        "B3:shook_off"
+      ],
+      "line": "B3 shakes off the compulsion.",
+      "summary": "B3: do nothing (too spent or stunned to act, and lets the moment pass). B3 shakes off the compulsion."
+    },
+    {
+      "beat": "A3 moves 3,3 -> 4,3; A3 tries: turn them on C3; it fails.",
+      "flags": [],
+      "line": "A3 moves over near the wall. A3: turn them against C3, but it fails.",
+      "summary": "A3 moves over near the wall. A3: turn them against C3, but it fails."
+    },
+    {
+      "beat": "C3 tries: taunt on A3; it fails.",
+      "flags": [],
+      "line": "C3: taunt against A3, but it fails.",
+      "summary": "C3: taunt against A3, but it fails."
+    },
+    {
+      "beat": "B3 moves 4,4 -> 3,3; B3 tries: turn them on A3; it fails.",
+      "flags": [],
+      "line": "B3 circles around A3. B3: turn them against A3, but it fails.",
+      "summary": "B3 circles around A3. B3: turn them against A3, but it fails."
+    },
+    {
+      "beat": "A3 moves 4,3 -> 3,4; A3 tries: freeze on B3; it fails.",
+      "flags": [],
+      "line": "A3 cuts B3 off from the door. A3: freeze against B3, but it fails.",
+      "summary": "A3 cuts B3 off from the door. A3: freeze against B3, but it fails."
+    },
+    {
+      "beat": "C3 tries: turn them on A3; it fails.",
+      "flags": [],
+      "line": "C3: turn them against A3, but it fails.",
+      "summary": "C3: turn them against A3, but it fails."
+    },
+    {
+      "beat": "B3 moves 3,3 -> 2,4; B3 tries: goad on C3; it works; C3 is compelled to use a strike action against B3 (2 turns).",
+      "flags": [
+        "C3:compelled"
+      ],
+      "line": "B3 backs off toward the wall. B3: goad against C3: it works. C3 is compelled to use a strike action against B3.",
+      "summary": "B3 backs off toward the wall. B3: goad against C3: it works. C3 is compelled to use a strike action against B3."
+    },
+    {
+      "beat": "A3 tries: goad on B3; it fails.",
+      "flags": [],
+      "line": "A3: goad against B3, but it fails.",
+      "summary": "A3: goad against B3, but it fails."
+    },
+    {
+      "beat": "C3 moves 7,2 -> 8,1; C3 tries: turn them on A3; it lands perfectly; A3 is compelled to use a strike action or a grapple action against B3 (3 turns); C3 shakes off the compulsion.",
+      "flags": [
+        "A3:compelled",
+        "C3:shook_off"
+      ],
+      "line": "C3 backs off toward the wall. C3: turn them against A3: it works perfectly. A3 is compelled to use a strike action or a grapple action against B3. C3 shakes off the compulsion.",
+      "summary": "C3 backs off toward the wall. C3: turn them against A3: it works perfectly. A3 is compelled to use a strike action or a grapple action against B3. C3 shakes off the compulsion."
+    },
+    {
+      "beat": "B3 tries: turn them on A3; it lands perfectly; A3 is compelled to use a strike action or a grapple action against B3 (3 turns) (no move after: can't reach 1,5 after the action: next to A3, stay in reach).",
+      "flags": [
+        "A3:compelled"
+      ],
+      "line": "B3: turn them against A3: it works perfectly. A3 is compelled to use a strike action or a grapple action against B3.",
+      "summary": "B3: turn them against A3: it works perfectly. A3 is compelled to use a strike action or a grapple action against B3."
+    },
+    {
+      "beat": "A3 moves 3,4 -> 3,3; A3 tries: haymaker on B3; it works; 6 damage; A3 shakes off the compulsion; B3 looks hurt.",
+      "flags": [
+        "A3:shook_off"
+      ],
+      "line": "A3 moves over near the wall. A3: haymaker against B3: a heavy hit. A3 shakes off the compulsion. B3 looks hurt.",
+      "summary": "A3 moves over near the wall. A3: haymaker against B3: a heavy hit. A3 shakes off the compulsion. B3 looks hurt."
+    },
+    {
+      "beat": "C3 tries: goad on B3; it works; B3 is compelled to use a strike action against C3 (2 turns); B3 looks hurt.",
+      "flags": [
+        "B3:compelled"
+      ],
+      "line": "C3: goad against B3: it works. B3 is compelled to use a strike action against C3. B3 looks hurt.",
+      "summary": "C3: goad against B3: it works. B3 is compelled to use a strike action against C3. B3 looks hurt."
+    },
+    {
+      "beat": "B3 tries: turn them on A3; it works; A3 is compelled to use a strike action or a grapple action against B3 (3 turns); B3 shakes off the compulsion.",
+      "flags": [
+        "A3:compelled",
+        "B3:shook_off"
+      ],
+      "line": "B3: turn them against A3: it works. A3 is compelled to use a strike action or a grapple action against B3. B3 shakes off the compulsion.",
+      "summary": "B3: turn them against A3: it works. A3 is compelled to use a strike action or a grapple action against B3. B3 shakes off the compulsion."
+    },
+    {
+      "beat": "A3 tries: slap on B3; it works; 2 damage; B3 is dazed; A3 shakes off the compulsion; B3 looks hurt.",
+      "flags": [
+        "A3:shook_off"
+      ],
+      "line": "A3: slap against B3: a solid hit. B3 is dazed. A3 shakes off the compulsion. B3 looks hurt.",
+      "summary": "A3: slap against B3: a solid hit. B3 is dazed. A3 shakes off the compulsion. B3 looks hurt."
+    },
+    {
+      "beat": "C3 tries: turn them on A3; it works; A3 is compelled to use a strike action or a grapple action against B3 (3 turns).",
+      "flags": [
+        "A3:compelled"
+      ],
+      "line": "C3: turn them against A3: it works. A3 is compelled to use a strike action or a grapple action against B3.",
+      "summary": "C3: turn them against A3: it works. A3 is compelled to use a strike action or a grapple action against B3."
+    },
+    {
+      "beat": "B3 tries: turn them on C3; it fails.",
+      "flags": [],
+      "line": "B3: turn them against C3, but it fails.",
+      "summary": "B3: turn them against C3, but it fails."
+    },
+    {
+      "beat": "A3 tries: kick on B3; it works; 8 damage; B3 wants to give up; A3 shakes off the compulsion; B3 looks barely standing (no move after: can't reach 2,2 after the action: next to B3, stay in reach).",
+      "flags": [
+        "B3:wants_to_yield",
+        "A3:shook_off"
+      ],
+      "line": "A3: kick against B3: a brutal hit. B3 loses their nerve and wants out. A3 shakes off the compulsion. B3 looks barely standing.",
+      "summary": "A3: kick against B3: a brutal hit. B3 loses their nerve and wants out. A3 shakes off the compulsion. B3 looks barely standing."
+    },
+    {
+      "beat": "C3 moves 8,1 -> 5,3; C3 tries: goad on A3; it works; A3 is compelled to use a strike action against C3 (2 turns).",
+      "flags": [
+        "A3:compelled"
+      ],
+      "line": "C3 moves over near the wall. C3: goad against A3: it works. A3 is compelled to use a strike action against C3.",
+      "summary": "C3 moves over near the wall. C3: goad against A3: it works. A3 is compelled to use a strike action against C3."
+    },
+    {
+      "beat": "B3 moves 2,4 -> 2,5; B3 tries: turn them on C3; it fails.",
+      "flags": [],
+      "line": "B3 moves over near the wall. B3: turn them against C3, but it fails.",
+      "summary": "B3 moves over near the wall. B3: turn them against C3, but it fails."
+    },
+    {
+      "beat": "A3 moves 3,3 -> 1,2; A3 tries: turn them on C3; it works; C3 is compelled to use a strike action or a grapple action against A3 (3 turns); A3 shakes off the compulsion.",
+      "flags": [
+        "C3:compelled",
+        "A3:shook_off"
+      ],
+      "line": "A3 backs off toward the wall. A3: turn them against C3: it works. C3 is compelled to use a strike action or a grapple action against A3. A3 shakes off the compulsion. A3 is exhausted.",
+      "summary": "A3 backs off toward the wall. A3: turn them against C3: it works. C3 is compelled to use a strike action or a grapple action against A3. A3 shakes off the compulsion. A3 is exhausted."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "C3:shook_off"
+      ],
+      "line": "C3 can't bring themselves to do what they're compelled to. C3 shakes off the compulsion.",
+      "summary": "C3 can't bring themselves to do what they're compelled to. C3 shakes off the compulsion."
+    },
+    {
+      "beat": "B3 tries: call them out on A3; it lands perfectly; A3 is compelled to use close_in against B3 (1 turn); B3 steadies themselves and stays in the fight (no move after: can't reach 1,2 after the action: taken by A3).",
+      "flags": [
+        "A3:compelled",
+        "B3:steadied"
+      ],
+      "line": "B3: call them out (points at them across the room and dares them to come and settle it) against A3: it works perfectly. A3 is compelled to use close in against B3. B3 steadies themselves and stays in the fight.",
+      "summary": "B3: call them out (points at them across the room and dares them to come and settle it) against A3: it works perfectly. A3 is compelled to use close in against B3. B3 steadies themselves and stays in the fight."
+    },
+    {
+      "beat": "A3 moves 1,2 -> 2,4; A3 tries: close the distance on B3; done; A3 is no longer compelled; B3 looks barely standing; they are within arm's reach.",
+      "flags": [
+        "A3 is no longer compelled"
+      ],
+      "line": "A3 closes in on B3. A3: close the distance facing B3. A3 is no longer compelled. B3 looks barely standing. A3 is exhausted. They are within arm's reach.",
+      "summary": "A3 closes in on B3. A3: close the distance facing B3. A3 is no longer compelled. B3 looks barely standing. A3 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "C3 moves 5,3 -> 7,1; C3 tries: goad on A3; it fails.",
+      "flags": [],
+      "line": "C3 backs off toward the wall. C3: goad against A3, but it fails.",
+      "summary": "C3 backs off toward the wall. C3: goad against A3, but it fails."
+    },
+    {
+      "beat": "B3 moves 2,5 -> 1,4; B3 tries: freeze on A3; it fails.",
+      "flags": [],
+      "line": "B3 circles around A3. B3: freeze against A3, but it fails.",
+      "summary": "B3 circles around A3. B3: freeze against A3, but it fails."
+    },
+    {
+      "beat": "A3 tries: goad on B3; it lands perfectly; B3 is compelled to use a strike action against A3 (2 turns); B3 looks barely standing.",
+      "flags": [
+        "B3:compelled"
+      ],
+      "line": "A3: goad against B3: it works perfectly. B3 is compelled to use a strike action against A3. B3 looks barely standing. A3 is exhausted.",
+      "summary": "A3: goad against B3: it works perfectly. B3 is compelled to use a strike action against A3. B3 looks barely standing. A3 is exhausted."
+    },
+    {
+      "beat": "C3 tries: goad on A3; it works; A3 is compelled to use a strike action against C3 (2 turns).",
+      "flags": [
+        "A3:compelled"
+      ],
+      "line": "C3: goad against A3: it works. A3 is compelled to use a strike action against C3.",
+      "summary": "C3: goad against A3: it works. A3 is compelled to use a strike action against C3."
+    },
+    {
+      "beat": "B3 tries: slap on A3; it misses; B3 shakes off the compulsion (no move after: can't reach 2,4 after the action: taken by A3).",
+      "flags": [
+        "B3:shook_off"
+      ],
+      "line": "B3: slap against A3, but it misses. B3 shakes off the compulsion.",
+      "summary": "B3: slap against A3, but it misses. B3 shakes off the compulsion."
+    },
+    {
+      "beat": "A3 tries: turn them on C3; it works; C3 is compelled to use a strike action or a grapple action against A3 (3 turns); A3 shakes off the compulsion.",
+      "flags": [
+        "C3:compelled",
+        "A3:shook_off"
+      ],
+      "line": "A3: turn them against C3: it works. C3 is compelled to use a strike action or a grapple action against A3. A3 shakes off the compulsion. A3 is exhausted.",
+      "summary": "A3: turn them against C3: it works. C3 is compelled to use a strike action or a grapple action against A3. A3 shakes off the compulsion. A3 is exhausted."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "C3:shook_off"
+      ],
+      "line": "C3 can't bring themselves to do what they're compelled to. C3 shakes off the compulsion.",
+      "summary": "C3 can't bring themselves to do what they're compelled to. C3 shakes off the compulsion."
+    },
+    {
+      "beat": "B3 moves 1,4 -> 2,3; B3 tries: turn them on C3; it fails.",
+      "flags": [],
+      "line": "B3 moves over near the wall. B3: turn them against C3, but it fails. B3 is exhausted.",
+      "summary": "B3 moves over near the wall. B3: turn them against C3, but it fails. B3 is exhausted."
+    },
+    {
+      "beat": "A3 tries: goad on B3; it fails; then A3 moves 2,4 -> 3,4; B3 looks barely standing.",
+      "flags": [],
+      "line": "A3: goad against B3, but it fails. Then A3 moves over near the wall. B3 looks barely standing. A3 is exhausted.",
+      "summary": "A3: goad against B3, but it fails. Then A3 moves over near the wall. B3 looks barely standing. A3 is exhausted."
+    },
+    {
+      "beat": "C3 tries: turn them on A3; it works; A3 is compelled to use a strike action or a grapple action against B3 (3 turns).",
+      "flags": [
+        "A3:compelled"
+      ],
+      "line": "C3: turn them against A3: it works. A3 is compelled to use a strike action or a grapple action against B3.",
+      "summary": "C3: turn them against A3: it works. A3 is compelled to use a strike action or a grapple action against B3."
+    },
+    {
+      "beat": "B3 tries: turn them on C3; it fails; then B3 moves 2,3 -> 2,4.",
+      "flags": [],
+      "line": "B3: turn them against C3, but it fails. Then B3 moves over near the wall. B3 is exhausted.",
+      "summary": "B3: turn them against C3, but it fails. Then B3 moves over near the wall. B3 is exhausted."
+    },
+    {
+      "beat": "A3 tries: jab on B3; it misses; B3 looks barely standing.",
+      "flags": [],
+      "line": "A3: jab against B3, but it misses. B3 looks barely standing. A3 is exhausted.",
+      "summary": "A3: jab against B3, but it misses. B3 looks barely standing. A3 is exhausted."
+    },
+    {
+      "beat": "C4 tries: turn them on A4; it fails; then C4 moves 6,2 -> 8,5.",
+      "flags": [],
+      "line": "C4: turn them against A4, but it fails. Then C4 backs off toward the wall.",
+      "summary": "C4: turn them against A4, but it fails. Then C4 backs off toward the wall."
+    },
+    {
+      "beat": "A4 tries: turn them on B4; it fails; then A4 moves 3,4 -> 3,5.",
+      "flags": [],
+      "line": "A4: turn them against B4, but it fails. Then A4 cuts B4 off from the door.",
+      "summary": "A4: turn them against B4, but it fails. Then A4 cuts B4 off from the door."
+    },
+    {
+      "beat": "B4 moves 4,4 -> 3,4; B4 tries: freeze on A4; it fails.",
+      "flags": [],
+      "line": "B4 moves over near the wall. B4: freeze against A4, but it fails.",
+      "summary": "B4 moves over near the wall. B4: freeze against A4, but it fails."
+    },
+    {
+      "beat": "C4 tries: turn them on B4; it works; then C4 moves 8,5 -> 6,4; B4 is compelled to use a strike action or a grapple action against C4 (3 turns).",
+      "flags": [
+        "B4:compelled"
+      ],
+      "line": "C4: turn them against B4: it works. Then C4 moves over near the wall. B4 is compelled to use a strike action or a grapple action against C4.",
+      "summary": "C4: turn them against B4: it works. Then C4 moves over near the wall. B4 is compelled to use a strike action or a grapple action against C4."
+    },
+    {
+      "beat": "A4 moves 3,5 -> 3,6; A4 tries: goad on C4; it works; C4 is compelled to use a strike action against A4 (2 turns).",
+      "flags": [
+        "C4:compelled"
+      ],
+      "line": "A4 moves over near the door. A4: goad against C4: it works. C4 is compelled to use a strike action against A4.",
+      "summary": "A4 moves over near the door. A4: goad against C4: it works. C4 is compelled to use a strike action against A4."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "B4:shook_off"
+      ],
+      "line": "B4 can't bring themselves to do what they're compelled to. B4 shakes off the compulsion.",
+      "summary": "B4 can't bring themselves to do what they're compelled to. B4 shakes off the compulsion."
+    },
+    {
+      "beat": "C4 moves 6,4 -> 6,5; C4 tries: goad on B4; it lands perfectly; then C4 moves 6,5 -> 7,6; B4 is compelled to use a strike action against C4 (2 turns); C4 shakes off the compulsion.",
+      "flags": [
+        "B4:compelled",
+        "C4:shook_off"
+      ],
+      "line": "C4 moves over near the wall. C4: goad against B4: it works perfectly. Then C4 backs off toward the wall. B4 is compelled to use a strike action against C4. C4 shakes off the compulsion.",
+      "summary": "C4 moves over near the wall. C4: goad against B4: it works perfectly. Then C4 backs off toward the wall. B4 is compelled to use a strike action against C4. C4 shakes off the compulsion."
+    },
+    {
+      "beat": "A4 moves 3,6 -> 2,4; A4 tries: turn them on B4; it lands perfectly; B4 is compelled to use a strike action or a grapple action against C4 (3 turns).",
+      "flags": [
+        "B4:compelled"
+      ],
+      "line": "A4 closes in on B4. A4: turn them against B4: it works perfectly. B4 is compelled to use a strike action or a grapple action against C4.",
+      "summary": "A4 closes in on B4. A4: turn them against B4: it works perfectly. B4 is compelled to use a strike action or a grapple action against C4."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "B4:shook_off"
+      ],
+      "line": "B4 can't bring themselves to do what they're compelled to. B4 shakes off the compulsion.",
+      "summary": "B4 can't bring themselves to do what they're compelled to. B4 shakes off the compulsion."
+    },
+    {
+      "beat": "C4 moves 7,6 -> 4,7; C4 tries: turn them on B4; it fails.",
+      "flags": [],
+      "line": "C4 moves over near the door. C4: turn them against B4, but it fails.",
+      "summary": "C4 moves over near the door. C4: turn them against B4, but it fails."
+    },
+    {
+      "beat": "A4 tries: turn them on B4; it lands perfectly; B4 is compelled to use a strike action or a grapple action against A4 (3 turns).",
+      "flags": [
+        "B4:compelled"
+      ],
+      "line": "A4: turn them against B4: it works perfectly. B4 is compelled to use a strike action or a grapple action against A4.",
+      "summary": "A4: turn them against B4: it works perfectly. B4 is compelled to use a strike action or a grapple action against A4."
+    },
+    {
+      "beat": "B4 moves 3,4 -> 2,5; B4 tries: jab on A4; it lands perfectly; 4 damage; B4 shakes off the compulsion.",
+      "flags": [
+        "B4:shook_off"
+      ],
+      "line": "B4 cuts A4 off from the door. B4: jab against A4: a heavy hit, perfectly placed. B4 shakes off the compulsion.",
+      "summary": "B4 cuts A4 off from the door. B4: jab against A4: a heavy hit, perfectly placed. B4 shakes off the compulsion."
+    },
+    {
+      "beat": "C4 moves 4,7 -> 3,5; C4 tries: turn them on B4; it fails.",
+      "flags": [],
+      "line": "C4 closes in on B4. C4: turn them against B4, but it fails.",
+      "summary": "C4 closes in on B4. C4: turn them against B4, but it fails."
+    },
+    {
+      "beat": "A4 moves 2,4 -> 2,3; A4 tries: turn them on C4; it works; C4 is compelled to use a strike action or a grapple action against A4 (3 turns).",
+      "flags": [
+        "C4:compelled"
+      ],
+      "line": "A4 backs away from C4. A4: turn them against C4: it works. C4 is compelled to use a strike action or a grapple action against A4.",
+      "summary": "A4 backs away from C4. A4: turn them against C4: it works. C4 is compelled to use a strike action or a grapple action against A4."
+    },
+    {
+      "beat": "B4 moves 2,5 -> 1,6; B4 tries: turn them on A4; it fails.",
+      "flags": [],
+      "line": "B4 backs off toward the wall. B4: turn them against A4, but it fails.",
+      "summary": "B4 backs off toward the wall. B4: turn them against A4, but it fails."
+    },
+    {
+      "beat": "C4 moves 3,5 -> 3,4; C4 tries: tackle on A4; it misses; C4 is on the ground; C4 shakes off the compulsion; they are within arm's reach.",
+      "flags": [
+        "C4:shook_off"
+      ],
+      "line": "C4 cuts A4 off from the door. C4: tackle against A4, but it misses. C4 is on the ground. C4 shakes off the compulsion. C4 is exhausted. They are within arm's reach.",
+      "summary": "C4 cuts A4 off from the door. C4: tackle against A4, but it misses. C4 is on the ground. C4 shakes off the compulsion. C4 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "A4 tries: turn them on B4; it fails.",
+      "flags": [],
+      "line": "A4: turn them against B4, but it fails.",
+      "summary": "A4: turn them against B4, but it fails."
+    },
+    {
+      "beat": "B4 moves 1,6 -> 2,8; B4 tries: turn them on A4; it fails.",
+      "flags": [],
+      "line": "B4 backs off toward the door. B4: turn them against A4, but it fails.",
+      "summary": "B4 backs off toward the door. B4: turn them against A4, but it fails."
+    },
+    {
+      "beat": "C4 tries: kick from the ground on A4; it misses (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": "C4: kick from the ground against A4, but it misses. C4 is exhausted.",
+      "summary": "C4: kick from the ground against A4, but it misses. C4 is exhausted."
+    },
+    {
+      "beat": "A4 moves 2,3 -> 1,4; A4 tries: goad on C4; it works; C4 is compelled to use a strike action against A4 (2 turns).",
+      "flags": [
+        "C4:compelled"
+      ],
+      "line": "A4 backs off toward the wall. A4: goad against C4: it works. C4 is compelled to use a strike action against A4.",
+      "summary": "A4 backs off toward the wall. A4: goad against C4: it works. C4 is compelled to use a strike action against A4."
+    },
+    {
+      "beat": "B4 tries: turn them on C4; it fails.",
+      "flags": [],
+      "line": "B4: turn them against C4, but it fails.",
+      "summary": "B4: turn them against C4, but it fails."
+    },
+    {
+      "beat": "C4 tries: cover up; done; C4 covers up; C4 shakes off the compulsion.",
+      "flags": [
+        "C4:shook_off"
+      ],
+      "line": "C4 covers up. C4 shakes off the compulsion. C4 is exhausted.",
+      "summary": "C4 covers up. C4 shakes off the compulsion. C4 is exhausted."
+    },
+    {
+      "beat": "A4 tries: turn them on C4; it works; then A4 moves 1,4 -> 2,3; C4's guarding absorbs part of it; C4 is compelled to use a strike action or a grapple action against A4 (3 turns).",
+      "flags": [
+        "C4's guarding absorbs part of it",
+        "C4:compelled"
+      ],
+      "line": "A4: turn them against C4: it works. Then A4 closes in on C4. C4's guarding absorbs part of it. C4 is compelled to use a strike action or a grapple action against A4.",
+      "summary": "A4: turn them against C4: it works. Then A4 closes in on C4. C4's guarding absorbs part of it. C4 is compelled to use a strike action or a grapple action against A4."
+    },
+    {
+      "beat": "B4 tries: turn them on A4; it fails.",
+      "flags": [],
+      "line": "B4: turn them against A4, but it fails.",
+      "summary": "B4: turn them against A4, but it fails."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "C4:shook_off"
+      ],
+      "line": "C4 can't bring themselves to do what they're compelled to. C4 shakes off the compulsion. C4 is exhausted.",
+      "summary": "C4 can't bring themselves to do what they're compelled to. C4 shakes off the compulsion. C4 is exhausted."
+    },
+    {
+      "beat": "A4 moves 2,3 -> 1,3; A4 tries: goad on C4; it works; C4 is compelled to use a strike action against A4 (2 turns).",
+      "flags": [
+        "C4:compelled"
+      ],
+      "line": "A4 backs off toward the wall. A4: goad against C4: it works. C4 is compelled to use a strike action against A4.",
+      "summary": "A4 backs off toward the wall. A4: goad against C4: it works. C4 is compelled to use a strike action against A4."
+    },
+    {
+      "beat": "B4 moves 2,8 -> 1,4; B4 tries: close the distance on A4; done; they are within arm's reach.",
+      "flags": [],
+      "line": "B4 cuts A4 off from the door. B4: close the distance facing A4. They are within arm's reach.",
+      "summary": "B4 cuts A4 off from the door. B4: close the distance facing A4. They are within arm's reach."
+    },
+    {
+      "beat": "C4 tries: cover up; done; C4 covers up; C4 shakes off the compulsion.",
+      "flags": [
+        "C4:shook_off"
+      ],
+      "line": "C4 covers up. C4 shakes off the compulsion. C4 is exhausted.",
+      "summary": "C4 covers up. C4 shakes off the compulsion. C4 is exhausted."
+    },
+    {
+      "beat": "A4 moves 1,3 -> 1,2; A4 tries: goad on C4; it fails; C4's guarding absorbs part of it.",
+      "flags": [
+        "C4's guarding absorbs part of it"
+      ],
+      "line": "A4 moves over by the wall. A4: goad against C4, but it fails. C4's guarding absorbs part of it.",
+      "summary": "A4 moves over by the wall. A4: goad against C4, but it fails. C4's guarding absorbs part of it."
+    },
+    {
+      "beat": "B4 tries: turn them on C4; it works; C4 is compelled to use a strike action or a grapple action against B4 (3 turns).",
+      "flags": [
+        "C4:compelled"
+      ],
+      "line": "B4: turn them against C4: it works. C4 is compelled to use a strike action or a grapple action against B4.",
+      "summary": "B4: turn them against C4: it works. C4 is compelled to use a strike action or a grapple action against B4."
+    },
+    {
+      "beat": null,
+      "flags": [
+        "C4:shook_off"
+      ],
+      "line": "C4 can't bring themselves to do what they're compelled to. C4 shakes off the compulsion. C4 is exhausted.",
+      "summary": "C4 can't bring themselves to do what they're compelled to. C4 shakes off the compulsion. C4 is exhausted."
+    },
+    {
+      "beat": "A4 moves 1,2 -> 4,2; A4 tries: goad on C4; it fails.",
+      "flags": [],
+      "line": "A4 moves over near the wall. A4: goad against C4, but it fails.",
+      "summary": "A4 moves over near the wall. A4: goad against C4, but it fails."
+    },
+    {
+      "beat": "B4 tries: taunt on A4; it works; A4 is rattled.",
+      "flags": [],
+      "line": "B4: taunt against A4: it works. A4 is rattled.",
+      "summary": "B4: taunt against A4: it works. A4 is rattled."
+    },
+    {
+      "beat": "C4 tries: cover up; done; C4 covers up.",
+      "flags": [],
+      "line": "C4 covers up. C4 is exhausted.",
+      "summary": "C4 covers up. C4 is exhausted."
+    },
+    {
+      "beat": "A4 tries: turn them on C4; it fails; C4's guarding absorbs part of it.",
+      "flags": [
+        "C4's guarding absorbs part of it"
+      ],
+      "line": "A4: turn them against C4, but it fails. C4's guarding absorbs part of it. A4 is exhausted.",
+      "summary": "A4: turn them against C4, but it fails. C4's guarding absorbs part of it. A4 is exhausted."
+    },
+    {
+      "beat": "B4 moves 1,4 -> 3,3; B4 tries: freeze on A4; it works; A4 is compelled to use guard or wait (2 turns).",
+      "flags": [
+        "A4:compelled"
+      ],
+      "line": "B4 closes in on A4. B4: freeze against A4: it works. A4 is compelled to use guard or wait.",
+      "summary": "B4 closes in on A4. B4: freeze against A4: it works. A4 is compelled to use guard or wait."
+    },
+    {
+      "beat": "C4 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C4: do nothing (too spent or stunned to act, and lets the moment pass). C4 is exhausted."
+    },
+    {
+      "beat": "A4 moves 4,2 -> 4,3; A4 tries: do nothing; done; A4 shakes off the compulsion.",
+      "flags": [
+        "A4:shook_off"
+      ],
+      "line": "A4 moves over near the wall. A4 shakes off the compulsion.",
+      "summary": "A4 moves over near the wall. A4: do nothing (too spent or stunned to act, and lets the moment pass). A4 shakes off the compulsion."
+    },
+    {
+      "beat": "B4 moves 3,3 -> 4,2; B4 tries: goad on C4; it works; C4 is compelled to use a strike action against B4 (2 turns).",
+      "flags": [
+        "C4:compelled"
+      ],
+      "line": "B4 backs off toward the wall. B4: goad against C4: it works. C4 is compelled to use a strike action against B4.",
+      "summary": "B4 backs off toward the wall. B4: goad against C4: it works. C4 is compelled to use a strike action against B4."
+    },
+    {
+      "beat": "C4 tries: kick from the ground on A4; it lands perfectly; 5 damage; A4 is off balance; C4 shakes off the compulsion; A4 looks hurt (no move after: can't move: on the ground).",
+      "flags": [
+        "C4:shook_off"
+      ],
+      "line": "C4: kick from the ground against A4: a heavy hit, perfectly placed. A4 is off balance. C4 shakes off the compulsion. A4 looks hurt. C4 is exhausted.",
+      "summary": "C4: kick from the ground against A4: a heavy hit, perfectly placed. A4 is off balance. C4 shakes off the compulsion. A4 looks hurt. C4 is exhausted."
+    }
+  ],
+  "grapple": [
+    {
+      "beat": "A0 tries: arm bar on B0; it lands perfectly; 4 damage; B0 is rattled; they are locked together.",
+      "flags": [],
+      "line": "A0: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B0: a heavy hit, perfectly placed. B0 is rattled. They are locked together.",
+      "summary": "A0: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B0: a heavy hit, perfectly placed. B0 is rattled. They are locked together."
+    },
+    {
+      "beat": "C0 moves 2,4 -> 3,3; C0 tries: pull them off on A0; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "C0 circles around A0. C0: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A0, but it fails. They are within arm's reach.",
+      "summary": "C0 circles around A0. C0: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A0, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "B0 tries: break free on A0; it fails; they are locked together.",
+      "flags": [],
+      "line": "B0: break free against A0, but it fails. They are locked together.",
+      "summary": "B0: break free against A0, but it fails. They are locked together."
+    },
+    {
+      "beat": "D0 moves 6,7 -> 6,8; D0 tries: catch breath; done.",
+      "flags": [],
+      "line": "D0 moves over by the wall. D0 catches their breath.",
+      "summary": "D0 moves over by the wall. D0 catches their breath."
+    },
+    {
+      "beat": "A0 tries: choke hold on B0; it lands perfectly; B0 is winded; B0 is caught in a hold they can't escape; they are locked together (no move after: can't move: clinched with B0).",
+      "flags": [
+        "B0:submission_locked"
+      ],
+      "line": "A0: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B0: it works perfectly. B0 is winded. B0 is locked in a hold they can't escape. They are locked together.",
+      "summary": "A0: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B0: it works perfectly. B0 is winded. B0 is locked in a hold they can't escape. They are locked together."
+    },
+    {
+      "beat": "C0 moves 3,3 -> 2,2; C0 tries: do nothing; done.",
+      "flags": [],
+      "line": "C0 moves over near the wall.",
+      "summary": "C0 moves over near the wall. C0: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B0 tries: break free on A0; it fails; B0 is held in a choke hold; they are locked together.",
+      "flags": [
+        "B0 is held in a choke hold"
+      ],
+      "line": "B0: break free against A0, but it fails. B0 is held in a choke hold. They are locked together.",
+      "summary": "B0: break free against A0, but it fails. B0 is held in a choke hold. They are locked together."
+    },
+    {
+      "beat": "D0 moves 6,8 -> 4,5; D0 tries: close the distance on B0; done; they are within arm's reach.",
+      "flags": [],
+      "line": "D0 cuts B0 off from the door. D0: close the distance facing B0. They are within arm's reach.",
+      "summary": "D0 cuts B0 off from the door. D0: close the distance facing B0. They are within arm's reach."
+    },
+    {
+      "beat": "A0 tries: choke hold on B0; it lands perfectly; B0 is winded; B0 is caught in a hold they can't escape; B0 passes out; they are locked together.",
+      "flags": [
+        "B0:submission_locked",
+        "B0:unconscious"
+      ],
+      "line": "A0: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B0: it works perfectly. B0 is winded. B0 is locked in a hold they can't escape. B0 passes out. They are locked together.",
+      "summary": "A0: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B0: it works perfectly. B0 is winded. B0 is locked in a hold they can't escape. B0 passes out. They are locked together."
+    },
+    {
+      "beat": "C0 moves 2,2 -> 2,5; C0 tries: tackle on A0; it works; C0 charges; 4 damage; A0 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "C0 charges at A0. C0: tackle against A0: a heavy hit. A0 is on the ground. They are locked together.",
+      "summary": "C0 charges at A0. C0: tackle against A0: a heavy hit. A0 is on the ground. They are locked together."
+    },
+    {
+      "beat": null,
+      "flags": [],
+      "line": "B0 is out cold. B0 is exhausted.",
+      "summary": "B0 is out cold. B0 is exhausted."
+    },
+    {
+      "beat": "D0 moves 4,5 -> 3,5; D0 tries: tackle on C0; it works; 2 damage; C0 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D0 closes in on C0. D0: tackle against C0: a solid hit. C0 is on the ground. They are locked together.",
+      "summary": "D0 closes in on C0. D0: tackle against C0: a solid hit. C0 is on the ground. They are locked together."
+    },
+    {
+      "beat": "A0 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A0: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C0 tries: break free on A0; it works; they are within arm's reach.",
+      "flags": [],
+      "line": "C0: break free against A0: it works. They are within arm's reach.",
+      "summary": "C0: break free against A0: it works. They are within arm's reach."
+    },
+    {
+      "beat": null,
+      "flags": [],
+      "line": "B0 is out cold. B0 is exhausted.",
+      "summary": "B0 is out cold. B0 is exhausted."
+    },
+    {
+      "beat": "D0 tries: shake them awake on B0; done; B0 comes to, groggy.",
+      "flags": [
+        "B0:woke_up"
+      ],
+      "line": "D0: shake them awake (slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy) on B0. B0 comes to, groggy.",
+      "summary": "D0: shake them awake (slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy) on B0. B0 comes to, groggy."
+    },
+    {
+      "beat": "A0 tries: get back up; done (no move after: can't reach 3,3 after the action: next to C0, stay in reach).",
+      "flags": [],
+      "line": "A0 is back on their feet.",
+      "summary": "A0 is back on their feet."
+    },
+    {
+      "beat": "C0 tries: break free on D0; it fails; they are locked together.",
+      "flags": [],
+      "line": "C0: break free against D0, but it fails. They are locked together.",
+      "summary": "C0: break free against D0, but it fails. They are locked together."
+    },
+    {
+      "beat": "B0 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B0: do nothing (too spent or stunned to act, and lets the moment pass). B0 is exhausted."
+    },
+    {
+      "beat": "D0 tries: pin down on C0; it lands perfectly; C0 is pinned down; they are locked together.",
+      "flags": [],
+      "line": "D0: pin down against C0: it works perfectly. C0 is pinned down. They are locked together.",
+      "summary": "D0: pin down against C0: it works perfectly. C0 is pinned down. They are locked together."
+    },
+    {
+      "beat": "A0 tries: pull them off on D0; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "A0: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D0, but it fails. A0 is exhausted. They are within arm's reach.",
+      "summary": "A0: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D0, but it fails. A0 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "C0 tries: do nothing; done (no move after: can't move: clinched with D0).",
+      "flags": [],
+      "line": null,
+      "summary": "C0: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B0 tries: kick from the ground on A0; it misses.",
+      "flags": [],
+      "line": "B0: kick from the ground against A0, but it misses. B0 is exhausted.",
+      "summary": "B0: kick from the ground against A0, but it misses. B0 is exhausted."
+    },
+    {
+      "beat": "D0 tries: arm bar on C0; it lands perfectly; 6 damage; C0 is rattled; C0 looks hurt; they are locked together (no move after: can't move: clinched with C0).",
+      "flags": [],
+      "line": "D0: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against C0: a heavy hit, perfectly placed. C0 is rattled. C0 looks hurt. They are locked together.",
+      "summary": "D0: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against C0: a heavy hit, perfectly placed. C0 is rattled. C0 looks hurt. They are locked together."
+    },
+    {
+      "beat": "A0 tries: feint on C0; it lands perfectly; C0 is off balance; C0 looks hurt.",
+      "flags": [],
+      "line": "A0: feint against C0: it works perfectly. C0 is off balance. C0 looks hurt. A0 is exhausted.",
+      "summary": "A0: feint against C0: it works perfectly. C0 is off balance. C0 looks hurt. A0 is exhausted."
+    },
+    {
+      "beat": "C0 tries: break free on D0; it fails; they are locked together.",
+      "flags": [],
+      "line": "C0: break free against D0, but it fails. They are locked together.",
+      "summary": "C0: break free against D0, but it fails. They are locked together."
+    },
+    {
+      "beat": "B0 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B0: do nothing (too spent or stunned to act, and lets the moment pass). B0 is exhausted."
+    },
+    {
+      "beat": "D0 tries: choke hold on C0; it lands perfectly; C0 is winded; C0 is caught in a hold they can't escape; C0 wants to give up; C0 looks hurt; they are locked together.",
+      "flags": [
+        "C0:submission_locked",
+        "C0:wants_to_yield"
+      ],
+      "line": "D0: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against C0: it works perfectly. C0 is winded. C0 is locked in a hold they can't escape. C0 loses their nerve and wants out. C0 looks hurt. D0 is exhausted. They are locked together.",
+      "summary": "D0: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against C0: it works perfectly. C0 is winded. C0 is locked in a hold they can't escape. C0 loses their nerve and wants out. C0 looks hurt. D0 is exhausted. They are locked together."
+    },
+    {
+      "beat": "A0 moves 3,4 -> 2,4; A0 tries: do nothing; done.",
+      "flags": [],
+      "line": "A0 moves over near the wall.",
+      "summary": "A0 moves over near the wall. A0: do nothing (too spent or stunned to act, and lets the moment pass). A0 is exhausted."
+    },
+    {
+      "beat": "C0 tries: do nothing; done; C0 is held in a choke hold (no move after: can't move: clinched with D0).",
+      "flags": [
+        "C0 is held in a choke hold"
+      ],
+      "line": "C0 is held in a choke hold.",
+      "summary": "C0: do nothing (too spent or stunned to act, and lets the moment pass). C0 is held in a choke hold. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: get back up; done.",
+      "flags": [],
+      "line": "B0 is back on their feet. B0 is exhausted.",
+      "summary": "B0 is back on their feet. B0 is exhausted."
+    },
+    {
+      "beat": "D0 tries: catch breath; done; D0 is off balance; D0 drops their guard to breathe.",
+      "flags": [
+        "D0 drops their guard to breathe"
+      ],
+      "line": "D0 is off balance. D0 catches their breath. D0 drops their guard to breathe.",
+      "summary": "D0 is off balance. D0 catches their breath. D0 drops their guard to breathe."
+    },
+    {
+      "beat": "A0 moves 2,4 -> 1,5; A0 tries: do nothing; done.",
+      "flags": [],
+      "line": "A0 goes for the ashtray.",
+      "summary": "A0 goes for the ashtray. A0: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C0 tries: do nothing; done; C0 is held in a choke hold; C0 steadies themselves and stays in the fight.",
+      "flags": [
+        "C0 is held in a choke hold",
+        "C0:steadied"
+      ],
+      "line": "C0 is held in a choke hold. C0 steadies themselves and stays in the fight.",
+      "summary": "C0: do nothing (too spent or stunned to act, and lets the moment pass). C0 is held in a choke hold. C0 steadies themselves and stays in the fight. C0 is exhausted."
+    },
+    {
+      "beat": "B0 moves 4,4 -> 3,4; B0 tries: catch breath; done; B0 is off balance; B0 drops their guard to breathe.",
+      "flags": [
+        "B0 drops their guard to breathe"
+      ],
+      "line": "B0 moves over near the wall. B0 is off balance. B0 catches their breath. B0 drops their guard to breathe.",
+      "summary": "B0 moves over near the wall. B0 is off balance. B0 catches their breath. B0 drops their guard to breathe."
+    },
+    {
+      "beat": "D0 tries: trip on B0; it fails; D0 is off balance; they are within arm's reach.",
+      "flags": [],
+      "line": "D0: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B0, but it fails. D0 is off balance. They are within arm's reach.",
+      "summary": "D0: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B0, but it fails. D0 is off balance. They are within arm's reach."
+    },
+    {
+      "beat": "A0 moves 1,5 -> 1,6; A0 tries: close the distance on D0; done; they are apart.",
+      "flags": [],
+      "line": "A0 moves over by the wall. A0: close the distance facing D0. They are apart.",
+      "summary": "A0 moves over by the wall. A0: close the distance facing D0. They are apart."
+    },
+    {
+      "beat": "C0 tries: do nothing; done; C0 is held in a choke hold.",
+      "flags": [
+        "C0 is held in a choke hold"
+      ],
+      "line": "C0 is held in a choke hold.",
+      "summary": "C0: do nothing (too spent or stunned to act, and lets the moment pass). C0 is held in a choke hold. C0 is exhausted."
+    },
+    {
+      "beat": "B0 tries: trip on D0; it works; D0 is on the ground; they are within arm's reach.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "B0: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing D0: it works. D0 is on the ground. They are within arm's reach.",
+      "summary": "B0: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing D0: it works. D0 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "D0 tries: scramble back up; it works.",
+      "flags": [],
+      "line": "D0: scramble back up (fights their way up off the floor while someone is wrapped around them): it works. D0 is back on their feet.",
+      "summary": "D0: scramble back up (fights their way up off the floor while someone is wrapped around them): it works. D0 is back on their feet."
+    },
+    {
+      "beat": "A1 tries: choke hold on B1; it lands perfectly; B1 is winded; they are locked together.",
+      "flags": [],
+      "line": "A1: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B1: it works perfectly. B1 is winded. They are locked together.",
+      "summary": "A1: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B1: it works perfectly. B1 is winded. They are locked together."
+    },
+    {
+      "beat": "B1 tries: break free on A1; it fails; they are locked together (no move after: can't move: clinched with A1).",
+      "flags": [],
+      "line": "B1: break free against A1, but it fails. They are locked together.",
+      "summary": "B1: break free against A1, but it fails. They are locked together."
+    },
+    {
+      "beat": "C1 tries: pull them off on A1; it works; A1 is off balance; B1 is pulled free of the hold; they are locked together.",
+      "flags": [
+        "B1:released"
+      ],
+      "line": "C1: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A1: it works. A1 is off balance. B1 is pulled free of the hold. They are locked together.",
+      "summary": "C1: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A1: it works. A1 is off balance. B1 is pulled free of the hold. They are locked together."
+    },
+    {
+      "beat": "D1 moves 2,6 -> 3,5; D1 tries: catch breath; done; D1 is off balance; D1 drops their guard to breathe (no move after: can't reach 5,6 after the action: next to A1, one step only).",
+      "flags": [
+        "D1 drops their guard to breathe"
+      ],
+      "line": "D1 moves over near the wall. D1 is off balance. D1 catches their breath. D1 drops their guard to breathe.",
+      "summary": "D1 moves over near the wall. D1 is off balance. D1 catches their breath. D1 drops their guard to breathe."
+    },
+    {
+      "beat": "A1 tries: trip on D1; it works; D1 is on the ground; they are within arm's reach.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "A1: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing D1: it works. D1 is on the ground. They are within arm's reach.",
+      "summary": "A1: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing D1: it works. D1 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "B1 tries: do nothing; done (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": null,
+      "summary": "B1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C1 tries: trip on A1; it works; A1 is on the ground; they are locked together (no move after: can't move: clinched with A1).",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "C1: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing A1: it works. A1 is on the ground. They are locked together.",
+      "summary": "C1: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing A1: it works. A1 is on the ground. They are locked together."
+    },
+    {
+      "beat": "D1 tries: do nothing; done (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": null,
+      "summary": "D1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A1 tries: scramble back up; it fails; A1 is kept down by C1.",
+      "flags": [
+        "A1 is kept down by C1"
+      ],
+      "line": "A1: scramble back up (fights their way up off the floor while someone is wrapped around them), but it fails.",
+      "summary": "A1: scramble back up (fights their way up off the floor while someone is wrapped around them), but it fails."
+    },
+    {
+      "beat": "B1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "D1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "D1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A1 tries: do nothing; done (no move after: can't move: clinched with C1).",
+      "flags": [],
+      "line": null,
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B1 tries: get back up; done.",
+      "flags": [],
+      "line": "B1 is back on their feet.",
+      "summary": "B1 is back on their feet."
+    },
+    {
+      "beat": "C1 tries: pin down on A1; it works; A1 is pinned down; they are locked together.",
+      "flags": [],
+      "line": "C1: pin down against A1: it works. A1 is pinned down. They are locked together.",
+      "summary": "C1: pin down against A1: it works. A1 is pinned down. They are locked together."
+    },
+    {
+      "beat": "D1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "D1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A1 tries: break free on C1; it fails; they are locked together.",
+      "flags": [],
+      "line": "A1: break free against C1, but it fails. They are locked together.",
+      "summary": "A1: break free against C1, but it fails. They are locked together."
+    },
+    {
+      "beat": "B1 moves 4,4 -> 5,5; B1 tries: catch breath; done.",
+      "flags": [],
+      "line": "B1 moves into the middle of the room. B1 catches their breath.",
+      "summary": "B1 moves into the middle of the room. B1 catches their breath."
+    },
+    {
+      "beat": "C1 tries: choke hold on A1; it lands perfectly; A1 is winded; they are locked together.",
+      "flags": [],
+      "line": "C1: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A1: it works perfectly. A1 is winded. They are locked together.",
+      "summary": "C1: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A1: it works perfectly. A1 is winded. They are locked together."
+    },
+    {
+      "beat": "D1 tries: kick from the ground on C1; it misses.",
+      "flags": [],
+      "line": "D1: kick from the ground against C1, but it misses.",
+      "summary": "D1: kick from the ground against C1, but it misses."
+    },
+    {
+      "beat": "A1 tries: break free on C1; it fails; they are locked together.",
+      "flags": [],
+      "line": "A1: break free against C1, but it fails. A1 is exhausted. They are locked together.",
+      "summary": "A1: break free against C1, but it fails. A1 is exhausted. They are locked together."
+    },
+    {
+      "beat": "B1 moves 5,5 -> 4,5; B1 tries: close the distance on D1; done; they are within arm's reach.",
+      "flags": [],
+      "line": "B1 closes in on D1. B1: close the distance facing D1. They are within arm's reach.",
+      "summary": "B1 closes in on D1. B1: close the distance facing D1. They are within arm's reach."
+    },
+    {
+      "beat": "C1 tries: catch breath; done; C1 is off balance; C1 drops their guard to breathe (no move after: can't move: clinched with A1).",
+      "flags": [
+        "C1 drops their guard to breathe"
+      ],
+      "line": "C1 is off balance. C1 catches their breath. C1 drops their guard to breathe.",
+      "summary": "C1 is off balance. C1 catches their breath. C1 drops their guard to breathe."
+    },
+    {
+      "beat": "D1 tries: get back up; done.",
+      "flags": [],
+      "line": "D1 is back on their feet.",
+      "summary": "D1 is back on their feet."
+    },
+    {
+      "beat": "A1 tries: do nothing; done (no move after: can't move: clinched with C1).",
+      "flags": [],
+      "line": null,
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass). A1 is exhausted."
+    },
+    {
+      "beat": "B1 tries: tackle on D1; it misses; B1 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "B1: tackle against D1, but it misses. B1 is on the ground. They are within arm's reach.",
+      "summary": "B1: tackle against D1, but it misses. B1 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "C1 tries: arm bar on A1; it lands perfectly; 6 damage; A1 is rattled; A1 is caught in a hold they can't escape; A1 looks hurt; they are locked together.",
+      "flags": [
+        "A1:submission_locked"
+      ],
+      "line": "C1: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A1: a heavy hit, perfectly placed. A1 is rattled. A1 is locked in a hold they can't escape. A1 looks hurt. They are locked together.",
+      "summary": "C1: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A1: a heavy hit, perfectly placed. A1 is rattled. A1 is locked in a hold they can't escape. A1 looks hurt. They are locked together."
+    },
+    {
+      "beat": "D1 moves 3,5 -> 2,5; D1 tries: pull them off on C1; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "D1 moves over near the wall. D1: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C1, but it fails. They are within arm's reach.",
+      "summary": "D1 moves over near the wall. D1: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C1, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "A1 tries: do nothing; done; A1 is held in a arm bar; A1 takes 3 damage from the hold.",
+      "flags": [
+        "A1 is held in a arm bar",
+        "A1 takes 3 damage from the hold"
+      ],
+      "line": "A1 is held in a arm bar. A1 is hurt by the hold.",
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass). A1 is held in a arm bar. A1 is hurt by the hold. A1 is exhausted."
+    },
+    {
+      "beat": "B1 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C1 tries: arm bar on A1; it works; 4 damage; A1 is rattled; A1 is caught in a hold they can't escape; A1 looks badly hurt; they are locked together.",
+      "flags": [
+        "A1:submission_locked"
+      ],
+      "line": "C1: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A1: a heavy hit. A1 is rattled. A1 is locked in a hold they can't escape. A1 looks badly hurt. They are locked together.",
+      "summary": "C1: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A1: a heavy hit. A1 is rattled. A1 is locked in a hold they can't escape. A1 looks badly hurt. They are locked together."
+    },
+    {
+      "beat": "D1 tries: pull them off on C1; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "D1: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C1, but it fails. They are within arm's reach.",
+      "summary": "D1: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C1, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "A1 tries: do nothing; done; A1 is held in a arm bar; A1 takes 4 damage from the hold.",
+      "flags": [
+        "A1 is held in a arm bar",
+        "A1 takes 4 damage from the hold"
+      ],
+      "line": "A1 is held in a arm bar. A1 is hurt by the hold.",
+      "summary": "A1: do nothing (too spent or stunned to act, and lets the moment pass). A1 is held in a arm bar. A1 is hurt by the hold."
+    },
+    {
+      "beat": "B1 tries: get back up; done (no move after: can't reach 3,6 after the action: next to A1, stay in reach).",
+      "flags": [],
+      "line": "B1 is back on their feet.",
+      "summary": "B1 is back on their feet."
+    },
+    {
+      "beat": "C1 tries: arm bar on A1; it lands perfectly; 5 damage; A1 is rattled; A1 goes down; they are locked together.",
+      "flags": [
+        "A1:down"
+      ],
+      "line": "C1: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A1: a heavy hit, perfectly placed. A1 goes down. They are locked together.",
+      "summary": "C1: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A1: a heavy hit, perfectly placed. A1 goes down. They are locked together."
+    },
+    {
+      "beat": "D1 moves 2,5 -> 1,6; D1 tries: do nothing; done.",
+      "flags": [],
+      "line": "D1 moves over by the wall.",
+      "summary": "D1 moves over by the wall. D1: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": null,
+      "flags": [],
+      "line": "A1 is down.",
+      "summary": "A1 is down."
+    },
+    {
+      "beat": "B1 moves 4,5 -> 6,5; B1 tries: throw something in the face on C1; it works; C1 can't see.",
+      "flags": [],
+      "line": "B1 backs off toward the wall. B1: throw something in the face against C1: it works. C1 can't see.",
+      "summary": "B1 backs off toward the wall. B1: throw something in the face against C1: it works. C1 can't see."
+    },
+    {
+      "beat": "C1 moves 2,4 -> 5,5; C1 tries: close the distance on B1; done; they are within arm's reach.",
+      "flags": [],
+      "line": "C1 closes in on B1. C1: close the distance facing B1. They are within arm's reach.",
+      "summary": "C1 closes in on B1. C1: close the distance facing B1. They are within arm's reach."
+    },
+    {
+      "beat": "D1 moves 1,6 -> 2,7; D1 tries: do nothing; done; then D1 moves 2,7 -> 1,6.",
+      "flags": [],
+      "line": "D1 moves over near the door. Then D1 moves over by the wall.",
+      "summary": "D1 moves over near the door. D1: do nothing (too spent or stunned to act, and lets the moment pass). Then D1 moves over by the wall."
+    },
+    {
+      "beat": "C2 tries: pull them off on A2; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "C2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2, but it fails. They are within arm's reach.",
+      "summary": "C2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "D2 moves 3,1 -> 4,3; D2 tries: pull them off on A2; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "D2 closes in on A2. D2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2, but it fails. They are within arm's reach.",
+      "summary": "D2 closes in on A2. D2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "A2 tries: arm bar on B2; it lands perfectly; 6 damage; B2 is rattled; B2 looks hurt; they are locked together.",
+      "flags": [],
+      "line": "A2: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B2: a heavy hit, perfectly placed. B2 is rattled. B2 looks hurt. They are locked together.",
+      "summary": "A2: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B2: a heavy hit, perfectly placed. B2 is rattled. B2 looks hurt. They are locked together."
+    },
+    {
+      "beat": "B2 tries: break free on A2; it fails; they are locked together.",
+      "flags": [],
+      "line": "B2: break free against A2, but it fails. They are locked together.",
+      "summary": "B2: break free against A2, but it fails. They are locked together."
+    },
+    {
+      "beat": "C2 tries: pull them off on A2; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "C2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2, but it fails. They are within arm's reach.",
+      "summary": "C2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "D2 tries: tackle on A2; it works; 5 damage; A2 is on the ground; A2 looks hurt; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D2: tackle against A2: a heavy hit. A2 is on the ground. A2 looks hurt. They are locked together.",
+      "summary": "D2: tackle against A2: a heavy hit. A2 is on the ground. A2 looks hurt. They are locked together."
+    },
+    {
+      "beat": "A2 tries: break free on D2; it works; they are within arm's reach.",
+      "flags": [],
+      "line": "A2: break free against D2: it works. They are within arm's reach.",
+      "summary": "A2: break free against D2: it works. They are within arm's reach."
+    },
+    {
+      "beat": "B2 tries: break free on A2; it fails; A2 looks hurt; they are locked together.",
+      "flags": [],
+      "line": "B2: break free against A2, but it fails. A2 looks hurt. They are locked together.",
+      "summary": "B2: break free against A2, but it fails. A2 looks hurt. They are locked together."
+    },
+    {
+      "beat": "C2 tries: pull them off on A2; it works; A2 is off balance; B2 is pulled free of the hold; A2 looks hurt; they are locked together.",
+      "flags": [
+        "B2:released"
+      ],
+      "line": "C2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2: it works. A2 is off balance. B2 is pulled free of the hold. A2 looks hurt. They are locked together.",
+      "summary": "C2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A2: it works. A2 is off balance. B2 is pulled free of the hold. A2 looks hurt. They are locked together."
+    },
+    {
+      "beat": "D2 moves 4,3 -> 5,4; D2 tries: catch breath; done; D2 is off balance; D2 drops their guard to breathe.",
+      "flags": [
+        "D2 drops their guard to breathe"
+      ],
+      "line": "D2 moves into the middle of the room. D2 is off balance. D2 catches their breath. D2 drops their guard to breathe.",
+      "summary": "D2 moves into the middle of the room. D2 is off balance. D2 catches their breath. D2 drops their guard to breathe."
+    },
+    {
+      "beat": "A2 tries: break free on C2; it fails; they are locked together.",
+      "flags": [],
+      "line": "A2: break free against C2, but it fails. They are locked together.",
+      "summary": "A2: break free against C2, but it fails. They are locked together."
+    },
+    {
+      "beat": "B2 tries: do nothing; done (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": null,
+      "summary": "B2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C2 tries: pin down on A2; it fails; A2 looks hurt; they are locked together.",
+      "flags": [],
+      "line": "C2: pin down against A2, but it fails. A2 looks hurt. C2 is exhausted. They are locked together.",
+      "summary": "C2: pin down against A2, but it fails. A2 looks hurt. C2 is exhausted. They are locked together."
+    },
+    {
+      "beat": "D2 moves 5,4 -> 6,5; D2 tries: catch breath; done.",
+      "flags": [],
+      "line": "D2 goes for the ashtray. D2 catches their breath.",
+      "summary": "D2 goes for the ashtray. D2 catches their breath."
+    },
+    {
+      "beat": "A2 tries: break free on C2; it fails; they are locked together (no move after: can't move: clinched with C2).",
+      "flags": [],
+      "line": "A2: break free against C2, but it fails. They are locked together.",
+      "summary": "A2: break free against C2, but it fails. They are locked together."
+    },
+    {
+      "beat": "B2 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C2 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "D2 moves 6,5 -> 5,8; D2 tries: catch breath; done.",
+      "flags": [],
+      "line": "D2 makes for the door. D2 catches their breath.",
+      "summary": "D2 makes for the door. D2 catches their breath."
+    },
+    {
+      "beat": "A2 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B2 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C2 tries: pin down on A2; it works; A2 is pinned down; A2 looks hurt; they are locked together (no move after: can't move: clinched with A2).",
+      "flags": [],
+      "line": "C2: pin down against A2: it works. A2 is pinned down. A2 looks hurt. C2 is exhausted. They are locked together.",
+      "summary": "C2: pin down against A2: it works. A2 is pinned down. A2 looks hurt. C2 is exhausted. They are locked together."
+    },
+    {
+      "beat": "D2 moves 5,8 -> 7,5; D2 tries: taunt on A2; it works; A2 is rattled; A2 looks hurt.",
+      "flags": [],
+      "line": "D2 goes for the ashtray. D2: taunt against A2: it works. A2 is rattled. A2 looks hurt.",
+      "summary": "D2 goes for the ashtray. D2: taunt against A2: it works. A2 is rattled. A2 looks hurt."
+    },
+    {
+      "beat": "A2 tries: do nothing; done (no move after: can't move: clinched with C2).",
+      "flags": [],
+      "line": null,
+      "summary": "A2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B2 tries: get back up; done (no move after: can't reach 5,3 after the action: next to A2, stay in reach).",
+      "flags": [],
+      "line": "B2 is back on their feet.",
+      "summary": "B2 is back on their feet."
+    },
+    {
+      "beat": "C2 tries: break free on A2; it fails; A2 looks hurt; they are locked together (no move after: can't move: clinched with A2).",
+      "flags": [],
+      "line": "C2: break free against A2, but it fails. A2 looks hurt. C2 is exhausted. They are locked together.",
+      "summary": "C2: break free against A2, but it fails. A2 looks hurt. C2 is exhausted. They are locked together."
+    },
+    {
+      "beat": "D2 moves 7,5 -> 6,1; D2 tries: close the distance on B2; done; B2 looks hurt; they are apart.",
+      "flags": [],
+      "line": "D2 moves over by the wall. D2: close the distance facing B2. B2 looks hurt. They are apart.",
+      "summary": "D2 moves over by the wall. D2: close the distance facing B2. B2 looks hurt. They are apart."
+    },
+    {
+      "beat": "A2 tries: break free on C2; it fails; they are locked together.",
+      "flags": [],
+      "line": "A2: break free against C2, but it fails. They are locked together.",
+      "summary": "A2: break free against C2, but it fails. They are locked together."
+    },
+    {
+      "beat": "B2 moves 4,4 -> 3,3; B2 tries: tackle on C2; it lands perfectly; 4 damage; C2 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "B2 closes in on C2. B2: tackle against C2: a heavy hit, perfectly placed. C2 is on the ground. They are locked together.",
+      "summary": "B2 closes in on C2. B2: tackle against C2: a heavy hit, perfectly placed. C2 is on the ground. They are locked together."
+    },
+    {
+      "beat": "C2 tries: do nothing; done (no move after: can't move: clinched with A2).",
+      "flags": [],
+      "line": null,
+      "summary": "C2: do nothing (too spent or stunned to act, and lets the moment pass). C2 is exhausted."
+    },
+    {
+      "beat": "D2 tries: do nothing; done; then D2 moves 6,1 -> 5,2.",
+      "flags": [],
+      "line": "Then D2 moves over near the wall.",
+      "summary": "D2: do nothing (too spent or stunned to act, and lets the moment pass). Then D2 moves over near the wall."
+    },
+    {
+      "beat": "A2 tries: break free on C2; it fails; they are locked together.",
+      "flags": [],
+      "line": "A2: break free against C2, but it fails. They are locked together.",
+      "summary": "A2: break free against C2, but it fails. They are locked together."
+    },
+    {
+      "beat": "B2 tries: pull them off on C2; it fails; they are locked together (no move after: can't move: clinched with C2).",
+      "flags": [],
+      "line": "B2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C2, but it fails. They are locked together.",
+      "summary": "B2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C2, but it fails. They are locked together."
+    },
+    {
+      "beat": "C2 tries: break free on B2; it fails; B2 looks hurt; they are locked together (no move after: can't move: clinched with A2).",
+      "flags": [],
+      "line": "C2: break free against B2, but it fails. B2 looks hurt. C2 is exhausted. They are locked together.",
+      "summary": "C2: break free against B2, but it fails. B2 looks hurt. C2 is exhausted. They are locked together."
+    },
+    {
+      "beat": "D2 moves 5,2 -> 4,4; D2 tries: tackle on B2; it misses; D2 is on the ground; B2 looks hurt; they are within arm's reach.",
+      "flags": [],
+      "line": "D2 cuts B2 off from the door. D2: tackle against B2, but it misses. D2 is on the ground. B2 looks hurt. They are within arm's reach.",
+      "summary": "D2 cuts B2 off from the door. D2: tackle against B2, but it misses. D2 is on the ground. B2 looks hurt. They are within arm's reach."
+    },
+    {
+      "beat": "A2 tries: break free on C2; it fails; they are locked together (no move after: can't move: clinched with C2).",
+      "flags": [],
+      "line": "A2: break free against C2, but it fails. They are locked together.",
+      "summary": "A2: break free against C2, but it fails. They are locked together."
+    },
+    {
+      "beat": "B2 tries: pull them off on C2; it fails; they are locked together (no move after: can't move: clinched with C2).",
+      "flags": [],
+      "line": "B2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C2, but it fails. B2 is exhausted. They are locked together.",
+      "summary": "B2: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against C2, but it fails. B2 is exhausted. They are locked together."
+    },
+    {
+      "beat": "C2 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C2: do nothing (too spent or stunned to act, and lets the moment pass). C2 is exhausted."
+    },
+    {
+      "beat": "D2 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "D2: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A2 tries: break free on C2; it works; they are within arm's reach (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": "A2: break free against C2: it works. A2 is exhausted. They are within arm's reach.",
+      "summary": "A2: break free against C2: it works. A2 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "B2 tries: catch breath; done; B2 is off balance; B2 drops their guard to breathe.",
+      "flags": [
+        "B2 drops their guard to breathe"
+      ],
+      "line": "B2 is off balance. B2 catches their breath. B2 drops their guard to breathe.",
+      "summary": "B2 is off balance. B2 catches their breath. B2 drops their guard to breathe."
+    },
+    {
+      "beat": "A3 tries: arm bar on B3; it lands perfectly; 4 damage; B3 is rattled; they are locked together.",
+      "flags": [],
+      "line": "A3: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B3: a heavy hit, perfectly placed. B3 is rattled. They are locked together.",
+      "summary": "A3: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B3: a heavy hit, perfectly placed. B3 is rattled. They are locked together."
+    },
+    {
+      "beat": "C3 tries: pull them off on A3; it works; A3 is off balance; B3 is pulled free of the hold; they are locked together (no move after: can't move: clinched with A3).",
+      "flags": [
+        "B3:released"
+      ],
+      "line": "C3: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A3: it works. A3 is off balance. B3 is pulled free of the hold. They are locked together.",
+      "summary": "C3: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A3: it works. A3 is off balance. B3 is pulled free of the hold. They are locked together."
+    },
+    {
+      "beat": "D3 moves 7,5 -> 5,4; D3 tries: close the distance on B3; done; they are within arm's reach.",
+      "flags": [],
+      "line": "D3 closes in on B3. D3: close the distance facing B3. They are within arm's reach.",
+      "summary": "D3 closes in on B3. D3: close the distance facing B3. They are within arm's reach."
+    },
+    {
+      "beat": "B3 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A3 tries: trip on C3; it fails; A3 is off balance; they are locked together.",
+      "flags": [],
+      "line": "A3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C3, but it fails. A3 is off balance. They are locked together.",
+      "summary": "A3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C3, but it fails. A3 is off balance. They are locked together."
+    },
+    {
+      "beat": "C3 tries: trip on A3; it fails; C3 is off balance; they are locked together.",
+      "flags": [],
+      "line": "C3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing A3, but it fails. C3 is off balance. They are locked together.",
+      "summary": "C3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing A3, but it fails. C3 is off balance. They are locked together."
+    },
+    {
+      "beat": "D3 moves 5,4 -> 4,5; D3 tries: catch breath; done; D3 is off balance; D3 drops their guard to breathe.",
+      "flags": [
+        "D3 drops their guard to breathe"
+      ],
+      "line": "D3 moves into the middle of the room. D3 is off balance. D3 catches their breath. D3 drops their guard to breathe.",
+      "summary": "D3 moves into the middle of the room. D3 is off balance. D3 catches their breath. D3 drops their guard to breathe."
+    },
+    {
+      "beat": "B3 tries: do nothing; done (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": null,
+      "summary": "B3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A3 tries: trip on C3; it lands perfectly; C3 is on the ground; they are locked together (no move after: can't move: clinched with C3).",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "A3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C3: it works perfectly. C3 is on the ground. They are locked together.",
+      "summary": "A3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C3: it works perfectly. C3 is on the ground. They are locked together."
+    },
+    {
+      "beat": "C3 tries: break free on A3; it works; they are within arm's reach (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": "C3: break free against A3: it works. They are within arm's reach.",
+      "summary": "C3: break free against A3: it works. They are within arm's reach."
+    },
+    {
+      "beat": "D3 tries: tackle on A3; it works; 2 damage; A3 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D3: tackle against A3: a solid hit. A3 is on the ground. They are locked together.",
+      "summary": "D3: tackle against A3: a solid hit. A3 is on the ground. They are locked together."
+    },
+    {
+      "beat": "B3 tries: get back up; done.",
+      "flags": [],
+      "line": "B3 is back on their feet.",
+      "summary": "B3 is back on their feet."
+    },
+    {
+      "beat": "A3 tries: do nothing; done (no move after: can't move: clinched with D3).",
+      "flags": [],
+      "line": null,
+      "summary": "A3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C3 tries: get back up; done.",
+      "flags": [],
+      "line": "C3 is back on their feet.",
+      "summary": "C3 is back on their feet."
+    },
+    {
+      "beat": "D3 tries: pin down on A3; it works; A3 is pinned down; they are locked together.",
+      "flags": [],
+      "line": "D3: pin down against A3: it works. A3 is pinned down. They are locked together.",
+      "summary": "D3: pin down against A3: it works. A3 is pinned down. They are locked together."
+    },
+    {
+      "beat": "B3 moves 4,4 -> 5,4; B3 tries: pull them off on D3; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "B3 moves into the middle of the room. B3: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D3, but it fails. They are within arm's reach.",
+      "summary": "B3 moves into the middle of the room. B3: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D3, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "A3 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C3 moves 2,4 -> 2,3; C3 tries: do nothing; done.",
+      "flags": [],
+      "line": "C3 moves over near the wall.",
+      "summary": "C3 moves over near the wall. C3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "D3 tries: arm bar on A3; it misses; they are locked together.",
+      "flags": [],
+      "line": "D3: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A3, but it misses. They are locked together.",
+      "summary": "D3: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A3, but it misses. They are locked together."
+    },
+    {
+      "beat": "B3 tries: tackle on D3; it misses; B3 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "B3: tackle against D3, but it misses. B3 is on the ground. They are within arm's reach.",
+      "summary": "B3: tackle against D3, but it misses. B3 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "A3 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C3 moves 2,3 -> 3,3; C3 tries: close the distance on B3; done; they are apart.",
+      "flags": [],
+      "line": "C3 moves over near the wall. C3: close the distance facing B3. They are apart.",
+      "summary": "C3 moves over near the wall. C3: close the distance facing B3. They are apart."
+    },
+    {
+      "beat": "D3 tries: choke hold on A3; it lands perfectly; A3 is winded; they are locked together.",
+      "flags": [],
+      "line": "D3: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A3: it works perfectly. A3 is winded. D3 is exhausted. They are locked together.",
+      "summary": "D3: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A3: it works perfectly. A3 is winded. D3 is exhausted. They are locked together."
+    },
+    {
+      "beat": "B3 tries: get back up; done; then B3 moves 5,4 -> 5,5.",
+      "flags": [],
+      "line": "B3 is back on their feet. Then B3 moves into the middle of the room. B3 is exhausted.",
+      "summary": "B3 is back on their feet. Then B3 moves into the middle of the room. B3 is exhausted."
+    },
+    {
+      "beat": "A3 tries: break free on D3; it fails; they are locked together (no move after: can't move: clinched with D3).",
+      "flags": [],
+      "line": "A3: break free against D3, but it fails. They are locked together.",
+      "summary": "A3: break free against D3, but it fails. They are locked together."
+    },
+    {
+      "beat": "C3 moves 3,3 -> 4,4; C3 tries: tackle on D3; it misses; C3 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "C3 closes in on D3. C3: tackle against D3, but it misses. C3 is on the ground. C3 is exhausted. They are within arm's reach.",
+      "summary": "C3 closes in on D3. C3: tackle against D3, but it misses. C3 is on the ground. C3 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "D3 tries: catch breath; done; D3 is off balance; D3 drops their guard to breathe.",
+      "flags": [
+        "D3 drops their guard to breathe"
+      ],
+      "line": "D3 is off balance. D3 catches their breath. D3 drops their guard to breathe.",
+      "summary": "D3 is off balance. D3 catches their breath. D3 drops their guard to breathe."
+    },
+    {
+      "beat": "B3 tries: trip on D3; it lands perfectly; D3 is on the ground; they are within arm's reach.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "B3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing D3: it works perfectly. D3 is on the ground. B3 is exhausted. They are within arm's reach.",
+      "summary": "B3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing D3: it works perfectly. D3 is on the ground. B3 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "A3 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C3 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "D3 tries: scramble back up; it works (no move after: can't move: clinched with A3).",
+      "flags": [],
+      "line": "D3: scramble back up (fights their way up off the floor while someone is wrapped around them): it works. D3 is back on their feet.",
+      "summary": "D3: scramble back up (fights their way up off the floor while someone is wrapped around them): it works. D3 is back on their feet."
+    },
+    {
+      "beat": "B3 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B3: do nothing (too spent or stunned to act, and lets the moment pass). B3 is exhausted."
+    },
+    {
+      "beat": "A3 tries: do nothing; done (no move after: can't move: clinched with D3).",
+      "flags": [],
+      "line": null,
+      "summary": "A3: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "C3 tries: get back up; done.",
+      "flags": [],
+      "line": "C3 is back on their feet. C3 is exhausted.",
+      "summary": "C3 is back on their feet. C3 is exhausted."
+    },
+    {
+      "beat": "D3 tries: choke hold on A3; it lands perfectly; A3 is winded; A3 is caught in a hold they can't escape; they are locked together.",
+      "flags": [
+        "A3:submission_locked"
+      ],
+      "line": "D3: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A3: it works perfectly. A3 is winded. A3 is locked in a hold they can't escape. They are locked together.",
+      "summary": "D3: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A3: it works perfectly. A3 is winded. A3 is locked in a hold they can't escape. They are locked together."
+    },
+    {
+      "beat": "B3 tries: trip on C3; it fails; B3 is off balance; they are within arm's reach.",
+      "flags": [],
+      "line": "B3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C3, but it fails. B3 is off balance. B3 is exhausted. They are within arm's reach.",
+      "summary": "B3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C3, but it fails. B3 is off balance. B3 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "A3 tries: do nothing; done; A3 is held in a choke hold (no move after: can't move: clinched with D3).",
+      "flags": [
+        "A3 is held in a choke hold"
+      ],
+      "line": "A3 is held in a choke hold.",
+      "summary": "A3: do nothing (too spent or stunned to act, and lets the moment pass). A3 is held in a choke hold. A3 is exhausted."
+    },
+    {
+      "beat": "C3 tries: trip on B3; it works; B3 is on the ground; they are within arm's reach.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "C3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B3: it works. B3 is on the ground. C3 is exhausted. They are within arm's reach.",
+      "summary": "C3: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B3: it works. B3 is on the ground. C3 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "D3 tries: choke hold on A3; it works; A3 is winded; A3 is caught in a hold they can't escape; they are locked together.",
+      "flags": [
+        "A3:submission_locked"
+      ],
+      "line": "D3: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A3: it works. A3 is winded. A3 is locked in a hold they can't escape. D3 is exhausted. They are locked together.",
+      "summary": "D3: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A3: it works. A3 is winded. A3 is locked in a hold they can't escape. D3 is exhausted. They are locked together."
+    },
+    {
+      "beat": "B3 tries: do nothing; done (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": null,
+      "summary": "B3: do nothing (too spent or stunned to act, and lets the moment pass). B3 is exhausted."
+    },
+    {
+      "beat": "C4 tries: pull them off on A4; it fails; they are within arm's reach (no move after: can't reach 1,3 after the action: next to A4, stay in reach).",
+      "flags": [],
+      "line": "C4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A4, but it fails. They are within arm's reach.",
+      "summary": "C4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A4, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "A4 tries: arm bar on B4; it lands perfectly; 4 damage; B4 is rattled; they are locked together (no move after: can't move: clinched with B4).",
+      "flags": [],
+      "line": "A4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B4: a heavy hit, perfectly placed. B4 is rattled. They are locked together.",
+      "summary": "A4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B4: a heavy hit, perfectly placed. B4 is rattled. They are locked together."
+    },
+    {
+      "beat": "B4 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B4: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "D4 moves 6,5 -> 4,1; D4 tries: close the distance on B4; done; they are apart.",
+      "flags": [],
+      "line": "D4 backs off toward the wall. D4: close the distance facing B4. They are apart.",
+      "summary": "D4 backs off toward the wall. D4: close the distance facing B4. They are apart."
+    },
+    {
+      "beat": "C4 tries: tackle on A4; it misses; C4 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "C4: tackle against A4, but it misses. C4 is on the ground. They are within arm's reach.",
+      "summary": "C4: tackle against A4, but it misses. C4 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "A4 tries: arm bar on B4; it lands perfectly; 3 damage; B4 is rattled; B4 is caught in a hold they can't escape; B4 looks hurt; they are locked together.",
+      "flags": [
+        "B4:submission_locked"
+      ],
+      "line": "A4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B4: a solid hit, perfectly placed. B4 is rattled. B4 is locked in a hold they can't escape. B4 looks hurt. They are locked together.",
+      "summary": "A4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B4: a solid hit, perfectly placed. B4 is rattled. B4 is locked in a hold they can't escape. B4 looks hurt. They are locked together."
+    },
+    {
+      "beat": "B4 tries: break free on A4; it fails; B4 is held in a arm bar; B4 takes 2 damage from the hold; they are locked together.",
+      "flags": [
+        "B4 is held in a arm bar",
+        "B4 takes 2 damage from the hold"
+      ],
+      "line": "B4: break free against A4, but it fails. B4 is held in a arm bar. B4 is hurt by the hold. They are locked together.",
+      "summary": "B4: break free against A4, but it fails. B4 is held in a arm bar. B4 is hurt by the hold. They are locked together."
+    },
+    {
+      "beat": "D4 moves 4,1 -> 4,3; D4 tries: close the distance on B4; done; B4 looks hurt; they are within arm's reach.",
+      "flags": [],
+      "line": "D4 closes in on B4. D4: close the distance facing B4. B4 looks hurt. They are within arm's reach.",
+      "summary": "D4 closes in on B4. D4: close the distance facing B4. B4 looks hurt. They are within arm's reach."
+    },
+    {
+      "beat": "C4 tries: get back up; done (no move after: can't reach 1,3 after the action: next to A4, stay in reach).",
+      "flags": [],
+      "line": "C4 is back on their feet.",
+      "summary": "C4 is back on their feet."
+    },
+    {
+      "beat": "A4 tries: arm bar on B4; it lands perfectly; 5 damage; B4 is rattled; B4 is caught in a hold they can't escape; B4 looks badly hurt; they are locked together.",
+      "flags": [
+        "B4:submission_locked"
+      ],
+      "line": "A4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B4: a heavy hit, perfectly placed. B4 is rattled. B4 is locked in a hold they can't escape. B4 looks badly hurt. They are locked together.",
+      "summary": "A4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against B4: a heavy hit, perfectly placed. B4 is rattled. B4 is locked in a hold they can't escape. B4 looks badly hurt. They are locked together."
+    },
+    {
+      "beat": "B4 tries: do nothing; done; B4 is held in a arm bar; B4 takes 1 damage from the hold; B4 wants to give up.",
+      "flags": [
+        "B4 is held in a arm bar",
+        "B4 takes 1 damage from the hold",
+        "B4:wants_to_yield"
+      ],
+      "line": "B4 is held in a arm bar. B4 is hurt by the hold. B4 loses their nerve and wants out.",
+      "summary": "B4: do nothing (too spent or stunned to act, and lets the moment pass). B4 is held in a arm bar. B4 is hurt by the hold. B4 loses their nerve and wants out."
+    },
+    {
+      "beat": "D4 tries: pull them off on A4; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "D4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A4, but it fails. They are within arm's reach.",
+      "summary": "D4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A4, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "C4 moves 2,4 -> 1,4; C4 tries: do nothing; done.",
+      "flags": [],
+      "line": "C4 moves over by the wall.",
+      "summary": "C4 moves over by the wall. C4: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A4 tries: choke hold on B4; it lands perfectly; B4 is winded; B4 is caught in a hold they can't escape; B4 looks badly hurt; they are locked together (no move after: can't move: clinched with B4).",
+      "flags": [
+        "B4:submission_locked"
+      ],
+      "line": "A4: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B4: it works perfectly. B4 is winded. B4 is locked in a hold they can't escape. B4 looks badly hurt. A4 is exhausted. They are locked together.",
+      "summary": "A4: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against B4: it works perfectly. B4 is winded. B4 is locked in a hold they can't escape. B4 looks badly hurt. A4 is exhausted. They are locked together."
+    },
+    {
+      "beat": "B4 tries: break free on A4; it fails; B4 is held in a choke hold; they are locked together.",
+      "flags": [
+        "B4 is held in a choke hold"
+      ],
+      "line": "B4: break free against A4, but it fails. B4 is held in a choke hold. They are locked together.",
+      "summary": "B4: break free against A4, but it fails. B4 is held in a choke hold. They are locked together."
+    },
+    {
+      "beat": "D4 tries: pull them off on A4; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "D4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A4, but it fails. They are within arm's reach.",
+      "summary": "D4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A4, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "C4 moves 1,4 -> 2,3; C4 tries: tackle on A4; it misses; C4 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "C4 closes in on A4. C4: tackle against A4, but it misses. C4 is on the ground. C4 is exhausted. They are within arm's reach.",
+      "summary": "C4 closes in on A4. C4: tackle against A4, but it misses. C4 is on the ground. C4 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "A4 tries: catch breath; done; A4 is off balance; A4 drops their guard to breathe.",
+      "flags": [
+        "A4 drops their guard to breathe"
+      ],
+      "line": "A4 is off balance. A4 catches their breath. A4 drops their guard to breathe.",
+      "summary": "A4 is off balance. A4 catches their breath. A4 drops their guard to breathe."
+    },
+    {
+      "beat": "B4 tries: break free on A4; it works; B4 steadies themselves and stays in the fight; they are within arm's reach (no move after: can't move: on the ground).",
+      "flags": [
+        "B4:steadied"
+      ],
+      "line": "B4: break free against A4: it works. B4 steadies themselves and stays in the fight. B4 is exhausted. They are within arm's reach.",
+      "summary": "B4: break free against A4: it works. B4 steadies themselves and stays in the fight. B4 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "D4 tries: tackle on A4; it works; 2 damage; A4 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D4: tackle against A4: a solid hit. A4 is on the ground. D4 is exhausted. They are locked together.",
+      "summary": "D4: tackle against A4: a solid hit. A4 is on the ground. D4 is exhausted. They are locked together."
+    },
+    {
+      "beat": "C4 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C4: do nothing (too spent or stunned to act, and lets the moment pass). C4 is exhausted."
+    },
+    {
+      "beat": "A4 tries: kick from the ground on D4; it works; 4 damage; D4 is off balance.",
+      "flags": [],
+      "line": "A4: kick from the ground against D4: a heavy hit. D4 is off balance.",
+      "summary": "A4: kick from the ground against D4: a heavy hit. D4 is off balance."
+    },
+    {
+      "beat": "B4 tries: cover up; done; B4 covers up.",
+      "flags": [],
+      "line": "B4 covers up. B4 is exhausted.",
+      "summary": "B4 covers up. B4 is exhausted."
+    },
+    {
+      "beat": "D4 tries: pin down on A4; it lands perfectly; A4 is pinned down; they are locked together.",
+      "flags": [],
+      "line": "D4: pin down against A4: it works perfectly. A4 is pinned down. D4 is exhausted. They are locked together.",
+      "summary": "D4: pin down against A4: it works perfectly. A4 is pinned down. D4 is exhausted. They are locked together."
+    },
+    {
+      "beat": "C4 tries: get back up; done.",
+      "flags": [],
+      "line": "C4 is back on their feet. C4 is exhausted.",
+      "summary": "C4 is back on their feet. C4 is exhausted."
+    },
+    {
+      "beat": "A4 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A4: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B4 tries: get back up; done.",
+      "flags": [],
+      "line": "B4 is back on their feet. B4 is exhausted.",
+      "summary": "B4 is back on their feet. B4 is exhausted."
+    },
+    {
+      "beat": "D4 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "D4: do nothing (too spent or stunned to act, and lets the moment pass). D4 is exhausted."
+    },
+    {
+      "beat": "C4 moves 2,3 -> 3,3; C4 tries: close the distance on D4; done; they are within arm's reach.",
+      "flags": [],
+      "line": "C4 closes in on D4. C4: close the distance facing D4. C4 is exhausted. They are within arm's reach.",
+      "summary": "C4 closes in on D4. C4: close the distance facing D4. C4 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "A4 tries: break free on D4; it fails; they are locked together.",
+      "flags": [],
+      "line": "A4: break free against D4, but it fails. They are locked together.",
+      "summary": "A4: break free against D4, but it fails. They are locked together."
+    },
+    {
+      "beat": "B4 tries: catch breath; done; B4 is off balance; B4 drops their guard to breathe (no move after: can't reach 4,5 after the action: next to C4, stay in reach).",
+      "flags": [
+        "B4 drops their guard to breathe"
+      ],
+      "line": "B4 is off balance. B4 catches their breath. B4 drops their guard to breathe.",
+      "summary": "B4 is off balance. B4 catches their breath. B4 drops their guard to breathe."
+    },
+    {
+      "beat": "D4 tries: trip on C4; it works; C4 is on the ground; they are within arm's reach.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D4: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C4: it works. C4 is on the ground. D4 is exhausted. They are within arm's reach.",
+      "summary": "D4: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C4: it works. C4 is on the ground. D4 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "C4 tries: do nothing; done (no move after: can't move: on the ground).",
+      "flags": [],
+      "line": null,
+      "summary": "C4: do nothing (too spent or stunned to act, and lets the moment pass). C4 is exhausted."
+    },
+    {
+      "beat": "A4 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A4: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B4 tries: pull them off on D4; it fails; they are within arm's reach.",
+      "flags": [],
+      "line": "B4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D4, but it fails. They are within arm's reach.",
+      "summary": "B4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D4, but it fails. They are within arm's reach."
+    },
+    {
+      "beat": "D4 tries: catch breath; done; D4 is off balance; D4 drops their guard to breathe (no move after: can't move: clinched with A4).",
+      "flags": [
+        "D4 drops their guard to breathe"
+      ],
+      "line": "D4 is off balance. D4 catches their breath. D4 drops their guard to breathe.",
+      "summary": "D4 is off balance. D4 catches their breath. D4 drops their guard to breathe."
+    },
+    {
+      "beat": "C4 tries: get back up; done.",
+      "flags": [],
+      "line": "C4 is back on their feet. C4 is exhausted.",
+      "summary": "C4 is back on their feet. C4 is exhausted."
+    },
+    {
+      "beat": "A4 tries: break free on D4; it fails; they are locked together.",
+      "flags": [],
+      "line": "A4: break free against D4, but it fails. They are locked together.",
+      "summary": "A4: break free against D4, but it fails. They are locked together."
+    },
+    {
+      "beat": "B4 tries: pull them off on D4; it fails; they are within arm's reach (no move after: can't reach 3,5 after the action: next to C4, stay in reach).",
+      "flags": [],
+      "line": "B4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D4, but it fails. B4 is exhausted. They are within arm's reach.",
+      "summary": "B4: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against D4, but it fails. B4 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "D4 tries: arm bar on A4; it lands perfectly; 6 damage; A4 is rattled; A4 looks hurt; they are locked together.",
+      "flags": [],
+      "line": "D4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A4: a heavy hit, perfectly placed. A4 is rattled. A4 looks hurt. They are locked together.",
+      "summary": "D4: arm bar (with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up) against A4: a heavy hit, perfectly placed. A4 is rattled. A4 looks hurt. They are locked together."
+    },
+    {
+      "beat": "C5 tries: pull them off on A5; it works; A5 is off balance; B5 is pulled free of the hold; they are locked together.",
+      "flags": [
+        "B5:released"
+      ],
+      "line": "C5: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A5: it works. A5 is off balance. B5 is pulled free of the hold. They are locked together.",
+      "summary": "C5: pull them off (gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach) against A5: it works. A5 is off balance. B5 is pulled free of the hold. They are locked together."
+    },
+    {
+      "beat": "D5 moves 6,4 -> 8,4; D5 tries: close the distance on A5; done; they are apart.",
+      "flags": [],
+      "line": "D5 backs off toward the wall. D5: close the distance facing A5. They are apart.",
+      "summary": "D5 backs off toward the wall. D5: close the distance facing A5. They are apart."
+    },
+    {
+      "beat": "A5 tries: trip on C5; it fails; A5 is off balance; they are locked together.",
+      "flags": [],
+      "line": "A5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C5, but it fails. A5 is off balance. They are locked together.",
+      "summary": "A5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing C5, but it fails. A5 is off balance. They are locked together."
+    },
+    {
+      "beat": "B5 tries: get back up; done; then B5 moves 4,4 -> 4,3.",
+      "flags": [],
+      "line": "B5 is back on their feet. Then B5 moves over near the wall.",
+      "summary": "B5 is back on their feet. Then B5 moves over near the wall."
+    },
+    {
+      "beat": "C5 tries: trip on A5; it works; A5 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "C5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing A5: it works. A5 is on the ground. They are locked together.",
+      "summary": "C5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing A5: it works. A5 is on the ground. They are locked together."
+    },
+    {
+      "beat": "D5 moves 8,4 -> 8,7; D5 tries: do nothing; done.",
+      "flags": [],
+      "line": "D5 moves over by the wall.",
+      "summary": "D5 moves over by the wall. D5: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A5 tries: scramble back up; it fails; A5 is kept down by C5.",
+      "flags": [
+        "A5 is kept down by C5"
+      ],
+      "line": "A5: scramble back up (fights their way up off the floor while someone is wrapped around them), but it fails.",
+      "summary": "A5: scramble back up (fights their way up off the floor while someone is wrapped around them), but it fails."
+    },
+    {
+      "beat": "B5 moves 4,3 -> 3,3; B5 tries: tackle on C5; it misses; B5 is on the ground; they are within arm's reach.",
+      "flags": [],
+      "line": "B5 closes in on C5. B5: tackle against C5, but it misses. B5 is on the ground. They are within arm's reach.",
+      "summary": "B5 closes in on C5. B5: tackle against C5, but it misses. B5 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "C5 tries: pin down on A5; it lands perfectly; A5 is pinned down; they are locked together.",
+      "flags": [],
+      "line": "C5: pin down against A5: it works perfectly. A5 is pinned down. They are locked together.",
+      "summary": "C5: pin down against A5: it works perfectly. A5 is pinned down. They are locked together."
+    },
+    {
+      "beat": "D5 moves 8,7 -> 6,5; D5 tries: close the distance on C5; done; they are apart.",
+      "flags": [],
+      "line": "D5 goes for the broken glass. D5: close the distance facing C5. They are apart.",
+      "summary": "D5 goes for the broken glass. D5: close the distance facing C5. They are apart."
+    },
+    {
+      "beat": "A5 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B5 tries: kick from the ground on C5; it works; 3 damage; C5 is off balance.",
+      "flags": [],
+      "line": "B5: kick from the ground against C5: a solid hit. C5 is off balance.",
+      "summary": "B5: kick from the ground against C5: a solid hit. C5 is off balance."
+    },
+    {
+      "beat": "C5 tries: choke hold on A5; it lands perfectly; A5 is winded; they are locked together.",
+      "flags": [],
+      "line": "C5: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A5: it works perfectly. A5 is winded. They are locked together.",
+      "summary": "C5: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A5: it works perfectly. A5 is winded. They are locked together."
+    },
+    {
+      "beat": "D5 moves 6,5 -> 4,3; D5 tries: do nothing; done (no move after: can't reach 3,2 after the action: next to A5, stay in reach).",
+      "flags": [],
+      "line": "D5 moves over near the wall.",
+      "summary": "D5 moves over near the wall. D5: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "A5 tries: do nothing; done (no move after: can't move: clinched with C5).",
+      "flags": [],
+      "line": null,
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass)."
+    },
+    {
+      "beat": "B5 tries: get back up; done.",
+      "flags": [],
+      "line": "B5 is back on their feet.",
+      "summary": "B5 is back on their feet."
+    },
+    {
+      "beat": "C5 tries: choke hold on A5; it lands perfectly; A5 is winded; A5 is caught in a hold they can't escape; they are locked together (no move after: can't move: clinched with A5).",
+      "flags": [
+        "A5:submission_locked"
+      ],
+      "line": "C5: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A5: it works perfectly. A5 is winded. A5 is locked in a hold they can't escape. C5 is exhausted. They are locked together.",
+      "summary": "C5: choke hold (forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out) against A5: it works perfectly. A5 is winded. A5 is locked in a hold they can't escape. C5 is exhausted. They are locked together."
+    },
+    {
+      "beat": "D5 moves 4,3 -> 4,2; D5 tries: trip on B5; it lands perfectly; B5 is on the ground; they are within arm's reach.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D5 moves over near the wall. D5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5: it works perfectly. B5 is on the ground. They are within arm's reach.",
+      "summary": "D5 moves over near the wall. D5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5: it works perfectly. B5 is on the ground. They are within arm's reach."
+    },
+    {
+      "beat": "A5 tries: do nothing; done; A5 is held in a choke hold.",
+      "flags": [
+        "A5 is held in a choke hold"
+      ],
+      "line": "A5 is held in a choke hold.",
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass). A5 is held in a choke hold."
+    },
+    {
+      "beat": "B5 tries: kick from the ground on C5; it lands perfectly; 7 damage; C5 is off balance; C5 looks hurt.",
+      "flags": [],
+      "line": "B5: kick from the ground against C5: a brutal hit, perfectly placed. C5 is off balance. C5 looks hurt. B5 is exhausted.",
+      "summary": "B5: kick from the ground against C5: a brutal hit, perfectly placed. C5 is off balance. C5 looks hurt. B5 is exhausted."
+    },
+    {
+      "beat": "C5 tries: do nothing; done (no move after: can't move: clinched with A5).",
+      "flags": [],
+      "line": null,
+      "summary": "C5: do nothing (too spent or stunned to act, and lets the moment pass). C5 is exhausted."
+    },
+    {
+      "beat": "D5 moves 4,2 -> 4,3; D5 tries: close the distance on A5; done; they are within arm's reach.",
+      "flags": [],
+      "line": "D5 closes in on A5. D5: close the distance facing A5. They are within arm's reach.",
+      "summary": "D5 closes in on A5. D5: close the distance facing A5. They are within arm's reach."
+    },
+    {
+      "beat": "A5 tries: do nothing; done; A5 is held in a choke hold.",
+      "flags": [
+        "A5 is held in a choke hold"
+      ],
+      "line": "A5 is held in a choke hold.",
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass). A5 is held in a choke hold. A5 is exhausted."
+    },
+    {
+      "beat": "B5 tries: get back up; done.",
+      "flags": [],
+      "line": "B5 is back on their feet. B5 is exhausted.",
+      "summary": "B5 is back on their feet. B5 is exhausted."
+    },
+    {
+      "beat": "C5 tries: trip on B5; it fails; C5 is off balance; they are within arm's reach.",
+      "flags": [],
+      "line": "C5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5, but it fails. C5 is off balance. C5 is exhausted. They are within arm's reach.",
+      "summary": "C5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5, but it fails. C5 is off balance. C5 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "D5 moves 4,3 -> 4,4; D5 tries: tackle on B5; it works; 4 damage; B5 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D5 cuts B5 off from the door. D5: tackle against B5: a heavy hit. B5 is on the ground. They are locked together.",
+      "summary": "D5 cuts B5 off from the door. D5: tackle against B5: a heavy hit. B5 is on the ground. They are locked together."
+    },
+    {
+      "beat": "A5 tries: break free on C5; it fails; A5 is held in a choke hold; C5 looks hurt; they are locked together.",
+      "flags": [
+        "A5 is held in a choke hold"
+      ],
+      "line": "A5: break free against C5, but it fails. A5 is held in a choke hold. C5 looks hurt. A5 is exhausted. They are locked together.",
+      "summary": "A5: break free against C5, but it fails. A5 is held in a choke hold. C5 looks hurt. A5 is exhausted. They are locked together."
+    },
+    {
+      "beat": "B5 tries: do nothing; done (no move after: can't move: clinched with D5).",
+      "flags": [],
+      "line": null,
+      "summary": "B5: do nothing (too spent or stunned to act, and lets the moment pass). B5 is exhausted."
+    },
+    {
+      "beat": "C5 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "C5: do nothing (too spent or stunned to act, and lets the moment pass). C5 is exhausted."
+    },
+    {
+      "beat": "D5 tries: pin down on B5; it fails; they are locked together (no move after: can't move: clinched with B5).",
+      "flags": [],
+      "line": "D5: pin down against B5, but it fails. They are locked together.",
+      "summary": "D5: pin down against B5, but it fails. They are locked together."
+    },
+    {
+      "beat": "A5 tries: do nothing; done; A5 is held in a choke hold (no move after: can't move: clinched with C5).",
+      "flags": [
+        "A5 is held in a choke hold"
+      ],
+      "line": "A5 is held in a choke hold.",
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass). A5 is held in a choke hold. A5 is exhausted."
+    },
+    {
+      "beat": "B5 tries: scramble back up; it works.",
+      "flags": [],
+      "line": "B5: scramble back up (fights their way up off the floor while someone is wrapped around them): it works. B5 is back on their feet. B5 is exhausted.",
+      "summary": "B5: scramble back up (fights their way up off the floor while someone is wrapped around them): it works. B5 is back on their feet. B5 is exhausted."
+    },
+    {
+      "beat": "C5 tries: trip on B5; it fails; C5 is off balance; they are within arm's reach (no move after: can't move: clinched with A5).",
+      "flags": [],
+      "line": "C5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5, but it fails. C5 is off balance. C5 is exhausted. They are within arm's reach.",
+      "summary": "C5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5, but it fails. C5 is off balance. C5 is exhausted. They are within arm's reach."
+    },
+    {
+      "beat": "D5 tries: trip on B5; it works; B5 is on the ground; they are locked together.",
+      "flags": [
+        "knockdown"
+      ],
+      "line": "D5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5: it works. B5 is on the ground. They are locked together.",
+      "summary": "D5: trip (hooks a leg or sweeps their footing; whatever they hold is dropped as they fall) facing B5: it works. B5 is on the ground. They are locked together."
+    },
+    {
+      "beat": "A5 tries: do nothing; done; A5 is held in a choke hold.",
+      "flags": [
+        "A5 is held in a choke hold"
+      ],
+      "line": "A5 is held in a choke hold.",
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass). A5 is held in a choke hold. A5 is exhausted."
+    },
+    {
+      "beat": "B5 tries: cover up; done; B5 covers up.",
+      "flags": [],
+      "line": "B5 covers up. B5 is exhausted.",
+      "summary": "B5 covers up. B5 is exhausted."
+    },
+    {
+      "beat": "C5 tries: catch breath; done; C5 is off balance; C5 drops their guard to breathe (no move after: can't move: clinched with A5).",
+      "flags": [
+        "C5 drops their guard to breathe"
+      ],
+      "line": "C5 is off balance. C5 catches their breath. C5 drops their guard to breathe.",
+      "summary": "C5 is off balance. C5 catches their breath. C5 drops their guard to breathe."
+    },
+    {
+      "beat": "D5 tries: pin down on B5; it lands perfectly; B5 is pinned down; they are locked together.",
+      "flags": [],
+      "line": "D5: pin down against B5: it works perfectly. B5 is pinned down. D5 is exhausted. They are locked together.",
+      "summary": "D5: pin down against B5: it works perfectly. B5 is pinned down. D5 is exhausted. They are locked together."
+    },
+    {
+      "beat": "A5 tries: do nothing; done; A5 is held in a choke hold.",
+      "flags": [
+        "A5 is held in a choke hold"
+      ],
+      "line": "A5 is held in a choke hold.",
+      "summary": "A5: do nothing (too spent or stunned to act, and lets the moment pass). A5 is held in a choke hold. A5 is exhausted."
+    },
+    {
+      "beat": "B5 tries: do nothing; done.",
+      "flags": [],
+      "line": null,
+      "summary": "B5: do nothing (too spent or stunned to act, and lets the moment pass). B5 is exhausted."
+    }
+  ]
+}

@@ -505,24 +505,25 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
     async def second(app, pilot):
         await new_fight(app, pilot, ["pete_rammer", "lola_corredor"])
 
-    async def fight(app, pilot):
+    async def inside(app, pilot):
         await press(pilot, "escape")
         await until(pilot, lambda: app.ready)
         await until(pilot, lambda: (app.creature_dir / F.SETTINGS).exists())
+        session = app.session
         if not shown:  # something on the first fight's ground
-            R.POOL.append({"name": "beer bottle", "tags": ["light"], "at": [1, 1]})
-        shown.append({"folder": app.creature_dir, "open": R.FIGHT["dir"], "names": [c["name"] for c in app.chars],
-                      "statuses": set(R.FIGHT["status"]), "pool": list(R.POOL)})
+            session.set_ground([*session.state.ground, {"name": "beer bottle", "tags": ["light"], "at": [1, 1]}])
+        shown.append({"folder": app.creature_dir, "open": session.folder, "names": [c["name"] for c in app.chars],
+                      "statuses": set(session.state.fighters), "pool": list(session.state.ground)})
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [first, fight, second, fight, quit_menu])
+    seen = scripted(monkeypatch, [first, inside, second, inside, quit_menu])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FS.StartApp, F.FightApp, FS.StartApp, F.FightApp, FS.StartApp]
     one, two = shown
     assert one["folder"] != two["folder"] and two["open"] == two["folder"]
     assert two["names"] == ["Pete Rammer", "Lola Corredor"]
-    assert two["statuses"] <= {"Pete Rammer", "Lola Corredor"} and two["pool"] == []
+    assert two["statuses"] <= {"pete_rammer", "lola_corredor"} and two["pool"] == []  # by id
 
 
 @pytest.mark.tui_fight
@@ -587,11 +588,10 @@ def test_no_usable_scenario(monkeypatch, tmp_path):
 def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
     """A saved fight that is already over: the menu comes back saying so, the program goes on."""
     folder = fight_folder(tmp_path / "logs", "2026-10-22_090000", "aida_grassi", "zoie_ross")
-    R.open_fight(folder)
+    session = R.open_fight(folder)
     for n in ("aida_grassi", "zoie_ross"):
-        c = R.load(fighter(n))
-        R.st(c)["hp"] = -30
-        R.save(c)
+        session.edit(session.join(R.load(fighter(n))))["hp"] = -30
+    session.save()
     shown = {}
 
     async def pick(app, pilot):

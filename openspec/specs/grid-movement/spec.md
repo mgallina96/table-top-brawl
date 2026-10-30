@@ -64,10 +64,11 @@ choice. Fled fighters SHALL record no `died_at`. Resetting a sheet SHALL clear i
 
 ### Requirement: Distance is derived from positions
 
-The distance between two placed fighters SHALL be the Chebyshev distance of their cells. They SHALL be `striking`
-at distance 1 and `apart` at 2 or more, unless they are clinched, which requires distance 1. The stored
-`current_status.range` SHALL always equal this derived value, and anything that moves a fighter SHALL update it for
-everyone in the scene.
+The distance between two placed fighters SHALL be the Chebyshev distance of their cells (the two ends of a stair are
+1 apart). They SHALL be `striking` at distance 1 and `apart` at 2 or more, unless a clinch relation joins them, which
+requires distance 1: then they are `clinch`. A fighter who is unplaced, dead or fled SHALL be `apart` from everyone.
+The range band SHALL be computed from the fight state each time it is asked for and SHALL NOT be stored anywhere; every
+fight SHALL measure it on a map (the fight's own, else the default arena).
 
 #### Scenario: Diagonal is adjacent
 
@@ -78,6 +79,16 @@ everyone in the scene.
 
 - **WHEN** A and B are clinched at 2,2 and 3,2 and C stands at 5,2
 - **THEN** C is apart from both A and B
+
+#### Scenario: Not placed yet
+
+- **WHEN** A stands at 3,4 and B, who just joined, has no cell
+- **THEN** A and B are apart, and no grapple can join them
+
+#### Scenario: Nothing to keep in step
+
+- **WHEN** A at 3,4 and B at 4,4 are striking and B is pushed to 6,4
+- **THEN** they are apart, and neither status has a `range` key before or after
 
 ### Requirement: Speed
 
@@ -207,10 +218,10 @@ sheet's `side`, else `pack:<creature id>`, else none (everyone's enemy).
 
 ### Requirement: Movement actions
 
-An action with `move: "dash"` SHALL be the turn's whole movement, up to twice the actor's speed, zone of control
-applying. An action with `move: "disengage"` SHALL, on a hit, move the actor up to their speed to the chosen cell,
+An action with a `dash` step (in `before`) SHALL be the turn's whole movement, up to twice the actor's speed, zone of control
+applying. An action with a `disengage` step SHALL, on a hit, move the actor up to their speed to the chosen cell,
 ignoring zone of control from enemies adjacent to the starting cell; on a miss the actor SHALL stay. An action with
-`push: N` SHALL, on a hit, move the defender up to N cells straight away from the actor (snapped to the nearest of
+a `push` step of `cells` N SHALL, on a hit, move the defender up to N cells straight away from the actor (snapped to the nearest of
 the 8 directions), stopping before a blocking cell or another fighter, and report the cells not covered as
 `push_blocked`.
 
@@ -231,10 +242,10 @@ the 8 directions), stopping before a blocking cell or another fighter, and repor
 
 ### Requirement: Closing and slipping away
 
-An action whose `range` lists `apart` and whose `set_range` is striking or clinch SHALL be usable from distance 2:
+An action whose `range` lists `apart` and that has a `close_in` step (in `before`) SHALL be usable from distance 2:
 the actor SHALL first step into a free cell adjacent to the defender, the one on the line between them when free,
 else the first free one clockwise from north, and SHALL stay there on a miss; with no free cell it SHALL be refused
-("no room to close in"). An action with `set_range: apart` used from striking or clinch, without `move` or `push`,
+("no room to close in"). An action with a `slip_away` step used from striking or clinch
 SHALL on a hit step the actor to a free cell at distance 2 from the defender, the chosen one when valid, else the one
 farthest from every enemy; with none, the actor SHALL stay and the flag `<name> has nowhere to go` SHALL be raised.
 
@@ -266,10 +277,10 @@ and SHALL be reported as `flanked_by` with the ally's name.
 
 ### Requirement: Dragging
 
-An action with `drag: N` SHALL need the actor clinched with the defender and, on a hit, SHALL move the actor up to N
+An action with a `drag` step of `cells` N SHALL need the actor clinched with the defender and, on a hit, SHALL move the actor up to N
 cells to the chosen free cell, ignoring zone of control, with the defender ending on the last cell the actor left, the
 two still clinched and any pin or hold kept. On a miss nobody SHALL move. The common `drag` (clinch, STR vs STR|AGI,
-cost 2, `drag: 2`) SHALL be open to humanoids and beasts.
+cost 2, a `drag` step of 2 cells) SHALL be open to humanoids and beasts.
 
 #### Scenario: Dragged to the wall
 
@@ -278,7 +289,7 @@ cost 2, `drag: 2`) SHALL be open to humanoids and beasts.
 
 ### Requirement: Charging
 
-An action with `charge: true` SHALL get +1 attack and +1 damage when this turn's move covered 2 or more cells in one
+An action whose `roll` has `charge: true` SHALL get +1 attack, and its `damage` step +1 damage, when this turn's move covered 2 or more cells in one
 straight direction and ended next to the defender, reported as `charged`.
 
 #### Scenario: Running tackle
@@ -386,7 +397,7 @@ to b, or the one from b to a, crosses no opaque cell strictly between them, a di
 counting as crossing; two cells at distance 1 SHALL always see each other; it SHALL be symmetric and SHALL ignore
 fighters and objects. A cell SHALL be opaque when its
 legend entry says `opaque: true`, or when it blocks and its entry doesn't say `opaque: false`. An opponent action used
-at distance 2 or more, other than a movement action (`move`) or a closing action, SHALL be refused with "can't see
+at distance 2 or more, other than a movement action (one with a `dash` or `disengage` step) or a closing action (one with a `close_in` step), SHALL be refused with "can't see
 <name>" when the actor's cell (after the turn's move) can't see the target's.
 
 #### Scenario: A bottle through the wall
@@ -425,7 +436,7 @@ The system SHALL apply the `effects` a legend entry lists, each with `when` (`en
 their own turn, applied on entry (see "A fall on the way ends the turn"); `stay`: the cell a fighter ends their own
 turn on, after the move after the action, skipped turns included; `shoved`: a cell a fighter was pushed, dragged or
 thrown onto), an optional `check` `{stat, dc}` (d10 + stat meeting dc avoids it), and `conditions` (entries as in
-`on_hit`) and/or `damage` (dice). The `shoved` and `stay` effects SHALL apply at the end of `resolve()`, after the
+a `condition` step) and/or `damage` (dice). The `shoved` and `stay` effects SHALL apply at the end of `resolve()`, after the
 action and the move after it and before `end_turn()`: each shoved fighter's `shoved` effects in scene order, then the
 actor's `stay` effects; `upkeep()` SHALL apply `stay` effects only. Each effect SHALL apply at most once per fighter
 per turn, across both moves, and never to the dead. Each effect SHALL draw its check d10, then its damage dice.
@@ -586,9 +597,9 @@ the path of a move (`move_path()`). It SHALL come after the action and before th
 
 ### Requirement: Actions that carry their own movement don't split
 
-The system SHALL refuse a `then` for an action that carries the movement itself: one with `move` (close_in,
-back_off), `drag` or `flee`, a closing action (tackle and the other actions used from 2 cells that step in) and a
-slipping-away action (`set_range: apart` without `move` or `push`, like Hatsumi Masane's dance_floor_spin), with
+The system SHALL refuse a `then` for an action that carries the movement itself: one with a `dash` or `disengage` step (close_in,
+back_off), a `drag` or a `flee` step, a closing action (a `close_in` step: tackle and the other actions used from 2 cells
+that step in) and a slipping-away action (a `slip_away` step, like Hatsumi Masane's dance_floor_spin), with
 "<id> carries the whole move: no move after it". Every other action, self actions included (pick_up, get_up,
 catch_breath, wait), SHALL accept one.
 
@@ -842,3 +853,4 @@ the sting out, with no number.
 
 - **WHEN** a jab hits a fighter standing on the mat and doesn't knock them down
 - **THEN** the damage is not lowered
+

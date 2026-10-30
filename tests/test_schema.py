@@ -5,11 +5,20 @@ from __future__ import annotations
 import copy
 
 import pytest
-from conftest import action, sheet
+from conftest import action
+from conftest import sheet as definition
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from fights.engine import schema as S
+
+
+def sheet(name: str, stats: dict | None = None, actions: list | None = None, **extra) -> dict:
+    """A sheet as an older file has it: with a `current_status` left over (the schema checks its shape)."""
+    data = definition(name, stats, actions, **extra)
+    data["current_status"] = copy.deepcopy(data["starting_status"])
+    return data
 
 
 def test_shipped_records_validate():
@@ -22,8 +31,12 @@ def test_shipped_records_validate():
 
 
 def test_field_sets_come_from_the_models():
-    assert "compel" in S.ACTION_FIELDS and "source" not in S.ACTION_FIELDS
+    assert {"roll", "before", "always", "on_hit", "on_crit", "on_miss"} <= S.ACTION_FIELDS
+    assert "source" not in S.ACTION_FIELDS and "attack" not in S.ACTION_FIELDS
+    assert S.ROLL_FIELDS == {"attack", "defense", "to_hit", "charge", "against"}
     assert "target_tags_any" in S.REQUIRES_FIELDS
+    assert S.STEP_FIELDS["push"] == {"cells", "min_margin"}
+    assert len(S.STEP_KINDS) == 23 and set(S.STEP_KINDS) == set(S.STEP_MODELS)
     assert R.CREATURE_KEYS == S.CREATURE_FIELDS
     assert {"hp", "conditions", "holding"} <= S.STATUS_FIELDS
 
@@ -33,14 +46,29 @@ def test_field_sets_come_from_the_models():
     [
         ({"zap": 1, "zip": 2}, "unknown fields ['zap', 'zip']"),
         ({"requires": {"x": 1, "y": 2}}, "unknown requires keys ['x', 'y']"),
-        ({"submission": {"hold": {"turns": 1}}}, "unknown submission.hold keys ['turns']"),
-        ({"submission": False}, "submission must be true or an object"),
-        ({"submission": {"lock_at": 0}}, "submission.lock_at must be an integer >= 1"),
-        ({"compel": {"category": "brawl", "resist": {}}}, "compel.category: must be"),
-        ({"compel": {"resist": {}}}, "compel: needs a category and/or action ids"),
-        ({"interrupt": {"range": "far"}}, "interrupt.range must be"),
-        ({"target": "self", "interrupt": {}}, "interrupt is an object on an opponent action"),
-        ({"to_hit": True}, "to_hit must be an integer"),
+        ({"on_hit": [{"step": "submission", "hold": {"turns": 1}}]}, "on_hit[0] submission.hold: unknown keys ['turns']"),
+        ({"on_hit": [{"step": "submission", "lock_at": 0}]}, "on_hit[0] submission: lock_at must be an integer >= 1"),
+        ({"on_hit": [{"step": "compel", "category": "brawl", "resist": {}}]}, "on_hit[0] compel: category"),
+        ({"on_hit": [{"step": "compel", "category": "strike"}]}, "on_hit[0] compel: missing 'resist'"),
+        ({"on_hit": [{"step": "compel", "resist": {}}]}, "on_hit[0] compel: needs a category and/or action ids"),
+        ({"on_hit": [{"step": "break_holds", "range": "far"}]}, "on_hit[0] break_holds: range"),
+        ({"target": "self", "on_hit": [{"step": "break_holds"}]}, "on_hit[0] break_holds: only on an opponent action"),
+        ({"on_hit": [{"step": "zap"}]}, "on_hit[0]: unknown step 'zap'"),
+        ({"on_miss": [{"step": "damage", "dice": "1d4"}]}, "on_miss[0] damage: can't go in on_miss"),
+        ({"on_hit": [{"step": "damage", "dice": "1d4"}, {"step": "push", "cells": 0}]}, "on_hit[1] push: cells must be an integer >= 1"),
+        ({"on_hit": [{"step": "push", "cells": 1}, {"step": "push", "cells": 2}]}, "push appears twice"),
+        ({"on_hit": [{"step": "catch_breath", "stamina": 2}]}, "on_hit[0] catch_breath: only on a self action"),
+        ({"before": [{"step": "dash"}], "on_hit": [{"step": "unclinch"}]}, "dash and unclinch can't be combined"),
+        ({"on_hit": [{"step": "condition", "cond": "sleepy"}]}, "on_hit[0] condition: unknown condition 'sleepy'"),
+        ({"on_crit": [{"step": "condition", "cond": "dazed", "for": 2}]}, "on_crit[0] condition: unknown keys ['for']"),
+        ({"on_hit": [{"step": "condition", "cond": "dazed", "turns": 0}]}, "on_hit[0] condition: turns must be an integer >= 1"),
+        ({"on_hit": [{"step": "condition", "cond": "dazed", "min_margin": "2"}]}, "min_margin must be an integer"),
+        ({"on_miss": [{"step": "condition", "on": "self", "cond": "prone", "min_margin": 2}]}, "min_margin has no effect in on_miss"),
+        ({"on_hit": [{"step": "flee"}]}, "on_hit[0] flee: needs range [apart] and requires.not_in_reach"),
+        ({"on_hit": [{"step": "submission", "lock_at": 2, "pass_out": {"at": 1}}]}, "pass_out.at can't come before lock_at"),
+        ({"roll": {"attack": "STR|LCK", "defense": "AGI"}}, "roll.attack must be a stat or 'A|B'"),
+        ({"roll": {"attack": "STR", "defense": "AGI", "to_hit": True}}, "roll.to_hit must be an integer"),
+        ({"roll": None}, "roll must be an object"),
         ({"range": ["near"]}, "range: must be 'apart', 'striking' or 'clinch'"),
         ({"requires": {"target_has_any": [["prone", "sleepy"]]}}, "unknown condition 'sleepy'"),
         ({"category": "kung_fu"}, "category must be"),
@@ -55,7 +83,8 @@ def test_action_messages(patch, msg):
 def test_loose_check_ignores_what_only_the_editor_rejects():
     assert S.action_condition_error(action(zap=1, cost=-3)) is None
     assert S.action_condition_error({"requires": "anything"}) is None
-    assert S.action_condition_error(action(on_hit=["sleepy"])) == "on_hit: unknown condition 'sleepy'"
+    bad = {"on_hit": [{"step": "condition", "cond": "sleepy"}]}
+    assert S.action_condition_error(action(**bad)) == "on_hit[0] condition: unknown condition 'sleepy'"
 
 
 @pytest.mark.parametrize(
@@ -93,7 +122,6 @@ def test_sheet_messages():
     assert status_patch("current_status", conditions={"sleepy": 1}) == [
         "current_status.conditions: unknown conditions ['sleepy']"
     ]
-    assert status_patch("current_status", range={"B": "far"}) == ["current_status.range.B must be 'apart', 'striking' or 'clinch'"]
     assert status_patch("current_status", holding={"name": "pipe", "damage": "2x"})[0].startswith(
         "current_status.holding.damage must look like"
     )
@@ -138,7 +166,7 @@ def test_explicit_null_is_not_absent_creature(key):
     assert key in S.check_creature({**R.creature_template("wolf"), key: None})
 
 
-@pytest.mark.parametrize("key", ["attack", "defense", "interrupt", "narration"])
+@pytest.mark.parametrize("key", ["roll", "narration"])
 def test_explicit_null_is_not_absent_action(key):
     assert any(key in e for e in S.action_errors(action(**{key: None})))
 

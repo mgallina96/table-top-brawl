@@ -16,6 +16,7 @@ from textual.widgets import Static
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.ui.mapview import label_of, palette_of, side_color, standing
 
 if TYPE_CHECKING:
@@ -133,18 +134,18 @@ class RosterPane(VerticalScroll):
 
         Thresholds come from the holder's action (not stored on the sheet); without it, progress only.
         """
-        s = R.st(c)
-        hold = s.get("submission_hold") or {}
-        n = s.get("submission_progress", 0)
-        by = s.get("submission_by") or hold.get("by")
+        rel = R.hold_on(c)
+        hold = (rel or {}).get("lock") or {}
+        n = rel["progress"] if rel else 0
+        by = rel["holder"] if rel else None
         if not n or not by:
             return ""
-        holder = next((x for x in self.fight.chars if x["name"] == by), None)
+        holder = next((x for x in self.fight.chars if R.fid(x) == by), None)
         aid = hold.get("action")
         a = holder and next((x for x in R.all_actions(holder) if x["id"] == aid), None)
-        spec = R.submission_spec(a) if a else None
+        spec = Q.submission(a) if a else None
         name = hold.get("name") or (a or {}).get("name") or "submission"
-        note = f"{name} by {by.split()[0]}: {n}"
+        note = f"{name} by {(holder['name'] if holder else by).split()[0]}: {n}"
         if spec:
             note += f"/{spec['lock_at']}"
             if spec.get("pass_out"):
@@ -165,7 +166,7 @@ class RosterPane(VerticalScroll):
         actor = (
             self.fight.actor if not self.fight.over and self.fight.turn_no else None
         )  # nobody's turn before the first one
-        rows = [self.fight.by_name(n) for n in self.fight.order]
+        rows = [self.fight.by_id(n) for n in self.fight.order]
         big = len(rows) > BIG_FIGHT
         if big:  # the actor pinned first, the rest in the order v picks, the dead last
             rows = status_order(rows, actor, self.fight.status_mode, self.fight.sides)
@@ -182,18 +183,17 @@ class RosterPane(VerticalScroll):
         if not stacked:
             head += " " + "HP".center(METER_W) + " " + "Stamina".center(METER_W)
         out = Text(head + " " + "dist".rjust(4), style="dim")
-        lines: list = [None]  # the fighter each line of the roster is about (roster_click())
+        lines: list = [None]  # the fighter (id) each line of the roster is about (roster_click())
         dark = self.fight.current_theme.dark if self.fight.current_theme else True
         stripe, mine, aimed = ROSTER_BG[dark]
         for i, c in enumerate(rows):
-            name = c["name"]
             row = self._roster_row(
                 c, actor=actor, names=names, palette=palette, nw=nw, stacked=stacked, here=here, inner=inner
             )
             # every other fighter on a stripe; the actor and the target each lit in their own colour
-            bg = mine if c is actor else aimed if name == self.fight.target_name else stripe if i % 2 else None
+            bg = mine if c is actor else aimed if R.fid(c) == self.fight.target_id else stripe if i % 2 else None
             for line in row.split("\n"):
-                lines.append(name)
+                lines.append(R.fid(c))
                 line.pad_right(inner - line.cell_len)
                 if bg:
                     line.stylize_before(f"on {bg}")
@@ -225,7 +225,7 @@ class RosterPane(VerticalScroll):
         out = Text()
         if c is actor:
             out.append("▶", style="bold")
-        elif name == self.fight.target_name:
+        elif R.fid(c) == self.fight.target_id:
             out.append("◎", style="bold yellow")
         else:
             out.append(" ")
@@ -233,7 +233,7 @@ class RosterPane(VerticalScroll):
             label_of(name, names), style=f"bold {side_color(c, self.fight.sides, self.fight.side_colors, palette)}"
         )
         out.append(" ")
-        label = name + (" AI" if name in self.fight.auto else "")
+        label = name + (" AI" if R.fid(c) in self.fight.auto else "")
         if len(label) > nw:
             label = label[: nw - 1] + "…"
         out.append(label[: len(name)], style=style)
@@ -279,7 +279,7 @@ class RosterPane(VerticalScroll):
         """
         b = R.band(c)
         out = []
-        for k, v in R.st(c)["conditions"].items():
+        for k, v in {**R.st(c)["conditions"], **({"pinned": None} if R.has(c, "pinned") else {})}.items():
             if k == "wounded":
                 continue
             if k == "bleeding":
@@ -292,18 +292,21 @@ class RosterPane(VerticalScroll):
         if sub := self.submission_note(c):
             out.append(sub)
         if comp := R.compulsion(c):
-            out.append(f"→ {R.compel_what(comp)}" + (f" vs {comp['target']}" if comp.get("target") else ""))
+            out.append(
+                f"→ {R.compel_what(comp)}"
+                + (f" vs {R.name_in(comp['target'], self.fight.chars)}" if comp.get("target") else "")
+            )
         if hold := b.get("holding"):
             out.append(f"holding {hold}")
         return out
 
     def roster_click(self, line: int) -> None:
         """A click on a fighter's lines in the roster: an opponent becomes the target."""
-        names = getattr(self.fight, "roster_lines", [])
-        if self.fight.over or not 0 <= line < len(names) or names[line] is None:
+        ids = getattr(self.fight, "roster_lines", [])
+        if self.fight.over or not 0 <= line < len(ids) or ids[line] is None:
             return
-        if names[line] in [c["name"] for c in self.fight.opponents()]:
-            self.fight.actions.set_target(names[line])
+        if ids[line] in [R.fid(c) for c in self.fight.opponents()]:
+            self.fight.actions.set_target(ids[line])
 
     def next_status_order(self) -> None:
         """The roster's next order for a big fight (STATUS_ORDERS), said when the fight isn't big yet."""

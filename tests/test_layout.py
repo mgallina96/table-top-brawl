@@ -22,7 +22,14 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
 
-ENGINE = ("resolve", "ai", "rating", "balance", "schema", "vocab", "tilesets", "objectives", "paths")
+ENGINE = ("resolve", "ai", "rating", "balance", "schema", "vocab", "tilesets", "objectives", "paths", "state", "session", "events", "narration", "expect")
+# the only module state the engine keeps: caches and counters (a fight's state lives in a FightState, not here)
+GLOBALS = {
+    "ai.py": {"_CACHE", "_NEUTRAL_STYLES", "_MARCH", "_WORK"},
+    "balance.py": {"_BUILDER", "_FEATURE_TAGS"},
+    "expect.py": {"_CACHE"},
+    "resolve.py": {"path_searches"},
+}
 PACKAGE = paths.ROOT / "src" / "fights"
 BIN = Path(sys.executable).parent  # the venv's scripts folder: where uv sync installs the entry points
 
@@ -45,6 +52,18 @@ def test_engine_imports_no_textual():
     out = run("-c", code)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]"
+
+
+def test_the_engine_keeps_no_fight_in_module_state():
+    """No `global` statement in src/fights/engine/ but the caches and counters listed above: the ground, the traps,
+    the fighters' statuses and the rest of a fight are values (FightState), never module variables."""
+    found = {}
+    for path in sorted((PACKAGE / "engine").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {n for node in ast.walk(tree) if isinstance(node, ast.Global) for n in node.names}
+        if names:
+            found[path.name] = names
+    assert found == GLOBALS
 
 
 def imported_names(path: Path) -> set[str]:

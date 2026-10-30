@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Lola Corredor",
   "tier": "average",
   "style": "trickster",
@@ -35,23 +35,35 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "WIT",
-      "to_hit": 1,
-      "allow_prone": true,
+      "roll": {
+        "attack": "WIT",
+        "defense": "WIT",
+        "to_hit": 1
+      },
       "requires": {
         "self_has": [
           "prone"
         ]
       },
+      "allow_prone": true,
       "on_hit": [
-        "off_balance"
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
       ],
       "on_crit": [
-        "rattled"
+        {
+          "step": "condition",
+          "cond": "rattled"
+        }
       ],
-      "on_miss_self": [
-        "rattled"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "rattled"
+        }
       ]
     },
     {
@@ -65,10 +77,10 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI",
-      "damage": "1d4",
-      "damage_stat": "AGI",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -76,12 +88,22 @@
       },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "AGI"
+        },
+        {
+          "step": "condition",
           "cond": "off_balance",
           "min_margin": 2
         }
       ],
-      "on_miss_self": [
-        "off_balance"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -91,11 +113,19 @@
       "category": "defense",
       "target": "self",
       "cost": 1,
-      "self_conditions": [
-        "guarding"
-      ],
-      "remove_self_conditions": [
-        "rattled"
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "rattled"
+          ]
+        }
       ]
     }
   ],
@@ -106,9 +136,6 @@
     "max_stamina": 15,
     "conditions": {},
     "holding": null,
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

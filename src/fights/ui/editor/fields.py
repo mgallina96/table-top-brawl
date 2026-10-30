@@ -16,6 +16,7 @@ from textual.widgets import Checkbox, Input, Label, Select
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
+from fights.engine import schema as S
 from fights.ui.editor.dialogs import CondList, Tick
 
 if TYPE_CHECKING:
@@ -49,6 +50,16 @@ CONDS_HELP = (
     "many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; "
     "for bleeding it sets that instance). List bleeding twice for two instances."
 )
+
+
+def _roll_rows() -> list[tuple]:
+    """The `roll` object's rows: name, kind, help (the schema's description of the field) and choices."""
+    kinds = {"attack": ("stat", STAT_SPECS), "defense": ("stat", STAT_SPECS), "to_hit": ("int", ()),
+             "charge": ("bool", ()), "against": ("enum", ("target", "clinchers"))}  # fmt: skip
+    return [(name, *kinds[name][:1], S.RollParams.model_fields[name].description, kinds[name][1]) for name in kinds]
+
+
+ROLL_ROWS = _roll_rows()
 
 SECTIONS = [
     (
@@ -112,157 +123,14 @@ SECTIONS = [
                 "Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains "
                 "+1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense.",
             ),
-            Field("auto", "bool", "auto", "No roll: always succeeds (no crit)."),
             Field(
-                "attack",
-                "stat",
-                "attack",
-                "Attacker's stat: d10 + stat + to_hit + modifiers. 'A|B' uses the better of the two.",
-                STAT_SPECS,
+                "roll",
+                "toggle",
+                "rolled",
+                "Ticked: the action rolls attack against defense. Unticked: it just works (no roll, no crit; a "
+                "self action never rolls except against clinchers).",
             ),
-            Field(
-                "defense",
-                "stat",
-                "defense",
-                "Defender's stat: d10 + stat + modifiers. Ties go to the defender; a "
-                "margin of 5+ is a crit (+2 damage and on_crit). AGI defense is 2 lower when cornered.",
-                STAT_SPECS,
-            ),
-            Field(
-                "to_hit",
-                "int",
-                "to_hit",
-                "Attacker modifier, -3..3 for new actions. Each point is about 10% hit chance at even stats.",
-            ),
-        ],
-    ),
-    (
-        "Damage and effects",
-        [
-            Field(
-                "damage",
-                "dice",
-                "damage",
-                "Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit.",
-            ),
-            Field(
-                "damage_stat",
-                "stat",
-                "damage_stat",
-                "Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat.",
-                R.STATS,
-            ),
-            Field(
-                "on_hit",
-                "conds",
-                "on_hit",
-                "Conditions on the defender when it lands. " + CONDS_HELP,
-                tuple(R.CONDITIONS),
-            ),
-            Field(
-                "on_crit",
-                "conds",
-                "on_crit",
-                "Extra conditions on the defender on a crit (margin 5+). " + CONDS_HELP,
-                tuple(R.CONDITIONS),
-            ),
-            Field(
-                "set_range",
-                "enum",
-                "set_range",
-                "Distance between attacker and defender after a hit. On the grid "
-                "clinch <-> striking changes only the grip; apart from striking or clinch steps the attacker one "
-                "cell out of reach; striking or clinch on an action usable from apart closes in from 2 cells away "
-                "first (tackle).",
-                R.RANGES,
-            ),
-            Field(
-                "move",
-                "enum",
-                "move",
-                "The action is the turn's movement on the grid. dash: up to twice the "
-                "speed, zone of control applies (close_in: auto, no attack). disengage: rolled; on a hit up to the "
-                "speed, free of the enemies next to them (back_off). Not with set_range or push.",
-                R.MOVES,
-            ),
-            Field(
-                "push",
-                "int",
-                "push",
-                "On a hit the defender is pushed this many cells straight away from the "
-                "attacker, stopping before a wall or someone else (shove: 1). Empty = no push.",
-            ),
-            Field(
-                "drag",
-                "int",
-                "drag",
-                "A clinch action: on a hit the attacker moves up to this many cells to the chosen "
-                "cell and the defender follows into the cell behind, still clinched (drag: 2). Not with move, push or "
-                "set_range. Empty = no drag.",
-            ),
-            Field(
-                "charge",
-                "bool",
-                "charge",
-                "+1 attack and +1 damage when this turn's move covered 2 or more cells in "
-                "a straight line and ended next to the defender (tackle, lunge, ram).",
-            ),
-            Field(
-                "remove_target_conditions",
-                "multi",
-                "remove from target",
-                "On a hit the defender loses these. unconscious wakes them (dazed); compelled ends a compulsion.",
-                tuple(R.CONDITIONS),
-            ),
-            Field(
-                "disarm",
-                "bool",
-                "disarm",
-                "On a hit the defender drops what they hold (pair with requires.target_holding).",
-            ),
-            Field(
-                "heal",
-                "dice",
-                "heal",
-                "Restores HP to the targeted character on a hit (an ally). Capped at max HP; "
-                "a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4).",
-            ),
-        ],
-    ),
-    (
-        "Attacker",
-        [
-            Field(
-                "self_conditions",
-                "conds",
-                "self_conditions",
-                "Conditions on the attacker: always for self actions, on a hit for opponent actions. " + CONDS_HELP,
-                tuple(R.CONDITIONS),
-            ),
-            Field(
-                "on_miss_self",
-                "conds",
-                "on_miss_self",
-                "Conditions on the attacker when it misses (the price of a wild swing). " + CONDS_HELP,
-                tuple(R.CONDITIONS),
-                rolled=False,
-            ),
-            Field(
-                "remove_self_conditions",
-                "multi",
-                "remove from self",
-                "Removed from the attacker on success (pinned also releases the pin).",
-                tuple(R.CONDITIONS),
-            ),
-            Field("self_damage", "int", "self_damage", "The attacker loses this much HP (never below 1)."),
-            Field(
-                "stamina_gain",
-                "int",
-                "stamina_gain",
-                "Self actions: regain this + END // 4 stamina. Leaves them off_balance if an opponent is in reach.",
-            ),
-            Field("allow_prone", "bool", "allow_prone", "Usable while on the ground (prone, down)."),
-            Field("allow_pinned", "bool", "allow_pinned", "Usable while pinned."),
+            *[Field(f"roll.{name}", kind, name, help_, ch) for name, kind, help_, ch in ROLL_ROWS],
         ],
     ),
     (
@@ -412,201 +280,10 @@ SECTIONS = [
         ],
     ),
     (
-        "Objects",
+        "Stance",
         [
-            Field(
-                "picks_up",
-                "bool",
-                "picks_up",
-                "Self action that picks up an object from the ground pool (or a new scene object).",
-            ),
-            Field(
-                "held_damage",
-                "bool",
-                "held_damage",
-                "Damage comes from the held object (its own damage, else its "
-                "requirements, else light 1d6 / heavy 1d10). Heavy + margin 3 dazes, sharp makes them bleed. Needs "
-                "requires.holding_tag.",
-            ),
-            Field(
-                "held_after",
-                "enum",
-                "held_after",
-                "drop: thrown, leaves the hand hit or miss (one die step less). "
-                "break_if_breakable: a breakable object breaks on a hit.",
-                ("drop", "break_if_breakable"),
-            ),
-        ],
-    ),
-    (
-        "Submission",
-        [
-            Field(
-                "submission",
-                "toggle",
-                "submission",
-                "A hold. Each hit adds 1 to the defender's progress; at lock_at "
-                "they're locked (the hold's effects start, escaping is harder). Pair it with requires."
-                "target_pinned_by_self. Left with every field empty it is `true` (a plain lock after 2 hits).",
-            ),
-            Field("submission.lock_at", "int", "lock_at", "Hits needed to lock it (default 2)."),
-            Field(
-                "submission.escape_penalty",
-                "int",
-                "escape_penalty",
-                "To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked.",
-            ),
-            Field(
-                "submission.yield_check",
-                "bool",
-                "yield_check",
-                "One nerve check (d10 + NRV vs 8) the moment the lock closes; a fail makes them want to yield.",
-            ),
-            Field(
-                "submission.hold.stamina",
-                "int",
-                "hold: stamina",
-                "Stamina the locked defender loses at the end of each of their turns.",
-            ),
-            Field(
-                "submission.hold.damage",
-                "dice",
-                "hold: damage",
-                "Damage the locked defender takes at the end of each of their turns (can down them).",
-            ),
-            Field(
-                "submission.hold.conditions",
-                "conds",
-                "hold: conditions",
-                "Conditions the locked defender gets at the end of each of their turns. " + CONDS_HELP,
-                tuple(R.CONDITIONS),
-                rolled=False,
-            ),
-            Field(
-                "submission.pass_out.at",
-                "int",
-                "pass_out: at",
-                "From this hit on (>= lock_at), each hit forces a "
-                "check: d10 + check stat vs dc + (progress - at). A fail knocks them unconscious. Empty = no "
-                "knockout.",
-            ),
-            Field(
-                "submission.pass_out.turns",
-                "int",
-                "pass_out: turns",
-                "How many of their own turns they stay unconscious (default 3).",
-            ),
-            Field(
-                "submission.pass_out.check",
-                "stat",
-                "pass_out: check",
-                "Stat for the pass-out check (default END).",
-                R.STATS,
-            ),
-            Field("submission.pass_out.dc", "int", "pass_out: dc", "Difficulty of the pass-out check (default 10)."),
-        ],
-    ),
-    (
-        "Compel",
-        [
-            Field(
-                "compel",
-                "toggle",
-                "compel",
-                "A mind game for high-WIT characters (gate it with min_stat WIT 7, "
-                "contest WIT vs NRV). On a hit the defender may only use the given kind of action on their next "
-                "turns. Expensive: cost 2-4.",
-            ),
-            Field("compel.category", "multi", "category", "Categories the defender may use.", B.CATEGORIES),
-            Field(
-                "compel.actions",
-                "csv",
-                "actions",
-                "Action ids the defender may use, comma separated (close_in, back_off).",
-            ),
-            Field(
-                "compel.target",
-                "enum",
-                "target",
-                "free: any target. actor: must go after the compeller "
-                "(provoking). choose: the compeller names who, when acting (never the defender).",
-                R.COMPEL_TARGETS,
-            ),
-            Field(
-                "compel.turns",
-                "int",
-                "turns",
-                "How many of the defender's turns it lasts (1-5, default 1). The first "
-                "is always obeyed, so N turns give N-1 resist checks.",
-            ),
-            Field("compel.min_margin", "int", "min_margin", "Hit margin needed for it to take hold (default 0)."),
-            Field(
-                "compel.fallback",
-                "enum",
-                "fallback",
-                "When nothing they're compelled to do is legal: free = act "
-                "normally that turn (default), skip = lose the turn.",
-                R.COMPEL_FALLBACKS,
-            ),
-            Field(
-                "compel.resist.stat",
-                "stat",
-                "resist: stat",
-                "End of each compelled turn but the last: d10 + this stat vs dc shakes it off (default NRV).",
-                STAT_SPECS,
-            ),
-            Field(
-                "compel.resist.dc",
-                "int",
-                "resist: dc",
-                "Difficulty to shake it off (default 8). A low dc makes a long duration fair.",
-            ),
-            Field(
-                "compel.broken_by_damage",
-                "int",
-                "broken_by_damage",
-                "A hit of this much damage snaps them out of it (empty = never).",
-            ),
-        ],
-    ),
-    (
-        "Interrupt",
-        [
-            Field(
-                "interrupt",
-                "toggle",
-                "interrupt",
-                "The defender is holding someone down (pin or submission): on a "
-                "hit everyone they hold is released. Needs the held characters' sheets in the scene.",
-            ),
-            Field(
-                "interrupt.range",
-                "enum",
-                "range",
-                "Distance between the holder and each released character "
-                "(default striking; clinch breaks the hold but keeps the grapple).",
-                R.RANGES,
-            ),
-            Field("interrupt.min_margin", "int", "min_margin", "Hit margin needed to break the hold (default 0)."),
-        ],
-    ),
-    (
-        "Special",
-        [
-            Field(
-                "flee",
-                "bool",
-                "flee",
-                "On a hit the attacker gets away and leaves the fight. Opponent action, range "
-                "[apart], requires.not_in_reach (AGI vs AGI, cost 2).",
-            ),
-            Field(
-                "vs_clinchers",
-                "bool",
-                "vs_clinchers",
-                "Self action that rolls attack vs defense against every "
-                "opponent clinched with the attacker; it works only if it beats them all. Needs requires.clinched.",
-            ),
+            Field("allow_prone", "bool", "allow_prone", "Usable while on the ground (prone, down)."),
+            Field("allow_pinned", "bool", "allow_pinned", "Usable while pinned."),
         ],
     ),
 ]

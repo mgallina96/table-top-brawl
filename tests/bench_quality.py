@@ -3,7 +3,7 @@
 - versus (the strength gate, stronger-ai): `--what versus --param NAME=OLD,NEW` plays mirror duels, the same sheet
   on both sides (the roster and baselines 3-7, tests/bench_rating.py's mirror pairs), one side with ai.NAME = OLD
   and the other with NEW, then the other way round on the same seed; at least 400 (`--duels`). NAME is a module
-  attribute of ai.py (`NOISE`, `RACE_RUNS`, ...) or a field of a profile (`DUEL.race_small`); values are JSON
+  attribute of ai.py (`HAZARD_WEIGHT`, `SCORE`'s old value is gone, ...) or a field of a profile (`DUEL.depth`); values are JSON
   (`true`, `2.5`) or plain text. `--picker suggest` (default: the fight screen's AI, suggest() with `--budget`,
   first move, no repeat penalty) or `choose` (the rating's AI). Gate: the NEW side's 95% interval reaches 50%. With
   `--with-fights` it also plays mirror fights (`--fights`, `--per-side`, `--size`: OLD as red against NEW as blue,
@@ -51,6 +51,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
+from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 from fights.engine import paths  # noqa: E402
@@ -70,7 +72,6 @@ def roster_sheet(i: int, name: str, side: str) -> dict:
         return G.sheet(k, name, side)
     c = R.creature_sheet(R.creature_template(CREATURES[k - len(G.SHEETS)]), name)
     c["side"] = side
-    c["current_status"]["range"] = {}
     return c
 
 
@@ -83,20 +84,22 @@ def camps(n: int, grid: dict, seed: int, gap: int = 10, per_side: bool = False) 
     for k in range(half):
         chars.append(roster_sheet(picks[k], f"R{k}", "red"))
         chars.append(roster_sheet(picks[k], f"B{k}", "blue"))
+    chars = G.live(chars, grid)
     w, h = grid["w"], grid["h"]
     mid_x, mid_y = w // 2, h // 2
     for c in chars:
         red = c["name"].startswith("R")
         cx = mid_x - gap // 2 - 1 if red else mid_x + gap // 2 + 1
         for spread in range(2, 20):
-            cell = (min(w - 2, max(1, cx + rng.randint(-spread // 2, spread // 2))),
-                    min(h - 2, max(1, mid_y + rng.randint(-spread, spread))))
+            cell = (
+                min(w - 2, max(1, cx + rng.randint(-spread // 2, spread // 2))),
+                min(h - 2, max(1, mid_y + rng.randint(-spread, spread))),
+            )
             if not R.blocking(grid, cell) and all(R.position(o) != cell for o in chars if R.position(o)):
                 R.st(c)["position"] = list(cell)
                 break
         else:
             raise RuntimeError("no room")
-    R.sync_ranges(chars)
     return chars
 
 
@@ -105,8 +108,18 @@ def side_budget(c: dict, budgets: dict) -> ai.Budget:
     return getattr(ai, b) if isinstance(b, str) else b  # a profile's name: read when it plays (versus fights)
 
 
-def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, budgets: dict, env=frozenset(),
-         deep: bool = True, params: dict | None = None, stall: ai.Stall | None = None) -> bool:
+def turn(
+    actor: dict,
+    chars: list,
+    order: list,
+    grid: dict,
+    rng: D.Dice,
+    budgets: dict,
+    env=frozenset(),
+    deep: bool = True,
+    params: dict | None = None,
+    stall: ai.Stall | None = None,
+) -> bool:
     """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled. `params`
     {side: (name, value)} sets an ai.py parameter while that side thinks (versus). `stall` is the fight's clock:
     its quiet rounds go to suggest() and the turn is noted on it."""
@@ -121,17 +134,35 @@ def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, 
 def _turn(actor, chars, order, grid, rng, budgets, env, deep, params, stall) -> bool:
     if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
         if not R.dead(actor):
-            R.upkeep(actor, rng, grid)
-            R.cleanup(chars)
+            R.upkeep_scene(actor, rng, grid)
+            R.cleanup_scene(chars)
         return True
     with param(*(params or {}).get(actor["side"], (None, None))):
-        ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep,
-                            stall=stall.quiet if stall is not None else 0)
+        ranked = ai.suggest(
+            actor,
+            chars,
+            set(env),
+            grid=grid,
+            budget=side_budget(actor, budgets),
+            deep=deep,
+            stall=stall.quiet if stall is not None else 0,
+        )
     best = ranked[0]
-    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
-                   to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
-    R.cleanup(chars)
-    if ev.get("fled"):
+    ev = R.resolve_scene(
+        actor,
+        best["action"],
+        best["target"],
+        best["object"],
+        rng,
+        chars,
+        best["compel_target"],
+        to=best.get("to"),
+        away=best.get("away"),
+        grid=grid,
+        land=best.get("land"),
+    )
+    R.cleanup_scene(chars)
+    if ev.has(EV.Fled):
         order.remove(actor)
         chars.remove(actor)
         return False
@@ -146,13 +177,23 @@ def finished(chars: list) -> str | None:
     return next(iter(sides), "")
 
 
-def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60, stop_round: int | None = None,
-         deep: bool = True, params: dict | None = None):
+def play(
+    chars: list,
+    grid: dict,
+    seed: int,
+    budgets: dict,
+    max_rounds: int = 60,
+    stop_round: int | None = None,
+    deep: bool = True,
+    params: dict | None = None,
+):
     """A fight to the end (or `max_rounds` rounds, or `stop_round`): returns (winner side or None, rounds, order)."""
-    rng = random.Random(seed)
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    rng = D.Dice(seed)  # the same draws as random.Random(seed)
+    order = sorted(
+        chars,
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     rounds = 0
     stall = ai.Stall()
     try:
@@ -166,16 +207,21 @@ def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60
             rounds += 1
         return None, rounds, order
     finally:
-        R.POOL[:] = saved
+        pass
 
 
 # --------------------------------------------------------------------------- decisions
 
 
 def key_of(r: dict) -> tuple:
-    return (r["action"]["id"], (r["target"] or {}).get("name"), tuple(r["to"]) if r.get("to") else None,
-            (r["object"] or {}).get("name"), (r["compel_target"] or {}).get("name"),
-            tuple(r["away"]) if r.get("away") else None)
+    return (
+        r["action"]["id"],
+        (r["target"] or {}).get("name"),
+        tuple(r["to"]) if r.get("to") else None,
+        (r["object"] or {}).get("name"),
+        (r["compel_target"] or {}).get("name"),
+        tuple(r["away"]) if r.get("away") else None,
+    )
 
 
 def later_of(r: dict) -> float:
@@ -184,44 +230,69 @@ def later_of(r: dict) -> float:
 
 def reference_score(r: dict, actor, chars, env, grid) -> float:
     """The reference's playout score of move `r` on the whole scene (what suggest() would give it if it were played out)."""
-    runs = ai.lookahead(r, actor, chars, None, None, runs=ai.SIM_RUNS, env=env, cache={}, grid=grid)
-    return sum(runs) / len(runs) + later_of(r)
+    mean, _ = ai.lookahead(r, actor, chars, None, None, env=env, cache={}, grid=grid, depth=ai.SEARCH_DEPTH)
+    return mean + later_of(r)
 
 
 def compare(chars: list, actor: dict, grid: dict, cfg: dict) -> dict:
     env = set()
     budget = ai.FIGHT._replace(k_enemies=cfg["ke"], k_allies=cfg["ka"])
-    ai.RACE_RUNS = cfg["race"]
     ref = ai.suggest(actor, chars, env, grid=grid, budget=ai.DUEL)
-    saved = (ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE)
-    ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE = cfg["top"], cfg["runs"], cfg["pcells"], cfg["wide"]
+    saved = (ai.POTENTIAL_CELLS, ai.WIDE)
+    ai.POTENTIAL_CELLS, ai.WIDE = cfg["pcells"], cfg["wide"]
     try:
         t0 = time.perf_counter()
         got = ai.suggest(actor, chars, env, grid=grid, budget=budget)
         spent = time.perf_counter() - t0
     finally:
-        ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE = saved
+        ai.POTENTIAL_CELLS, ai.WIDE = saved
     best, pick = ref[0], got[0]
     same = key_of(best) == key_of(pick)
-    near = {key_of(r) for r in ref[:ai.SIM_TOP] if r.get("simulated") and (r is best or r.get("tied"))}
-    legal = R.why_not(pick["action"], actor, pick["target"], env, pick["object"], chars, pick["compel_target"],
-                      to=pick.get("to"), grid=grid) is None
+    near = {key_of(r) for r in ref[: ai.SEARCH_TOP] if r.get("simulated") and (r is best or r.get("tied"))}
+    legal = (
+        R.why_not_scene(
+            pick["action"],
+            actor,
+            pick["target"],
+            env,
+            pick["object"],
+            chars,
+            pick["compel_target"],
+            to=pick.get("to"),
+            grid=grid,
+        )
+        is None
+    )
     regret = 0.0
     if not same:
         again = next((r for r in ref if key_of(r) == key_of(pick) and r.get("simulated")), None)
         regret = best["score"] - (again["score"] if again else reference_score(pick, actor, chars, env, grid))
-    engaged = any(c is not actor and R.on_grid(c) and not ai.allied(actor, c, None)
-                  and R.cell_dist(R.position(c), R.position(actor)) <= ai.horizon(actor, budget) for c in chars)
-    return {"same": same, "equal": key_of(pick) in near or same, "regret": regret, "ref": best["score"],
-            "legal": legal, "ms": spent * 1000, "hp": R.st(actor)["hp"], "engaged": engaged, "n": len(chars), "cut": bool(pick.get("cut")),
-            "ref_pick": f"{best['action']['id']}->{(best['target'] or {}).get('name')}",
-            "pick": f"{pick['action']['id']}->{(pick['target'] or {}).get('name')}"}
+    engaged = any(
+        c is not actor
+        and R.on_grid(c)
+        and not ai.allied(actor, c, None)
+        and R.cell_dist(R.position(c), R.position(actor)) <= ai.horizon(actor, budget)
+        for c in chars
+    )
+    return {
+        "same": same,
+        "equal": key_of(pick) in near or same,
+        "regret": regret,
+        "ref": best["score"],
+        "legal": legal,
+        "ms": spent * 1000,
+        "hp": R.st(actor)["hp"],
+        "engaged": engaged,
+        "n": len(chars),
+        "cut": bool(pick.get("cut")),
+        "ref_pick": f"{best['action']['id']}->{(best['target'] or {}).get('name')}",
+        "pick": f"{pick['action']['id']}->{(pick['target'] or {}).get('name')}",
+    }
 
 
 def scene_task(args: tuple) -> list[dict]:
     """Simulate one fight of n fighters and compare the profiles on a few actors in a few of its rounds."""
     n, size, seed, rounds, actors, cfg = args
-    ai.RACE_RUNS = cfg["race"]
     grid = G.mkmap(size, f"q{size}_{os.getpid()}")
     chars = camps(n, grid, seed, gap=max(6, size // 3))
     rng = random.Random(seed)
@@ -263,8 +334,10 @@ def report_decisions(rows: list[dict]) -> dict:
         eq = sum(r["equal"] for r in sub) / len(sub)
         scale = sum(abs(r["ref"]) for r in sub) / len(sub) or 1.0
         reg = sum(r["regret"] for r in sub) / len(sub)
-        print(f"  {label:34} turns {len(sub):4d}  top-1 {top1:6.1%}  or tied with the best {eq:6.1%}  "
-              f"mean regret {reg:6.3f} = {reg / scale:6.1%} of {scale:5.2f}")
+        print(
+            f"  {label:34} turns {len(sub):4d}  top-1 {top1:6.1%}  or tied with the best {eq:6.1%}  "
+            f"mean regret {reg:6.3f} = {reg / scale:6.1%} of {scale:5.2f}"
+        )
         return top1, reg / scale
 
     (G.OUT / "decisions.json").write_text(json.dumps(rows), encoding="utf-8")
@@ -275,8 +348,10 @@ def report_decisions(rows: list[dict]) -> dict:
     for n in sorted({r["n"] for r in rows}):
         summary([r for r in rows if r["n"] == n], f"{n} fighters")
         sub = sorted(r["ms"] for r in rows if r["n"] == n)
-        print(f"      time per turn: median {sub[len(sub) // 2]:.0f} ms, 90th {sub[int(len(sub) * 0.9)]:.0f} ms, "
-              f"max {sub[-1]:.0f} ms")
+        print(
+            f"      time per turn: median {sub[len(sub) // 2]:.0f} ms, 90th {sub[int(len(sub) * 0.9)]:.0f} ms, "
+            f"max {sub[-1]:.0f} ms"
+        )
     same_action = sum(r["pick"].split("->")[0] == r["ref_pick"].split("->")[0] for r in rows) / len(rows)
     close = sum(r["regret"] <= 0.25 for r in rows) / len(rows)
     print(f"  same action (any target) {same_action:.1%}; regret within 0.25 of the reference's best {close:.1%}")
@@ -294,7 +369,6 @@ def report_decisions(rows: list[dict]) -> dict:
 def fight_task(args: tuple) -> dict:
     """One whole fight: `red` and `blue` are budget names ("fight" or "duel")."""
     per_side, size, seed, red, blue, cfg = args
-    ai.RACE_RUNS = cfg["race"]
     fight_b = ai.FIGHT._replace(k_enemies=cfg["ke"], k_allies=cfg["ka"])
     budgets = {"red": fight_b if red == "fight" else ai.DUEL, "blue": fight_b if blue == "fight" else ai.DUEL}
     grid = G.mkmap(size, f"q{size}_{os.getpid()}")
@@ -305,8 +379,15 @@ def fight_task(args: tuple) -> dict:
         if hp["red"] != hp["blue"]:
             winner = max(hp, key=hp.get)
     left = {s: sum(R.can_act(c) for c in chars if c["side"] == s) for s in ("red", "blue")}
-    return {"seed": seed, "red": red, "blue": blue, "winner": winner, "rounds": rounds, "left": left,
-            "finished": rounds < cfg["rounds"]}
+    return {
+        "seed": seed,
+        "red": red,
+        "blue": blue,
+        "winner": winner,
+        "rounds": rounds,
+        "left": left,
+        "finished": rounds < cfg["rounds"],
+    }
 
 
 def interval(wins: float, n: int) -> tuple[float, float]:
@@ -338,9 +419,11 @@ def selfplay(cfg: dict, workers: int, fights: int, per_side: int, size: int, sta
     pairs = [(score[i] + score[i + 1]) / 2 for i in range(0, len(score), 2)]  # same scene, both ways round
     pm = sum(pairs) / len(pairs)
     pse = math.sqrt(sum((x - pm) ** 2 for x in pairs) / max(1, len(pairs) - 1) / len(pairs))
-    print(f"selfplay {per_side} a side on {size}x{size}: FIGHT win share {share:.1%} (95% {lo:.1%} .. {hi:.1%}); "
-          f"paired by scene {pm - 1.96 * pse:.1%} .. {pm + 1.96 * pse:.1%}; "
-          f"draws {sum(r['winner'] is None for r in rows)}; mean rounds {sum(r['rounds'] for r in rows) / len(rows):.1f}")
+    print(
+        f"selfplay {per_side} a side on {size}x{size}: FIGHT win share {share:.1%} (95% {lo:.1%} .. {hi:.1%}); "
+        f"paired by scene {pm - 1.96 * pse:.1%} .. {pm + 1.96 * pse:.1%}; "
+        f"draws {sum(r['winner'] is None for r in rows)}; mean rounds {sum(r['rounds'] for r in rows) / len(rows):.1f}"
+    )
     return {"share": share, "lo": lo, "hi": hi, "pairs_lo": pm - 1.96 * pse, "rows": rows}
 
 
@@ -354,9 +437,11 @@ def whole_fights(cfg: dict, workers: int, fights: int, per_side: int, size: int)
         out[name] = rows
         reds = sum(r["winner"] == "red" for r in rows)
         draws = sum(r["winner"] is None for r in rows)
-        print(f"  both sides {name:5}: rounds {sum(r['rounds'] for r in rows) / len(rows):5.1f}, red wins {reds}, "
-              f"blue wins {len(rows) - reds - draws}, draws {draws}, survivors "
-              f"{sum(sum(r['left'].values()) for r in rows) / len(rows):.1f}")
+        print(
+            f"  both sides {name:5}: rounds {sum(r['rounds'] for r in rows) / len(rows):5.1f}, red wins {reds}, "
+            f"blue wins {len(rows) - reds - draws}, draws {draws}, survivors "
+            f"{sum(sum(r['left'].values()) for r in rows) / len(rows):.1f}"
+        )
 
 
 # --------------------------------------------------------------------------- standoff (ai-breaks-standoffs)
@@ -374,12 +459,11 @@ def standoff_scene() -> tuple[list[dict], dict, dict]:
         c = copy.deepcopy(R.load(str(R.resolve_scenario_path(f["sheet"], None, R.scenario_sheet_bases()))))
         c.pop("_path", None)
         assert c["name"] == f["name"], (c["name"], f["name"])
-        c["current_status"] = copy.deepcopy(c["starting_status"])
-        R.st(c)["range"] = {}
-        R.st(c)["position"] = list(f["cell"])
         chars.append(c)
-    R.sync_ranges(chars)
-    lethal = {c["name"]: spec["lethality"] for c in chars}
+    chars = G.live(chars, grid)
+    for c, f in zip(chars, spec["fighters"], strict=True):
+        R.st(c)["position"] = list(f["cell"])
+    lethal = {R.fid(c): spec["lethality"] for c in chars}
     return chars, grid, lethal
 
 
@@ -390,10 +474,12 @@ def standoff_task(args: tuple) -> dict:
     seed, pressure, step, quiet, max_rounds = args
     ai.STALL_STEP, ai.QUIET_ROUNDS = step, quiet
     chars, grid, lethal = standoff_scene()
-    rng = random.Random(seed)
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    rng = D.Dice(seed)  # the same draws as random.Random(seed)
+    order = sorted(
+        chars,
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     stall, memory = ai.Stall(), ai.Repeats()
     acts = idles = 0
     max_quiet = max_run = 0
@@ -413,26 +499,45 @@ def standoff_task(args: tuple) -> dict:
                 before = ai.Stall.view(chars, grid, None, lethal, actor=actor)
                 if not R.can_act(actor) or R.compel_stuck(actor, set(), chars):
                     if not R.dead(actor):
-                        R.upkeep(actor, rng, grid)
-                        R.cleanup(chars)
+                        R.upkeep_scene(actor, rng, grid)
+                        R.cleanup_scene(chars)
                 else:
                     fp = memory.fingerprint(actor, chars, None, grid)
-                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
-                                        order=list(order), stall=stall.quiet if pressure else 0,
-                                        repeats=memory.penalty(actor["name"], fp))
+                    ranked = ai.suggest(
+                        actor,
+                        chars,
+                        set(),
+                        None,
+                        lethal,
+                        grid=grid,
+                        budget=ai.FIGHT,
+                        order=list(order),
+                        stall=stall.quiet if pressure else 0,
+                        repeats=memory.penalty(R.fid(actor), fp),
+                    )
                     if any(r.get("simulated") for r in ranked):
-                        ranked = memory.rank(ranked, actor["name"], fp)
+                        ranked = memory.rank(ranked, R.fid(actor), fp)
                     best = ranked[0]
                     acts += 1
                     if ai.idle(best, actor, chars, None, lethal, grid=grid):
                         idles += 1
                         used[best["action"]["id"]] = used.get(best["action"]["id"], 0) + 1
                     start = R.position(actor)
-                    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars,
-                                   best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
-                                   land=best.get("land"))
-                    R.cleanup(chars)
-                    memory.record(actor["name"], best["action"]["id"], fp)
+                    ev = R.resolve_scene(
+                        actor,
+                        best["action"],
+                        best["target"],
+                        best["object"],
+                        rng,
+                        chars,
+                        best["compel_target"],
+                        to=best.get("to"),
+                        away=best.get("away"),
+                        grid=grid,
+                        land=best.get("land"),
+                    )
+                    R.cleanup_scene(chars)
+                    memory.record(R.fid(actor), best["action"]["id"], fp)
                     end = R.position(actor)
                     cells, n = streak.get(actor["name"], (frozenset(), 0))
                     if start is not None and end is not None and start != end:
@@ -452,11 +557,24 @@ def standoff_task(args: tuple) -> dict:
                 rounds += 1
         finished = finished or sum(R.can_act(c) for c in chars) <= 1
     finally:
-        R.POOL[:] = saved
-    return {"seed": seed, "pressure": pressure, "step": step, "quiet": quiet, "acts": acts, "idle": idles,
-            "max_quiet_rounds": max_quiet, "max_quiet_turns": max_run, "rounds": rounds, "finished": finished,
-            "standing": sum(R.can_act(c) for c in chars), "streak": worst[0], "streak_by": worst[1],
-            "idle_moves": used, "s": time.perf_counter() - t0}
+        pass
+    return {
+        "seed": seed,
+        "pressure": pressure,
+        "step": step,
+        "quiet": quiet,
+        "acts": acts,
+        "idle": idles,
+        "max_quiet_rounds": max_quiet,
+        "max_quiet_turns": max_run,
+        "rounds": rounds,
+        "finished": finished,
+        "standing": sum(R.can_act(c) for c in chars),
+        "streak": worst[0],
+        "streak_by": worst[1],
+        "idle_moves": used,
+        "s": time.perf_counter() - t0,
+    }
 
 
 def report_standoff(rows: list[dict], label: str) -> dict:
@@ -472,14 +590,25 @@ def report_standoff(rows: list[dict], label: str) -> dict:
             used[k] = used.get(k, 0) + v
     top = ", ".join(f"{k} {v}" for k, v in sorted(used.items(), key=lambda kv: -kv[1])[:5])
     ok = share <= 0.25 and len(done) == len(rows) and worst["streak"] <= 6
-    print(f"standoff {label}: {len(rows)} seeds, idle share {share:.1%} of {acts} acts; finished {len(done)}/"
-          f"{len(rows)}; rounds median {rounds[len(rounds) // 2]}, max {rounds[-1]}; longest quiet stretch "
-          f"{quiet[-1]} rounds (median {quiet[len(quiet) // 2]}, {max(r['max_quiet_turns'] for r in rows)} turns); "
-          f"worst two-cell streak {worst['streak']} ({worst['streak_by']}, seed {worst['seed']}); "
-          f"{sum(r['s'] for r in rows):.0f} s of play; idle moves: {top}; "
-          f"targets {'met' if ok else 'MISSED'}", flush=True)
-    return {"label": label, "share": share, "finished": len(done), "seeds": len(rows), "rounds": rounds,
-            "max_quiet": quiet[-1], "streak": worst["streak"], "ok": ok}
+    print(
+        f"standoff {label}: {len(rows)} seeds, idle share {share:.1%} of {acts} acts; finished {len(done)}/"
+        f"{len(rows)}; rounds median {rounds[len(rounds) // 2]}, max {rounds[-1]}; longest quiet stretch "
+        f"{quiet[-1]} rounds (median {quiet[len(quiet) // 2]}, {max(r['max_quiet_turns'] for r in rows)} turns); "
+        f"worst two-cell streak {worst['streak']} ({worst['streak_by']}, seed {worst['seed']}); "
+        f"{sum(r['s'] for r in rows):.0f} s of play; idle moves: {top}; "
+        f"targets {'met' if ok else 'MISSED'}",
+        flush=True,
+    )
+    return {
+        "label": label,
+        "share": share,
+        "finished": len(done),
+        "seeds": len(rows),
+        "rounds": rounds,
+        "max_quiet": quiet[-1],
+        "streak": worst["streak"],
+        "ok": ok,
+    }
 
 
 def standoff(args) -> list[dict]:
@@ -495,8 +624,9 @@ def standoff(args) -> list[dict]:
         with ProcessPoolExecutor(args.workers) as ex:
             rows = list(ex.map(standoff_task, tasks))
         label = f"pressure {step:g}/{quiet}" if pressure else "pressure off"
-        (G.OUT / f"standoff_{label.replace(' ', '_').replace('/', '-')}.json").write_text(json.dumps(rows),
-                                                                                         encoding="utf-8")
+        (G.OUT / f"standoff_{label.replace(' ', '_').replace('/', '-')}.json").write_text(
+            json.dumps(rows), encoding="utf-8"
+        )
         out.append(report_standoff(rows, label))
     return out
 
@@ -514,26 +644,27 @@ def deathmatch_scene(seed: int) -> tuple[list[dict], dict, dict, dict]:
     grid = R.load_map(sc["map_path"]) if sc["map_path"] else R.default_grid()
     rng = random.Random(seed)
     picks = rng.sample(range(len(G.SHEETS)), 2)
-    chars, lethal, count = [], {}, {}
+    chars, lethal, count, cells = [], {}, {}, []
     for f in sc["fighters"]:
         tpl = R.creature_template(f["creature"])
         k = count[f["creature"]] = count.get(f["creature"], 0) + 1
         c = R.creature_sheet(tpl, tpl["name"] if k == 1 else f"{tpl['name']} {k}")
         if f.get("side"):
             c["side"] = f["side"]
-        R.st(c)["position"] = list(f["at"])
         chars.append(c)
+        cells.append(f["at"])
     for k, s in zip(picks, sc["slots"], strict=True):
         c = G.sheet(k, s["label"], s["side"])
         c["_sheet"] = G.SHEETS[k].stem
-        R.st(c)["position"] = list(s["at"])
         if s.get("lethality"):
-            lethal[c["name"]] = s["lethality"]
+            lethal[R.fid(c)] = s["lethality"]
         chars.append(c)
-    R.sync_ranges(chars)
-    R.POOL[:] = []
+        cells.append(s["at"])
+    chars = G.live(chars, grid)
+    for c, cell in zip(chars, cells, strict=True):
+        R.st(c)["position"] = list(cell)
     for o in sc["objects"]:
-        R.spawn_object(o["name"], at=o["at"], grid=grid)
+        chars[0].session.spawn_object(o["name"], 1, o["at"])
     return chars, grid, lethal, sc
 
 
@@ -551,11 +682,11 @@ def deathmatch_wave(sc: dict, rnd: int, chars: list, order: list, lethal: dict) 
             if f.get("side"):
                 c["side"] = f["side"]
             if f.get("lethality"):
-                lethal[c["name"]] = f["lethality"]
+                lethal[R.fid(c)] = f["lethality"]
+            c = chars[0].session.join(c, R.fresh_status(c))
             R.st(c)["position"] = list(f["at"])
             chars.append(c)
             order.append(c)
-            R.sync_ranges(chars)
 
 
 def deathmatch_task(args: tuple) -> dict:
@@ -563,11 +694,14 @@ def deathmatch_task(args: tuple) -> dict:
     the fighters' acts (not the traps'), the ones aimed at a fixture, whether one side was left standing (the traps
     don't count, as on the fight screen) and the rounds it took."""
     seed, max_rounds = args
-    saved = list(R.POOL)
     chars, grid, lethal, sc = deathmatch_scene(seed)
     sheets = [c["_sheet"] for c in chars if c.get("_sheet")]
-    rng = random.Random(seed)
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    rng = D.Dice(seed)  # the same draws as random.Random(seed)
+    order = sorted(
+        chars,
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     stall, memory = ai.Stall(), ai.Repeats()
     acts = at_trap = 0
     first: dict = {}  # each slot fighter's first act that was aimed at someone: who
@@ -588,18 +722,30 @@ def deathmatch_task(args: tuple) -> dict:
                     winner = next(iter(left), "")
                     break
                 before = ai.Stall.view(chars, grid, None, lethal, actor=actor)
-                if (not R.can_act(actor) or R.compel_stuck(actor, set(), chars)
-                        or R.fixed_idle(actor, set(), chars, grid)):
+                if (
+                    not R.can_act(actor)
+                    or R.compel_stuck(actor, set(), chars)
+                    or R.fixed_idle(actor, set(), chars, grid)
+                ):
                     if not R.dead(actor):
-                        R.upkeep(actor, rng, grid)
-                        R.cleanup(chars)
+                        R.upkeep_scene(actor, rng, grid)
+                        R.cleanup_scene(chars)
                 else:
                     fp = memory.fingerprint(actor, chars, None, grid)
-                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
-                                        order=list(order), stall=stall.quiet,
-                                        repeats=memory.penalty(actor["name"], fp))
+                    ranked = ai.suggest(
+                        actor,
+                        chars,
+                        set(),
+                        None,
+                        lethal,
+                        grid=grid,
+                        budget=ai.FIGHT,
+                        order=list(order),
+                        stall=stall.quiet,
+                        repeats=memory.penalty(R.fid(actor), fp),
+                    )
                     if any(r.get("simulated") for r in ranked):
-                        ranked = memory.rank(ranked, actor["name"], fp)
+                        ranked = memory.rank(ranked, R.fid(actor), fp)
                     best = ranked[0]
                     if not R.fixed(actor):
                         acts += 1
@@ -608,11 +754,21 @@ def deathmatch_task(args: tuple) -> dict:
                         at_trap += hit_trap
                         if t is not None and actor.get("_sheet") and actor["name"] not in first:
                             first[actor["name"]] = t["name"]
-                    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars,
-                                   best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
-                                   land=best.get("land"))
-                    R.cleanup(chars)
-                    memory.record(actor["name"], best["action"]["id"], fp)
+                    ev = R.resolve_scene(
+                        actor,
+                        best["action"],
+                        best["target"],
+                        best["object"],
+                        rng,
+                        chars,
+                        best["compel_target"],
+                        to=best.get("to"),
+                        away=best.get("away"),
+                        grid=grid,
+                        land=best.get("land"),
+                    )
+                    R.cleanup_scene(chars)
+                    memory.record(R.fid(actor), best["action"]["id"], fp)
                     if ev.get("fled"):
                         order.remove(actor)
                         chars.remove(actor)
@@ -622,9 +778,18 @@ def deathmatch_task(args: tuple) -> dict:
         if winner is None and len(left := standing_sides()) <= 1:
             winner = next(iter(left), "")
     finally:
-        R.POOL[:] = saved
-    return {"seed": seed, "sheets": sheets, "acts": acts, "at_trap": at_trap, "finished": winner is not None,
-            "winner": winner or None, "rounds": rounds, "first": first, "s": time.perf_counter() - t0}
+        pass
+    return {
+        "seed": seed,
+        "sheets": sheets,
+        "acts": acts,
+        "at_trap": at_trap,
+        "finished": winner is not None,
+        "winner": winner or None,
+        "rounds": rounds,
+        "first": first,
+        "s": time.perf_counter() - t0,
+    }
 
 
 def report_deathmatch(rows: list[dict], label: str = "") -> dict:
@@ -639,11 +804,14 @@ def report_deathmatch(rows: list[dict], label: str = "") -> dict:
     firsts = [n for r in rows for n in r["first"].values()]
     trap_first = sum(n.startswith("Blade") for n in firsts) / max(1, len(firsts))
     ok = share < 0.10 and len(rows) >= 100
-    print(f"deathmatch{label}: {len(rows)} seeds, {share:.1%} of {acts} acts aimed at a fixture (first blow at a "
-          f"trap {trap_first:.0%}); finished {len(done)}/{len(rows)} ({len(done) / max(1, len(rows)):.0%}); rounds "
-          f"to the end mean {mean:.1f}, median {rounds[len(rounds) // 2]}, max {rounds[-1]}; won by "
-          f"{', '.join(f'{k} {v}' for k, v in sorted(wins.items()))}; {sum(r['s'] for r in rows):.0f} s of play; "
-          f"target (under 10% over 100+ seeds) {'met' if ok else 'MISSED'}", flush=True)
+    print(
+        f"deathmatch{label}: {len(rows)} seeds, {share:.1%} of {acts} acts aimed at a fixture (first blow at a "
+        f"trap {trap_first:.0%}); finished {len(done)}/{len(rows)} ({len(done) / max(1, len(rows)):.0%}); rounds "
+        f"to the end mean {mean:.1f}, median {rounds[len(rounds) // 2]}, max {rounds[-1]}; won by "
+        f"{', '.join(f'{k} {v}' for k, v in sorted(wins.items()))}; {sum(r['s'] for r in rows):.0f} s of play; "
+        f"target (under 10% over 100+ seeds) {'met' if ok else 'MISSED'}",
+        flush=True,
+    )
     return {"share": share, "acts": acts, "finished": len(done), "seeds": len(rows), "mean_rounds": mean, "ok": ok}
 
 
@@ -676,7 +844,7 @@ def param(name: str | None, value):
 
 
 def parse_param(text: str) -> tuple[str, object, object]:
-    """"NAME=OLD,NEW" -> (NAME, old, new); values are JSON when they parse, else text."""
+    """ "NAME=OLD,NEW" -> (NAME, old, new); values are JSON when they parse, else text."""
     name, _, values = text.partition("=")
     old, sep, new = values.partition(",")
     if not name or not sep:
@@ -703,17 +871,27 @@ class Versus:
 
     def __call__(self, actor, foe, acts, scene, grid, rng):
         from fights.engine import rating as RT
+
         with param(self.name, self.value):
             if self.how == "choose":
                 return RT.pick_choose(actor, foe, acts, scene, grid, rng)
             r = ai.suggest(actor, scene, set(), RT.DUEL_SIDES, acts=acts, grid=grid, budget=getattr(ai, self.budget))[0]
-            return ai.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
-                           r.get("land"), then=r.get("then"))
+            return ai.Move(
+                r["action"],
+                r["target"],
+                r["object"],
+                r["compel_target"],
+                r.get("to"),
+                r.get("away"),
+                r.get("land"),
+                then=r.get("then"),
+            )
 
 
 def versus_duel_task(args: tuple) -> dict:
     """One mirror pair on one seed: OLD as the Fighter and NEW as the Opponent, then the other way round."""
     from fights.engine import rating as RT
+
     name, sheet, seed, old, new, pool = args
     one = RT.duel(sheet, sheet, seed, pool, picker=(old, new))
     two = RT.duel(sheet, sheet, seed, pool, picker=(new, old))
@@ -721,8 +899,13 @@ def versus_duel_task(args: tuple) -> dict:
     def score(r, side):
         return 0.5 if r["winner"] is None else float(r["winner"] == side)
 
-    return {"name": name, "seed": seed, "scores": [score(one, 1), score(two, 0)], "turns": [one["turns"], two["turns"]],
-            "draws": [one["winner"] is None, two["winner"] is None]}
+    return {
+        "name": name,
+        "seed": seed,
+        "scores": [score(one, 1), score(two, 0)],
+        "turns": [one["turns"], two["turns"]],
+        "draws": [one["winner"] is None, two["winner"] is None],
+    }
 
 
 def versus_fight_task(args: tuple) -> dict:
@@ -736,13 +919,18 @@ def versus_fight_task(args: tuple) -> dict:
         hp = {s: sum(max(0, R.st(c)["hp"]) for c in chars if c["side"] == s) for s in ("red", "blue")}
         if hp["red"] != hp["blue"]:
             winner = max(hp, key=hp.get)
-    return {"seed": seed, "score": 0.5 if winner is None else float(winner == new_side), "rounds": n,
-            "draw": winner is None}
+    return {
+        "seed": seed,
+        "score": 0.5 if winner is None else float(winner == new_side),
+        "rounds": n,
+        "draw": winner is None,
+    }
 
 
 def versus(args) -> dict:
     """The strength gate: NEW against OLD in mirror duels (and fights): NEW's win share with its 95% interval."""
     import bench_rating as BR
+
     name, old, new = parse_param(args.param)
     pool = R.common_actions()
     out = {"param": name, "old": old, "new": new}
@@ -751,17 +939,26 @@ def versus(args) -> dict:
         po, pn = (Versus(name, old, args.picker, args.budget), Versus(name, new, args.picker, args.budget))
         t0 = time.perf_counter()
         with ProcessPoolExecutor(args.workers) as ex:
-            rows = list(ex.map(versus_duel_task, [(n, s, seed, po, pn, pool) for n, s, _, _, seed in pairs],
-                               chunksize=2))
+            rows = list(
+                ex.map(versus_duel_task, [(n, s, seed, po, pn, pool) for n, s, _, _, seed in pairs], chunksize=2)
+            )
         sc = [x for r in rows for x in r["scores"]]
         lo, hi = interval(sum(sc), len(sc))
         share = sum(sc) / len(sc)
-        out.update(duels=len(sc), share=share, lo=lo, hi=hi,
-                   draws=sum(d for r in rows for d in r["draws"]) / len(sc), passes=hi >= 0.5 and len(sc) >= 400)
-        print(f"versus {name}: {old!r} -> {new!r}, {args.picker} picks: NEW wins {share:.1%} (95% {lo:.1%} .. "
-              f"{hi:.1%}) of {len(sc)} mirror duels, draws {out['draws']:.1%}, {time.perf_counter() - t0:.0f} s: "
-              f"{'passes' if out['passes'] else 'too few duels for' if len(sc) < 400 else 'FAILS'} the gate",
-              flush=True)
+        out.update(
+            duels=len(sc),
+            share=share,
+            lo=lo,
+            hi=hi,
+            draws=sum(d for r in rows for d in r["draws"]) / len(sc),
+            passes=hi >= 0.5 and len(sc) >= 400,
+        )
+        print(
+            f"versus {name}: {old!r} -> {new!r}, {args.picker} picks: NEW wins {share:.1%} (95% {lo:.1%} .. "
+            f"{hi:.1%}) of {len(sc)} mirror duels, draws {out['draws']:.1%}, {time.perf_counter() - t0:.0f} s: "
+            f"{'passes' if out['passes'] else 'too few duels for' if len(sc) < 400 else 'FAILS'} the gate",
+            flush=True,
+        )
     if args.with_fights:
         tasks = []
         for s in range(args.fights // 2):
@@ -774,16 +971,22 @@ def versus(args) -> dict:
         flo, fhi = interval(sum(fs), len(fs))
         out.update(fights=len(fs), fight_share=sum(fs) / len(fs), fight_lo=flo, fight_hi=fhi)
         where = args.map or f"{args.size}x{args.size}"
-        print(f"  mirror fights {args.per_side} a side on {where}: NEW wins {sum(fs) / len(fs):.1%} "
-              f"(95% {flo:.1%} .. {fhi:.1%}) of {len(fs)}, draws {sum(r['draw'] for r in fights)}", flush=True)
+        print(
+            f"  mirror fights {args.per_side} a side on {where}: NEW wins {sum(fs) / len(fs):.1%} "
+            f"(95% {flo:.1%} .. {fhi:.1%}) of {len(fs)}, draws {sum(r['draw'] for r in fights)}",
+            flush=True,
+        )
     return out
 
 
 def run(argv: list[str] | None = None) -> int:
     import argparse
+
     p = argparse.ArgumentParser()
     p.add_argument(bench_data.SHIPPED_FLAG, action="store_true", help=bench_data.SHIPPED_HELP)
-    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "standoff", "deathmatch", "all"])
+    p.add_argument(
+        "--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "standoff", "deathmatch", "all"]
+    )
     p.add_argument("--seeds", type=int, default=20, help="standoff: seeds per setting; deathmatch: seeds")
     p.add_argument("--stall", default="1.0/2", help="standoff: STALL_STEP/QUIET_ROUNDS settings tried, comma separated")
     p.add_argument("--no-off", action="store_true", help="standoff: skip the run with the pressure off")
@@ -799,16 +1002,12 @@ def run(argv: list[str] | None = None) -> int:
     p.add_argument("--map", help="versus: the mirror fights' map file (default: a synthetic --size map)")
     p.add_argument("--ke", type=int, default=ai.K_ENEMIES)
     p.add_argument("--ka", type=int, default=ai.K_ALLIES)
-    p.add_argument("--race", type=int, default=ai.RACE_RUNS)
     p.add_argument("--rounds", type=int, default=60)
     p.add_argument("--start", type=int, default=0, help="first scene seed of this batch of self-play")
-    p.add_argument("--top", type=int, default=ai.SIM_TOP)
-    p.add_argument("--runs", type=int, default=ai.SIM_RUNS)
     p.add_argument("--pcells", type=int, default=ai.POTENTIAL_CELLS)
     p.add_argument("--wide", type=int, default=1)
     args, _ = p.parse_known_args(argv if argv is not None else sys.argv[1:])
-    cfg = {"ke": args.ke, "ka": args.ka, "race": args.race, "rounds": args.rounds, "top": args.top,
-           "runs": args.runs, "pcells": args.pcells, "wide": args.wide}
+    cfg = {"ke": args.ke, "ka": args.ka, "rounds": args.rounds, "pcells": args.pcells, "wide": args.wide}
     print("config", cfg)
     if args.what == "standoff":
         if args.rounds == 60:  # the default of the other fights: the standoff's cap is 200

@@ -4,19 +4,19 @@
 TBD - created by archiving change add-user-manual. Update Purpose after archive.
 ## Requirements
 ### Requirement: README front page
-`README.md` SHALL be the project's front page for users. It says what the project is (a dice-based brawl resolver for fiction with a grid fight screen and an editor), how to install it (`uv sync`), how to play a shipped scenario in at most two commands, and where to go next: the manual for players, the manual for creators, and a short "for developers" section of three lines linking to the tests, `docs/dev/`, `openspec/` and `CLAUDE.md`. It SHALL NOT state behaviour the apps no longer have.
+`README.md` SHALL be the project's front page for users. It says what the project is (a dice-based brawl resolver for fiction with a grid fight screen and an editor), how to install it (`uv sync`), how to play a shipped scenario in at most two commands, and where to go next: the manual for players, the manual for creators, and a short "for developers" section of three lines linking to the tests, `docs/dev/architecture.md`, `openspec/` and `CLAUDE.md`. It SHALL NOT state behaviour the apps no longer have, nor name a V1 internal (`R.FIGHT`, `current_status`, `set_range`).
 
 #### Scenario: A new user plays a scenario from the README
 - **WHEN** a reader follows the README's commands on a fresh clone
-- **THEN** `uv sync` installs the dependencies and `uv run fight --scenario dogs_in_the_alley` (or `uv run fight` and the start menu's "New scenario") opens a playable fight
+- **THEN** `uv sync` installs the dependencies and `uv run fight --scenario "Dogs in the Alley"` (or `uv run fight` and the start menu's "New scenario") opens a playable fight
 
 #### Scenario: No stale claims
 - **WHEN** the README is read after this change
-- **THEN** it doesn't say "there is no distance tracking", and it mentions the grid, maps and scenarios
+- **THEN** it doesn't say "there is no distance tracking" or name `current_status`, and it mentions the grid, maps and scenarios
 
 #### Scenario: Onward links
 - **WHEN** a reader reaches the end of the README
-- **THEN** it links to `docs/manual/README.md` and to the manual's players and creators paths, and its developer section links to `docs/dev/`, `openspec/` and `CLAUDE.md`
+- **THEN** it links to `docs/manual/README.md` and to the manual's players and creators paths, and its developer section links to `docs/dev/architecture.md`, `openspec/` and `CLAUDE.md`
 
 ### Requirement: Manual layout with a path per reader
 The manual SHALL live in `docs/manual/` as Markdown pages, one page per topic, with `docs/manual/README.md` as its contents page. The contents page lists the pages in two paths, "I want to play" (`getting-started.md`, `playing.md`, `fight-screen.md`, `map.md`, `ai.md`, `rules.md`, `keys.md`) and "I want to make things" (`characters.md`, `actions.md`, `objects.md`, `creatures.md`, `maps.md`, `scenarios.md`, `editor.md`, `command-line.md`, with `rules.md` and `keys.md` shared). Screenshots live in `docs/manual/images/`. The manual SHALL NOT need a site generator to read.
@@ -49,25 +49,32 @@ The creators' pages SHALL explain how to make each kind of content and where it 
 
 #### Scenario: Making a scenario with waves
 - **WHEN** a creator reads `scenarios.md`
-- **THEN** it walks through making a scenario in the editor (map, slots, zones, an objective, a wave), using a shipped scenario such as `wolves_in_the_park` as the worked example, and says how to play it with `uv run fight --scenario NAME`
+- **THEN** it walks through making a scenario in the editor (map, slots, zones, an objective, a wave), using a shipped scenario such as "Wolves in the Park" as the worked example, and says how to play it with `uv run fight --scenario NAME`
 
 #### Scenario: Driving a fight from the command line
 - **WHEN** a narrator reads `command-line.md`
 - **THEN** it shows `uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5` and explains the outcome JSON's `summary` (prose with no numbers) and its flags
 
 ### Requirement: Examples use shipped data and work
-Every example in the manual SHALL use data that ships with the project (the scenarios `death_match`, `dogs_in_the_alley`, `wolves_in_the_park`; the sheets in `data/fighters/`; the maps in `data/maps/`; the common actions, objects and creatures) or say plainly that a path is a placeholder (`data/fighters/a.json`). Every procedure SHALL have been tried in the app, or in a headless session, when it is written. The check that a named file exists SHALL report a missing one as a pytest warning, not a failure, so that renaming content never breaks the build.
+Every example in the manual SHALL use data that ships with the project (the scenarios "Death Match", "Dogs in the Alley", "Wolves in the Park", by their names, since files are uuids; the sheets in `data/fighters/`; the maps in `data/maps/`; the common actions, objects and creatures) or say plainly that a path is a placeholder (`data/fighters/a.json`). Every procedure SHALL have been tried in the app, or in a headless session, when it is written. The check that a named file exists SHALL report a missing one as a pytest warning, not a failure, so that renaming content never breaks the build.
 
 #### Scenario: A named scenario exists
 - **WHEN** a page names a scenario, map or fighter file as something to run
 - **THEN** that file exists in `data/scenarios/`, `data/maps/` or `data/fighters/`
 
 #### Scenario: A renamed scenario
-- **WHEN** `data/scenarios/dogs_in_the_alley.json` is renamed and a manual page still names it
+- **WHEN** the scenario "Dogs in the Alley" is renamed and a manual page still names it
 - **THEN** `tests/test_manual.py` passes with a warning naming the page and the missing file
 
 ### Requirement: Generated reference sections
-The key reference in `keys.md`, the action field reference in `actions.md`, and the sheet and creature field references in `characters.md` and `creatures.md` SHALL be generated by `docs/manual/generate.py`, between the markers `<!-- generated: NAME -->` and `<!-- end generated -->` (NAME is `keys`, `action-fields`, `sheet-fields` or `creature-fields`). Keys come from the fight screen's key table (`fight.KEY_GROUPS` through `fight.key_rows()`, by group: General, Turn, Panes, AI, Map with the map's own keys, Fight) and from the `BINDINGS` of the editor's app and screens, by screen. Field references come from the editor's form sections (`editor.SECTIONS`, `SHEET_SECTIONS`, `CREATURE_SECTIONS`): each field's label, kind and help text, by section. Running the script rewrites only what lies between the markers.
+The manual's reference sections SHALL be generated by `docs/manual/generate.py`, between the markers `<!-- generated: NAME -->` and `<!-- end generated -->`:
+- `keys` in `keys.md`: from the fight screen's key table (`fight.KEY_GROUPS` through `fight.key_rows()`, by group: General, Turn, Panes, AI, Map with the map's own keys, Fight) and from the `BINDINGS` of the editor's app and screens, by screen;
+- `action-fields`, `sheet-fields`, `creature-fields` and `object-fields` in `actions.md`, `characters.md`, `creatures.md` and `objects.md`: from the editor's form sections, each field's label, kind and help text, by section;
+- `tournament-fields` in `tournaments.md`: from the tournament fields and their help;
+- `step-types` in `actions.md`: from the effect-step registry, one entry per step type with its name as written in an action's JSON, a one-line description, and its fields (name, kind, help);
+- `event-types` in `command-line.md`: from the outcome's event classes, one entry per event with its `type`, its fields, and one line on when it comes.
+
+The same `step-types` block SHALL be written into the `brawl-character` skill's `references/action_schema.md`, between the same markers. The script SHALL refuse to write when a step type or an event type has no description, or one of its fields has no help, naming it. Running the script rewrites only what lies between the markers.
 
 #### Scenario: A new key appears in the manual
 - **WHEN** a binding is added to a group of `fight.KEY_GROUPS` and `uv run python docs/manual/generate.py` runs
@@ -76,6 +83,18 @@ The key reference in `keys.md`, the action field reference in `actions.md`, and 
 #### Scenario: Field help in the manual
 - **WHEN** the action field reference is generated
 - **THEN** its "Basics" section lists `category` with the help text "strike, grapple, movement, defense, dirty, improvised or recovery. ..." as the editor shows it
+
+#### Scenario: A new step type appears in the manual and the skill
+- **WHEN** a step type is added to the registry with a description and help on each field, and `uv run python docs/manual/generate.py` runs
+- **THEN** the `step-types` block of `docs/manual/actions.md` and of `.claude/skills/brawl-character/references/action_schema.md` list it with its fields, and `tests/test_manual.py` passes
+
+#### Scenario: An undocumented step is refused
+- **WHEN** a step type in the registry has a field with no help and `generate.py` runs
+- **THEN** it exits with an error naming the step type and the field, and writes nothing
+
+#### Scenario: The event reference
+- **WHEN** `generate.py` runs
+- **THEN** the `event-types` block of `command-line.md` lists, for each event class of the outcome, its `type` as it appears in the outcome JSON and its fields
 
 ### Requirement: Checks that keep the manual in step
 `tests/test_manual.py` SHALL fail when:
@@ -97,7 +116,7 @@ The key reference in `keys.md`, the action field reference in `actions.md`, and 
 - **THEN** the test fails naming `--fast` and `fight`; `--scenario`, `--auto`, `--delay`, `--tiles` and `--resume` pass
 
 ### Requirement: Generated screenshots
-The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by `docs/manual/screenshots.py`, which drives the apps headless (Textual's `run_test()` and `export_screenshot()`, no extra dependency) from a list of recipes: a name, the app and its arguments, a terminal size, and steps (keys to press, a condition to wait for). Every recipe uses a fixed seed, the `dark` tileset, and motion and callouts off unless the shot shows them, and waits on what the shot shows, never on a timed pause. `--only NAME` regenerates one shot; with no option every shot is regenerated. The shots cover at least the scenario picker, the slot screen, placement, the fight screen mid-fight at 160×45, a move preview, the big map with its log strip, the overview, an overlay, an AI suggestion, the keys screen, the editor on an action with its balance figures, a fighter's strength panel, the map painter and the scenario placer. The old `docs/screenshots/` files are left as they are.
+The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by `docs/manual/screenshots.py`, which drives the apps headless (Textual's `run_test()` and `export_screenshot()`, no extra dependency) from a list of recipes: a name, the app and its arguments, a terminal size, and steps (keys to press, a condition to wait for). Every recipe uses a fixed seed, the `dark` tileset, and motion and callouts off unless the shot shows them, and waits on what the shot shows, never on a timed pause. `--only NAME` regenerates one shot; with no option every shot is regenerated. The shots cover at least the scenario picker, the slot screen, placement, the fight screen mid-fight at 160×45, a move preview, the big map with its log strip, the overview, an overlay, an AI suggestion, the keys screen, the editor on an action with its balance figures, a fighter's strength panel, the map painter and the scenario placer. The repository SHALL hold no other screenshot folder: the old `docs/screenshots/` is removed.
 
 #### Scenario: Regenerating one shot
 - **WHEN** `uv run python docs/manual/screenshots.py --only keys` runs
@@ -111,6 +130,10 @@ The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by
 - **WHEN** `docs/manual/images/` is listed
 - **THEN** every SVG in it is referenced by at least one manual page and has a recipe
 
+#### Scenario: No old screenshots
+- **WHEN** the repository is listed after this change
+- **THEN** `docs/screenshots/` doesn't exist
+
 ### Requirement: The screenshot script is tested
 `tests/test_manual.py` SHALL run one cheap recipe of `docs/manual/screenshots.py` into `tmp_path` and check that it writes a non-empty SVG, without touching `docs/manual/images/`. The full run is offline, by hand.
 
@@ -123,11 +146,15 @@ The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by
 - **THEN** no file under `docs/manual/images/` is written
 
 ### Requirement: User-facing changes update the manual
-`openspec/config.yaml` SHALL carry a house rule that a change altering what a player or creator sees (a key, a screen, a flag, a data field, a rule) updates the manual page that describes it, reruns `docs/manual/generate.py`, and reruns the screenshots it affects, and that its tasks name those pages and shots. CLAUDE.md's Reference section SHALL point to `docs/manual/` and its two scripts.
+`openspec/config.yaml` SHALL carry a house rule that a change altering what a player or creator sees (a key, a screen, a flag, a data field, a step type, an event type, a rule) updates the manual page that describes it, reruns `docs/manual/generate.py`, and reruns the screenshots it affects, and that its tasks name those pages and shots. CLAUDE.md's "where things live" section SHALL point to `docs/manual/` and its two scripts.
 
 #### Scenario: A change adds a fight screen key
 - **WHEN** a new OpenSpec change adds a key to the fight screen
 - **THEN** its tasks include regenerating `keys.md`, updating the page that explains the key, and naming any screenshot to rerun
+
+#### Scenario: A change adds a step type
+- **WHEN** a new OpenSpec change adds an effect step type
+- **THEN** its tasks include rerunning `generate.py` (the `step-types` blocks of `actions.md` and the skill) and explaining the step in `actions.md`
 
 ### Requirement: The manual covers tournaments
 

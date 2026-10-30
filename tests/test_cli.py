@@ -8,7 +8,7 @@ import pytest
 
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import saved_status
+from conftest import arrange, saved_grapples, saved_status
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
@@ -21,10 +21,10 @@ def run(capsys, *argv):
 def files(make_char, tmp_path):
     """A and B on the default arena, 3 cells apart (3,4 and 6,4)."""
     a, b = make_char("A", initiative=3), make_char("B", initiative=1)
-    R.set_range(a, b, "apart")
-    R.save(a)
-    R.save(b)
-    return tmp_path / "a.json", tmp_path / "b.json"
+    R.set_range_scene(a, b, "apart")
+    a.session.save()
+    b.session.save()
+    return tmp_path / "A.json", tmp_path / "B.json"
 
 
 def snapshot(*paths):
@@ -38,8 +38,9 @@ class TestAct:
         a, b = files
         code, ev = run(capsys, "act", a, "close_in", b, "--seed", 1)
         assert code == 0 and ev["result"] == "auto"
-        assert saved_status(a)["range"] == {"B": "striking"}
-        assert saved_status(b)["range"] == {"A": "striking"}
+        pa, pb = (saved_status(p)["position"] for p in (a, b))
+        assert R.cell_dist(pa, pb) == 1 and saved_grapples() == []  # striking: next to each other, no grapple
+        assert "range" not in saved_status(a) and "range" not in saved_status(b)
         assert "_path" not in json.loads(a.read_text())
 
     def test_blocked_exits_1_and_changes_nothing(self, capsys, files):
@@ -181,8 +182,8 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "range", a, b, r)
         assert code == 0 and out["range"] == r and out["between"] == ["A", "B"]
-        assert saved_status(a)["range"]["B"] == r
-        assert saved_status(b)["range"]["A"] == r
+        assert [g["kind"] for g in saved_grapples()] == (["clinch"] if r == "clinch" else [])  # one relation, no range
+        assert "range" not in saved_status(a) and "range" not in saved_status(b)
         pa, pb = (saved_status(p)["position"] for p in (a, b))
         assert out["positions"] == {"A": pa, "B": pb}
         assert (R.cell_dist(pa, pb) >= 2) == (r == "apart")  # placed to match
@@ -192,32 +193,32 @@ class TestOtherCommands:
         with pytest.raises(SystemExit):
             R.main(["range", str(a), str(b), "far"])
 
-    def test_reset(self, capsys, files):
+    def test_reset(self, capsys, files, fight):
         a, b = files
         run(capsys, "range", a, b, "clinch")
         run(capsys, "act", a, "guard")
-        R.spawn_object("beer bottle")
-        R.save_pool()
+        fight.spawn_object("beer bottle")
         before = snapshot(a, b)[:2]
         code, out = run(capsys, "reset", a, b)
         assert code == 0 and out["fight"] == str(R.CLI_FIGHT)
         assert snapshot(a, b)[:2] == before  # no sheet written
         state = json.loads((R.CLI_FIGHT / R.STATE).read_text())
-        assert state == {"status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # all fresh
+        assert state["ground"] == [] and state["terrain"] == {"spent": [], "revealed": []}  # fresh
         for p in (a, b):
             d = json.loads(p.read_text())
-            assert R.load(str(p))["current_status"] == d["starting_status"]
+            assert state["fighters"][p.stem] == d["starting_status"]
 
     def test_initiative(self, capsys, files, make_char, tmp_path):
         make_char(
             "C", stats={"AGI": 9, "WIT": 9}
         )  # no "initiative" field: (2*9+9)//3 = 9
-        c = tmp_path / "c.json"
+        c = tmp_path / "C.json"
         a, b = files
         code, out = run(capsys, "initiative", a, b, c, "--seed", 5)
         assert code == 0
         rows = out["rolls"]
-        assert [r["name"] for r in rows] == out["order"]
+        assert [r["id"] for r in rows] == out["order"]
+        assert out["names"] == {r["id"]: r["name"] for r in rows}
         assert sorted(out["order"]) == ["A", "B", "C"]
         assert {r["name"]: r["initiative"] for r in rows} == {"A": 3, "B": 1, "C": 9}
         for r in rows:
@@ -230,13 +231,33 @@ class TestOtherCommands:
     def test_status(self, capsys, files):
         a, b = files
         code, out = run(capsys, "status", a, b)
-        assert code == 0 and set(out) == {"A", "B", "fight"}
+        assert code == 0 and set(out) == {"A", "B", "fight", "names"}
+        assert out["names"] == {"A": "A", "B": "B"}
         assert out["A"]["hp_band"] == "fresh" and out["A"]["hp"] == 20
         assert out["fight"] == str(R.CLI_FIGHT)
 
+    def test_status_of_the_pinned(self, capsys, files, fight):
+        """A pins B (and has begun a choke): B's entry shows the pin, the clinch and the hold, derived."""
+        pa, pb = files
+        a, b = fight.fighter("A"), fight.fighter("B")
+        fight.set_range(a, b, "clinch")
+        arrange(b, pinned_by="A", submission_progress=1)
+        fight.save()
+        code, out = run(capsys, "status", pa, pb)
+        assert code == 0
+        assert out["B"]["pinned_by"] == "A" and out["B"]["range"] == {"A": "clinch"} and "pinned" in out["B"]["conditions"]
+        assert out["B"]["hold"] == {"by": "A", "progress": 1, "locked": False}
+        assert out["A"]["pinned_by"] is None and out["A"]["hold"] is None and out["A"]["range"] == {"B": "clinch"}
+        assert not set(saved_status(pb)) & set(R.LEGACY_GRAPPLE_KEYS)
+
+    def test_status_range_lists_only_those_in_reach(self, capsys, files):
+        a, b = files  # three cells apart
+        code, out = run(capsys, "status", a, b)
+        assert out["A"]["range"] == {} and out["B"]["range"] == {}
+
     def test_status_of_a_newcomer_is_fresh(self, capsys, files, make_char, tmp_path):
         make_char("C")
-        code, out = run(capsys, "status", tmp_path / "c.json")
+        code, out = run(capsys, "status", tmp_path / "C.json")
         assert code == 0 and out["C"]["hp"] == 20 and out["C"]["position"] is None
         assert out["C"]["hp_band"] == "fresh"
 
@@ -245,12 +266,12 @@ class TestOtherCommands:
         """Marco and Dario by the warehouse's loading door, Lucia near a pillar eleven cells away."""
         grid = R.load_map(WAREHOUSE)
         m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
-        R.place(m, (24, 1), [], grid)
-        R.place(d, (25, 1), [m], grid)
-        R.place(lu, (17, 12), [m, d], grid)
+        R.place_scene(m, (24, 1), [], grid)
+        R.place_scene(d, (25, 1), [m], grid)
+        R.place_scene(lu, (17, 12), [m, d], grid)
         for c in (m, d, lu):
-            R.save(c)
-        return [tmp_path / f"{n}.json" for n in ("marco", "dario", "lucia")]
+            c.session.save()
+        return [tmp_path / f"{n}.json" for n in ("Marco", "Dario", "Lucia")]
 
     def test_status_prose(self, capsys, trio):
         before = snapshot(*trio)
@@ -269,15 +290,14 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "status", a, b, "--prose", "--actor", "Nobody")
         assert code == 1 and out == {"error": "unknown actor", "name": "Nobody"}
-    def test_status_and_reset_of_the_dead(self, capsys, files):
+    def test_status_and_reset_of_the_dead(self, capsys, files, fight):
         """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
         pa, pb = files
-        a, b = R.load(str(pa)), R.load(str(pb))
-        R.place(b, (4, 4), [a])
-        b["current_status"]["hp"] = -30
-        R.cleanup([a, b])
-        R.save(a)
-        R.save(b)
+        a, b = fight.join(R.load(str(pa))), fight.join(R.load(str(pb)))
+        fight.place(b, (4, 4))
+        R.st(b)["hp"] = -30
+        fight.cleanup()
+        fight.save()
         code, out = run(capsys, "status", pa, pb)
         assert code == 0
         assert out["B"]["dead"] is True and out["B"]["position"] is None and out["B"]["died_at"] == [4, 4]
@@ -307,18 +327,17 @@ class TestOtherCommands:
         _, out = run(capsys, "--common", pool, "options", a, b)
         assert [u["id"] for u in out["usable"]] == ["only"] and out["blocked"] == {}
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="common_actions() caches the pool in _COMMON, so a --common "
-        "passed after the pool was loaded in the same process is ignored",
-    )
     def test_common_override_after_cache(self, capsys, files, tmp_path):
         a, b = files
         R.common_actions()
         pool = tmp_path / "pool.json"
         pool.write_text(
             json.dumps(
-                {"actions": [{"id": "only", "name": "only", "category": "recovery"}]}
+                {
+                    "actions": [
+                        {"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}
+                    ]
+                }
             )
         )
         _, out = run(capsys, "--common", pool, "options", a)
@@ -381,7 +400,7 @@ class TestTheDead:
     @pytest.fixture
     def dead(self, make_char, tmp_path):
         make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
-        return tmp_path / "dario.json"
+        return tmp_path / "Dario.json"
 
     def test_acting_next_to_a_body(self, capsys, files, dead):
         a, b = files
@@ -435,7 +454,7 @@ class TestFightState:
         assert code == 0 and ev["result"] in ("hit", "crit")
         assert [a.read_bytes(), b.read_bytes()] == before  # the sheets stay as committed
         state = json.loads((elsewhere / R.STATE).read_text())
-        assert state["status"]["B"]["hp"] == 20 - ev["damage"] and set(state["status"]) == {"A", "B"}
+        assert state["fighters"]["B"]["hp"] == 20 - ev["damage"] and set(state["fighters"]) == {"A", "B"}
         assert state["ground"] == []
         assert (R.CLI_FIGHT / R.STATE).read_bytes() == default  # the default fight is untouched
 
@@ -455,3 +474,33 @@ class TestFightState:
         with pytest.raises(SystemExit):
             R.main(["status", str(a), "--pool", "objects.json"])
         assert "unrecognized arguments" in capsys.readouterr().err
+
+
+class TestEvents:
+    """resolve-cli: the outcome JSON carries the events beside every key it always printed."""
+
+    def test_a_seeded_jab(self, capsys, files):
+        a, b = files
+        run(capsys, "range", a, b, "striking")
+        _, ev = run(capsys, "act", a, "jab", b, "--seed", 3)
+        attacked = next(e for e in ev["events"] if e["type"] == "Attacked")
+        assert attacked["result"] == ev["result"] and attacked["attack"]["total"] == ev["attack_roll"]
+        assert ev["names"] == {"A": "A", "B": "B"} and ev["summary"] and ev["beat"]
+
+    def test_forced_is_the_last_event_and_flag(self, capsys, files):
+        a, b = files
+        _, ev = run(capsys, "act", a, "jab", b, "--force", "--seed", 3)
+        note = "forced: wrong range (apart; needs striking/clinch)"
+        assert ev["flags"][-1] == note
+        assert ev["events"][-1] == {"type": "Note", "kind": "forced", "text": note}
+        assert note not in ev["summary"] and note not in ev["beat"]
+
+    def test_a_skipped_turn(self, capsys, make_char, files):
+        a, _ = files
+        d = make_char("D", current={"hp": 3, "conditions": {"down": None, "bleeding": [1]}})
+        d.session.save()
+        R.st(d)["hp"] = 0
+        d.session.save()
+        _, ev = run(capsys, "upkeep", a.parent / "D.json")
+        assert ev["skipped"] is True and ev["events"][0]["type"] == "Skipped"
+        assert ev["events"][0]["why"] == "is down" and "D loses 1 HP to bleeding" in ev["flags"]

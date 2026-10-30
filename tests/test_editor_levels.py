@@ -480,7 +480,7 @@ def test_read_back(data):
         h = p.grid["h"] + 1
         assert p.grid["levels"] == 2
         assert [o["at"] for o in p.objects] == [[2, 1 + h]]
-        assert any(c["current_status"]["position"] == [7, 4 + h] for c in p.stubs)
+        assert any(R.st(c)["position"] == [7, 4 + h] for c in p.stubs)
         assert {(x, y + h) for x in range(1, 4) for y in range(1, 4)} <= p.zones  # Blue's zone, upstairs
         assert not {(x, y) for x in range(1, 4) for y in range(1, 4)} & p.zones
         labels = [str(o.prompt) for o in app.main.query_one("#entries", E.OptionList).options]

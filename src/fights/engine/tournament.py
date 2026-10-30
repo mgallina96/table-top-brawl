@@ -70,6 +70,7 @@ FIELD_HELP = {
     '`{"scenario": ..., "high_risk": N}` like a round.',
 }
 STATE_FILE = "tournament.json"  # in a tournament's folder, beside each match's fight folder
+STATE_VERSION = 2  # tournament.json keyed by fighter id; a state without "version" keys fighters by name
 SEED_MAX = 2**31  # a tournament without a seed gets a random one below this, recorded in its state
 AI, PLAYER = "ai", "player"  # who controls a fighter (the state's `control`)
 REFEREE_TEXT = "the referee calls it for them"
@@ -108,8 +109,8 @@ def _fighter(raw: dict, path: Path) -> dict:
 def load_tournament(path: str | Path, scenarios: str | Path | None = None) -> dict:
     """A tournament file, linted, with its paths made absolute, its fighters named and its entrants.
 
-    {name, path, seed, round_limit, format, full_recovery, team_size, playoff, fighters: [{name, sheet, creature,
-    auto, team}], entrants: [{name, members: [fighter names]}], rounds, playoff_rounds, high_risk_rounds,
+    {name, path, seed, round_limit, format, full_recovery, team_size, playoff, fighters: [{id, name, sheet, creature,
+    auto, team}], entrants: [{name, members: [fighter ids]}], rounds, playoff_rounds, high_risk_rounds,
     high_risk_playoff_rounds (the extra turns per round, 0: not high risk)}: each sheet absolute (resolved
     like a scenario preset's), the fighters numbered across the whole tournament, each round's scenario found like
     --scenario (a file, then relative to the tournament's folder, then by file stem or name in `scenarios`, default
@@ -128,10 +129,11 @@ def load_tournament(path: str | Path, scenarios: str | Path | None = None) -> di
     fighters = [_fighter(raw, path) | {"team": team} for team, members in groups for raw in members]
     for f, name in zip(fighters, numbered(f["name"] for f in fighters), strict=True):
         f["name"] = name
+        f["id"] = fighter_id(f)
     entrants, k = [], 0
     for team, members in groups:
-        names = [f["name"] for f in fighters[k : k + len(members)]]
-        entrants.append({"name": team or names[0], "members": names})
+        mine = fighters[k : k + len(members)]
+        entrants.append({"name": team or mine[0]["name"], "members": [f["id"] for f in mine]})
         k += len(members)
     return {
         "name": data["name"],
@@ -153,13 +155,31 @@ def load_tournament(path: str | Path, scenarios: str | Path | None = None) -> di
     }
 
 
+def fighter_id(f: dict) -> str:
+    """A tournament fighter's id: the stem of the sheet file its matches load (sheet_for(), nothing written).
+
+    Its own sheet when that sheet has the fighter's name, else its `participants/` copy (a creature, a numbered
+    copy): the slug of its tournament name.
+    """
+    if f.get("sheet") and FN.name_of(Path(f["sheet"])) == f["name"]:
+        return Path(f["sheet"]).stem
+    return R.file_slug(f["name"])
+
+
 def normalized(record: dict) -> dict:
-    """A tournament record as load_tournament() makes it now, from one saved before formats, teams or high risk."""
+    """A tournament record as load_tournament() makes it now, from one saved before formats, teams, high risk or ids.
+
+    A record from before ids gets each fighter's `id` (fighter_id()) and its entrants' members by id.
+    """
     out = dict(record)
     if "fighters" not in out:
         people = out.pop("participants", [])
         out["fighters"] = [p | {"team": None} for p in people]
         out["entrants"] = [{"name": p["name"], "members": [p["name"]]} for p in people]
+    if any("id" not in f for f in out["fighters"]):
+        out["fighters"] = [f if "id" in f else f | {"id": fighter_id(f)} for f in out["fighters"]]
+        ids = {f["name"]: f["id"] for f in out["fighters"]}
+        out["entrants"] = [e | {"members": [ids.get(n, n) for n in e["members"]]} for e in out["entrants"]]
     defaults = {"format": S.KNOCKOUT, "full_recovery": False, "team_size": 1, "playoff": None, "playoff_rounds": []}
     for key, value in defaults.items():
         out.setdefault(key, value)
@@ -261,7 +281,7 @@ def hp_share(c: dict) -> float:
 
 def side_share(side: dict | Sequence[dict]) -> float:
     """A side's mean share of max HP across its fighters (one fighter, or a list of them), for the tiebreak."""
-    fighters = [side] if isinstance(side, dict) else list(side)
+    fighters = list(side) if isinstance(side, list | tuple) else [side]
     if not fighters:
         return DEAD_SHARE
     return sum(hp_share(c) for c in fighters) / len(fighters)
@@ -288,13 +308,13 @@ def referee_outcome(side: str) -> dict:
     }
 
 
-RESET_KEYS = ("submission_hold", "submission_by", "compelled", "let_go", "position", "died_at")
+RESET_KEYS = ("compelled", "position", "died_at")
 KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdowns (wounds) into a match
 
 
 def is_dead(status: dict | None) -> bool:
     """A fighter's tournament status says they are dead (R.dead()); no status: fresh, alive."""
-    return status is not None and R.dead({"current_status": status})
+    return status is not None and R.dead_status(status)
 
 
 def wounds_after(start: int, end: int) -> int:
@@ -307,7 +327,7 @@ def recover(status: dict, *, start: int | None = None) -> dict:
 
     Half their max HP back (rounded down) on top of the HP they ended with, below 0 included, at least 1 and never above
     the max; all their stamina;
-    no condition, hold, pin, submission progress, held object, range, position or `died_at`. Their knockdowns are
+    no condition, held object, position or `died_at` (a status holds no grapple). Their knockdowns are
     wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
     they played none, a bye or a walkover); `wounded` stays while any is left.
     """
@@ -317,11 +337,43 @@ def recover(status: dict, *, start: int | None = None) -> dict:
     end = s.get("knockdowns", 0)
     knockdowns = wounds_after(end if start is None else start, end)
     kept = {KEPT_WOUND: s.get("conditions", {}).get(KEPT_WOUND)} if knockdowns else {}
-    s.update(conditions=kept, knockdowns=knockdowns, holding=None, pinned_by=None, submission_progress=0, range={})
+    s.update(conditions=kept, knockdowns=knockdowns, holding=None)
     s["low_hp_checked"] = False
     for key in RESET_KEYS:
         s.pop(key, None)
-    return s
+    return R.drop_grapple_keys(s)
+
+
+def find_fighter(record: dict, arg: str) -> str | None:
+    """The id of the fighter of tournament `record` a command line names (a name or an id, any case), or None."""
+    want = arg.lower()
+    return next((f["id"] for f in record["fighters"] if want in (f["name"].lower(), f["id"].lower())), None)
+
+
+def migrate_state(data: dict) -> dict:
+    """A tournament state saved with fighter names (no `version`), its fighters by id through its own records.
+
+    The record's fighters get their `id` (normalized()); `status`, `control` and `killed`, and each match's
+    `fighters`, `sides` and `start_knockdowns` are keyed by id (names are unique in a tournament: numbered()).
+    """
+    out = dict(data)
+    out["tournament"] = record = normalized(data["tournament"])
+    ids = {f["name"]: f["id"] for f in record["fighters"]}
+
+    def keyed(d: object) -> dict:
+        return {ids.get(k, k): v for k, v in d.items()} if isinstance(d, dict) else {}
+
+    out["status"] = keyed(data.get("status"))
+    out["control"] = keyed(data.get("control"))
+    out["killed"] = [ids.get(n, n) for n in data.get("killed") or []]
+    for stage in out.get("stages") or []:
+        for m in stage.get("matches", []) if isinstance(stage, dict) else []:
+            if isinstance(m.get("fighters"), dict):
+                m["fighters"] = {e: [ids.get(n, n) for n in names] for e, names in m["fighters"].items()}
+            for key in ("sides", "start_knockdowns"):
+                if isinstance(m.get(key), dict):
+                    m[key] = keyed(m[key])
+    return out
 
 
 def new_match(slots: Sequence[str], si: int, j: int) -> dict:
@@ -344,6 +396,7 @@ class TournamentState:
     `status` ({fighter: status as they left their last match, recovered between stages}), `control` ({fighter: "ai"
     | "player"}), `current` (the match being played: [stage, match], or None), `winner` (an entrant) and `killed`
     (the fighters killed in a high-risk match). A stage drawn from a high-risk round has `high_risk` its extra turns.
+    Every fighter is its id (fighter_id()); entrants are their names.
     """
 
     def __init__(self, folder: str | Path, record: dict, seed: int) -> None:
@@ -357,7 +410,7 @@ class TournamentState:
         self.seeds: list[str] | None = None
         self.stages: list[dict] = []
         self.status: dict[str, dict] = {}
-        self.control = {f["name"]: AI if f["auto"] else PLAYER for f in self.record["fighters"]}
+        self.control = {f["id"]: AI if f["auto"] else PLAYER for f in self.record["fighters"]}
         self.current: list[int] | None = None
         self.winner: str | None = None
         self.killed: list[str] = []  # the fighters killed in a high-risk match: they never play again
@@ -368,14 +421,14 @@ class TournamentState:
     ) -> TournamentState:
         """A new tournament in `folder`: its seed (`seed`, the file's, else a random one), round 1 drawn, saved.
 
-        `auto` (--auto's names) start on the AI, whatever their `auto` says. A round robin's whole schedule is fixed
-        first: the entrants shuffled once, then circle().
+        `auto` (--auto's fighters, by id) start on the AI, whatever their `auto` says. A round robin's whole schedule is
+        fixed first: the entrants shuffled once, then circle().
         """
         if seed is None:
             seed = record["seed"] if record["seed"] is not None else random.randrange(SEED_MAX)
         state = cls(folder, record, seed)
-        for name in auto:
-            state.control[name] = AI
+        for fid in auto:
+            state.control[fid] = AI
         if state.round_robin:
             order = state.entrant_names()
             state.rng().shuffle(order)
@@ -389,13 +442,16 @@ class TournamentState:
     def load(cls, folder: str | Path) -> TournamentState:
         """The tournament saved in `folder` (SystemExit when there is none or it can't be read).
 
-        A state saved before formats existed loads as a knockout of participants (every stage a knockout's).
+        A state saved before formats existed loads as a knockout of participants (every stage a knockout's); one
+        without `version` keys its fighters by name and is translated to ids (migrate_state()).
         """
         path = Path(folder) / STATE_FILE
         data = _read(path)
         if not isinstance(data, dict) or "tournament" not in data:
             msg = f"{path}: not a tournament's state"
             raise SystemExit(msg)
+        if "version" not in data:
+            data = migrate_state(data)
         state = cls(folder, data["tournament"], data["seed"])
         state.draws = data.get("draws", 0)
         state.schedule = data.get("schedule")
@@ -404,7 +460,7 @@ class TournamentState:
         state.stages = data.get("stages", [])
         for stage in state.stages:
             stage.setdefault("kind", KNOCKOUT)
-        state.status = data.get("status", {})
+        state.status = {n: R.drop_grapple_keys(s) for n, s in data.get("status", {}).items()}  # older: grapple keys
         state.control.update(data.get("control", {}))
         state.current = data.get("current")
         state.winner = data.get("winner")
@@ -434,6 +490,7 @@ class TournamentState:
     def to_json(self) -> dict:
         """The state as plain JSON values (load() reads it back)."""
         return {
+            "version": STATE_VERSION,
             "tournament": self.record,
             "seed": self.seed,
             "draws": self.draws,
@@ -472,7 +529,7 @@ class TournamentState:
         return [e["name"] for e in self.record["entrants"]]
 
     def members(self, entrant: str) -> list[str]:
-        """The fighters of `entrant`, in member order (a participant: themselves)."""
+        """The fighters (ids) of `entrant`, in member order (a participant: themselves)."""
         return next(e["members"] for e in self.record["entrants"] if e["name"] == entrant)
 
     def team_of(self, fighter: str) -> str | None:
@@ -664,7 +721,8 @@ class TournamentState:
         its fighters ({entrant: fielded}), their sides and their knockdowns at its start (saved). Returns {folder,
         scenario (the stage's, its slots those filled, in order), names (slot order), files (sheet_for() each), sides
         ({fighter: side}), entrants, fighters, entrant_sides, auto (the fighters on the AI), high_risk, lethal
-        ({fighter: "dead"} for everyone in a high-risk match, else empty)}.
+        ({fighter: "dead"} for everyone in a high-risk match, else empty)}. Every fighter is an id (`names`: the
+        fighters' ids in slot order).
         """
         m = self.match(si, mi)
         sc = self.stages[si]["scenario"]
@@ -679,16 +737,18 @@ class TournamentState:
             start_knockdowns={n: (carried.get(n) or {}).get("knockdowns", 0) for n in names},
         )
         folder = self.match_folder(si, mi)
-        fight = R.open_fight(folder)
-        for n in names:
-            if n in carried and n not in fight["status"]:
-                fight["status"][n] = copy.deepcopy(carried[n])
+        files = [self.sheet_for(n) for n in names]
+        fight = R.open_fight(folder, sheets=files)
+        for n, path in zip(names, files, strict=True):
+            if n in carried and n not in fight.state.fighters:  # a new match: what they carry on, as their status
+                fight.join(R.load(path), carried[n])
         self.save()
         return {
             "folder": folder,
+            "session": fight,
             "scenario": sc | {"slots": [sc["slots"][k] for k in sorted(at)]},
             "names": names,
-            "files": [self.sheet_for(n) for n in names],
+            "files": files,
             "sides": sides,
             "entrants": list(m["slots"]),
             "fighters": fighters,
@@ -758,25 +818,34 @@ class TournamentState:
                     continue
                 self.status[n] = recover(s, start=start.get(n))
 
-    def set_control(self, name: str, who: str) -> bool:
-        """`name` is played by `who` ("ai" or "player") from now on, saved at once; True when it changed."""
-        if self.control.get(name) == who:
+    def set_control(self, fid: str, who: str) -> bool:
+        """Fighter `fid` is played by `who` ("ai" or "player") from now on, saved at once; True when it changed."""
+        if self.control.get(fid) == who:
             return False
-        self.control[name] = who
+        self.control[fid] = who
         self.save()
         return True
 
-    def fighter(self, name: str) -> dict:
-        """The fighter record named `name` (a participant or a team member)."""
-        return next(f for f in self.record["fighters"] if f["name"] == name)
+    def fighter(self, fid: str) -> dict:
+        """The fighter record with id `fid` (a participant or a team member)."""
+        return next(f for f in self.record["fighters"] if f["id"] == fid)
 
-    def sheet_for(self, name: str) -> str:
-        """The sheet file a match loads for fighter `name`.
+    def name_of(self, fid: str) -> str:
+        """The tournament name of fighter `fid`."""
+        return self.fighter(fid)["name"]
+
+    def find(self, arg: str) -> str | None:
+        """The id of the fighter a command line names (a name or an id, any case), or None."""
+        return find_fighter(self.record, arg)
+
+    def sheet_for(self, fid: str) -> str:
+        """The sheet file a match loads for fighter `fid` (its stem is `fid`: fighter_id()).
 
         Their own sheet, unless they are a creature or a numbered copy of a sheet: then a sheet written once into
         the tournament's `participants/` folder under their tournament name (their source is never written).
         """
-        p = self.fighter(name)
+        p = self.fighter(fid)
+        name = p["name"]
         if p["sheet"] and json.loads(Path(p["sheet"]).read_text(encoding="utf-8"))["name"] == name:
             return p["sheet"]
         out = self.folder / "participants" / f"{R.file_slug(name)}.json"

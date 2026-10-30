@@ -1,3 +1,7 @@
+> **Superseded on the `v2` branch (2026-10-29)** by `v2-ai-from-rules`, which builds exact playouts on named
+> rolls and the pure `resolve()` (see its design.md, Decision 7, for what of this change it reuses). Kept here as the
+> record; on `main` it stays parked.
+
 > **Parked (2026-10-17):** written to keep the idea. Not the next step. The author's order is `deeper-ai-search`,
 > then mechanics (`add-grid-terrain`, `add-fixed-creatures`, `add-trap-cells`). Implement only when the author picks
 > it up again.

@@ -14,10 +14,11 @@ import json
 
 import pytest
 
-from conftest import common
+from conftest import use_grid, ScriptedDice, always, common, spring_trap, Ground, rec, clinch, tweak
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 
 ENV = {"open"}
 MAP = paths.DATA / "maps" / "shove_hazards.json"
@@ -42,39 +43,20 @@ def plain(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def ground():
-    saved, traps = list(R.POOL), copy.deepcopy(R.TRAPS)
-    R.POOL[:] = []
-    yield
-    R.POOL[:] = saved
-    R.TRAPS.clear()
-    R.TRAPS.update(traps)
+def ground(fight):
+    return Ground(fight)
 
 
 def put(grid, *placements):
     chars = [c for c, _ in placements]
     for c, cell in placements:
-        R.place(c, cell, chars, grid)
+        R.place_scene(c, cell, chars, grid)
     return chars
-
-
-class Hits:
-    """An rng whose first d10 is the top (the attack) and every other draw the lowest: every action hits."""
-
-    def __init__(self):
-        self.n = 0
-
-    def randint(self, a, b):
-        self.n += 1
-        return b if self.n == 1 else a
-
-    def random(self):
-        return 0.5
 
 
 def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
     """The cells resolve() records the target was put on (R.shoved_onto()), on a fork of the scene."""
-    copies = R.fork(scene)
+    copies = R.copy_fighters(scene)
     by = {c["name"]: c for c in copies}
     seen = []
     real = R.shoved_onto
@@ -86,7 +68,7 @@ def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
         real(trail, c, cells)
 
     monkeypatch.setattr(R, "shoved_onto", spy)
-    ev = R.resolve(by[actor["name"]], a, by[target["name"]], None, Hits(), copies, grid=grid, **kw)
+    ev = rec(R.resolve_scene(by[actor["name"]], a, by[target["name"]], None, ScriptedDice({"attack": always(10)}, otherwise=1), copies, grid=grid, **kw))
     monkeypatch.setattr(R, "shoved_onto", real)
     return seen, R.position(by[target["name"]]), ev
 
@@ -112,7 +94,7 @@ class TestShoveCells:
     def test_a_free_push(self, make_char, g, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (8, 2)), (b, (7, 2)))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         cells, end, _ = recorded(monkeypatch, a, shove2, b, scene, g)
         assert foreseen(a, shove2, b, scene, g) == cells == [(6, 2), (5, 2)] and end == (5, 2)
         assert R.position(b) == (7, 2)  # nothing moved
@@ -127,7 +109,7 @@ class TestShoveCells:
     def test_stopped_by_the_window(self, make_char, g, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (10, 2)), (b, (10, 1)))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         cells, end, ev = recorded(monkeypatch, a, shove2, b, scene, g)
         assert R.shove_cells(a, b, shove2, scene, g) == [(WINDOW, True)]
         assert cells == [WINDOW] and end == (10, 1) and ev["against"] == "a tall window"
@@ -135,19 +117,19 @@ class TestShoveCells:
     def test_stopped_by_a_fighter(self, make_char, g, monkeypatch):
         a, b, c = make_char("A"), make_char("B"), make_char("C")
         scene = put(g, (a, (8, 2)), (b, (7, 2)), (c, (5, 2)))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         cells, end, _ = recorded(monkeypatch, a, shove2, b, scene, g)
         assert foreseen(a, shove2, b, scene, g) == cells == [(6, 2)] and end == (6, 2)
 
     def test_a_drag_default_and_given(self, make_char, plain, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(plain, (a, (8, 4)), (b, (9, 4)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         drag = common("drag")
         cells, end, _ = recorded(monkeypatch, a, drag, b, scene, plain)
         assert foreseen(a, drag, b, scene, plain) == cells and end == cells[-1]
         to = (9, 5)
-        assert to in R.drag_paths(a, b, scene, plain, drag["drag"]) and to != R.default_drag(a, b, scene, plain, 2)
+        assert to in R.drag_paths(a, b, scene, plain, Q.drag(drag)) and to != R.default_drag(a, b, scene, plain, 2)
         cells, end, _ = recorded(monkeypatch, a, drag, b, scene, plain, to=to)
         assert foreseen(a, drag, b, scene, plain, to=to) == cells and end == cells[-1]
         assert cells[0] == (8, 4)  # the cell the actor left first
@@ -155,7 +137,7 @@ class TestShoveCells:
     def test_a_throw_default_and_given(self, make_char, g, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (7, 5)), (b, (8, 5)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         throw = common("throw")
         cells, end, _ = recorded(monkeypatch, a, throw, b, scene, g)
         assert foreseen(a, throw, b, scene, g) == cells == [(6, 5)] and end == (6, 5)
@@ -187,16 +169,16 @@ class TestShovedInto:
     def test_not_backing_off(self, make_char):
         a, b = make_char("A"), make_char("B")
         scene = put(R.default_grid(), (a, (4, 4)), (b, (5, 4)))
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
         _, parts = value_parts(common("shove"), a, b, scene, None)
         assert all("backing off" not in label for label, _ in parts)
 
-    def test_a_hidden_hazard(self, make_char, g):
+    def test_a_hidden_hazard(self, make_char, g, fight):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (9, 6)), (b, (10, 6)))
         assert foreseen(a, common("shove"), b, scene, g) == [BOARD]
         assert terrain(value_parts(common("shove"), a, b, scene, g)[1]) == []
-        R.TRAPS["revealed"].add(BOARD)  # once set off, it is known
+        spring_trap(fight, revealed=BOARD)  # once set off, it is known
         assert terrain(value_parts(common("shove"), a, b, scene, g)[1])
 
     def test_done_with_them(self, make_char, g):
@@ -240,7 +222,7 @@ class TestLandAndDrag:
     def test_thrown_into_the_glass(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (7, 5)), (b, (8, 5)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         assert GLASS in R.land_cells(a, b, scene, g) and R.land_cells(a, b, scene, g)[0] != GLASS
         [m] = self.throws(a, scene, g)
         assert m.land == GLASS
@@ -252,7 +234,7 @@ class TestLandAndDrag:
     def test_plain_floor_all_round(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (3, 6)), (b, (4, 6)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         [m] = self.throws(a, scene, g)
         assert m.land is None
         ranked = AI.suggest(a, scene, ENV, grid=g, deep=False)
@@ -261,12 +243,13 @@ class TestLandAndDrag:
     def test_a_drag_to_the_stairwell(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (5, 3)), (b, (6, 3)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         drag = next(x for x in R.all_actions(a) if x["id"] == "drag")
         [m] = [m for m in AI.moves(a, scene, [drag], ENV, scene, grid=g) if m.action is drag]
         assert m.to is not None
         assert any(g["cells"][c]["name"] == "the open stairwell" for c in foreseen(a, drag, b, scene, g, to=m.to))
-        assert R.why_not(drag, a, b, ENV, None, scene, to=m.to, grid=g) is None
+        use_grid(a.session, g)
+        assert R.why_not(a.session.state, R.Command(actor=a, action=drag, target=b, others=scene, to=m.to, env=ENV)) is None
 
 
 # =========================================================================== exposure
@@ -284,9 +267,9 @@ class TestShovedIntoExposure:
         jab = common("jab")
         foes, threats = [e], {id(e): AI.threat(e)}
         kw = dict(grid=g, run_from=(7, 2), foes=foes, threats=threats)
-        with AI.at(a, (10, 1), scene):
+        with AI.at(a, (10, 1)):
             by_window = AI.place_score(jab, a, e, scene, None, **kw)
-        with AI.at(a, (10, 3), scene):
+        with AI.at(a, (10, 3)):
             by_floor = AI.place_score(jab, a, e, scene, None, **kw)
         assert by_window < by_floor
         best = AI.suggest(a, scene, ENV, grid=g, deep=False)[0]

@@ -29,16 +29,30 @@
             "striking"
           ],
           "cost": 3,
-          "attack": "STR",
-          "defense": "AGI",
-          "to_hit": -1,
-          "damage": "1d8",
-          "damage_stat": "STR",
-          "on_miss_self": [
-            "off_balance"
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
           ],
           "on_crit": [
-            "dazed"
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "off_balance"
+            }
           ]
         },
         {
@@ -52,15 +66,20 @@
             "clinch"
           ],
           "cost": 1,
-          "attack": "STR",
-          "defense": "NRV",
+          "roll": {
+            "attack": "STR",
+            "defense": "NRV"
+          },
           "requires": {
             "target_not": [
               "rattled"
             ]
           },
           "on_hit": [
-            "rattled"
+            {
+              "step": "condition",
+              "cond": "rattled"
+            }
           ]
         }
       ]
@@ -94,17 +113,26 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "1d4",
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
           "on_hit": [
             {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "condition",
               "cond": "bleeding",
               "min_margin": 2
             }
           ],
           "on_crit": [
-            "blinded"
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
           ]
         },
         {
@@ -118,8 +146,10 @@
             "clinch"
           ],
           "cost": 1,
-          "attack": "WIT",
-          "defense": "WIT",
+          "roll": {
+            "attack": "WIT",
+            "defense": "WIT"
+          },
           "requires": {
             "target_type": [
               "humanoid"
@@ -129,7 +159,10 @@
             ]
           },
           "on_hit": [
-            "off_balance"
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            }
           ]
         }
       ]
@@ -163,12 +196,18 @@
             "clinch"
           ],
           "cost": 1,
-          "attack": "WIT",
-          "defense": "WIT",
-          "disarm": true,
+          "roll": {
+            "attack": "WIT",
+            "defense": "WIT"
+          },
           "requires": {
             "target_holding": true
-          }
+          },
+          "on_hit": [
+            {
+              "step": "disarm"
+            }
+          ]
         },
         {
           "id": "sweet_promise",
@@ -181,19 +220,9 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "WIT",
-          "defense": "NRV",
-          "compel": {
-            "actions": [
-              "wait"
-            ],
-            "target": "free",
-            "turns": 1,
-            "fallback": "skip",
-            "resist": {
-              "stat": "NRV",
-              "dc": 9
-            }
+          "roll": {
+            "attack": "WIT",
+            "defense": "NRV"
           },
           "requires": {
             "target_type": [
@@ -202,7 +231,22 @@
             "target_not": [
               "compelled"
             ]
-          }
+          },
+          "on_hit": [
+            {
+              "step": "compel",
+              "actions": [
+                "wait"
+              ],
+              "target": "free",
+              "turns": 1,
+              "fallback": "skip",
+              "resist": {
+                "stat": "NRV",
+                "dc": 9
+              }
+            }
+          ]
         }
       ]
     },
@@ -236,18 +280,24 @@
             "striking"
           ],
           "cost": 2,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "1d4",
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "requires": {
+            "holding_tag": "shuriken"
+          },
           "on_hit": [
             {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "condition",
               "cond": "bleeding",
               "min_margin": 3
             }
-          ],
-          "requires": {
-            "holding_tag": "shuriken"
-          }
+          ]
         },
         {
           "id": "ninjato_slash",
@@ -260,23 +310,35 @@
             "clinch"
           ],
           "cost": 3,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "1d8",
-          "damage_stat": "AGI",
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "requires": {
+            "holding_tag": "sharp"
+          },
           "on_hit": [
             {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "AGI"
+            },
+            {
+              "step": "condition",
               "cond": "bleeding",
               "min_margin": 2
             }
           ],
           "on_crit": [
-            "bleeding",
-            "bleeding"
-          ],
-          "requires": {
-            "holding_tag": "sharp"
-          }
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
         },
         {
           "id": "smoke_bomb",
@@ -289,8 +351,10 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "TEC",
-          "defense": "WIT",
+          "roll": {
+            "attack": "TEC",
+            "defense": "WIT"
+          },
           "requires": {
             "target_not": [
               "blinded"
@@ -298,10 +362,16 @@
             "holding_tag": "smoke"
           },
           "on_hit": [
-            "blinded"
+            {
+              "step": "condition",
+              "cond": "blinded"
+            }
           ],
           "on_crit": [
-            "winded"
+            {
+              "step": "condition",
+              "cond": "winded"
+            }
           ]
         },
         {
@@ -315,18 +385,27 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "1d6",
-          "damage_stat": "AGI",
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
           "on_hit": [
             {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "AGI"
+            },
+            {
+              "step": "condition",
               "cond": "off_balance",
               "min_margin": 2
             }
           ],
           "on_crit": [
-            "dazed"
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
           ]
         },
         {
@@ -339,12 +418,20 @@
             "striking"
           ],
           "cost": 1,
-          "attack": "AGI",
-          "defense": "WIT",
-          "to_hit": 1,
-          "move": "disengage",
-          "self_conditions": [
-            "hastened"
+          "roll": {
+            "attack": "AGI",
+            "defense": "WIT",
+            "to_hit": 1
+          },
+          "on_hit": [
+            {
+              "step": "disengage"
+            },
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "hastened"
+            }
           ]
         }
       ]
@@ -379,9 +466,10 @@
             "striking"
           ],
           "cost": 2,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "1d2",
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
           "requires": {
             "target_not": [
               "slowed"
@@ -389,16 +477,27 @@
             "holding_tag": "blowgun"
           },
           "on_hit": [
-            "slowed"
+            {
+              "step": "damage",
+              "dice": "1d2"
+            },
+            {
+              "step": "condition",
+              "cond": "slowed"
+            }
           ],
           "on_crit": [
-            "dazed"
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
           ]
         },
         {
           "id": "kunai_flurry",
           "name": "kunai flurry",
           "description": "a blur of short stabs with a pair of hidden kunai, in and out before they can answer",
+          "narration": "a blur of short stabs with a pair of hidden kunai",
           "category": "strike",
           "target": "opponent",
           "range": [
@@ -406,29 +505,37 @@
             "clinch"
           ],
           "cost": 3,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "2d4",
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
           "on_hit": [
             {
+              "step": "damage",
+              "dice": "2d4"
+            },
+            {
+              "step": "condition",
               "cond": "bleeding",
               "min_margin": 2
             }
-          ],
-          "narration": "a blur of short stabs with a pair of hidden kunai"
+          ]
         },
         {
           "id": "garrote",
           "name": "garrote",
           "description": "slips behind them and loops the cord around their throat; a second pull locks it, and holding on puts them out",
+          "narration": "slips behind them and loops the cord around their throat",
           "category": "grapple",
           "target": "opponent",
           "range": [
             "clinch"
           ],
           "cost": 3,
-          "attack": "TEC",
-          "defense": "AGI",
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
           "requires": {
             "target_type": [
               "humanoid"
@@ -436,23 +543,26 @@
             "holding_tag": "cord"
           },
           "on_hit": [
-            "winded"
-          ],
-          "submission": {
-            "lock_at": 2,
-            "escape_penalty": 2,
-            "hold": {
-              "stamina": 1
+            {
+              "step": "condition",
+              "cond": "winded"
             },
-            "pass_out": {
-              "at": 3,
-              "turns": 3,
-              "check": "END",
-              "dc": 11
-            },
-            "yield_check": true
-          },
-          "narration": "slips behind them and loops the cord around their throat"
+            {
+              "step": "submission",
+              "lock_at": 2,
+              "escape_penalty": 2,
+              "hold": {
+                "stamina": 1
+              },
+              "pass_out": {
+                "at": 3,
+                "turns": 3,
+                "check": "END",
+                "dc": 11
+              },
+              "yield_check": true
+            }
+          ]
         },
         {
           "id": "pressure_point",
@@ -465,21 +575,32 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "TEC",
-          "defense": "END",
-          "damage": "1d4",
+          "roll": {
+            "attack": "TEC",
+            "defense": "END"
+          },
           "requires": {
             "target_type": [
               "humanoid"
             ]
           },
           "on_hit": [
-            "winded"
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "TEC"
+            },
+            {
+              "step": "condition",
+              "cond": "winded"
+            }
           ],
           "on_crit": [
-            "dazed"
-          ],
-          "damage_stat": "TEC"
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
         },
         {
           "id": "flying_scissors",
@@ -492,9 +613,10 @@
             "clinch"
           ],
           "cost": 3,
-          "attack": "AGI",
-          "defense": "AGI",
-          "to_hit": 0,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
           "requires": {
             "target_not": [
               "prone"
@@ -504,10 +626,17 @@
             ]
           },
           "on_hit": [
-            "prone"
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
           ],
-          "on_miss_self": [
-            "off_balance"
+          "on_miss": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "off_balance"
+            }
           ]
         }
       ]

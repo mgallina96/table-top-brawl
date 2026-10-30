@@ -10,6 +10,10 @@ import json
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine import steps as ST
+from fights.engine.steps import query as Q
+from fights.engine.steps.requires import FLAGS as REQUIRES_FLAGS
+from fights.engine.steps.requires import groups_text
 from fights.engine.vocab import STATS
 from fights.ui.mapview import standing
 
@@ -70,23 +74,6 @@ def is_self(a: dict) -> bool:
     return a.get("target", "opponent") == "self"
 
 
-def groups_text(entries: list) -> str:
-    """A `*_any` list: 'prone+dazed or unconscious'."""
-    return " or ".join("+".join(g) for g in R.tag_groups(entries))
-
-
-# requires keys that are a plain yes/no, in words
-REQUIRES_FLAGS = {
-    "not_holding": "empty hands",
-    "not_clinched": "not in a clinch",
-    "clinched": "in a clinch",
-    "target_pinned_by_self": "you pin the defender",
-    "target_holding": "the defender holds something",
-    "target_pins_someone": "the defender holds someone down",
-    "not_in_reach": "nobody in reach",
-}
-
-
 def risk_text(eff: dict) -> str:
     """A cell effect as the details say it: "AGI 6 or prone", "bleeding", "1d6 damage"."""
     what = ", ".join(
@@ -122,17 +109,19 @@ def terrain_risks(
     ignore = ()
     if after:  # the move after the action: `budget` is what is left of the speed
         ignore = ()
-    elif a.get("move") == "dash":
+    elif Q.move(a) == "dash":
         budget = 2 * R.speed(actor)
-    elif a.get("move") == "disengage":
-        ignore = [o["name"] for o in R.enemies_adjacent(actor, chars, sides)]
+    elif Q.move(a) == "disengage":
+        ignore = [R.fid(o) for o in R.enemies_adjacent(actor, chars, sides)]
     way = R.move_path(actor, to, chars, grid, sides, budget=budget, ignore=ignore) or []
-    ending = ", ending the move there" if after or a.get("move") else ", ending the turn there"
+    ending = ", ending the move there" if after or Q.move(a) else ", ending the turn there"
     out, seen = [], set()
     for i, cell in enumerate(way):
-        e = R.shown_entry(grid, cell)
+        e = R.shown_entry(grid, cell, R.traps_of(actor))
         last = i == len(way) - 1
-        for _, eff in R.live_effects(grid, cell, known=True):  # nothing of an unseen trap, nor of a spent one
+        for _, eff in R.live_effects(
+            grid, cell, known=True, state=R.traps_of(actor)
+        ):  # nothing of an unseen trap, nor of a spent one
             if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
                 seen.add(id(eff))
                 stops = eff["when"] == "enter" and any(
@@ -144,42 +133,7 @@ def terrain_risks(
 
 def requires_text(req: dict) -> str:
     """An action's `requires`, readable: 'TEC 5+; defender: prone; you tagged cop'."""
-    bits = []
-    for key, v in req.items():
-        bits += _require_bits(key, v)
-    return "; ".join(bits)
-
-
-def _require_bits(key: str, v: object) -> list[str]:
-    """requires_text(): one `requires` key in words (none for a flag that is off)."""
-    who = "you" if key.startswith("self") else "defender"
-    if key == "min_stat":
-        return [f"{s} {n}+" for s, n in v.items()]
-    if key in REQUIRES_FLAGS:
-        return [REQUIRES_FLAGS[key]] if v else []
-    if key in ("self_has", "target_has", "self_type", "target_type"):
-        return [f"{who}: {', '.join(v)}"]
-    if key in ("self_not", "target_not"):
-        return [f"{who} not: {', '.join(v)}"]
-    if key == "target_has_any":
-        return [f"defender: {groups_text(v)}"]
-    return [_require_tag_bit(key, v, who)]
-
-
-def _require_tag_bit(key: str, v: object, who: str) -> str:
-    """_require_bits(): a tag, scene or held-object `requires` key in words (or a key added later, as it is)."""
-    if key.endswith("_tags"):
-        return f"{who} tagged {', '.join(v)}"
-    if key.endswith("_tags_any"):
-        return f"{who} tagged {groups_text(v)}"
-    if key.endswith("_tags_not"):
-        return f"{who} not tagged {', '.join(v)}"
-    if key == "env_tag":
-        return f"scene: {v}"
-    if key == "holding_tag":
-        return f"holding something {v}"
-    # a key added later: still shown
-    return f"{key} {json.dumps(v)}"
+    return "; ".join(ST.needs(req))
 
 
 def obj_details(o: dict) -> str:

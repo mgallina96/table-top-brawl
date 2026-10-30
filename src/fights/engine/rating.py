@@ -26,7 +26,6 @@ import copy
 import itertools
 import json
 import os
-import random
 import sys
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
@@ -36,6 +35,8 @@ from typing import TYPE_CHECKING
 from fights.engine import ai as AI
 from fights.engine import balance as B
 from fights.engine import filenames as FN
+from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -52,7 +53,8 @@ TIER_SUMS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
 EVEN = 0.5  # the score of a fighter as strong as the rung: the estimate is where the score crosses it
 LOPSIDED_LOW, LOPSIDED_HIGH = 0.1, 0.9  # a score outside these is one-sided (BIG_STEP)
 DUEL_GAP = 4  # cells between the two duellists at the start
-DUEL_SIDES = {"Fighter": "fighter", "Opponent": "opponent"}  # whatever side their sheets name, they're enemies here
+DUEL_SIDES = {"fighter": "fighter", "opponent": "opponent"}  # by the copies' ids: whatever side their sheets name,
+# they're enemies here
 
 # the AI that plays both sides lives in ai.py (fight.py's "AI suggest" uses the same one)
 actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.options, AI.moves, AI.value
@@ -62,7 +64,7 @@ actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.optio
 
 
 def fresh(c: dict, name: str) -> dict:
-    """A fresh copy of sheet `c` named `name`, for a duel (its own actions included)."""
+    """A fresh copy of sheet `c` named `name`, for a duel (its own actions included); its id is the name's slug."""
     out = B.fighter(c, name)
     out["actions"] = copy.deepcopy(c.get("actions", []))
     return out
@@ -80,10 +82,10 @@ def out_of_it(c: dict) -> str | None:
     return None
 
 
-def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random) -> AI.Move:  # noqa: PLR0917  the picker protocol: play_turn() calls picker(actor, foe, acts, scene, grid, rng)
-    """The duel AI: moves(), then choose() (the heuristic's best move, ties by option order; the rng is not used)."""
+def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, dice: D.Dice) -> AI.Move:  # noqa: PLR0917  the picker protocol: play_turn() calls picker(actor, foe, acts, scene, grid, dice)
+    """The duel AI: moves(), then choose() (the heuristic's best move, ties by option order; the dice are not used)."""
     opts = AI.moves(actor, foe, acts, set(), scene, sides=DUEL_SIDES, grid=grid)
-    return AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
+    return AI.choose(opts, actor, dice, scene, DUEL_SIDES, grid=grid)
 
 
 class PickSuggest:
@@ -104,14 +106,14 @@ class PickSuggest:
         self.memory = AI.Repeats()
 
     def __call__(
-        self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: random.Random
+        self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: D.Dice
     ) -> AI.Move:
         """The Move for `actor` this turn: suggest()'s first, after the repeat penalty."""
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
         if self.repeats:
             fp = self.memory.fingerprint(actor, scene, DUEL_SIDES, grid)
-            ranked = self.memory.rank(ranked, actor["name"], fp)
-            self.memory.record(actor["name"], ranked[0]["action"]["id"], fp)
+            ranked = self.memory.rank(ranked, R.fid(actor), fp)
+            self.memory.record(R.fid(actor), ranked[0]["action"]["id"], fp)
         r = ranked[0]
         return AI.Move(
             r["action"],
@@ -137,67 +139,59 @@ def duel(
     """One fight between fresh copies of `a` and `b`, and how it went.
 
     One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
-    used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
+    used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, dice)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
     side its own; a picker with a new_duel() method is told when a duel starts.
     """
     pa, pb = picker if isinstance(picker, tuple) else (picker, picker)
-    pickers = {"Fighter": pa or pick_choose, "Opponent": pb or pick_choose}
+    pickers = {"fighter": pa or pick_choose, "opponent": pb or pick_choose}
     for p in {id(p): p for p in pickers.values()}.values():
         if hasattr(p, "new_duel"):
             p.new_duel()
-    rng = random.Random(seed)
+    dice = D.Dice(seed)
     x, y = fresh(a, "Fighter"), fresh(b, "Opponent")
-    acts = {"Fighter": actions_for(x, pool), "Opponent": actions_for(y, pool)}
-    scene = [x, y]
+    acts = {"fighter": actions_for(x, pool), "opponent": actions_for(y, pool)}
     grid = R.default_grid()
+    state = R.new_state(R.make_defs([x, y], grid), [R.fid(x), R.fid(y)]).replace(sides=DUEL_SIDES)
     sx, sy = R.start_cell(grid)
     west, east = (x, y) if seed % 2 == 0 else (y, x)  # who starts on the west side alternates between duels
-    R.place(west, (sx, sy), [], grid)
-    R.place(east, (sx + DUEL_GAP, sy), [west], grid)  # on the arena, out of reach: closing in is part of the duel
-    order = sorted(scene, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
-    saved, traps = list(R.POOL), R.save_traps()
-    R.POOL[:] = []
-    R.clear_traps()  # the duel's arena is a fresh room
+    state = R.place(state, R.fid(west), (sx, sy))
+    state = R.place(
+        state, R.fid(east), (sx + DUEL_GAP, sy)
+    )  # on the arena, out of reach: closing in is part of the duel
+    order = sorted(
+        [x, y],
+        key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)),
+        reverse=True,
+    )
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
+    ids = (R.fid(x), R.fid(y))
     with AI.situation(), AI.neutral_styles():  # a rating measures the sheet, not the AI's taste for its style
-        try:
-            for turn in range(max_turns):
-                actor = order[turn % 2]
-                foe = y if actor is x else x
-                res["turns"] = turn + 1
-                hp = R.st(foe)["hp"]
-                ev = AI.play_turn(
-                    actor,
-                    scene,
-                    rng,
-                    DUEL_SIDES,
-                    env=set(),
-                    grid=grid,
-                    acts=acts[actor["name"]],
-                    picker=pickers[actor["name"]],
-                    targets=foe,
-                )
-                if ev is not None:
-                    if actor is x:
-                        res["used"][ev["action"]] += 1
-                        res["own_turns"] += 1
-                        res["dealt"] += max(0, hp - R.st(foe)["hp"])
-                    else:
-                        res["taken"] += max(0, hp - R.st(foe)["hp"])
-                    if ev.get("fled"):
-                        res["winner"] = 1 if actor is x else 0
-                        res["how"] = "fled"
-                        break
-                for i, c in enumerate((x, y)):
-                    if how := out_of_it(c):
-                        res["winner"], res["how"] = 1 - i, how
-                        break
-                if res["winner"] is not None:
+        for turn in range(max_turns):
+            actor = order[turn % 2]
+            foe_id = ids[1] if actor is x else ids[0]
+            res["turns"] = turn + 1
+            hp = state.fighters[foe_id]["hp"]
+            state, ev = AI.play_turn(
+                state, R.fid(actor), dice, acts=acts[R.fid(actor)], picker=pickers[R.fid(actor)], targets=[foe_id]
+            )
+            if ev is not None:
+                if actor is x:
+                    res["used"][ev.action] += 1
+                    res["own_turns"] += 1
+                    res["dealt"] += max(0, hp - state.fighters[foe_id]["hp"])
+                else:
+                    res["taken"] += max(0, hp - state.fighters[foe_id]["hp"])
+                if ev.has(EV.Fled):
+                    res["winner"] = 1 if actor is x else 0
+                    res["how"] = "fled"
                     break
-        finally:
-            R.POOL[:] = saved
-            R.restore_traps(traps)
+            for i, c in enumerate(state.view().fighters):
+                if how := out_of_it(c):
+                    res["winner"], res["how"] = 1 - i, how
+                    break
+            if res["winner"] is not None:
+                break
     return res
 
 

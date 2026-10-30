@@ -14,27 +14,25 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import common
+from fights.engine.steps.migrate import migrate_action
+from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature, rec, Events, clinch, arrange
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
-STEADY = {"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
-          "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."}
-HOTEL_VOICE = {"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
-               "self_conditions": ["guarding"], "description": "A cover up by another name."}
+STEADY = migrate_action({"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
+          "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."})
+HOTEL_VOICE = migrate_action({"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
+               "self_conditions": ["guarding"], "description": "A cover up by another name."})
 
 
 @pytest.fixture(autouse=True)
-def ground():
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    yield R.POOL
-    R.POOL[:] = saved
+def ground(fight):
+    return Ground(fight)
 
 
 def put(chars, *cells):
     for c, cell in zip(chars, cells, strict=True):
-        R.place(c, cell, chars)
+        R.place_scene(c, cell, chars)
     return chars
 
 
@@ -51,7 +49,7 @@ def move(a: dict, to=None, target=None) -> AI.Move:
 def knock_out(c: dict) -> None:
     """Down, the way a beating leaves them (HP 0, `down` and `wounded`)."""
     R.st(c)["hp"] = 0
-    R.knock_down(c, [])
+    R.knock_down(c, Events())
 
 
 class TestIdle:
@@ -117,7 +115,7 @@ class TestIdle:
     def test_pick_up_and_flee_are_not(self, duo):
         a, _ = duo
         assert not AI.idle(move(act("pick_up")), a, duo)
-        assert not AI.idle(move({"id": "run", "target": "self", "flee": True}), a, duo)
+        assert not AI.idle(move(migrate_action({"id": "run", "target": "self", "flee": True})), a, duo)
 
 
 class TestClock:
@@ -154,31 +152,31 @@ class TestClock:
             self.turn(clock, trio)
         assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(guarding=None))
         assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(rattled=1))  # a taunt that lands
-        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, [], ev={}))  # call out
+        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, Events()))  # call out
         assert R.compulsion(b)
         assert clock.quiet == 2
 
     def test_a_taunt_turn_doesnt_reset_it(self, trio, monkeypatch):
         """A real taunt that works: rattled, no harm done; the clock goes on counting."""
         a, b, c = trio
-        from conftest import ScriptedRNG
         clock = AI.Stall()
         for _ in range(3):
             self.turn(clock, trio)
-        R.place(a, (6, 2), trio)  # next to B
+        R.place_scene(a, (6, 2), trio)  # next to B
         clock.best_gap = 1
         taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
         before = AI.Stall.view(trio)
-        ev = R.resolve(a, taunt, b, None, ScriptedRNG(10, 1), trio)
-        R.cleanup(trio)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=taunt, target=b, others=trio), ScriptedDice({"attack": 10, "defense": 1})))
+        R.cleanup_scene(trio)
         assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
         assert not clock.note(before, AI.Stall.view(trio), 3)
         assert clock.quiet == 1 and clock.run == 4
 
     def test_harm_resets_it(self, trio):
         a, b, _ = trio
-        for change in (lambda: R.st(a).update(pinned_by="B"),
-                       lambda: R.st(a).update(submission_hold={"by": "B"}),
+        a.session.set_range(a, b, "striking")  # next to each other: a pin needs a clinch
+        for change in (lambda: arrange(a, pinned_by="B"),
+                       lambda: arrange(a, submission_hold={"by": "B", "action": "x", "name": "x"}),
                        lambda: R.st(b)["conditions"].update(unconscious=2)):  # out cold, no HP lost
             clock = AI.Stall()
             for _ in range(3):
@@ -190,12 +188,12 @@ class TestClock:
     def test_back_and_forth_stays_quiet(self, trio):
         a = trio[0]
         clock = AI.Stall()
-        assert self.turn(clock, trio, lambda: R.place(a, (3, 2), trio))  # 5 -> 4: a new low
+        assert self.turn(clock, trio, lambda: R.place_scene(a, (3, 2), trio))  # 5 -> 4: a new low
         for k in range(6):  # back, forth, back ...: never below the low
             cell = (2, 2) if k % 2 == 0 else (3, 2)
-            assert not self.turn(clock, trio, lambda cell=cell: R.place(a, cell, trio))
+            assert not self.turn(clock, trio, lambda cell=cell: R.place_scene(a, cell, trio))
         assert clock.quiet == 2
-        assert self.turn(clock, trio, lambda: R.place(a, (4, 2), trio))  # closer than ever: progress
+        assert self.turn(clock, trio, lambda: R.place_scene(a, (4, 2), trio))  # closer than ever: progress
         assert clock.quiet == 0
 
     def test_a_body_is_no_gap(self, trio):
@@ -209,10 +207,10 @@ class TestClock:
         a, b, c = trio
         knock_out(c)
         clock = AI.Stall()
-        rng = random.Random(1)
+        rng = Dice(1)
         for _ in range(3):
             before = AI.Stall.view(trio)
-            R.upkeep(c, rng)  # c is down: the turn is skipped, and still counts
+            R.upkeep_scene(c, rng)  # c is down: the turn is skipped, and still counts
             assert not clock.note(before, AI.Stall.view(trio), 3)
         assert clock.quiet == 1
 
@@ -262,15 +260,15 @@ class TestPressure:
         def play(pressure: bool) -> int | None:
             a, b = make_char("A", actions=[STEADY]), make_char("B", actions=[STEADY])
             chars = put([a, b], (1, 4), (7, 4))
-            clock, rng = AI.Stall(), random.Random(3)
+            clock, rng = AI.Stall(), Dice(3)
             for t in range(16):
                 c = chars[t % 2]
                 before = AI.Stall.view(chars)
                 r = AI.suggest(c, chars, ENV, budget=AI.FIGHT, stall=clock.quiet if pressure else 0)[0]
                 if not AI.idle(r, c, chars):
                     return clock.quiet
-                R.resolve(c, r["action"], r["target"], r["object"], rng, chars, r["compel_target"], to=r.get("to"))
-                R.cleanup(chars)
+                c.session.resolve(R.Command(actor=c, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to")), rng)
+                R.cleanup_scene(chars)
                 clock.note(before, AI.Stall.view(chars), len(chars))
             return None
 
@@ -286,10 +284,10 @@ class TestPressure:
         z, body, far = make_char("Z"), make_char("Body"), make_char("Far")
         chars = [z, body, far]
         for c, cell in ((z, (2, 25)), (body, (3, 25)), (far, (40, 25))):
-            R.place(c, cell, chars, grid)
-        R.relate(z, body, "clinch")
+            R.place_scene(c, cell, chars, grid)
+        clinch(z, body)
         knock_out(body)
-        assert R.move_block(z) and R.move_block(z, chars) is None  # held only without the scene
+        assert R.move_block(z) is None and R.move_block(z, chars) is None  # the fight knows Body can't act
         for stall in (0, 3):
             best = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT, stall=stall)[0]
             assert best["action"]["id"] != "break_free" and not AI.idle(best, z, chars, grid=grid)
@@ -308,7 +306,7 @@ class TestWords:
 
     def test_a_taunt_is_idle_a_blow_is_not(self, duo):
         a, b = duo
-        R.place(a, (6, 4), duo)  # next to B
+        R.place_scene(a, (6, 4), duo)  # next to B
         assert AI.idle(move(act("taunt"), target=b), a, duo)
         assert AI.idle({"action": act("taunt"), "target": b, "to": None}, a, duo)
         assert AI.idle(move(act("compel_duel"), target=b), a, duo)  # a compulsion is words too
@@ -323,7 +321,7 @@ class TestWords:
 
     def test_taunts_get_the_stalling_part(self, duo):
         a, b = duo
-        R.place(a, (6, 4), duo)
+        R.place_scene(a, (6, 4), duo)
         ranked = AI.suggest(a, duo, ENV, deep=False, stall=AI.QUIET_ROUNDS)
         taunts = [r for r in ranked if r["action"]["id"] == "taunt"]
         assert taunts and all((AI.STALLING, -1.0) in r["parts"] for r in taunts)
@@ -334,9 +332,9 @@ class TestFixturesOnTheClock:
     """Harm done by a fixture alone, or done to one, doesn't make a turn active."""
 
     @pytest.fixture
-    def scene(self, make_char, tmp_path):
+    def scene(self, make_char, tmp_path, fight):
         a, b = make_char("A"), make_char("B")
-        (turret,) = R.spawn_creature("crossbow_turret", tmp_path / "den")
+        (turret,) = spawn_creature(fight, "crossbow_turret", tmp_path / "den")
         return put([a, b, turret], (2, 2), (7, 2), (5, 7))
 
     def turn(self, clock, chars, actor, change):
@@ -409,13 +407,13 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
     pair = json.loads(PAIR.read_text(encoding="utf-8"))
     a, b = (make_char(name, **pair[key]) for name, key in (("A", "held"), ("B", "taunter")))
     ch = chains(make_char)
-    turrets = R.spawn_creature("crossbow_turret", tmp_path / "den", count=2)
+    turrets = spawn_creature(a.session, "crossbow_turret", tmp_path / "den", count=2)
     chars = [a, b, ch, *turrets]
     for c, cell in ((ch, (6, 3)), (a, (5, 3)), (b, (7, 3)), (turrets[0], (15, 1)), (turrets[1], (15, 5))):
-        R.place(c, cell, chars, g)
-    R.relate(a, ch, "clinch")
-    rng = random.Random(seed)
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+        R.place_scene(c, cell, chars, g)
+    clinch(a, ch)
+    rng = Dice(seed)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     stall, memory = AI.Stall(), AI.Repeats()
     fighters = (a, b)
     for n in range(1, rounds + 1):
@@ -425,7 +423,7 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
             before = AI.Stall.view(chars, g, actor=actor)
             hp = [R.st(c)["hp"] for c in fighters]
             if not R.can_act(actor) or R.fixed_idle(actor, set(), chars, g):
-                R.upkeep(actor, rng, g)
+                R.upkeep_scene(actor, rng, g)
             else:
                 fp = memory.fingerprint(actor, chars, None, g)
                 ranked = AI.suggest(actor, chars, set(), grid=g, budget=AI.FIGHT, order=order, stall=stall.quiet,
@@ -433,12 +431,12 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
                 ranked = memory.rank(ranked, actor["name"], fp)
                 if ranked:
                     r = ranked[0]
-                    R.resolve(actor, r["action"], r["target"], r["object"], rng, chars, r["compel_target"],
-                              to=r.get("to"), away=r.get("away"), grid=g, land=r.get("land"), then=r.get("then"))
+                    use_grid(actor.session, g)
+                    actor.session.resolve(R.Command(actor=actor, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to"), then=r.get("then"), away=r.get("away"), land=r.get("land")), rng)
                     memory.record(actor["name"], r["action"]["id"], fp)
                 else:
-                    R.upkeep(actor, rng, g)
-            R.cleanup(chars)
+                    R.upkeep_scene(actor, rng, g)
+            R.cleanup_scene(chars)
             stall.note(before, AI.Stall.view(chars, g, actor=actor), len(order))
             if not R.fixed(actor) and any(R.st(c)["hp"] < h for c, h in zip(fighters, hp, strict=True)):
                 return n

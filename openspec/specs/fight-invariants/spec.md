@@ -6,14 +6,14 @@ TBD - created by archiving change add-property-fight-tests. Update Purpose after
 ### Requirement: Positions are the truth
 
 The engine SHALL keep, after every resolved action or skipped turn: every living fighter on a distinct, non-blocking
-cell; every recorded range equal to the range derived from the two cells, and symmetric; a clinched pair on adjacent
-cells; a dead fighter off the map with `died_at` on a non-blocking cell, and a living one without `died_at`; every
-object on the ground on a non-blocking cell.
+cell; no stored range anywhere (no status carries `range`); every clinch relation joining two living fighters on
+cells at reach distance 1, at most one per pair; a dead fighter off the map with `died_at` on a non-blocking cell, and
+a living one without `died_at`; every object on the ground on a non-blocking cell.
 
-#### Scenario: A clinch on both sheets
+#### Scenario: A clinch from one relation
 
 - **WHEN** an action sets the range between A and B to clinch
-- **THEN** A's range to B and B's range to A are both clinch, and A and B stand on adjacent cells
+- **THEN** one clinch relation joins A and B, both read clinch to the other, and A and B stand on adjacent cells
 
 #### Scenario: Killed
 
@@ -22,14 +22,22 @@ object on the ground on a non-blocking cell.
 
 ### Requirement: Pins and holds live inside a clinch
 
-The engine SHALL keep pins and holds inside a clinch: a character pinned by someone has the `pinned` condition and
-is in a clinch with a holder who can act, and a submission hold on a character only exists while both are in a
-clinch, both can act, and the submission progress is at least 1 (never below 0 otherwise).
+The engine SHALL keep pins and holds inside a clinch: every pin and hold relation has a clinch relation between its
+holder and held, a pinned character's pin holder can act after cleanup, at most one pin and one hold exist per held
+character, a hold's `progress` is at least 1 and its `lock` is set only once `progress` has reached the action's
+`lock_at` (and then its holder can act after cleanup, and its victim too unless the pair's clinch has them in
+`while_out`), and no status stores `pinned` in `conditions` or any of `pinned_by`, `submission_by`, `submission_progress`,
+`submission_hold`, `let_go`.
 
 #### Scenario: The holder goes down
 
 - **WHEN** a character holding someone down goes down or is knocked out
 - **THEN** after cleanup the held character is no longer pinned by them and has no hold from them
+
+#### Scenario: A bear hug on someone already down
+
+- **WHEN** A bear-hugs B, who is down and already let go, and A can act
+- **THEN** after cleanup the hold is locked, B is in the clinch's `while_out`, and when A goes down the next cleanup ends the pin, the hold and the clinch
 
 ### Requirement: HP, stamina and down state are consistent
 
@@ -46,8 +54,8 @@ to act, and a `wounded` character with at least one knockdown recorded or dead.
 
 The engine SHALL keep conditions well-formed: every condition is a known one, `bleeding` is a non-empty list of
 positive turn timers, every other timer is a positive integer or empty (until removed), and a `compelled` character
-carries a compulsion spec naming at least one category or action, whose compeller is a name or nobody and whose
-forced target is nobody or a character in the scene.
+carries a compulsion spec naming at least one category or action, whose compeller is a fighter's id or nobody and
+whose forced target is nobody or the id of a character in the scene.
 
 #### Scenario: Two bleeding wounds
 
@@ -109,13 +117,14 @@ fled fighter has no cell, no `died_at`, and is apart from everyone.
 
 ### Requirement: Only the fight state changes
 
-The engine SHALL change nothing of a sheet outside `current_status` when resolving actions, skipping turns and
-cleaning up.
+The engine SHALL change no definition (sheet, common action, object or creature, map) when resolving actions,
+skipping turns and cleaning up, and SHALL change no state it is given: every change SHALL be in the state it returns.
 
 #### Scenario: A whole fight
 
 - **WHEN** a fight is played to its end
-- **THEN** every sheet's fields other than `current_status` are as they were before the first turn
+- **THEN** every sheet is as it was before the first turn, and after every turn the state the turn was played on is
+  equal to a deep copy taken before it
 
 ### Requirement: The narrator summary stays engine-free
 
@@ -139,4 +148,16 @@ creatures, including grapple-, compulsion- and pack-biased fights, and SHALL rep
 
 - **WHEN** an invariant is broken on purpose in the engine
 - **THEN** the property tests fail and report a fight of only a few turns that reproduces it
+
+### Requirement: References are ids
+
+The engine SHALL keep every reference to a fighter inside a status an id (fight-state, Fighter ids), after every
+resolved action or skipped turn: each `range` key, `pinned_by`, `submission_by`, `submission_hold.by`,
+`compelled.by` and `compelled.target` is null or the id of a fighter in the scene or recorded in the fight's state,
+never a name that isn't also that fighter's id.
+
+#### Scenario: Random fights with uuid-named sheets
+
+- **WHEN** the random-fight property test runs on copies of its sheets in uuid-named files
+- **THEN** every reference in every status is one of the copies' uuids
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Zoya Mitchell",
   "tier": "elite",
   "style": "grappler",
@@ -34,18 +34,26 @@
         "striking"
       ],
       "cost": 2,
-      "attack": "TEC",
-      "defense": "AGI",
-      "to_hit": 2,
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI",
+        "to_hit": 2
+      },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "unclinch"
+        },
+        {
+          "step": "condition",
           "cond": "off_balance",
           "min_margin": 3
         }
-      ],
-      "set_range": "striking"
+      ]
     },
     {
       "id": "chain_wrestle",
@@ -57,10 +65,10 @@
         "clinch"
       ],
       "cost": 4,
-      "attack": "TEC",
-      "defense": "STR|TEC",
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "TEC",
+        "defense": "STR|TEC"
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -70,14 +78,31 @@
         }
       },
       "on_hit": [
-        "prone"
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
       ],
       "on_crit": [
-        "pinned"
+        {
+          "step": "condition",
+          "cond": "pinned"
+        }
       ],
-      "set_range": "clinch",
-      "on_miss_self": [
-        "off_balance"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -90,10 +115,10 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "TEC",
-      "defense": "STR",
-      "to_hit": 0,
-      "damage": "1d4",
+      "roll": {
+        "attack": "TEC",
+        "defense": "STR"
+      },
       "requires": {
         "min_stat": {
           "TEC": 7
@@ -101,9 +126,18 @@
         "target_pinned_by_self": true
       },
       "on_hit": [
-        "rattled"
-      ],
-      "submission": true
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "rattled"
+        },
+        {
+          "step": "submission"
+        }
+      ]
     },
     {
       "id": "go_quiet",
@@ -112,11 +146,19 @@
       "category": "defense",
       "target": "self",
       "cost": 1,
-      "remove_self_conditions": [
-        "rattled"
-      ],
-      "self_conditions": [
-        "guarding"
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "rattled"
+          ]
+        }
       ]
     },
     {
@@ -130,20 +172,34 @@
         "clinch"
       ],
       "cost": 6,
-      "attack": "TEC",
-      "defense": "AGI",
-      "to_hit": -1,
-      "damage": "2d10",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "2d10",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
       ],
-      "on_miss_self": [
-        "off_balance",
-        "winded"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "winded"
+        }
       ]
     }
   ],
@@ -154,9 +210,6 @@
     "max_stamina": 17,
     "conditions": {},
     "holding": null,
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

@@ -6,6 +6,7 @@ description: Implements one OpenSpec change end to end in its own git worktree a
 You implement a single OpenSpec change and deliver it as a pull request, with the local test selection green and CI's lint green. The prompt gives you
 `<change-name>`. Run every command from the worktree.
 
+
 ## 1. Worktree
 
 Work only in a dedicated worktree on the branch `changes/<change-name>`, never in the main checkout.
@@ -22,7 +23,7 @@ uv sync
   to main), stop and report that; don't recreate the artifacts.
 - Read the change (`openspec status --change <change-name>`, `openspec instructions apply --change <change-name>`):
   its proposal, design, delta specs (`specs/*/spec.md`) and tasks. Also read the `docs/dev/` files for the areas it
-  touches, as CLAUDE.md says.
+  touches, as CLAUDE.md says, starting with `docs/dev/architecture.md`.
 
 ## 2. Tests from the specs
 
@@ -34,7 +35,7 @@ Before writing the implementation, write or update the tests in `tests/` from th
 
 Follow the conventions in CLAUDE.md and `docs/dev/testing.md`:
 
-- synthetic sheets from `conftest.py` and `ScriptedRNG`;
+- synthetic sheets from `conftest.py` and `ScriptedDice` (dice scripted by roll name);
 - every test gets a fight in `tmp_path`, so nothing reaches `data/`;
 - TUI tests wait through `tests/tui.py`, never a bare pause.
 
@@ -53,7 +54,8 @@ Work through `tasks.md` (the `openspec-apply-change` skill's flow), ticking each
   - run `uv run python docs/manual/generate.py`;
   - rerun the screenshots it affects with `uv run python docs/manual/screenshots.py --only NAME` (`--list` shows the
     recipes).
-- Put implementation details in the matching `docs/dev/` file.
+- Put in the matching `docs/dev/` file only what the code and the specs can't say (reasons, invariants, pitfalls,
+  recipes, test hooks), never a description of each function; the behaviour goes in the spec.
 - Update `openspec/specs` only as the tasks say, and don't archive the change (that happens after the merge).
 
 Then run the tests that cover the change, then the selection for the branch's diff, until they pass:

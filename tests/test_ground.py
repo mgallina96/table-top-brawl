@@ -2,7 +2,7 @@
 
 The maps are tests/fixtures/data/maps/: slide_floor.json (a polished court that slides, ropes with a `shoved`
 effect), dark_room.json (a dark map lit by one hanging bulb, a chimney in its way) and soft_mat.json (a mat with
-`soft: 2`, padded ring ropes with `soft: 1` and a `shoved` 1d4). The dice are scripted (ScriptedRNG).
+`soft: 2`, padded ring ropes with `soft: 1` and a `shoved` 1d4). The dice are scripted by name (ScriptedDice).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from conftest import ScriptedRNG, common
+from conftest import use_grid, ScriptedDice, common, Ground, rec, clinch
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -24,13 +24,8 @@ BOTTLE = {"name": "beer bottle", "tags": ["light", "throwable", "breakable"]}
 
 
 @pytest.fixture(autouse=True)
-def ground():
-    saved, traps = list(R.POOL), copy.deepcopy(R.TRAPS)
-    R.POOL[:] = []  # nothing on the ground: no "goes for the bottle" moves
-    yield
-    R.POOL[:] = saved
-    R.TRAPS.clear()
-    R.TRAPS.update(traps)
+def ground(fight):
+    return Ground(fight)
 
 
 def grid(name: str) -> dict:
@@ -53,7 +48,7 @@ def variant(tmp_path, name: str, **changes) -> dict:
 def put(g, *placements):
     chars = [c for c, _ in placements]
     for c, cell in placements:
-        R.place(c, cell, chars, g)
+        R.place_scene(c, cell, chars, g)
     return chars
 
 
@@ -69,7 +64,8 @@ class TestSlide:
         g = grid("slide_floor")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 2)), (b, (3, 2)))  # the polished court on 4..6,2, plain floor on 7,2
-        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 5), scene, grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5})))
         assert ev["result"] in ("hit", "crit")
         assert R.position(b) == (7, 2)  # pushed onto 4,2, then three cells further
         assert ev["slid"] == [[5, 2], [6, 2], [7, 2]] and ev["slid_on"] == "the polished court"
@@ -82,9 +78,9 @@ class TestSlide:
         g = grid("slide_floor")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 4)), (b, (3, 4)))  # the court on 4..5,4, the ropes on 6,4
-        rng = ScriptedRNG(6, 5, 3)  # the shove's attack and defense, then the ropes' 1d4
-        ev = R.resolve(a, common("shove"), b, None, rng, scene, grid=g)
-        assert rng.exhausted()
+        rng = ScriptedDice({"attack": 6, "defense": 5, "cell_damage": 3})  # the shove's attack and defense, then the ropes' 1d4
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), rng))
         assert R.position(b) == (5, 4)  # stopped next to the ropes
         assert [r["feature"] for r in ev["terrain"]] == ["the ropes"] and ev["terrain"][0]["damage"] == 3
         assert R.st(b)["hp"] == R.st(b)["max_hp"] - 3
@@ -94,7 +90,8 @@ class TestSlide:
         g = grid("slide_floor")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 3)), (b, (3, 3)))  # six sliding cells on 4..9,3
-        R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 5), scene, grid=g)
+        use_grid(a.session, g)
+        a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5}))
         assert R.position(b) == (4 + R.SLIDE_MAX, 3)
 
     def test_walking_is_unchanged(self, make_char, tmp_path):
@@ -108,7 +105,8 @@ class TestSlide:
         put(plain, (a, (3, 3)))
         assert on_court == R.reachable(a, [a], plain)
         put(g, (a, (3, 3)))
-        R.resolve(a, common("wait"), None, None, ScriptedRNG(), [a], to=(5, 3), grid=g)
+        use_grid(a.session, g)
+        a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(5, 3)), ScriptedDice())
         assert R.position(a) == (5, 3)
 
     def test_everyone_sees_the_same_way(self, make_char):
@@ -149,7 +147,8 @@ class TestDark:
     def test_a_bottle_into_the_dark(self, make_char):
         g = grid("dark_room")
         a, b = thrower(make_char, g, (4, 5), (8, 5))
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5, 1, 1), [a, b], grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert ["in the dark", 2] in parts_of(ev) and ev["dark"] is True
         assert sum(x for _, x in ev["defense_parts"]) == ev["defense_roll"]
         if ev["result"] == "miss":
@@ -159,27 +158,31 @@ class TestDark:
     def test_under_the_bulb(self, make_char):
         g = grid("dark_room")
         a, b = thrower(make_char, g, (8, 1), (4, 1))
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5, 1, 1), [a, b], grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert "dark" not in ev and all(lab != "in the dark" for lab, _ in ev["defense_parts"])
 
     def test_behind_the_chimney(self, make_char):
         g = grid("dark_room")
         a, b = thrower(make_char, g, (7, 4), (3, 4))
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5, 1, 1), [a, b], grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert ["in the dark", 2] in parts_of(ev)
 
     def test_close_in_the_dark(self, make_char):
         g = grid("dark_room")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (7, 5)), (b, (8, 5)))
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(1, 10), scene, grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=scene), ScriptedDice({"attack": 1, "defense": 10})))
         assert "dark" not in ev and all(lab != "in the dark" for lab, _ in ev["defense_parts"])
 
     def test_a_lit_map(self, make_char, tmp_path):
         g = variant(tmp_path, "dark_room", dark=None)
         assert not g["dark"] and R.lit_cells(g)  # the bulb still lights cells (for the drawing)
         a, b = thrower(make_char, g, (4, 5), (8, 5))
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5, 1, 1), [a, b], grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert "dark" not in ev and R.dark_at((8, 5), g) == 0
 
 
@@ -191,9 +194,10 @@ class TestSoft:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 3)), (b, (1, 3)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         assert R.land_cells(a, b, scene, g)[0] == (3, 3)  # behind the thrower: the mat
-        ev = R.resolve(a, common("throw"), b, None, ScriptedRNG(6, 4, 5), scene, grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 4, "damage": 5})))
         assert ev["result"] == "hit" and ev["landed"] == [3, 3]
         assert ev["damage"] == 3 and ev["cushioned"] == "the mat"
         assert R.st(b)["hp"] == R.st(b)["max_hp"] - 3
@@ -204,8 +208,9 @@ class TestSoft:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (2, 3)), (b, (1, 3)))
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, common("throw"), b, None, ScriptedRNG(6, 4, 5), scene, grid=g, land=(2, 4))
+        clinch(a, b)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=scene, land=(2, 4)), ScriptedDice({"attack": 6, "defense": 4, "damage": 5})))
         assert ev["landed"] == [2, 4] and ev["damage"] == 5 and "cushioned" not in ev
 
     @pytest.mark.parametrize(("die", "dealt"), [(3, 2), (1, 0)])
@@ -213,18 +218,19 @@ class TestSoft:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (6, 3)), (b, (7, 3)))  # the ropes on 8,3 behind Bo
-        rng = ScriptedRNG(6, 5, die)
-        ev = R.resolve(a, common("shove"), b, None, rng, scene, grid=g)
-        assert rng.exhausted()
-        [rec] = ev["terrain"]
-        assert rec["feature"] == "the ring ropes" and rec["damage"] == dealt and rec["cushioned"]
+        rng = ScriptedDice({"attack": 6, "defense": 5, "cell_damage": die})
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), rng))
+        [fx] = ev["terrain"]
+        assert fx["feature"] == "the ring ropes" and fx["damage"] == dealt and fx["cushioned"]
         assert R.st(b)["hp"] == R.st(b)["max_hp"] - dealt
 
     def test_struck_while_standing_on_it(self, make_char):
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, (6, 2)), (b, (5, 2)))  # Bo on the mat
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(6, 4, 3), scene, grid=g)
+        use_grid(a.session, g)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 4, "damage": 3})))
         assert ev["damage"] == 3 and "cushioned" not in ev
 
     def test_soft_and_slide_fields(self):
@@ -264,7 +270,7 @@ class TestAI:
         g = grid("dark_room")
         shooter = make_char("S", speed=1, current={"holding": {"name": "crossbow", "tags": ["ranged"],
                                                                "damage": "1d8"}})
-        R.place(shooter, (8, 3), [], g)
+        R.place_scene(shooter, (8, 3), [], g)
         foes, threats = [shooter], {id(shooter): AI.threat(shooter)}
         lit, unlit = (3, 1), (3, 5)  # both 5 from the shooter, in their sight, no cover
         assert R.cell_dist((8, 3), lit) == R.cell_dist((8, 3), unlit)
@@ -285,7 +291,7 @@ class TestAI:
         g = grid("soft_mat")
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (2, 3)), (b, (1, 3)))
-        R.relate(a, b, "clinch")
+        clinch(a, b)
         throw = next(x for x in R.all_actions(a) if x["id"] == "throw")
         mat, floor = (3, 3), (2, 4)
         assert {mat, floor} <= set(R.land_cells(a, b, scene, g))

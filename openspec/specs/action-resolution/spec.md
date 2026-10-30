@@ -11,9 +11,9 @@ only reports flags.
 
 The system SHALL treat resolving one action, with the move before it and the move after it, as the actor's whole
 turn. At the start it SHALL clear the actor's `guarding` and `bracing` and give +1 stamina (capped at the maximum,
-and not while `winded`). It SHALL then move the actor to the requested cell, if any (an action with `move` carries the
+and not while `winded`). It SHALL then move the actor to the requested cell, if any (an action with a `dash` step carries the
 movement itself), subtract the action's `cost` once the actor stands where the action is made from (after the move
-and a closing action's step-in), and resolve the action from there. After the action it SHALL move the actor to the
+and a `close_in` step), and resolve the action from there. After the action it SHALL move the actor to the
 requested second cell (`then`), if any and still legal, and only then apply the turn's `shoved` and `stay` cell
 effects, bleeding and the actor's condition timers. A cell effect that incapacitates the actor on the move before the
 action SHALL end the turn there: the action is not taken and its cost not paid (see grid-movement, "A fall on the way
@@ -52,10 +52,10 @@ ends the turn"); the end of the turn runs as usual.
 
 ### Requirement: Opposed d10 rolls
 
-For an action aimed at an opponent that isn't `auto`, the system SHALL roll d10 + the actor's attack stat + `to_hit` +
-the actor's attack modifiers against d10 + the defender's defense stat + the defender's defense modifiers. A stat spec
-`"A|B"` SHALL use the higher of the two stats. A margin above 0 SHALL be a hit, and a margin of 5 or more SHALL be a
-crit. An `auto` action SHALL always hit and never crit.
+For an action with a `roll` aimed at an opponent, the system SHALL roll d10 + the actor's `roll.attack` stat +
+`roll.to_hit` + the actor's attack modifiers against d10 + the defender's `roll.defense` stat + the defender's defense
+modifiers. A stat spec `"A|B"` SHALL use the higher of the two stats. A margin above 0 SHALL be a hit, and a margin of
+5 or more SHALL be a crit. An action without a `roll` SHALL always hit and never crit.
 
 #### Scenario: Crit threshold
 
@@ -69,8 +69,13 @@ crit. An `auto` action SHALL always hit and never crit.
 
 #### Scenario: Better of two stats
 
-- **WHEN** an action attacks with `STR|AGI` and the actor has STR 4, AGI 8
+- **WHEN** an action has `roll.attack` `"STR|AGI"` and the actor has STR 4, AGI 8
 - **THEN** the roll adds 8
+
+#### Scenario: No roll
+
+- **WHEN** the common `help` (no `roll`) is used
+- **THEN** no attack or defense die is rolled and the result is `auto`
 
 ### Requirement: Condition modifiers
 
@@ -123,31 +128,37 @@ owner's next turn, including a turn they skip.
 
 ### Requirement: Damage
 
-On a hit, the system SHALL roll the action's `damage` dice, add (damage stat − 4) // 2 when `damage_stat` is set, add 2
-on a crit, and deal at least 1. Damage SHALL lower HP and may take it below 0.
+On a hit, a `damage` step SHALL roll its `dice` (or, with `held: true`, the held object's dice, thrown dice after a
+`throw_held`), add (stat − 4) // 2 when its `stat` (or the held object's `damage_stat`) is set, add 2 on a crit,
+deal at least 1, and add 1 after a charge. Damage SHALL lower HP and may take it below 0.
 
 #### Scenario: Damage stat bonus
 
-- **WHEN** a 1d6 action with `damage_stat` STR rolls 3 for an actor with STR 8, without a crit
+- **WHEN** a `{"step": "damage", "dice": "1d6", "stat": "STR"}` step rolls 3 for an actor with STR 8, without a crit
 - **THEN** it deals 5 damage (3 + (8 − 4) // 2)
 
 ### Requirement: Conditions from an action
 
-On a hit the system SHALL apply `on_hit` entries, add `on_crit` entries on a crit, apply `on_miss_self` to the actor on
-a miss, and apply `self_conditions` to the actor (on a hit for opponent actions, always for self actions). An entry
-SHALL be a condition name or `{cond, min_margin, turns}`. An entry SHALL be skipped when the roll's margin is below its
-`min_margin`. Its `turns` SHALL override the default duration of timed conditions and be ignored by conditions that last
-until removed. A condition listed twice SHALL keep the longest timer.
+The system SHALL apply each `condition` step of a list that applies (`on_hit`, `on_crit` on a crit, `on_miss` on a
+miss) to the defender, or to the actor when it has `"on": "self"`. A step SHALL be skipped when the roll's margin is
+below its `min_margin`. Its `turns` SHALL override the default duration of timed conditions and be ignored by
+conditions that last until removed. The `condition` steps on one side SHALL be applied together, so a condition listed
+twice keeps the longest timer and each `bleeding` step is its own instance.
 
 #### Scenario: min_margin
 
-- **WHEN** an action has `on_hit: [{"cond": "dazed", "min_margin": 3}]` and hits with margin 2
+- **WHEN** an action has `on_hit: [{"step": "condition", "cond": "dazed", "min_margin": 3}]` and hits with margin 2
 - **THEN** the defender is not dazed
 
 #### Scenario: turns override
 
-- **WHEN** an action has `on_hit: [{"cond": "rattled", "turns": 2}]` and hits
+- **WHEN** an action has `on_hit: [{"step": "condition", "cond": "rattled", "turns": 2}]` and hits
 - **THEN** the defender is rattled for 2 of their own turns
+
+#### Scenario: The price of a miss
+
+- **WHEN** the haymaker (`on_miss: [{"step": "condition", "on": "self", "cond": "off_balance"}]`) misses
+- **THEN** the actor is off balance and the defender is unchanged
 
 ### Requirement: Condition timers
 
@@ -173,16 +184,21 @@ tick.
 ### Requirement: Distance between characters
 
 Distance between two characters SHALL be `apart`, `striking` or `clinch`, derived from their positions on the map
-(see grid-movement) and stored on both sheets keyed by the other's name as a cache equal to the derived value.
-Characters who are dead, fled or not in the scene SHALL be `apart`. An action's `range` SHALL list the distances it
-can be used from (default: all), checked from the actor's cell after the move. Its `set_range` SHALL change the
-clinch relation on a hit, and SHALL move fighters only as closing and slipping away describe. Leaving a clinch SHALL
-release a pin or submission between the two.
+and the clinch relations in the fight state (see grid-movement and grappling), never stored. Characters who are
+dead, fled, unplaced or not in the scene SHALL be `apart`. An action's `range` SHALL list the distances it can be used
+from (default: all), checked from the actor's cell after the move. Its `clinch` and `unclinch` steps SHALL add or end the clinch
+relation on a hit, and SHALL move fighters only as closing and slipping away describe. Leaving a clinch SHALL release
+a pin or submission between the two.
 
 #### Scenario: Symmetric
 
 - **WHEN** A and B become clinched
-- **THEN** both sheets record clinch with the other
+- **THEN** A's distance to B and B's distance to A are both clinch, from the one relation
+
+#### Scenario: Keyed by id
+
+- **WHEN** "Aida Grassi" (`aida_grassi.json`) and "Zoie Ross" (`zoie_ross.json`) become clinched
+- **THEN** the state's `grapples` hold one clinch whose `holder` and `held` are `aida_grassi` and `zoie_ross` (the one that made it first)
 
 #### Scenario: Wrong range
 
@@ -282,7 +298,7 @@ grappling spec, "A clinch ends when one of the pair goes down").
 and counts as prone. Inflicting it by any route SHALL drop the held object, end a submission on them (a pin stays) and
 raise `<name>:unconscious`. It SHALL do nothing to someone already down. At the end of each of their skipped turns the
 timer SHALL tick, and at 0 they SHALL wake up dazed (`<name>:woke_up`). A single hit of 4 or more damage SHALL wake them
-early, but not the hit that knocked them out. `remove_target_conditions: ["unconscious"]` SHALL also wake them.
+early, but not the hit that knocked them out. A `remove` step on the defender for `unconscious` SHALL also wake them.
 
 #### Scenario: Hard hit wakes
 
@@ -306,9 +322,9 @@ turns through upkeep: no action, but bleeding, condition timers and hold effects
 
 ### Requirement: Healing
 
-An action with `heal` dice SHALL restore that many HP to a living target, up to max HP. A target brought back above 0
-SHALL lose `down` and raise `<name>:back_up`, but keep `wounded` and their knockdown count. The common `help` action
-SHALL heal 1d4 to a downed target from striking or clinch distance, automatically.
+A `heal` step SHALL restore its `dice` in HP to a living target, up to max HP. A target brought back above 0 SHALL lose
+`down` and raise `<name>:back_up`, but keep `wounded` and their knockdown count. The common `help` action SHALL heal
+1d4 to a downed target from striking or clinch distance, automatically.
 
 #### Scenario: Back up
 
@@ -317,12 +333,12 @@ SHALL heal 1d4 to a downed target from striking or clinch distance, automaticall
 
 ### Requirement: Catching breath
 
-An action with `stamina_gain` SHALL restore that much plus END // 4 stamina, up to the maximum. If anyone is within
+A `catch_breath` step SHALL restore its `stamina` plus END // 4 stamina, up to the maximum. If anyone is within
 striking or clinch distance, the actor SHALL become off balance.
 
 #### Scenario: Breathing in reach
 
-- **WHEN** an actor with END 8 uses catch_breath (gain 4) while clinched
+- **WHEN** an actor with END 8 uses catch_breath (`{"step": "catch_breath", "stamina": 4}`) while clinched
 - **THEN** they gain 6 stamina and are off balance
 
 ### Requirement: Low HP nerve check
@@ -352,13 +368,140 @@ creature type SHALL not be in their pool at all.
 - **WHEN** a beast's pool is listed
 - **THEN** it has no `jab` (the common jab is humanoid only)
 
-### Requirement: Copies for simulation
+### Requirement: Dice are drawn by purpose
 
-`fork(chars)` SHALL return copies of characters whose `current_status` is copied deeply and whose other fields are
-shared, because resolving actions SHALL never change anything on a sheet besides `current_status`.
+The system SHALL draw every die of the rules through one dice object (`fights.engine.dice.Dice`), asking for each
+roll by name and by the fighter it is about: `roll(name, who, spec)` for a die or a sum of dice (`"1d10"`, `"2d6"`)
+and `tiebreak(name, who)` for initiative's tie-break. The names SHALL be those of `dice.ROLLS`: `attack`, `defense`,
+`damage`, `heal`, `nerve`, `pass_out`, `yield`, `hold_damage`, `resist`, `cell_check`, `cell_damage`, `fall_check`,
+`fall_damage` and `initiative`; a name outside them SHALL be refused. `resolve()`, `upkeep()`, the CLI, the fight
+screen, the rating's duels, `balance.simulate()` and the AI's playouts SHALL all roll through it, and no rule SHALL
+call `randint()` or `random()` itself. A `Dice` built on a seed SHALL draw, for each roll, one `randint(1, S)` per
+die of its spec from `random.Random(seed)` and, for a tie-break, one `random()`, in the order the rules ask, so that
+a seed gives the same fight it gave before rolls had names.
 
-#### Scenario: Playing on a fork
+#### Scenario: The same seed, the same jab
 
-- **WHEN** an action is resolved on forked copies
-- **THEN** the original characters' status is unchanged
+- **WHEN** `uv run fights-resolve act "Aida Grassi" jab "Zoie Ross" --seed 3 --dry-run` is run before and after the
+  change
+- **THEN** the two outcomes are identical, rolls, parts and damage included
+
+#### Scenario: A damage roll is one roll
+
+- **WHEN** a hit with `damage` `"2d6"` is resolved on `Dice(7, record=True)`
+- **THEN** the damage die total equals the sum of two `randint(1, 6)` from `random.Random(7)` after the attack and
+  defense d10s, and the roll is recorded once, as `damage` for the defender with spec `2d6`
+
+#### Scenario: A misspelt roll
+
+- **WHEN** a rule asks `dice.roll("nerv", t)`
+- **THEN** it fails with a `ValueError` naming `nerv`
+
+#### Scenario: Unchanged ratings
+
+- **WHEN** `uv run fights-rating "Zoie Ross" -n 10` is run before and after the change
+- **THEN** it prints the same level and range, and `uv run pytest tests/test_frozen_ai.py` passes with its
+  snapshots as they were
+
+### Requirement: One command, one new state
+
+The engine SHALL take one action as a `Command` (actor, action, target, others, object, compel target, `to`, `then`,
+`away`, `land`, scene tags; fighters by id, the action by id in the actor's pool or inline, the object as an index
+into the ground or a new object) and SHALL resolve it as `resolve(state, command, dice)`, returning the new state and
+the outcome record, without changing the state it was given. `why_not(state, command)` SHALL give the reason the
+command isn't legal (None when it is) from the same arguments, and `upkeep(state, actor, dice)` and
+`cleanup(state)` SHALL likewise return new states. The sides and the map SHALL come from the state; scene tags from
+the command when it gives them, else from the state. `others` absent SHALL mean every present fighter besides the
+actor and the target.
+
+#### Scenario: The input is untouched
+
+- **WHEN** a state where A holds a beer bottle and B has hp 20 is resolved with A's `swing_object` on B, which breaks
+  the bottle and deals 5
+- **THEN** the returned state gives B hp 15 and A empty hands, and the given state still gives B hp 20 and A the
+  bottle
+
+#### Scenario: The same command twice
+
+- **WHEN** one state is resolved twice with the same command and two `ScriptedDice` scripted `attack` 9, `defense` 2 and `damage` 3
+- **THEN** both outcomes and both returned states are equal
+
+#### Scenario: A pick-up from the ground by index
+
+- **WHEN** two stones lie at 4,4 and A picks up the command's object 1
+- **THEN** the returned ground has the stone of index 0, A holds a stone, and the given state's ground still has
+  two
+
+#### Scenario: Scene tags from the command
+
+- **WHEN** the state's scene tags are empty and a command with env `wall` uses an action that `requires` `env_tag`
+  `wall`
+- **THEN** `why_not()` allows it, and the same command without env is refused
+
+### Requirement: Actions are requirements plus effect steps
+
+The system SHALL read an action as action-level fields (`id`, `name`, `description`, `narration`, `category`,
+`target`, `range`, `cost`, `allow_prone`, `allow_pinned`, an optional `roll`), a `requires` object whose every key is
+one requirement predicate, and up to five lists of effect steps: `before` (before the roll), `always` (after the
+roll, hit or miss), `on_hit` (a hit, a crit, an automatic action, a self action, a won contest against clinchers),
+`on_crit` (also on a crit) and `on_miss` (on a miss). Each step SHALL be an object `{"step": TYPE, ...}` of one of
+the registered types (`damage`, `heal`, `self_damage`, `catch_breath`, `condition`, `remove`, `clinch`, `unclinch`,
+`slip_away`, `throw`, `close_in`, `dash`, `disengage`, `push`, `drag`, `flee`, `disarm`, `pick_up`, `throw_held`,
+`break_held`, `submission`, `break_holds`, `compel`). A step in `on_hit` or `on_crit` with a `min_margin` SHALL be
+skipped when the roll's margin is below it, and SHALL apply when the action has no roll.
+
+#### Scenario: A tier on a push
+
+- **WHEN** an action has `on_hit: [{"step": "push", "cells": 2, "min_margin": 4}]` and hits with margin 3
+- **THEN** the defender is not pushed
+
+#### Scenario: Always, hit or miss
+
+- **WHEN** the common `throw_object` (`always: [{"step": "throw_held"}]`) misses
+- **THEN** the object leaves the actor's hand and lies on the defender's cell
+
+#### Scenario: A closing step-in before the roll
+
+- **WHEN** the common tackle (`before: [{"step": "close_in"}]`) is used from 2 cells away and misses
+- **THEN** the actor stands next to the defender and is prone
+
+### Requirement: Effect steps apply in a fixed order
+
+The system SHALL apply an action's steps in one fixed order of slots, the same for every action, and within a slot
+the steps of `on_hit` before those of `on_crit`, each list in its own order: `dash`; the free move; `close_in`; the
+cost; the roll; `throw_held`; on a miss the `on_miss` steps; on a hit `damage` (rolled here) and `break_held`; the
+moving steps (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`) and a fall over an edge;
+`condition` steps on the defender, all applied together, then `disarm` and `remove` on the defender; `break_holds`;
+`condition` steps on the actor, all applied together, then `remove` on the actor, `self_damage`, `catch_breath`,
+`pick_up`; soft ground; `heal`; the damage dealt (with the low-HP nerve check); `submission`, `compel`, `flee`; the
+end of the turn. The same seed SHALL give the same outcome as before the actions moved to steps.
+
+#### Scenario: Damage is dealt after the shove
+
+- **WHEN** an action with a `damage` step and a `push` step hits and pushes the defender onto a soft cell
+- **THEN** the damage dealt is the rolled damage minus the cell's `soft`
+
+#### Scenario: The same dice, the same outcome
+
+- **WHEN** a fixture action is resolved with a seed before and after its migration to steps
+- **THEN** the two outcomes' events and the states after are identical
+
+### Requirement: Steps report what they do
+
+Each step type SHALL be one class with its own params model and SHALL provide `check` (the legality it adds, with its
+reason), `apply` (the change it makes, as typed events), `describe` (its words for the fight screen's details, the
+editor and the manual) and `expected` (the events it would emit within an outcome class, with chances and exact
+distributions for numbers, without drawing dice or changing the state). Each requirement predicate SHALL provide
+`check` and `describe`.
+
+#### Scenario: Expected damage
+
+- **WHEN** the expectation of the haymaker's `damage` step (`1d8`, `stat` STR) is asked on a hit for an actor with
+  STR 6
+- **THEN** it reports `Damaged` with a mean of 5.5 and the distribution of 1d8 + 1
+
+#### Scenario: Words for a step
+
+- **WHEN** the fight screen shows the details of the common shove
+- **THEN** its effects say the defender is pushed 1 cell on a hit and falls prone on a crit
 

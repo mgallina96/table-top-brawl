@@ -41,8 +41,9 @@ DEFAULT_TEXT = {
 class ScenarioState:
     """Where a scenario fight stands.
 
-    Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
-    had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
+    Where a scenario fight stands, every fighter in it by id: the round (from 1), preset ids -> fighter ids
+    (`refs`), who fled, who each side had at the start (`started`), everyone who was ever in the fight (`seen`: id ->
+    side, fixtures left out; `names`: id -> name, so an outcome can name someone no longer in the scene),
     the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
     it (`done`: no objective is checked again); `aftermath`: a tournament's high-risk match's extra round after its
     outcome, the fighters still to take their turn in it (None: no extra round, or none yet); `aftermath_cycle`: the
@@ -55,6 +56,7 @@ class ScenarioState:
     fled: list = field(default_factory=list)
     started: dict = field(default_factory=dict)
     seen: dict = field(default_factory=dict)
+    names: dict = field(default_factory=dict)
     waves_done: list = field(default_factory=list)
     outcome: dict | None = None
     done: bool = False
@@ -70,6 +72,7 @@ class ScenarioState:
             "fled": list(self.fled),
             "started": {s: list(n) for s, n in self.started.items()},
             "seen": dict(self.seen),
+            "names": dict(self.names),
             "waves_done": list(self.waves_done),
             "outcome": dict(self.outcome) if self.outcome else None,
             "done": self.done,
@@ -79,17 +82,25 @@ class ScenarioState:
         }
 
     @classmethod
-    def from_json(cls, data: object) -> ScenarioState:
-        """A saved state (to_json()); None or something else is a fresh one, missing keys their defaults."""
+    def from_json(cls, data: object, index: dict[str, str] | None = None) -> ScenarioState:
+        """A saved state (to_json()); None or something else is a fresh one, missing keys their defaults.
+
+        With `index` (name -> id, R.name_index()) the state was saved with names (a `fight.settings` without
+        `version`): every fighter in it is translated to an id, a name it doesn't know is dropped, and `names`
+        is filled from it.
+        """
         if not isinstance(data, dict):
             return cls()
         out = cls()
+        if index is not None:
+            data = migrate_state(data, index)
         if isinstance(data.get("round"), int) and data["round"] >= 1:
             out.round = data["round"]
         out.refs = {str(k): str(v) for k, v in dict(data.get("refs") or {}).items()}
         out.fled = [str(n) for n in data.get("fled") or []]
         out.started = {str(s): [str(n) for n in names] for s, names in dict(data.get("started") or {}).items()}
         out.seen = {str(k): v for k, v in dict(data.get("seen") or {}).items()}
+        out.names = {str(k): str(v) for k, v in dict(data.get("names") or {}).items()}
         out.waves_done = [i for i in data.get("waves_done") or [] if isinstance(i, int)]
         out.outcome = dict(data["outcome"]) if isinstance(data.get("outcome"), dict) else None
         out.done = bool(data.get("done"))
@@ -102,10 +113,11 @@ class ScenarioState:
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:
-        """Remember everyone in the fight now (name -> side; fixtures aren't), for `defeat` and `escape`."""
+        """Remember everyone in the fight now (id -> side, and their name; not fixtures), for `defeat` and `escape`."""
         for c in chars:
             if not R.fixed(c):
-                self.seen[c["name"]] = R.side_of(c, sides)
+                self.seen[R.fid(c)] = R.side_of(c, sides)
+                self.names[R.fid(c)] = c["name"]
 
     def start(self, chars: Sequence[dict], sides: dict | None = None) -> None:
         """The sides as the fight starts (once: a resumed state keeps its own)."""
@@ -115,13 +127,36 @@ class ScenarioState:
         for c in chars:
             side = R.side_of(c, sides)
             if side is not None and not R.fixed(c):
-                self.started.setdefault(side, []).append(c["name"])
+                self.started.setdefault(side, []).append(R.fid(c))
 
     def flee(self, c: dict, sides: dict | None = None) -> None:
         """`c` left the fight (fled, or left through the roster): counts for `escape` and `defeat`."""
         self.note([c], sides)
-        if c["name"] not in self.fled:
-            self.fled.append(c["name"])
+        if R.fid(c) not in self.fled:
+            self.fled.append(R.fid(c))
+
+
+def migrate_state(data: dict, index: dict[str, str]) -> dict:
+    """A scenario state saved with names (before fighter ids), its fighters by id through `index` (name -> id).
+
+    `refs` values, `fled`, `started`, `seen` keys, `aftermath` and `aftermath_cycle`; a name `index` doesn't know is
+    dropped. `names` maps each id back to the name it was saved under.
+    """
+
+    def ids(names: object) -> list[str]:
+        return [index[n] for n in names or [] if isinstance(n, str) and n in index]
+
+    out = dict(data)
+    out["refs"] = {k: index[v] for k, v in dict(data.get("refs") or {}).items() if v in index}
+    out["fled"] = ids(data.get("fled"))
+    out["started"] = {s: ids(n) for s, n in dict(data.get("started") or {}).items()}
+    out["seen"] = {index[n]: s for n, s in dict(data.get("seen") or {}).items() if n in index}
+    for key in ("aftermath", "aftermath_cycle"):
+        if isinstance(data.get(key), list):
+            out[key] = ids(data[key])
+    names = [*dict(data.get("seen") or {}), *dict(data.get("refs") or {}).values(), *(data.get("fled") or [])]
+    out["names"] = {index[n]: n for n in names if isinstance(n, str) and n in index}
+    return out
 
 
 def defaults(scenario: dict) -> list[dict]:
@@ -174,30 +209,30 @@ def _met_able(
     return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
 
 
-def _met_defeat(o: dict, side: str, by_name: dict[str, dict], state: ScenarioState) -> dict | None:
+def _met_defeat(o: dict, side: str, by_id: dict[str, dict], state: ScenarioState) -> dict | None:
     if o.get("who"):
-        names = [state.refs.get(i) for i in o["who"]]
-        if None in names:
+        ids = [state.refs.get(i) for i in o["who"]]
+        if None in ids:
             return None  # not in the fight (yet)
     else:
-        names = [n for n, s in state.seen.items() if s != side]
-    if not names:
+        ids = [n for n, s in state.seen.items() if s != side]
+    if not ids:
         return None
-    beaten = all(n in state.fled or n not in by_name or not able(by_name[n]) for n in names)
+    beaten = all(n in state.fled or n not in by_id or not able(by_id[n]) for n in ids)
     return outcome_of(o) if beaten else None
 
 
 def _met_reach_take(
     o: dict,
     kind: str,
-    by_name: dict[str, dict],
+    by_id: dict[str, dict],
     mine: Callable[[dict], bool],
     ended_turn: dict | None,
     *,
     grid: dict | None = None,
 ) -> dict | None:
     c = ended_turn
-    if c is None or c["name"] not in by_name or not mine(c):
+    if c is None or R.fid(c) not in by_id or not mine(c):
         return None
     if kind == "reach":
         return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"], grid) else None
@@ -206,12 +241,12 @@ def _met_reach_take(
     return outcome_of(o) if ok else None
 
 
-def _met_protect(o: dict, by_name: dict[str, dict], state: ScenarioState) -> dict | None:
+def _met_protect(o: dict, by_id: dict[str, dict], state: ScenarioState) -> dict | None:
     for i in o["who"]:
-        name = state.refs.get(i)
-        c = by_name.get(name) if name else None
+        ref = state.refs.get(i)
+        c = by_id.get(ref) if ref else None
         if c is not None and not able(c):
-            return outcome_of(o, "lose", name)
+            return outcome_of(o, "lose", state.names.get(ref) or c["name"])
     return None
 
 
@@ -226,19 +261,19 @@ def met(
 ) -> dict | None:
     """Objective `o`'s outcome when it holds now, else None (`grid`: the map a zone's level is on)."""
     side, kind = o["side"], o["type"]
-    by_name = {c["name"]: c for c in chars}
+    by_id = {R.fid(c): c for c in chars}
     mine = lambda c: R.side_of(c, sides) == side  # noqa: E731
     if kind in ("last_side", "survive"):
         return _met_able(o, kind, chars, mine, state)
     if kind == "defeat":
-        return _met_defeat(o, side, by_name, state)
+        return _met_defeat(o, side, by_id, state)
     if kind == "escape":
         need = o.get("count") or len(state.started.get(side, ()))
         return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
     if kind in ("reach", "take"):
-        return _met_reach_take(o, kind, by_name, mine, ended_turn, grid=grid)
+        return _met_reach_take(o, kind, by_id, mine, ended_turn, grid=grid)
     if kind == "protect":
-        return _met_protect(o, by_name, state)
+        return _met_protect(o, by_id, state)
     return None
 
 

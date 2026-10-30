@@ -18,14 +18,17 @@ uv run fights-resolve act "Aida Grassi" jab "Zoie Ross"          # Aida's turn: 
 uv run fights-resolve act "Zoie Ross" grab "Aida Grassi"         # Zoie's turn
 uv run fights-resolve status "Aida Grassi" "Zoie Ross"           # where everyone stands
 uv run fights-resolve reset "Aida Grassi" "Zoie Ross"            # fresh again, the ground emptied
+uv run fights-resolve undo                                       # take the last change back
 ```
 
 Each `act` is the attacker's whole turn: their stances end and they get a stamina point back at the start, the action
 is resolved, and bleeding and timers tick at the end. You call the turns in whatever order your story needs
 (`initiative` gives you one).
 
-The sheets are never written. Everyone's status (HP, stamina, conditions, cell, holds) and the objects on the ground
-live in the fight's state, `data/logs/cli/fight.state`. `--fight DIR`, before the command, uses another fight's folder:
+The sheets are never written. Everyone's status (HP, stamina, conditions, cell), the grapples between them (clinches,
+pins, holds) and the objects on the ground live in the fight's state, `data/logs/cli/fight.state`, and every change is also noted in `fight.commands` beside
+it (what was done, the dice it rolled), which is what `undo` reads (one entry at a time; the fight screen's `turn` and
+`say` entries, which keep whose turn it is and the narrator lines, are taken back like the rest, and `u` there takes a whole turn back). `--fight DIR`, before the command, uses another fight's folder:
 a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
 
 ```bash
@@ -85,8 +88,9 @@ uv run fights-resolve status "Aida Grassi" "Zoie Ross" --prose
 | `range A B apart\|striking\|clinch` | place two fighters at that distance |
 | `place FILE X,Y` | put a fighter on a cell |
 | `initiative FILES...` | roll initiative, print the order |
-| `status FILES...` | everyone's state as the fight has it (`--prose`: in words) |
+| `status FILES...` | everyone's state as the fight has it, with `range`, `pinned_by` and `hold` (`{by, progress, locked}`) read from the grapples (`--prose`: in words) |
 | `reset FILES...` | forget their state in this fight, empty the ground |
+| `undo` | take the last change of the fight back (`{"error": "nothing to undo"}` when there is none) |
 | `objects` / `pool` | the common objects / what lies on the ground |
 | `spawn NAME [-n N] [--at X,Y]` | put copies of a common object on the ground |
 | `creatures` | the common creatures |
@@ -110,7 +114,15 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 
 ## The outcome
 
-`act` prints one JSON record per turn. The fields a narrator needs:
+`act` prints one JSON record per turn. Fighters in it are named by their **id**, the stem of their sheet file
+(`aida_grassi` for `aida_grassi.json`, a uuid for the editor's sheets): `actor`, `target`, the ids in `moved`,
+`flanked_by`, `released`, `contests`, the `range` keys in the states and the flags. `names` maps each id to the
+fighter's name (`{"aida_grassi": "Aida Grassi"}`). `events` lists, in the order they happened, what the turn did
+as typed facts (`{"type": "Damaged", "who": "zoie_ross", "amount": 3, "cause": "hit", ...}`, fighters by id): the
+other keys below are read off them. The other commands do the same (`range`, `options`, `initiative`,
+`status`, `spawn-creature` all print ids with `names`); their arguments still take a name, a stem or a path, and
+`--compel-target` and `status --actor` a name or an id. The `summary` and the `beat` still say names.
+The fields a narrator needs:
 
 - `summary`: the turn in plain words, for someone who knows nothing of the rules: no numbers, no "turn", no stats.
   "Aida Grassi: jab against Zoie Ross, but it misses." It includes the move, the hit and how bad it was in words, what
@@ -132,23 +144,305 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 - `target_conditions`, `actor_conditions`: what each side got.
 - `actor_state`, `target_state`: HP, stamina, conditions, what they hold, their cell; with `hp_band` (fresh,
   hurt, badly hurt, barely standing, down, dead) and `stamina_band` (fresh, tiring, exhausted) for narration.
+  `range` lists the fighters within reach of them (`striking` or `clinch`; someone left out is apart: it is worked out
+  from the cells and the grapples each time, nothing stores it), `pinned_by` who pins them down, and `pinned` is among
+  their `conditions` while someone does.
 - `source`: `common` or `character` (the character's own move); `description` and `narration`: how they do it.
-- `flags`: things to act on, `<name>:<event>`:
+- `flags`: things to act on, `<id>:<event>` (`names` says who; sentences like "Zoie Ross loses 2 HP to bleeding" keep
+  the name):
 
 | Flag | Means |
 | --- | --- |
-| `<name>:down` | at 0 HP or below: can't act, still there |
-| `<name>:dead` | dead |
-| `<name>:back_up` | healed back up, weakened |
-| `<name>:unconscious`, `<name>:woke_up` | passed out, came to |
-| `<name>:wants_to_yield`, `<name>:steadied` | lost their nerve and wants out; got it back |
-| `<name>:submission_locked`, `<name>:released` | locked in a hold; pulled free of one |
-| `<name>:compelled`, `<name>:shook_off` | compelled to act a certain way; shook it off |
-| `<name>:fled` | got away (the command line only reports it: take them out of your scene) |
-| `<name>:driven_back` | pushed back against a wall |
+| `<id>:down` | at 0 HP or below: can't act, still there |
+| `<id>:dead` | dead |
+| `<id>:back_up` | healed back up, weakened |
+| `<id>:unconscious`, `<id>:woke_up` | passed out, came to |
+| `<id>:wants_to_yield`, `<id>:steadied` | lost their nerve and wants out; got it back |
+| `<id>:submission_locked`, `<id>:released` | locked in a hold; pulled free of one |
+| `<id>:compelled`, `<id>:shook_off` | compelled to act a certain way; shook it off |
+| `<id>:fled` | got away (the command line only reports it: take them out of your scene) |
+| `<id>:driven_back` | pushed back against a wall |
 | `knockdown` | the defender ended up on the ground (prone) |
 
 Ending the fight, or letting someone yield, is up to you.
+
+### Event types
+
+`events` is the turn's record, one entry per fact, each with a `type` and its fields (fighters by id, cells as `[x, y]`). Every event the program can write:
+
+<!-- generated: event-types -->
+
+### `Attacked`
+
+The attack against the defence, with what counted in them (only a rolled action has one).
+
+Fields: `actor` (fighter id), `target` (fighter id), `attack` (roll total), `defense` (roll total), `margin` (number), `result` (text), `flanked_by` (fighter id, or none), `high_ground` (text, or none), `high_ground_level` (text, or none), `on_stairs` (text, or none), `dark` (yes / no), `range_mod` (number, or none), `escape_penalty` (number, or none), `cover` (object, or none).
+
+### `BackUp`
+
+`who` was healed over 0 HP: up again, weakened.
+
+Fields: `who` (fighter id).
+
+### `CaughtBreath`
+
+`who` gained `stamina`; `exposed` when someone was near enough to drop their guard for it.
+
+Fields: `who` (fighter id), `stamina` (number), `exposed` (yes / no).
+
+### `Charged`
+
+A straight run of two cells or more ended next to the defender.
+
+Fields: `who` (fighter id), `target` (fighter id).
+
+### `Checked`
+
+A check of `who`: `check` is nerve, pass_out, yield, resist or steady.
+
+Fields: `who` (fighter id), `check` (text), `roll` (roll total), `needed` (number), `passed` (yes / no).
+
+### `Compelled`
+
+`who` must use `what` (against `target`) for `turns` of their turns, as `by` made them.
+
+Fields: `who` (fighter id), `by` (fighter id, or none), `what` (text), `target` (fighter id, or none), `turns` (number).
+
+### `CompulsionEnded`
+
+`who`'s compulsion ran out.
+
+Fields: `who` (fighter id).
+
+### `ConditionApplied`
+
+`who` got `condition` for `turns` (None: until removed) from the action, a cell, a hold or waking up.
+
+Fields: `who` (fighter id), `condition` (text), `turns` (number, or none), `cause` (text), `by` (fighter id, or none).
+
+### `ConditionRemoved`
+
+`who` lost `condition`.
+
+Fields: `who` (fighter id), `condition` (text), `cause` (text).
+
+### `Contested`
+
+One contest of a self action against someone holding the actor down (scramble up).
+
+Fields: `actor` (fighter id), `vs` (fighter id), `attack` (roll total), `defense` (roll total), `margin` (number).
+
+### `Cushioned`
+
+Soft ground (`feature`) took the sting out of the blow for `who`.
+
+Fields: `who` (fighter id), `feature` (text).
+
+### `Damaged`
+
+`who` lost `amount` HP, from a `cause` (hit, bleeding, hold, terrain, fall); `max_hp` sets how it reads.
+
+Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number).
+
+### `Died`
+
+`who` is dead.
+
+Fields: `who` (fighter id).
+
+### `Disarmed`
+
+`who` was disarmed of `item` by `by`.
+
+Fields: `who` (fighter id), `by` (fighter id), `item` (text).
+
+### `Down`
+
+`who` went down (0 HP or less).
+
+Fields: `who` (fighter id).
+
+### `Dragged`
+
+`by` dragged `who` along; the dragger ended on `to` (`place` in words).
+
+Fields: `who` (fighter id), `by` (fighter id), `to` (cell), `place` (object).
+
+### `Dropped`
+
+`who` dropped `item` (down, out cold, prone, dead).
+
+Fields: `who` (fighter id), `item` (text).
+
+### `Fell`
+
+`who` went over open air from `frm` and landed on `to`, `levels` down, taking `damage` (the AGI `check`).
+
+Fields: `who` (fighter id), `from` (cell), `to` (cell), `levels` (number), `damage` (number), `prone` (yes / no), `check` (object), `edge` (text), `level` (text), `place` (object), `onto` (text, or none), `cushioned` (text, or none).
+
+### `Fled`
+
+`who` got away and left the fight, by `path` (the cells to the exit).
+
+Fields: `who` (fighter id), `path` (list of cell).
+
+### `Flew`
+
+What `by` let fly, over these cells (a throw or a shot).
+
+Fields: `by` (fighter id), `cells` (list of cell).
+
+### `Healed`
+
+`who` recovered `amount` HP.
+
+Fields: `who` (fighter id), `amount` (number).
+
+### `HoldSqueezed`
+
+At the end of `who`'s turn the `hold` they are locked in takes its toll.
+
+Fields: `who` (fighter id), `by` (fighter id, or none), `hold` (text).
+
+### `Interrupted`
+
+A cell on the way left `who` unable to go on: where, which feature, what it did, in which part of the turn.
+
+Fields: `who` (fighter id), `at` (cell), `feature` (text), `text` (text), `during` (text).
+
+### `KeptDown`
+
+`who` stays down: every opponent of `by` that beat their contest.
+
+Fields: `who` (fighter id), `by` (list of fighter id).
+
+### `Knockdown`
+
+The hit put `who` on the ground (prone).
+
+Fields: `who` (fighter id).
+
+### `Landed`
+
+`who` was thrown from `frm` and landed on `to` (`place` in words).
+
+Fields: `who` (fighter id), `from` (cell), `to` (cell), `place` (object).
+
+### `Locked`
+
+`who` is locked in the `hold` of `by`.
+
+Fields: `who` (fighter id), `by` (fighter id), `hold` (text).
+
+### `Moved`
+
+The actor's move, `phase` "before" or "after" the action: where from and to, and how it reads.
+
+Fields: `who` (fighter id), `phase` (text), `from` (cell), `to` (cell), `path` (list of cell), `how` (text, or none), `place` (object, or none), `toward` (fighter id, or none), `away` (fighter id, or none), `feature` (text, or none), `ally` (fighter id, or none), `object` (text, or none), `dragging` (fighter id, or none), `up` (yes / no, or none), `level` (text, or none).
+
+### `Note`
+
+A line for whoever runs the fight, not the story: a `warning` or the reason a `forced` action was allowed.
+
+Fields: `kind` (text), `text` (text).
+
+### `NowhereToGo`
+
+A slip-away with no cell to slip to.
+
+Fields: `who` (fighter id).
+
+### `ObjectBroke`
+
+The object `by` hit with broke.
+
+Fields: `by` (fighter id), `item` (text).
+
+### `ObjectThrown`
+
+`by` threw the object they held, to the cell `to` (hit or miss).
+
+Fields: `by` (fighter id), `item` (text), `to` (cell, or none).
+
+### `PassedOut`
+
+`who` is out cold for `turns` of their turns.
+
+Fields: `who` (fighter id), `turns` (number).
+
+### `Pushed`
+
+`who` was pushed `cells` cells by `by` (`blocked` cells of the push short), against the feature `against`.
+
+Fields: `who` (fighter id), `by` (fighter id), `cells` (number), `blocked` (number), `from` (cell, or none), `to` (cell, or none), `against` (text, or none).
+
+### `Released`
+
+`who` was held by `by` and is pulled free.
+
+Fields: `who` (fighter id), `by` (fighter id).
+
+### `ShookOff`
+
+`who` shook off a compulsion: a `resist` check passed, or `damage` snapped them out of it.
+
+Fields: `who` (fighter id), `cause` (text).
+
+### `Skipped`
+
+A turn with no action: `why` (is down, is out cold, can't bring themselves to ..., does nothing).
+
+Fields: `who` (fighter id), `why` (text).
+
+### `Slid`
+
+`who` skidded on across these cells of sliding ground (`on`).
+
+Fields: `who` (fighter id), `cells` (list of cell), `on` (text).
+
+### `StanceAbsorbed`
+
+The defender's stance (guarding, bracing) took part of the blow, and is spent.
+
+Fields: `who` (fighter id), `stance` (text).
+
+### `Steadied`
+
+`who` calmed down (a passed `resist` check, or the `timer` ran out) and stays in the fight.
+
+Fields: `who` (fighter id), `cause` (text).
+
+### `SubmissionProgress`
+
+One more step of a submission by `by` on `who`.
+
+Fields: `who` (fighter id), `by` (fighter id), `progress` (number).
+
+### `TerrainEffect`
+
+A cell effect on `who`: what it did (`conditions`, `damage`), its `check`, when and in which part of the turn.
+
+Fields: `who` (fighter id), `feature` (text), `at` (cell, or none), `when` (text), `during` (text, or none), `check` (object, or none), `conditions` (list of text), `damage` (number), `severity` (text, or none), `text` (text, or none), `sprung` (yes / no), `avoid_text` (text, or none), `cushioned` (yes / no).
+
+### `ThenBlocked`
+
+The move after the action could not be made.
+
+Fields: `who` (fighter id), `reason` (text).
+
+### `WantsToYield`
+
+`who` lost their nerve and wants out.
+
+Fields: `who` (fighter id).
+
+### `WokeUp`
+
+`who` came to, groggy.
+
+Fields: `who` (fighter id).
+
+<!-- end generated -->
 
 ## File names
 
@@ -168,4 +462,4 @@ uv run fights-uuid-names             # rename, and fix the scenarios, tournament
 ## Using it from Python
 
 `src/fights/engine/resolve.py` is also a library (`load`, `why_not`, `resolve`, `cleanup`...): the fight screen and the editor are built
-on it. Its interface is described for developers in [docs/dev/cli.md](../dev/cli.md).
+on it. Its interface is described for developers in [docs/dev/architecture.md](../dev/architecture.md).

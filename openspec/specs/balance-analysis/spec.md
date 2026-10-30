@@ -53,12 +53,12 @@ accepts in a `*_tags_any` group or excludes in `*_tags_not` that nobody carries.
 ### Requirement: Guideline warnings
 
 The system SHALL add the character builder's checks on an action as warnings (when the builder skill is
-present), and SHALL warn when a condition entry has a `min_margin` where nothing is rolled (`on_miss_self`, a
-hold's conditions, `self_conditions` of a self action that doesn't roll against clinchers).
+present), and SHALL warn when a condition entry has a `min_margin` where nothing is rolled (a `condition` step in `on_miss`, `before` or `always`, a
+hold's conditions, a step in `on_hit` of a self action that doesn't roll against clinchers).
 
 #### Scenario: Pointless margin
 
-- **WHEN** a self action's `self_conditions` has `{"cond": "guarding", "min_margin": 2}`
+- **WHEN** a self action's `on_hit` has `{"step": "condition", "on": "self", "cond": "guarding", "min_margin": 2}`
 - **THEN** the lint warns that min_margin has no effect there
 
 ### Requirement: Sheet and creature lint
@@ -79,12 +79,15 @@ errors, and a missing description or stats outside 1-10 as warnings.
 ### Requirement: Scenario from requirements
 
 The system SHALL build throwaway attacker and defender sheets (from a baseline or a real sheet, with fresh
-status and the sheet's tags kept, but no own actions) set up so the action is legal: the attacker's stats raised
-to `min_stat` (noted), creature types as required, the tags the action asks for added (the first `*_tags_any`
-entry) and the tags it excludes removed, the right range, conditions on either side, a pin, a held object of the
-needed tag, the scene tag, a pinned bystander for interrupts, an object to pick up, and a compulsion target. Each
-assumption SHALL be listed in the report's notes. If the action still isn't legal, the report SHALL hold the
-reason instead of figures.
+status and the sheet's tags kept, but no own actions) set up so the action is legal, by placing them at the action's
+range and then letting every requirement predicate of the action and every step of the action arrange what it needs:
+the attacker's stats raised to `min_stat` (noted), creature types as required, the tags the action asks for added
+(the first `*_tags_any` entry) and the tags it excludes removed, conditions on either side, a pin, a held object of
+the needed tag, the scene tag, a pinned bystander for a `break_holds` step, an object to pick up for a `pick_up`
+step, a compulsion target for a `compel` step with `target: choose`, a run-up for `roll.charge`, and two cells between
+the pair for a `close_in` step. Each assumption SHALL be listed in the report's notes. If the action still isn't
+legal, the report SHALL hold the reason instead of figures. Every predicate and step type SHALL define its
+arrangement or declare that it needs none.
 
 #### Scenario: Excluded tag on a real sheet
 
@@ -95,6 +98,11 @@ reason instead of figures.
 
 - **WHEN** any shipped action is analysed against every-stat-5 baselines
 - **THEN** it isn't blocked
+
+#### Scenario: A step type without an arrangement
+
+- **WHEN** a step type is registered with no `arrange()` and without declaring that it needs none
+- **THEN** the registry test fails naming it
 
 ### Requirement: Exact hit and crit odds
 
@@ -112,13 +120,18 @@ paid). A hit is a margin above 0 and a crit a margin of 5 or more.
 
 The system SHALL measure damage, conditions, flags, healing, stamina, chance to down a fresh defender, uses to
 down, submission uses to lock and a compulsion's chance and expected obeyed turns with a fixed-seed Monte Carlo
-of the action through the engine on cheap copies of the scenario (only the status copied), restoring the ground
-pool afterwards. An action the engine fails on SHALL be reported as blocked with the error, not crash.
+of the action through the engine, every run resolving the same scenario state (which it never changes). An action
+the engine fails on SHALL be reported as blocked with the error, not crash.
 
 #### Scenario: Repeatable
 
 - **WHEN** the same action is analysed twice with the same matchup
 - **THEN** the figures are identical
+
+#### Scenario: Nothing to restore
+
+- **WHEN** `swing_object` is analysed with 200 runs
+- **THEN** the scenario's state has the same ground and statuses before and after, and no fight file is written
 
 ### Requirement: Hit grid
 
@@ -145,12 +158,12 @@ peer's, and downing a fresh defender in one use 20% of the time or more.
 
 ### Requirement: Builder score
 
-The system SHALL compute the builder's heuristic for damaging opponent actions: (average damage + 1.5 × number of
-`on_hit` conditions + to_hit) / cost (cost at least 1).
+The system SHALL compute the builder's heuristic for damaging opponent actions: (average of the `damage` step's dice +
+1.5 × number of `condition` steps on the defender in `on_hit` + `roll.to_hit`) / cost (cost at least 1).
 
 #### Scenario: Score of a 1d6 strike
 
-- **WHEN** an action deals 1d6, has one on_hit condition, no to_hit and costs 2
+- **WHEN** an action has a `1d6` damage step and one condition step on the defender in `on_hit`, no to_hit and costs 2
 - **THEN** its builder score is (3.5 + 1.5) / 2 = 2.5
 
 ### Requirement: Baseline fighters

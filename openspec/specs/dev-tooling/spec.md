@@ -63,7 +63,7 @@ separately (see "Class coupling stays bounded").
 Moving the code, the ruff fixes and the complexity refactors SHALL change no behaviour:
 - the full test suite SHALL pass unchanged, apart from import paths, the layout tests and the commands;
 - the AI reference snapshots (`tests/__snapshots__/test_frozen_ai/`) SHALL match without being refrozen;
-- the `ScriptedRNG` draw order SHALL be unchanged;
+- the rolls a seeded `Dice` draws SHALL be unchanged, and every scripted test SHALL keep its named rolls;
 - ratings for a given seed SHALL be identical;
 - shipped data files SHALL be byte for byte what they were.
 
@@ -82,7 +82,7 @@ Moving the code, the ruff fixes and the complexity refactors SHALL change no beh
 
 pyscn's coupling analysis (CBO) of `src/`, with the project's `.pyscn.toml`, SHALL report no class that depends on more
 than 20 other classes, and the two app classes `EditorApp` and `FightApp` SHALL depend on at most 15 each. Every class
-above 7 (pyscn's default threshold; `.pyscn.toml` sets the bands at 7 and 15) SHALL be listed in `docs/dev/` with the reason it stays there, for example the Textual
+above 7 (pyscn's default threshold; `.pyscn.toml` sets the bands at 7 and 15) SHALL be listed in `docs/dev/ui.md` (or, for an engine class, `docs/dev/architecture.md`) with the reason it stays there, for example the Textual
 widgets it composes. `tests/test_layout.py` SHALL check the bound, and skip when pyscn isn't installed.
 
 #### Scenario: The editor app
@@ -112,4 +112,64 @@ Splitting the app classes SHALL change nothing a player, a creator or a test obs
 
 - **WHEN** a test called `app.painter()` before the change
 - **THEN** it calls the map area's method (for example `app.maps.painter()`) and asserts the same thing
+
+### Requirement: The developer docs are a fixed, budgeted set
+
+`docs/dev/` SHALL hold exactly these files, each under its size budget: `architecture.md` (14 KB), `engine.md`
+(12 KB), `grid.md` (7 KB), `narration.md` (4 KB), `ai.md` (8 KB), `ui.md` (12 KB), `scenarios.md` (6 KB) and
+`testing.md` (8 KB). `architecture.md` SHALL describe the V2 model (the fight state value, commands, legality and
+resolution, named dice, events, grapple relations, effect steps, the AI on top of the rules), the module map and its
+import rules, why V2 was built, and the doc map (which kind of fact lives where), and SHALL link every other file of
+`docs/dev/`. The other files SHALL hold what the code and the specs don't say (reasons, invariants, pitfalls, how to
+add a step type, an event type, a condition or a status key, test hooks), not a description of each function.
+CLAUDE.md SHALL stay under 8 KB and link `docs/dev/architecture.md`. The budgets SHALL live in one table in
+`tests/test_docs.py`.
+
+#### Scenario: A file grows past its budget
+
+- **WHEN** `docs/dev/grid.md` grows to 7 500 bytes and `uv run pytest tests/test_docs.py` runs
+- **THEN** the test fails naming `docs/dev/grid.md`, its size and its budget of 7 KB
+
+#### Scenario: An unlisted file
+
+- **WHEN** a change adds `docs/dev/editor.md`
+- **THEN** the test fails naming the file as not in the set
+
+#### Scenario: The doc map
+
+- **WHEN** `docs/dev/architecture.md` is read
+- **THEN** it links `engine.md`, `grid.md`, `narration.md`, `ai.md`, `ui.md`, `scenarios.md` and `testing.md`, and
+  CLAUDE.md links it
+
+### Requirement: The docs name only code that exists
+
+`tests/test_docs.py` SHALL fail when `docs/dev/*.md`, `CLAUDE.md`, `openspec/config.yaml` or
+`.claude/agents/change-implementer.md` names, in backticks, a code identifier (`name()`, a dotted name, an
+UPPER_CASE constant, a CamelCase class or a snake_case name with an underscore) whose last part is defined nowhere in
+`src/`, `tests/` or `docs/manual/*.py` (functions, classes, methods, module and class assignments, module names) and
+is not in the test's `THIRD_PARTY` allowlist, or names a repository path (starting with `src/`, `tests/`, `data/`,
+`docs/`, `openspec/`, `.claude/` or `.github/`) that doesn't exist; a path with `*` SHALL match at least one file, and
+one with a `<placeholder>` is skipped. The same name check over `openspec/specs/*/spec.md` SHALL report each stale
+name as a pytest warning, not a failure. The test SHALL parse the Python with `ast` and import no app, and stay in the
+core tier.
+
+#### Scenario: A removed function
+
+- **WHEN** `docs/dev/engine.md` says "`R.fork()` copies a scene" and no `fork` is defined in `src/` or `tests/`
+- **THEN** `uv run pytest tests/test_docs.py` fails with "docs/dev/engine.md:12 names `R.fork()`, defined nowhere"
+
+#### Scenario: A missing path
+
+- **WHEN** CLAUDE.md names `docs/v2/plan.md` after the folder is removed
+- **THEN** the test fails naming CLAUDE.md and the path
+
+#### Scenario: A third-party name
+
+- **WHEN** `docs/dev/testing.md` names `export_screenshot()` and `THIRD_PARTY` lists it
+- **THEN** the test passes
+
+#### Scenario: A stale name in a spec
+
+- **WHEN** `openspec/specs/fight-ai/spec.md` names `_harm_damage()` and nothing defines it
+- **THEN** the test passes with a warning naming the spec file and `_harm_damage`
 
