@@ -318,16 +318,22 @@ def event_kind(annotation: str) -> str:
     return f"{base}, or none" if optional else base
 
 
+def event_doc(cls: type) -> str:
+    """An event class's own docstring (a dataclass without one gets its signature, which isn't a description)."""
+    doc = inspect.cleandoc(cls.__doc__ or "")
+    return "" if doc.startswith(f"{cls.__name__}(") else doc
+
+
 def event_types_section() -> list[str]:
     """The `event-types` section: a heading per event class with when it comes and its fields (kind), refusing an
     event whose class has no docstring."""
     classes = sorted(EV.Event.REGISTRY.values(), key=lambda c: c.__name__)
-    if missing := [c.__name__ for c in classes if not (c.__doc__ or "").strip()]:
+    if missing := [c.__name__ for c in classes if not event_doc(c)]:
         msg = f"generate.py: events with no docstring (their description): {missing}"
         raise SystemExit(msg)
     out = []
     for cls in classes:
-        first = inspect.cleandoc(cls.__doc__).split(chr(10) * 2)[0]
+        first = event_doc(cls).split(chr(10) * 2)[0]
         fields = [f"`{'from' if f.name == 'frm' else f.name}` ({event_kind(str(f.type))})" for f in dataclasses.fields(cls)]
         out += [f"### `{cls.__name__}`", "", cell(first), "", "Fields: " + ", ".join(fields) + ".", ""]
     return out[:-1]

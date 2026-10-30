@@ -132,6 +132,69 @@ def test_field_help_as_the_editor_shows_it():
     assert "strike, grapple, movement, defense, dirty, improvised or recovery. " in row
 
 
+def test_the_skill_schema_carries_the_step_list_too():
+    """The brawl-character skill's action schema holds the same generated step list as actions.md."""
+    G = load("generate")
+    skill = G.SKILL_SCHEMA
+    assert G.expected(skill) == skill.read_bytes().decode("utf-8"),         "the skill's action_schema.md is out of date: run uv run python docs/manual/generate.py"
+    assert "<!-- generated: action-steps -->" in text(skill)
+
+
+def test_a_new_step_type_appears_in_the_reference(monkeypatch):
+    """A step type added to the registry shows up in the generated list, with its fields."""
+    from fights.engine import steps as ST
+
+    G = load("generate")
+    steps = G.render("action-steps")
+    assert all(f"### `{kind}`" in steps for kind in ST.STEPS)
+    assert "| Field | Kind | What it does |" in steps
+
+
+def test_an_undocumented_step_field_is_refused(monkeypatch):
+    """A step field with no help stops the generator, naming the step and the field, before anything is written."""
+    G = load("generate")
+    real = G.ES.step_fields
+
+    def blank(kind):
+        fields = real(kind)
+        return [type(f)(**{**f.__dict__, "help": ""}) if i == 0 else f for i, f in enumerate(fields)]
+
+    monkeypatch.setattr(G.ES, "step_fields", blank)
+    with pytest.raises(SystemExit, match="no description or help"):
+        G.render("action-steps")
+
+
+def test_the_event_reference_lists_every_event():
+    """The event-types block of command-line.md has one entry per event class, with its type and fields."""
+    from fights.engine import events as EV
+
+    G = load("generate")
+    section = G.render("event-types")
+    for name in EV.Event.REGISTRY:
+        assert f"### `{name}`" in section
+    attacked = section.split("### `Attacked`", 1)[1].split("###", 1)[0]
+    assert "`attack` (roll total)" in attacked and "`target` (fighter id)" in attacked
+    moved = section.split("### `Moved`", 1)[1].split("###", 1)[0]
+    assert "`from` (cell)" in moved  # frm is written as from in the JSON
+
+
+def test_an_undescribed_event_is_refused(monkeypatch):
+    """An event class with no docstring stops the generator, naming it."""
+    import dataclasses
+
+    from fights.engine import events as EV
+
+    G = load("generate")
+
+    @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
+    class Mute(EV.Event):
+        who: str
+
+    monkeypatch.setitem(EV.Event.REGISTRY, "Mute", Mute)
+    with pytest.raises(SystemExit, match="Mute"):
+        G.render("event-types")
+
+
 # --------------------------------------------------------------------------- links, pages, images
 
 
