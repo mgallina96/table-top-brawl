@@ -121,11 +121,11 @@
 
 ## 10. Finish
 
-- [ ] 10.1 `uv run ruff format --check .` and `uv run ruff check .` clean; `pyscn analyze src` grade B or better, no
+- [x] 10.1 `uv run ruff format --check .` and `uv run ruff check .` clean; `pyscn analyze src` grade B or better, no
   function above complexity 19, `EditorApp` and `FightApp` CBO ≤ 15
-- [ ] 10.2 `uv run pytest -n auto --dist worksteal --full` (the whole suite: the change touches every action); the
+- [x] 10.2 `uv run pytest -n auto --dist worksteal --full` (the whole suite: the change touches every action); the
   golden test and `tests/test_frozen_ai.py` unchanged, no `--snapshot-update` besides 1.2
-- [ ] 10.3 PR against `v2`, titled `v2-effect-steps` with a short summary, noting: no seeded result changes, no AI
+- [x] 10.3 PR against `v2`, titled `v2-effect-steps` with a short summary, noting: no seeded result changes, no AI
   refreeze, no rating rerun; the data rewrite commit; the merge procedure for `main`'s action edits
 - [ ] 10.4 After the merge: archive on `v2`, and in the archive commit rename the old field names left in
   `openspec/specs/` (grappling, compulsion, objects, grid-movement, narration-output) to step names
