@@ -2315,7 +2315,7 @@ class TestAutoplay:
 
     def test_two_auto_enemies_fight_to_the_end(self, duo):
         async def t(app, pilot):
-            await until(pilot, lambda: app.over or app.auto_paused, timeout=120)  # exact playouts: a pick takes a second
+            await until(pilot, lambda: app.over or app.auto_paused, timeout=30)
             assert not all(F.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
             assert app.over or any("nobody left to fight" in line for line in app.logged)
             assert app.auto_streak < F.AUTO_ROUNDS * len(app.order)

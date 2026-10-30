@@ -306,7 +306,7 @@ class TestThenMoves:
         fight.state, _ = AI.play_turn(fight.state.replace(env=frozenset(ENV)), R.fid(a), Dice(1), picker=pick)
         assert R.position(a) == tuple(m.then)
         r = {"action": m.action, "target": z, "object": None, "compel_target": None, "to": None, "then": (2, 5)}
-        assert AI.lookahead(r, a, [a, z], env=ENV)[1]["branches"] >= 1
+        assert len(AI.lookahead(r, a, [a, z], runs=3, env=ENV)) == 3
         assert R.position(a) == tuple(m.then)  # played on copies
 
     def test_said_in_the_explanation(self, make_char, ground):
@@ -700,7 +700,7 @@ class TestHiddenTraps:
         spring_trap(fight, revealed=(3, 1))  # seen and live: the playouts may spring it, on their own copy
         ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=True)
         for r in ranked[:3]:
-            AI.lookahead(r, a, [a, b], env=ENV, grid=g, depth=2)
+            AI.lookahead(r, a, [a, b], runs=4, env=ENV, grid=g, depth=2)
         assert trap_dict(fight) == {"spent": set(), "revealed": {(3, 1)}}
 
 

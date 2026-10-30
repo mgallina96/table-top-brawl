@@ -213,7 +213,7 @@ def test_cli_report_and_jobs(capsys):
 def test_candidate_pickers_play_legal_repeatable_duels():
     """Each side can have its own picker: the best heuristic move, or suggest()'s lookahead (tiny here)."""
     pool = R.common_actions()
-    small = AI.DUEL._replace(name="tiny", top=2, depth=1)
+    small = AI.DUEL._replace(name="tiny", top=2, runs=3)
     pickers = (RT.PickSuggest(small), RT.pick_choose)
     one = RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
     assert one == RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)

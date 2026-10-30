@@ -129,7 +129,7 @@ def test_suggest_explains_itself(three):
     ranked = AI.suggest(a, [a, b, c], set())
     for r in ranked:  # the parts explain the heuristic score; the played-out ones keep it aside
         assert sum(x for _, x in r["parts"]) == pytest.approx(r.get("heuristic", r["score"]))
-    top = AI.DUEL.top
+    top = AI.playouts(AI.DUEL)[0]
     played, rest = ranked[:top], ranked[top:]
     assert all(r.get("simulated") for r in played) and not any(r.get("simulated") for r in rest)
     # the moves tied with the best lead, by heuristic; the others follow by their played-out score
@@ -273,12 +273,15 @@ def test_struggles_in_a_hold_while_stamina_lasts(stamina, move, fight):
     bf = next(a for a in R.all_actions(luz) if a["id"] == "break_free")
     assert AI.hit_chance(bf, luz, cy, [luz, cy]) <= 0.02
     assert AI.hold_cost(luz, [luz, cy]) > AI.hold_cost(luz)  # the holder's bear hug can choke her out
-    # the logic, unstyled: the heuristic's. Played out, a 1% shot at an escape worth a hold, a pin and the choke is a
-    # better move even on 4 stamina (the exact branches count it; ten samples never saw it)
-    assert AI.suggest(luz, [luz, cy], set(), style=AI.NEUTRAL, deep=False)[0]["action"]["id"] == move
-    assert AI.suggest(luz, [luz, cy], set(), style=AI.NEUTRAL)[0]["action"]["id"] == "break_free"
+    assert AI.suggest(luz, [luz, cy], set(), style=AI.NEUTRAL)[0]["action"]["id"] == move  # the logic, unstyled
     if stamina == 4:  # Luz is a dodger: getting out of the hold (defense) counts half again, so she struggles on
         assert AI.suggest(luz, [luz, cy], set())[0]["action"]["id"] == "break_free"
+
+
+def test_playouts_within_the_noise_are_a_tie():
+    assert not AI.apart([1.0, 2.0, 3.0, 4.0], [1.5, 1.5, 3.5, 3.5])
+    assert AI.apart([5.0, 6.0, 5.5, 6.5], [1.0, 1.2, 0.9, 1.1])
+    assert not AI.apart([2.0] * 5, [2.0] * 5)
 
 
 # --------------------------------------------------------------------------- the position term
@@ -388,11 +391,11 @@ def test_suggest_is_fast(mismatch, three, ground):
     strong, weak = mismatch
     t = time.perf_counter()
     AI.suggest(strong, [strong, weak], {"open"})
-    assert time.perf_counter() - t < 2.5  # about 0.4 s on a laptop; a generous bound for a shared runner
+    assert time.perf_counter() - t < 0.5  # about 25 ms on a laptop; a generous bound for a shared runner
     a, b, c = three
     t = time.perf_counter()
     AI.suggest(a, [a, b, c], {"open"})
-    assert time.perf_counter() - t < 5.0
+    assert time.perf_counter() - t < 1.0
 
 
 class TestRepeats:
@@ -424,14 +427,14 @@ class TestRepeats:
         assert moved != fp and AI.Repeats.fingerprint(a, [a, b]) == moved
 
 
-def test_profiles_play_the_chosen_search():
-    """v2-ai-from-rules' checkpoint: exact branches, the reply and the one after (depth 2), the 3 best moves, at most 16
-    branches cut into 2 bands, today's evaluation."""
-    assert AI.DUEL.top == AI.FIGHT.top == AI.SEARCH_TOP == 3
-    assert AI.DUEL.depth == AI.FIGHT.depth == AI.SEARCH_DEPTH == 2
-    assert (AI.MAX_BRANCHES, AI.DAMAGE_BANDS) == (16, 2)
-    assert all(b.branches is None and b.bands is None for b in (AI.DUEL, AI.FIGHT))  # the module's own limits
+def test_profiles_play_the_chosen_search_and_race():
+    """deeper-ai-search's checkpoint: the reply is played (depth 1), 10 runs of the 3 best, today's evaluation."""
+    assert AI.playouts(AI.DUEL) == AI.playouts(AI.FIGHT) == (AI.SEARCH_TOP, AI.SEARCH_RUNS) == (3, 10)
+    assert AI.DUEL.depth == AI.FIGHT.depth == AI.SEARCH_DEPTH == 1
     assert all(b.later and b.weight is None and b.score == "trouble" for b in (AI.DUEL, AI.FIGHT))
+    assert AI.DUEL.race_small and AI.FIGHT.race_small
+    assert AI.playouts(AI.DUEL._replace(top=None, runs=None)) == (AI.SIM_TOP, AI.SIM_RUNS)
+    assert AI.playouts(AI.DUEL._replace(top=3, runs=20)) == (3, 20)
 
 
 class LuckyRng(random.Random):
@@ -453,6 +456,26 @@ def test_choose_never_returns_a_second_best(make_char):
     want = opts[scored[0][1]][0]["id"]
     for rng in (LuckyRng(), random.Random(1), random.Random(2)):
         assert AI.choose(opts, a, rng, [a, b]).action["id"] == want
+
+
+def test_a_duel_races(make_char, monkeypatch):
+    """Two fighters, the DUEL profile: a played-out move clearly behind the best stops after RACE_RUNS runs, the
+    best goes on to SIM_RUNS (a profile playing SIM_RUNS: racing needs more than RACE_RUNS runs)."""
+    a, b = make_char("A"), make_char("B")
+    R.set_range_scene(a, b, "striking")
+    calls = []
+    real = AI.lookahead
+
+    def watch(r, *args, **kw):
+        out = real(r, *args, **kw)
+        calls.append((r["_i"], kw.get("first", 0), kw.get("runs")))
+        return out
+
+    monkeypatch.setattr(AI, "lookahead", watch)
+    ranked = AI.suggest(a, [a, b], set(), budget=AI.DUEL._replace(top=None, runs=None, depth=0))
+    played = {i: max(runs for j, _, runs in calls if j == i) for i, *_ in calls}
+    assert played[ranked[0]["_i"]] == AI.SIM_RUNS
+    assert AI.RACE_RUNS in played.values(), played
 
 
 # =========================================================================== fighting styles (add-ai-personalities)

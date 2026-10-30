@@ -256,8 +256,7 @@ class TestPressure:
 
     def test_a_standoff_breaks(self, make_char):
         """Two lone fighters 6 apart whose best move is to gather themselves (a sheet's own cover up): without the
-        pressure they never move (at depth 1: two turns ahead the advance pays by itself); with it one of them closes
-        in within 4 quiet rounds."""
+        pressure they never move; with it one of them closes in within 4 quiet rounds."""
         def play(pressure: bool) -> int | None:
             a, b = make_char("A", actions=[STEADY]), make_char("B", actions=[STEADY])
             chars = put([a, b], (1, 4), (7, 4))
@@ -265,7 +264,7 @@ class TestPressure:
             for t in range(16):
                 c = chars[t % 2]
                 before = AI.Stall.view(chars)
-                r = AI.suggest(c, chars, ENV, budget=AI.FIGHT._replace(depth=1), stall=clock.quiet if pressure else 0)[0]
+                r = AI.suggest(c, chars, ENV, budget=AI.FIGHT, stall=clock.quiet if pressure else 0)[0]
                 if not AI.idle(r, c, chars):
                     return clock.quiet
                 c.session.resolve(R.Command(actor=c, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to")), rng)

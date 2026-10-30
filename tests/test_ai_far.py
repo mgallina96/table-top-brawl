@@ -17,16 +17,13 @@ def play(grid, chars, turns: int, sides=None):
     cells of each other by path; returns the turns each took."""
     a, b = chars
     rng = Dice(1)
-    clock = AI.Stall()  # the fight screen's: two playing out each other's approach wait at the edge of reach, a while
     for t in range(2 * turns):
         c = chars[t % 2]
-        before = AI.Stall.view(chars, grid, actor=c)
-        r = AI.suggest(c, chars, ENV, sides, grid=grid, stall=clock.quiet)[0]
+        r = AI.suggest(c, chars, ENV, sides, grid=grid)[0]
         use_grid(c.session, grid)
         c.session.set_sides(sides)
         c.session.resolve(R.Command(actor=c, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to"), away=r.get("away"), land=r.get("land")), rng)
         R.cleanup_scene(chars)
-        clock.note(before, AI.Stall.view(chars, grid), len(chars))
         if R.steps_to(grid, R.position(a), R.position(b)) <= 2:
             return t // 2 + 1
     return None

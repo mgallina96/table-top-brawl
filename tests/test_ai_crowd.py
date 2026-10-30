@@ -241,27 +241,34 @@ class TestNeighbourhood:
 
 
 class TestTheLookahead:
-    def test_every_played_move_keeps_at_most_the_branch_cap(self, tmp_path, monkeypatch, fight):
+    def test_a_clearly_worse_move_stops_early_and_the_best_keeps_all_its_runs(self, tmp_path, monkeypatch, fight):
         grid, chars = melee(fight, tmp_path, n=20)
-        seen = []
+        actor = chars[0]
+        calls = []
         real = AI.lookahead
 
         def recording(r, *a, **k):
             out = real(r, *a, **k)
-            seen.append(out[1])
+            calls.append((r["_i"], len(out)))
             return out
 
         monkeypatch.setattr(AI, "lookahead", recording)
-        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=None))
-        assert seen and all(info["branches"] <= AI.MAX_BRANCHES for info in seen)
+        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None))
+        runs = {}
+        for i, n in calls:
+            runs[i] = runs.get(i, 0) + n
+        assert AI.SIM_RUNS in runs.values() and AI.RACE_RUNS in runs.values(), runs  # the leader ran 100, a worse one 20
+        assert runs[ranked[0]["_i"]] == AI.SIM_RUNS or any(r.get("tied") for r in ranked)
 
-    def test_an_unpruned_scene_plays_out_the_same_way(self, tmp_path, fight):
-        """Below the threshold the FIGHT profile plays what DUEL plays: the same moves, the same scores."""
+    def test_below_the_threshold_it_races_too(self, tmp_path, monkeypatch, fight):
+        """Racing is in every profile (stronger-ai: it costs no measurable strength): an unpruned scene plays
+        RACE_RUNS first, then the rest only for the moves still close to the best."""
         grid, chars = melee(fight, tmp_path, n=6, size=10)
-        fightp = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=None))
-        duel = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.DUEL)
-        assert [(r["action"]["id"], r["to"], r["score"]) for r in fightp] == [
-            (r["action"]["id"], r["to"], r["score"]) for r in duel]
+        calls = []
+        real = AI.lookahead
+        monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
+        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None))
+        assert AI.RACE_RUNS in calls  # a second stage
 
     def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path, fight):
         grid, chars = melee(fight, tmp_path, n=16)
@@ -279,7 +286,7 @@ class TestTheLookahead:
         free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=None))
         assert not any(r.get("cut") for r in free) and "budget cut" not in AI.explain(free[0])
 
-    def test_a_cut_looks_at_fewer_fighters_before_it_keeps_fewer_branches(self, tmp_path, monkeypatch, fight):
+    def test_a_cut_looks_at_fewer_fighters_before_it_plays_fewer_runs(self, tmp_path, monkeypatch, fight):
         grid, chars = melee(fight, tmp_path, n=24)
         sizes = []
         real_n = AI.neighbourhood

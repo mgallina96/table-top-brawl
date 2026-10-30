@@ -11,10 +11,10 @@
 Candidates: `Q1` is choose() (the rating's AI: the best heuristic move, no lookahead); `E{depth}` is suggest()'s
 first move (DUEL profile, no repeat penalty) playing the 3 best moves out by exact branches (ai.lookahead(), no seeds,
 no runs), every playout rolled on for `depth` more turns with choose() on both sides; suffixes `-B{n}` (MAX_BRANCHES),
-`-N{n}` (DAMAGE_BANDS) and `-t{n}` (the moves played out) set the rest. The sampled `D{depth}x{runs}x{top}` the exact
-branches replaced (v2-ai-from-rules) is gone with its code: its numbers are in that change's design.md. In fights the
-candidate's settings go on the FIGHT profile (pruning, work limit) and the reference is `E2-B16-N2`, today's profile.
-`speed` also prints the branches kept per move (mean, p95) and how often the cap dropped some.
+`-N{n}` (DAMAGE_BANDS) and `-t{n}` (the moves played out) set the rest. `D{depth}x{runs}x{top}` is the sampled
+playout (today's: D1x10x3, `runs` runs of the `top` best moves on seeded named rolls). In fights the candidate's
+settings go on the FIGHT profile (pruning, work limit) and the reference is `D1x10x3`. `speed` also prints the branches
+kept per move (mean, p95) and how often the cap dropped some.
 
 Mirror duels are the strength gate stronger-ai set: tests/bench_rating.py's mirror pairs (the roster, the wolf and
 the cyclops, baselines 3-7, the same sheet on both sides), each seed both ways round; at least 400 (`--seeds 10`).
@@ -52,8 +52,8 @@ from fights.engine import resolve as R  # noqa: E402
 
 OUT = Path(tempfile.gettempdir()) / "fights_bench_search"
 DEPTHS = (0, 1, 2, 3)
-GRID = tuple(f"E{d}" for d in DEPTHS)
-TODAY = "E2-B16-N2"
+GRID = ("D1x10x3", *(f"E{d}" for d in DEPTHS))
+TODAY = "D1x10x3"
 TARGET_P95 = 0.25  # s, a suggestion on the arena with 4 fighters
 TARGET_ROSTER = 180.0  # s wall, -j 8
 TARGET_SHEET = 30.0  # s wall for one sheet, -n 30, -j 8
@@ -82,7 +82,10 @@ def parse(cid: str) -> dict:
         for key, val in re.findall(r"-([BNt])(\d+)", e[2]):
             out[{"B": "branches", "N": "bands", "t": "top"}[key]] = int(val)
         return out
-    raise SystemExit(f"not a candidate: {cid}")
+    m = re.fullmatch(r"D(\d+)x(\d+)x(\d+)", cid)
+    if not m:
+        raise SystemExit(f"not a candidate: {cid}")
+    return {"depth": int(m[1]), "runs": int(m[2]), "top": int(m[3]), "later": True, "weight": None, "score": "trouble"}
 
 
 def budget(cid: str, base: ai.Budget = ai.DUEL) -> ai.Budget:
@@ -94,8 +97,10 @@ def budget(cid: str, base: ai.Budget = ai.DUEL) -> ai.Budget:
         later=s["later"],
         weight=s["weight"],
         score=s["score"],
+        exact=cid.startswith("E"),
         branches=s.get("branches"),
         bands=s.get("bands"),
+        **({"runs": s["runs"], "race_small": True} if "runs" in s else {}),
     )
 
 
@@ -307,6 +312,8 @@ def cost(cid: str) -> float:
     if cid == "Q1":
         return 1
     s = parse(cid)
+    if "runs" in s:
+        return s["runs"] * s["top"] * (1 + 1.5 * s["depth"])
     return 12 * s["top"] * (1 + 3 * s["depth"])
 
 
@@ -470,7 +477,7 @@ def report() -> int:
     q1 = load("speed_Q1") or {}
     print(
         "| Candidate | ms, 2 fighters (mean / p95) | ms, 4 fighters (mean / p95) | vs Q1 (choose) | won-lost "
-        "| vs E2-B16-N2 (today) | won-lost | turns | mirror fights vs FIGHT |"
+        "| vs D1x10x3 (today) | won-lost | turns | mirror fights vs FIGHT |"
     )
     print("|---|---|---|---|---|---|---|---|---|")
     for c in ["Q1", *names]:

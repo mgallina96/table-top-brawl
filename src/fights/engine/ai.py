@@ -104,6 +104,11 @@ RESCUE = 8.0  # pulling a holder off an ally
 FOCUS = 1.0  # times the share of HP an enemy has lost: finish the hurt ones first (only with 2+ enemies)
 BARE_HANDS = 2.0  # what a hit does without an object, roughly: an object is worth what it adds to that
 MAX_WEAPON = 12.0
+SIM_TOP = 5  # moves suggest() plays out when a profile leaves `top` unset
+SIM_RUNS = 100  # runs per move (the same seeds for every move, so they are compared on the same dice)
+SIM_SEED = 7919
+NOISE = 2.0  # standard errors: closer playouts than this are a tie, which the heuristic breaks
+RACE_RUNS = 20  # runs every played-out move gets before the ones clearly behind the best stop
 TURNED = {"enemy": 1.0, "actor": 0.0, "ally": -1.5}  # per obeyed turn: who a "choose" compulsion sends them after
 LOCK_WORTH = 8.0  # a submission locked on an enemy
 PASS_OUT_WORTH = 10.0  # ... and choking them out (a submission with pass_out)
@@ -171,6 +176,7 @@ LOW_STAMINA = 3  # catching breath: stamina at or below this is low (or below a 
 STEP_IN_DIST = 2  # a closing action from this far (cells) steps in before the roll (engage_cell())
 NEAR_TARGET = 2  # moves(): cells this close to a target are candidates (cells)
 LATER_DEPTH = 2  # play_out(): a rollout shallower than this keeps the LATER parts (it doesn't see those turns)
+CUT_TOP = 3  # suggest_near(): the moves a sampled suggestion over its work limit still plays out, at the fewest
 CUT_BRANCHES = 4  # suggest_near(): the branches a suggestion over its work limit still keeps, at the fewest
 
 
@@ -178,25 +184,52 @@ CUT_BRANCHES = 4  # suggest_near(): the branches a suggestion over its work limi
 # no pruning (the CLI, small scenes, tests). FIGHT looks at the fighters within the
 # horizon only (twice the actor's speed plus a step, plus `pad`, a throw's reach) and, when more than `small` of
 # them are there, at the `k_enemies` nearest enemies, the `k_allies` nearest allies and whoever holds or is held by
-# them; `max_units` is the work it may cost. The `top` best moves are played out by exact branches (lookahead()):
-# each keeps at most `branches` of them (MAX_BRANCHES), alike ones cut into `bands` (DAMAGE_BANDS).
+# them; `race` stops the playouts of a move that falls clearly behind where it prunes (beyond `small`), `race_small`
+# in the scenes it doesn't prune too; `max_units` is the work it may cost where it prunes. `top` moves are played out
+# `runs` times each, sampled on a seeded `Dice` with named rolls (None: SIM_TOP / SIM_RUNS as they are when it plays).
 # A playout goes on for `depth` more turns after the actor's move (play_turn(), everyone on choose(); 0: the move
 # alone), and is scored by evaluate() with these switches: `later` False drops value()'s LATER parts once the rollout
 # sees those turns (depth >= 2), `weight` is the position term's (None: POSITION_WEIGHT), `score` "trouble" (today)
-# or "hp" (the control: HP shares only, no position, no LATER).
+# or "hp" (the control: HP shares only, no position, no LATER). `exact` plays the moves out by exact branches instead
+# (lookahead_exact(): no seeds, no runs; at most `branches` (MAX_BRANCHES) of them, alike ones cut into `bands`
+# (DAMAGE_BANDS)): measured at v2-ai-from-rules' checkpoint, it stays off (design.md).
 Budget = namedtuple(
     "Budget",
-    "name k_enemies k_allies small pad max_units top depth later weight score branches bands",
-    defaults=(None, 0, True, None, "trouble", None, None),
+    "name k_enemies k_allies small pad race max_units top runs race_small depth later weight score"
+    " exact branches bands",
+    defaults=(None, None, False, 0, True, None, "trouble", False, None, None),
 )
-# the playouts chosen at v2-ai-from-rules' checkpoint: exact branches, the reply and the one after it (depth 2), the 3
-# best moves, at most 16 branches of 2 bands each (measured against the sampled playouts they replace: design.md)
-SEARCH_DEPTH, SEARCH_TOP = 2, 3
-MAX_BRANCHES = 16  # branches a played-out move keeps (after merging and coarsening): the lightest go, "pruned"
-DAMAGE_BANDS = 2  # alike branches (same but for HP and stamina) are cut into at most this many weight bands
-DUEL = Budget("duel", None, None, 0, 0, max_units=None, top=SEARCH_TOP, depth=SEARCH_DEPTH)
+# the sampled playouts chosen at deeper-ai-search's checkpoint, kept at v2-ai-from-rules: the reply is played (depth 1),
+# 10 runs of the 3 best moves, today's evaluation
+SEARCH_DEPTH, SEARCH_RUNS, SEARCH_TOP = 1, 10, 3
+MAX_BRANCHES = 16  # exact playouts: branches a played-out move keeps (after merging and coarsening); the lightest go
+DAMAGE_BANDS = 2  # ... alike branches (same but for HP and stamina) are cut into at most this many weight bands
+EXACT_DEPTH = 2  # ... the depth that measured best with them
+DUEL = Budget(
+    "duel",
+    None,
+    None,
+    0,
+    0,
+    race=False,
+    max_units=None,
+    top=SEARCH_TOP,
+    runs=SEARCH_RUNS,
+    race_small=True,
+    depth=SEARCH_DEPTH,
+)
 FIGHT = Budget(
-    "fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, max_units=MAX_UNITS, top=SEARCH_TOP, depth=SEARCH_DEPTH
+    "fight",
+    K_ENEMIES,
+    K_ALLIES,
+    SMALL,
+    R.THROW_RANGE,
+    race=True,
+    max_units=MAX_UNITS,
+    top=SEARCH_TOP,
+    runs=SEARCH_RUNS,
+    race_small=True,
+    depth=SEARCH_DEPTH,
 )
 _WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
 _MARCH: tuple | None = None  # inside rank_moves() for a march: (the actor, the far enemies they walk to)
@@ -3336,6 +3369,109 @@ def lookahead(
     sides: dict | None = None,
     lethal: dict | None = None,
     *,
+    runs: int = SIM_RUNS,
+    seed: int = SIM_SEED,
+    env: set[str] | None = None,
+    cache: dict | None = None,
+    grid: dict | None = None,
+    first: int = 0,
+    before: float | None = None,
+    depth: int = 0,
+    order: Sequence[dict | str] | None = None,
+    acts: list | None = None,
+    weight: float | None = None,
+    score: str = "trouble",
+) -> list[float]:
+    """Play suggestion `r` through resolve() on copies of the scene: the change of evaluate() per run.
+
+    Play suggestion `r` through resolve() on working copies of the scene, the move to its destination
+    first, once for each run in range(first, runs), and return the change of evaluate() in each. Run i uses seed + i
+    for every move, so moves are compared on the same dice (movement draws none, so two moves that differ only by
+    where they stand see the same rolls). With `depth` the run goes on for that many turns (roll_on(): the fighters
+    of `scene` in `order`, see turn_order(), each playing choose(); the actor with `acts`) on the same dice, until
+    the fight is decided. `before` is evaluate() of the scene as it is, when the caller has it; `weight` and `score`
+    are evaluate()'s switches. The runs see the room as the fighter does
+    (an AI view of the state: unrevealed hidden traps don't fire); each run plays on a working copy of the state the
+    actor's scene belongs to, so there is nothing to put back.
+    """
+    where = {id(c): i for i, c in enumerate(scene)}
+    pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
+    if before is None:
+        before = evaluate(actor, scene, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
+    rot = turn_order(actor, scene, order) if depth else []
+    own = {R.fid(actor): acts} if acts is not None else {}
+    origin = actor.scene.state
+    if origin is None:
+        msg = "lookahead needs fighters of a state"
+        raise ValueError(msg)
+    source = origin.ai_view()  # the runs see the room as the fighter does
+    ids = [R.fid(c) for c in scene]
+    ground = R.ground_of(actor)
+    slot = next((k for k, o in enumerate(ground) if o is r["object"]), None) if r["object"] is not None else None
+    out = []
+    leaving = wants_out(actor)  # fleeing is what they want
+    for i in range(first, runs):
+        if _WORK is not None:
+            _WORK[0] += 1
+        work = source.thaw(ids)  # a working copy per run: nothing to put back
+        copies = work.fighters
+        me = copies[where[id(actor)]]
+        dice = D.Dice(seed + i)
+        with R.seen_traps(work.traps):
+            ev = R.resolve_scene(
+                me,
+                r["action"],
+                pick(copies, r["target"]),
+                r["object"] if slot is None else work.ground[slot],
+                dice,
+                copies,
+                pick(copies, r["compel_target"]),
+                to=r.get("to"),
+                away=r.get("away"),
+                sides=sides,
+                grid=grid,
+                land=r.get("land"),
+                then=r.get("then"),
+            )
+            R.cleanup_scene(copies)
+            fled = ev.has(EV.Fled)
+            if not fled and depth:
+                fled = roll_on(me, copies, rot, depth, dice, sides=sides, lethal=lethal, env=env, grid=grid, acts=own)
+            if fled:
+                out.append(YIELD_FLEE if leaving else -20.0 - before)
+            else:
+                out.append(
+                    evaluate(me, copies, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
+                    - before
+                )
+        if not dice.draws:  # nothing was rolled, so every run ends the same
+            out += out[-1:] * (runs - first - 1)
+            break
+    return out
+
+
+def apart(a: list[float], b: list[float]) -> bool:
+    """Whether two moves' playouts differ by more than their noise.
+
+    Whether two moves' playouts (run by run, on the same seeds) differ by more than their noise: the mean
+    difference beyond NOISE standard errors of it. Moves that draw a different number of dice don't see the same
+    rolls (an escape attempt rolls before the hold's damage), so close results can be luck. Runs are compared as far
+    as both have them.
+    """
+    n = min(len(a), len(b))
+    d = [x - y for x, y in zip(a[:n], b[:n], strict=True)]
+    mean = sum(d) / len(d)
+    var = sum((x - mean) ** 2 for x in d) / max(1, len(d) - 1)
+    return abs(mean) > NOISE * (var / len(d)) ** 0.5
+
+
+def lookahead_exact(
+    r: dict,
+    actor: dict,
+    scene: list,
+    sides: dict | None = None,
+    lethal: dict | None = None,
+    *,
     env: set[str] | None = None,
     cache: dict | None = None,
     grid: dict | None = None,
@@ -3741,7 +3877,7 @@ def play_view(actor: dict, r: dict, view: list, wide: list | None) -> list:
     return [c for c in wide if id(c) in have or id(c) in extra] if extra else view
 
 
-def play_out(
+def play_out_exact(
     ranked: list,
     actor: dict,
     view: list,
@@ -3784,7 +3920,7 @@ def play_out(
             scenes[key] = evaluate(
                 actor, sc, sides, lethal, env, cache=cache, grid=grid, weight=budget.weight, score=budget.score
             )
-        mean, info = lookahead(
+        mean, info = lookahead_exact(
             r, actor, sc, sides, lethal, env=env, cache=cache, grid=grid, before=scenes[key], depth=depth,
             order=order, acts=acts, weight=budget.weight, score=budget.score,
             branches=budget.branches, bands=budget.bands,
@@ -3793,18 +3929,18 @@ def play_out(
     for r in top:
         r["score"] = r.pop("_mean") + r.get("style_delta", 0.0)
     top.sort(key=lambda r: (-r["score"], r["_i"]))
-    tied = _mark_ties(top)
+    tied = _mark_exact_ties(top)
     ranked[:top_n] = tied + [r for r in top if r not in tied]
     if repeats is not None and (extra := promoted(ranked, repeats)) is not None:
         ranked.remove(extra)  # a sunk repeat: the best move left behind is played out too, after the others
         ranked.insert(len(top), extra)
-        play_out(
+        play_out_exact(
             [extra], actor, view, env, sides, lethal=lethal, grid=grid, top_n=1, wide=wide, budget=budget,
             depth=depth, order=order, acts=acts, repeats=None,
         )  # fmt: skip
 
 
-def _mark_ties(top: list[dict]) -> list[dict]:
+def _mark_exact_ties(top: list[dict]) -> list[dict]:
     """The moves whose exact score is the best one's (within EPS): the heuristic orders them ahead of the rest."""
     tied = [r for r in top if abs(r["score"] - top[0]["score"]) <= EPS]
     tied.sort(key=lambda r: (-r["heuristic"], r["_i"]))
@@ -3814,6 +3950,143 @@ def _mark_ties(top: list[dict]) -> list[dict]:
         for r in tied:
             r["tie_group"] = True
     return tied
+
+
+def play_out(
+    ranked: list,
+    actor: dict,
+    view: list,
+    env: set[str] | None,
+    sides: dict | None,
+    *,
+    lethal: dict | None,
+    grid: dict | None,
+    top_n: int,
+    runs_n: int,
+    race: bool,
+    wide: list | None = None,
+    budget: Budget = DUEL,
+    depth: int | None = None,
+    order: Sequence[dict | str] | None = None,
+    acts: list | None = None,
+    repeats: Callable[[dict], float] | None = None,
+) -> None:
+    """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place.
+
+    Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place: see suggest(). With `race`
+    every move gets RACE_RUNS runs and only the ones not yet apart() from the best get the rest. `wide` (everyone
+    within the horizon) lets a move be played out among the fighters near where it ends (play_view()). `budget`
+    gives the evaluation switches and the rollout depth (`depth` overrides it: a cut one), `order` the turn order
+    the rollouts follow, `acts` the actor's actions in them. `repeats` (the fight's repeat penalty of an entry):
+    when it sinks every played-out move, the move promoted() names is played out too, right after them.
+    """
+    depth = budget.depth if depth is None else depth
+    if budget.exact:
+        play_out_exact(
+            ranked, actor, view, env, sides, lethal=lethal, grid=grid, top_n=top_n, wide=wide, budget=budget,
+            depth=depth, order=order, acts=acts, repeats=repeats,
+        )  # fmt: skip
+        return
+    kw = {"depth": depth, "order": order, "acts": acts, "weight": budget.weight, "score": budget.score}
+    keep_later = budget.score != "hp" and (budget.later or depth < LATER_DEPTH)
+    top = ranked[:top_n]
+    runs: dict = {}
+    cache: dict = {}
+    scenes: dict = {}  # the scene each move is played in, and evaluate() of it as it is
+    stage = min(RACE_RUNS, runs_n) if race else runs_n
+    later = {}
+    for r in top:
+        r["heuristic"], r["simulated"] = r["score"], True
+        _style_delta(r, actor, view, sides, lethal, grid=grid)
+        # the playout sees this turn; what value() says about the turns after it is added on
+        later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
+        later[r["_i"]] -= r.get("stalling", 0.0)  # the stall pressure, after the playout: on every run alike
+        sc = play_view(actor, r, view, wide)
+        key = tuple(id(c) for c in sc)
+        if key not in scenes:
+            scenes[key] = evaluate(
+                actor, sc, sides, lethal, env, cache=cache, grid=grid, weight=budget.weight, score=budget.score
+            )
+        r["_scene"] = (sc, scenes[key])
+        runs[r["_i"]] = [
+            x + later[r["_i"]]
+            for x in lookahead(
+                r, actor, sc, sides, lethal, runs=stage, env=env, cache=cache, grid=grid, before=scenes[key], **kw
+            )
+        ]
+    if stage < runs_n:
+        lead = max(top, key=lambda r: (sum(runs[r["_i"]]) / len(runs[r["_i"]]), -r["_i"]))
+        for r in top:
+            if r is lead or not apart(runs[r["_i"]], runs[lead["_i"]]):
+                sc, before = r["_scene"]
+                runs[r["_i"]] += [
+                    x + later[r["_i"]]
+                    for x in lookahead(
+                        r,
+                        actor,
+                        sc,
+                        sides,
+                        lethal,
+                        runs=runs_n,
+                        env=env,
+                        cache=cache,
+                        grid=grid,
+                        first=stage,
+                        before=before,
+                        **kw,
+                    )
+                ]
+    for r in top:
+        r["score"] = sum(runs[r["_i"]]) / len(runs[r["_i"]]) + r.get("style_delta", 0.0)
+        del r["_scene"]
+    top.sort(key=lambda r: (-r["score"], r["_i"]))
+    tied = _mark_ties(top, runs)
+    ranked[:top_n] = tied + [r for r in top if r not in tied]
+    if repeats is not None and (extra := promoted(ranked, repeats)) is not None:
+        ranked.remove(extra)  # a sunk repeat: the best move left behind is played out too, after the others
+        ranked.insert(len(top), extra)
+        play_out(
+            [extra],
+            actor,
+            view,
+            env,
+            sides,
+            lethal=lethal,
+            grid=grid,
+            top_n=1,
+            runs_n=runs_n,
+            race=False,
+            wide=wide,
+            budget=budget,
+            depth=depth,
+            order=order,
+            acts=acts,
+        )
+
+
+def _mark_ties(top: list[dict], runs: dict[int, list[float]]) -> list[dict]:
+    # the moves the playout can't tell from the best one (exact ties, e.g. who a compulsion names, or within
+    # the noise): the heuristic orders them, ahead of the rest
+    tied = [
+        r
+        for r in top
+        if not apart(
+            [x + r.get("style_delta", 0.0) for x in runs[r["_i"]]],
+            [x + top[0].get("style_delta", 0.0) for x in runs[top[0]["_i"]]],
+        )
+    ]
+    tied.sort(key=lambda r: (-r["heuristic"], r["_i"]))
+    for r in tied[1:]:
+        r["tied"] = True
+    if len(tied) > 1:  # the whole group, its head too (pick_varied() treats them alike; nothing here reads it)
+        for r in tied:
+            r["tie_group"] = True
+    return tied
+
+
+def playouts(budget: Budget) -> tuple[int, int]:
+    """(moves played out, runs each) of a profile."""
+    return (SIM_TOP if budget.top is None else budget.top), (SIM_RUNS if budget.runs is None else budget.runs)
 
 
 def promoted(ranked: list[dict], penalty: Callable[[dict], float]) -> dict | None:
@@ -3909,6 +4182,7 @@ def suggest(
         if budget.k_enemies is None:
             ranked = rank_moves(actor, scene, acts, env, sides, lethal=lethal, grid=grid, pressure=pressure)
             if deep:
+                top_n, runs_n = playouts(budget)
                 play_out(
                     ranked,
                     actor,
@@ -3917,7 +4191,9 @@ def suggest(
                     sides,
                     lethal=lethal,
                     grid=grid,
-                    top_n=SEARCH_TOP if budget.top is None else budget.top,
+                    top_n=top_n,
+                    runs_n=runs_n,
+                    race=budget.race_small,
                     budget=budget,
                     order=order,
                     acts=acts,
@@ -3956,6 +4232,141 @@ def no_friendly_fire(actor: dict, ranked: list[dict], sides: dict | None) -> lis
     if not R.fixed(actor):
         return ranked
     return [r for r in ranked if r["target"] is None or r["target"] is actor or not allied(actor, r["target"], sides)]
+
+
+def _near_exact(
+    ranked: list,
+    actor: dict,
+    view: list,
+    *,
+    env: set[str],
+    sides: dict | None,
+    lethal: dict | None,
+    grid: dict | None,
+    budget: Budget,
+    wide: list | None,
+    order: Sequence[dict | str] | None,
+    acts: list[dict],
+    repeats: Callable[[dict], float] | None,
+    pruned: bool,
+    last: bool,
+) -> tuple[bool, bool]:
+    """The exact playouts of suggest_near(): the best moves out over their branches, within the work limit.
+
+    Returns (whether the moves were played out, whether the work limit cut them): False, True means "look at fewer
+    fighters" (a cut that isn't the last level's).
+    """
+    cut = False
+    top_n = SEARCH_TOP if budget.top is None else budget.top
+    depth, branches = budget.depth, budget.branches or MAX_BRANCHES
+    spent = _WORK[0]
+    lookahead_exact(ranked[0], actor, view, sides, lethal, env=env, grid=grid, depth=0)  # one playout, flat
+    per0 = max(1, _WORK[0] - spent)
+    # the work limit binds where the scene is pruned (more than SMALL near): small scenes play as DUEL does
+    limit = budget.max_units if pruned else None
+    if limit is not None and spent + per0 * depth_cost(depth) * top_n > limit:
+        cut = True
+        if not last:
+            return False, True  # look at fewer fighters
+        top_n, depth, branches = _cut_exact(per0, spent, top_n, depth=depth, branches=branches, max_units=limit)
+    play_out_exact(
+        ranked,
+        actor,
+        view,
+        env,
+        sides,
+        lethal=lethal,
+        grid=grid,
+        top_n=top_n,
+        wide=wide,
+        budget=budget._replace(branches=branches),
+        depth=depth,
+        order=order,
+        acts=acts,
+        repeats=repeats,
+    )
+    return True, cut
+
+
+def _near_sampled(
+    ranked: list,
+    actor: dict,
+    view: list,
+    *,
+    env: set[str],
+    sides: dict | None,
+    lethal: dict | None,
+    grid: dict | None,
+    budget: Budget,
+    wide: list | None,
+    order: Sequence[dict | str] | None,
+    acts: list[dict],
+    repeats: Callable[[dict], float] | None,
+    pruned: bool,
+    last: bool,
+) -> tuple[bool, bool]:
+    """The sampled playouts of suggest_near(): the best moves out run by run, racing, within the work limit.
+
+    Returns (whether the moves were played out, whether the work limit cut them): False, True means "look at fewer
+    fighters" (a cut that isn't the last level's).
+    """
+    cut = False
+    top_n, runs_n = playouts(budget)
+    spent = _WORK[0]
+    lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid)  # what one playout costs
+    per0 = per_run = max(1, _WORK[0] - spent)
+    depth = budget.depth
+    if depth:  # ... and one rolled out: a shallower rollout costs in proportion, roughly
+        mark = _WORK[0]
+        lookahead(
+            ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, depth=depth, order=order, acts=acts
+        )
+        per_run = max(per0, _WORK[0] - mark)
+        spent += per_run
+    full = per_run
+    limit = budget.max_units if pruned else None  # the work limit binds where the scene is pruned
+
+    race = (budget.race and pruned) or budget.race_small  # below SMALL FIGHT plays everything, as DUEL does
+
+    def cost(
+        top_n: int,
+        runs_n: int,
+        depth: int,
+        *,
+        race: bool = race,
+        per0: int = per0,
+        full: int = full,
+        per_run: int = per_run,
+        spent: int = spent,
+    ) -> float:
+        stage = min(RACE_RUNS, runs_n) if race else runs_n
+        each = per0 + (full - per0) * depth / budget.depth if budget.depth else per_run
+        return spent + each * (top_n * stage + (2 * (runs_n - stage) if race else 0))
+
+    if limit is not None and cost(top_n, runs_n, depth) > limit:
+        cut = True
+        if not last:
+            return False, True  # look at fewer fighters
+        top_n, runs_n, depth = _cut_to_budget(cost, top_n, runs_n, depth, limit)
+    play_out(
+        ranked,
+        actor,
+        view,
+        env,
+        sides,
+        lethal=lethal,
+        grid=grid,
+        top_n=top_n,
+        runs_n=runs_n,
+        race=race,
+        wide=wide,
+        budget=budget,
+        depth=depth,
+        order=order,
+        acts=acts,
+        repeats=repeats,
+    )
+    return True, cut
 
 
 def suggest_near(
@@ -4004,39 +4415,36 @@ def suggest_near(
         ranked = rank_moves(actor, local, acts, env, sides, lethal=lethal, grid=grid, targets=view, pressure=pressure)
         if not deep or not ranked:
             break
-        top_n = SEARCH_TOP if budget.top is None else budget.top
-        depth, branches = budget.depth, budget.branches or MAX_BRANCHES
-        spent = _WORK[0]
-        lookahead(ranked[0], actor, view, sides, lethal, env=env, grid=grid, depth=0)  # what one playout costs, flat
-        per0 = max(1, _WORK[0] - spent)
-        # the work limit binds where the scene is pruned (more than SMALL near): small scenes play as DUEL does
-        limit = budget.max_units if pruned else None
-        if limit is not None and spent + per0 * depth_cost(depth) * top_n > limit:
-            cut = True
-            if not last:
-                continue  # look at fewer fighters
-            top_n, depth, branches = _cut_to_budget(per0, spent, top_n, depth=depth, branches=branches, max_units=limit)
-        play_out(
-            ranked,
-            actor,
-            view,
-            env,
-            sides,
-            lethal=lethal,
-            grid=grid,
-            top_n=top_n,
-            wide=wide,
-            budget=budget._replace(branches=branches),
-            depth=depth,
-            order=order,
-            acts=acts,
-            repeats=repeats,
-        )
+        play = _near_exact if budget.exact else _near_sampled
+        played, was_cut = play(
+            ranked, actor, view, env=env, sides=sides, lethal=lethal, grid=grid, budget=budget, wide=wide,
+            order=order, acts=acts, repeats=repeats, pruned=pruned, last=last,
+        )  # fmt: skip
+        cut = cut or was_cut
+        if not played:
+            continue
         break
     if cut:
         for r in ranked:
             r["cut"] = True
     return ranked
+
+
+def _cut_to_budget(
+    cost: Callable[[int, int, int], float], top_n: int, runs_n: int, depth: int, max_units: int
+) -> tuple[int, int, int]:
+    while cost(top_n, runs_n, depth) > max_units:  # then roll out fewer turns, then play fewer runs
+        if depth:
+            depth //= 2
+        elif runs_n > RACE_RUNS * 2:
+            runs_n //= 2
+        elif top_n > CUT_TOP:
+            top_n = CUT_TOP
+        elif runs_n > RACE_RUNS:
+            runs_n = RACE_RUNS
+        else:
+            break
+    return top_n, runs_n, depth
 
 
 DEPTH_COST = (
@@ -4051,9 +4459,7 @@ def depth_cost(depth: int) -> float:
     return DEPTH_COST[depth] if depth < len(DEPTH_COST) else DEPTH_COST[-1] * 2.5 ** (depth - len(DEPTH_COST) + 1)
 
 
-def _cut_to_budget(
-    per0: int, spent: int, top_n: int, *, depth: int, branches: int, max_units: int
-) -> tuple[int, int, int]:
+def _cut_exact(per0: int, spent: int, top_n: int, *, depth: int, branches: int, max_units: int) -> tuple[int, int, int]:
     """The playouts a suggestion over its work limit still makes: shallower first, then fewer branches.
 
     A move costs `per0` units played flat, more rolled on (depth_cost()), in proportion to the branches kept; the

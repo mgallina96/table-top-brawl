@@ -309,13 +309,22 @@ The roster rating (`fights-rating data/fighters/*.json --creature wolf --creatur
 `melee 50x50` n=6 955 -> 1939, n=12 2022 -> 6088, n=24 3057 -> 7645, n=48 5404 -> 7281; `bar` n=6 2233 -> 1068,
 n=12 3966 -> 5318. The `MAX_UNITS` work budget (150 000) never bound there (a move costs about 9 000 units): see "Crowds" below.
 
-**The decisions.** Exact playouts become the default: the best candidate, E2 (50.6%), costs 2.2 times D1x10x3 on the
-arena with 2 fighters and 2.1 with 4 (too much), E1 costs the same as D1x10x3 but loses (44.7%, above 3 standard
-errors), and E2-B16-N2 is within one standard error of the best (49.4% against 50.6%), the fastest of those that are
-(E2-B16-N1 47.7% and E2-B8-N1 46.4% are out), at 1.7 and 1.3 times the cost of D1x10x3. So `SEARCH_DEPTH` 2,
-`MAX_BRANCHES` 16, `DAMAGE_BANDS` 2, `SEARCH_TOP` 3 (not tried: 5), for both profiles. In duels (per pick, 851 ms at
-E2-B16-N2) the cost is about 2.2 times a sampled pick, a little above the rule's bound; the arena suggestion costs
-(1.7 and 1.3 times) are the ones the rule names.
+**The decisions** (the rule as written: exact playouts become the default if they cost at most twice `D1x10x3` and
+don't lose the mirror duels within one standard error; otherwise sampled playouts stay). It is not met. E1 costs the
+same as `D1x10x3` but loses (44.7%, three standard errors short of 50%); E2 does not lose (50.6%) but costs 2.2 times
+on the arena with 2 fighters and 2.1 with 4; `E2-B16-N2` is within one standard error of it (49.4%) and costs 1.7 and
+1.3 times on the arena, but in duels 851 ms a pick is 2.2 times a sampled pick, and in the fight screen's whole-fight
+auto-play test the fight took 36 s against 7.5 s on `v2` (4.8 times: the replies of depth 2 are the cost, not the
+arena's first pick), and it only ties. **So the sampled playouts stay as the default** (`D1x10x3`: depth 1, 10 runs, 3
+moves, a seeded `Dice` with named rolls through the pure `resolve()`/state), with racing, `apart()`, `NOISE`; the exact
+machinery (`BranchDice`, `explore()`, merging, coarsening, the cap, exact ties) stays behind `Budget.exact` (default
+False), with the settings that measured best (`EXACT_DEPTH` 2, `MAX_BRANCHES` 16, `DAMAGE_BANDS` 2, `top` 3, a sampled
+`runs` ignored) so it can be measured again. What the rules-based scoring won stays: `SCORE=rules` (51.2%), `R.opposed()`,
+the deletions of the old harm model and of `Dice`-free helpers.
+
+After the decision: `D1x10x3` costs 236 ms (2 fighters) and 945 ms (4) a suggestion with the rules-based scoring
+(`bench_search.py --what speed`), as before; the fight screen's auto-play test takes 11.2 s (7.5 s on `v2`: the rules'
+scoring is a little slower per `value()`, 1.5 times for a whole fight).
 
 ## Roster ratings
 
@@ -373,34 +382,31 @@ share fell from 80% to 42%); wall time 36.4 s before, 39.9 s after.
   with anyone near; keeping the old reading kept resting next to a trap from beating the blow on it). "Can finish them"
   counts each class's own damage, so the crit's `+2` makes a 3 HP enemy a surer finish (2.25 for the haymaker-like
   strike, not 6 × 0.45 × 6/8 = 2.03: the delta spec's scenario is reworded).
-- **Playouts**: the tie rule is `EPS` only, as designed, and E1 shows what it costs (it lost); depth 2 and 16 branches of 2
-  bands won on the numbers. The pick of `choose()` is made once per state; a played turn re-runs `resolve()` once per
-  partial script (the internal nodes of the dice tree), so `info["resolves"]` counts those too. `suggest_near()` measures a
-  playout flat (depth 0) and scales it by `DEPTH_COST` (measured 1, 4, 10 for depth 0, 1, 2) instead of playing a full-depth
-  probe (a third of the time); a cut lowers the depth, then the branches (`CUT_BRANCHES`).
-- **Consequences kept on purpose.** The 1% escape from a bear hug at low stamina is the played-out pick (the exact chance
-  counts, ten samples never saw it): the requirement keeps the heuristic's "wait" and says so. At depth 2 two lone fighters at
-  the edge of each other's reach wait (the stall clock breaks it as it does in the fight screen): the AI tests that walk
-  towards each other pass `stall=`, and the stall test's no-pressure standoff runs at depth 1.
-- **Crowds** (after review). A 12-fighter melee took 3 times as long as on `v2`. `MAX_UNITS` is now 15 000 and binds only
-  where the scene is pruned (more than `SMALL` fighters near; 2- to 6-fighter scenes play as DUEL does, defaults
-  unchanged): the cut lowers the depth (2 -> 1 -> 0), then the branches. `bench_grid.py --check`, deep suggestion, ms,
-  `v2` -> this branch: `melee 50x50` n=12 2022 -> 1418, n=24 3057 -> 2183, n=48 5404 -> 3894; `bar` n=6 2233 -> 1084 (not
-  pruned), n=12 3966 -> 1826; `camps10 50x50` n=48 3591 -> 5141 is the one still slower (its time is the moves, not the
-  playouts, which the units barely count). The frozen scenes did not change (the snapshot passes); 2-fighter duels
-  and the ratings are untouched (`choose()`). Whole-fight cost in the fight screen's auto-play test (two fighters, a
-  pick takes about a second): 7.5 s on `v2`, 36 s here (`until()`'s timeout is a ceiling of 120 s, no pause).
-- **Deleted**: everything the proposal lists, `Dice`-based lookahead, `apart()`, racing, `Budget.runs/race/race_small/exact`,
-  `SIM_*`, `NOISE`, `RACE_RUNS`, `SEARCH_RUNS`, `playouts()`, `hit_odds()`/`odds_for()`, `mean_dice()`, `stop_chance()`
+- **Playouts**: sampled (`D1x10x3`, as before, on named rolls) by default; `Budget.exact` plays them out by exact branches. The
+  exact tie rule is `EPS` only, as designed, and E1 shows what it costs (it lost). The pick of `choose()` is made once per
+  state; a played turn re-runs `resolve()` once per partial script (the internal nodes of the dice tree), so
+  `info["resolves"]` counts those too. `suggest_near()` has both cost models: the sampled one as before (a probe, racing),
+  the exact one measures a playout flat (depth 0) and scales it by `DEPTH_COST` (measured 1, 4, 10 for depth 0, 1, 2); a cut
+  lowers the depth, then the branches (`CUT_BRANCHES`).
+- **Consequences kept on purpose** (exact playouts only). The 1% escape from a bear hug at low stamina is the played-out pick
+  (the exact chance counts, ten samples never see it); the sampled default keeps the original "wait". At depth 2 two lone
+  fighters at the edge of each other's reach wait (the stall clock breaks it in the fight screen).
+- **Crowds** (after review). With exact playouts a 12-fighter melee took 3 times as long as on `v2`; the work limit fixes it
+  for both kinds of playout: `MAX_UNITS` is now 15 000 and binds only where the scene is pruned (more than `SMALL` fighters
+  near; 2- to 6-fighter scenes play as DUEL does). `bench_grid.py --check`, deep suggestion, ms, `v2` -> this branch with
+  sampled playouts: `melee 50x50` n=12 2022 -> 2111, n=24 3057 -> 2760, n=48 5404 -> 1985; `bar` n=6 2233 -> 2988, n=12 3966
+  -> 3168; `camps10 50x50` n=48 3591 -> 5144 (the rules' scoring is slower per move; the work units barely count it). With
+  exact playouts at the same limit: melee n=12 1418, n=24 2183, n=48 3894. The frozen duels did not change (`choose()`),
+  the suggestions did (the scoring): refrozen.
+- **Deleted**: the old harm model and what the proposal lists with it (`Dice`-based lookahead, `apart()`, racing, `SIM_*`, `NOISE`,
+  `RACE_RUNS` and `Budget.runs/race/race_small` stay: the sampled playouts are the default), `hit_odds()`/`odds_for()`, `mean_dice()`, `stop_chance()`
   (moved to `expect.py`), `fail_chance()`/`effect_cost()`/`fall_cost()`/`shoved_harm()` (now `cells_harm()` over
   `X.cells_events()`), `range_after()` (`repositions()`), `hold_cost()` (now on `X.hold_turn()`), `compel_worth()` (now
   `compel_worth_of()`), `trap_worth()` takes the expectation's chance and damage. `threat_of()`, `control_of(o, a)`,
-  `hold_threat()`, `shot_threat()` and `fixed_shot()` read `X.hit_events()`. `bench_search.py` and `bench_rating.py` lost their
-  sampled candidates; `bench_quality.py` lost its `race`/`runs` knobs; the benches' stale `ev.get("fled")` became
-  `ev.has(EV.Fled)`.
+  `hold_threat()`, `shot_threat()` and `fixed_shot()` read `X.hit_events()`. `bench_search.py` has `D…` and `E…` candidates;
+  `bench_rating.py`'s `L…` candidates became `E…`; the benches' stale `ev.get("fled")` became `ev.has(EV.Fled)`.
 - **Tests**: new `tests/test_expect.py`, `tests/test_worth.py`, `tests/test_branches.py`; `test_ai.py`, `test_ai_crowd.py`,
   `test_ai_grid.py`, `test_search.py`, `test_levels.py`, `test_stall.py`, `test_ai_far.py`, `test_rating.py` follow the removed
-  names and the exact playouts (the racing and noise tests are gone); `test_fight.py`'s auto-play wait is 120 s (a pick takes a
-  second); `test_layout.py` and `select.py` know `expect.py`. `tests/test_frozen_ai.py` was refrozen with `--snapshot-update` (that
+  names (`hit_odds()` and friends); the sampled-playout tests are as they were; `test_layout.py` and `select.py` know `expect.py`. `tests/test_frozen_ai.py` was refrozen with `--snapshot-update` (that
   file only, not under `-n`); `tests/test_narration_golden.py` and `test_steps_golden.py` pass unchanged.
 - **pyscn on `src/`**: B (80) on `v2`, B (81) on the branch.

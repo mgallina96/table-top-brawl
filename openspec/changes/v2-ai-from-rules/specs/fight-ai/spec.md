@@ -63,9 +63,10 @@ the goal HP), focus, rescue, ally readiness, the `LATER` parts and the style kno
 - **THEN** "can finish them" is 6 × the chance the damage of the class it lands in reaches 3: 0.30 × 6/8 for a hit (rolls
   of 3 or more) plus 0.15 × 1 for a crit (every roll is enough)
 
-### Requirement: Exact-chance playouts
+### Requirement: Exact-chance playouts are available
 
-The system SHALL play a move out by enumerating its dice through `resolve()` instead of sampling: `BranchDice`
+The system SHALL be able to play a move out by enumerating its dice through `resolve()` instead of sampling (`Budget.exact`, off
+by default: the sampled playouts stay the default, measured at the checkpoint): `BranchDice`
 answers named rolls from a script and stops `resolve()` at the first unscripted roll; the attack and defense pair
 SHALL expand into the margin classes of `R.opposed()` weighted by their share of the 100 pairs, a roll of several
 dice into its exact sum distribution, and any other roll into its values. Branches whose states are equal SHALL be
@@ -125,91 +126,3 @@ with labelled parts that add up to it.
 
 - **WHEN** a condition is not in `HARM`
 - **THEN** its weight is derived from its attack and defense modifiers
-
-### Requirement: Suggestions play the best moves out
-
-The system SHALL rank every legal move by the heuristic, then play the profile's `top` best moves out (both
-profiles: the 3 best) through the engine by exact branches (see "Exact-chance playouts"), and score each by the
-weighted mean change of an evaluation of the scene. The evaluation SHALL count the potentials of the fighters within
-the actor's neighbourhood, cached by the neighbourhood's state. The played-out moves SHALL come first, ordered by
-that score plus their later-turn parts, followed by the rest by heuristic. The original scene SHALL be unchanged.
-
-#### Scenario: Played out first
-
-- **WHEN** suggestions are listed with the `DUEL` profile
-- **THEN** the first three are marked `simulated` and keep their heuristic score aside; the rest keep heuristic order
-
-#### Scenario: Lookahead leaves the scene alone
-
-- **WHEN** suggestions are computed with an object on the ground
-- **THEN** the fight state, both fighters and the ground are exactly as before
-
-#### Scenario: Repeatable suggestions
-
-- **WHEN** the same scene is asked twice
-- **THEN** the ranking and scores are identical
-
-### Requirement: Close playouts are ties the heuristic breaks
-
-The system SHALL treat played-out moves whose score is within `EPS` (1e-9) of the best as tied with it; tied moves
-SHALL be ordered by heuristic ahead of the rest and marked `tied`, and the whole group `tie_group`.
-
-#### Scenario: Who a compulsion names
-
-- **WHEN** two `choose` compulsion moves differ only by the named character and their playouts score the same
-- **THEN** the heuristic order decides between them and the runner-up is marked `tied`
-
-#### Scenario: A real difference is no tie
-
-- **WHEN** break free and waiting differ by 0.01 in the playout
-- **THEN** the better one comes first and neither is marked `tied`
-
-### Requirement: Playouts roll the fight forward
-
-The system SHALL, in each branch of a playout, resolve the actor's move and then play up to `depth` more turns in
-turn order (the order the caller passes, else initiative order), every fighter picking with `choose()` through the
-shared turn step `ai.play_turn()`, before evaluating the scene; a branch SHALL stop early once one side has nobody
-able to act or the actor fled. Each played turn SHALL branch on its dice as the move does. `depth` SHALL come from
-the profile: both `DUEL` and `FIGHT` play depth 2 (the reply and the actor's next move) of the 3 best moves, with today's
-evaluation (chosen by measurement, recorded in the change's design); `depth=0` SHALL be the one-move playout. In a pruned scene only the
-neighbourhood's members SHALL take turns in a playout. The original scene SHALL be unchanged.
-
-#### Scenario: The reply is seen
-
-- **WHEN** A's best one-move option leaves A open to a counter that drops A, and the playout depth is 2
-- **THEN** the counter is played in the branches and that option scores below a safer one
-
-#### Scenario: Depth zero is the move alone
-
-- **WHEN** a suggestion is computed with depth 0
-- **THEN** each played-out score is the weighted mean change of the evaluation over the move's own branches
-
-#### Scenario: A decided fight stops
-
-- **WHEN** the actor's move takes the last enemy down in a branch
-- **THEN** that branch plays no further turns
-
-#### Scenario: Repeatable
-
-- **WHEN** the same scene is asked twice with depth 4
-- **THEN** the ranking and scores are identical
-
-### Requirement: Someone held down struggles while stamina lasts
-
-The system SHALL treat stamina above half the maximum as spare for a fighter who is pinned or in a submission hold:
-a move's stamina cost SHALL not count against them when they would still have half their stamina after paying. An
-escape attempt (a move removing `pinned`) from a submission hold SHALL add its hit chance times what the hold would
-cost them from then on (three turns of its end-of-turn damage, stamina and conditions, plus 10 when the holder's
-move can choke them out), as a part about later turns, the facts the hold step reports. The played-out suggestion
-counts the escape's exact chance, however small.
-
-#### Scenario: A 1% escape beats waiting
-
-- **WHEN** a fighter in a bear hug has 15 of 17 stamina and break free has about a 1% chance
-- **THEN** the suggestion is break free
-
-#### Scenario: Low stamina waits for the heuristic
-
-- **WHEN** the same fighter has 4 stamina
-- **THEN** the heuristic ranking (without playouts) puts waiting first; played out, the 1% escape, worth a hold, a pin
-  and the choke, may still come first
