@@ -37,7 +37,7 @@ Under the **TTBrawl** title are two buttons. **New** lists what you can start: *
 **New tournament**. **Resume** lists the fights and tournaments you can go on with, newest first, each with when it
 started and how far it got. In either list the pane on the right says what the highlighted entry is, Enter opens or
 starts it and Esc goes back to the buttons. On the buttons, the arrow keys move between them and Enter presses one
-(`n` and `r` press them too); `q` quits and `?` lists the keys. Whatever you start from the menu, the menu comes back
+(`n` and `r` press them too); ctrl+q quits and `?` lists the keys (a plain `q` does nothing). Whatever you start from the menu, the menu comes back
 when it ends or you quit it.
 
 Every command-line option below is a shortcut that skips the menu and goes straight in.

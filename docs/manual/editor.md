@@ -23,6 +23,32 @@ actions and a strength rating for characters. It never touches a running fight's
 - **New**, **Copy**, **Export** and **Delete** under the tree, and under them **Folder**, **Rename** and **Move**;
   ctrl+s saves, ctrl+q quits (asking first when something isn't saved).
 
+## From the keyboard
+
+Every panel has a key, written at the end of its border title (the form and JSON on their tabs). The keys are plain
+letters, so they work whenever you are not typing in a text field; **Esc leaves a text field** (an input, a choice or
+a text area) for the panel that holds it, and then the key works: Esc, then `t`. Esc changes nothing in the field, and
+every edit already applied as you typed. An open choice closes on the first Esc; the JSON text and a scenario's
+briefing, which hold no panel, send Esc to the tree.
+
+| Key | Panel | Shown for |
+| --- | --- | --- |
+| `t` | Records, the tree | always |
+| `F` | Form: opens the Form tab and focuses the form (for a map, scenario or tileset its first field) | always |
+| `n` | JSON: opens the JSON tab and focuses the text | always |
+| `i` | Figures, the right panel | always |
+| `M` | Map: the painter or the scenario's placer | a map, a scenario |
+| `g` | Glyphs, the palette | a map |
+| `e` | Entries | a scenario |
+| `d` | The selected entry's fields | a scenario |
+| `b` | Briefing | a scenario |
+| `p` | People | a tournament |
+| `T` | Tiles | a tileset |
+| `R` | The selected tile's rules | a tileset |
+
+A key whose panel the open record doesn't have (`M` on an action) says so in a toast. The painter, the placer and the
+tree keep their own Esc (drop the corner, cancel the zone, clear the marks).
+
 ## New, Copy and Delete
 
 The three buttons (and ctrl+n for New) act on what is highlighted in the tree, else on what the form shows:
@@ -183,7 +209,7 @@ The painter draws the map with the app's tileset, hidden cells dimmed. Click it 
 | `-` | a straight line, the same way |
 | Esc | drop the corner you started from |
 | `e` | pick the glyph under the cursor |
-| `<`, `>` | paint the level above, below (a map with levels) |
+| `<`, `>` | paint the level on the left, on the right (a map with levels) |
 | ctrl+z, ctrl+y | undo, redo |
 
 Pick the glyph to paint in the palette (a click, the arrows, or `e` on the map). Each palette line shows the
@@ -213,7 +239,7 @@ Apply is one undo step.
 ### Levels
 
 The **level bar** above the painter has a button per level, the ground first (named by its `ground_name`); the one
-marked is the level you paint. Click another, or press `<` / `>` on the painter, to paint the level above or below.
+marked is the level you paint. Click another, or press `<` / `>` on the painter, to paint the level on the left or the right.
 The level painted shows the level below it faintly through its open-air cells (the onion skin), so a balcony's edge
 and the stairs line up with what is under them.
 
@@ -236,7 +262,7 @@ Select a scenario under Scenarios: its name, scene tags, map and briefing, then 
 presets, slots `S1`, `S2`... and objects drawn on it, slot zones shaded) and the list of its entries: presets, slots,
 objects, objectives, waves and each wave's fighters. The placer shows the whole map whenever it fits: beside the list,
 or above it when the map is too wide for both. On a map with levels the placer shows one level at a time, its name
-on the line above it: `<` and `>` go up and down, and an entry placed on a level above the ground is written with its
+on the line above it: `<` goes to the level on the left and `>` to the one on the right (the ground first), and an entry placed on a level above the ground is written with its
 level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 
 | Key | Does |
@@ -248,7 +274,7 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | `z` | mark the zone of the selected slot (every slot of its side), reach objective, wave trigger or wave fighter: Enter on two corners |
 | `c` | clear a slot's or a wave fighter's cell and zone |
 | Delete | remove the selected entry |
-| `<`, `>` | the level above, below (a map with levels) |
+| `<`, `>` | the level on the left, on the right (a map with levels) |
 | `v` | the overview |
 
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's

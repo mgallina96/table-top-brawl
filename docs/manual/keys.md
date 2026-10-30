@@ -44,6 +44,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `a` | Actions |
 | `o` | Next object on the ground |
 | `c` | Next compel target |
+| `F` | Fighters |
+| `D` | Details |
+| `N` | Log |
+| `esc` | Back to the actions |
 
 ### AI
 
@@ -78,8 +82,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `c` | Recentre |
 | `[` | Previous fighter |
 | `]` | Next fighter |
-| `<` | Level up |
-| `>` | Level down |
+| `<` | Previous level (the tab on the left) |
+| `>` | Next level (the tab on the right) |
 | `z` | Overview |
 
 ### Fight
@@ -100,7 +104,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
-| `q` `^q` | Quit |
+| `^q` | Quit |
 | `?` | Keys |
 
 ### Home
@@ -118,6 +122,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Open or start |
 | `esc` | Back |
+| `m` | Focus New |
+| `d` | Focus Details |
 
 ### New fight
 
@@ -128,6 +134,9 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `+` | One more creature |
 | `-` | One fewer creature |
 | `esc` | Back |
+| `f` | Focus Fighters |
+| `c` | Focus Creatures |
+| `s` | Focus Fighter |
 
 ### New tournament
 
@@ -135,6 +144,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Start the tournament |
 | `esc` | Back |
+| `t` | Focus Tournaments |
+| `s` | Focus Summary |
 
 ### Placing
 
@@ -173,8 +184,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
-| `esc` | Close |
+| `esc` | Leave the path field; then close |
 | `r` `^r` | Toggle reset |
+| `l` | Focus Roster |
+| `d` | Focus Summary |
 
 ### Sides
 
@@ -194,6 +207,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Fill the highlighted scenario's slots |
 | `esc` | Quit |
+| `s` | Focus Scenarios |
+| `b` | Focus Briefing |
 
 ### Slots
 
@@ -219,8 +234,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `p` | Pause or resume auto-play |
 | `←` | Matchday before |
 | `→` | Matchday after |
-| `q` `^q` | Quit |
+| `^q` | Quit |
 | `?` | Keys |
+| `b` | Focus Bracket |
+| `s` | Focus Still in |
 
 ## The editor
 
@@ -232,6 +249,19 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `^n` | New |
 | `^e` | Export |
 | `^q` | Quit |
+| `esc` | Leave the field |
+| `t` | Focus Records |
+| `F` | Focus Form |
+| `n` | Focus JSON |
+| `i` | Focus Figures |
+| `M` | Focus Map |
+| `g` | Focus Glyphs |
+| `e` | Focus Entries |
+| `d` | Focus Entry |
+| `b` | Focus Briefing |
+| `p` | Focus People |
+| `T` | Focus Tiles |
+| `R` | Focus Rules |
 
 ### The tree
 
@@ -257,8 +287,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `c` | Recentre |
 | `[` | Previous fighter |
 | `]` | Next fighter |
-| `<` | Level up |
-| `>` | Level down |
+| `<` | Previous level (the tab on the left) |
+| `>` | Next level (the tab on the right) |
 | `z` | Overview |
 
 ### The map form
@@ -288,8 +318,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `pgdn` | Page down |
 | `[` | Previous fighter |
 | `]` | Next fighter |
-| `<` | Level up |
-| `>` | Level down |
+| `<` | Previous level (the tab on the left) |
+| `>` | Next level (the tab on the right) |
 
 ### The scenario form
 

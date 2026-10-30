@@ -73,8 +73,10 @@ changed in one place), and `MapView.action_level(step)` moves `step` places alon
 `+1` the one on the right.
 
 ```python
-Binding("less_than_sign", "level(-1)", "Previous level (the tab on the left)", show=False),
-Binding("greater_than_sign", "level(1)", "Next level (the tab on the right)", show=False),
+BINDINGS = [
+    Binding("less_than_sign", "level(-1)", "Previous level (the tab on the left)", show=False),
+    Binding("greater_than_sign", "level(1)", "Next level (the tab on the right)", show=False),
+]
 ```
 
 - At an end the toast says which way is closed: "No level below the bar floor" (the left end) / "No level above the
@@ -338,3 +340,14 @@ pages. Rollback is a revert.
 - Whether `T` (pick target from a list) should also show on the target line as a hint; out of scope.
 - Whether the `Selector` lines should take focus on `t` (today `t` cycles without focusing); left as is, since the
   cycle is what the key is used for and `←` / `→` on the focused line do the same.
+
+## What changed in practice
+
+- The fight screen's table is `ui/fight/keys.py` (not `ui/fight/panes.py`: `actions`, `log`, `roster` and `map` read it, and
+  `panes` imports `actions` and `log`, which would be a cycle). The editor's is in `ui/editor/panes.py`.
+- A row's `id` may be several ids joined by `|` (`log|strip`, `painter|placer`, and the Form's own `form|form-sheet|...`):
+  one key serves whichever is shown, so a key is never on two rows and the tests ask for unique keys without exceptions.
+- The panel bindings' descriptions are "Focus <title>" (the generated `keys.md` shows them).
+- `ui/panels.py` also holds `shown()` and `hidden_message()`; the editor says "No <panel> for this record".
+- `docs/dev/ui.md` and `docs/dev/testing.md` outgrew their budgets (12 and 8 KB): raised to 15 and 9 KB in `tests/test_docs.py`.
+- `ruff format` reads the Python block of this file: the two bindings above are written as a list.

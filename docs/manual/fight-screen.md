@@ -7,12 +7,26 @@ From the top:
 - **The title bar** shows the scenario, the round and the first objective with a count ("Round 4 · 0 of 1 out"),
   what lies on the ground, and the toggles that are on: the AI's delay while someone is AI-played, an overlay, "with
   positions", "motion off".
-- **The roster** (left) lists every fighter.
-- **The map pane** (top right) shows the room.
-- **The turn panel** and **the details** (under the map) are where you choose and read about this turn's move.
-- **The log** (bottom) records everything.
+- **The roster** (left, "Fighters (F)") lists every fighter.
+- **The map pane** (top right, titled with the map's name and "(m)") shows the room.
+- **The turn panel** ("Action (a)") and **the details** ("Details (D)", under the map) are where you choose and read
+  about this turn's move.
+- **The log** (bottom, "Log (N)") records everything.
 - **The footer** shows the keys of every turn: `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys,
   ctrl+q Quit. Every other key works too; `?` lists them all ([Keys](keys.md)).
+
+## From the keyboard
+
+Every pane has a key, written at the end of its border title: `a` the action list, `m` the map, `F` the fighters, `D`
+the details and `N` the log (with the big map, `M`, `N` goes to the log strip under it, which carries the same
+title). The one-line choices keep `t`, `o` and `c`, shown in the line. These are plain keys, so they work whenever
+you are not typing in a text field; the roster dialog's path field is the one text field here, and Esc leaves it
+first, then the key works. A focused pane has the same lit border as the focused map. The mouse still works as it
+did: a click on the log selects text and leaves the focus where it was.
+
+Esc takes you back to the action list from the fighters, the details, the log and the one-line choices. On the map
+it keeps its own meaning (drop the destination, "Stay"). A key whose pane isn't on screen (the big map hides the
+fighters, the details and the log; a narrow terminal hides some) says so in a toast and leaves the focus alone.
 
 ## The roster
 
@@ -37,7 +51,8 @@ is is drawn reversed, AI-played ones underlined; the down and the out cold are d
 fell, struck through in grey. A fighter's label greys as they lose HP; a bleeding or held fighter's cell gets a
 coloured background.
 
-- The border title is the map's name (and the level shown, on a map with levels: "Mezzanine Bar · the mezzanine");
+- The border title is the map's name (and the level shown, on a map with levels: "Mezzanine Bar · the mezzanine")
+  and its key, "(m)";
   the bottom border names the cell under the cursor and the destination you picked ("go to 5,3").
 - Hovering a cell shows what is there: the feature and what it does ("a table (climb 2)", "the fireplace (blocks) —
   shoved: 1d6 damage"), who stands there, a body, objects.
@@ -65,6 +80,8 @@ set it starts with "Moves to X,Y" and what the way there may do ("through the ch
 lists the AI's four best moves with their reasons.
 
 ## The log
+
+`N` focuses the log, and PgUp / PgDn scroll it; Esc goes back to the actions.
 
 Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
 
