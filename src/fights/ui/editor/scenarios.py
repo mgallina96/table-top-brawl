@@ -39,9 +39,9 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor.dialogs import Tick
-from fights.ui.ticks import TickList
 from fights.ui.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, slug, whole_file, zone_of
 from fights.ui.editor.maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells, stacked_rows
+from fights.ui.ticks import TickList
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -162,12 +162,12 @@ class ScenarioPlacer(FittedMap):
 
     The scenario's map (the editor's record of it, unsaved edits included) with its presets as fighter labels in
     side colours, its slots as S1, S2..., its objects by the tileset's object rules and its slot zones shaded; the
-    selected entry's cell or zone on SELECT_BG. On a map with levels it shows one level (`<` / `>`, MapView's): its
-    cells are the engine's (every level stacked), written as the files write them (written(), written_zone()). The
-    owner (the app) fills `grid`, `rows`, `stubs`, `objects`, `zones` and `selected` and answers the keys: f / s / o
-    add a preset, a slot or an object on the cursor, Enter or a click move the selected entry there, z marks the
-    selected slot's zone (Enter on two corners, Esc cancels), c clears the slot's cell and zone, Delete removes the
-    entry. `v` is MapView's overview (`z` is the zone here).
+    selected entry's cell or zone on SELECT_BG. On a map with levels it shows one level (`<` / `>`: the level on the
+    left / right): its cells are the engine's (every level stacked), written as the files write them (written(),
+    written_zone()). The owner (the app) fills `grid`, `rows`, `stubs`, `objects`, `zones` and `selected` and answers
+    the keys: f / s / o add a preset, a slot or an object on the cursor, Enter or a click move the selected entry
+    there, z marks the selected slot's zone (Enter on two corners, Esc cancels), c clears the slot's cell and zone,
+    Delete removes the entry. `v` is MapView's overview (`z` is the zone here).
     """
 
     HELP_GROUP = "Scenario"

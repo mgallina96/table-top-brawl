@@ -18,6 +18,7 @@ from textual.widgets import OptionList
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
+from fights.ui.fight.keys import MAP
 from fights.ui.fight.text import is_self, out_label, risk_text
 from fights.ui.mapview import (
     OVERLAYS,
@@ -41,12 +42,12 @@ from fights.ui.mapview import (
     sight_line,
     terrain_mark,
 )
+from fights.ui.panels import title_with_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fights.engine.events import Outcome
-
     from fights.fight import FightApp
     from fights.ui.mapview import Frame, Look
 
@@ -255,7 +256,7 @@ class Board:
         self._map_legend(text, chars, actor, width, frame, level=view.level)
         self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
         view.update(text)
-        view.border_title = self.map_title(view)  # the frame's title: the map's name (m shows and hides it)
+        view.border_title = title_with_key(MAP, title=self.map_title(view))  # the map's name and its key (m)
         view.border_subtitle = self._map_subtitle(view, actor, win, note)
 
     def map_title(self, view: MapView) -> str:

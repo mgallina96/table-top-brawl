@@ -51,7 +51,7 @@ EXITS_SHOWN = 8  # exits the map summary lists by cell
 PAINTER_HELP = (
     "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
     "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
-    "it); e takes the glyph under the cursor; < / > paint the level above / below (the level bar too); "
+    "it); e takes the glyph under the cursor; < / > paint the level on the left / right (the level bar too); "
     "ctrl+z / ctrl+y undo and redo."
 )
 
@@ -878,8 +878,9 @@ class LevelBar(Horizontal):
     """The map form's level bar (`#level-bar`, above the painter): a button per level, `+` and `level…`.
 
     One button per level, the ground first (named by the map's `ground_name`): it paints that level (the painter's
-    band, MapView.level; `<` / `>` on the painter too). `+` adds a level on top, all open air (the legend's open-air
-    entry, made as "open air" on a free glyph when there is none); `level…` renames the level painted (the ground's
+    band, MapView.level; `<` / `>` on the painter too: the level on the left / right, MapView's level_order()). `+`
+    adds a level on top, all open air (the legend's open-air entry, made as "open air" on a free glyph when there is
+    none); `level…` renames the level painted (the ground's
     name is `ground_name`), moves it up or down among the levels above the ground, or removes it once confirmed. Each
     change is one undo step of the map (MapDoc.state() keeps the levels).
     """
@@ -916,20 +917,22 @@ class LevelBar(Horizontal):
             self.names = names
             for b in self.picks:
                 b.remove()
-            self.picks = [
-                Button(
-                    n if len(n) <= LEVEL_LABEL else n[: LEVEL_LABEL - 1] + "…",
-                    name=f"level:{z}",
-                    classes="lvpick",
-                    compact=True,
-                    tooltip=f"paint {n} (< / > on the map: the level above / below)",
-                )
-                for z, n in enumerate(names)
-            ]
+            self.picks = [self.level_button(z, names[z]) for z in MV.level_order({"levels": len(names)})]
             self.mount(*self.picks, before=self.query_one(".lvadd"))
         self.level = level or 0
-        for z, b in enumerate(self.picks):
-            b.set_class(z == self.level, "-shown")
+        for b in self.picks:
+            b.set_class(b.name == f"level:{self.level}", "-shown")
+
+    @staticmethod
+    def level_button(z: int, n: str) -> Button:
+        """The button that paints level `z`, named `n` (cut to LEVEL_LABEL)."""
+        return Button(
+            n if len(n) <= LEVEL_LABEL else n[: LEVEL_LABEL - 1] + "…",
+            name=f"level:{z}",
+            classes="lvpick",
+            compact=True,
+            tooltip=f"paint {n} (< / > on the map: the level on the left / right)",
+        )
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         """A level's button paints it; `+` adds a level; `level…` edits the level painted."""

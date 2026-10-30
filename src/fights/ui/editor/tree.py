@@ -48,10 +48,6 @@ KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
 class TreePane(Vertical):
     """The left column: the tree of records and the New, Copy and Delete buttons."""
 
-    DEFAULT_CSS = """
-    TreePane #folder-tools { height: 1; }
-    TreePane #folder-tools Button { margin-right: 1; min-width: 6; }
-    """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding(
             "m",

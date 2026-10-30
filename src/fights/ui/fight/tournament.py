@@ -30,6 +30,7 @@ from fights import fight as F
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import tournament as T
+from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 
 if TYPE_CHECKING:
     import argparse
@@ -476,18 +477,19 @@ def stage_columns(state: T.TournamentState, day: int | None = None) -> list[Text
     ]
 
 
-class TournamentApp(App):
+class TournamentApp(PanelKeys, App):
     """The bracket screen: each stage so far as a column, the next match highlighted, the fighters still in.
 
     A round robin shows its table beside one matchday (the current one; left and right go to the ones before and
     after), then its playoff's columns. Enter plays the next match, `a` hands the selected fighter to the AI or takes
-    them back, `A` does it for everyone, `p` pauses auto-play or resumes it, `q` quits (the state is saved). Unless
+    them back, `A` does it for everyone, `p` pauses auto-play or resumes it, `ctrl+q` quits (the state is saved). Unless
     auto-play is paused (`paused`, the tournament's switch, which the next match gets), a next match with all its
     fighters on the AI starts by itself at the end of a `countdown` shown under the bracket; any other key but Enter
     pauses it. run() returns "play", or None when quit.
     """
 
     HELP_GROUP = "Bracket"
+    PANELS = (Panel("stages", "Bracket", "b"), Panel("people", "Still in", "s"))
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "play", "Play the next match", priority=True),
         Binding("a", "toggle", "AI or you"),
@@ -495,9 +497,9 @@ class TournamentApp(App):
         Binding("p", "pause", "Pause or resume auto-play"),
         Binding("left", "day(-1)", "Matchday before"),
         Binding("right", "day(1)", "Matchday after"),
-        Binding("q", "quit", "Quit"),
-        Binding("ctrl+q", "quit", "Quit", show=False, priority=True),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
         Binding("question_mark", "keys", "Keys"),
+        *panel_bindings(PANELS),
     ]
     CSS = """
     #bracket { height: 1fr; }
@@ -535,8 +537,8 @@ class TournamentApp(App):
     def on_mount(self) -> None:
         """Draw the bracket and arm the automatic start."""
         self.title = "Brawl"
-        self.query_one("#stages").border_title = self.state.record["name"]
-        self.query_one("#people", OptionList).border_title = "Still in"
+        self.query_one("#stages").border_title = title_with_key(self.PANELS[0], title=self.state.record["name"])
+        self.query_one("#people", OptionList).border_title = title_with_key(self.PANELS[1])
         self.query_one("#table").display = self.state.round_robin
         self.draw()
         self.query_one("#people").focus()

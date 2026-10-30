@@ -226,6 +226,8 @@ from fights.ui.fight.layout import (  # re-exported: F.MAP_MIN, F.screen_layout,
     screen_layout,
 )
 
+from fights.ui.fight.keys import FIGHT_PANELS
+from fights.ui.panels import Panel, PanelKeys, focus_panel, hidden_message, panel_bindings, title_with_key
 from fights.ui.fight.panes import (  # re-exported: F.RightPane
     RightPane,
 )
@@ -615,7 +617,7 @@ class PlacementScreen(ModalScreen):
                 "Esc = auto-place the rest"
             )
         if R.leveled(app.grid):
-            head += ", < / > a level up / down"
+            head += ", < / > the level on the left / right"
         self.query_one("#placehead", Static).update(Text(head))
         win = view.window  # (z is the zone here, not the overview)
         text = map_text(
@@ -915,7 +917,7 @@ class EnvScreen(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class RosterScreen(ModalScreen):
+class RosterScreen(PanelKeys, ModalScreen):
     """Add or remove fighters mid-fight.
 
     Add or remove fighters mid-fight: Enter on a fighter makes them leave, Enter on a sheet from the sheets
@@ -923,16 +925,18 @@ class RosterScreen(ModalScreen):
     """
 
     HELP_GROUP = "Roster"
+    PANELS = (Panel("rosterlist", "Roster", "l"), Panel("rostersummary", "Summary", "d"))
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "dismiss", "Close"),
+        Binding("escape", "leave_or_close", "Close", tooltip="Leave the path field; then close"),
         Binding("r", "toggle_reset", "Toggle reset"),
         Binding("ctrl+r", "toggle_reset", "Toggle reset", show=False),
+        *panel_bindings(PANELS),
     ]
     CSS = """
     RosterScreen { align: center middle; }
     #rosterbox { width: 90%; height: 80%; max-width: 138; border: round $primary; background: $surface; padding: 0 1; }
     #rosterrow { height: 1fr; }
-    #rosterlist { width: 1fr; }
+    #rosterlist { width: 1fr; border: round $secondary; }
     #rostersummary { width: 1fr; padding: 0 1; border: round $secondary; }
     #rostermsg { height: auto; }
     """
@@ -942,17 +946,27 @@ class RosterScreen(ModalScreen):
         with Vertical(id="rosterbox"):
             yield Static(
                 "Enter on a fighter: they leave. Enter on a sheet: they join and roll initiative. "
-                "Enter on a creature: a new one is spawned and joins. Esc closes"
+                "Enter on a creature: a new one is spawned and joins. Esc leaves the path field, then closes"
             )
             with Horizontal(id="rosterrow"):
-                yield OptionList(id="rosterlist")
-                with VerticalScroll(id="rostersummary"):
+                roster = OptionList(id="rosterlist")
+                roster.border_title = title_with_key(self.PANELS[0])
+                yield roster
+                with VerticalScroll(id="rostersummary") as summary:
+                    summary.border_title = title_with_key(self.PANELS[1])
                     yield Static(id="rosterdetail")
             yield Static(id="reset")
             yield Input(placeholder="or a sheet path, then Enter", id="rosterpath")
             yield Static(id="rostermsg")
 
     reset = True
+
+    def action_leave_or_close(self) -> None:
+        """Esc: from the path field, to the roster list; otherwise close the dialog."""
+        if isinstance(self.focused, Input):
+            self.query_one("#rosterlist", OptionList).focus()
+        else:
+            self.dismiss()
 
     def on_mount(self) -> None:
         """The reset line and the list, focused."""
@@ -1318,6 +1332,10 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
             Binding("a", "focus_pane('actions')", "Actions", show=False),
             Binding("o", "cycle('pool')", "Next object on the ground", show=False),
             Binding("c", "cycle('compel')", "Next compel target", show=False),
+            Binding("F", "focus_pane('side')", "Fighters", show=False),
+            Binding("D", "focus_pane('detailbox')", "Details", show=False),
+            Binding("N", "focus_pane('log|strip')", "Log", show=False),
+            Binding("escape", "home_pane", "Back to the actions", show=False),
         ],
     ),
     (
@@ -1459,8 +1477,13 @@ def new_dice(seed: int | None) -> D.Dice:
     return D.Dice(seed)
 
 
+HOME_FROM = ("side", "detailbox", "log")  # the panes Esc returns from, to the action list
+
+
 class FightApp(App):
     """The fight screen: the roster, the map, the turn panel, the details and the log."""
+
+    PANELS = FIGHT_PANELS  # the panel keys (ui/fight/keys.py); the bindings are in KEY_GROUPS
 
     CSS = """
     #main { height: 1fr; }
@@ -1468,7 +1491,7 @@ class FightApp(App):
     #status { width: 1fr; height: auto; }
     #right { width: 1fr; height: 1fr; }
     #map { width: 1fr; height: 1fr; border: round $primary; padding: 0 1; }
-    #map:focus { border: round $warning; }
+    #map:focus, #side:focus, #detailbox:focus, #log:focus { border: round $warning; }
     .-expanded #side, .-expanded #work, .-expanded #log { display: none; }
     * { scrollbar-size-vertical: 1; }
     Selector { height: 1; padding: 0 1; background: $boost; }
@@ -1481,8 +1504,8 @@ class FightApp(App):
     #controls { display: none; }
     #controls Button { height: 1; min-width: 0; border: none; margin: 0 1 0 0; padding: 0 1; }
     #log { height: 11; border: round $secondary; }
-    #strip { display: none; height: 4; background: $surface; padding: 0 1; }
-    #strip:focus { background: $boost; }
+    #strip { display: none; height: 5; background: $surface; padding: 0 1; border-top: solid $secondary; }
+    #strip:focus { background: $boost; border-top: solid $warning; }
     #stripnote { display: none; height: 1; color: $warning; padding: 0 1; }
     """
     # declare a new key in KEY_GROUPS
@@ -2727,8 +2750,19 @@ class FightApp(App):
 
     # ------------------------------------------------------------------ actions
     def action_focus_pane(self, wid: str) -> None:
-        """Focus the pane `wid`."""
-        self.query_one(f"#{wid}").focus()
+        """Focus the pane `wid` (`log|strip`: the log, or the strip under the big map); a hidden pane says so."""
+        if not focus_panel(self, wid):
+            self.notify(hidden_message(next(p for p in FIGHT_PANELS if p.id == wid)), severity="warning")
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Esc returns to the actions only from the fighters, the details, the log and the one-line choices."""
+        if action == "home_pane":
+            return isinstance(self.focused, Selector) or getattr(self.focused, "id", None) in HOME_FROM
+        return super().check_action(action, parameters)
+
+    def action_home_pane(self) -> None:
+        """Esc: the focus goes back to the action list."""
+        self.action_focus_pane("actions")
 
     def action_spawn_object(self) -> None:
         """`n`: the add-object screen."""
@@ -3723,7 +3757,7 @@ class ScenarioPanes:
         self.call_after_refresh(self.fit)
 
 
-class ScenarioPickScreen(ScenarioPanes, Screen):
+class ScenarioPickScreen(PanelKeys, ScenarioPanes, Screen):
     """The scenario picker (the start menu's New scenario), in the fight screen's frame.
 
     The scenario picker (the start menu's New scenario), in the fight screen's frame: the `Scenarios` pane (an
@@ -3734,9 +3768,11 @@ class ScenarioPickScreen(ScenarioPanes, Screen):
     """
 
     HELP_GROUP = "Scenario pick"
+    PANELS = (Panel("scnlist", "Scenarios", "s"), Panel("scnbrief", "Briefing", "b"))
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "play", "Play", tooltip="Fill the highlighted scenario's slots", priority=True),
         Binding("escape", "app.quit", "Quit"),
+        *panel_bindings(PANELS),
     ]
     RIGHT, BOTTOM, LEFT = "scnright", "scnbrief", "scnlist"
     CSS = """
@@ -3761,12 +3797,12 @@ class ScenarioPickScreen(ScenarioPanes, Screen):
         yield Header()
         with Horizontal(id="scnpanes"):
             ol = OptionList(*(self.label(e) for e in self.entries), id="scnlist", classes="pane")
-            ol.border_title = "Scenarios"
+            ol.border_title = title_with_key(self.PANELS[0])
             yield ol
             with Vertical(id="scnright"):
                 yield map_pane()
                 with VerticalScroll(id="scnbrief", classes="pane") as brief:
-                    brief.border_title = "Briefing"
+                    brief.border_title = title_with_key(self.PANELS[1])
                     yield Static(id="scnbrieftext")
         yield Static(id="scnmsg")
         yield Footer()

@@ -19,8 +19,10 @@ from textual.widgets.option_list import Option
 from fights.engine import resolve as R
 from fights.engine import steps as ST
 from fights.engine.steps import query as Q
+from fights.ui.fight.keys import ACTIONS, DETAILS
 from fights.ui.fight.text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks
 from fights.ui.mapview import standing
+from fights.ui.panels import title_with_key
 
 if TYPE_CHECKING:
     from textual import events
@@ -345,8 +347,8 @@ class TurnPanel(Vertical):
         if hidden:
             opts.append(Option(Text(f"  + {hidden} blocked (h)", style="italic #b86a6a"), disabled=True))
         ol.add_options(opts)
-        ol.border_title = "Action (a)  [cost]  ★ personal" + (
-            "  ✗ blocked (h hides)" if self.fight.show_blocked else ""
+        ol.border_title = title_with_key(
+            ACTIONS, "  [cost]  ★ personal" + ("  ✗ blocked (h hides)" if self.fight.show_blocked else "")
         )
         ol.border_subtitle = "x act · d dry run"
         ids = [o.id for o in opts if o.id is not None]
@@ -392,7 +394,7 @@ class TurnPanel(Vertical):
         if not found:  # not mounted yet
             return None
         d = found.first(Static)
-        self.fight.query_one("#detailbox").border_title = "Details"
+        self.fight.query_one("#detailbox").border_title = title_with_key(DETAILS)
         if not a:
             return d.update("")
         actor, t = self.fight.actor, self.fight.selected_target()
