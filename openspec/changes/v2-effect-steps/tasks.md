@@ -93,7 +93,7 @@
 - [x] 7.3 Tests (`tui_editor`): browsing every action writes nothing; adding a `push` to the jab and saving writes
   `{"step": "push", "cells": 1}` in `on_hit`; removing and re-adding a compel restores its values; no margin box in
   `on_miss`; an old-format sheet opens unsaved and saves in the new format; every step field has a row with help
-- [ ] 7.4 `docs/dev/editor.md`: the step list
+- [x] 7.4 `docs/dev/editor.md`: the step list
 
 ## 8. The skill
 
@@ -106,16 +106,16 @@
 ## 9. Docs and manual
 
 - [x] 9.1 `docs/manual/generate.py`: the `action-steps` section (manual and skill pages); rerun it
-- [ ] 9.2 Manual pages: `actions.md` (anatomy, what it does, holds and compulsions, field and step reference),
+- [x] 9.2 Manual pages: `actions.md` (anatomy, what it does, holds and compulsions, field and step reference),
   `editor.md` (the step lists), `objects.md` (pick-up, held damage, throwing), `characters.md`, `creatures.md`,
   `command-line.md` (wording of the actions that carry the whole move)
-- [ ] 9.3 Screenshots: `uv run python docs/manual/screenshots.py --only editor-action`, `--only then-preview`,
+- [x] 9.3 Screenshots: `uv run python docs/manual/screenshots.py --only editor-action`, `--only then-preview`,
   `--only fight` (the details pane), and `--list` to check no other recipe shows an action's effects
-- [ ] 9.4 `docs/dev/engine.md` (the action DSL paragraph: steps, predicates, slots, `query`, migration; submissions,
+- [x] 9.4 `docs/dev/engine.md` (the action DSL paragraph: steps, predicates, slots, `query`, migration; submissions,
   interrupts, compulsion, waking, objects in step terms), `grid.md` (movement steps), `balance.md` (`arrange()`),
   `ai.md` (reads through `query`), `fight-screen.md` (choices from `query.uses()`), `narration.md`, `testing.md`
   (the golden test, `conftest.action()` migrating)
-- [ ] 9.5 CLAUDE.md rules that bite: "a new action field" becomes "a new step or predicate class: model, slot,
+- [x] 9.5 CLAUDE.md rules that bite: "a new action field" becomes "a new step or predicate class: model, slot,
   `check`/`apply`/`describe`/`expected`/`arrange`, registry"; the `balance.scenario()` rule; "editing
   `data/common/actions/`" mentions the migration script for `main` merges
 

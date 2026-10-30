@@ -15,6 +15,9 @@ ready-made ones live in `data/common/objects/`; `uv run fights-resolve objects` 
   - `breakable`: smashed by a hit that breaks things (a bottle over a head);
   - `light`, `heavy`: for the damage when it has none of its own.
 - `requires`: the stats needed to pick it up (`{"STR": 7}`), all of them.
+- How actions use it: a `pick_up` step takes one from the ground, a `damage` step with `held: true` swings or shoots
+  it, `throw_held` (in `always`) throws it hit or miss, `break_held` smashes a breakable one on a hit
+  ([Actions](actions.md)).
 - `damage`: its dice when swung. A throw does one die step less (d8 becomes d6). Without `damage`, the dice come
   from its highest requirement (up to 1: 1d4, up to 3: 1d6, up to 5: 1d8, more: 1d10), or from its tags (`heavy`
   1d10, else 1d6).
