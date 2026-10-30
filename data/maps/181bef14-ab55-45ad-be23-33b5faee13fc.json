@@ -1,0 +1,52 @@
+{
+  "name": "Rooftop",
+  "rows": [
+    "############EE############",
+    "#...AA....~....~....AA...#",
+    "#...AA...~......~...AA...#",
+    "#........................#",
+    "#.....AV...V..V...VA.....#",
+    "#.....S.AA......AA.S.....#",
+    "#.....S.AA......AA.S.....#",
+    "#.V...AV...V..V...VA...V.#",
+    "#........................#",
+    "#..kk....~......~....kk..#",
+    "#..kk................kk..#",
+    "##########################"
+  ],
+  "ground_name": "the lower roof",
+  "levels": [
+    {
+      "name": "the deck",
+      "rows": [
+      "##########################",
+      "##########################",
+      "##########################",
+      "#######RooooRRooooR#######",
+      "######DDDcDDDDDDcDDD######",
+      "######DDDDD~TT~DDDDD######",
+      "######DDDDD~TT~DDDDD######",
+      "######DDDcDDDDDDcDDD######",
+      "#######RooooRRooooR#######",
+      "##########################",
+      "##########################",
+      "##########################"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {"name": "the parapet", "tags": ["wall"], "blocks": true, "tile": "brick_wall"},
+    ".": {"name": "the tarred roof", "tags": [], "tile": "gravel"},
+    "A": {"name": "an AC unit", "tags": ["wall"], "blocks": true, "tile": "obstacle"},
+    "V": {"name": "a run of pipes", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "tile": "fence"},
+    "k": {"name": "a skylight", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "spent_name": "a smashed skylight", "effects": [{"when": "shoved", "once": true, "damage": "1d6", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "crashes through the glass"}], "tile": "glass_table"},
+    "~": {"name": "a rain puddle", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle"},
+    "S": {"name": "the iron stairs", "tags": [], "up": true, "tile": "stairwell"},
+    "D": {"name": "the deck planks", "tags": [], "tile": "floor"},
+    "T": {"name": "a water tank", "tags": ["wall"], "blocks": true, "tile": "pillar"},
+    "c": {"name": "a crate", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 2, "tile": "crate"},
+    "R": {"name": "a railing", "tags": ["wall"], "blocks": true, "opaque": false, "cover": 1, "tile": "fence"},
+    "o": {"name": "the open edge", "tags": [], "open": true},
+    "E": {"name": "the roof access door", "tags": ["exit"], "tile": "door"}
+  }
+}

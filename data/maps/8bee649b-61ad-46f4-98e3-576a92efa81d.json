@@ -1,0 +1,34 @@
+{
+  "name": "Grocery Store",
+  "dark": true,
+  "rows": [
+    "##########################",
+    "#.......WFFFFFFFFW.......#",
+    "#.......WiiiiiiiiW.......#",
+    "#.......Wiii~~iiiW.......#",
+    "#.L..L..WWWW..WWWW..L..L.#",
+    "#..H..H....s~~s....H..H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#..H.....H.ssss.H.....H..#",
+    "#..H.....HlsssslH.....H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#..H..H..H.ssss.H..H..H..#",
+    "#L.....L..KK..KK..L.....L#",
+    "############DD############"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true, "tile": "brick_wall"},
+    ".": {"name": "the tiled floor", "tags": [], "tile": "floor"},
+    "W": {"name": "the freezer wall", "tags": ["wall"], "blocks": true, "tile": "stone_wall"},
+    "F": {"name": "a freezer cabinet", "tags": ["wall"], "blocks": true, "opaque": false, "cover": 2, "effects": [{"when": "shoved", "damage": "1d6", "text": "is slammed into a freezer cabinet"}], "tile": "bar_counter"},
+    "i": {"name": "the frozen floor", "tags": [], "slide": true, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "skates on the frost"}], "tile": "court_floor"},
+    "H": {"name": "a shelf unit", "tags": ["wall"], "blocks": true, "effects": [{"when": "shoved", "damage": "1d4", "text": "is slammed into the shelving and tins rain down"}], "tile": "weight_rack"},
+    "s": {"name": "a spill of cooking oil", "tags": [], "slide": true, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "slips on the spilled oil"}], "tile": "puddle"},
+    "~": {"name": "a puddle of meltwater", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle"},
+    "K": {"name": "a checkout counter", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 2, "tile": "bar_counter"},
+    "L": {"name": "a hanging light", "tags": [], "blocks": true, "opaque": false, "light": 6, "light_color": "#f4f8ff", "tile": "lamp_post"},
+    "l": {"name": "an end-cap light", "tags": [], "blocks": true, "opaque": false, "light": 4, "light_color": "#f4f8ff", "tile": "lamp_post"},
+    "D": {"name": "the entrance", "tags": ["exit"], "tile": "door"}
+  }
+}

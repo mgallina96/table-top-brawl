@@ -1,0 +1,99 @@
+{
+  "name": "Rooftop Duel",
+  "_note": "Mirror-symmetric left-right, every object and both slots mirrored. A raised deck (two iron stairs, a water tank at its centre) over the lower roof: the deck is high ground (+1 to throw down) and its open edge is a fall (1d6, prone) onto the tar; AC units and pipes give cover, the skylights burst under whoever is shoved into them, rain puddles soak and trip. Whoever keeps the high ground still has to come down for the door.",
+  "briefing": "Rain on the tar, steam from the vents. A raised deck with a water tank sits in the middle of the roof, iron stairs at either end, the edge open to the drop. Skylights, AC units and puddles all round. Take the high ground, or take it away.",
+  "map": "181bef14-ab55-45ad-be23-33b5faee13fc.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        4,
+        3
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        3
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        2,
+        10
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        23,
+        10
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        3,
+        8
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        22,
+        8
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        8,
+        5,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        17,
+        5,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        2,
+        5
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        23,
+        5
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red holds the field"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue holds the field"
+    }
+  ],
+  "waves": []
+}
