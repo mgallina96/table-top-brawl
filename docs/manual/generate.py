@@ -267,8 +267,11 @@ def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
 
 
 def undocumented_steps() -> list[str]:
-    """The step types with no description (model docstring) and the step fields with no help, as `kind` or
-    `kind.field`."""
+    """The step types and fields with no description or help.
+
+    Returns:
+        `kind` for a step type with no description (model docstring), `kind.field` for a field with no help.
+    """
     found = []
     for kind, model in S.STEP_MODELS.items():
         if not (model.__doc__ or "").strip():
@@ -303,12 +306,19 @@ def steps_section() -> list[str]:
     return out[:-1]
 
 
-EVENT_KINDS = {"FighterId": "fighter id", "Cell": "cell", "RollTotal": "roll total", "str": "text", "int": "number",
-               "bool": "yes / no", "dict": "object"}
+EVENT_KINDS = {
+    "FighterId": "fighter id",
+    "Cell": "cell",
+    "RollTotal": "roll total",
+    "str": "text",
+    "int": "number",
+    "bool": "yes / no",
+    "dict": "object",
+}
 
 
 def event_kind(annotation: str) -> str:
-    """An event field's type in words: `FighterId | None` is "fighter id, or none", `tuple[Cell, ...]` "list of cell"."""
+    """An event field's type in words: `FighterId | None` is "fighter id, or none", `tuple[Cell, ...]` a list."""
     optional = annotation.endswith("| None")
     base = annotation.removesuffix("| None").strip()
     if base.startswith("tuple["):
@@ -325,8 +335,10 @@ def event_doc(cls: type) -> str:
 
 
 def event_types_section() -> list[str]:
-    """The `event-types` section: a heading per event class with when it comes and its fields (kind), refusing an
-    event whose class has no docstring."""
+    """The `event-types` section: a heading per event class with when it comes and its fields (kind).
+
+    Refuses an event whose class has no docstring.
+    """
     classes = sorted(EV.Event.REGISTRY.values(), key=lambda c: c.__name__)
     if missing := [c.__name__ for c in classes if not event_doc(c)]:
         msg = f"generate.py: events with no docstring (their description): {missing}"
@@ -334,7 +346,9 @@ def event_types_section() -> list[str]:
     out = []
     for cls in classes:
         first = event_doc(cls).split(chr(10) * 2)[0]
-        fields = [f"`{'from' if f.name == 'frm' else f.name}` ({event_kind(str(f.type))})" for f in dataclasses.fields(cls)]
+        fields = [
+            f"`{'from' if f.name == 'frm' else f.name}` ({event_kind(str(f.type))})" for f in dataclasses.fields(cls)
+        ]
         out += [f"### `{cls.__name__}`", "", cell(first), "", "Fields: " + ", ".join(fields) + ".", ""]
     return out[:-1]
 

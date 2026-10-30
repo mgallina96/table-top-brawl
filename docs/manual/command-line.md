@@ -462,4 +462,4 @@ uv run fights-uuid-names             # rename, and fix the scenarios, tournament
 ## Using it from Python
 
 `src/fights/engine/resolve.py` is also a library (`load`, `why_not`, `resolve`, `cleanup`...): the fight screen and the editor are built
-on it. Its interface is described for developers in [docs/dev/cli.md](../dev/cli.md).
+on it. Its interface is described for developers in [docs/dev/architecture.md](../dev/architecture.md).

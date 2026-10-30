@@ -230,7 +230,7 @@ How a cell looks comes from the **tileset**, not from the map file. Three ship i
 name):
 
 - `dark` and `light`: coloured tiles, joined walls, floor textures; the fight screen and the editor pick the one that
-  matches the terminal's theme. [The bar in the light tileset](../screenshots/map-look/bar_light.svg).
+  matches the terminal's theme.
 - `ascii`: the map's own characters, doubled, for terminals and fonts without box-drawing or braille characters.
 
 ```bash
