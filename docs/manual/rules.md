@@ -97,6 +97,9 @@ HP can go below 0 (see [Down and dead](#down-and-dead)).
 | cornered | | −2 | until removed | only against defenses that use AGI |
 | prone | −1 | −2 | until they get up | on the ground: can't move, few actions |
 | bleeding | | | 5 turns each | 1 HP per instance at the end of each own turn |
+| burning | | | 4 turns each | 1 HP per instance at the end of each own turn; can be put out, spreads in a clinch, and `wet` cancels it |
+| poisoned | | | 5 turns each | bleeding under its own name: 1 HP per instance, nothing else |
+| wet | | | 3 turns | soaked: cancels `burning`, and slippery |
 | pinned | | −3 | until released | only actions that work while pinned |
 | down | | −10 | until healed | can't act (see below) |
 | unconscious | | −10 | a few turns | out cold, can't act |
@@ -111,7 +114,16 @@ HP can go below 0 (see [Down and dead](#down-and-dead)).
 Modifiers add up, and speed factors multiply: slowed and hastened together are ×0.75. Speed is rounded half up and
 never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in the roster is
 what is left. An action can give a condition only on a good enough roll ("dazed, margin ≥ 2") or for longer than
-usual. Bleeding stacks: each cut bleeds on its own timer.
+usual. Bleeding, burning and poison stack: each cut, flame or dose runs on its own timer.
+
+**Fire and water.** Getting wet puts out every flame on you, and catching fire while wet only dries you off. A
+burning fighter can **stop, drop and roll** (cost 2 stamina, no roll: every flame goes out and you end up on the
+ground; not while someone has hold of you), and a friend next to them can **beat out the flames** (cost 2, no roll,
+no price). At the end of the turn of a burning fighter, everyone in a clinch with them rolls d10 + AGI against 9 and
+catches fire on a miss. A wet fighter is slippery: −1 to defend against being put on the ground or pushed, +1 against
+being grabbed, and −1 on the AGI checks of cells and falls. A **torch** (on a good hit), a **molotov** (thrown with
+**throw a firebomb**) and a lit **brazier** set people alight; a **water bucket** and the map's ponds and puddles soak
+them; a **poisoned dagger** poisons on a good hit.
 
 **Leg kick** (a low kick, AGI against AGI) slows on a hit; **stamp on the foot** (in the clinch, a dirty move) roots the
 other to the spot on a hit by 2 or more; **sprint** hastens you for two turns, to cover ground fast.
@@ -193,5 +205,6 @@ few turns, dazed, or sooner when hit hard or shaken awake.
 ## The map's own rules
 
 Cells can cost more to walk into, be crossable but not stoppable (a table, a bar counter), block sight, and do
-things: broken glass makes you bleed, a puddle may put you down, a fireplace burns whoever is shoved against it, a
+things: broken glass makes you bleed, a puddle may put you down and soaks you, burning oil sets you alight, a
+fireplace burns whoever is shoved against it, a
 hidden plate springs once. [The map in play](map.md#moving) shows how to read them.

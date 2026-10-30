@@ -484,6 +484,11 @@
             {
               "step": "condition",
               "cond": "slowed"
+            },
+            {
+              "step": "condition",
+              "cond": "poisoned",
+              "min_margin": 2
             }
           ],
           "on_crit": [

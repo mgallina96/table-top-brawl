@@ -19,9 +19,9 @@ DEV = ROOT / "docs" / "dev"
 KB = 1024
 BUDGETS = {  # bytes per docs/dev/ file; raising one is a one-line edit in a change that says why
     "architecture.md": 14 * KB,
-    "engine.md": 12 * KB,
+    "engine.md": 13 * KB,  # elemental-conditions: the stacking kinds and the cancel rule
     "grid.md": 7 * KB,
-    "narration.md": 4 * KB,
+    "narration.md": 5 * KB,  # elemental-conditions: TICK_WORDS
     "ai.md": 8 * KB,
     "ui.md": 15 * KB,
     "scenarios.md": 6 * KB,

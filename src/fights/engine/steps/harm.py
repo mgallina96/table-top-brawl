@@ -6,6 +6,7 @@ from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine.steps.base import Step, StepCtx, View, Expect, dice_dist, shifted
+from fights.engine.steps.conditions import condition_facts
 
 
 class Damage(Step):
@@ -57,23 +58,28 @@ class Damage(Step):
         """`Damaged`: the dice's exact distribution plus the stat bonus, +2 on a crit, at least 1, +1 charged."""
         spec, stat = p.get("dice"), p.get("stat")
         held = ctx.held if ctx.held is not None else R.st(ctx.actor).get("holding")
+        extra: list[tuple[str, int | None]] = []
         if p.get("held") and held:
-            spec, stat, _ = _held_hit(ctx.a, held, p, ctx.margin)
-        if not spec:
-            return []
-        bonus = ((R.stat(ctx.actor, stat) - 4) // 2 if stat else 0) + (2 if ctx.crit else 0)
-        return [Expect(EV.Damaged, 1.0, shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0))]
+            spec, stat, extra = _held_hit(ctx.a, held, p, ctx.margin)
+        out = []
+        if spec:
+            bonus = ((R.stat(ctx.actor, stat) - 4) // 2 if stat else 0) + (2 if ctx.crit else 0)
+            out.append(Expect(EV.Damaged, 1.0, shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0)))
+        for cond, _ in extra:  # what the held object brings along: bleeding, a daze, the fire of a torch
+            out += condition_facts(ctx.target, cond)
+        return out
 
 
-def _held_hit(a: dict, held: dict, p: dict, margin: int | None) -> tuple[str, str | None, list[str]]:
-    """What the object in the hand does to a hit: (dice, damage stat, extra conditions)."""
-    extra = []
+def _held_hit(a: dict, held: dict, p: dict, margin: int | None) -> tuple[str, str | None, list[tuple[str, int | None]]]:
+    """What the object in the hand does to a hit: (dice, damage stat, extra (condition, turns) pairs)."""
+    extra: list[tuple[str, int | None]] = []
     dice = R.held_dice(held, thrown=Q.thrown(a))
     stat = held.get("damage_stat") or p.get("stat")
     if R.is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= R.DAZE_MARGIN:
-        extra.append("dazed")
+        extra.append(("dazed", None))
     if "sharp" in held.get("tags", []) or held.get("bleeds"):
-        extra.append("bleeding")
+        extra.append(("bleeding", None))
+    extra += R.cond_entries(held.get("inflicts") or [], margin)
     return dice, stat, extra
 
 
@@ -91,6 +97,7 @@ def _held_lines(p: dict, view: View, bonus: str) -> list[str]:
         lines.append(f"Weapon at this distance ({band}): {held.get('range_mod', {}).get(band, 0):+d} to hit")
     if held.get("bleeds") or "sharp" in held.get("tags", []):
         lines.append("A hit makes the target bleed")
+    lines += [f"A hit {words}" for words in Q.inflict_words(held)]
     thrown = bool(view.a) and Q.thrown(view.a)
     lines.append(
         f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}{' (thrown)' if thrown else ''}"

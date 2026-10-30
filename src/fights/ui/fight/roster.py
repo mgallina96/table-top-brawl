@@ -278,17 +278,17 @@ class RosterPane(VerticalScroll):
     def full_conditions(self, c: dict) -> list[str]:
         """Every condition of a fighter for the roster.
 
-        Every condition of a fighter for the roster: timers in brackets, bleeding's instances, the wounds, a
-        submission hold's progress, a compulsion's order.
+        Every condition of a fighter for the roster: timers in brackets, the instances of bleeding, burning and
+        poison, the wounds, a submission hold's progress, a compulsion's order.
         """
         b = R.band(c)
         out = []
         for k, v in {**R.st(c)["conditions"], **({"pinned": None} if R.has(c, "pinned") else {})}.items():
             if k == "wounded":
                 continue
-            if k == "bleeding":
-                n = len(R.bleeds(c))
-                out.append("bleeding" + (f" ×{n}" if n > 1 else "") + f" ({', '.join(map(str, R.bleeds(c)))})")
+            if k in R.STACKING:
+                n = len(R.instances(c, k))
+                out.append(k + (f" ×{n}" if n > 1 else "") + f" ({', '.join(map(str, R.instances(c, k)))})")
             else:
                 out.append(f"{k} ({v})" if v else k)
         if b["knockdowns"]:

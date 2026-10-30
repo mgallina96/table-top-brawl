@@ -48,13 +48,13 @@ common moves open to every type. A creature's own action can't reuse the id of a
 needs a description.
 
 Every `.json` file in `data/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
-split into `creatures.json`, `monsters.json` (the ghoul, the cyclops, the **devil**, a horned brute with hellfire claws, a goring charge up close and an infernal dread that sends people backing away or running, and the **succubus**, quick talons, a beckon that draws someone in from a distance and an enthrall that turns her victim on someone of her choosing until a solid hit snaps them out of it), `machines.json`, `people.json` (generic human enemies: the **thug**, a
+split into `creatures.json` (wolves, dogs, rats; the **plague rat**'s dirty bite poisons), `monsters.json` (the ghoul, the cyclops, the **devil**, a horned brute with hellfire claws that set people alight, a goring charge up close and an infernal dread that sends people backing away or running, and the **succubus**, quick talons, a beckon that draws someone in from a distance and an enthrall that turns her victim on someone of her choosing until a solid hit snaps them out of it), `machines.json`, `people.json` (generic human enemies: the **thug**, a
 heavy bruiser with a sucker punch who looms over people to rattle them, and the **vixen**, quick and dirty, raking
 nails and sweet talk that throws you off balance, and the **hooker**, who fights with her wits: low blows, calling
 people out, a sweet promise that freezes them for a turn and a pickpocket's disarm, and two ninja who fight best with
 their tools (the ninja objects in `objects.json`, picked up like any other): the **shinobi** throws shuriken, cuts
 with any blade and blinds with a smoke bomb, and bare-handed has a knife-hand chop and a shadow step that slips away
-at speed; the **kunoichi** slows people with a blowgun's poison needle, stabs with a pair of kunai and chokes someone
+at speed; the **kunoichi** slows and poisons people with a blowgun's needle, stabs with a pair of kunai and chokes someone
 out from a clinch with a garrote wire, and bare-handed has a pressure point that winds and a flying scissors
 takedown; all five use the common actions a person can, too) and `traps.json`.
 

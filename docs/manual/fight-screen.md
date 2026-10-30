@@ -39,7 +39,7 @@ One block per fighter, in initiative order:
 - The distance to the fighter whose turn it is, in steps ("—" for them, "off" for someone with no cell).
 - Under the name: the creature type (when not a person), the side, the level they stand on (on a map with
   [levels](maps.md#levels): "the mezzanine"), "fixed" for a trap, every condition with the turns it has left
-  (`prone (1) · bleeding ×2 (2, 3)`), a hold or a compulsion, and what they hold.
+  (`prone (1) · bleeding ×2 (2, 3)`, `burning ×2 (2, 3)`), a hold or a compulsion, and what they hold.
 
 A click on an opponent's lines makes them the target. With more than 12 fighters the roster puts the fighter whose
 turn it is first, then the others ordered by distance (or initiative, or side: `v` changes it), the dead last.
@@ -48,8 +48,8 @@ turn it is first, then the others ordered by distance (or initiative, or side: `
 
 The map, two characters per cell, with the fighters as their labels in their side's colour. The fighter whose turn it
 is is drawn reversed, AI-played ones underlined; the down and the out cold are dimmed, and the dead lie where they
-fell, struck through in grey. A fighter's label greys as they lose HP; a bleeding or held fighter's cell gets a
-coloured background.
+fell, struck through in grey. A fighter's label greys as they lose HP; a held, burning, bleeding or poisoned
+fighter's cell gets a coloured background (the first of those that applies).
 
 - The border title is the map's name (and the level shown, on a map with levels: "Mezzanine Bar · the mezzanine")
   and its key, "(m)";

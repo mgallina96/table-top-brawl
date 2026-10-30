@@ -185,7 +185,7 @@
                         },
                         {
                             "step": "condition",
-                            "cond": "bleeding",
+                            "cond": "burning",
                             "min_margin": 2
                         }
                     ],

@@ -63,7 +63,7 @@ from fights.engine.vocab import (
 COND_HELP = (
     "One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how "
     "many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; "
-    "for bleeding it sets that instance). List bleeding twice for two instances."
+    "for bleeding, burning and poison it sets that instance). List one twice for two instances."
 )
 SNAKE = re.compile(r"[a-z0-9_]+")
 DICE = re.compile(r"^\d*d\d+$")
@@ -378,7 +378,8 @@ class ConditionStep(StepParams):
     turns: Annotated[int, _at_least(1)] | None = Field(
         None,
         description="Overrides how many of the owner's turns it lasts (ignored by conditions that last until "
-        "removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances.",
+        "removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for "
+        "two instances.",
     )
 
 
@@ -735,10 +736,11 @@ def _range_mod(v: object) -> object:
 
 
 class GameObject(Strict):
-    """An object: {name, tags} plus optional requires, damage, damage_stat, bleeds and range_mod.
+    """An object: {name, tags} plus optional requires, damage, damage_stat, bleeds, inflicts and range_mod.
 
-    An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds and
-    range_mod (to-hit by distance, for ranged objects).
+    An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds,
+    inflicts (the conditions a hit with it gives: a name or {cond, min_margin, turns} each) and range_mod (to-hit by
+    distance, for ranged objects).
     """
 
     name: Text
@@ -747,6 +749,7 @@ class GameObject(Strict):
     damage: Annotated[str, PlainValidator(_obj_dice)] | None = None
     damage_stat: StatSpec | None = None
     bleeds: bool = False
+    inflicts: list[CondEntry] = []
     range_mod: Annotated[dict, PlainValidator(_range_mod)] = {}
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 

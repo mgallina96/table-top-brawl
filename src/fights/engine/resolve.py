@@ -80,6 +80,7 @@ from fights.engine.state import (
     copy_status,
 )
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
+    CANCELS,
     CATEGORIES,
     COMPEL_FALLBACKS,
     COMPEL_TARGETS,
@@ -92,7 +93,10 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     NERVE_DC,
     RANGES,
     SEVERITY,
+    SLIPPERY,
     SPEED,
+    SPREAD_DC,
+    STACKING,
     STAT_MAX,
     STAT_MIN,
     STATS,
@@ -135,6 +139,9 @@ BEAT_COND = {
     "unconscious": "is out cold",
     "wounded": "is badly wounded",
     "bleeding": "is bleeding",
+    "burning": "is on fire",
+    "wet": "is soaked",
+    "poisoned": "is poisoned",
     "pinned": "is pinned down",
     "compelled": "is compelled",
     "guarding": "covers up",
@@ -3530,7 +3537,7 @@ def fall(c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, dice
     edge = shown_entry(grid, start, traps_of(c))["name"]
     move_to(c, dest, grid)
     shoved_onto(trail, c, [below, dest] if obstacle else [dest])
-    ck = Roll().die(dice.roll("fall_check", c)).stat(c, "AGI")
+    ck = Roll().die(dice.roll("fall_check", c)).stat(c, "AGI").extend(wet_term(c, "AGI"))
     check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
     if not check["ok"]:
         apply(c, "prone", ev)
@@ -3807,37 +3814,50 @@ def wake(c: dict, ev: Events) -> None:
         apply(c, "dazed", ev)
 
 
-def bleeds(c: dict) -> list:
-    """Remaining turns of each bleeding instance (conditions["bleeding"] is a list; old sheets stored an int)."""
-    v = st(c)["conditions"].get("bleeding")
+def instances(c: dict, cond: str) -> list:
+    """Remaining turns of each instance of a STACKING condition (a list; old sheets stored a bleeding int)."""
+    v = st(c)["conditions"].get(cond)
     return [] if v is None else v if isinstance(v, list) else [v]
 
 
-def apply(c: dict, cond: str, ev: Events, turns: int | None = None) -> None:
-    """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table).
+def bleeds(c: dict) -> list:
+    """Remaining turns of each bleeding instance (instances(c, "bleeding"))."""
+    return instances(c, "bleeding")
+
+
+def apply(c: dict, cond: str, ev: Events, turns: int | None = None) -> bool:
+    """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table); False when none was given.
 
     Conditions that last until removed (prone, pinned, cornered, ...) ignore `turns`. `unconscious` knocks them out
     through pass_out() (event, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a
-    hold's effects. `pinned` is not a condition that is stored: a hit that pins adds the relation (add_pin()).
+    hold's effects. `pinned` is not a condition that is stored: a hit that pins adds the relation (add_pin()). A
+    STACKING condition adds an instance. The one place every source of a condition goes through, so it holds the
+    CANCELS rule: giving `wet` puts a fire out, and a wet fighter who would catch fire is dried instead (False).
     """
     s = st(c)
     if cond == "pinned":  # a pin is a relation (add_pin()), made where the holder is known
-        return
+        return True
     default = CONDITIONS[cond][2]
     timer = default if default is None else (turns or default)
     if cond == "unconscious":  # knocked out by a hit: the same as being choked out
         if s["hp"] > 0:  # down (or dead) already says more
             pass_out(c, timer, ev)
-        return
-    if cond == "bleeding":  # instances stack, each keeps its own timer
-        s["conditions"]["bleeding"] = [*bleeds(c), timer]
-        return
+        return True
+    if (other := CANCELS.get(cond)) and other in s["conditions"]:
+        remove_condition(c, other)
+        ev.emit(EV.ConditionRemoved(who=fid(c), condition=other, cause="cancel"))
+        if cond == "burning":  # the water wins: dried off, not alight
+            return False
+    if cond in STACKING:  # instances stack, each keeps its own timer
+        s["conditions"][cond] = [*instances(c, cond), timer]
+        return True
     if cond == "prone" and s.get("holding"):
         ev.emit(EV.Dropped(who=fid(c), item=s["holding"]["name"]))
         drop_held(c)
     s["conditions"][cond] = timer
     if cond == "winded":
         s["stamina"] = max(0, s["stamina"] - 2)
+    return True
 
 
 def cond_entries(entries: list, margin: int | None = None) -> list[tuple[str, int | None]]:
@@ -3855,17 +3875,18 @@ def cond_entries(entries: list, margin: int | None = None) -> list[tuple[str, in
 
 
 def apply_all(c: dict, entries: list, ev: Events) -> list[str]:
-    """Apply (condition, turns) pairs to `c`; returns the condition names.
+    """Apply (condition, turns) pairs to `c`; returns the names of the conditions that were given.
 
-    Apply (condition, turns) pairs to `c`: every bleeding entry is its own instance, any other condition is
-    applied once (the longest of its timers). Returns the condition names, in order, once each.
+    Apply (condition, turns) pairs to `c`: every entry of a STACKING kind is its own instance, any other condition
+    is applied once (the longest of its timers), those first. Returns the condition names, in order, once each; one
+    that was not given (a wet fighter who would burn) or was cancelled in the same batch is left out.
     """
-    order, timers, bleeding = [], {}, []
+    order, timers, stacked = [], {}, []
     for cond, turns in entries:
         if cond == "pinned" and fixed(c):  # a fixture is never pinned (apply() ignores it too)
             continue
-        if cond == "bleeding":
-            bleeding.append(turns)
+        if cond in STACKING:
+            stacked.append((cond, turns))
             continue
         if cond not in timers:
             order.append(cond)
@@ -3873,11 +3894,11 @@ def apply_all(c: dict, entries: list, ev: Events) -> list[str]:
         else:
             default = CONDITIONS[cond][2] or 0
             timers[cond] = max(timers[cond] or default, turns or default) or None
-    for cond in order:
-        apply(c, cond, ev, timers[cond])
-    for turns in bleeding:
-        apply(c, "bleeding", ev, turns)
-    return order + (["bleeding"] if bleeding else [])
+    given_ = [cond for cond in order if apply(c, cond, ev, timers[cond])]
+    for cond, turns in stacked:
+        if apply(c, cond, ev, turns) and cond not in given_:
+            given_.append(cond)
+    return [cond for cond in given_ if cond not in CANCELS or cond in st(c)["conditions"]]
 
 
 def remove_condition(c: dict, cond: str) -> bool:
@@ -3938,6 +3959,7 @@ def band(c: dict) -> dict:
         "stamina_band": "fresh" if sp > SP_FRESH else "tiring" if sp > SP_TIRING else "exhausted",
         "conditions": sorted([*s["conditions"], *(["pinned"] if pin_on(c) else [])]),
         "bleeding_stacks": len(bleeds(c)),
+        **{f"{kind}_stacks": n for kind in STACKING[1:] if (n := len(instances(c, kind)))},  # only when there are some
         "holding": (s["holding"] or {}).get("name"),
         "range": reach_of(c),
         "position": s.get("position"),
@@ -4401,7 +4423,9 @@ def end_turn(c: dict, ev: Events, fresh: Collection[str] = (), dice: D.Dice | No
     one still under it rolls to shake it off, last (a `Checked` and its `ShookOff`).
     """
     s = st(c)
-    _tick_bleeding(c, s, ev, fresh)
+    _damage_instances(c, s, ev)
+    _spread(c, ev, dice or D.Dice())
+    _tick_instances(c, s, fresh)
     _tick_conditions(c, s, ev, fresh)
     if s.get("compelled") and "compelled" not in s["conditions"]:
         gone = s.pop("compelled")  # ran out (or was removed)
@@ -4415,26 +4439,50 @@ def end_turn(c: dict, ev: Events, fresh: Collection[str] = (), dice: D.Dice | No
         resist_compulsion(c, ev, dice or D.Dice())
 
 
-def _tick_bleeding(c: dict, s: dict, ev: Events, fresh: Collection[str]) -> None:
-    """end_turn(): the bleeding's hit points, then its timers (not when it is fresh)."""
-    if "bleeding" in s["conditions"] and not dead(c):
-        n = len(bleeds(c))
-        was_down = s["hp"] <= 0
-        s["hp"] -= n
-        ev.emit(EV.Damaged(who=fid(c), amount=n, cause="bleeding", max_hp=s["max_hp"]))
-        settle(c, ev, was_down=was_down, was_dead=False)
-    if "bleeding" in s["conditions"] and "bleeding" not in fresh:
-        left = [t - 1 for t in bleeds(c) if t > 1]
-        if left:
-            s["conditions"]["bleeding"] = left
-        else:
-            del s["conditions"]["bleeding"]
+def _damage_instances(c: dict, s: dict, ev: Events) -> None:
+    """end_turn(): 1 HP per instance of each STACKING kind, kind after kind (one who died takes none of the next)."""
+    for kind in STACKING:
+        if kind in s["conditions"] and not dead(c):
+            n = len(instances(c, kind))
+            was_down = s["hp"] <= 0
+            s["hp"] -= n
+            ev.emit(EV.Damaged(who=fid(c), amount=n, cause=kind, max_hp=s["max_hp"]))
+            settle(c, ev, was_down=was_down, was_dead=False)
+
+
+def _spread(c: dict, ev: Events, dice: D.Dice) -> None:
+    """end_turn(): a burning `c` sets their clinch partners alight unless the partner's AGI check meets SPREAD_DC."""
+    if "burning" not in st(c)["conditions"] or dead(c):
+        return
+    for pid in clinch_partners(c):
+        p = c.scene.by_id.get(pid)
+        if p is None or dead(p):
+            continue
+        ck = Roll().die(dice.roll("spread", p)).stat(p, "AGI")
+        ok = ck.total >= SPREAD_DC
+        ev.emit(EV.Checked(who=pid, check="spread", roll=EV.RollTotal.of(ck), needed=SPREAD_DC, passed=ok))
+        if not ok and apply(p, "burning", ev):
+            ev.emit(
+                EV.ConditionApplied(
+                    who=pid, condition="burning", turns=CONDITIONS["burning"][2], cause="spread", by=fid(c)
+                )
+            )
+
+
+def _tick_instances(c: dict, s: dict, fresh: Collection[str]) -> None:
+    """end_turn(): the timers of each instance of a STACKING kind (not the kinds gained this turn)."""
+    for kind in STACKING:
+        if kind in s["conditions"] and kind not in fresh:
+            if left := [t - 1 for t in instances(c, kind) if t > 1]:
+                s["conditions"][kind] = left
+            else:
+                del s["conditions"][kind]
 
 
 def _tick_conditions(c: dict, s: dict, ev: Events, fresh: Collection[str]) -> None:
     """end_turn(): every other timed condition ticks (not the fresh ones), then the unconscious one."""
     for k, v in list(s["conditions"].items()):
-        if v is not None and k not in fresh and k not in ("bleeding", "unconscious"):
+        if v is not None and k not in fresh and k not in (*STACKING, "unconscious"):
             if v <= 1:
                 del s["conditions"][k]
             else:
@@ -4854,7 +4902,7 @@ def apply_effect(
     sprung, avoid_text = spring(grid, cell, i, eff, c=c)
     check, conditions, damage, hurt_word, cushioned = None, [], 0, None, False
     if chk := eff.get("check"):
-        ck = Roll().die(dice.roll("cell_check", c)).stat(c, chk["stat"])
+        ck = Roll().die(dice.roll("cell_check", c)).stat(c, chk["stat"]).extend(wet_term(c, chk["stat"]))
         r = ck.total
         check = {"roll": r, "need": chk["dc"], "ok": r >= chk["dc"], "parts": ck.parts}
     if not (check and check["ok"]):
@@ -5256,7 +5304,7 @@ def _flush(ctx: S.StepCtx, side: str) -> None:
     if side == "self":
         given(ev, actor, apply_all(actor, ctx.conds["self"], ev))
         return
-    for c in apply_all(target, ctx.conds["target"] + [(c, None) for c in ctx.extra], ev):
+    for c in apply_all(target, ctx.conds["target"] + ctx.extra, ev):
         if c == "pinned" and not add_pin(actor, target):
             continue  # nothing to hold them down with: not next to each other
         given(ev, target, [c], new_only=True)
@@ -5350,12 +5398,35 @@ def _attack_side(
     return ar
 
 
+def wet_term(c: dict, spec: str) -> list[list]:
+    """The `[label, value]` part a wet `c` has in an AGI check (a cell effect's, a fall's), [] for a dry one."""
+    if has(c, "wet") and "AGI" in spec.split("|"):
+        return [["wet", SLIPPERY["footing"]]]
+    return []
+
+
+def slippery_term(target: dict, a: dict) -> list[list]:
+    """The `[label, value]` part a wet `target` has in the defense against `a`, [] for a dry one or when it nets 0.
+
+    SLIPPERY["footing"] against an action that would put them on the ground or push them, SLIPPERY["grip"] against
+    one that would clinch or pin them (the tackle does both: no part).
+    """
+    if not has(target, "wet"):
+        return []
+    hit = [c for slot in Q.HIT_LISTS for c, _ in Q.applying(Q.conditions(a, slot))]
+    footing = bool(Q.push(a) or Q.landing(a) or "prone" in hit)
+    grip = Q.set_range(a) == "clinch" or "pinned" in hit
+    value = (SLIPPERY["footing"] if footing else 0) + (SLIPPERY["grip"] if grip else 0)
+    return [["slippery", value]] if value else []
+
+
 def _defense_roll(actor: dict, a: dict, target: dict, *, grid: dict, die: int, ctx: dict) -> tuple[Roll, list[str]]:
     """The defender's roll without its side effects: the die, the stat, cornered, cover, the dark, the stances.
 
     Also the stances that counted (the ones a roll spends): see _defense_side().
     """
     dr = Roll().die(die).stat(target, Q.defense(a)).extend(mod_parts(target, "defense"))
+    dr.extend(slippery_term(target, a))
     if has(target, "cornered") and "AGI" in Q.defense(a).split("|"):
         dr.add("cornered", -2)
     value, cell = shot_cover(a, actor, target, grid)
@@ -5422,6 +5493,8 @@ def margin_thresholds(a: dict, *, held: dict | None = None) -> tuple[int, ...]:
     marks = {CRIT_MARGIN, *Q.thresholds(a)}
     if Q.held_damage(a) and held and is_heavy(held) and "ranged" not in held.get("tags", []):
         marks.add(DAZE_MARGIN)
+    if Q.held_damage(a) and held:  # the margin a held object's `inflicts` asks for
+        marks.update(Q.entry(e).min_margin for e in held.get("inflicts") or [])
     return tuple(sorted(m for m in marks if m > 0))
 
 

@@ -292,7 +292,10 @@ class Dropped(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Damaged(Event):
-    """`who` lost `amount` HP, from a `cause` (hit, bleeding, hold, terrain, fall); `max_hp` sets how it reads."""
+    """`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall).
+
+    `max_hp` sets how it reads.
+    """
 
     who: FighterId
     amount: int
@@ -334,7 +337,10 @@ class CaughtBreath(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConditionApplied(Event):
-    """`who` got `condition` for `turns` (None: until removed) from the action, a cell, a hold or waking up."""
+    """`who` got `condition` for `turns` (None: until removed) from the action, a cell, a hold or waking up.
+
+    The cause "spread" is a clinch partner catching fire from `by`, the burning fighter.
+    """
 
     who: FighterId
     condition: str
@@ -345,7 +351,7 @@ class ConditionApplied(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConditionRemoved(Event):
-    """`who` lost `condition`."""
+    """`who` lost `condition` (cause "cancel": `wet` and `burning` undo each other)."""
 
     who: FighterId
     condition: str
@@ -393,7 +399,7 @@ class WokeUp(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Checked(Event):
-    """A check of `who`: `check` is nerve, pass_out, yield, resist or steady."""
+    """A check of `who`: `check` is nerve, pass_out, yield, resist, steady or spread."""
 
     who: FighterId
     check: str

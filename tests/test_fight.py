@@ -4413,6 +4413,17 @@ class TestTurnPanel:
 
         drive(chars, t, init=(1, 1, 1))
 
+    def test_burning_and_poison_instances_in_full(self, make_char):
+        chars = self.trio(make_char)
+        R.st(chars[1]).update(conditions={"burning": [2, 3], "poisoned": [4], "wet": 2})
+        chars[1].session.save()
+
+        async def t(app, pilot):
+            text = " ".join(roster_of(app)["B"])
+            assert "burning ×2 (2, 3)" in text and "poisoned (4)" in text and "wet (2)" in text
+
+        drive(chars, t, init=(1, 1, 1))
+
     def test_a_narrow_roster_puts_the_bars_under_the_name(self, make_char):
         async def t(app, pilot):
             await settled(pilot)

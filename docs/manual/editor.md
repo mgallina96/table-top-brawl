@@ -181,7 +181,7 @@ with every stat at 5 and no actions.
 ## Objects
 
 Select an object under Objects. The form has its name, tags (comma separated), `requires` (the stats needed to pick
-it up), `damage`, `damage_stat`, `bleeds` and `range_mod` (the to-hit change at each distance); [Objects](objects.md)
+it up), `damage`, `damage_stat`, `bleeds`, `inflicts` (the conditions a hit gives, with a margin and turns) and `range_mod` (the to-hit change at each distance); [Objects](objects.md)
 explains each one. The right panel shows its checks (a name another object has, in any case, is an error; an unknown
 tag, damage on something you can neither swing, throw nor shoot, or a `range_mod` on something that isn't ranged are
 warnings), what it does in a fight, and the scenarios that use it.

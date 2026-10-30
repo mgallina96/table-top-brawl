@@ -37,6 +37,7 @@ ROLLS: dict[str, str] = {
     "cell_check": "a cell effect's check (enter, shoved, stay), on the one on the cell",
     "cell_damage": "a cell effect's damage dice, on the one on the cell",
     "fall_check": "a fall's AGI check, on the one falling",
+    "spread": "a clinch partner's AGI check against catching fire from a burning fighter, on the partner",
     "fall_damage": "a fall's d6s, one roll of {levels}d6, on the one falling",
     "initiative": "a fighter's initiative d10 (and its tie-break)",
 }

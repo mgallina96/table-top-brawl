@@ -1,0 +1,19 @@
+{
+  "name": "Elemental Yard",
+  "rows": [
+    "###########",
+    "#.........#",
+    "#..O.~..w.#",
+    "#.........#",
+    "#.....B...#",
+    "###########"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "O": {"name": "burning oil", "tags": [], "tile": "fire", "effects": [{"when": "enter", "conditions": [{"cond": "burning", "turns": 3}]}, {"when": "stay", "conditions": [{"cond": "burning", "turns": 3}]}]},
+    "~": {"name": "a puddle", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle"},
+    "w": {"name": "the pond", "tags": [], "cost": 3, "effects": [{"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}, {"when": "shoved", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "water"},
+    "B": {"name": "a brazier", "tags": ["wall"], "blocks": true, "opaque": false, "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved into a brazier"}, {"when": "shoved", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "brazier"}
+  }
+}

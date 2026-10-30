@@ -15,6 +15,7 @@ from textual.containers import VerticalScroll
 from textual.widgets import Collapsible, ContentSwitcher, Static, Tree
 
 from fights.engine import balance as B
+from fights.engine.steps import query as Q
 from fights.ui.editor.dialogs import Ask, NewObjectScreen
 from fights.ui.editor.docs import ObjectDoc, Source, _new_file_problem, get_path, numbered, set_path
 from fights.ui.editor.fields import FORMS, FieldRow
@@ -43,6 +44,7 @@ def object_words(o: dict) -> str:
         out.append("needs " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
     if o.get("bleeds") or "sharp" in tags:
         out.append("makes them bleed")
+    out += Q.inflict_words(o)
     if "breakable" in tags:
         out.append("breaks on a hit")
     if isinstance(o.get("range_mod"), dict) and o["range_mod"]:

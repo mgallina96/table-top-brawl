@@ -126,7 +126,7 @@ class StepCtx:
     paid: bool = False  # the cost was paid already (a dash pays it first)
     held: dict | None = None  # what the actor held when the roll was made
     dmg: int = 0  # the damage rolled, dealt later
-    extra: list[str] = field(default_factory=list)  # conditions the held object brings
+    extra: list[tuple[str, int | None]] = field(default_factory=list)  # (condition, turns) the held object brings
     conds: dict[str, list[tuple[str, int | None]]] = field(default_factory=lambda: {"target": [], "self": []})
     while_out: list[str] = field(default_factory=list)  # who couldn't act before the action
     out_before: bool = False  # whether the defender couldn't act before the heal and the damage

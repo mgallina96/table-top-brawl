@@ -22,7 +22,7 @@
     "L": {"name": "a wall lamp", "tags": ["wall"], "blocks": true, "tile": "lamp_post", "light": 5, "light_color": "#ffd27a"},
     "U": {"name": "a dumpster", "tags": ["wall"], "blocks": true, "cost": 3, "opaque": false, "cover": 2, "tile": "dumpster"},
     "t": {"name": "the trash bags", "tags": [], "cost": 2, "tile": "trash"},
-    "~": {"name": "a puddle", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}], "tile": "puddle"},
+    "~": {"name": "a puddle", "tags": [], "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips in a puddle"}, {"when": "enter", "conditions": [{"cond": "wet", "turns": 3}]}], "tile": "puddle"},
     "g": {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}], "tile": "broken_glass"},
     "o": {"name": "a manhole cover", "tags": [], "hidden": true, "spent_name": "an open drain", "effects": [{"when": "enter", "once": true, "check": {"stat": "AGI", "dc": 6}, "damage": "1d4", "conditions": ["prone"], "text": "drops a foot into an open drain", "avoid_text": "steps over the loose cover"}], "tile": "manhole"},
     "d": {"name": "a back door", "tags": ["exit"]}

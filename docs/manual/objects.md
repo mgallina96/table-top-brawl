@@ -23,7 +23,14 @@ ready-made ones live in `data/common/objects/`; `uv run fights-resolve objects` 
   1d10, else 1d6).
 - `damage_stat`: the stat whose bonus it adds instead of the action's (`"STR|TEC"` for the better).
 - `bleeds`: `true` makes a hit bleed without being sharp (a bullet).
+- `inflicts`: the conditions a hit with it gives, each a name or `{"cond": "burning", "min_margin": 2, "turns": 3}`
+  (a torch burns on a hit by 2 or more, a bucket soaks, a poisoned dagger poisons on a hit by 2 or more); they come
+  after the action's own.
 - `range_mod`: a ranged weapon's to-hit by distance, `{"striking": -2, "clinch": -5}`, with `far` for 6 cells or more.
+
+The ready-made fire, water and poison objects are the **torch**, the **molotov** (tagged `molotov`: **throw a
+firebomb** hurls it, and it is used up when it hits; a miss leaves it whole on their cell), the **water bucket** and
+the **poisoned dagger** ([Rules](rules.md#conditions)).
 
 A heavy object (tagged `heavy`, or needing STR 5 or more) dazes on a hit with a margin of 3 or more, unless it is
 ranged. A ranged weapon is fired with **shoot**: TEC against AGI, cost 1, any distance in sight, ammunition unlimited.
@@ -75,6 +82,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
 | `bleeds` | yes / no | Ticked: a hit makes the target bleed (sharp objects always do). |
+| `inflicts` | condition rows | The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `range_mod` | to-hit per distance | A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none. |
 
 <!-- end generated -->

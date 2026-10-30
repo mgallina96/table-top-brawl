@@ -26,7 +26,7 @@
     "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
     ".": {"name": "the sand", "tags": [], "tile": "sand"},
     "P": {"name": "a spiked pit", "tags": [], "cost": 2, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "damage": "1d6", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "slides down onto the spikes"}, {"when": "shoved", "damage": "2d6", "conditions": ["prone", {"cond": "bleeding", "turns": 3}], "text": "is thrown onto the spikes"}, {"when": "stay", "check": {"stat": "AGI", "dc": 6}, "damage": "1d4", "text": "is cut struggling among the spikes"}], "tile": "spike_pit"},
-    "B": {"name": "a brazier", "tags": ["wall"], "blocks": true, "opaque": false, "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved into a brazier"}], "tile": "brazier", "light": 4, "light_color": "#ff9a3c"},
+    "B": {"name": "a brazier", "tags": ["wall"], "blocks": true, "opaque": false, "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved into a brazier"}, {"when": "shoved", "conditions": [{"cond": "burning", "turns": 3}]}], "tile": "brazier", "light": 4, "light_color": "#ff9a3c"},
     "I": {"name": "a pillar", "tags": ["wall"], "blocks": true, "tile": "pillar"},
     "x": {"name": "a loose flagstone", "tags": [], "hidden": true, "spent_name": "a spike trap", "effects": [{"when": "enter", "once": true, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "is stabbed by spikes shooting up from the floor", "avoid_text": "jumps back as spikes shoot up"}], "tile": "pressure_plate"},
     "G": {"name": "a gate", "tags": ["exit"]}

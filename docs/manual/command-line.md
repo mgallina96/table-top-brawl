@@ -198,7 +198,7 @@ Fields: `who` (fighter id), `target` (fighter id).
 
 ### `Checked`
 
-A check of `who`: `check` is nerve, pass_out, yield, resist or steady.
+A check of `who`: `check` is nerve, pass_out, yield, resist, steady or spread.
 
 Fields: `who` (fighter id), `check` (text), `roll` (roll total), `needed` (number), `passed` (yes / no).
 
@@ -222,7 +222,7 @@ Fields: `who` (fighter id), `condition` (text), `turns` (number, or none), `caus
 
 ### `ConditionRemoved`
 
-`who` lost `condition`.
+`who` lost `condition` (cause "cancel": `wet` and `burning` undo each other).
 
 Fields: `who` (fighter id), `condition` (text), `cause` (text).
 
@@ -240,7 +240,7 @@ Fields: `who` (fighter id), `feature` (text).
 
 ### `Damaged`
 
-`who` lost `amount` HP, from a `cause` (hit, bleeding, hold, terrain, fall); `max_hp` sets how it reads.
+`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall).
 
 Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number).
 

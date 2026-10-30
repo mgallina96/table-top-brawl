@@ -2323,6 +2323,34 @@
       "6d7d1a1c4f92"
     ]
   },
+  "common: put_out": {
+    "events of seed 0": [
+      "ConditionApplied",
+      "ConditionRemoved"
+    ],
+    "seeds": [
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d",
+      "7fdabf8ac07d"
+    ]
+  },
   "common: scramble_up": {
     "events of seed 0": [
       "Contested",
@@ -2458,6 +2486,33 @@
       "a78a5722837f",
       "cdc1db207177",
       "2ae37bd1f7dc"
+    ]
+  },
+  "common: smother": {
+    "events of seed 0": [
+      "ConditionRemoved"
+    ],
+    "seeds": [
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3",
+      "fa25301c38d3"
     ]
   },
   "common: squeeze_her": {
@@ -2684,6 +2739,35 @@
       "882ab751b379",
       "00b9f5576dd4",
       "3fa67075be0d"
+    ]
+  },
+  "common: throw_firebomb": {
+    "events of seed 0": [
+      "Attacked",
+      "Flew",
+      "ObjectThrown"
+    ],
+    "seeds": [
+      "9078b9148bce",
+      "451e64717a4d",
+      "9da73cdb375d",
+      "cc90f43b2336",
+      "c2bacd1c8db3",
+      "0d4ff6cf594e",
+      "d65490cf35ca",
+      "f7766f4cf324",
+      "92477659a3e7",
+      "1af58bdb9606",
+      "5ca0c24c4f88",
+      "c938fa34b9ae",
+      "504d23ea7b89",
+      "4f4e351c82be",
+      "68563a25e3cc",
+      "7df3a9ce1186",
+      "7010ba1c0600",
+      "e98ae5519ee8",
+      "dd88a88643eb",
+      "534837be35a0"
     ]
   },
   "common: throw_object": {

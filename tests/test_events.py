@@ -237,3 +237,72 @@ def test_bleeding_on_a_skipped_turn(make_char):
     assert [type(e).__name__ for e in out.events] == ["Skipped", "Damaged"]
     assert out.first(EV.Skipped).why == "is down"
     assert out.first(EV.Damaged).amount == 2 and out.first(EV.Damaged).cause == "bleeding"
+
+
+@pytest.mark.parametrize(
+    ("cause", "flag", "notice"),
+    [
+        ("burning", "B loses 2 HP to the flames", "B keeps burning"),
+        ("poisoned", "B loses 2 HP to poison", "B suffers from the poison"),
+    ],
+)
+def test_burning_and_poison_say_the_number_in_the_flag_only(cause, flag, notice):
+    out = outcome_with(EV.Damaged(who="B", amount=2, cause=cause, max_hp=20))
+    assert N.flags(out) == [flag]
+    summary = N.summary(out)
+    assert notice in summary and not re.search(r"\d", summary.replace("B", ""))
+
+
+def test_a_spread_is_told_with_who_it_came_from():
+    e = EV.ConditionApplied(who="B", condition="burning", turns=4, cause="spread", by="A")
+    out = outcome_with(e)
+    assert N.flags(out) == ["B:caught_fire"]
+    assert "B catches fire from A" in N.summary(out) and "B catches fire from A" in N.beat(out)
+    assert "target_conditions" not in N.record(out) or N.record(out)["target_conditions"] == []
+
+
+@pytest.mark.parametrize(
+    ("cond", "flag", "notice"),
+    [
+        ("burning", "B:doused", "B is doused and the flames go out"),
+        ("wet", "B:dried", "The fire dries B off instead of catching"),
+    ],
+)
+def test_a_cancel_has_its_own_words_and_is_not_told_twice(cond, flag, notice):
+    out = outcome_with(EV.ConditionRemoved(who="B", condition=cond, cause="cancel"))
+    assert N.flags(out) == [flag]
+    summary = N.summary(out)
+    assert notice in summary and "no longer" not in summary
+    assert "removed_target_conditions" not in N.record(out)
+
+
+def test_an_action_removal_is_still_told_as_no_longer():
+    out = outcome_with(EV.ConditionRemoved(who="B", condition="burning"))
+    assert N.flags(out) == [] and "B is no longer on fire" in N.summary(out)
+
+
+def test_the_spread_roll_is_recorded_as_spread_check():
+    roll = EV.RollTotal(total=8, parts=(("d10", 3), ("AGI", 5)))
+    out = outcome_with(EV.Checked(who="B", check="spread", roll=roll, needed=9, passed=False))
+    rec = N.record(out)
+    assert rec["spread_check"] == {"roll": 8, "needed": 9, "passed": False, "parts": [["d10", 3], ["AGI", 5]]}
+
+
+def test_the_new_conditions_read_as_words():
+    assert R.BEAT_COND["burning"] == "is on fire" and R.BEAT_COND["wet"] == "is soaked"
+    assert R.BEAT_COND["poisoned"] == "is poisoned"
+    assert "B is on fire" in N.summary(made(actor="A", target="B", action="jab", action_name="jab", category="strike",
+                                            result="hit", target_conditions=["burning"], names={"A": "A", "B": "B"}))
+
+
+def test_someone_who_went_down_still_burns():
+    assert N.still_matters("burning", "down") and N.still_matters("poisoned", "down")
+    assert not N.still_matters("wet", "down") and not N.still_matters("burning", "dead")
+
+
+def test_the_band_names_the_stacks_that_are_there(make_char):
+    a = make_char("A")
+    R.st(a)["conditions"]["burning"] = [3, 1]
+    band = R.band(a)
+    assert band["burning_stacks"] == 2 and "burning" in band["conditions"] and "poisoned_stacks" not in band
+    assert band["bleeding_stacks"] == 0

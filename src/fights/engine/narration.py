@@ -217,11 +217,27 @@ FLAG_TEXT = {  # "<name>:<tag>" flags -> plain words ({n} = the name)
     "steadied": "{n} steadies themselves and stays in the fight",
     "fled": "{n} gets away and leaves the fight",
     "driven_back": "{n} is driven back against the wall",
+    "caught_fire": "{n} catches fire",
+    "doused": "{n} is doused and the flames go out",
+    "dried": "{n} is dried off by the fire",
 }
-REMOVED_TEXT = {"prone": "{n} is back on their feet", "pinned": "{n} is free of the pin"}
+REMOVED_TEXT = {
+    "prone": "{n} is back on their feet",
+    "pinned": "{n} is free of the pin",
+    "burning": "{n} is no longer on fire",
+    "wet": "{n} is no longer soaked",
+}
+# the end-of-turn damage of a STACKING condition: (the flag, the notice); {n} the name, {a} the HP (flags only)
+TICK_WORDS = {
+    "bleeding": ("{n} loses {a} HP to bleeding", "{n} keeps bleeding"),
+    "burning": ("{n} loses {a} HP to the flames", "{n} keeps burning"),
+    "poisoned": ("{n} loses {a} HP to poison", "{n} suffers from the poison"),
+    "hold": ("{n} takes {a} damage from the hold", "{n} is hurt by the hold"),
+}
 
 
-DOWN_KEEPS = {"pinned", "bleeding"}  # what still matters about someone who just went down (still held, can bleed out)
+# what still matters about someone who just went down (still held, can bleed or burn out)
+DOWN_KEEPS = {"pinned", "bleeding", "burning", "poisoned"}
 
 
 def still_matters(cond: str, hp_band: str | None) -> bool:
@@ -721,9 +737,10 @@ def _r_condition(e: EV.ConditionApplied, out: Outcome, ev: dict) -> None:
 
 
 def _r_removed(e: EV.ConditionRemoved, out: Outcome, ev: dict) -> None:
-    ev.setdefault("removed_self_conditions" if e.who == out.actor else "removed_target_conditions", []).append(
-        e.condition
-    )
+    if e.cause == "action":  # a cancel is told by its own notice
+        ev.setdefault("removed_self_conditions" if e.who == out.actor else "removed_target_conditions", []).append(
+            e.condition
+        )
 
 
 def _r_damaged(e: EV.Damaged, out: Outcome, ev: dict) -> None:
@@ -738,6 +755,7 @@ def _r_checked(e: EV.Checked, _out: Outcome, ev: dict) -> None:
         "yield": "yield_check",
         "resist": "resist_check",
         "steady": "resist_check",
+        "spread": "spread_check",
     }[e.check]
     ev[key] = {"roll": e.roll.total, "needed": e.needed, "passed": e.passed, "parts": _rolled(e.roll)}
     if e.check == "steady":
@@ -855,19 +873,35 @@ def _passed_out_notice(e: EV.PassedOut, out: Outcome) -> str | None:
 
 
 def _damaged_flag(e: EV.Damaged, out: Outcome) -> str | None:
-    if e.cause == "bleeding":
-        return f"{_n(out, e.who)} loses {e.amount} HP to bleeding"
-    if e.cause == "hold":
-        return f"{_n(out, e.who)} takes {e.amount} damage from the hold"
-    return None
+    words = TICK_WORDS.get(e.cause)
+    return words[0].format(n=_n(out, e.who), a=e.amount) if words else None
 
 
 def _damaged_notice(e: EV.Damaged, out: Outcome) -> str | None:
-    if e.cause == "bleeding":
-        return f"{_n(out, e.who)} keeps bleeding"
-    if e.cause == "hold":
-        return f"{_n(out, e.who)} is hurt by the hold"
-    return None
+    words = TICK_WORDS.get(e.cause)
+    return words[1].format(n=_n(out, e.who)) if words else None
+
+
+def _caught_flag(e: EV.ConditionApplied, _out: Outcome) -> str | None:
+    """A condition a clinch partner caught from a burning fighter: `<id>:caught_fire` (the others say nothing)."""
+    return f"{e.who}:caught_fire" if e.cause == "spread" else None
+
+
+def _caught_words(e: EV.ConditionApplied, out: Outcome) -> str | None:
+    return f"{_n(out, e.who)} catches fire from {_n(out, e.by)}" if e.cause == "spread" else None
+
+
+def _cancel_flag(e: EV.ConditionRemoved, _out: Outcome) -> str | None:
+    """A condition the cancel rule took off: `<id>:doused` (the fire) or `<id>:dried` (the water)."""
+    return f"{e.who}:{'doused' if e.condition == 'burning' else 'dried'}" if e.cause == "cancel" else None
+
+
+def _cancel_words(e: EV.ConditionRemoved, out: Outcome) -> str | None:
+    if e.cause != "cancel":
+        return None
+    if e.condition == "burning":
+        return FLAG_TEXT["doused"].format(n=_n(out, e.who))
+    return f"the fire dries {_n(out, e.who)} off instead of catching"
 
 
 def _kept_down(e: EV.KeptDown, out: Outcome) -> str:
@@ -904,8 +938,8 @@ TELL: dict[type[Event], Tell] = {
         beat=lambda e, out: f"{_n(out, e.who)} drops their guard to breathe" if e.exposed else None,
         record=_set("stamina_gained", lambda e: e.stamina),
     ),
-    EV.ConditionApplied: Tell(record=_r_condition),
-    EV.ConditionRemoved: Tell(record=_r_removed),
+    EV.ConditionApplied: Tell(flag=_caught_flag, notice=_caught_words, beat=_caught_words, record=_r_condition),
+    EV.ConditionRemoved: Tell(flag=_cancel_flag, notice=_cancel_words, beat=_cancel_words, record=_r_removed),
     EV.Knockdown: Tell(flag=lambda _e, _out: "knockdown"),
     EV.Down: _tagged("down", "goes down"),
     EV.Died: _tagged("dead", "is dead"),

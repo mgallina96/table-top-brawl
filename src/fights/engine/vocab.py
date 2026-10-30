@@ -4,7 +4,8 @@ stats, ranges, creature types, conditions, categories. A leaf module: it imports
 can use it without importing resolve.py (which is __main__ when run with python -m fights.engine.resolve).
 
 If you add a condition, update CONDITIONS here (and SPEED, if it changes speed) and BEAT_COND in resolve.py (and
-possibly STANCES) together.
+possibly STANCES) together. The tables STACKING (the damage-over-time kinds), CANCELS (the pairs that undo each
+other), SPREAD_DC and SLIPPERY (what `wet` does) are the elemental conditions' rules (docs/dev/engine.md).
 """
 
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
@@ -23,6 +24,9 @@ CONDITIONS = {
     "cornered": (0, -2, None),  # defense mod only vs AGI-based defense
     "prone": (-1, -2, None),
     "bleeding": (0, 0, 5),
+    "burning": (0, 0, 4),  # bleeding that can be put out and spreads in a clinch; `wet` cancels it (CANCELS)
+    "poisoned": (0, 0, 5),  # bleeding under its own name
+    "wet": (0, 0, 3),  # soaked: cancels `burning`, slippery (SLIPPERY)
     "pinned": (0, -3, None),
     "down": (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
     "unconscious": (
@@ -46,6 +50,15 @@ CONDITIONS = {
 # a condition's speed factor: a fighter's speed is multiplied by the factors of their conditions (none = x1);
 # a factor of 0 roots them (resolve.speed(), resolve._held_still())
 SPEED = {"slowed": 0.5, "rooted": 0.0, "hastened": 1.5}
+# the damage-over-time kinds: the stored value is a list of remaining turns, one per instance, each costing 1 HP at the
+# end of the bearer's turn (the order here is the order they tick in)
+STACKING = ("bleeding", "burning", "poisoned")
+CANCELS = {"wet": "burning", "burning": "wet"}  # giving either removes the other (resolve.apply())
+SPREAD_DC = 9  # a burning fighter's clinch partner rolls d10 + AGI against this at the end of their turn
+SLIPPERY = {
+    "footing": -1,
+    "grip": 1,
+}  # a wet defender: against a trip or a shove / against a grab (resolve.slippery_term())
 CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
 STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")  # a sheet's `style` / `ai_style` (ai.STYLE_WEIGHTS)
