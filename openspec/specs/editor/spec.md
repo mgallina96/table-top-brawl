@@ -715,6 +715,7 @@ field:
 - `damage` (dice);
 - `damage_stat`;
 - `bleeds` (default false);
+- `inflicts` (condition rows with `min_margin` and `turns`, empty = removed);
 - `range_mod` (rows of distance and to-hit modifier, empty = removed).
 
 Every `schema.GameObject` field but `at` SHALL have a row, and only touched fields SHALL be written. New SHALL ask for a
@@ -726,6 +727,12 @@ mirroring is off) and make the engine reread the common objects.
 
 The scenario lint SHALL use the editor's in-memory objects, so a renamed or deleted object shows the scenarios'
 "objects: unknown object" errors before saving.
+
+#### Scenario: A torch
+
+- **WHEN** the user creates "lantern" with tags `light, swingable`, damage `1d4` and the `inflicts` row burning with
+  min_margin 2, and saves
+- **THEN** the file's object has `"inflicts": [{"cond": "burning", "min_margin": 2}]`
 
 #### Scenario: A new throwable
 
