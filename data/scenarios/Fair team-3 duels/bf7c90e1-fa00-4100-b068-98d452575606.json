@@ -1,0 +1,153 @@
+{
+  "name": "Riverside Loft Duel (3v3)",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the shover and the positional fighter: a mezzanine over the north half of the loft, a spiral stair up to it at each end; its glass balustrade has gaps, and a shove, drag or throw through one is a fall to the floor below (onto a glass coffee table under two of them). Bottles upstairs to throw down (+1 from above), nowhere to hide under the mezzanine from someone who comes down. Tall windows on both floors burst once on a shoved body, glass coffee tables smash once, the kitchen island and the dining table give cover. Team version: 3 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 25 - x).",
+  "briefing": "A converted loft above the river: tall windows, bare concrete, a mezzanine bedroom over half the room with a spiral stair at each end and a glass balustrade with whole panes missing. Three a side: mind your back, and mind the edge.",
+  "map": "d059a700-a6fb-4cda-ad82-c8c89e2c8b8d.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "frying pan",
+      "at": [
+        5,
+        12
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        5,
+        3
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        20,
+        3
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        8,
+        13
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        17,
+        13
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        7,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        18,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        11,
+        4,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        14,
+        4,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        3,
+        1
+      ]
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        23,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        23,
+        3,
+        1
+      ]
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        23,
+        1,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team is still standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team is still standing in the loft"
+    }
+  ],
+  "waves": []
+}

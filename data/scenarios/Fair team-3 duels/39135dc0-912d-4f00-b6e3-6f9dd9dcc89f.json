@@ -1,0 +1,160 @@
+{
+  "name": "Club Nocturne Duel (3v3)",
+  "_note": "Tournament round, mirror-symmetric left-right, the two fog machines (fixed constructs) mirrored. Rewards the ambusher and the positional fighter: fog banks and knots of dancers block sight, so nobody can be thrown at from where they can't be seen; the strobe-lit dance floor puts whoever ends a turn on it off balance unless their nerve holds (NRV 10); speaker stacks punish being shoved into them; the fog machines blind whoever stands beside them. A VIP gallery runs over the north side (stairs in both corners, bottles on the tables): throw down from above (+1) through the gaps in its rail, and mind being shoved through one. Team version: 3 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 27 - x).",
+  "briefing": "The bass is loud enough to hide a scream. Fog rolls off the machines by the speakers, the strobes flicker over the dancers, the bar rail glows at the back and the VIP gallery looks down on all of it. Three a side: strike from the dark and don't linger in the light.",
+  "map": "7c6b9e9b-52e4-43fb-9d1f-574532c7c7e0.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "fog_machine",
+      "at": [
+        4,
+        2
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        23,
+        2
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "beer bottle",
+      "at": [
+        8,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        19,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        12,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        15,
+        12
+      ]
+    },
+    {
+      "name": "bar stool",
+      "at": [
+        7,
+        13
+      ]
+    },
+    {
+      "name": "bar stool",
+      "at": [
+        20,
+        13
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        2,
+        6
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        25,
+        6
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        7,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        20,
+        1,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        1,
+        7
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        1,
+        8
+      ]
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        1,
+        6
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        26,
+        7
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        26,
+        8
+      ]
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        26,
+        6
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team is left on the floor when the lights come up"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team is left on the floor when the lights come up"
+    }
+  ],
+  "waves": []
+}

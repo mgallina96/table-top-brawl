@@ -1,0 +1,51 @@
+{
+  "name": "Arena Ring Duel (2v2)",
+  "map": "c9bd7732-c49b-4f1b-b0d7-897e8da9b6c8.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {
+      "label": "Red 1",
+      "at": [
+        1,
+        4
+      ],
+      "side": "Red"
+    },
+    {
+      "label": "Red 2",
+      "at": [
+        1,
+        5
+      ],
+      "side": "Red"
+    },
+    {
+      "label": "Blue 1",
+      "at": [
+        8,
+        4
+      ],
+      "side": "Blue"
+    },
+    {
+      "label": "Blue 2",
+      "at": [
+        8,
+        5
+      ],
+      "side": "Blue"
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "Red"
+    },
+    {
+      "type": "last_side",
+      "side": "Blue"
+    }
+  ]
+}

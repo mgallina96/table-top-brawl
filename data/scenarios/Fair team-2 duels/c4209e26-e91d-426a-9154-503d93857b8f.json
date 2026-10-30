@@ -1,0 +1,117 @@
+{
+  "name": "Death Match Duel (2v2)",
+  "briefing": "Two gates, one pit, blades turning by the spikes. Knives, bricks and a hunting bow lie in the sand. Two a side, and only one team walks out.",
+  "map": "29365e32-5dbd-424f-8eff-fe5558470687.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "blade_trap",
+      "at": [
+        12,
+        9
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        17,
+        10
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "kitchen knife",
+      "at": [
+        4,
+        9
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        25,
+        10
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        4,
+        16
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        25,
+        3
+      ]
+    },
+    {
+      "name": "hunting bow",
+      "at": [
+        4,
+        3
+      ]
+    },
+    {
+      "name": "hunting bow",
+      "at": [
+        25,
+        16
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        14,
+        1
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        13,
+        1
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        15,
+        18
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        16,
+        18
+      ],
+      "lethality": "dead"
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team walks out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team walks out of the pit"
+    }
+  ],
+  "waves": []
+}

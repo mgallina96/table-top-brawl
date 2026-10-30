@@ -1,0 +1,115 @@
+{
+  "name": "Old Attic Duel (3v3)",
+  "_note": "Tournament round, point-symmetric (180 degrees). Rewards the patient, close-quarters fighter who uses cover: two low beams cross the attic and crack the head of whoever goes under them (AGI 9 or dazed), each with a single gap; hidden rotten boards (once each, AGI 9 or rooted and hurt); boxes and trunks for low cover against throws, a wardrobe to break the line of sight. Whoever waits for the other to come under the beam has the edge. Team version: 3 per side, the first slot is the original duel's, the others stand beside it, each blue slot the 180-degree rotation of its red one ((x, y) -> (23 - x, 11 - y)).",
+  "briefing": "A cramped attic under a sagging roof, one bulb by the chimney, the eaves too low to stand under. Beams across the way, boxes everywhere, boards that groan. Three a side: let them come to you.",
+  "map": "a3d6a550-0058-4ff6-a3ab-3a1cc292f8ae.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "frying pan",
+      "at": [
+        3,
+        4
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        20,
+        7
+      ]
+    },
+    {
+      "name": "wrench",
+      "at": [
+        10,
+        2
+      ]
+    },
+    {
+      "name": "wrench",
+      "at": [
+        13,
+        9
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        6,
+        3
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        17,
+        8
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        4
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        5
+      ]
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        1,
+        4
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        21,
+        7
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        21,
+        6
+      ]
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        22,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team climbs down the ladder"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team climbs down the ladder"
+    }
+  ],
+  "waves": []
+}

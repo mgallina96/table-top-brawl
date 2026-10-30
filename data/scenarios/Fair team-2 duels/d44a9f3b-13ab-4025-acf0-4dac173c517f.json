@@ -1,0 +1,157 @@
+{
+  "name": "Rec Court Duel (2v2)",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the mobile hit-and-run fighter: a big open floor with almost nothing in the way, a dozen basketballs to throw from range, team benches and ball carts as low cover to duck behind, and a few wet patches (AGI 10) that punish careless running. The spectator stands along the north wall (stairs at each end, two more balls up there) are a perch to throw down from (+1 from above, the railing for cover), with gaps in the railing where a shove sends someone back down to the court. Team version: 2 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 29 - x).",
+  "briefing": "The rec center after closing: a whole court of polished floor, balls scattered from practice, benches along the sides, the stands empty above. Plenty of room to run, plenty to throw. Two a side: keep moving, or take the high seats.",
+  "map": "800faa2c-d5c6-4594-8625-42176109eaad.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "basketball",
+      "at": [
+        4,
+        6
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        25,
+        6
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        8,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        21,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        9,
+        3
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        20,
+        3
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        8,
+        14
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        21,
+        14
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        9,
+        12
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        12,
+        7
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        17,
+        7
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        10,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        19,
+        2,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        3,
+        7
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        3,
+        8
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        26,
+        7
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        26,
+        8
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team has the court to themselves"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team has the court to themselves"
+    }
+  ],
+  "waves": []
+}

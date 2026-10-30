@@ -1,0 +1,85 @@
+{
+  "name": "Alley Court Duel (2v2)",
+  "_note": "Tournament round: mirror-symmetric map, the two slots and every object mirrored left-right. Team version: 2 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 24 - x).",
+  "briefing": "A walled court between two back doors, dumpsters for cover, glass and puddles underfoot. A loose manhole cover waits on each side. Two a side, one back door each.",
+  "map": "4ce2ccde-9ade-441d-bc38-86ca62661cdc.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        2
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        4,
+        9
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        20,
+        9
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        6
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        7
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        22,
+        6
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        22,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team walks out of the court"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team walks out of the court"
+    }
+  ],
+  "waves": []
+}
