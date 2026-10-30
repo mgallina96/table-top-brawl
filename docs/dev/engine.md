@@ -1,0 +1,150 @@
+# Engine
+
+Reasons, invariants, pitfalls and recipes for the rules. Behaviour is in the specs (`action-resolution`, `grappling`,
+`compulsion`, `objects`, `creatures`, `fight-state`, `data-validation`); the model and the module map are in
+[architecture.md](architecture.md).
+
+## The state value
+
+- **Nothing mutates a `FightState`.** `replace()` and `with_status()` make new ones; `thaw(ids)` is the working copy
+  the rules change (a `Scene`), `view(ids)` a read-only scene over the state's own dicts. `tests/invariants.py`
+  checks after every turn of the random fights that the input state is unchanged.
+- **`copy_status()` copies the known nested keys by hand and the rest with `deepcopy`.** A new status key that nests
+  (a dict or list) is added to it. A new status key also gets its default in `fresh_status()`; a key an older
+  `fight.state` lacks is filled by the migration chain, not by `.get()` at the readers.
+- **`Fighter` is a view** (`Fighter(sheet, status, scene)`): it reads like the sheet and `R.st(c)` is its status.
+  `c.scene` is where the rules find the ground, the traps, the map and the library, so a rule never reaches module
+  state for a fight. `LiveFighter` (`session.fighter(id)`) always shows the session's current status.
+- **A `Command` names fighters by id**; a ground object is an index (`ground_slot()` turns a dict into its index by
+  identity, so callers may hand the state's own entry).
+- **Out of the state on purpose:** the display map (`fight_map()`, set by `open_fight()`) and what the screen shows of
+  the traps (`seen_traps()`, a `ContextVar`): both are display. The rules reach the ground and traps through
+  `c.scene`. `turns` and `scenario` are carried by the state and read by no rule (the AI's and the rating's states
+  leave them None).
+- **`present` may hold ids with no sheet** (kept in the file, `ids()` returns only those with one), so "no sheet for
+  X, its entry is kept" works.
+- **`Library`** is keyed by folder paths (`R.library()`, `R.reload_library()`); `fight.py`, the editor and
+  `balance.main()` build one from their options and make it the default with `R.use_library()` (kept across
+  `reload_library()`, `conftest` resets it).
+- **Ids** (`R.fid(c)`, `c["_id"]`, set by `load()`, never saved; the editor strips it) raise `KeyError` without one:
+  there is no fallback to the name. In-memory sheets get one (`creature_sheet()`, `balance.fighter()`). `check_scene()`
+  refuses two fighters with one id or one name (the narrator tells fighters apart by name). `name_in(i, chars)` says an
+  id as a name. Migrating a name-keyed `fight.state` goes through `name_index()` (the sheets given, then the ones the
+  folder's settings list, then the fighters folder); a name nothing resolves is dropped with a note on stderr.
+
+## The session and the log
+
+- One method per operation, each making a state and appending exactly one `fight.commands` entry, then writing
+  `fight.state` with the entry's number as `seq`. A pure state function never writes; the session does.
+- An `act` entry records the dice as `[name, who_id, spec, value]` per roll (`RecordingDice`); `ReplayDice` checks
+  the roll's name and spec, not who rolled it. A `ReplayError` changes nothing.
+- A `turn` entry carries only the fields that differ; `begin: true` marks the start of a playable turn, and an
+  `acted` mark inside the actor's own turn keeps a quit from giving the actor a second turn. Undo of a turn takes
+  the entries after the `begin` that precedes the last `act`.
+- Opening a folder whose `fight.state` is behind the log catches up. Refused runs (a bad sheet set) write nothing.
+- `read_state()` migrates older records in memory and an older record keeps its command log; `fights-uuid-names`
+  rewrites ids in the fight files as text so layout survives.
+
+## Dice
+
+Every die is `dice.roll(name, who, spec)` or `tiebreak(name, who)`; a name outside `dice.ROLLS` is a `ValueError`.
+A rule that rolls adds its name to `ROLLS` (named for what the roll is for, not the stat). A seeded `Dice` calls
+`randint(1, sides)` once per die in the same order a bare `random.Random(seed)` did, so seeded fights, the AI
+snapshots and the ratings kept their numbers through the rename. Not dice: the tournament's draws and coins,
+`ai.pick_varied()` and `tests/invariants.py`'s chooser stay plain `random.Random` (they choose, they don't roll for a
+rule). `Dice(..., record=True)` keeps every roll in `asked`; `draws` counts them (the AI's lookahead asks "was
+anything rolled").
+
+## Actions, requirements and steps
+
+An action is a plain dict (`schema.Action` only validates it): action-level fields, an optional `roll`, `requires`,
+and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TYPE, ...}`.
+
+- **Add a step type** (the recipe): a class in `steps/` with a `kind`, the lists it may sit in, `SLOT` (or
+  `slot(p, where)` when it depends on the list or on `on`), `check`, `apply`, `describe`, `expected`, `arrange`; its
+  `Params` model in the schema (`STEP_MODELS`; every field has a `Field` description, which is the help the editor,
+  the manual's `step-types` block and the skill show); a line in the registry; `generate.py` rewrites the manual's
+  list and refuses an undocumented step or field. `tests/test_steps.py` fails for a class without a model, a slot,
+  help or `arrange()` (unless `arranged = False` with a reason). A new `requires` key is a `Predicate` class the
+  same way. A mechanic that needs setup is taught to `balance.scenario()` through `arrange()`.
+- **The order is decimal slots, owned by the core** (`_resolve()`): dash 2, the free move, close-in 4, the cost, the
+  roll, throw-held 7, miss 8, damage 9, the moves 11.x, a fall, the defender's conditions together 12 (`_flush()`), 13
+  break-holds, the actor's conditions 14.x, heal 16, submission, compel, flee 18. The conditions of a side are
+  queued by the step and applied together; the held object's extra conditions go after the action's own, and the
+  flush runs even with no condition step. List order in the JSON means nothing
+  (`test_the_steps_play_in_the_engines_slots_not_the_lists_order`).
+- **Two `remove` semantics, on purpose:** on the actor in an opponent action it frees a pin or drops the condition
+  silently; in a self action it reports `ConditionRemoved`.
+- **Legality is `steps.problem(stage, check)`** over `CHECKS` (stages `actor`, `own`, `range_first`, `range_apart`,
+  `kind`, `conditions`, `hold`, `late`); the order is the precedence of the reasons, which tests and the AI
+  rely on. `movement_problem()`, `base_problem()`, `why_not_free()` stay as thin entries because the AI and
+  `test_ai_speed.py` call them.
+- **`steps.query` (`Q`) is the one place anything reads an action** (the AI, screens, `balance`, `rating`).
+  `Q.plan(a)` caches each action's first step of every type by identity (the AI asks millions of times): an action
+  edited in place needs `Q.forget(a)` (`balance.lint()` and `scenario()` call it).
+- Cell effects and falls are map data applied by the turn, not steps.
+- **Old actions** load through `steps/migrate.py` (`migrate_action()`: pure, idempotent, stdlib only; the skill keeps a
+  byte-equal copy, a test checks it; `fights-migrate-actions` rewrites files keeping indent and newlines). It runs
+  in every loader and in the editor.
+- Editing `data/common/actions/` or `objects/`: mirror the folder into the skill's `references/common_actions/` /
+  `common_objects/` (`test_shipped_data.py` checks), so new sheets don't duplicate common moves.
+
+## The lint and the scenario builder (`balance.py`)
+
+`lint()` returns `(errors, warnings)`: errors are `schema.action_errors()` (the same check `tests/test_data.py`
+runs) and the scope rules; the editor must never save data the tests reject, and
+`test_shipped_data_lints_clean_in_its_scope` checks the converse. `scenario()` builds a state in which an action is
+legal: it places the pair, then lets the action's predicates and steps arrange the rest through
+`steps.arrange(a, sc, phase)` (phases `sheets`, `range`, `near`, `conditions`, `hands`, `scene`).
+`test_scenarios_make_every_shipped_action_legal` fails when a new `requires` key or step isn't taught to it.
+Odds use the same modifiers `resolve()` rolls with; the rest comes from `simulate()`, which resolves the same state
+n times (resolve is pure). Object, tileset and map lints live beside it (`lint_object()`, `lint_tileset()`,
+`lint_map()`).
+
+## Conditions and status keys
+
+- **A new condition** touches together: `CONDITIONS` (modifiers, `vocab.py`), `BEAT_COND` (the beat's words),
+  possibly `STANCES` (guarding and bracing absorb categories), `vocab.SPEED` (a speed factor; 0 means rooted), and
+  `ai.HARM` (its price to the AI; a gain is negative).
+- A pin is a grapple relation, not a condition: `has(c, "pinned")` reads it and `remove_condition()` frees it.
+- **A new status key**: see the state value above. A sheet file has no status.
+
+## Down, out and dead
+
+- `can_act(c)` (hp above 0 and not unconscious) is the single "may take a turn" test: `why_not`, the fight screen and
+  the simulation use it. Skipped turns go through `upkeep()`, which ticks the unconscious timer.
+- Unconscious goes through `pass_out()` from every source (a blow, a hold); the blow's own damage doesn't wake.
+- `settle()` / `knock_down()` run inside `hurt()`; `bury()` needs the other sheets, so it runs only from `cleanup()`:
+  the dead leave the map (`died_at` keeps the cell), anyone who can't act lets go of what they hold, and
+  `end_holds_by()` ends their pins and locked holds whether or not the held sheet is in the scene.
+- **Clinches end once.** A clinch made with someone who can't act records them in its `while_out` and stays (re-clinching
+  a downed opponent to pin or choke); `cleanup()` takes them out of `while_out` when they can act again, so going down
+  again lets go again. A hold may lock on a victim who is out, as long as the holder can act. A submission hit on
+  someone already out counts for progress and lock but rolls no pass-out or yield check.
+- A clinch with someone who can't act doesn't block movement (`move_block()`); the partner is found in `others`, else
+  in the fight the fighter is in (`scene_statuses()`).
+
+## Objects and creatures
+
+- An object is the same dict on the ground, in `holding` and in a sheet's starting hands: whenever one is copied (drop,
+  pick-up) copy the whole dict. A template never carries `at`. Every place a character loses a held object calls
+  `drop_held()`; breaking destroys it. A pick-up command carries an index into the ground or a new object.
+- `creature_type()` filters the pool (`self_type`, `target_type`); `construct` is what traps are. Spawned creatures
+  are numbered from 1 even when alone; when the bare name is taken the numbers start at 2.
+- **A fixed creature** (`fixed: true`) takes turns and never walks, and its special cases are spread out:
+  `move_block()` says "fixed" first, `push()` leaves it, `why_not_free()` refuses a drag, throw, clinch, submission,
+  pin or compel on it, there is no zone of control, flanking or nerve check, `fixed_idle()` skips its turn when
+  nothing is legal against someone not on its side, and the fight screen counts only non-fixed fighters for its end
+  checks. When you add a rule that moves, holds or scares a fighter, ask what it does to a fixture.
+- Compulsion: a hit sets the `compelled` condition and its record; `compel_stuck()` means the compelled fighter has
+  nothing legal and callers run `upkeep()` instead; a forced target who dies or leaves is dropped by
+  `forget_target()`; the resist roll runs in `end_turn`, `broken_by_damage` in `hurt()`.
+
+## Data and files
+
+- Schema models are strict (unknown keys are errors) except sheets and status, which carry prose and fight-time
+  keys; `LooseAction` is the load-time subset. Messages are the project's own one-liners (`fail(text)`). `vocab`
+  imports nothing of the project.
+- A sheet, map, scenario, tournament or tileset is `<uuid4>.json`; the record's `name` is what people see, so a
+  rename never moves a file or breaks a link. Any file name still loads (fixtures keep readable ones). Common
+  actions, objects and creatures keep free file names (entries are found by id).

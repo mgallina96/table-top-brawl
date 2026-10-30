@@ -1,0 +1,55 @@
+# Narration
+
+From events to words. Behaviour: the `narration-output` spec; the model is in [architecture.md](architecture.md).
+
+## Events, the record, the words
+
+- **The rules emit facts, never prose.** `resolve()`, `step()` and `upkeep()` return an `Outcome` (`events.py`): the
+  header, `events` in the order they happened (frozen dataclasses, fighters by id), the two actors' bands, `names`
+  (every id the outcome mentions) and `cleanup`. Rules emit into an `Events` list with `emit()`, which also carries
+  two non-facts: `.result` (the action's result so far) and `.scratch` (the cells walked, where the move after the
+  action began). Each fact is emitted where it happens (`knock_down()` emits `Dropped` then `Down`).
+- **`narration.py` says the outcome and the rules never import it.** `TELL` maps each event type to a `Tell` (its flag,
+  its summary notice, its beat words, the record keys it fills).
+- **The summary's sections read a record derived from the events, not one template per event.** `_core(out)` derives
+  the record (the header, the states, each event's `record` hook) and the sections (`_summary_head()`,
+  `_condition_effects()`, `terrain_sentences()`, ...) read it unchanged through `said()`, a view that replaces every
+  fighter id by its name. This kept the words identical to V1 by construction. Only the notices and the beat's flag
+  part read events directly. Nothing parses a string anywhere.
+- `record(out, grid)` is the JSON the command line prints: every key it always printed, plus `flags`, `summary`,
+  `beat`, `events` and `names`. Nothing inside the program reads it but the command line and the tests; the readers
+  (the AI, the screens) read events. Most tests assert on `conftest.rec(out)`.
+- The AI's playouts, ratings and `balance.simulate()` never pay for prose.
+
+## The no-digits invariant
+
+`summary()` has no digits and never says "turn" (it is for a narrator who knows nothing of the engine): bleeding says
+"keeps bleeding", a hold "is hurt by the hold". A plain notice whose text still has a digit once the actor's and
+defender's names are out says nothing (`_plain()`), so a third fighter named "C0" isn't told. The simulation asserts
+the rule with `narrator_text()` on every turn (the warehouse too), `tests/test_events.py` on every `Tell`. A new
+notice is worded without a number. The words are the contract: `tests/test_narration_golden.py` pins the summary,
+beat, flags and narration line of seeded fights on four maps and the CLI's JSON, and is never updated by a change
+that doesn't mean to change the words.
+
+## Adding an event type
+
+1. A frozen `Event` subclass in `events.py` (fighter fields typed `FighterId`; `to_json()` writes `{"type": ...}`).
+2. Emit it where the fact happens.
+3. Its `Tell` in `narration.py`: flag, notice (omit what another sentence already says: `PassedOut` has none when the
+   action gave `unconscious`), beat words, record keys.
+4. Where no sentence says it today, the notice or a section sentence; update the manual's `event-types` block with
+   `docs/manual/generate.py` (it refuses an event with no description or a field with no help).
+
+`tests/test_events.py` fails for a type without a `Tell`, whose JSON doesn't round-trip, or whose notice has a digit.
+A fact nobody reports yet gets its event from the change that needs it.
+
+## Pitfalls
+
+- The summary is built before `cleanup()` buries the dead, so the range would still say clinch: `still_matters()` and
+  `DOWN_KEEPS` decide what isn't said.
+- Cells for the map's animation (`Moved.path`, `Pushed.frm`, `Flew.cells`, ...) are read by neither `summary()` nor
+  `beat()`; `tests/test_motion.py` checks both are the same without them.
+- Every d10 total carries the terms that made it (`RollTotal`, built by `R.Roll`): if you add a modifier, add its
+  label, and `check_parts()` in `tests/invariants.py` checks the parts sum to the total.
+- `narration_line()` is what `narration.txt` keeps: built from the outcome, a `wait` or "does nothing" skip keeps only
+  its move, terrain and notices.
