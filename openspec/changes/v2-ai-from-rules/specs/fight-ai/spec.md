@@ -58,8 +58,10 @@ the goal HP), focus, rescue, ally readiness, the `LATER` parts and the style kno
 
 #### Scenario: Finishing is a chance
 
-- **WHEN** an enemy has 3 HP and a hit does `1d8` (mean 4.5), lethality `down`
-- **THEN** "can finish them" is 6 × the hit chance × 6/8 (rolls of 3 or more)
+- **WHEN** an enemy has 3 HP and a strike (STR against AGI between baselines: 45% to hit, 15% to crit) does `1d8`, `+2`
+  on a crit, lethality `down`
+- **THEN** "can finish them" is 6 × the chance the damage of the class it lands in reaches 3: 0.30 × 6/8 for a hit (rolls
+  of 3 or more) plus 0.15 × 1 for a crit (every roll is enough)
 
 ### Requirement: Exact-chance playouts
 
@@ -67,8 +69,8 @@ The system SHALL play a move out by enumerating its dice through `resolve()` ins
 answers named rolls from a script and stops `resolve()` at the first unscripted roll; the attack and defense pair
 SHALL expand into the margin classes of `R.opposed()` weighted by their share of the 100 pairs, a roll of several
 dice into its exact sum distribution, and any other roll into its values. Branches whose states are equal SHALL be
-merged; branches whose states differ only in HP and stamina SHALL be cut into at most `DAMAGE_BANDS` (3) weight bands,
-each kept as the branch nearest its weighted mean with the band's weight. Beyond `MAX_BRANCHES` (64) branches a move
+merged; branches whose states differ only in HP and stamina SHALL be cut into at most `DAMAGE_BANDS` (2) weight bands,
+each kept as the branch nearest its weighted mean with the band's weight. Beyond `MAX_BRANCHES` (16) branches a move
 SHALL drop its lightest branches, renormalise, and say "pruned" in its explanation. No random generator SHALL be
 used, and the scene SHALL be unchanged.
 
@@ -168,8 +170,8 @@ The system SHALL, in each branch of a playout, resolve the actor's move and then
 turn order (the order the caller passes, else initiative order), every fighter picking with `choose()` through the
 shared turn step `ai.play_turn()`, before evaluating the scene; a branch SHALL stop early once one side has nobody
 able to act or the actor fled. Each played turn SHALL branch on its dice as the move does. `depth` SHALL come from
-the profile: both `DUEL` and `FIGHT` play depth 1 (the reply) of the 3 best moves, with today's evaluation (chosen
-by measurement, recorded in the change's design); `depth=0` SHALL be the one-move playout. In a pruned scene only the
+the profile: both `DUEL` and `FIGHT` play depth 2 (the reply and the actor's next move) of the 3 best moves, with today's
+evaluation (chosen by measurement, recorded in the change's design); `depth=0` SHALL be the one-move playout. In a pruned scene only the
 neighbourhood's members SHALL take turns in a playout. The original scene SHALL be unchanged.
 
 #### Scenario: The reply is seen
@@ -191,3 +193,23 @@ neighbourhood's members SHALL take turns in a playout. The original scene SHALL 
 
 - **WHEN** the same scene is asked twice with depth 4
 - **THEN** the ranking and scores are identical
+
+### Requirement: Someone held down struggles while stamina lasts
+
+The system SHALL treat stamina above half the maximum as spare for a fighter who is pinned or in a submission hold:
+a move's stamina cost SHALL not count against them when they would still have half their stamina after paying. An
+escape attempt (a move removing `pinned`) from a submission hold SHALL add its hit chance times what the hold would
+cost them from then on (three turns of its end-of-turn damage, stamina and conditions, plus 10 when the holder's
+move can choke them out), as a part about later turns, the facts the hold step reports. The played-out suggestion
+counts the escape's exact chance, however small.
+
+#### Scenario: A 1% escape beats waiting
+
+- **WHEN** a fighter in a bear hug has 15 of 17 stamina and break free has about a 1% chance
+- **THEN** the suggestion is break free
+
+#### Scenario: Low stamina waits for the heuristic
+
+- **WHEN** the same fighter has 4 stamina
+- **THEN** the heuristic ranking (without playouts) puts waiting first; played out, the 1% escape, worth a hold, a pin
+  and the choke, may still come first
