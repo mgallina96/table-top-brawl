@@ -1825,6 +1825,99 @@
           "min_margin": 2
         }
       ]
+    },
+    {
+      "id": "put_out",
+      "name": "stop, drop and roll",
+      "description": "throws themselves down and rolls until the flames are out",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "allow_prone": true,
+      "requires": {
+        "self_has": [
+          "burning"
+        ],
+        "not_clinched": true
+      },
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "burning"
+          ]
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "prone"
+        }
+      ]
+    },
+    {
+      "id": "smother",
+      "name": "beat out the flames",
+      "description": "slaps and smothers the flames on them with a jacket or bare hands",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "requires": {
+        "target_has": [
+          "burning"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "remove",
+          "conds": [
+            "burning"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "throw_firebomb",
+      "name": "throw a firebomb",
+      "description": "hurls a bottle of burning spirit that bursts into flames where it lands",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "holding_tag": "molotov",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "always": [
+        {
+          "step": "throw_held"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        },
+        {
+          "step": "break_held"
+        }
+      ]
     }
   ]
 }

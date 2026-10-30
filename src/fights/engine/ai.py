@@ -86,6 +86,9 @@ HARM = {
     "cornered": 1.0,
     "prone": 3.0,
     "bleeding": 2.0,
+    "burning": 3.5,  # per instance: more than bleeding, since it spreads and a cell can light it again
+    "poisoned": 2.0,  # per instance, like bleeding
+    "wet": 0.5,  # slippery; what it is worth against a fire comes from the burning it removes
     "pinned": 4.0,
     "unconscious": 10.0,
     "compelled": 2.0,
@@ -516,8 +519,8 @@ def trouble_of(e: Expect, c: dict) -> float:  # noqa: PLR0911  one answer per ki
         return -e.p * harm_of("down")
     if ev is EV.ConditionApplied:
         return e.p * cond_trouble(e.what, c)
-    if ev is EV.ConditionRemoved:
-        return -e.p * cond_trouble(e.what, c)
+    if ev is EV.ConditionRemoved:  # a removal takes every instance of a stacking kind
+        return -e.p * cond_trouble(e.what, c) * (len(R.instances(c, e.what)) if e.what in R.STACKING else 1)
     if ev in (EV.Disarmed, EV.ObjectThrown, EV.ObjectBroke):
         return e.p * weapon_worth(c, s["holding"]) / 2 if s.get("holding") else 0.0
     if ev is EV.CaughtBreath:
@@ -606,7 +609,7 @@ def _worth_target(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911  one an
         knob = "debuff" if ev is EV.Disarmed and not friend else None
         return [Part(label, _signed(x, friend=friend), knob, _h(x, friend=friend))]
     if ev is EV.ConditionApplied:
-        if e.what != "bleeding" and R.has(t, e.what):
+        if e.what not in R.STACKING and R.has(t, e.what):  # a stacking kind adds an instance
             return []
         return _condition_part(
             e.what, trouble_of(e, t), look, "grapple" if e.what == "pinned" else "debuff", friend=friend
@@ -2880,7 +2883,7 @@ def trouble(c: dict) -> float:
     s = R.st(c)
     t = s["max_hp"] - s["hp"]
     for cond, timer in s["conditions"].items():
-        t += harm_of(cond) * (len(timer) if cond == "bleeding" and isinstance(timer, list) else 1)
+        t += harm_of(cond) * (len(timer) if cond in R.STACKING and isinstance(timer, list) else 1)
     if R.pinned_by(c):
         t += harm_of("pinned") + PIN_TROUBLE
     if R.hold_lock(c):

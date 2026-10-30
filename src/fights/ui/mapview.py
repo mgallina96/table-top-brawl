@@ -773,7 +773,9 @@ LIGHT_SHARE = 0.35  # the most a light brightens a background (on its own cell),
 FADE_GREY = "#9e9e9e"  # a hurt fighter's label fades toward it
 FADE_MAX = 0.7  # ... never more than this (the side stays recognisable)
 BLEED_BG = "#4a1414"  # the marker of a bleeding fighter
-HELD_BG = "#3a1f4a"  # ... of a pinned one or one in a hold (wins over bleeding)
+BURN_BG = "#5a2a08"  # ... of a burning one (wins over bleeding)
+POISON_BG = "#1f3a1a"  # ... of a poisoned one (after bleeding)
+HELD_BG = "#3a1f4a"  # ... of a pinned one or one in a hold (wins over burning and bleeding)
 PATH_MARK = ("∙ ", "bold #d0dce8")  # a cell of the move's path
 THEN_MARK = ("∙ ", "bold #9fd8a8")  # a cell of the move after the action's path
 LINE_MARK = ("∙ ", "bold #e0b050")  # a cell of a throw's or a shot's line
@@ -802,15 +804,19 @@ def fade(c: dict, col: str) -> str:
 
 
 def marker(c: dict) -> str | None:
-    """The background marker of a fighter's cell: HELD_BG, BLEED_BG or None.
+    """The background marker of a fighter's cell, or None.
 
-    The background marker of a fighter's cell: HELD_BG pinned or in a submission hold, else BLEED_BG bleeding, else
-    None.
+    The first that applies: HELD_BG pinned or in a submission hold, BURN_BG burning, BLEED_BG bleeding, POISON_BG
+    poisoned.
     """
     if R.has(c, "pinned") or R.hold_lock(c):
         return HELD_BG
+    if R.instances(c, "burning"):
+        return BURN_BG
     if R.bleeds(c):
         return BLEED_BG
+    if R.instances(c, "poisoned"):
+        return POISON_BG
     return None
 
 

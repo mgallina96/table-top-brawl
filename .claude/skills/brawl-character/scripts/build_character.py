@@ -58,6 +58,9 @@ CONDITIONS = (
     "cornered",
     "prone",
     "bleeding",
+    "burning",  # bleeding that can be put out, spreads in a clinch and is cancelled by wet
+    "poisoned",  # bleeding under its own name
+    "wet",  # soaked: cancels burning, slippery
     "pinned",
     "guarding",
     "bracing",
@@ -719,7 +722,10 @@ def _check_holding(holding: dict, errors: list, warnings: list) -> None:
     for k, v in holding.get("range_mod", {}).items():
         if k not in RANGES or not isinstance(v, int) or not MIN_RANGE_MOD <= v <= MAX_RANGE_MOD:
             errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
-    for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds"}:
+    for e in holding.get("inflicts", []):
+        if (e.get("cond") if isinstance(e, dict) else e) not in CONDITIONS:
+            errors.append(f"starting_holding.inflicts: unknown condition '{e}' (allowed: {', '.join(CONDITIONS)})")
+    for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds", "inflicts"}:
         errors.append(f"starting_holding: unknown field '{k}'")
     for k, v in holding.get("requires", {}).items():
         if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:

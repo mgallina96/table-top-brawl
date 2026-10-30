@@ -108,6 +108,15 @@
             "prone"
           ],
           "text": "skids on a wet patch of polished floor"
+        },
+        {
+          "when": "enter",
+          "conditions": [
+            {
+              "cond": "wet",
+              "turns": 3
+            }
+          ]
         }
       ],
       "tile": "puddle"

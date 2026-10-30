@@ -61,6 +61,27 @@ def cond_words(e: str | dict | Cond, *, margin: bool = True) -> str:
     return c.cond + (f" ({', '.join(bits)})" if bits else "")
 
 
+INFLICT_WORDS = {
+    "burning": "sets them alight",
+    "wet": "soaks them",
+    "poisoned": "poisons them",
+    "bleeding": "makes them bleed",
+}
+
+
+def inflict_words(o: dict) -> list[str]:
+    """What an object's `inflicts` say in words, one phrase per entry ("sets them alight", "gives them dazed")."""
+    out = []
+    for e in o.get("inflicts") or []:
+        if isinstance(e, (str, dict)):
+            c = entry(e)
+            out.append(
+                INFLICT_WORDS.get(c.cond, f"gives them {c.cond}")
+                + (f" (margin>={c.min_margin})" if c.min_margin else "")
+            )
+    return out
+
+
 # --------------------------------------------------------------------------- the steps themselves
 
 

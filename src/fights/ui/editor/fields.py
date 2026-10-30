@@ -48,7 +48,7 @@ class Field:
 CONDS_HELP = (
     "One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how "
     "many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; "
-    "for bleeding it sets that instance). List bleeding twice for two instances."
+    "for bleeding, burning and poison it sets that instance). List one twice for two instances."
 )
 
 
@@ -553,6 +553,14 @@ OBJECT_SECTIONS = [
                 tuple(STAT_SPECS),
             ),
             Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
+            Field(
+                "inflicts",
+                "conds",
+                "inflicts",
+                "The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). "
+                + CONDS_HELP,
+                tuple(R.CONDITIONS),
+            ),
             Field(
                 "range_mod",
                 "rangemod",

@@ -1295,8 +1295,8 @@ def give(c: dict, cond: str, by: dict | None = None) -> None:
     elif cond == "wounded":
         s["knockdowns"] = s.get("knockdowns", 0) + 1
         s["conditions"]["wounded"] = None
-    elif cond == "bleeding":
-        s["conditions"]["bleeding"] = [3]
+    elif cond in R.STACKING:
+        s["conditions"][cond] = [3]
     elif cond == "compelled":
         s["conditions"]["compelled"] = 2
         s["compelled"] = {

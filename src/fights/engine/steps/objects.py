@@ -105,6 +105,15 @@ class ThrowHeld(Step):
         return [Expect(EV.ObjectThrown, 1.0 if R.st(ctx.actor).get("holding") else 0.0, on="self")]
 
 
+def _sweep(ctx: StepCtx, name: str, cell: tuple[int, int] | None) -> None:
+    """Take the last object called `name` that lies on `cell` off the ground (the one a throw just left there)."""
+    ground = R.ground_of(ctx.actor)
+    for o in reversed(ground):
+        if o["name"] == name and (o.get("at") is None or cell is None or tuple(o["at"]) == tuple(cell)):
+            ground.remove(o)
+            return
+
+
 class BreakHeld(Step):
     """What the actor holds breaks on a hit when it is breakable."""
 
@@ -119,10 +128,12 @@ class BreakHeld(Step):
         return None
 
     def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
-        """A breakable object is gone (`ObjectBroke`)."""
+        """A breakable object is gone (`ObjectBroke`); a thrown one too, off the cell where it landed."""
         held = ctx.held
         if held and "breakable" in held.get("tags", []):
             ctx.sa["holding"] = None
+            if Q.thrown(ctx.a) and ctx.target is not None:  # throw_held put the copy on their cell: it broke there
+                _sweep(ctx, held["name"], R.position(ctx.target))
             ctx.ev.emit(EV.ObjectBroke(by=R.fid(ctx.actor), item=held["name"]))
 
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
@@ -130,8 +141,8 @@ class BreakHeld(Step):
         return ["A breakable object breaks on a hit"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
-        """`ObjectBroke`, when what the actor holds is breakable (and isn't thrown: that already loses it)."""
+        """`ObjectBroke`, when what the actor holds is breakable (a thrown one is already lost: no chance)."""
         held = R.st(ctx.actor).get("holding") or {}
-        if Q.thrown(ctx.a):
-            return []
+        if Q.thrown(ctx.a):  # the throw already loses it (ObjectThrown); a hit only breaks it where it landed
+            return [Expect(EV.ObjectBroke, 0.0, on="self")]
         return [Expect(EV.ObjectBroke, 1.0 if "breakable" in held.get("tags", []) else 0.0, on="self")]

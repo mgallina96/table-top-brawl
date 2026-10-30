@@ -57,6 +57,7 @@ def obj_label(o: dict) -> str:
         bits.append(" ".join(f"{k}{v:+d}" for k, v in o["range_mod"].items()))
     if o.get("bleeds"):
         bits.append("bleeds")
+    bits += Q.inflict_words(o)
     return " ".join(bits)
 
 
@@ -145,6 +146,7 @@ def obj_details(o: dict) -> str:
     lines.append(f"damage: {dmg}" + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else ""))
     if o.get("bleeds") or "sharp" in o.get("tags", []):
         lines.append("wounds cause bleeding")
+    lines += [f"a hit {words}" for words in Q.inflict_words(o)]
     if o.get("range_mod"):
         lines.append("to hit by distance: " + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items()))
     return "\n".join(lines)

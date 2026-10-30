@@ -83,7 +83,7 @@ Goes in `on_hit`, `on_crit`, `on_miss`; any action.
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 | `cond` | one of the conditions | The condition (dazed, prone, pinned, bleeding, ...). |
 | `on` | one of: target, self | Who gets it: the defender (target), or the actor (self: the price of a miss, a stance). |
-| `turns` | number | Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances. |
+| `turns` | number | Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 
 ### `remove`
 
@@ -249,7 +249,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | `escape_penalty` | number | To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked. |
 | `hold.stamina` | number | Stamina the locked defender loses at the end of each of their turns. |
 | `hold.damage` | dice (NdS) | Damage the locked defender takes at the end of each of their turns (can down them). |
-| `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances. |
+| `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `pass_out.at` | number | From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious. |
 | `pass_out.turns` | number | How many of their own turns they stay unconscious (default 3). |
 | `pass_out.check` | a stat: STR, AGI, END, TEC, WIT, NRV | Stat for the pass-out check (default END). |
@@ -298,6 +298,7 @@ An object is `{"name", "tags", ...}` with optional fields:
 - `range_mod`: see `ranged` below.
 - `bleeds`: true → a hit with this object makes the target bleed (`sharp` objects always do; use `bleeds` for things that aren't sharp tools: a bullet, an arrow; a sling doesn't). Each hit adds a bleeding stack.
 - `damage_stat`: stat that adds (stat − 4) // 2 to the damage, or `"STR|TEC"` for the better of two. Defaults to the action's (STR).
+- `inflicts`: a list of conditions a hit with this object gives, each a name or `{"cond", "min_margin", "turns"}` (a torch: `[{"cond": "burning", "min_margin": 2}]`; a water bucket: `["wet"]`; a poisoned dagger: `[{"cond": "poisoned", "min_margin": 2}]`). A molotov is tagged `molotov` and thrown with the common `throw_firebomb`.
 - tags: light, heavy, swingable, throwable, breakable, sharp, ranged. A `ranged` object (bow, pistol, sling) is used with the common `shoot` action (TEC vs AGI, cost 1, any range); ammunition is not tracked. `range_mod` is a to-hit modifier per distance for the weapon, `{"striking": -2, "clinch": -5}`: a pistol needs none (works in a clinch), a bow or rifle should be bad up close (clinch −4 to −6), a sniper rifle could add `"apart": 1`. Always give it an explicit `damage`; it can't be swung or thrown unless it also has `swingable`/`throwable`, and it never dazes. `damage_stat` is empty by default for shooting, so a gun's damage doesn't depend on STR. `heavy` or `requires.STR` ≥ 5 → dazed on margin ≥ 3 when swung; `sharp` → bleeding. A light object that needs skill is a `requires` on TEC plus an explicit `damage` (katana: `{"TEC": 6}`, `1d10`, `damage_stat` `TEC`; greatsword: `{"STR": 7, "TEC": 5}`, `1d12`, `STR|TEC`).
 Use these on `starting_holding`. `starting_holding` can also be just the name of an object from `common_objects/` (e.g. `"baseball bat"`, `"pistol"`, `"kitchen knife"`), which the builder expands; prefer that when one fits, and write a full object only for something personal (a mother's hardback library book). Dropped objects keep all their fields.
 
@@ -314,6 +315,9 @@ Actions may inflict (`condition` steps in `on_hit`, `on_crit` or `on_miss`) only
 | cornered | 0 | −2 vs AGI defense | until removed |
 | prone | −1 | −2 | until removed; drops held object; only allow_prone actions |
 | bleeding | — | — | 3 per instance; −1 HP per owner's turn for each active instance. Instances stack: each keeps its own 3 turns, overlapping ones add up |
+| burning | 0 | 0 | 4 per instance; −1 HP per owner's turn for each instance, stacking like bleeding. Put out by the common `put_out` (stop, drop and roll: costs 2 stamina, leaves them prone, not while clinched) or `smother` (a neighbour beats it out); spreads in a clinch (the partner rolls d10 + AGI against 9 at the end of the burning fighter's turn); `wet` and `burning` cancel each other |
+| poisoned | 0 | 0 | 5 per instance; −1 HP per owner's turn for each instance, stacking like bleeding; nothing else |
+| wet | 0 | 0 | 3; soaked: puts out `burning` (and a burning hit on a wet fighter only dries them), slippery (−1 to defend against a trip or a shove, +1 against a grab, −1 on AGI checks of cells and falls) |
 | pinned | 0 | −3 | until break_free / clinch ends; only allow_pinned actions |
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |

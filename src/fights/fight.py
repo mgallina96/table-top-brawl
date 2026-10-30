@@ -1066,8 +1066,9 @@ class RosterScreen(PanelKeys, ModalScreen):
         out.append(f"HP {b['hp']}/{b['max_hp']} ({b['hp_band']})\n")
         out.append(f"Stamina {b['stamina']}/{b['max_stamina']} ({b['stamina_band']})\n")
         conds = ", ".join(b["conditions"]) or "-"
-        if b["bleeding_stacks"]:
-            conds += f" (bleeding x{b['bleeding_stacks']})"
+        for kind in R.STACKING:
+            if b.get(f"{kind}_stacks"):
+                conds += f" ({kind} x{b[f'{kind}_stacks']})"
         out.append(f"Conditions: {conds}\n")
         out.append(f"Holding: {b['holding'] or '-'}\n")
         if oid[0] == "l":

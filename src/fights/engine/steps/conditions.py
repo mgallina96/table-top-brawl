@@ -20,6 +20,19 @@ def _margin_words(p: dict) -> str:
     return f" ({', '.join(bits)})" if bits else ""
 
 
+def condition_facts(c: dict | None, cond: str, on: str = "target", p: float = 1.0) -> list[Expect]:
+    """The facts of giving `cond` to `c` (`on`: "target" or "self"), by the cancel rule of R.apply().
+
+    A `ConditionApplied`; when `c` has the condition `cond` cancels, its `ConditionRemoved` too (for `burning` on a wet
+    fighter, instead of the `ConditionApplied`). `p` is the chance the fact happens (a cell effect's failed check).
+    """
+    other = R.CANCELS.get(cond)
+    if c is not None and other and R.has(c, other):
+        gone = [Expect(EV.ConditionRemoved, p, on=on, what=other)]
+        return gone if cond == "burning" else [*gone, Expect(EV.ConditionApplied, p, on=on, what=cond)]
+    return [Expect(EV.ConditionApplied, p, on=on, what=cond)]
+
+
 class Condition(Step):
     """A condition on the defender or the actor; the ones of one side are applied together, at the end of their slot."""
 
@@ -56,9 +69,9 @@ class Condition(Step):
         }.get((_who(p), view.where or "on_hit"), "Gives")
         return [f"{label}: {p['cond']}{_margin_words(p)}"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
-        """`ConditionApplied`, for the defender or the actor."""
-        return [Expect(EV.ConditionApplied, 1.0, on=_who(p), what=p["cond"])]
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`ConditionApplied`, for the defender or the actor (by the cancel rule: see condition_facts())."""
+        return condition_facts(ctx.actor if _who(p) == "self" else ctx.target, p["cond"], _who(p))
 
 
 class Remove(Step):

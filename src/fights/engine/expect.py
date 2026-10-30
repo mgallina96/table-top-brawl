@@ -23,6 +23,7 @@ from fights.engine import resolve as R
 from fights.engine import steps as S
 from fights.engine.steps import query as Q
 from fights.engine.steps.base import Expect, dice_dist, shifted
+from fights.engine.steps.conditions import condition_facts
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -178,7 +179,10 @@ def engage_cell(a: dict, actor: dict, target: dict, scene: Sequence[dict], grid:
 def fail_chance(c: dict, eff: dict) -> float:
     """The chance `c` fails a cell effect's check (d10 + the stat against its dc): 1 for an effect without one."""
     chk = eff.get("check")
-    return 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(c, chk["stat"]) - 1) / 10))
+    if not chk:
+        return 1.0
+    wet = sum(v for _, v in R.wet_term(c, chk["stat"]))  # slippery: a point less on the check
+    return min(1.0, max(0.0, (chk["dc"] - R.stat(c, chk["stat"]) - wet - 1) / 10))
 
 
 def effect_events(c: dict, eff: dict, *, soft: int = 0) -> list[Expect]:
@@ -189,7 +193,7 @@ def effect_events(c: dict, eff: dict, *, soft: int = 0) -> list[Expect]:
     p = fail_chance(c, eff)
     if not p:
         return []
-    out = [Expect(EV.ConditionApplied, p, what=cond) for cond, _ in R.cond_entries(eff.get("conditions", []))]
+    out = [f for cond, _ in R.cond_entries(eff.get("conditions", [])) for f in condition_facts(c, cond, p=p)]
     if eff.get("damage"):
         out.append(Expect(EV.Damaged, p, shifted(dice_dist(eff["damage"]), -soft, floor=0)))
     return out
