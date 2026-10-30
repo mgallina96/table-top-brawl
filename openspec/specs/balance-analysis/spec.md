@@ -53,12 +53,12 @@ accepts in a `*_tags_any` group or excludes in `*_tags_not` that nobody carries.
 ### Requirement: Guideline warnings
 
 The system SHALL add the character builder's checks on an action as warnings (when the builder skill is
-present), and SHALL warn when a condition entry has a `min_margin` where nothing is rolled (`on_miss_self`, a
-hold's conditions, `self_conditions` of a self action that doesn't roll against clinchers).
+present), and SHALL warn when a condition entry has a `min_margin` where nothing is rolled (a `condition` step in `on_miss`, `before` or `always`, a
+hold's conditions, a step in `on_hit` of a self action that doesn't roll against clinchers).
 
 #### Scenario: Pointless margin
 
-- **WHEN** a self action's `self_conditions` has `{"cond": "guarding", "min_margin": 2}`
+- **WHEN** a self action's `on_hit` has `{"step": "condition", "on": "self", "cond": "guarding", "min_margin": 2}`
 - **THEN** the lint warns that min_margin has no effect there
 
 ### Requirement: Sheet and creature lint

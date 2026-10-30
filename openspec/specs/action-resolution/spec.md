@@ -11,9 +11,9 @@ only reports flags.
 
 The system SHALL treat resolving one action, with the move before it and the move after it, as the actor's whole
 turn. At the start it SHALL clear the actor's `guarding` and `bracing` and give +1 stamina (capped at the maximum,
-and not while `winded`). It SHALL then move the actor to the requested cell, if any (an action with `move` carries the
+and not while `winded`). It SHALL then move the actor to the requested cell, if any (an action with a `dash` step carries the
 movement itself), subtract the action's `cost` once the actor stands where the action is made from (after the move
-and a closing action's step-in), and resolve the action from there. After the action it SHALL move the actor to the
+and a `close_in` step), and resolve the action from there. After the action it SHALL move the actor to the
 requested second cell (`then`), if any and still legal, and only then apply the turn's `shoved` and `stay` cell
 effects, bleeding and the actor's condition timers. A cell effect that incapacitates the actor on the move before the
 action SHALL end the turn there: the action is not taken and its cost not paid (see grid-movement, "A fall on the way
@@ -69,7 +69,7 @@ modifiers. A stat spec `"A|B"` SHALL use the higher of the two stats. A margin a
 
 #### Scenario: Better of two stats
 
-- **WHEN** an action rolls `attack: "STR|AGI"` and the actor has STR 4, AGI 8
+- **WHEN** an action has `roll.attack` `"STR|AGI"` and the actor has STR 4, AGI 8
 - **THEN** the roll adds 8
 
 #### Scenario: No roll
@@ -186,7 +186,7 @@ tick.
 Distance between two characters SHALL be `apart`, `striking` or `clinch`, derived from their positions on the map
 and the clinch relations in the fight state (see grid-movement and grappling), never stored. Characters who are
 dead, fled, unplaced or not in the scene SHALL be `apart`. An action's `range` SHALL list the distances it can be used
-from (default: all), checked from the actor's cell after the move. Its `set_range` SHALL add or end the clinch
+from (default: all), checked from the actor's cell after the move. Its `clinch` and `unclinch` steps SHALL add or end the clinch
 relation on a hit, and SHALL move fighters only as closing and slipping away describe. Leaving a clinch SHALL release
 a pin or submission between the two.
 
@@ -298,7 +298,7 @@ grappling spec, "A clinch ends when one of the pair goes down").
 and counts as prone. Inflicting it by any route SHALL drop the held object, end a submission on them (a pin stays) and
 raise `<name>:unconscious`. It SHALL do nothing to someone already down. At the end of each of their skipped turns the
 timer SHALL tick, and at 0 they SHALL wake up dazed (`<name>:woke_up`). A single hit of 4 or more damage SHALL wake them
-early, but not the hit that knocked them out. `remove_target_conditions: ["unconscious"]` SHALL also wake them.
+early, but not the hit that knocked them out. A `remove` step on the defender for `unconscious` SHALL also wake them.
 
 #### Scenario: Hard hit wakes
 

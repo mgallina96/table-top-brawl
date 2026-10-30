@@ -7,13 +7,13 @@ wants to yield (the same mechanism with no compeller), and running away from a f
 ## Requirements
 ### Requirement: Compel spec
 
-An action's `compel` SHALL say what the defender must use: `category` (one or a list of categories) and/or `actions` (
+An action's `compel` step SHALL say what the defender must use: `category` (one or a list of categories) and/or `actions` (
 ids). Its other fields SHALL default as follows: `target` free, `turns` 1, `min_margin` 0, `fallback` free, `resist` NRV
 vs 8, `broken_by_damage` none. The data validators SHALL require `resist` to be stated.
 
 #### Scenario: Defaults
 
-- **WHEN** an action has `compel: {"category": "strike", "resist": {"stat": "NRV", "dc": 8}}`
+- **WHEN** an action has `on_hit: [{"step": "compel", "category": "strike", "resist": {"stat": "NRV", "dc": 8}}]`
 - **THEN** the defender must use a strike on any target for 1 turn, and acts freely if they can't
 
 ### Requirement: Landing a compulsion
@@ -94,7 +94,7 @@ which the compulsion was gained.
 
 A compulsion with `broken_by_damage` N SHALL end, with `<name>:shook_off`, when a later single hit deals N or more
 damage to the compelled character. The hit that landed the compulsion SHALL not count.
-`remove_target_conditions: ["compelled"]` SHALL also end it.
+A `remove` step on the defender for `compelled` SHALL also end it.
 
 #### Scenario: Snapped out of it
 

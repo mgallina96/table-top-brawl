@@ -70,7 +70,7 @@ actor's pin on a hit.
 
 ### Requirement: Submission progress
 
-An action with `submission` (`true` meaning `{lock_at: 2}`) SHALL add 1 to the defender's submission progress on each
+An action with a `submission` step (a bare `{"step": "submission"}` meaning `lock_at` 2) SHALL add 1 to the defender's submission progress on each
 hit and record who applied it. Progress started by someone else SHALL be reset before counting. No progress SHALL be
 added to a defender the hit itself put down or out cold. A defender who already couldn't act (down or unconscious,
 pinned after being clinched again) SHALL gain progress and be locked as usual, but SHALL get no pass-out check and no
@@ -162,10 +162,10 @@ victim, when the victim goes down, dies or passes out, and when a different char
 
 ### Requirement: Interrupting a hold
 
-An action with `interrupt` SHALL only be usable on a defender who holds someone (pins them or has them in a submission),
-and it needs the other characters in the scene to know that. On a hit with at least `min_margin`, every character the
-defender holds SHALL be released, their distance to the defender SHALL be set to the interrupt's `range` (default
-striking), and `<victim>:released` SHALL be raised. The action's own `set_range` SHALL still set the actor–defender
+An action with a `break_holds` step SHALL only be usable on a defender who holds someone (pins them or has them in a submission),
+and it needs the other characters in the scene to know that. On a hit with at least the step's `min_margin`, every character the
+defender holds SHALL be released, their distance to the defender SHALL be set to the step's `range` (default
+striking), and `<victim>:released` SHALL be raised. The action's own `clinch` or `unclinch` step SHALL still set the actor–defender
 distance. The common `pull_off` SHALL use range striking and leave the actor clinched with the holder.
 
 #### Scenario: Pulling someone off an ally

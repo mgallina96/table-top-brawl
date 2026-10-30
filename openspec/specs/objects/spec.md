@@ -61,13 +61,13 @@ SHALL be refused, naming the missing stats. The common `pick_up` SHALL need empt
 
 ### Requirement: Damage of a held object
 
-An action with `held_damage` SHALL use the held object's dice instead of its own:
+An action whose `damage` step has `held: true` SHALL use the held object's dice instead of the step's own `dice`:
 
 - the object's own `damage`; otherwise
 - from its highest `requires` value: ≤1 1d4, ≤3 1d6, ≤5 1d8, more 1d10; otherwise
 - from its tags: `heavy` 1d10, else 1d6.
 
-The object's `damage_stat`, when set, SHALL replace the action's.
+The object's `damage_stat`, when set, SHALL replace the step's `stat`.
 
 #### Scenario: From requirements
 
@@ -76,7 +76,7 @@ The object's `damage_stat`, when set, SHALL replace the action's.
 
 ### Requirement: Thrown objects
 
-An action with `held_after: "drop"` SHALL throw the object: it leaves the hand whether the throw hits or misses, and
+An action with a `throw_held` step (in `always`) SHALL throw the object: it leaves the hand whether the throw hits or misses, and
 joins the pool on the target's cell. A throw SHALL reach at most 6 cells. A thrown object SHALL do one die step less
 on the ladder d4, d6, d8, d10, d12 when it has its own damage. Without its own damage it SHALL do 1d4 / 1d6 / 1d8 by
 requirement (≤1 / ≤5 / more), or 1d8 heavy / 1d6 otherwise.
@@ -93,7 +93,7 @@ requirement (≤1 / ≤5 / more), or 1d8 heavy / 1d6 otherwise.
 
 ### Requirement: Breaking
 
-An action with `held_after: "break_if_breakable"` SHALL destroy a held object tagged `breakable` on a hit, so it doesn't
+An action with a `break_held` step SHALL destroy a held object tagged `breakable` on a hit, so it doesn't
 join the pool.
 
 #### Scenario: Bottle breaks

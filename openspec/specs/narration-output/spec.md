@@ -83,7 +83,7 @@ happens (`auto`, no target) SHALL be said through its effects only.
 
 #### Scenario: A miss
 
-- **WHEN** an action that deals damage (its own `damage` or the held object's, like `shoot`) misses
+- **WHEN** an action that deals damage (its own `damage` step or the held object's, like `shoot`) misses
 - **THEN** the head sentence ends with ", but it misses", so a narrator never has the blow land without effect
 
 #### Scenario: A miss with no damage
@@ -471,12 +471,12 @@ The system SHALL record, next to every d10 total in an outcome record, the terms
 
 #### Scenario: A rattled jab
 
-- **WHEN** A (AGI 5, rattled) jabs B (AGI 5) with `attack: AGI`, `defense: AGI`, and the dice come up 5 and 2
+- **WHEN** A (AGI 5, rattled) jabs B (AGI 5) with `roll` `attack: AGI`, `defense: AGI`, and the dice come up 5 and 2
 - **THEN** `attack_roll` is 9 with `attack_parts` `[["d10", 5], ["AGI", 5], ["rattled", -1]]`, `defense_roll` is 7 with `defense_parts` `[["d10", 2], ["AGI", 5]]`, and `margin` is 2
 
 #### Scenario: The higher stat counts
 
-- **WHEN** an action with `attack: "STR|AGI"` is used by someone with STR 4 and AGI 6
+- **WHEN** an action with `roll.attack` `"STR|AGI"` is used by someone with STR 4 and AGI 6
 - **THEN** `attack_parts` has `["AGI", 6]` and no STR term
 
 #### Scenario: A stance absorbs
