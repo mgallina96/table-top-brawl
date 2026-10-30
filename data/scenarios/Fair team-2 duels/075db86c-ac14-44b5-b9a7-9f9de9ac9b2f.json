@@ -1,0 +1,131 @@
+{
+  "name": "The Bridge (2v2)",
+  "briefing": "A plank bridge high over a gorge: crossbows on the ledges, rams by the broken planks, chains in the middle, gaps in the hoarding. Below, spiked rocks and a cold stream; rope ladders at either end are the only way back up. Two a side, and the planks are narrow.",
+  "map": "aa5dc74f-daa8-487d-b0be-cda486e63c33.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        10,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        30,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        10,
+        11,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        30,
+        11,
+        1
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        17,
+        4,
+        1
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        23,
+        4,
+        1
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        20,
+        6,
+        1
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        12,
+        6
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        28,
+        6
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "West 1",
+      "side": "west",
+      "at": [
+        1,
+        6,
+        1
+      ]
+    },
+    {
+      "label": "West 2",
+      "side": "west",
+      "at": [
+        1,
+        5,
+        1
+      ]
+    },
+    {
+      "label": "East 1",
+      "side": "east",
+      "at": [
+        39,
+        6,
+        1
+      ]
+    },
+    {
+      "label": "East 2",
+      "side": "east",
+      "at": [
+        39,
+        5,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "west",
+      "text": "the west team holds the bridge"
+    },
+    {
+      "type": "last_side",
+      "side": "east",
+      "text": "the east team holds the bridge"
+    }
+  ],
+  "waves": []
+}

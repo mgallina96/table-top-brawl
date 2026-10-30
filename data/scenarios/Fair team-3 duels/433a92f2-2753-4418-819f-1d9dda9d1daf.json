@@ -1,0 +1,125 @@
+{
+  "name": "Death Match (3v3)",
+  "briefing": "Two gates, one pit, blades turning by the spikes. A katana and a frying pan lie in the sand. Three a side, and only one team walks out.",
+  "map": "29365e32-5dbd-424f-8eff-fe5558470687.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "blade_trap",
+      "at": [
+        12,
+        9
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        17,
+        10
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "katana",
+      "at": [
+        14,
+        8
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        15,
+        11
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        14,
+        1
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        13,
+        1
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        15,
+        1
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        15,
+        18
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        16,
+        18
+      ],
+      "lethality": "dead"
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        14,
+        18
+      ],
+      "lethality": "dead"
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team walks out of the pit"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team walks out of the pit"
+    }
+  ],
+  "waves": [
+    {
+      "when": {
+        "round": 5
+      },
+      "message": "The south gate grinds open and something dead shambles onto the sand.",
+      "fighters": [
+        {
+          "creature": "ghoul",
+          "at": [
+            14,
+            19
+          ],
+          "side": "ghoul",
+          "lethality": "dead"
+        }
+      ]
+    }
+  ]
+}
