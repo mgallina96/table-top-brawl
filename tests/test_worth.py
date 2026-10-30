@@ -183,12 +183,3 @@ class TestParts:
         AI.value(scramble, a, None, None, [a, b], why=parts, style=AI.NEUTRAL)
         up = dict(parts)["getting up"]
         assert 0 < up < AI.GETTING_UP  # worth 8 only when it works
-
-    def test_the_old_model_is_still_there_to_compare(self, duo, monkeypatch):
-        a, b = duo
-        jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
-        scores = {}
-        for mode in ("legacy", "rules"):
-            monkeypatch.setattr(AI, "SCORE", mode)
-            scores[mode] = AI.value(jab, a, b, None, [a, b], style=AI.NEUTRAL)
-        assert abs(scores["legacy"] - scores["rules"]) < 0.5

@@ -1,6 +1,6 @@
 """BranchDice and exact playouts (v2-ai-from-rules): the rolls of a resolution enumerated with their exact weights.
 
-`explore()` runs a resolution once per way its dice can go; the AI's `lookahead_exact()` merges the branches, coarsens
+`explore()` runs a resolution once per way its dice can go; the AI's `lookahead()` merges the branches, coarsens
 the alike ones, caps them and scores the weighted mean. Here: the dice, the agreement of `R.expect()` with the
 branches of resolve() for every fixture action, merging, coarsening, the cap and what a suggestion leaves alone.
 """
@@ -109,7 +109,7 @@ class TestAgreement:
             assert said == pytest.approx(seen, abs=1e-9)
 
 
-EXACT = AI.DUEL._replace(exact=True)
+EXACT = AI.DUEL
 
 
 def jab_of(actor):
@@ -117,7 +117,7 @@ def jab_of(actor):
 
 
 def move_of(actor, target, a, **kw):
-    """A suggestion entry for lookahead_exact(): the action on the target, nothing else."""
+    """A suggestion entry for lookahead(): the action on the target, nothing else."""
     return {"action": a, "target": target, "object": None, "compel_target": None, **kw}
 
 
@@ -188,7 +188,7 @@ class TestExactPlayouts:
     def test_the_cap_drops_the_lightest_and_says_so(self, make_char):
         a, b = make_char("A"), make_char("B")
         put([a, b], (3, 4), (4, 4))
-        mean, info = AI.lookahead_exact(move_of(a, b, jab_of(a)), a, [a, b], branches=2, depth=1, env=set())
+        mean, info = AI.lookahead(move_of(a, b, jab_of(a)), a, [a, b], branches=2, depth=1, env=set())
         assert info["branches"] <= 2 and info["pruned"] > 0 and mean == mean
         ranked = AI.suggest(a, [a, b], set(), budget=EXACT._replace(branches=2))
         assert any("pruned" in AI.explain(r) for r in ranked if r.get("simulated"))
@@ -222,28 +222,28 @@ class TestExactPlayouts:
     def test_exact_ties_go_to_the_heuristic(self):
         mk = lambda i, score, heur: {"_i": i, "score": score, "heuristic": heur}  # noqa: E731
         top = [mk(0, 2.0, 1.0), mk(1, 2.0, 1.5), mk(2, 1.99, 9.0)]
-        tied = AI._mark_exact_ties(top)  # noqa: SLF001
+        tied = AI._mark_ties(top)  # noqa: SLF001
         assert [r["_i"] for r in tied] == [1, 0]
         assert tied[1].get("tied") and not tied[0].get("tied") and top[2] not in tied
         assert all(r.get("tie_group") for r in tied)
 
     def test_a_difference_of_a_hundredth_is_no_tie(self):
         mk = lambda i, score: {"_i": i, "score": score, "heuristic": 0.0}  # noqa: E731
-        assert len(AI._mark_exact_ties([mk(0, 1.0), mk(1, 0.99)])) == 1  # noqa: SLF001
+        assert len(AI._mark_ties([mk(0, 1.0), mk(1, 0.99)])) == 1  # noqa: SLF001
 
     def test_depth_zero_is_the_moves_own_branches(self, make_char):
         a, b = make_char("A"), make_char("B")
         put([a, b], (3, 4), (4, 4))
         wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
-        mean, info = AI.lookahead_exact(move_of(a, b, wait), a, [a, b], depth=0, env=set())
+        mean, info = AI.lookahead(move_of(a, b, wait), a, [a, b], depth=0, env=set())
         assert mean == pytest.approx(0.0) and info["pruned"] == 0
 
     def test_the_reply_is_played(self, make_char):
         a, b = make_char("A"), make_char("B", stats={"STR": 9, "AGI": 9, "TEC": 9})
         put([a, b], (3, 4), (4, 4))
         wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
-        alone, _ = AI.lookahead_exact(move_of(a, b, wait), a, [a, b], depth=0, env=set())
-        replied, _ = AI.lookahead_exact(move_of(a, b, wait), a, [a, b], depth=1, env=set())
+        alone, _ = AI.lookahead(move_of(a, b, wait), a, [a, b], depth=0, env=set())
+        replied, _ = AI.lookahead(move_of(a, b, wait), a, [a, b], depth=1, env=set())
         assert replied < alone  # the stronger one hits back
 
     def test_a_decided_fight_plays_no_further(self, make_char):
@@ -253,6 +253,6 @@ class TestExactPlayouts:
             roll={"attack": "STR", "defense": "AGI", "to_hit": 30},
             on_hit=[{"step": "damage", "dice": "1d1"}, {"step": "condition", "cond": "unconscious"}],
         )
-        one, i1 = AI.lookahead_exact(move_of(a, b, blow), a, [a, b], depth=0, env=set())
-        two, i2 = AI.lookahead_exact(move_of(a, b, blow), a, [a, b], depth=3, env=set())
+        one, i1 = AI.lookahead(move_of(a, b, blow), a, [a, b], depth=0, env=set())
+        two, i2 = AI.lookahead(move_of(a, b, blow), a, [a, b], depth=3, env=set())
         assert two == pytest.approx(one) or i2["resolves"] > i1["resolves"]  # the hit ones go no further

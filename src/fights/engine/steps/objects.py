@@ -34,8 +34,6 @@ class Disarm(Step):
         return [Expect(EV.Disarmed, 1.0 if held else 0.0, what=held["name"] if held else "")]
 
 
-
-
 class PickUp(Step):
     """A self action: the actor picks up the object the command names (from the ground, or a new scene object)."""
 

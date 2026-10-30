@@ -306,7 +306,7 @@ class TestThenMoves:
         fight.state, _ = AI.play_turn(fight.state.replace(env=frozenset(ENV)), R.fid(a), Dice(1), picker=pick)
         assert R.position(a) == tuple(m.then)
         r = {"action": m.action, "target": z, "object": None, "compel_target": None, "to": None, "then": (2, 5)}
-        assert len(AI.lookahead(r, a, [a, z], runs=3, env=ENV)) == 3
+        assert AI.lookahead(r, a, [a, z], env=ENV)[1]["branches"] >= 1
         assert R.position(a) == tuple(m.then)  # played on copies
 
     def test_said_in_the_explanation(self, make_char, ground):
@@ -700,7 +700,7 @@ class TestHiddenTraps:
         spring_trap(fight, revealed=(3, 1))  # seen and live: the playouts may spring it, on their own copy
         ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=True)
         for r in ranked[:3]:
-            AI.lookahead(r, a, [a, b], runs=4, env=ENV, grid=g, depth=2)
+            AI.lookahead(r, a, [a, b], env=ENV, grid=g, depth=2)
         assert trap_dict(fight) == {"spent": set(), "revealed": {(3, 1)}}
 
 
@@ -769,7 +769,8 @@ class TestCover:
         R.place_scene(c, (6, 1), [a, b], g)
         throw = next(x for x in R.all_actions(a) if x["id"] == "throw_object")
         assert R.shot_cover(throw, a, b, g)[0] == 2 and R.shot_cover(throw, a, c, g)[0] == 0
-        assert AI.hit_odds(throw, a, b, cover=2)[0] < AI.hit_odds(throw, a, c)[0]
+        scene = [a, b, c]
+        assert AI.hit_chance(throw, a, b, scene, g) < AI.hit_chance(throw, a, c, scene, g)
         assert AI.value(throw, a, b, None, [a, b, c], grid=g) < AI.value(throw, a, c, None, [a, b, c], grid=g)
 
     def test_ducking_behind_the_bench(self, make_char, ground, tmp_path):

@@ -6,6 +6,7 @@ Synthetic fighters from conftest on the default arena; the crowd scenes come fro
 from __future__ import annotations
 
 import copy
+import itertools
 import random
 from collections import Counter
 
@@ -148,22 +149,24 @@ class TestPlayTurn:
 # --------------------------------------------------------------------------- rollouts
 
 
-def one_move(r, actor, scene, runs, env):
-    """Today's playout, written out: resolve the move on a copy, cleanup(), evaluate() (the reference for depth 0)."""
+def one_move(r, actor, scene, env):
+    """The move's own playout, written out: every way its dice fall (D.explore()), cleanup(), evaluate() (the reference
+    for depth 0: no merging, no coarsening)."""
     before = AI.evaluate(actor, scene, env=env, cache={})
     state = actor.scene.state.ai_view()
     ids = [R.fid(c) for c in scene]
-    out = []
-    for i in range(runs):
+
+    def play(dice):
         work = state.thaw(ids)
         me = work.by_id[R.fid(actor)]
         tgt = None if r["target"] is None else work.by_id[R.fid(r["target"])]
         with R.seen_traps(work.traps):
-            R.resolve_scene(me, r["action"], tgt, r["object"], D.Dice(AI.SIM_SEED + i), work.fighters, to=r.get("to"),
+            R.resolve_scene(me, r["action"], tgt, r["object"], dice, work.fighters, to=r.get("to"),
                             grid=R.default_grid())
             R.cleanup_scene(work.fighters)
-            out.append(AI.evaluate(me, work.fighters, env=env, cache={}) - before)
-    return out
+            return AI.evaluate(me, work.fighters, env=env, cache={}) - before
+
+    return sum(w * x for w, x in D.explore(play))
 
 
 class TestRollouts:
@@ -171,8 +174,10 @@ class TestRollouts:
         a, b = duo(fight)
         scene = [a, b]
         best = AI.suggest(a, scene, ENV, deep=False)[0]
-        assert AI.lookahead(best, a, scene, runs=30, env=ENV, depth=0) == pytest.approx(
-            one_move(best, a, scene, 30, ENV))
+        got, info = AI.lookahead(best, a, scene, env=ENV, depth=0, branches=999, bands=999)
+        assert got == pytest.approx(one_move(best, a, scene, ENV)) and info["pruned"] == 0
+        coarse, _ = AI.lookahead(best, a, scene, env=ENV, depth=0)  # the defaults merge and coarsen: close, not equal
+        assert coarse == pytest.approx(got, abs=0.5)
 
     def test_depth_zero_budget_is_the_one_move_playout(self, fight):
         a, b = duo(fight, a_hp=8)
@@ -194,7 +199,7 @@ class TestRollouts:
         assert R.why_not(a.session.state, R.Command(actor=a, action=far["action"], others=scene, to=far["to"], env=ENV)) is None
 
         def score(r, depth):
-            return mean(AI.lookahead(r, a, scene, runs=50, env=ENV, depth=depth))
+            return AI.lookahead(r, a, scene, env=ENV, depth=depth)[0]
 
         assert score(hit, 0) > score(far, 0)
         assert score(far, 2) > score(hit, 2)
@@ -206,8 +211,8 @@ class TestRollouts:
         real = AI.play_turn_scene
         monkeypatch.setattr(AI, "play_turn_scene", lambda c, *x, **k: who.append(c["name"]) or real(c, *x, **k))
         best = AI.suggest(a, scene, ENV, deep=False)[0]
-        AI.lookahead(best, a, scene, runs=1, env=ENV, depth=3)
-        assert who[:3] == ["B", "A", "B"][:len(who)] and who
+        AI.lookahead(best, a, scene, env=ENV, depth=3)
+        assert [k for k, _ in itertools.groupby(who)][:3] == ["B", "A", "B"]  # a stage at a time: B's turns, then A's
 
     def test_a_decided_run_plays_no_more_turns(self, monkeypatch, fight):
         a, b = duo(fight)
@@ -218,8 +223,8 @@ class TestRollouts:
         put([a], (3, 4))
         calls = []
         monkeypatch.setattr(AI, "play_turn_scene", lambda *x, **k: calls.append(1))
-        out = AI.lookahead(entry(blow, b), a, scene, runs=5, env=ENV, depth=4)
-        assert len(out) == 5 and not calls
+        out, info = AI.lookahead(entry(blow, b), a, scene, env=ENV, depth=4)
+        assert out == out and not calls  # nothing was played after the kill
         assert AI.decided(a, scene, None, set()) is False
         R.st(b)["hp"] = 0
         assert AI.decided(a, scene, None, set()) is True
@@ -227,7 +232,7 @@ class TestRollouts:
     def test_repeatable(self, fight):
         a, b = duo(fight, a_hp=10)
         scene = [a, b]
-        budget = AI.DUEL._replace(depth=4, runs=20, top=3)
+        budget = AI.DUEL._replace(depth=4, top=3)
         one = AI.suggest(a, scene, ENV, budget=budget)
         two = AI.suggest(a, scene, ENV, budget=budget)
         assert [(r["action"]["id"], r["to"], r["score"]) for r in one] == [
@@ -238,7 +243,7 @@ class TestRollouts:
         scene = [a, b]
         fight.spawn_object("beer bottle", at=(3, 5))
         before = fight.state.snapshot()
-        AI.suggest(a, scene, ENV, budget=AI.DUEL._replace(depth=4, runs=20, top=3))
+        AI.suggest(a, scene, ENV, budget=AI.DUEL._replace(depth=4, top=3))
         assert fight.state.snapshot() == before  # statuses, ground and traps as they were
 
     def test_turn_order(self):
@@ -259,20 +264,22 @@ class TestCrowds:
         who = set()
         real = AI.play_turn_scene
         monkeypatch.setattr(AI, "play_turn_scene", lambda c, *x, **k: who.add(c["name"]) or real(c, *x, **k))
-        AI.suggest(actor, chars, set(), grid=grid, budget=AI.FIGHT._replace(depth=2, runs=4, top=2))
+        AI.suggest(actor, chars, set(), grid=grid, budget=AI.FIGHT._replace(depth=2, top=2))
         assert who and who <= {c["name"] for c in wide}
         assert len(who) < len(chars)
 
-    def test_a_cut_rolls_out_fewer_turns_before_it_plays_fewer_runs(self, tmp_path, monkeypatch, fight):
+    def test_a_cut_rolls_out_fewer_turns_before_it_keeps_fewer_branches(self, tmp_path, monkeypatch, fight):
         grid, chars = melee(fight, tmp_path, n=24)
         seen = []
         real = AI.play_out
-        monkeypatch.setattr(AI, "play_out", lambda *x, **k: seen.append((k["runs_n"], k.get("depth"))) or real(*x, **k))
-        budget = AI.FIGHT._replace(depth=8, runs=AI.RACE_RUNS, top=2)
+        monkeypatch.setattr(
+            AI, "play_out", lambda *x, **k: seen.append((k.get("depth"), k["budget"].branches)) or real(*x, **k)
+        )
+        budget = AI.FIGHT._replace(depth=8, top=2)
         free = AI.suggest(chars[0], chars, set(), grid=grid, budget=budget._replace(max_units=None))
-        assert seen[-1] == (AI.RACE_RUNS, 8) and not any(r.get("cut") for r in free)
+        assert seen[-1] == (8, AI.MAX_BRANCHES) and not any(r.get("cut") for r in free)
         cut = AI.suggest(chars[0], chars, set(), grid=grid, budget=budget._replace(max_units=1))
-        assert seen[-1][1] == 0 and all(r.get("cut") for r in cut)
+        assert seen[-1][0] == 0 and seen[-1][1] < AI.MAX_BRANCHES and all(r.get("cut") for r in cut)
 
 
 # --------------------------------------------------------------------------- the evaluation switches
@@ -302,7 +309,7 @@ class TestEvaluation:
         got = {}
         for later, depth in ((True, 2), (False, 1), (False, 2)):
             rk = [dict(x, parts=list(x["parts"])) for x in ranked]
-            AI.play_out(rk, a, scene, ENV, None, lethal=None, grid=None, top_n=1, runs_n=4, race=False,
+            AI.play_out(rk, a, scene, ENV, None, lethal=None, grid=None, top_n=1,
                         budget=AI.DUEL._replace(later=later), depth=depth)
             got[(later, depth)] = rk[0]["score"]
         assert got[(True, 2)] > 50 and got[(False, 1)] > 50 and got[(False, 2)] < 50

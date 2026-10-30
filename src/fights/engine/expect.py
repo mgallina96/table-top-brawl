@@ -182,7 +182,7 @@ def fail_chance(c: dict, eff: dict) -> float:
 
 
 def effect_events(c: dict, eff: dict, *, soft: int = 0) -> list[Expect]:
-    """The facts one cell effect brings about for `c`: each condition and the damage, at the chance of failing its check.
+    """The facts one cell effect brings about for `c`: each condition and the damage, by the chance of a failed check.
 
     `soft` is what the cell takes off a damage (a `shoved` effect's blow is softer on padded ground).
     """
@@ -196,7 +196,7 @@ def effect_events(c: dict, eff: dict, *, soft: int = 0) -> list[Expect]:
 
 
 def fall_events(c: dict, cell: Sequence[int], grid: dict) -> list[Expect]:
-    """The facts of a fall from the open air on `cell` (R.fall()): the damage less the soft ground, prone on a missed check.
+    """The facts of a fall from the open air on `cell` (R.fall()): the damage less the soft ground, maybe prone.
 
     Plus the `shoved` effects of an obstacle that stops the fall (R.fall_landing(), the engine's own landing).
     """
@@ -306,6 +306,7 @@ def _context(
     a: dict,
     target: dict | None,
     obj: dict | None,
+    *,
     chars: Sequence[dict],
     sides: dict | None,
     grid: dict,
@@ -343,10 +344,10 @@ def _classes(
     a: dict,
     target: dict,
     obj: dict | None,
+    *,
     chars: Sequence[dict],
     sides: dict | None,
     grid: dict,
-    *,
     run_from: tuple[int, int] | None,
     ct: dict | None,
 ) -> Expectation:
@@ -356,16 +357,18 @@ def _classes(
     end = engage_cell(a, actor, target, chars, grid) if both else None
     charged = bool(Q.charge(a) and both and end is not None and R.charge_run(run_from, end, grid))
     if Q.auto(a):
-        ctx = _context(actor, a, target, obj, chars, sides, grid, hit=True, charged=charged, compel_target=ct)
+        ctx = _context(
+            actor, a, target, obj, chars=chars, sides=sides, grid=grid, hit=True, charged=charged, compel_target=ct
+        )
         return Expectation((Case(1.0, _class_events(ctx, cost=cost), HIT),), charged)
     flat = both and end is not None
     with placed(actor, end) if flat else _nothing():
-        op = R.opposed_scene(actor, a, target, chars, sides, grid, charged=charged)
+        op = R.opposed_scene(actor, a, target, chars, sides=sides, grid=grid, charged=charged)
     cases = []
     for low, n in bands(op.atk - op.dfn, op.thresholds):
         hit, crit = low > 0, low >= R.CRIT_MARGIN
         ctx = _context(
-            actor, a, target, obj, chars, sides, grid,
+            actor, a, target, obj, chars=chars, sides=sides, grid=grid,
             hit=hit, crit=crit, margin=low, charged=charged, compel_target=ct,
         )  # fmt: skip
         label = MISS if not hit else CRIT if crit else HIT if low == 1 else f"{HIT} by {low}+"
@@ -386,7 +389,7 @@ def _self_classes(actor: dict, a: dict, obj: dict | None, chars: Sequence[dict],
     kept down, nothing else happens and the cost is paid (see R.contest_clinchers()).
     """
     cost = a.get("cost", 0)
-    ctx = _context(actor, a, None, obj, chars, None, grid, hit=True)
+    ctx = _context(actor, a, None, obj, chars=chars, sides=None, grid=grid, hit=True)
     done = _class_events(ctx, cost=cost)
     if not Q.vs_clinchers(a):
         return Expectation((Case(1.0, done, HIT),))
@@ -407,9 +410,9 @@ def _shoved(
     actor: dict,
     target: dict,
     a: dict,
+    *,
     chars: Sequence[dict],
     grid: dict,
-    *,
     land: tuple[int, int] | None,
     drag_to: tuple[int, int] | None,
 ) -> Expectation:
@@ -433,7 +436,9 @@ def _shoved(
         if moves or prone:
             if soft:
                 events = tuple(
-                    e._replace(dist=shifted(e.dist, -soft, floor=0)) if e.event is EV.Damaged and e.on == "target" else e
+                    e._replace(dist=shifted(e.dist, -soft, floor=0))
+                    if e.event is EV.Damaged and e.on == "target"
+                    else e
                     for e in events
                 )
             if moves:
@@ -450,7 +455,9 @@ def hit_events(actor: dict, a: dict, *, charged: bool = False) -> tuple[Expect, 
     """
     if a.get("target", "opponent") == "self":
         return ()
-    ctx = _context(actor, a, None, None, [actor], None, R.default_grid(), hit=True, margin=1, charged=charged)
+    ctx = _context(
+        actor, a, None, None, chars=[actor], sides=None, grid=R.default_grid(), hit=True, margin=1, charged=charged
+    )
     return tuple(S.expect(ctx))
 
 
@@ -477,7 +484,7 @@ def hold_turn(c: dict, scene: Sequence[dict]) -> tuple[tuple[Expect, ...], bool]
     return tuple(out), bool(spec and spec.get("pass_out"))
 
 
-def expect_scene(  # noqa: PLR0913  the engine's scene-level API: the AI passes what it scores
+def expect_scene(
     actor: dict,
     a: dict,
     target: dict | None,
@@ -509,13 +516,12 @@ def expect_scene(  # noqa: PLR0913  the engine's scene-level API: the AI passes 
     if own:
         return _self_classes(actor, a, obj, chars, grid)
     with at(actor, to, grid) if moving else _nothing():
-        exp = _classes(actor, a, target, obj, chars, sides, grid, run_from=run_from, ct=ct)
+        exp = _classes(actor, a, target, obj, chars=chars, sides=sides, grid=grid, run_from=run_from, ct=ct)
         if target is not None:
-            exp = _shoved(exp, actor, target, a, chars, grid, land=land, drag_to=drag_to)
+            exp = _shoved(exp, actor, target, a, chars=chars, grid=grid, land=land, drag_to=drag_to)
     if moving and grid.get("hazards") and (p := stop_chance(actor, to, scene, sides, grid)):
         exp = Expectation(
-            (Case(p, (), STOPPED, hit=False), *(c._replace(weight=c.weight * (1 - p)) for c in exp.cases)),
-            exp.charged,
+            (Case(p, (), STOPPED, hit=False), *(c._replace(weight=c.weight * (1 - p)) for c in exp.cases)), exp.charged
         )
     return exp
 

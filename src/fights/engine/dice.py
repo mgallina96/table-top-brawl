@@ -18,12 +18,11 @@ from __future__ import annotations
 
 import random
 from collections import deque
-from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
-T = TypeVar("T")
 
 ROLLS: dict[str, str] = {
     "attack": "the actor's d10 of an opposed roll (a scramble: each clincher's escape die)",
@@ -317,7 +316,7 @@ def margin_classes(diff: int, marks: tuple[int, ...]) -> list[tuple[int, int, tu
 
 
 class Unrolled(Exception):  # noqa: N818  a signal, not an error
-    """A roll a `BranchDice` has no value for: its key `(name, fighter id, k)`, its spec and, for a pair, how to split it.
+    """A roll a `BranchDice` has no value for: its key `(name, fighter id, k)`, its spec and how to split a pair.
 
     `k` counts the rolls of that name about that fighter in the resolution. `diff` and `marks` are a pair's (see
     `Dice.pair()`); `spec` is the dice of any other roll.
@@ -386,7 +385,7 @@ class BranchDice(Dice):
         raise TypeError(msg)
 
 
-def explore(run: Callable[[BranchDice], T], script: Mapping[tuple, object] | None = None) -> list[tuple[float, T]]:
+def explore[T](run: Callable[[BranchDice], T], script: Mapping[tuple, object] | None = None) -> list[tuple[float, T]]:
     """`run` once for every way its rolls can go: (chance, its result), the chances summing to 1.
 
     `run(dice)` resolves something on the `BranchDice` it is given, starting from nothing each time (a resolution is

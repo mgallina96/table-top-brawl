@@ -61,13 +61,13 @@ class TestOpposed:
         a = tweak(common("haymaker"), roll={"to_hit": 0})
         sc, command = scene_of(a)
         scene, who, target = R._command_scene(sc["state"], command, copy_it=True)  # noqa: SLF001  a working copy
-        args = (who, a, target, scene.fighters, None, scene.grid)
+        args = (who, a, target, scene.fighters)
         R.st(who)["stamina"] = 3  # +1 at the start of the turn, -3 for the haymaker: 1 left
-        assert R.opposed_scene(*args).atk == 5
+        assert R.opposed_scene(*args, grid=scene.grid).atk == 5
         R.st(who)["stamina"] = 2  # ... 0 left: out of stamina, -2
-        assert R.opposed_scene(*args).atk == 5 - 2
+        assert R.opposed_scene(*args, grid=scene.grid).atk == 5 - 2
         R.st(who)["conditions"]["winded"] = 2  # winded: no +1, and the condition's own -1
-        assert R.opposed_scene(*args).atk == 5 - 2 - 1
+        assert R.opposed_scene(*args, grid=scene.grid).atk == 5 - 2 - 1
 
 
 class TestClasses:

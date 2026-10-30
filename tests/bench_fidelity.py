@@ -37,7 +37,9 @@ def scenes(count: int) -> list[tuple[list[dict], dict]]:
     while len(out) < count:
         for n in (2, 3, 4):
             rng = random.Random(seed * 10 + n)
-            chars = G.live([G.sheet(rng.randrange(len(G.SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)], grid)
+            chars = G.live(
+                [G.sheet(rng.randrange(len(G.SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)], grid
+            )
             cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
             for c, cell in zip(chars, cells, strict=True):
                 R.st(c)["position"] = list(cell)
@@ -88,10 +90,14 @@ def main(argv: list[str] | None = None) -> int:
             mine, theirs = dict(r["parts"]), dict(twin["parts"])
             for label in mine.keys() | theirs.keys():
                 parts[_name(label)].append(theirs.get(label, 0.0) - mine.get(label, 0.0))
-    print(f"{total} scenes: the best move agrees in {best / total:.0%}, the rules' top {TOP} hold "
-          f"{held / (TOP * total):.0%} of the legacy top {TOP}")
-    print(f"mean score difference (rules - legacy) over {len(gaps)} moves: {sum(gaps) / len(gaps):+.2f}, "
-          f"mean |difference| {sum(abs(g) for g in gaps) / len(gaps):.2f}")
+    print(
+        f"{total} scenes: the best move agrees in {best / total:.0%}, the rules' top {TOP} hold "
+        f"{held / (TOP * total):.0%} of the legacy top {TOP}"
+    )
+    print(
+        f"mean score difference (rules - legacy) over {len(gaps)} moves: {sum(gaps) / len(gaps):+.2f}, "
+        f"mean |difference| {sum(abs(g) for g in gaps) / len(gaps):.2f}"
+    )
     print("parts that differ most (rules - legacy, mean over the moves that carry them, count):")
     worst = sorted(parts.items(), key=lambda kv: -abs(sum(kv[1])) / max(1, len(gaps)))[:12]
     for label, xs in worst:

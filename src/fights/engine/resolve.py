@@ -5328,7 +5328,11 @@ def _attack_side(
         ar.add(f"from {hg}", high_ground_mod(a, actor, target, grid))
         ctx["high_ground"] = hg
         ctx["high_ground_level"] = level_name(max(level_of(position(c), grid) for c in (actor, target)), grid)
-    if (pt := position(target)) is not None and position(actor) is not None and link_adjacent(position(actor), pt, grid):
+    if (
+        (pt := position(target)) is not None
+        and position(actor) is not None
+        and link_adjacent(position(actor), pt, grid)
+    ):
         low = min(position(actor), pt, key=lambda c: level_of(c, grid))
         ctx["on_stairs"] = stair_name(grid, low, level_of(low, grid))  # a fight between the two ends of a stair
     if charged:
@@ -5387,9 +5391,9 @@ def opposed_scene(
     a: dict,
     target: dict,
     scene: Sequence[dict],
-    sides: dict | None,
-    grid: dict | None,
     *,
+    sides: dict | None = None,
+    grid: dict | None = None,
     charged: bool = False,
     flanked: bool | None = None,
 ) -> Opposed:
@@ -5425,7 +5429,7 @@ def opposed(state: FightState, command: Command, *, charged: bool = False) -> Op
     """opposed_scene() of a command on a state (the actor stays where they are; the scene as the command names it)."""
     scene, actor, target = _command_scene(state, command, copy_it=False)
     a = _command_action(actor, command)
-    return opposed_scene(actor, a, target, scene.fighters, scene.sides, scene.grid, charged=charged)
+    return opposed_scene(actor, a, target, scene.fighters, sides=scene.sides, grid=scene.grid, charged=charged)
 
 
 def _contest(

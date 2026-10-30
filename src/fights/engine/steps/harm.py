@@ -123,11 +123,16 @@ class Heal(Step):
         """The dice."""
         return [f"Heals {p['dice']} HP"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
         """`Healed`: the dice's exact distribution (before the cap at max HP); `BackUp` when it lifts them over 0."""
         dist = dice_dist(p["dice"])
         out = [Expect(EV.Healed, 1.0, dist)]
-        if ctx is not None and ctx.target is not None and (hp := R.st(ctx.target)["hp"]) <= 0 and not R.dead(ctx.target):
+        if (
+            ctx is not None
+            and ctx.target is not None
+            and (hp := R.st(ctx.target)["hp"]) <= 0
+            and not R.dead(ctx.target)
+        ):
             out.append(Expect(EV.BackUp, sum(q for v, q in dist if hp + v > 0)))
         return out
 

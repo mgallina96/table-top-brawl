@@ -1555,7 +1555,7 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
     actor = R.copy_fighters([sc["actor"]])[0]
     target = vs or sc["defender"]
     charged = bool(Q.charge(a) and sc.get("to"))
-    op = R.opposed_scene(actor, a, target, [actor, target], None, sc.get("grid"), charged=charged, flanked=flanked)
+    op = R.opposed_scene(actor, a, target, [actor, target], grid=sc.get("grid"), charged=charged, flanked=flanked)
     return op.atk, op.dfn
 
 
