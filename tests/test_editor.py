@@ -23,6 +23,7 @@ from fights.ui import mapview as MV
 from fights.engine import rating as RT
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from conftest import sample
 from tui import click, press, settled, start, until
 
@@ -206,7 +207,7 @@ def test_edit_fields_and_save(data):
         app.rows["set_range"].query_one(Select).value = "clinch"
         app.rows["auto"].query_one(Checkbox).value = True
         await settled(pilot)
-        assert "damage" not in a and a["auto"] is True and a["set_range"] == "clinch"
+        assert "damage" not in a and Q.auto(a) is True and Q.set_range(a) == "clinch"
         assert a["requires"]["min_stat"] == {"TEC": 5} and a["range"] == ["striking", "clinch"]
         app.rows["auto"].query_one(Checkbox).value = False  # unchecked: removed, not false
         await settled(pilot)
@@ -262,19 +263,19 @@ def test_sections_toggle(data):
         assert not app.rows["submission.lock_at"].display
         sub.value = True
         await settled(pilot)
-        assert a["submission"] is True and app.rows["submission.lock_at"].display
+        assert Q.submission(a) is True and app.rows["submission.lock_at"].display
         app.rows["submission.lock_at"].query_one(Input).value = "3"
         await settled(pilot)
-        assert a["submission"] == {"lock_at": 3}
+        assert Q.submission(a) == {"lock_at": 3}
         sub.value = False
         await settled(pilot)
         assert "submission" not in a
         sub.value = True  # switched back on: what it had
         await settled(pilot)
-        assert a["submission"] == {"lock_at": 3}
+        assert Q.submission(a) == {"lock_at": 3}
         app.rows["compel"].query_one(Checkbox).value = True
         await settled(pilot)
-        assert a["compel"]["resist"] == {"stat": "NRV", "dc": 8}
+        assert Q.compel(a)["resist"] == {"stat": "NRV", "dc": 8}
         assert app.rows["compel.turns"].query_one(Input).value == "1"
 
     drive(make_app(data), test)
@@ -796,13 +797,13 @@ def test_positional_fields_in_the_editor(data):
         assert "self_near" not in a["requires"]
         app.rows["charge"].query_one(Checkbox).value = True
         await settled(pilot)
-        assert a["charge"] is True
+        assert Q.charge(a) is True
         app.rows["charge"].query_one(Checkbox).value = False
         await settled(pilot)
         assert "charge" not in a
         app.rows["drag"].query_one(Input).value = "2"
         await settled(pilot)
-        assert a["drag"] == 2 and any("drag" in e for e in app.records.problems(app.owner, a)[0])  # jab isn't a clinch action
+        assert Q.drag(a) == 2 and any("drag" in e for e in app.records.problems(app.owner, a)[0])  # jab isn't a clinch action
         app.rows["drag"].query_one(Input).value = ""
         await settled(pilot)
         assert "drag" not in a
@@ -913,11 +914,11 @@ def test_move_and_push_fields(data):
         app.rows["move"].query_one(Select).value = "dash"
         app.rows["set_range"].query_one(Select).value = "clinch"
         problems = lambda: str(app.query_one("#problems", Static).render())  # noqa: E731
-        await until(pilot, lambda: a.get("move") == "dash" and "move and set_range can't be combined" in problems())
+        await until(pilot, lambda: Q.move(a) == "dash" and "move and set_range can't be combined" in problems())
         app.rows["set_range"].query_one(Select).clear()
         app.rows["move"].query_one(Select).clear()  # back to none: removed
         app.rows["push"].query_one(Input).value = "2"
-        await until(pilot, lambda: "move" not in a and "set_range" not in a and a.get("push") == 2)
+        await until(pilot, lambda: "move" not in a and "set_range" not in a and Q.push(a) == 2)
         app.rows["push"].query_one(Input).value = ""
         await until(pilot, lambda: "push" not in a)
 

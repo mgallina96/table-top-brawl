@@ -14,6 +14,7 @@ import pytest
 from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
+from conftest import tweak
 
 ROOT = paths.ROOT
 
@@ -53,13 +54,13 @@ def test_shipped_data_lints_clean_in_its_scope():
         ({"id": "Bad Id"}, "snake_case"),
         ({"name": ""}, "missing 'name'"),
         ({"zap": 1}, "unknown fields"),
-        ({"attack": "STR|LCK"}, "attack must be"),
-        ({"damage": "2x6"}, "damage must"),
-        ({"on_hit": ["sleepy"]}, "unknown condition"),
+        ({"roll": {"attack": "STR|LCK", "defense": "AGI"}}, "attack must be"),
+        ({"on_hit": [{"step": "damage", "dice": "2x6"}]}, "dice must"),
+        ({"on_hit": [{"step": "condition", "cond": "sleepy"}]}, "unknown condition"),
         ({"cost": -1}, "cost must"),
-        ({"submission": {"lock_at": 2, "pass_out": {"at": 1}}}, "before lock_at"),
-        ({"compel": {"category": "strike"}}, "resist"),
-        ({"flee": True}, "flee is"),
+        ({"on_hit": [{"step": "submission", "lock_at": 2, "pass_out": {"at": 1}}]}, "before lock_at"),
+        ({"on_hit": [{"step": "compel", "category": "strike"}]}, "resist"),
+        ({"on_hit": [{"step": "flee"}]}, "flee: needs"),
         ({"requires": {"self_type": ["robot"]}}, "self_type"),
     ],
 )
@@ -86,8 +87,8 @@ def test_lint_matches_the_data_tests():
     def errs(a, **kw):
         return " | ".join(B.lint(a, **kw)[0])
 
-    assert "damage_stat must be a single stat" in errs(dict(cross, damage_stat="STR|TEC"))
-    choke = dict(cross, submission={"pass_out": {"at": 2, "check": "END|NRV"}})
+    assert "stat must be a single stat" in errs(tweak(cross, "damage", stat="STR|TEC"))
+    choke = dict(cross, on_hit=[{"step": "submission", "pass_out": {"at": 2, "check": "END|NRV"}}])
     assert "pass_out.check" in errs(choke)
     assert "missing 'target'" in errs({k: v for k, v in cross.items() if k != "target"})
     assert "open to humanoids" in errs(dict(cross, requires={"self_type": ["beast"]}))
@@ -193,7 +194,8 @@ def test_hit_grid():
 
 def test_verdicts_flag_an_overpowered_strike():
     pool = R.common_actions()
-    op = dict(next(a for a in pool if a["id"] == "jab"), id="death_jab", damage="3d12", to_hit=3)
+    op = tweak(tweak(next(a for a in pool if a["id"] == "jab"), "damage", dice="3d12"), roll={"to_hit": 3})
+    op["id"] = "death_jab"
     rep = B.analyze(op, n=500)
     peer_list = B.peers(op, pool, n=100)
     v = B.verdicts(op, rep, peer_list)
@@ -216,12 +218,14 @@ def test_lint_flags_margins_that_do_nothing():
     def warns(a):
         return " | ".join(B.lint(a)[1])
 
-    assert "min_margin has no effect" not in warns(dict(cross, on_hit=[dz]))
-    assert "on_miss_self: min_margin has no effect" in warns(dict(cross, on_miss_self=[dz]))
-    assert "submission.hold.conditions: min_margin" in warns(dict(cross, submission={"hold": {"conditions": [dz]}}))
+    step = {"step": "condition", "cond": "dazed", "min_margin": 2}
+    assert "min_margin has no effect" not in warns(dict(cross, on_hit=[step]))
+    assert any("min_margin has no effect" in e for e in B.lint(dict(cross, on_miss=[{**step, "on": "self"}]))[0])
+    hold = {"step": "submission", "hold": {"conditions": [dz]}}
+    assert "submission.hold.conditions: min_margin" in warns(dict(cross, on_hit=[hold]))
     guard = {k: v for k, v in next(a for a in R.common_actions() if a["id"] == "guard").items() if k != "source"}
-    assert "self_conditions: min_margin" in warns(dict(guard, self_conditions=["guarding", dz]))
-    assert "min_margin has no effect" not in warns(dict(cross, self_conditions=[dz]))  # on a hit: rolled
+    assert "on_hit: condition min_margin has no effect" in warns(dict(guard, on_hit=[{**step, "on": "self"}]))
+    assert "min_margin has no effect" not in warns(dict(cross, on_hit=[{**step, "on": "self"}]))  # on a hit: rolled
 
 
 class TestNarratorTextLength:

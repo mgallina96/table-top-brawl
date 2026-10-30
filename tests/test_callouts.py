@@ -19,6 +19,7 @@ from fights import fight as F
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from conftest import use_grid, ScriptedDice, common, initiative, Ground, made, rec
 from tui import press, settled, start, until
 
@@ -92,8 +93,8 @@ class TestLabels:
         assert texts(specs)["target"] == "dead" and specs[1][1] == (4, 4)  # over the body, where it fell
 
     def test_out_cold_and_one_condition(self):
-        ev = {"actor": "A", "action": "x", "action_name": "x", "category": "strike", "target": "B",
-              "result": "hit", "damage": 2, "target_conditions": ["unconscious"], "flags": ["B:unconscious"]}
+        ev = migrate_action({"actor": "A", "action": "x", "action_name": "x", "category": "strike", "target": "B",
+              "result": "hit", "damage": 2, "target_conditions": ["unconscious"], "flags": ["B:unconscious"]})
         assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "out cold"
         ev |= {"target_conditions": ["prone"], "flags": []}
         assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "prone"

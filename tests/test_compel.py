@@ -16,7 +16,8 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_status, rec
+from fights.engine.steps import query as Q
+from conftest import ScriptedDice, action, common, initiative, saved_status, rec, tweak
 from tui import settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -234,7 +235,7 @@ class TestEnding:
     def test_resist_defaults_to_nerve_vs_8(self, trio):
         a, b, c = trio
         act = compel_action(turns=2)
-        del act["compel"]["resist"]
+        next(s for s in act["on_hit"] if s["step"] == "compel").pop("resist")
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice(HIT))
         assert comp(b)["resist"] == {"stat": "NRV", "dc": 8}
         ev = rec(R.upkeep_scene(b, ScriptedDice({"resist": 3})))
@@ -267,7 +268,7 @@ class TestEnding:
     def test_damage_of_the_compel_hit_itself_doesnt_break_it(self, trio):
         a, b, c = trio
         act = compel_action(broken_by_damage=1, turns=2)
-        act["damage"] = "1d4"
+        act = tweak(act, "damage", dice="1d4")
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 4}))
         assert comp(b)
 

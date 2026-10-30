@@ -1,0 +1,165 @@
+"""The shapes the steps share: what a step is, the context it works in, what it expects.
+
+A step type is one class (`Step`) with its own params model (in schema.py), the lists it may go in, and the five things
+the rest of the program asks of it: `check` (the legality it adds), `apply` (the change it makes, as typed events),
+`describe` (its words), `expected` (what it would do) and `arrange` (what balance.scenario() must set up). A
+requirement predicate (`Predicate`) is the same for one key of `requires`: `check`, `describe`, `arrange`.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from fights.engine import dice as D
+    from fights.engine.events import Event, Events
+
+
+class Expect(NamedTuple):
+    """An event a step would emit: its chance, and for a number its exact distribution (the event holds the mean)."""
+
+    event: type[Event]
+    p: float = 1.0
+    dist: tuple[tuple[int, float], ...] = ()
+
+
+@dataclass
+class View:
+    """What the words are about (`describe`): the action, and the actor and the defender when they are known."""
+
+    actor: dict | None = None
+    target: dict | None = None
+    a: dict | None = None
+    where: str = ""  # the list the step is in
+
+
+@dataclass
+class Check:
+    """What a legality check looks at: the action, the actor, the defender, the scene and the command's choices."""
+
+    a: dict
+    actor: dict
+    target: dict | None
+    others: Sequence[dict]
+    grid: dict
+    env: set
+    obj: dict | None = None
+    sides: dict | None = None
+    to: tuple[int, int] | None = None
+    compel_target: dict | None = None
+
+    @property
+    def req(self) -> dict:
+        """The action's `requires`."""
+        return self.a.get("requires", {})
+
+
+@dataclass
+class StepCtx:
+    """One resolution's working state, shared by the steps it runs.
+
+    The command's choices (`to`, `away`, `land`, `obj`, `compel_target`), the scene (`scene`, `others`), the
+    outcome (`hit`, `crit`, `margin`, `charged`: a miss is neither hit nor crit; an automatic action hits with no
+    margin) and what the slots pass on to each other (the rolled damage, the held object, the conditions waiting to be
+    applied together, who couldn't act before the action).
+    """
+
+    actor: dict
+    a: dict
+    target: dict | None
+    obj: dict | None
+    others: Sequence[dict]
+    scene: Sequence[dict]
+    grid: dict
+    sides: dict | None
+    dice: D.Dice
+    ev: Events
+    trail: dict
+    to: tuple[int, int] | None = None
+    away: tuple[int, int] | None = None
+    land: tuple[int, int] | None = None
+    compel_target: dict | None = None
+    sa: dict = field(default_factory=dict)  # the actor's status
+    hit: bool = True
+    crit: bool = False
+    margin: int | None = None
+    charged: bool = False
+    stop: dict | None = None  # what stopped the actor's own movement
+    paid: bool = False  # the cost was paid already (a dash pays it first)
+    held: dict | None = None  # what the actor held when the roll was made
+    dmg: int = 0  # the damage rolled, dealt later
+    extra: list[str] = field(default_factory=list)  # conditions the held object brings
+    conds: dict[str, list[tuple[str, int | None]]] = field(default_factory=lambda: {"target": [], "self": []})
+    while_out: list[str] = field(default_factory=list)  # who couldn't act before the action
+    out_before: bool = False  # whether the defender couldn't act before the heal and the damage
+    extras: dict[str, Any] = field(default_factory=dict)
+
+
+class Step:
+    """One effect step type: its params model, where it may go, and what it does.
+
+    Subclasses set `kind` (the `step` key) and the class attributes, and override what they need. A step takes its
+    params as the raw dict `p` (the pydantic model only validates).
+    """
+
+    kind: str = ""
+    lists: tuple[str, ...] = ("on_hit", "on_crit")  # where it may go
+    targets: tuple[str, ...] = ("opponent",)  # which actions may carry it
+    once: bool = True  # at most one per action
+    against_fixed: str | None = None  # a fixed defender refuses it: "moved" | "grappled" | "compelled" | None
+    uses: tuple[str, ...] = ()  # command fields it reads: "to", "away", "land", "object", "compel_target"
+    carries_movement: bool = False  # splits(): the turn's movement can't be split around the action
+    conflicts: tuple[str, ...] = ()  # kinds it can't share an action with
+    stage: str = ""  # the legality stage its `check` runs in ("own", "range", "hold", "late"; "" = none)
+    arranged: bool = True  # False: balance.scenario() needs nothing for it (say why in the class docstring)
+
+    def slot(self, p: dict, where: str) -> float:  # noqa: ARG002  the slot may depend on the params and the list
+        """Where it runs in a resolution (the order table of docs/dev/engine.md)."""
+        return self.SLOT
+
+    SLOT: float = 0.0
+
+    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the rules that need the whole action
+        """Why the action can't carry this step (a message after "<list>[i] <kind>: "), or None."""
+        return None
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the legality it adds
+        """Why the step makes the action illegal now, with today's reason, or None."""
+        return None
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """Make its change on the working state, emitting events."""
+        raise NotImplementedError
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  its words, for the details pane
+        """Its lines for the fight screen's details, the editor and the manual."""
+        return [self.kind]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  what it would do
+        """The events it would emit (without drawing dice or changing the state)."""
+        return []
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  what balance.scenario() sets up
+        """Set up the scenario `sc` so the step can work (nothing by default)."""
+
+
+class Predicate:
+    """One requirement predicate: the `requires` keys it owns, its legality check, its words and its setup."""
+
+    keys: tuple[str, ...] = ()
+    stage: str = ""  # "actor" (where the actor stands doesn't matter), "own", "kind", "conditions", "hold"
+    against_fixed: str | None = None  # a fixed defender refuses an action carrying it
+
+    def check(self, req: dict, c: Check) -> str | None:  # noqa: ARG002  the legality it adds
+        """Why the requirement isn't met (today's reason), or None."""
+        return None
+
+    def describe(self, req: dict) -> list[str]:  # noqa: ARG002  its words ("defender: prone")
+        """The lines of the details pane's "Needs:"."""
+        return []
+
+    def arrange(self, req: dict, sc: dict) -> None:  # noqa: ARG002  what balance.scenario() sets up
+        """Set up the scenario `sc` so the requirement holds (nothing by default)."""

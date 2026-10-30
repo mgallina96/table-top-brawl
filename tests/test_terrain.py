@@ -16,7 +16,7 @@ import pytest
 from fights.engine import events as EV
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import use_grid, ScriptedDice, common, trap_dict, spring_trap, rec
+from conftest import use_grid, ScriptedDice, common, trap_dict, spring_trap, rec, tweak
 
 ROOT = paths.ROOT
 BAR = paths.DATA / "maps" / "bar.json"
@@ -141,7 +141,7 @@ class TestCost:
         g = room(tmp_path, ["#######", "#.%%..#", "#######"], **{"%": CROWD})
         a, b = make_char("A"), make_char("B")
         put(g, (a, (1, 1)), (b, (2, 1)))
-        shove = dict(common("shove"), push=2)
+        shove = tweak(common("shove"), "push", cells=2)
         use_grid(a.session, g)
         a.session.resolve(R.Command(actor=a, action=shove, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
         assert R.position(b) == (4, 1)

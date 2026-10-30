@@ -19,6 +19,7 @@ from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from fights.engine.steps import query as Q
 
 SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
@@ -38,7 +39,7 @@ GRAPPLE = (  # preference tiers: finish what a pin started, rescue, then set up 
 
 
 COMPELS = [  # one of each target mode and fallback; shaken off by resist checks or by damage
-    {
+    migrate_action({
         "id": "goad",
         "name": "goad",
         "category": "dirty",
@@ -48,8 +49,8 @@ COMPELS = [  # one of each target mode and fallback; shaken off by resist checks
         "attack": "WIT",
         "defense": "NRV|WIT",
         "compel": {"category": "strike", "target": "actor", "turns": 2, "resist": {"stat": "WIT", "dc": 9}},
-    },
-    {
+    }),
+    migrate_action({
         "id": "turn_them",
         "name": "turn them",
         "category": "dirty",
@@ -65,8 +66,8 @@ COMPELS = [  # one of each target mode and fallback; shaken off by resist checks
             "fallback": "skip",
             "resist": {"stat": "NRV", "dc": 8},
         },
-    },
-    {
+    }),
+    migrate_action({
         "id": "freeze",
         "name": "freeze",
         "category": "dirty",
@@ -82,7 +83,7 @@ COMPELS = [  # one of each target mode and fallback; shaken off by resist checks
             "resist": {"stat": "NRV|END", "dc": 10},
             "broken_by_damage": 3,
         },
-    },
+    }),
 ]
 COMPEL_FIRST = ({"goad", "turn_them", "freeze"},)
 
@@ -420,9 +421,9 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
     options = []
     with R.seen_traps(look.traps):
         for a in R.all_actions(actor):
-            if moved and a.get("move"):
+            if moved and Q.move(a):
                 continue
-            obj = choose.choice([*OBJECTS, *state.ground], f"{a['id']} picks up") if a.get("picks_up") else None
+            obj = choose.choice([*OBJECTS, *state.ground], f"{a['id']} picks up") if Q.picks_up(a) else None
 
             def ok(t, ct, a=a, obj=obj):
                 return R.why_not_scene(a, actor, t, set(env), obj, chars, ct, sides=state.sides, grid=grid) is None
@@ -532,7 +533,7 @@ def play_turn(
     req = a.get("requires", {})
     assert R.creature_type(actor) in req.get("self_type", R.CREATURE_TYPES), (actor["name"], a["id"])
     assert t is None or R.creature_type(t) in req.get("target_type", R.CREATURE_TYPES)
-    if a.get("move") and choose.chance(0.5, f"{a['id']} to a cell of its own"):
+    if Q.move(a) and choose.chance(0.5, f"{a['id']} to a cell of its own"):
         dests = sorted(x for x in R.move_cells(a, actor, chars, grid) if x != R.position(actor))
         to = choose.choice(dests, f"{a['id']} goes to") if dests else None
     spec = command_object(state, obj)

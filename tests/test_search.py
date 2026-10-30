@@ -16,6 +16,7 @@ from fights.engine import balance as B
 from fights.engine import dice as D
 from fights.engine import rating as RT
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from conftest import Dice, Ground, sheet, stub, use_grid, rec
 from test_ai_crowd import melee
 
@@ -212,8 +213,8 @@ class TestRollouts:
         a, b = duo(fight)
         scene = [a, b]
         R.st(b)["hp"] = 1
-        blow = {"id": "finish", "name": "finish", "category": "strike", "target": "opponent",
-                "range": ["striking", "clinch"], "cost": 0, "auto": True, "damage": "3d6", "source": "common"}
+        blow = migrate_action({"id": "finish", "name": "finish", "category": "strike", "target": "opponent",
+                "range": ["striking", "clinch"], "cost": 0, "auto": True, "damage": "3d6", "source": "common"})
         put([a], (3, 4))
         calls = []
         monkeypatch.setattr(AI, "play_turn_scene", lambda *x, **k: calls.append(1))

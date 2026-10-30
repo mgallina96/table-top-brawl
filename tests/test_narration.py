@@ -18,6 +18,7 @@ from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from fights.engine import narration as N
 from conftest import use_grid, Dice, ScriptedDice, action, common, spring_trap, Ground, made, rec, clinch, arrange
 
@@ -362,13 +363,13 @@ class TestEffects:
 
 def record(**kw) -> dict:
     """A hand-written outcome record (what summary() reads)."""
-    e = {
+    e = migrate_action({
         "actor": "Marco", "target": "Dario", "action": "shove", "action_name": "shove", "description": None,
         "narration": None, "category": "strike", "result": "hit", "damage": 0, "target_conditions": [],
         "actor_conditions": [], "flags": [],
         "actor_state": {"hp_band": "fresh", "stamina_band": "fresh", "range": {"Dario": "striking"}},
         "target_state": {"hp_band": "fresh", "stamina_band": "fresh", "max_hp": 20, "range": {"Marco": "striking"}},
-    }
+    })
     e.update(kw)
     return made(**e)
 

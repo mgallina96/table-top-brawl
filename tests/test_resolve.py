@@ -13,8 +13,10 @@ import random
 import pytest
 
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
+from fights.engine.steps.migrate import migrate_action
 from fights.engine import narration as N
-from conftest import Dice, ScriptedDice, action, common, flags_of, made, rec, Events, Events, put
+from conftest import Dice, ScriptedDice, action, common, flags_of, made, rec, Events, Events, put, tweak
 from fights.engine import dice as D
 from fights.engine import events as EV
 
@@ -84,14 +86,14 @@ class TestActionPool:
         ]
 
     def test_own_action_overrides_common_in_place(self, make_char):
-        jab = dict(common("jab"), damage="1d8")
+        jab = tweak(common("jab"), "damage", dice="1d8")
         jab.pop("source")
         a = make_char("A", actions=[jab])
         acts = R.all_actions(a)
         ids = [x["id"] for x in acts]
         assert ids == [x["id"] for x in R.common_actions()]  # same order, no duplicate
         mine = acts[ids.index("jab")]
-        assert mine["source"] == "character" and mine["damage"] == "1d8"
+        assert mine["source"] == "character" and Q.damage_dice(mine) == "1d8"
 
     def test_own_new_action_appended(self, make_char):
         sig = {"id": "sig", "name": "signature", "category": "strike"}
@@ -979,7 +981,7 @@ class TestGrapple:
         a, b = pair
         a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A", hp=1)
-        act = dict(common("choke"), damage="1d4")
+        act = tweak(common("choke"), "damage", dice="1d4")
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 5, "defense": 5, "damage": 4})))
         assert "submission_progress" not in ev and R.hold_progress(b) == 0
 
@@ -1086,7 +1088,7 @@ class TestHeldObjects:
 
 
 def ev(**kw):
-    base = {
+    base = migrate_action({
         "actor": "A",
         "target": "B",
         "action_name": "jab",
@@ -1098,7 +1100,7 @@ def ev(**kw):
         "actor_conditions": [],
         "category": "strike",
         "target_state": {"hp_band": "fresh", "range": {"A": "striking"}},
-    }
+    })
     base.update(kw)
     return made(**base)
 

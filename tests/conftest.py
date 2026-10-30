@@ -21,6 +21,7 @@ from fights.engine import dice as D  # noqa: E402
 from fights.engine import events as EV  # noqa: E402
 from fights.engine import narration as N  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
+from fights.engine.steps.migrate import migrate_action  # noqa: E402
 from timeout_dump import pytest_configure  # noqa: E402, F401  (a timeout's stacks under xdist)
 
 # The property tests' profiles (test_properties.py), picked by HYPOTHESIS_PROFILE: `dev` (the default) explores new
@@ -456,8 +457,28 @@ def common(aid: str) -> dict:
     return copy.deepcopy(next(a for a in R.common_actions() if a["id"] == aid))
 
 
+def tweak(a: dict, kind: str | None = None, *, where: str = "on_hit", **params) -> dict:
+    """A copy of a new-shape action with a step changed: the first step of type `kind` takes `params` (one is added to
+    the list `where` when there is none); with no `kind`, action-level keys are set (`roll=` is merged)."""
+    a = copy.deepcopy(a)
+    if kind is None:
+        for k, v in params.items():
+            a[k] = {**a[k], **v} if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+        return a
+    steps = a.setdefault(where, [])
+    step = next((s for s in steps if s["step"] == kind), None)
+    if step is None:
+        step = {"step": kind}
+        steps.append(step)
+    step.update(params)
+    return a
+
+
 def action(**kw) -> dict:
-    """A minimal opponent-targeting strike, overridable field by field."""
+    """A minimal opponent-targeting strike, overridable field by field.
+
+    Old keywords (`damage=`, `on_hit=["prone"]`, `set_range="clinch"`) are migrated; the new ones (`roll=`, `before=`,
+    `always=`, `on_miss=` and lists of steps) replace what the old ones built."""
     base = {
         "id": "test_hit",
         "name": "test hit",
@@ -469,8 +490,13 @@ def action(**kw) -> dict:
         "defense": "AGI",
         "source": "common",
     }
-    base.update(kw)
-    return base
+    new = {k: kw.pop(k) for k in ("roll", "before", "always", "on_miss") if k in kw}
+    if "on_hit" in kw and any(isinstance(e, dict) and "step" in e for e in kw["on_hit"] or ()):
+        new["on_hit"] = kw.pop("on_hit")  # a list of steps: the new shape, kept as it is
+    if "on_crit" in kw and any(isinstance(e, dict) and "step" in e for e in kw["on_crit"] or ()):
+        new["on_crit"] = kw.pop("on_crit")
+    base.update(kw)  # the old keywords (attack=, damage=, on_hit=["prone"], set_range=...): migrated
+    return {**migrate_action(base), **new}
 
 
 # --------------------------------------------------------------------------- hand-made outcomes

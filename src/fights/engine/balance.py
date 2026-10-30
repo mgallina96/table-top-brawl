@@ -52,12 +52,13 @@ PEER_SIMS = 600
 
 # the field sets of the action schema (schema.py), for the editor's form and the tests
 ACTION_FIELDS = S.ACTION_FIELDS
+ROLL_FIELDS = S.ROLL_FIELDS
 REQUIRES_FIELDS = S.REQUIRES_FIELDS
-SUBMISSION_FIELDS = S.SUBMISSION_FIELDS
+STEP_KINDS = S.STEP_KINDS
+STEP_FIELDS = S.STEP_FIELDS
 HOLD_FIELDS = S.HOLD_FIELDS
 PASS_OUT_FIELDS = S.PASS_OUT_FIELDS
-INTERRUPT_FIELDS = S.INTERRUPT_FIELDS
-COMPEL_FIELDS = S.COMPEL_FIELDS
+RESIST_FIELDS = S.RESIST_FIELDS
 CATEGORIES = R.CATEGORIES
 OP_FACTOR = 1.25  # damage per stamina this far above the best common peer gets flagged
 BUILDER_SCORE_MAX = 4.5  # verdicts(): a builder score above this gets flagged
@@ -953,6 +954,7 @@ def lint(
     has into a warning: probably a typo. The same for `self_near` / `target_near` tags no map has (`features`, default:
     the shipped maps' legends).
     """
+    Q.forget(a)  # the editor edits an action in place and lints it again
     errors = engine_errors(a)
     _scope_errors(a, siblings, scope, kind, errors)
     warnings = _unrolled_warnings(a)
@@ -1011,16 +1013,23 @@ def _scope_errors(a: dict, siblings: Iterable[dict], scope: str, kind: str, erro
 
 
 def _unrolled_warnings(a: dict) -> list[str]:
-    """lint()'s warnings for a min_margin where resolve() applies entries without a margin."""
+    """lint()'s warnings for a tier or a crit where nothing is rolled, and a hold's condition margin.
+
+    Without a roll (or against clinchers, which has no margin) a `min_margin` has no effect and `on_crit` never
+    fires; a hold's conditions are applied with no roll at all.
+    """
     warnings = []
-    unrolled = [("on_miss_self", a.get("on_miss_self"))]  # where resolve() applies entries without a margin
-    if a.get("target", "opponent") == "self" and not Q.vs_clinchers(a):
-        unrolled.append(("self_conditions", a.get("self_conditions")))
-    if isinstance(Q.submission(a), dict):
-        unrolled.append(("submission.hold.conditions", (Q.submission(a).get("hold") or {}).get("conditions")))
-    for key, entries in unrolled:
-        if isinstance(entries, list) and any(isinstance(e, dict) and e.get("min_margin") for e in entries):
-            warnings.append(f"{key}: min_margin has no effect there (nothing is rolled), the condition always applies")
+    if not Q.rolls(a) or Q.vs_clinchers(a):
+        for name, s in Q.all_steps(a):
+            if name in Q.HIT_LISTS and s.get("min_margin"):
+                warnings.append(
+                    f"{name}: {s['step']} min_margin has no effect there (nothing is rolled), the step always applies"
+                )
+        if a.get("on_crit"):
+            warnings.append("on_crit: nothing is rolled, so it never fires")
+    sub = Q.submission(a) or {}
+    if any(isinstance(e, dict) and e.get("min_margin") for e in (sub.get("hold") or {}).get("conditions") or []):
+        warnings.append("submission.hold.conditions: min_margin has no effect there (nothing is rolled)")
     return warnings
 
 
@@ -1375,6 +1384,7 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
 
 def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}."""
+    Q.forget(a)  # an action edited in place is read again
     sheets = [fighter(attacker, "Attacker"), fighter(defender, "Defender"), fighter(defender, "Bystander")]
     notes = []
     req = a.get("requires", {})

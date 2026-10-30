@@ -45,6 +45,7 @@ class Library:
                 R.check_action_conditions,
                 lambda a: f"action {a.get('id')!r}",
                 source="common",
+                prepare=R.MIGRATE,
             )
         return self._actions
 
@@ -70,7 +71,12 @@ class Library:
             from fights.engine import resolve as R  # noqa: PLC0415  resolve imports this module
 
             self._creatures = R.checked_entries(
-                self.paths[2], "creatures", lambda t: t.get("id"), R.check_creature, lambda t: f"{t.get('id')}"
+                self.paths[2],
+                "creatures",
+                lambda t: t.get("id"),
+                R.check_creature,
+                lambda t: f"{t.get('id')}",
+                prepare=R.prepare_actions,
             )
         return self._creatures
 

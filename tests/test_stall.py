@@ -14,14 +14,15 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature, rec, Events, clinch, arrange
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
-STEADY = {"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
-          "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."}
-HOTEL_VOICE = {"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
-               "self_conditions": ["guarding"], "description": "A cover up by another name."}
+STEADY = migrate_action({"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
+          "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."})
+HOTEL_VOICE = migrate_action({"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
+               "self_conditions": ["guarding"], "description": "A cover up by another name."})
 
 
 @pytest.fixture(autouse=True)
@@ -114,7 +115,7 @@ class TestIdle:
     def test_pick_up_and_flee_are_not(self, duo):
         a, _ = duo
         assert not AI.idle(move(act("pick_up")), a, duo)
-        assert not AI.idle(move({"id": "run", "target": "self", "flee": True}), a, duo)
+        assert not AI.idle(move(migrate_action({"id": "run", "target": "self", "flee": True})), a, duo)
 
 
 class TestClock:

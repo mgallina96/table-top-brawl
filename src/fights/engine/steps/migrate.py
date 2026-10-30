@@ -303,7 +303,9 @@ def json_files(root: Path) -> list[Path]:
     """The .json files of a folder (or the one file), path order, hidden ones left out."""
     if root.is_file():
         return [root]
-    return sorted(p for p in root.rglob("*.json") if not any(part.startswith(".") for part in p.relative_to(root).parts))
+    return sorted(
+        p for p in root.rglob("*.json") if not any(part.startswith(".") for part in p.relative_to(root).parts)
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

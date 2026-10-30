@@ -27,13 +27,14 @@ and the tests use them, so a new field is added here once.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn, Self, Union
 
 from pydantic import (
     AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     PlainValidator,
     ValidationError,
     model_validator,
@@ -52,7 +53,6 @@ from fights.engine.vocab import (
     CREATURE_TYPES,
     EFFECT_WHEN,
     LETHALITY,
-    MOVES,
     RANGES,
     STAT_MAX,
     STAT_MIN,
@@ -60,6 +60,11 @@ from fights.engine.vocab import (
     STYLES,
 )
 
+COND_HELP = (
+    "One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how "
+    "many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; "
+    "for bleeding it sets that instance). List bleeding twice for two instances."
+)
 SNAKE = re.compile(r"[a-z0-9_]+")
 DICE = re.compile(r"^\d*d\d+$")
 OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")  # an object's own damage: the ladder thrown objects step down
@@ -84,8 +89,9 @@ def fail(text: str, *, whole: bool = False) -> NoReturn:
 # --------------------------------------------------------------------------- value types
 
 
-def _at_least(n: int) -> AfterValidator:
-    return AfterValidator(lambda v: v if v >= n else fail(f"must be an integer >= {n}"))
+def _at_least(n: int) -> BeforeValidator:
+    """An integer of at least `n` (a string or a boolean is not one)."""
+    return BeforeValidator(lambda v: v if type(v) is int and v >= n else fail(f"must be an integer >= {n}"))
 
 
 def _not_empty(v: object) -> object:
@@ -191,12 +197,6 @@ def _listify(v: object) -> object:
     return [v] if isinstance(v, str) else v
 
 
-def _move(v: object) -> str:
-    if v not in MOVES:
-        fail(f"must be one of {', '.join(MOVES)}")
-    return v
-
-
 def _position(v: object) -> object:
     if not (isinstance(v, list) and len(v) in {XY, XYZ} and all(type(n) is int and n >= 0 for n in v)):
         fail("must be [x, y] or [x, y, level], integers >= 0")
@@ -207,15 +207,6 @@ def _near(v: object) -> object:
     """requires.self_near / target_near: a non-empty list of feature tags (snake_case)."""
     if not isinstance(v, list) or not v or not all(isinstance(t, str) and SNAKE.fullmatch(t) for t in v):
         fail("must be a list of tags")
-    return v
-
-
-def _submission(v: object) -> object:
-    """`true` is shorthand for {lock_at: 2}."""
-    if v is True:
-        return {}
-    if not isinstance(v, dict):
-        fail("must be true or an object")
     return v
 
 
@@ -284,28 +275,227 @@ class Requires(Strict):
 class Hold(Strict):
     """A submission's `hold`: what keeping the hold does each turn (stamina, damage, conditions)."""
 
-    stamina: int = 0
-    damage: Dice | None = None
-    conditions: list[CondEntry] = []
+    stamina: int = Field(0, description="Stamina the locked defender loses at the end of each of their turns.")
+    damage: Dice | None = Field(
+        None, description="Damage the locked defender takes at the end of each of their turns (can down them)."
+    )
+    conditions: list[CondEntry] = Field(
+        [], description="Conditions the locked defender gets at the end of each of their turns. " + COND_HELP
+    )
 
 
 class PassOut(Strict):
     """A submission's `pass_out`: from `at` progress, a failed `check` vs `dc` knocks them out for `turns`."""
 
-    at: int
-    turns: Annotated[int, _at_least(1)] = 3
-    check: Stat = "END"
-    dc: int = 10
+    at: int = Field(
+        description="From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against "
+        "dc + (progress - at). A fail knocks them unconscious."
+    )
+    turns: Annotated[int, _at_least(1)] = Field(
+        3, description="How many of their own turns they stay unconscious (default 3)."
+    )
+    check: Stat = Field("END", description="Stat for the pass-out check (default END).")
+    dc: int = Field(10, description="Difficulty of the pass-out check (default 10).")
 
 
-class Submission(Strict):
-    """An action's `submission`: a hold that locks after `lock_at` hits (`true` is {lock_at: 2})."""
+class Resist(Strict):
+    """How a compelled fighter shakes it off: d10 + `stat` meeting `dc`."""
 
-    lock_at: Annotated[int, _at_least(1)] = 2
-    escape_penalty: int = 0
-    hold: Hold | None = None
-    pass_out: PassOut | None = None
-    yield_check: bool = False
+    stat: StatSpec = Field(
+        "NRV",
+        description="End of each compelled turn but the last: d10 + this stat against dc shakes it off (default NRV).",
+    )
+    dc: int = Field(8, description="Difficulty to shake it off (default 8). A low dc makes a long duration fair.")
+
+
+# --------------------------------------------------------------------------- effect steps
+
+STEP_LISTS = ("before", "always", "on_hit", "on_crit", "on_miss")
+ON_WHOM = ("target", "self")  # who a condition or a removal is for: the defender, or the actor
+
+
+class StepParams(Strict):
+    """What every step may carry: `min_margin`, the outcome tier (on_hit and on_crit only)."""
+
+    min_margin: int = Field(
+        0, description="The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies."
+    )
+
+
+class DamageStep(StepParams):
+    """Damage to the defender: the action's dice, or the held object's, plus a stat bonus (+2 on a crit)."""
+
+    step: Literal["damage"]
+    dice: Dice | None = Field(
+        None,
+        description="Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit. With held: the "
+        "dice used when nothing is held.",
+    )
+    stat: Stat | None = Field(
+        None, description="Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat."
+    )
+    held: bool = Field(
+        False,
+        description="Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy "
+        "1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag.",
+    )
+
+
+class HealStep(StepParams):
+    """Hit points back for the targeted character (an ally), up to their maximum."""
+
+    step: Literal["heal"]
+    dice: Dice = Field(
+        description="Restores HP on a hit. Capped at max HP; a downed target pushed above 0 gets up but stays "
+        "wounded. Keep it small (common help: 1d4)."
+    )
+
+
+class SelfDamageStep(StepParams):
+    """The actor loses hit points (never below 1)."""
+
+    step: Literal["self_damage"]
+    hp: Annotated[int, _at_least(1)] = Field(description="The HP the actor loses (never below 1).")
+
+
+class CatchBreathStep(StepParams):
+    """A self action: regain stamina."""
+
+    step: Literal["catch_breath"]
+    stamina: Annotated[int, _at_least(1)] = Field(
+        description="Regain this + END // 4 stamina. Leaves them off balance if an opponent is in reach."
+    )
+
+
+class ConditionStep(StepParams):
+    """A condition on the defender, or on the actor."""
+
+    step: Literal["condition"]
+    cond: Cond = Field(description="The condition (dazed, prone, pinned, bleeding, ...).")
+    on: Literal[ON_WHOM] = Field(
+        "target", description="Who gets it: the defender (target), or the actor (self: the price of a miss, a stance)."
+    )
+    turns: Annotated[int, _at_least(1)] | None = Field(
+        None,
+        description="Overrides how many of the owner's turns it lasts (ignored by conditions that last until "
+        "removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances.",
+    )
+
+
+class RemoveStep(StepParams):
+    """Conditions taken off the defender or the actor."""
+
+    step: Literal["remove"]
+    conds: Annotated[list[Cond], AfterValidator(_not_empty)] = Field(
+        description="The conditions taken off. unconscious wakes the defender (dazed); compelled ends a compulsion; "
+        "pinned on the actor releases the pin."
+    )
+    on: Literal[ON_WHOM] = Field("target", description="From whom: the defender (target) or the actor (self).")
+
+
+class ClinchStep(StepParams):
+    """The pair ends up in a clinch."""
+
+    step: Literal["clinch"]
+
+
+class UnclinchStep(StepParams):
+    """Every grapple between the pair ends: they stand at striking range."""
+
+    step: Literal["unclinch"]
+
+
+class SlipAwayStep(StepParams):
+    """The actor steps one cell out of reach (or stays put, out of the grip, when there is no room)."""
+
+    step: Literal["slip_away"]
+
+
+class ThrowStep(StepParams):
+    """A throw: the grapple ends and the defender lands next to the thrower."""
+
+    step: Literal["throw"]
+
+
+class CloseInStep(StepParams):
+    """From 2 cells away the actor steps next to the defender before the roll."""
+
+    step: Literal["close_in"]
+
+
+class DashStep(StepParams):
+    """The action is the turn's movement: up to twice the speed, zone of control applies."""
+
+    step: Literal["dash"]
+
+
+class DisengageStep(StepParams):
+    """On a hit the actor gets away: up to the speed, free of the enemies next to them."""
+
+    step: Literal["disengage"]
+
+
+class PushStep(StepParams):
+    """The defender is pushed straight away from the actor, stopping before a wall or someone else."""
+
+    step: Literal["push"]
+    cells: Annotated[int, _at_least(1)] = Field(description="How many cells the defender is pushed (shove: 1).")
+
+
+class DragStep(StepParams):
+    """A clinch action: the actor moves ahead and the defender follows into the cell behind, still clinched."""
+
+    step: Literal["drag"]
+    cells: Annotated[int, _at_least(1)] = Field(
+        description="How many cells the actor moves, to the chosen cell (drag: 2)."
+    )
+
+
+class FleeStep(StepParams):
+    """On a hit the actor gets away and leaves the fight."""
+
+    step: Literal["flee"]
+
+
+class DisarmStep(StepParams):
+    """The defender drops what they hold (pair with requires.target_holding)."""
+
+    step: Literal["disarm"]
+
+
+class PickUpStep(StepParams):
+    """A self action: the actor picks up an object from the ground pool (or a new scene object)."""
+
+    step: Literal["pick_up"]
+
+
+class ThrowHeldStep(StepParams):
+    """What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."""
+
+    step: Literal["throw_held"]
+
+
+class BreakHeldStep(StepParams):
+    """What the actor holds breaks on a hit when it is breakable."""
+
+    step: Literal["break_held"]
+
+
+class SubmissionStep(StepParams):
+    """A hold: each hit adds 1 to the defender's progress; at lock_at they are locked."""
+
+    step: Literal["submission"]
+    lock_at: Annotated[int, _at_least(1)] = Field(2, description="Hits needed to lock it (default 2).")
+    escape_penalty: int = Field(
+        0,
+        description="To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked.",
+    )
+    hold: Hold | None = Field(None, description="What the locked hold does at the end of each of their turns.")
+    pass_out: PassOut | None = Field(None, description="From this hit on a check can knock them out cold.")
+    yield_check: bool = Field(
+        False,
+        description="One nerve check (d10 + NRV against 8) the moment the lock closes; a fail makes them want to yield.",
+    )
 
     @model_validator(mode="after")
     def _pass_out_after_lock(self) -> Self:
@@ -314,24 +504,43 @@ class Submission(Strict):
         return self
 
 
-class Resist(Strict):
-    """How a compelled fighter shakes it off: d10 + `stat` meeting `dc`."""
+class BreakHoldsStep(StepParams):
+    """The defender is holding someone down: everyone they hold is released."""
 
-    stat: StatSpec = "NRV"
-    dc: int = 8
+    step: Literal["break_holds"]
+    range: Range = Field(
+        "striking",
+        description="Distance between the holder and each released character (clinch breaks the hold but keeps the "
+        "grapple).",
+    )
 
 
-class Compel(Strict):
-    """An action's `compel`: the kind of action the target must use, for how long, and how to resist."""
+class CompelStep(StepParams):
+    """A mind game: the defender may only use the given kind of action on their next turns."""
 
-    category: Annotated[list[Category], BeforeValidator(_listify)] = []
-    actions: list[str] = []
-    target: Literal[COMPEL_TARGETS] = "free"
-    turns: Annotated[int, _at_least(1)] = 1
-    min_margin: int = 0
-    fallback: Literal[COMPEL_FALLBACKS] = "free"
-    resist: Resist  # required: compel_spec() would default to NRV vs 8, but a compulsion must say how to shake it
-    broken_by_damage: Annotated[int, _at_least(1)] | None = None
+    step: Literal["compel"]
+    category: Annotated[list[Category], BeforeValidator(_listify)] = Field(
+        [], description="Categories the defender may use."
+    )
+    actions: list[str] = Field([], description="Action ids the defender may use (close_in, back_off).")
+    target: Literal[COMPEL_TARGETS] = Field(
+        "free",
+        description="free: any target. actor: must go after the compeller (provoking). choose: the compeller names "
+        "who, when acting (never the defender).",
+    )
+    turns: Annotated[int, _at_least(1)] = Field(
+        1,
+        description="How many of the defender's turns it lasts (1-5). The first is always obeyed, so N turns give "
+        "N-1 resist checks.",
+    )
+    fallback: Literal[COMPEL_FALLBACKS] = Field(
+        "free",
+        description="When nothing they are compelled to do is legal: free = act normally that turn, skip = lose it.",
+    )
+    resist: Resist = Field(description="How they shake it off.")
+    broken_by_damage: Annotated[int, _at_least(1)] | None = Field(
+        None, description="A hit of this much damage snaps them out of it (empty = never)."
+    )
 
     @model_validator(mode="after")
     def _what(self) -> Self:
@@ -340,11 +549,60 @@ class Compel(Strict):
         return self
 
 
-class Interrupt(Strict):
-    """An action's `interrupt`: a hit breaks the target's hold on someone, leaving them at `range`."""
+STEP_MODELS: dict[str, type[StepParams]] = {
+    m.model_fields["step"].annotation.__args__[0]: m
+    for m in (
+        DamageStep,
+        HealStep,
+        SelfDamageStep,
+        CatchBreathStep,
+        ConditionStep,
+        RemoveStep,
+        ClinchStep,
+        UnclinchStep,
+        SlipAwayStep,
+        ThrowStep,
+        CloseInStep,
+        DashStep,
+        DisengageStep,
+        PushStep,
+        DragStep,
+        FleeStep,
+        DisarmStep,
+        PickUpStep,
+        ThrowHeldStep,
+        BreakHeldStep,
+        SubmissionStep,
+        BreakHoldsStep,
+        CompelStep,
+    )
+}
+Step = Annotated[Union[tuple(STEP_MODELS.values())], Field(discriminator="step")]  # noqa: UP007  built from the registry
 
-    range: Range = "striking"
-    min_margin: int = 0
+
+class RollParams(Strict):
+    """An action's `roll`: what the contest needs. No roll means the action just works."""
+
+    attack: StatSpec = Field(
+        description="Attacker's stat: d10 + stat + to_hit + modifiers. 'A|B' uses the better of the two."
+    )
+    defense: StatSpec = Field(
+        description="Defender's stat: d10 + stat + modifiers. Ties go to the defender; a margin of 5+ is a crit "
+        "(+2 damage and the on_crit steps). AGI defense is 2 lower when cornered."
+    )
+    to_hit: int = Field(
+        0, description="Attacker modifier, -3..3 for new actions. Each point is about 10% hit chance at even stats."
+    )
+    charge: bool = Field(
+        False,
+        description="+1 attack and +1 damage when this turn's move covered 2 or more cells in a straight line and "
+        "ended next to the defender (tackle, lunge, ram).",
+    )
+    against: Literal["target", "clinchers"] = Field(
+        "target",
+        description="target: the defender. clinchers: a self action rolling against every opponent clinched with "
+        "the actor (scramble up); it works only if it beats them all. Needs requires.clinched.",
+    )
 
 
 class Action(Strict):
@@ -361,76 +619,60 @@ class Action(Strict):
     target: Literal["self", "opponent"]
     range: list[Range] = []
     cost: Annotated[int, _at_least(0)] = 0
-    attack: StatSpec = None  # absent is fine, an explicit null isn't (the same for every `= None` below)
-    defense: StatSpec = None
-    to_hit: int = 0
-    auto: bool = False
-    damage: Dice | None = None
-    damage_stat: Stat | None = None
-    on_hit: list[CondEntry] = []
-    on_crit: list[CondEntry] = []
-    on_miss_self: list[CondEntry] = []
-    self_conditions: list[CondEntry] = []
-    remove_self_conditions: list[Cond] = []
-    set_range: Range | None = None
+    roll: RollParams = None  # absent = automatic; an explicit null is an error
     requires: Requires = Requires()
     allow_prone: bool = False
     allow_pinned: bool = False
-    picks_up: bool = False
-    held_damage: bool = False
-    held_after: Literal["break_if_breakable", "drop"] | None = None
-    submission: Annotated[Submission, BeforeValidator(_submission)] | None = None
-    stamina_gain: int = 0
-    heal: Dice | None = None
-    disarm: bool = False
-    self_damage: int = 0
-    remove_target_conditions: list[Cond] = []
-    interrupt: Interrupt = None
-    compel: Compel | None = None
-    flee: bool = False
-    vs_clinchers: bool = False
-    move: Annotated[str, PlainValidator(_move)] = None
-    push: Annotated[int, _at_least(1)] = None
-    drag: Annotated[int, _at_least(1)] = None  # cells the actor drags a clinched defender along
-    charge: bool = False  # +1 attack and damage after a straight run-up of 2+ cells
+    before: list[Step] = []
+    always: list[Step] = []
+    on_hit: list[Step] = []
+    on_crit: list[Step] = []
+    on_miss: list[Step] = []
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
+        from fights.engine import steps  # noqa: PLC0415  the step classes import this module
+
         opp = self.target == "opponent"
-        if opp and not self.auto and not (self.attack and self.defense):
-            fail("a rolled opponent action needs attack and defense")
-        for key, what in (("submission", "true or an object"), ("compel", "an object"), ("interrupt", "an object")):
-            if getattr(self, key) is not None and not opp:
-                fail(f"{key} is {what} on an opponent action")
-        if self.vs_clinchers and not (not opp and self.attack and self.defense and self.requires.clinched):
-            fail("vs_clinchers is a self action with attack, defense and requires.clinched")
-        if self.flee and not (opp and self.range == ["apart"] and self.requires.not_in_reach):
-            fail("flee is an opponent action with range [apart] and requires.not_in_reach")
-        if self.move and self.set_range:
-            fail("move and set_range can't be combined", whole=True)
-        if self.move and self.push:
-            fail("move and push can't be combined", whole=True)
-        if self.push and not opp:
-            fail("push is a number of cells on an opponent action", whole=True)
-        if self.drag and not (opp and self.range == ["clinch"]):
-            fail("drag is a number of cells on an opponent action with range [clinch]", whole=True)
-        if self.drag and (self.move or self.push or self.set_range):
-            fail("drag can't be combined with move, push or set_range", whole=True)
-        if self.charge and not opp:
-            fail("charge is true on an opponent action", whole=True)
+        roll = self.roll
+        if roll is not None:
+            if opp and roll.against != "target":
+                fail("roll.against: clinchers is for a self action", whole=True)
+            if not opp and not (roll.against == "clinchers" and self.requires.clinched):
+                fail("a self action rolls only against clinchers, with requires.clinched", whole=True)
+            if roll.charge and not opp:
+                fail("roll.charge is for an opponent action", whole=True)
+        if problem := steps.action_problem(self.model_dump(exclude_defaults=False)):
+            fail(problem, whole=True)
         return self
 
 
-class LooseHold(Loose):
-    """A submission hold as loading checks it: only its condition entries."""
+def _loose_steps(name: str) -> Callable[[object], object]:
+    """The load-time check of a step list: a condition step's `cond`, a removal's, a hold's conditions."""
 
-    conditions: list[CondEntry] = []
+    def check(v: object) -> object:
+        if not isinstance(v, list):
+            return v
+        for i, s in enumerate(v):
+            if not isinstance(s, dict):
+                continue
+            where_ = f"{name}[{i}] {s.get('step')}: "
+            conds = (
+                [s.get("cond")] if s.get("step") == "condition" else s.get("conds") if s.get("step") == "remove" else []
+            )
+            for c in conds if isinstance(conds, list) else []:
+                if c not in CONDITIONS:
+                    fail(f"{where_}unknown condition {c!r}", whole=True)
+            hold = s.get("hold") if s.get("step") == "submission" else None
+            if isinstance(hold, dict):
+                for e in hold.get("conditions") or []:
+                    try:
+                        _cond_entry(e)
+                    except PydanticCustomError as err:
+                        fail(f"{where_}hold.conditions: {err.message()}", whole=True)
+        return v
 
-
-class LooseSubmission(Loose):
-    """A submission as loading checks it: only its hold."""
-
-    hold: LooseHold | None = None
+    return check
 
 
 class LooseRequires(Loose):
@@ -454,16 +696,14 @@ def _loose(model: type[BaseModel]) -> Callable[[object], object]:
 
 
 class LooseAction(Loose):
-    """What loading rejects: condition entries, narration and the tag requirements (in this order)."""
+    """What loading rejects: narration, the condition steps and the tag requirements (in this order)."""
 
     narration: Narration = None
-    on_hit: list[CondEntry] = []
-    on_crit: list[CondEntry] = []
-    on_miss_self: list[CondEntry] = []
-    self_conditions: list[CondEntry] = []
-    submission: Annotated[Any, PlainValidator(_loose(LooseSubmission))] = None
-    remove_self_conditions: list[Cond] = []
-    remove_target_conditions: list[Cond] = []
+    before: Annotated[Any, PlainValidator(_loose_steps("before"))] = None
+    always: Annotated[Any, PlainValidator(_loose_steps("always"))] = None
+    on_hit: Annotated[Any, PlainValidator(_loose_steps("on_hit"))] = None
+    on_crit: Annotated[Any, PlainValidator(_loose_steps("on_crit"))] = None
+    on_miss: Annotated[Any, PlainValidator(_loose_steps("on_miss"))] = None
     requires: Annotated[Any, PlainValidator(_loose(LooseRequires))] = None
 
 
@@ -1422,11 +1662,11 @@ def tournament_error(data: object) -> str | None:
 
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
-SUBMISSION_FIELDS = frozenset(Submission.model_fields)
+ROLL_FIELDS = frozenset(RollParams.model_fields)
+STEP_KINDS = tuple(STEP_MODELS)
+STEP_FIELDS = {kind: frozenset(m.model_fields) - {"step"} for kind, m in STEP_MODELS.items()}  # `min_margin` included
 HOLD_FIELDS = frozenset(Hold.model_fields)
 PASS_OUT_FIELDS = frozenset(PassOut.model_fields)
-INTERRUPT_FIELDS = frozenset(Interrupt.model_fields)
-COMPEL_FIELDS = frozenset(Compel.model_fields)
 RESIST_FIELDS = frozenset(Resist.model_fields)
 CREATURE_FIELDS = frozenset(CreatureTemplate.model_fields)
 STATUS_FIELDS = frozenset(Status.model_fields) - {"position"}  # the keys every status has
@@ -1477,9 +1717,45 @@ def where(loc: tuple) -> tuple[str, bool]:
     return ".".join(parts), in_list
 
 
+def step_place(loc: tuple) -> tuple[str, tuple] | None:
+    """A location inside an effect step list: ("on_hit[1] push", what is left of the location), else None."""
+    if len(loc) >= 2 and loc[0] in STEP_LISTS and isinstance(loc[1], int):
+        if len(loc) >= 3 and isinstance(loc[2], str) and loc[2] in STEP_MODELS:
+            return f"{loc[0]}[{loc[1]}] {loc[2]}", loc[3:]
+        return f"{loc[0]}[{loc[1]}]", loc[2:]
+    return None
+
+
+def step_message(e: dict, prefix: str, rest: tuple) -> str:
+    """One pydantic error inside an effect step, with the list, index and step type in front."""
+    kind = e["type"]
+    name, _ = where(rest)
+    if kind == "union_tag_invalid":
+        return f"{prefix}: unknown step {e['ctx']['tag']!r}"
+    if kind == "union_tag_not_found":
+        return f"{prefix}: missing 'step'"
+    if kind == "missing":
+        return f"{prefix}: missing '{name}'"
+    if kind == "whole":
+        return e["msg"]
+    if kind == "house":
+        text = e["msg"]
+    elif kind == "literal_error":
+        text = f"must be {e['ctx']['expected']}"
+    elif kind in ("greater_than_equal", "less_than_equal"):
+        text = f"must be an integer {'>=' if kind == 'greater_than_equal' else '<='} {next(iter(e['ctx'].values()))}"
+    else:
+        text = GENERIC.get(kind, e["msg"])
+    if not name:
+        return f"{prefix}: {text}"
+    return f"{prefix}: {name} {text}" if text.startswith("must") else f"{prefix}: {text}"
+
+
 def message(e: dict) -> str:
     """One pydantic error as a project message."""
     kind, loc = e["type"], e["loc"]
+    if place := step_place(loc):
+        return step_message(e, *place)
     name, in_list = where(loc)
     if kind == "missing":
         return f"missing '{name}'"
@@ -1508,7 +1784,8 @@ def messages(err: ValidationError) -> list[str]:
         if e["type"] != "extra_forbidden":
             out.append(message(e))
             continue
-        parent, _ = where(e["loc"][:-1])
+        place = step_place(e["loc"][:-1])
+        parent = (place[0] + (f".{where(place[1])[0]}" if place[1] else "")) if place else where(e["loc"][:-1])[0]
         if parent not in unknown:
             unknown[parent] = []
             out.append(unknown[parent])  # filled in place by the next unknown keys of the same object
@@ -1517,6 +1794,8 @@ def messages(err: ValidationError) -> list[str]:
     return [
         m
         if isinstance(m, str)
+        else f"{by_list[id(m)]}: unknown keys {sorted(m)}"
+        if "[" in by_list[id(m)]
         else f"unknown {by_list[id(m)]} keys {sorted(m)}"
         if by_list[id(m)]
         else f"unknown fields {sorted(m)}"

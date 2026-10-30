@@ -26,6 +26,7 @@ from fights.ui.fight import auto as AP
 from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from conftest import Dice, ScriptedDice, action, always, initiative, saved_grapples, saved_status, sheet, spring_trap, state_of, trap_dict, use_library, Events, made, clinch, arrange
 from tui import click, press, settled, start, until
 
@@ -694,7 +695,7 @@ class TestDetail:
 
     @pytest.mark.tui_fight
     def test_personal_action_marked(self, make_char):
-        sig = {
+        sig = migrate_action({
             "id": "sig",
             "name": "signature",
             "category": "strike",
@@ -704,7 +705,7 @@ class TestDetail:
             "attack": "STR",
             "defense": "AGI",
             "description": "a very personal move",
-        }
+        })
         chars = [make_char("A", initiative=9, actions=[sig]), make_char("B")]
 
         async def t(app, pilot):
@@ -742,7 +743,7 @@ class TestFlow:
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice())
 
     def test_last_one_alive(self, make_char):
-        finisher = {
+        finisher = migrate_action({
             "id": "finisher",
             "name": "finisher",
             "category": "strike",
@@ -750,7 +751,7 @@ class TestFlow:
             "cost": 0,
             "auto": True,
             "damage": "1d6",
-        }
+        })
         chars = [
             make_char("A", initiative=9, actions=[finisher]),
             make_char(
@@ -861,8 +862,8 @@ def fixture_sheet(fight, cid, folder):
 class TestFixedInTheApp:
     def test_the_last_one_standing(self, make_char, tmp_path, fight):
         """A trap still standing doesn't keep the fight going."""
-        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
-                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"}
+        finisher = migrate_action({"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
+                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"})
         trap = fixture_sheet(fight, "blade_trap", tmp_path / "den")
         chars = [
             make_char("Marco", initiative=9, actions=[finisher]),
@@ -1162,7 +1163,7 @@ class TestSubmissionsInTheApp:
         drive(chars, t, init=(1, 1, 1))
 
     def test_a_downed_holder_lets_go_in_the_files(self, make_char):
-        smash = {
+        smash = migrate_action({
             "id": "smash",
             "name": "smash",
             "category": "strike",
@@ -1173,7 +1174,7 @@ class TestSubmissionsInTheApp:
             "defense": "AGI",
             "to_hit": 20,
             "damage": "1d6",
-        }
+        })
         chars = holding_scene(make_char)
         chars[0]["actions"].append(smash)
         R.st(chars[1])["hp"] = 1
@@ -1456,10 +1457,10 @@ class TestRoster:
         drive(duo, t, init=(1, 1), rng=ScriptedDice())
 
     def test_join_restarts_a_finished_fight(self, make_char):
-        finisher = {
+        finisher = migrate_action({
             "id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
             "cost": 0, "auto": True, "damage": "1d6",
-        }
+        })
         chars = [
             make_char("A", initiative=9, actions=[finisher]),
             make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
@@ -1843,8 +1844,8 @@ class TestNarrationLog:
         assert (tmp_path / "bout" / F.LOG_FILE).exists() and len(self.moved(app, "A")) == 2
 
     def test_a_finished_fight_writes_its_round(self, make_char, tmp_path):
-        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
-                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"}
+        finisher = migrate_action({"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
+                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"})
         chars = [make_char("Marco", initiative=9, actions=[finisher]),
                  make_char("Dario", current={"hp": -9, "knockdowns": 1,
                                              "conditions": {"down": None, "wounded": None}})]
@@ -5841,8 +5842,8 @@ class TestToasts:
         drive(duo, t, init=(1, 1))
 
     def test_the_end(self, make_char):
-        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent", "cost": 0,
-                    "auto": True, "damage": "1d6"}
+        finisher = migrate_action({"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent", "cost": 0,
+                    "auto": True, "damage": "1d6"})
         chars = [make_char("Zoie Ross", initiative=9, actions=[finisher]),
                  make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}})]
 

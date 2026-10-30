@@ -288,3 +288,20 @@ def test_content_edits_keep_the_checks_green(tmp_path, monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "SKILL_REFS", refs)
     assert test_skill_copy_in_sync("actions") is None
     smoke_fight(paths.SHIPPED, new_map, 0)
+
+
+def test_the_shipped_data_is_in_the_step_format():
+    """`fights-migrate-actions` has been run on the data, the skill's mirror and the test fixtures: a second run
+    leaves every file as it is (no old action field is left anywhere)."""
+    from fights.engine.steps import migrate as M  # noqa: PLC0415
+
+    roots = [
+        paths.SHIPPED / "common" / "actions",
+        paths.SHIPPED / "common" / "creatures",
+        paths.SHIPPED / "fighters",
+        SKILL_REFS / "common_actions",
+        paths.DATA / "common",
+        paths.DATA / "fighters",
+    ]
+    old = [str(f) for root in roots for f in M.json_files(root) if M.rewrite(f, dry_run=True)]
+    assert not old, old

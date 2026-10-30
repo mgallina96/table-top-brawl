@@ -32,38 +32,38 @@
 
 ## 3. Steps, predicates, schema, migration on read (the fight works on migrated actions)
 
-- [ ] 3.1 `steps/migrate.py`: `migrate_action()` (pure, stdlib only, idempotent; design Decisions 1-2 and 8, the
+- [x] 3.1 `steps/migrate.py`: `migrate_action()` (pure, stdlib only, idempotent; design Decisions 1-2 and 8, the
   `close_in` and `throw` derivations, inert `damage_stat` and `set_range: apart` + `push` dropped)
-- [ ] 3.2 `schema.py`: `Action` (action level, `Roll`, `Requires`, five lists), one `Params` model per step type,
+- [x] 3.2 `schema.py`: `Action` (action level, `Roll`, `Requires`, five lists), one `Params` model per step type,
   the discriminated union from the registry, step-scoped messages; `LooseAction` on the new shape; field sets
   (`ROLL_FIELDS`, `STEP_KINDS`, each step's fields); `vocab.COND_LISTS` and `vocab.MOVES` go
-- [ ] 3.3 `steps/base.py` (`Step`, `StepCtx`, `Expect`), the step modules (design Decision 3), `steps/requires.py`
+- [x] 3.3 `steps/base.py` (`Step`, `StepCtx`, `Expect`), the step modules (design Decision 3), `steps/requires.py`
   (the predicates, design Decision 4 tables), `steps/__init__.py` (`STEPS`, `PREDICATES`, `SLOTS`, `CHECKS`,
   `run()`, `checks()`); each class's `validate`, `check`, `apply`, `describe`; `expected` and `arrange` may stub
   until groups 5-6
-- [ ] 3.4 `resolve.py`: `why_not()` walks `CHECKS`; `resolve()` runs the slots; the old branches go
+- [x] 3.4 `resolve.py`: `why_not()` walks `CHECKS`; `resolve()` runs the slots; the old branches go
   (`_resolve_self()`, `_damage()`, `_held_hit()`, `_hit_moves()`, `_hit_target()`, `_break_holds()`, `_hit_self()`,
   `_heal()`, `_catch_breath()`, `_blow_lands()`' action parts, `apply_set_range()`, `fixture_problem()`,
   `_pickup_problem()`, `movement_problem()`, `drag_problem()`, `compel_target_problem()`'s action reads)
-- [ ] 3.5 Loaders migrate on read: `load_entries()`, `R.load()`, creature templates, `balance --sheet`;
+- [x] 3.5 Loaders migrate on read: `load_entries()`, `R.load()`, creature templates, `balance --sheet`;
   `steps.query` reimplemented on steps
-- [ ] 3.6 Tests: `conftest.action(**kw)` migrates; rewrite the hand-written action dicts passed straight to
+- [x] 3.6 Tests: `conftest.action(**kw)` migrates; rewrite the hand-written action dicts passed straight to
   `why_not()` / `resolve()`; `tests/test_migrate.py` (every fixture action: the migrated action validates, migrating
   twice changes nothing, the design.md examples exactly); `tests/test_steps.py` (registry complete: every kind has a
   model, a slot, help on every field; the order table; each step type's check reasons and events on scripted dice;
   the step-scoped messages; `min_margin` tiers on a non-condition step); update `test_schema.py`,
   `test_data.py`-style message assertions; the golden test and `test_frozen_ai.py` pass unchanged (a failure is a
   port bug: fix it, don't refreeze)
-- [ ] 3.7 The fight screen, the CLI and a rating run on old-format data on disk (spot check:
+- [x] 3.7 The fight screen, the CLI and a rating run on old-format data on disk (spot check:
   `uv run fights-rating "Aida Grassi" --creature wolf -n 4`, a fight with `--auto` on every side)
 
 ## 4. Rewrite the data once
 
-- [ ] 4.1 `fights-migrate-actions` entry point (`pyproject.toml`, `uv sync`): paths, `--dry-run`, each file's own
+- [x] 4.1 `fights-migrate-actions` entry point (`pyproject.toml`, `uv sync`): paths, `--dry-run`, each file's own
   indent and newline, `schema_version` 2 on sheets, a line per changed file
-- [ ] 4.2 Run it on `data/common/actions/`, `data/common/creatures/`, `data/fighters/`, the skill's
+- [x] 4.2 Run it on `data/common/actions/`, `data/common/creatures/`, `data/fighters/`, the skill's
   `references/common_actions/`, `tests/fixtures/data/` and the loose fixtures in `tests/fixtures/`; commit alone
-- [ ] 4.3 Tests: `tests/test_shipped_data.py` (valid, mirror equal, every action usable, smoke fights); a test that
+- [x] 4.3 Tests: `tests/test_shipped_data.py` (valid, mirror equal, every action usable, smoke fights); a test that
   the script leaves an already migrated folder byte-identical
 
 ## 5. Balance and expectations

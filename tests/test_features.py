@@ -14,8 +14,9 @@ import pytest
 from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.engine import schema as S
-from conftest import Ground, ScriptedDice, action, common, use_grid, working, rec, Events, clinch, end_grapples, arrange
+from conftest import Ground, ScriptedDice, action, common, use_grid, working, rec, Events, clinch, end_grapples, arrange, tweak
 
 
 def put(c, x, y, *others, grid=None):
@@ -381,7 +382,7 @@ class TestDrag:
 
     def test_the_common_action(self):
         drag = common("drag")
-        assert (drag["range"], drag["drag"], drag["cost"], drag["attack"], drag["defense"]) == (
+        assert (drag["range"], Q.drag(drag), drag["cost"], Q.attack(drag), Q.defense(drag)) == (
             ["clinch"], 2, 2, "STR", "STR|AGI")
         assert "self_type" not in drag.get("requires", {})  # humanoids and beasts both
         assert S.action_errors({k: v for k, v in drag.items() if k != "source"}) == []
@@ -439,10 +440,10 @@ class TestDrag:
 
     def test_schema(self):
         base = {k: v for k, v in common("drag").items() if k != "source"}
-        assert S.action_errors(dict(base, drag=0)) == ["drag must be an integer >= 1"]
+        assert S.action_errors(tweak(base, "drag", cells=0)) == ["on_hit[0] drag: cells must be an integer >= 1"]
         assert S.action_errors(dict(base, range=["striking"]))  # needs a clinch
-        assert S.action_errors(dict(base, push=1))
-        assert S.action_errors(dict(base, charge="yes")) == ["charge must be true or false"]
+        assert S.action_errors(tweak(base, "push", cells=1))  # a drag and a push don't combine
+        assert S.action_errors(tweak(base, roll={"charge": "yes"})) == ["roll.charge must be true or false"]
 
 
 # =========================================================================== charge
@@ -474,12 +475,12 @@ class TestCharge:
         assert "charged" not in self.tackle(make_char, (2, 2), (5, 4), to=(3, 3))
 
     def test_the_actions_that_charge(self):
-        assert common("tackle")["charge"] is True
+        assert Q.charge(common("tackle"))
         lunge = [a for t in R.common_creatures() for a in t["actions"] if a["id"] == "lunge"]
-        assert lunge and all(a["charge"] for a in lunge)
+        assert lunge and all(Q.charge(a) for a in lunge)
         ram = next(a for a in json.loads((paths.FIGHTERS / "pete_rammer.json").read_text(encoding="utf-8"))["actions"]
                    if a["id"] == "ram")
-        assert ram["charge"] is True
+        assert Q.charge(ram)
 
     def test_odds_count_the_run_up_of_the_scenario(self):
         sc = B.scenario(common("tackle"), B.baseline(5), B.baseline(5))
@@ -517,7 +518,7 @@ class TestDrivenBack:
 
     def test_pushed_part_of_the_way_still_counts(self, make_char, tmp_path):
         g, a, b = self.duel(make_char, tmp_path, ["######", "#..B.#", "######"], (1, 1), (2, 1))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=shove2, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1})))
         assert R.position(b) == (2, 1) and ev["against"] == "the bar"

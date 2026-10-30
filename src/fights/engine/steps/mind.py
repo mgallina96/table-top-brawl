@@ -1,0 +1,46 @@
+"""The step about minds: `compel`."""
+
+from __future__ import annotations
+
+from fights.engine import resolve as R
+from fights.engine.steps import query as Q
+from fights.engine.steps.base import Check, Step, StepCtx, View
+
+
+class Compel(Step):
+    """A mind game: the defender may only use the given kind of action on their next turns."""
+
+    kind = "compel"
+    against_fixed = "compelled"
+    uses = ("compel_target",)
+    stage = "late"
+    SLOT = 18.1
+
+    def check(self, p: dict, c: Check) -> str | None:
+        """The compulsion's chosen target (checked only when given, so option listings need none)."""
+        if p.get("target") != "choose" or c.compel_target is None:
+            return None
+        if R.dead(c.compel_target):
+            return f"{c.compel_target['name']} is dead"
+        if c.target is not None and R.fid(c.compel_target) == R.fid(c.target):
+            return "the defender can't be compelled to go after themselves"
+        return None
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """The defender is compelled (copied onto their sheet), unless they are dead."""
+        if not R.dead(ctx.target):
+            R.compel(ctx.actor, ctx.target, ctx.a, ctx.compel_target, ctx.ev)
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+        """The target, the length, the fallback and how it breaks."""
+        spec = Q.compel({"on_hit": [{"step": "compel", **p}]})
+        who = {"free": "a target of their choice", "actor": "you", "choose": "whoever you pick (c)"}[spec["target"]]
+        out = [
+            f"Compels the defender to use {R.compel_what(spec)} against {who} for {spec['turns']} of their turns"
+            + (f" (margin>={spec['min_margin']})" if spec["min_margin"] else ""),
+            "  if they can't comply: " + ("they lose the turn" if spec["fallback"] == "skip" else "they act freely"),
+            f"  shaken off on d10 + {spec['resist']['stat']} vs {spec['resist']['dc']} at the end of each of their turns",
+        ]
+        if spec.get("broken_by_damage"):
+            out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage")
+        return out

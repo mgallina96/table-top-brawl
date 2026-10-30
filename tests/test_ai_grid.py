@@ -15,6 +15,8 @@ from conftest import Dice, Ground, spawn_creature, spring_trap, trap_dict, use_g
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
+from fights.engine.steps import query as Q
 
 ENV = {"open"}
 DOOR = (4, 9)
@@ -69,7 +71,7 @@ class TestWalkUp:
         a, b = make_char("A", {"STR": 8}), make_char("B")
         put([a, b], (1, 4), (8, 4))  # 7 apart: further than a free move and a blow
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
-        assert best["action"].get("move") == "dash" or best["action"]["id"] == "wait"  # a free walk (advance)
+        assert Q.move(best["action"]) == "dash" or best["action"]["id"] == "wait"  # a free walk (advance)
         assert best["to"] is not None and R.cell_dist(best["to"], R.position(b)) < 7
 
     def test_an_unplaced_fighter_still_has_moves(self, make_char):
@@ -128,7 +130,7 @@ class TestPositionalValue:
         ground[:] = [dict(copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "beer bottle")),
                           at=[4, 3])]
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
-        assert best["action"].get("picks_up") and best["object"] is ground[0]
+        assert Q.picks_up(best["action"]) and best["object"] is ground[0]
         assert best["to"] is not None and R.cell_dist(best["to"], (4, 3)) <= 1
         assert R.why_not(a.session.state, R.Command(actor=a, action=best["action"], object=best["object"], others=[a, b], to=best["to"], env=ENV)) is None
 
@@ -177,14 +179,14 @@ class TestWantingOut:
         """Out of reach of everyone: a move to the door, then fleeing, which a yielder wants."""
         a, b = self.yielding(make_char, (4, 6), (4, 1))
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
-        assert best["action"].get("flee") and best["to"] is not None and R.near_cell(best["to"], "exit", R.default_grid())
+        assert Q.flee(best["action"]) and best["to"] is not None and R.near_cell(best["to"], "exit", R.default_grid())
         assert any("as they want" in lab for lab, _ in best["parts"])
         assert R.why_not(a.session.state, R.Command(actor=a, action=best["action"], target=best["target"], others=[a, b], to=best["to"], env=ENV)) is None
 
     def test_backs_off_toward_the_door(self, make_char, ground):
         a, b = self.yielding(make_char, (4, 6), (4, 5))  # nose to nose: flee is out, backing off isn't
         ranked = AI.suggest(a, [a, b], ENV, deep=False)
-        back = next(r for r in ranked if r["action"].get("move") == "disengage")
+        back = next(r for r in ranked if Q.move(r["action"]) == "disengage")
         assert R.cell_dist(back["to"], DOOR) < R.cell_dist((4, 6), DOOR)
         assert any(lab == AI.LATER + "towards the exit" and x > 0 for lab, x in back["parts"])
 
@@ -192,7 +194,7 @@ class TestWantingOut:
         a, b = make_char("A"), make_char("B")
         put([a, b], (4, 6), (4, 1))
         assert not AI.wants_out(a)
-        assert not any(r["action"].get("flee") and r["score"] > 0 for r in AI.suggest(a, [a, b], ENV, deep=False))
+        assert not any(Q.flee(r["action"]) and r["score"] > 0 for r in AI.suggest(a, [a, b], ENV, deep=False))
 
 
 class TestLegality:
@@ -520,7 +522,7 @@ class TestFixedFoes:
         a, trap = make_char("A"), fixture(fight, "blade_trap", tmp_path)
         put([a, trap], (4, 5), (5, 5))
         ranked = AI.suggest(a, [a, trap], ENV, deep=False)
-        hits = [r for r in ranked if r["target"] is trap and r["action"].get("damage")]
+        hits = [r for r in ranked if r["target"] is trap and Q.damage_dice(r["action"])]
         assert hits and all(R.why_not(a.session.state, R.Command(actor=a, action=r["action"], target=trap, object=r.get("object"), others=[a, trap], to=r.get("to"), env=ENV)) is None
                             for r in hits)
 
@@ -564,7 +566,7 @@ class TestTrapsAsScenery:
         jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
         assert AI.value(jab, a, trap, None, [a, b, trap], grid=g) > 0  # worth something, unlike a far one
         best = AI.suggest(a, [a, b, trap], ENV, grid=g)[0]  # (the heuristic alone ties it with catching breath)
-        assert best["target"] is trap and best["action"].get("damage"), AI.explain(best)
+        assert best["target"] is trap and Q.damage_dice(best["action"]), AI.explain(best)
         assert any(lab == AI.TRAP_PART and x > 0 for lab, x in best["parts"])
 
     def test_a_fighter_beats_a_trap(self, make_char, ground, tmp_path, fight):
@@ -607,7 +609,7 @@ class TestTrapsAsScenery:
         assert best["to"] is not None and R.cell_dist(best["to"], (5, 2)) < R.cell_dist((1, 2), (5, 2))
         R.move_to(a, (4, 2))
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
-        assert best["target"] is trap and best["action"].get("damage"), AI.explain(best)
+        assert best["target"] is trap and Q.damage_dice(best["action"]), AI.explain(best)
         R.st(trap)["hp"] = 0  # broken: the way is open
         R.knock_down(trap, Events())
         assert AI.in_the_way(a, [b], scene, g) is None
@@ -731,7 +733,7 @@ class TestLiveFoes:
             assert not any("closer for the next turn" in label for r in ranked for label, _ in r["parts"])
             assert not any("advancing on" in label for r in ranked for label, _ in r["parts"])
         # the dash is still listed (it is legal), only worth its own parts
-        assert any(m.action.get("move") == "dash" for m in AI.moves(z, [h, l], R.all_actions(z), ENV, [z, h, l]))
+        assert any(Q.move(m.action) == "dash" for m in AI.moves(z, [h, l], R.all_actions(z), ENV, [z, h, l]))
         live = AI.suggest(z, [z, h, l], ENV, deep=False, lethal={"Z": "dead"})  # a killer still goes for them
         assert any("closer for the next turn" in label for r in live for label, _ in r["parts"])
 
@@ -790,14 +792,14 @@ class TestCover:
 # =========================================================================== out of sight, control (ai-stall-and-hidden-threats)
 
 DECK = paths.DATA / "maps" / "turret_deck.json"  # a deck between two hoardings, cells behind them out of sight
-SNARE = {"id": "snare", "name": "snare", "category": "grapple", "target": "opponent", "range": ["striking"], "cost": 0,
-         "attack": "AGI", "defense": "AGI|TEC", "set_range": "clinch"}
-HAUL_DOWN = {"id": "haul_down", "name": "haul down", "category": "grapple", "target": "opponent", "range": ["clinch"],
+SNARE = migrate_action({"id": "snare", "name": "snare", "category": "grapple", "target": "opponent", "range": ["striking"], "cost": 0,
+         "attack": "AGI", "defense": "AGI|TEC", "set_range": "clinch"})
+HAUL_DOWN = migrate_action({"id": "haul_down", "name": "haul down", "category": "grapple", "target": "opponent", "range": ["clinch"],
              "cost": 0, "attack": "STR", "defense": "STR|AGI", "requires": {"target_not": ["prone"]},
-             "on_hit": ["prone"]}
-BIND = {"id": "bind", "name": "bind", "category": "grapple", "target": "opponent", "range": ["clinch"], "cost": 0,
+             "on_hit": ["prone"]})
+BIND = migrate_action({"id": "bind", "name": "bind", "category": "grapple", "target": "opponent", "range": ["clinch"], "cost": 0,
         "attack": "STR", "defense": "STR|AGI", "to_hit": 1,
-        "requires": {"target_has": ["prone"], "target_not": ["pinned"]}, "on_hit": ["pinned"]}
+        "requires": {"target_has": ["prone"], "target_not": ["pinned"]}, "on_hit": ["pinned"]})
 
 
 def chains(make_char, name="Chains"):
