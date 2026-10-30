@@ -383,7 +383,7 @@ def test_the_readme_is_current():
     assert "no distance tracking" not in readme
     assert all(w in readme.lower() for w in ("grid", "map", "scenario", "uv sync"))
     assert 'uv run fight --scenario "Dogs in the Alley"' in readme
-    for target in ("docs/manual/README.md", "docs/dev/", "openspec/", "CLAUDE.md"):
+    for target in ("docs/manual/README.md", "docs/dev/architecture.md", "openspec/", "CLAUDE.md"):
         assert f"]({target})" in readme, target
 
 

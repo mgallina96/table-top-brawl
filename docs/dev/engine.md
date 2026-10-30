@@ -63,7 +63,7 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
 - **Add a step type** (the recipe): a class in `steps/` with a `kind`, the lists it may sit in, `SLOT` (or
   `slot(p, where)` when it depends on the list or on `on`), `check`, `apply`, `describe`, `expected`, `arrange`; its
   `Params` model in the schema (`STEP_MODELS`; every field has a `Field` description, which is the help the editor,
-  the manual's `step-types` block and the skill show); a line in the registry; `generate.py` rewrites the manual's
+  the manual's `action-steps` block and the skill show); a line in the registry; `generate.py` rewrites the manual's
   list and refuses an undocumented step or field. `tests/test_steps.py` fails for a class without a model, a slot,
   help or `arrange()` (unless `arranged = False` with a reason). A new `requires` key is a `Predicate` class the
   same way. A mechanic that needs setup is taught to `balance.scenario()` through `arrange()`.

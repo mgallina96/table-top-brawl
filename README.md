@@ -68,5 +68,5 @@ every key, ctrl+q quits back to the menu; the fight is saved every turn and the 
 - Tests: `uv run python tests/select.py --run` (what the branch's changes need), or
   `uv run pytest -n auto --dist worksteal --full` (everything) ([docs/dev/testing.md](docs/dev/testing.md)); lint:
   `uv run ruff format --check .` and `uv run ruff check .`.
-- The developer reference is in [docs/dev/](docs/dev/), the specs and planned changes in [openspec/](openspec/).
-- Start with [CLAUDE.md](CLAUDE.md): how the modules fit together and the rules that bite.
+- Start with [docs/dev/architecture.md](docs/dev/architecture.md): the model, the modules and the developer docs.
+- The specs and planned changes are in [openspec/](openspec/); [CLAUDE.md](CLAUDE.md) holds the rules that bite.

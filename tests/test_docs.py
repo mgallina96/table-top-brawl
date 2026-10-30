@@ -39,8 +39,12 @@ THIRD_PARTY = frozenset({
     "BaseModel", "ConfigDict", "Field", "field_validator", "model_validator", "dataclass", "frozen", "slots",
     "lru_cache", "cache", "deepcopy", "json", "pathlib", "argparse", "uuid4", "wcwidth", "pyscn", "ruff", "noqa",
     "TYPE_CHECKING", "__file__", "__name__", "__main__", "UserWarning", "ValueError", "KeyError", "SystemExit",
-    "tui_editor", "tui_fight", "PgUp", "PgDn", "ARG001", "JSON", "UTF", "CRLF", "LF", "SVG", "CBO", "CI", "UUID", "ANSI", "TUI", "CLI", "AI", "DSL", "RNG",
+    "tui_editor", "tui_fight", "PgUp", "PgDn", "ARG001", "grade", "health_score", "complexity_score", "duplication_score", "coupling_score", "cohesion_score",
+    "dependency_score", "architecture_score", "dead_code_score", "uv_build", "JSON", "UTF", "CRLF", "LF", "SVG", "CBO", "CI", "UUID", "ANSI", "TUI", "CLI", "AI", "DSL", "RNG",
 })
+# Sheet, creature, object and action ids the specs and docs use as worked examples (data, not code).
+EXAMPLES = frozenset({"aida_grassi", "aida_grassi_2", "zoie_ross", "wolf_1", "wolf_copy", "rat_king", "pool_table",
+                      "leg_kick"})
 PATH_PREFIXES = ("src/", "tests/", "data/", "docs/", "openspec/", ".claude/", ".github/")
 RUNTIME_PATHS = ("data/logs", "data/exports")  # made by running the apps, never committed
 FILE_EXTENSIONS = frozenset({"py", "json", "md", "yaml", "yml", "toml", "txt", "svg", "sh", "log", "jsonl", "state",
@@ -150,7 +154,7 @@ def stale_names(text: str, defined: set[str]) -> list[tuple[int, str]]:
     found = []
     for number, span in spans(text):
         name = identifier(span)
-        if name and name not in defined and name not in THIRD_PARTY:
+        if name and name not in defined and name not in THIRD_PARTY | EXAMPLES:
             found.append((number, span))
     return found
 
