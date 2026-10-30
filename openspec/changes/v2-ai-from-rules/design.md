@@ -307,7 +307,7 @@ The roster rating (`fights-rating data/fighters/*.json --creature wolf --creatur
 `v2`, 37.1 s with this branch's `SCORE=legacy`, 43.4 s with `rules` (the quick score walks the steps: +17%).
 `bench_grid.py --check` misses its (old) targets on `v2` already; deep suggestions (ms, `v2` -> this branch):
 `melee 50x50` n=6 955 -> 1939, n=12 2022 -> 6088, n=24 3057 -> 7645, n=48 5404 -> 7281; `bar` n=6 2233 -> 1068,
-n=12 3966 -> 5318. The `MAX_UNITS` work budget (150 000) never binds there (a move costs about 9 000 units).
+n=12 3966 -> 5318. The `MAX_UNITS` work budget (150 000) never bound there (a move costs about 9 000 units): see "Crowds" below.
 
 **The decisions.** Exact playouts become the default: the best candidate, E2 (50.6%), costs 2.2 times D1x10x3 on the
 arena with 2 fighters and 2.1 with 4 (too much), E1 costs the same as D1x10x3 but loses (44.7%, above 3 standard
@@ -382,8 +382,14 @@ share fell from 80% to 42%); wall time 36.4 s before, 39.9 s after.
   counts, ten samples never saw it): the requirement keeps the heuristic's "wait" and says so. At depth 2 two lone fighters at
   the edge of each other's reach wait (the stall clock breaks it as it does in the fight screen): the AI tests that walk
   towards each other pass `stall=`, and the stall test's no-pressure standoff runs at depth 1.
-- **Slower in crowds.** The decision rule's cost is the arena's; `bench_grid.py --check` (already missing its targets on `v2`)
-  shows a 12-fighter melee taking 3 times as long as before (see Measurements). `MAX_UNITS` is the knob.
+- **Crowds** (after review). A 12-fighter melee took 3 times as long as on `v2`. `MAX_UNITS` is now 15 000 and binds only
+  where the scene is pruned (more than `SMALL` fighters near; 2- to 6-fighter scenes play as DUEL does, defaults
+  unchanged): the cut lowers the depth (2 -> 1 -> 0), then the branches. `bench_grid.py --check`, deep suggestion, ms,
+  `v2` -> this branch: `melee 50x50` n=12 2022 -> 1418, n=24 3057 -> 2183, n=48 5404 -> 3894; `bar` n=6 2233 -> 1084 (not
+  pruned), n=12 3966 -> 1826; `camps10 50x50` n=48 3591 -> 5141 is the one still slower (its time is the moves, not the
+  playouts, which the units barely count). The frozen scenes did not change (the snapshot passes); 2-fighter duels
+  and the ratings are untouched (`choose()`). Whole-fight cost in the fight screen's auto-play test (two fighters, a
+  pick takes about a second): 7.5 s on `v2`, 36 s here (`until()`'s timeout is a ceiling of 120 s, no pause).
 - **Deleted**: everything the proposal lists, `Dice`-based lookahead, `apart()`, racing, `Budget.runs/race/race_small/exact`,
   `SIM_*`, `NOISE`, `RACE_RUNS`, `SEARCH_RUNS`, `playouts()`, `hit_odds()`/`odds_for()`, `mean_dice()`, `stop_chance()`
   (moved to `expect.py`), `fail_chance()`/`effect_cost()`/`fall_cost()`/`shoved_harm()` (now `cells_harm()` over

@@ -276,7 +276,7 @@ class TestTheLookahead:
         b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
         assert all(r.get("cut") for r in a) and "budget cut" in AI.explain(a[0])
         assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
-        free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=None))
         assert not any(r.get("cut") for r in free) and "budget cut" not in AI.explain(free[0])
 
     def test_a_cut_looks_at_fewer_fighters_before_it_keeps_fewer_branches(self, tmp_path, monkeypatch, fight):

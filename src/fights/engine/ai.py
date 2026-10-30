@@ -156,7 +156,7 @@ K_WEAK = 2  # ... and the weakest enemies (their hit points as a share of the ma
 WIDE = 1  # FIGHT: a move is also played out among the shooters (1) and the fighters near where it ends (2): play_view()
 # FIGHT: work (value() and playout calls) one suggestion may cost before it cuts back (the benchmark scenes use at
 # most about 20_000)
-MAX_UNITS = 150_000
+MAX_UNITS = 15_000
 ADVANCE_WORTH = 1.0  # walking up to the nearest enemy: as much as a dash's closer-for-next-turn worth, times this
 ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn: a free move beats waiting
 QUIET_ROUNDS = 2  # the fight screen's stall clock: from this many quiet rounds in a row, idle moves cost more
@@ -3980,7 +3980,7 @@ def suggest_near(
     for li, (ke, ka) in enumerate(levels):
         last = li + 1 == len(levels)
         _WORK[0] = 0
-        view, local, _pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke=ke, ka=ka)
+        view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke=ke, ka=ka)
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
         beyond = [c for c in beyond if real_foe(actor, c, sides) and not done_with(c, level)]
@@ -4009,13 +4009,13 @@ def suggest_near(
         spent = _WORK[0]
         lookahead(ranked[0], actor, view, sides, lethal, env=env, grid=grid, depth=0)  # what one playout costs, flat
         per0 = max(1, _WORK[0] - spent)
-        if budget.max_units is not None and spent + per0 * depth_cost(depth) * top_n > budget.max_units:
+        # the work limit binds where the scene is pruned (more than SMALL near): small scenes play as DUEL does
+        limit = budget.max_units if pruned else None
+        if limit is not None and spent + per0 * depth_cost(depth) * top_n > limit:
             cut = True
             if not last:
                 continue  # look at fewer fighters
-            top_n, depth, branches = _cut_to_budget(
-                per0, spent, top_n, depth=depth, branches=branches, max_units=budget.max_units
-            )
+            top_n, depth, branches = _cut_to_budget(per0, spent, top_n, depth=depth, branches=branches, max_units=limit)
         play_out(
             ranked,
             actor,
