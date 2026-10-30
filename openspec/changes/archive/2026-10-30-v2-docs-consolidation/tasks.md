@@ -73,13 +73,13 @@
 
 - [x] 7.1 `uv run pytest tests/test_docs.py tests/test_manual.py`, then `uv run python tests/select.py --run`; ruff
   clean; pyscn grade B or better. No AI snapshot or rating change (nothing in `src/` but help strings)
-- [ ] 7.2 Push, PR against `v2`, CI green; after the merge, archive this change on `v2` (`/opsx:archive`)
+- [x] 7.2 Push, PR against `v2`, CI green; after the merge, archive this change on `v2` (`/opsx:archive`)
 
 ## 8. Merge `v2` into `main` (after 7.2)
 
-- [ ] 8.1 Merge `origin/main` into `v2`; action edits from `main` through `v2-effect-steps`' migration script;
+- [x] 8.1 Merge `origin/main` into `v2`; action edits from `main` through `v2-effect-steps`' migration script;
   `tests/test_shipped_data.py` green
-- [ ] 8.2 On `v2`: `uv run pytest -n auto --dist worksteal --full`, `uv run pytest tests/test_frozen_ai.py`, ruff and
+- [x] 8.2 On `v2`: `uv run pytest -n auto --dist worksteal --full`, `uv run pytest tests/test_frozen_ai.py`, ruff and
   pyscn clean; fix on `v2` what fails
 - [ ] 8.3 PR `v2` → `main` with the `full-tests` label; merge with a merge commit when green
 - [ ] 8.4 On `main`: `openspec list` shows no `v2-*` change; archive any leftover; `git log` shows the V2 archives

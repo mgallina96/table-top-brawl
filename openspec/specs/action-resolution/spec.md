@@ -423,7 +423,7 @@ actor and the target.
 
 #### Scenario: The same command twice
 
-- **WHEN** one state is resolved twice with the same command and two `ScriptedRNG`s scripted 9, 2, 3
+- **WHEN** one state is resolved twice with the same command and two `ScriptedDice` scripted `attack` 9, `defense` 2 and `damage` 3
 - **THEN** both outcomes and both returned states are equal
 
 #### Scenario: A pick-up from the ground by index

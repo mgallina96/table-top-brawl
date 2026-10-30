@@ -197,7 +197,7 @@ it is has played) and the fight screen's scenario progress (`scenario`: a scenar
 pointing to read-only definitions (the sheets by id, the common library, the map) shared by every state of the fight.
 `turns` and `scenario` SHALL be None in a fight that has no turn order (the CLI's, the rating's, the AI's playouts); the
 rules SHALL NOT read either. No engine function SHALL change a `FightState` it is given; the engine SHALL keep no fight
-state in module globals (no `FIGHT`, `POOL`, `TRAPS`, `_PLACED`, `_ACTIONS_MEMO`, `HIDE_UNREVEALED` or `_TRAPS_VIEW`).
+state in module globals: no fight, pool, trap or placement dictionary, and no view switch, lives at module level.
 
 #### Scenario: Two states of one fight
 
