@@ -325,7 +325,7 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
 
 
 def migrate_owner(o: Owner) -> None:
-    """Convert the owner's old-format actions in place (steps.migrate): the file is marked unsaved, the owner `migrated`.
+    """Convert the owner's old-format actions in place (steps.migrate): the file is unsaved, the owner `migrated`.
 
     A file already in the new format is left exactly as it is, so opening and closing it writes nothing.
     """

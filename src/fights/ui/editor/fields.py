@@ -51,13 +51,12 @@ CONDS_HELP = (
     "for bleeding it sets that instance). List bleeding twice for two instances."
 )
 
+
 def _roll_rows() -> list[tuple]:
     """The `roll` object's rows: name, kind, help (the schema's description of the field) and choices."""
     kinds = {"attack": ("stat", STAT_SPECS), "defense": ("stat", STAT_SPECS), "to_hit": ("int", ()),
              "charge": ("bool", ()), "against": ("enum", ("target", "clinchers"))}  # fmt: skip
-    return [
-        (name, *kinds[name][:1], S.RollParams.model_fields[name].description, kinds[name][1]) for name in kinds
-    ]
+    return [(name, *kinds[name][:1], S.RollParams.model_fields[name].description, kinds[name][1]) for name in kinds]
 
 
 ROLL_ROWS = _roll_rows()

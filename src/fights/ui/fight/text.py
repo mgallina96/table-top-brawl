@@ -12,8 +12,8 @@ from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine import steps as ST
 from fights.engine.steps import query as Q
-from fights.engine.steps.requires import FLAGS as REQUIRES_FLAGS  # noqa: F401  re-exported
-from fights.engine.steps.requires import groups_text  # noqa: F401  re-exported
+from fights.engine.steps.requires import FLAGS as REQUIRES_FLAGS
+from fights.engine.steps.requires import groups_text
 from fights.engine.vocab import STATS
 from fights.ui.mapview import standing
 

@@ -15,15 +15,17 @@ class Damage(Step):
     arranged = False  # the baseline defender can be hurt
     SLOT = 9.0
 
-    def validate(self, p: dict, a: dict) -> str | None:
+    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
         """It needs dice, or the held object's."""
         if not p.get("dice") and not p.get("held"):
             return "needs dice, or held: true"
         return None
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
-        """Roll the action's dice (or the held object's), add the stat bonus, +2 on a crit, +1 charged; queue the
-        conditions the held object brings."""
+        """Roll the action's dice (or the held object's) with the stat bonus, +2 on a crit, +1 charged.
+
+        The conditions the held object brings are queued.
+        """
         spec, stat, extra = p.get("dice"), p.get("stat"), []
         held = ctx.held
         if p.get("held") and held:

@@ -149,8 +149,10 @@ def problem(stage: str, c: Check, only: tuple[str, ...] | None = None) -> str | 
 
 
 def _applicable(a: dict, stage: str) -> tuple:
-    """The checks of this stage that can say something about this action: its steps' and its `requires` keys' (kept
-    with the action), and the fixture's refusals."""
+    """The checks of this stage that can say something about this action.
+
+    Its steps' and its `requires` keys' (kept with the action), and the fixture's refusals.
+    """
     mine = query.notes(a)
     got = mine.get(stage)
     if got is None:
@@ -241,8 +243,10 @@ def _plays(ctx: StepCtx, lo: float, hi: float) -> list[tuple[Step, dict]]:
 
 
 def expect(ctx: StepCtx) -> list[Expect]:
-    """What the action would do in the outcome class `ctx` describes (hit, crit, margin, charged): each step's
-    expectation in the order they play. Draws no dice and changes nothing."""
+    """What the action would do in the outcome class `ctx` describes (hit, crit, margin, charged).
+
+    Each step's expectation, in the order they play. Draws no dice and changes nothing.
+    """
     return [e for step, p in _plays(ctx, 0, 100) for e in step.expected(p, ctx)]
 
 

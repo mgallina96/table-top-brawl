@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Old actions to the new shape: `migrate_action()`, and the command that rewrites data files once.
 
 An old action is a flat bag of fields (`attack`, `damage`, `on_hit` condition entries, `set_range`, `push`, ...); the

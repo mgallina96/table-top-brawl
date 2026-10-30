@@ -172,7 +172,11 @@ class StepBlock(Vertical):
             row.write(get_path(self.step, path))
         self.retitle()
         self.show_margin(rolled=self.list.rolled())
-        self.call_after_refresh(setattr, self, "ready", True)  # after the events the writes queued
+        self.call_after_refresh(self.set_ready)  # after the events the writes queued
+
+    def set_ready(self) -> None:
+        """The rows' own change events are over: their changes are the user's now."""
+        self.ready = True
 
     @property
     def list(self) -> StepList:
@@ -182,14 +186,16 @@ class StepBlock(Vertical):
     def retitle(self) -> None:
         """The title line: what the step does, in words."""
         a = self.list.action or {}
-        lines = ST.STEPS[self.kind].describe(self.step, ST.View(None, None, a, self.where)) if self.kind in ST.STEPS else []
+        lines = (
+            ST.STEPS[self.kind].describe(self.step, ST.View(None, None, a, self.where)) if self.kind in ST.STEPS else []
+        )
         self.query_one(".steptitle", Static).update(f"{self.kind}: " + "; ".join(lines) if lines else self.kind)
 
     def show_margin(self, *, rolled: bool) -> None:
         """The margin box only where a roll decides (an on_hit or on_crit step of an action that rolls)."""
         row = self.rows.get("min_margin")
         if row is not None:
-            row.display = rolled and self.where in Q.HIT_LISTS or bool(self.step.get("min_margin"))
+            row.display = (rolled and self.where in Q.HIT_LISTS) or bool(self.step.get("min_margin"))
 
     def collect(self) -> dict | None:
         """The step as the rows say it (keys the form doesn't know are kept); None while a number is half typed."""
@@ -274,7 +280,9 @@ class StepList(Vertical):
         """Add a step of this type at the place the engine plays it (its old values when it was removed just now)."""
         step = self.stash.pop(kind, None) or {"step": kind, **copy.deepcopy(NEW_STEP.get(kind, {}))}
         slot = ST.STEPS[kind].slot(step, self.list_name)
-        at = next((i for i, s in enumerate(self.items) if ST.STEPS[s["step"]].slot(s, self.list_name) > slot), len(self.items))
+        at = next(
+            (i for i, s in enumerate(self.items) if ST.STEPS[s["step"]].slot(s, self.list_name) > slot), len(self.items)
+        )
         self.items.insert(at, step)
         blocks = self.blocks
         before: Widget = blocks[at] if at < len(blocks) else self.query_one(".stepadd")

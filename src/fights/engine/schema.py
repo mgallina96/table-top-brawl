@@ -335,7 +335,7 @@ class DamageStep(StepParams):
         None, description="Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat."
     )
     held: bool = Field(
-        False,
+        default=False,
         description="Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy "
         "1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag.",
     )
@@ -488,13 +488,15 @@ class SubmissionStep(StepParams):
     lock_at: Annotated[int, _at_least(1)] = Field(2, description="Hits needed to lock it (default 2).")
     escape_penalty: int = Field(
         0,
-        description="To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked.",
+        description="To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while "
+        "locked.",
     )
     hold: Hold | None = Field(None, description="What the locked hold does at the end of each of their turns.")
     pass_out: PassOut | None = Field(None, description="From this hit on a check can knock them out cold.")
     yield_check: bool = Field(
-        False,
-        description="One nerve check (d10 + NRV against 8) the moment the lock closes; a fail makes them want to yield.",
+        default=False,
+        description="One nerve check (d10 + NRV against 8) the moment the lock closes; a fail makes them want to "
+        "yield.",
     )
 
     @model_validator(mode="after")
@@ -594,7 +596,7 @@ class RollParams(Strict):
         0, description="Attacker modifier, -3..3 for new actions. Each point is about 10% hit chance at even stats."
     )
     charge: bool = Field(
-        False,
+        default=False,
         description="+1 attack and +1 damage when this turn's move covered 2 or more cells in a straight line and "
         "ended next to the defender (tackle, lunge, ram).",
     )
@@ -1719,10 +1721,11 @@ def where(loc: tuple) -> tuple[str, bool]:
 
 def step_place(loc: tuple) -> tuple[str, tuple] | None:
     """A location inside an effect step list: ("on_hit[1] push", what is left of the location), else None."""
-    if len(loc) >= 2 and loc[0] in STEP_LISTS and isinstance(loc[1], int):
-        if len(loc) >= 3 and isinstance(loc[2], str) and loc[2] in STEP_MODELS:
-            return f"{loc[0]}[{loc[1]}] {loc[2]}", loc[3:]
-        return f"{loc[0]}[{loc[1]}]", loc[2:]
+    name, idx, *rest = loc if len(loc) > 1 else (None, None)
+    if name in STEP_LISTS and isinstance(idx, int):
+        if rest and isinstance(rest[0], str) and rest[0] in STEP_MODELS:
+            return f"{name}[{idx}] {rest[0]}", tuple(rest[1:])
+        return f"{name}[{idx}]", tuple(rest)
     return None
 
 

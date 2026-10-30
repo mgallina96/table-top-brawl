@@ -183,7 +183,7 @@ def load(path: str) -> dict:
 
 
 def prepare_actions(data: object) -> object:
-    """`data` (a sheet or a creature template) with its actions in the new shape (steps.migrate), as every loader reads it.
+    """`data` (a sheet or a creature template) with its actions in the new shape, as every loader reads it.
 
     Old files keep loading: an action written the old way is converted on read; a new one is left as it is.
     """
@@ -5466,12 +5466,18 @@ def _resolve(
         ev.scratch["actor_state"], ev.scratch["target_state"] = band(actor), band(target)
         return ev
 
+    return _resolve_hit(ctx, close)
+
+
+def _resolve_hit(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
+    """What a hit does, slot by slot: the damage rolled, the moves, the conditions, the heal and what follows."""
+    actor, target, ev, grid, dice = ctx.actor, ctx.target, ctx.ev, ctx.grid, ctx.dice
     S.run(ctx, 9, 10)  # the damage is rolled here (and dealt after the moves: soft ground and falls change it)
     was_out = "unconscious" in st(target)["conditions"]  # damage from the action that knocked them out must not wake
     ctx.while_out = unable(actor, target)  # who can't act before this hit: a clinch it makes keeps them in
     S.run(ctx, 11, 12)  # where a hit moves people
     if grid.get("open_cells"):  # thrown or pushed over the edge: down they go
-        fall(target, scene=scene, grid=grid, trail=trail, dice=dice, ev=ev)
+        fall(target, scene=ctx.scene, grid=grid, trail=ctx.trail, dice=dice, ev=ev)
     S.run(ctx, 12, 12.5)
     _flush(ctx, "target")
     S.run(ctx, 12.5, 14)  # the disarm, what is taken off the defender, the hold broken

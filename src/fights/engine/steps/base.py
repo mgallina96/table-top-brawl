@@ -173,7 +173,7 @@ class Step:
         """The events it would emit (without drawing dice or changing the state)."""
         return []
 
-    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  what balance.scenario() sets up
+    def arrange(self, p: dict, sc: dict) -> None:
         """Set up the scenario `sc` so the step can work (nothing by default)."""
 
 
@@ -195,5 +195,5 @@ class Predicate:
 
         return [bit for k in self.keys if k in req for bit in words(k, req[k])]
 
-    def arrange(self, req: dict, sc: dict) -> None:  # noqa: ARG002  what balance.scenario() sets up
+    def arrange(self, req: dict, sc: dict) -> None:
         """Set up the scenario `sc` so the requirement holds (nothing by default)."""

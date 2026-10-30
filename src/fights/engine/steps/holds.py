@@ -16,9 +16,12 @@ class Submission(Step):
     against_fixed = "grappled"
     SLOT = 18.0
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
-        """One more step of progress on a defender who can act, or who already couldn't (not one this very blow put
-        down or out); the lock, the pass-out check and the yield check follow from the progress."""
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """One more step of progress on a defender who can act, or who already couldn't.
+
+        Not on one this very blow put down or out. The lock, the pass-out check and the yield check follow from the
+        progress.
+        """
         target = ctx.target
         if not R.dead(target) and (ctx.out_before or R.can_act(target)):
             R.submit(ctx.actor, target, ctx.a, ctx.dice, ctx.ev)

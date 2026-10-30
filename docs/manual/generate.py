@@ -335,7 +335,10 @@ def expected(page: Path) -> str:
 
 def pages() -> list[Path]:
     """The pages that hold a generated section: the manual's, and the skill's action schema."""
-    return [*(MANUAL / p for p in dict.fromkeys(PAGES.values())), *dict.fromkeys(p for ps in ALSO_IN.values() for p in ps)]
+    return [
+        *(MANUAL / p for p in dict.fromkeys(PAGES.values())),
+        *dict.fromkeys(p for ps in ALSO_IN.values() for p in ps),
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:

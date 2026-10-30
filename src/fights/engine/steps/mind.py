@@ -27,7 +27,7 @@ class Compel(Step):
             return "the defender can't be compelled to go after themselves"
         return None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """The defender is compelled (copied onto their sheet), unless they are dead."""
         if not R.dead(ctx.target):
             R.compel(ctx.actor, ctx.target, ctx.a, ctx.compel_target, ctx.ev)
@@ -40,7 +40,9 @@ class Compel(Step):
             f"Compels the defender to use {R.compel_what(spec)} against {who} for {spec['turns']} of their turns"
             + (f" (margin>={spec['min_margin']})" if spec["min_margin"] else ""),
             "  if they can't comply: " + ("they lose the turn" if spec["fallback"] == "skip" else "they act freely"),
-            f"  shaken off on d10 + {spec['resist']['stat']} vs {spec['resist']['dc']} at the end of each of their turns",
+            "  shaken off on d10 + {} vs {} at the end of each of their turns".format(
+                spec["resist"]["stat"], spec["resist"]["dc"]
+            ),
         ]
         if spec.get("broken_by_damage"):
             out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage")

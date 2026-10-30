@@ -1417,7 +1417,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     r = _place_at_range(sc, actor, target, self_target=self_target)
     ST.arrange(a, sc, "near")
     grid = _place_near_features(sc, r, actor, target, self_target=self_target)
-    to = _charge_run_up(a, sc, actor, target, grid) if Q.charge(a) and not self_target else None
+    to = _charge_run_up(sc, actor, target, grid) if Q.charge(a) and not self_target else None
     ST.arrange(a, sc, "conditions")
     ST.arrange(a, sc, "hands")
     ST.arrange(a, sc, "scene")
@@ -1461,8 +1461,8 @@ def scenario_command(a: dict, sc: dict) -> R.Command:
 def _place_at_range(sc: dict, actor: dict, target: dict, *, self_target: bool) -> str:
     """scenario()'s range: the pair placed at the range the predicates and steps settled on; returns that range.
 
-    The pair is placed on the arena: adjacent, or 3 cells apart; a closing action is used from 2 cells apart, stepping in
-    first.
+    The pair is placed on the arena: adjacent, or 3 cells apart; a closing action is used from 2 cells apart,
+    stepping in first.
     """
     r = sc["range"]
     if not self_target or r == "clinch":
@@ -1492,13 +1492,15 @@ def _place_near_features(sc: dict, r: str, actor: dict, target: dict, *, self_ta
     elif self_target and near["self_near"]:
         tag = near["self_near"][0]
         box["grid"] = (
-            add_feature(grid, tag, R.position(actor)) if not any(tag in c["tags"] for c in grid["cells"].values()) else grid
+            add_feature(grid, tag, R.position(actor))
+            if not any(tag in c["tags"] for c in grid["cells"].values())
+            else grid
         )
         notes.append(f"attacker next to {feature_name(box['grid'], tag)}")
     return box["grid"]
 
 
-def _charge_run_up(a: dict, sc: dict, actor: dict, target: dict, grid: dict) -> tuple[int, int] | None:
+def _charge_run_up(sc: dict, actor: dict, target: dict, grid: dict) -> tuple[int, int] | None:
     """scenario()'s charge: the defender 3 cells away in a straight line with room to run (2 cells).
 
     Returns the cell the attacker moves to first, None when there is no room.

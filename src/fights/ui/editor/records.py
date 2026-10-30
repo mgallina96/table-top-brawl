@@ -57,7 +57,7 @@ NEW_ACTION = {
 }
 
 TOGGLE_DEFAULTS = {  # what switching a section on writes
-    "roll": {"attack": "STR", "defense": "AGI"},
+    "roll": {"attack": "STR", "defense": "AGI"}
 }
 
 
@@ -417,13 +417,14 @@ class Records:
                 row.display = root in a
         bare = a.get("target", "opponent") == "self" and "roll" not in a  # a self action with no roll: only on success
         for name, lst in self.editor.step_lists.items():
-            next(w for w in lst.ancestors if isinstance(w, Collapsible)).display = not bare or name == "on_hit" or name in a
+            next(w for w in lst.ancestors if isinstance(w, Collapsible)).display = (
+                not bare or name == "on_hit" or name in a
+            )
             lst.refresh_options()
             lst.refresh_margins()
-        return None
 
     def steps_changed(self) -> None:
-        """A step list changed (a step added, removed or edited): the action is unsaved, the JSON and the lint follow."""
+        """A step list changed (a step added, removed or edited): the action is unsaved, the JSON and lint follow."""
         if self.editor.action is None:
             return
         self.editor.mark_dirty()

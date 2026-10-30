@@ -17,7 +17,7 @@ class Disarm(Step):
     arranged = False  # the defender's object comes with requires.target_holding
     SLOT = 12.5
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Their object falls to the ground (`Disarmed`)."""
         target = ctx.target
         if R.st(target).get("holding"):
@@ -52,7 +52,7 @@ class PickUp(Step):
             return f"can't handle {c.obj['name']}: needs " + ", ".join(R.obj_unmet(c.actor, c.obj))
         return None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Take it into the hand and off the ground."""
         obj, sa = ctx.obj, ctx.sa
         sa["holding"] = copy.deepcopy(obj)
@@ -83,7 +83,7 @@ class ThrowHeld(Step):
         d = R.throw_dist(c.actor, c.target, c.grid)
         return "too far to throw" if d is not None and d > R.THROW_RANGE else None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Out of the hand onto the defender's cell (`ObjectThrown`)."""
         held = ctx.held
         if held:
@@ -112,7 +112,7 @@ class BreakHeld(Step):
             return "needs a damage step with held: true"
         return None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """A breakable object is gone (`ObjectBroke`)."""
         held = ctx.held
         if held and "breakable" in held.get("tags", []):

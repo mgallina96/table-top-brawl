@@ -22,10 +22,15 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from migrate_actions import migrate_action  # noqa: E402  a copy of src/fights/engine/steps/migrate.py
+
 COMMON = HERE.parent / "references" / "common_actions"  # copies of the repo's data/common/actions/
 COMMON_OBJECTS = HERE.parent / "references" / "common_objects"  # ... and data/common/objects/
 
@@ -211,7 +216,7 @@ def check_action(a: dict, errors: list, warnings: list) -> None:
     _check_steps(a, p, tgt, errors, warnings)
     _check_req_conditions(p, req, errors)
     _check_req_values(p, req, errors, warnings)
-    _check_held(a, p, req, errors, warnings)
+    _check_held(a, p, req, errors)
     _check_strength(a, p, tgt, warnings)
 
 
@@ -256,7 +261,7 @@ def _check_roll(a: dict, p: str, tgt: str, errors: list) -> None:
 
 
 def _check_steps(a: dict, p: str, tgt: str, errors: list, warnings: list) -> None:
-    """check_action(): every step list: known step types in the lists they go in, their params, the rules between them."""
+    """check_action(): every step list: known step types in their lists, their params, the rules between them."""
     seen: dict[str, int] = {}
     for name in LISTS:
         entries = a.get(name, [])
@@ -269,69 +274,169 @@ def _check_steps(a: dict, p: str, tgt: str, errors: list, warnings: list) -> Non
             if kind not in STEPS:
                 errors.append(f"{where}: unknown step {kind!r}")
                 continue
-            params, lists, targets, once = STEPS[kind]
             seen[kind] = seen.get(kind, 0) + 1
-            if name not in lists:
-                errors.append(f"{where} {kind}: can't go in {name}")
-            if tgt not in targets:
-                errors.append(f"{where} {kind}: only on {'a self' if targets == ('self',) else 'an opponent'} action")
-            if once and seen[kind] > 1:
+            if STEPS[kind][3] and seen[kind] > 1:
                 errors.append(f"{p}: {kind} appears twice")
-            for k in set(s) - params - {"step", "min_margin"}:
-                errors.append(f"{where} {kind}: unknown key '{k}'")
-            if s.get("min_margin") and name not in ("on_hit", "on_crit"):
-                errors.append(f"{where} {kind}: min_margin has no effect in {name}")
-            if not isinstance(s.get("min_margin", 0), int):
-                errors.append(f"{where} {kind}: min_margin must be an int")
-            _check_step(a, kind, s, f"{where} {kind}", tgt, errors, warnings)
+            _check_placement(name, kind, s, f"{where} {kind}", errors, tgt=tgt)
+            STEP_CHECKS.get(kind, _nothing)(Ctx(a, s, f"{where} {kind}", errors, warnings))
     for kind, others in CONFLICTS.items():
-        for other in others:
-            if kind in seen and other in seen:
-                errors.append(f"{p}: {kind} and {other} can't be combined")
+        errors += [f"{p}: {kind} and {o} can't be combined" for o in others if kind in seen and o in seen]
 
 
-def _check_step(a: dict, kind: str, s: dict, w: str, tgt: str, errors: list, warnings: list) -> None:
-    """_check_steps(): the params of one step."""
-    req = a.get("requires", {})
-    if kind in ("damage", "heal"):
-        key = "dice"
-        if kind == "damage" and not s.get("dice") and not s.get("held"):
-            errors.append(f"{w}: needs dice, or held: true")
-        elif s.get(key) is not None and not DICE.match(str(s[key])):
-            errors.append(f"{w}: dice must look like 1d6")
-        if s.get("stat") is not None and s["stat"] not in STATS:
-            errors.append(f"{w}: stat must be a stat")
-    if kind == "heal":
-        _check_heal(a, s, w, warnings)
-    if kind == "disarm" and not req.get("target_holding"):
-        warnings.append(f"{w}: disarm should require target_holding (common 'disarm' needs TEC 5)")
-    if kind in ("condition", "remove"):
-        _check_condition_step(a, kind, s, w, errors)
-    if kind in ("push", "drag", "self_damage", "catch_breath"):
-        key = {"push": "cells", "drag": "cells", "self_damage": "hp", "catch_breath": "stamina"}[kind]
-        if type(s.get(key)) is not int or s[key] < 1:
-            errors.append(f"{w}: {key} must be an int >= 1")
-    if kind == "drag" and a.get("range") != ["clinch"]:
-        errors.append(f"{w}: drag needs range ['clinch']")
-    if kind == "flee" and (a.get("range") != ["apart"] or not req.get("not_in_reach")):
-        errors.append(f"{w}: flee needs range ['apart'] and requires.not_in_reach")
-    if kind == "close_in" and "apart" not in a.get("range", []):
-        errors.append(f"{w}: close_in needs apart in the range")
-    if kind == "throw" and (a.get("range") != ["clinch"] or not _gives(a, "prone")):
-        errors.append(f"{w}: throw needs range ['clinch'] and a prone condition step")
-    if kind in ("clinch", "unclinch", "throw") and "apart" in a.get("range", []) and not _steps(a, "close_in"):
-        errors.append(f"{w}: an action usable apart needs a close_in step")
-    if kind == "break_held" and not any(x.get("held") for x in _steps(a, "damage")):
-        errors.append(f"{w}: break_held needs a damage step with held: true")
-    if kind == "break_holds":
-        if s.get("range", "striking") not in RANGES:
-            errors.append(f"{w}: range must be one of {RANGES}")
-    if kind == "submission":
-        check_submission(s, w, errors)
-        if not req.get("target_pinned_by_self"):
-            warnings.append(f"{w}: submission without requiring a pin is very strong")
-    if kind == "compel":
-        check_compel(a, s, w, errors, warnings)
+def _check_placement(name: str, kind: str, s: dict, w: str, errors: list, *, tgt: str) -> None:
+    """_check_steps(): the list a step is in, who carries it, its keys and its margin."""
+    params, lists, targets, _ = STEPS[kind]
+    if name not in lists:
+        errors.append(f"{w}: can't go in {name}")
+    if tgt not in targets:
+        errors.append(f"{w}: only on {'a self' if targets == ('self',) else 'an opponent'} action")
+    errors += [f"{w}: unknown key '{k}'" for k in set(s) - params - {"step", "min_margin"}]
+    if s.get("min_margin") and name not in HIT:
+        errors.append(f"{w}: min_margin has no effect in {name}")
+    if not isinstance(s.get("min_margin", 0), int):
+        errors.append(f"{w}: min_margin must be an int")
+
+
+class Ctx(NamedTuple):
+    """What a step's checker is given: the action, the step, how to name it, and where its problems go."""
+
+    a: dict
+    s: dict
+    w: str
+    errors: list
+    warnings: list
+
+
+def _nothing(c: Ctx) -> None:
+    """A step type with no params of its own to check."""
+
+
+def _check_damage(c: Ctx) -> None:
+    """A damage step: dice (or a held object's) and a stat."""
+    if not c.s.get("dice") and not c.s.get("held"):
+        c.errors.append(f"{c.w}: needs dice, or held: true")
+    elif c.s.get("dice") is not None and not DICE.match(str(c.s["dice"])):
+        c.errors.append(f"{c.w}: dice must look like 1d6")
+    if c.s.get("stat") is not None and c.s["stat"] not in STATS:
+        c.errors.append(f"{c.w}: stat must be a stat")
+
+
+def _check_heal(c: Ctx) -> None:
+    """A heal step: dice, and the guidelines (a small amount, not free, not with damage)."""
+    if not DICE.match(str(c.s.get("dice"))):
+        c.errors.append(f"{c.w}: dice must look like 1d4")
+    elif avg(c.s["dice"]) > MAX_HEAL_AVG:
+        c.warnings.append(f"{c.w}: heal {c.s['dice']} is more than a small amount (common 'help' is 1d4)")
+    if not c.a.get("cost"):
+        c.warnings.append(f"{c.w}: free healing; give it a stamina cost (common 'help' costs 2)")
+    if _steps(c.a, "damage"):
+        c.warnings.append(f"{c.w}: heal together with damage is unusual")
+
+
+def _check_count(key: str) -> Callable[..., None]:
+    """The checker of a step whose one param `key` is an int of at least 1 (push, drag, self_damage, catch_breath)."""
+
+    def check(c: Ctx) -> None:
+        if type(c.s.get(key)) is not int or c.s[key] < 1:
+            c.errors.append(f"{c.w}: {key} must be an int >= 1")
+
+    return check
+
+
+def _check_drag(c: Ctx) -> None:
+    """A drag step: a clinch action with cells."""
+    _check_count("cells")(c)
+    if c.a.get("range") != ["clinch"]:
+        c.errors.append(f"{c.w}: drag needs range ['clinch']")
+
+
+def _check_flee(c: Ctx) -> None:
+    """A flee step: out of reach, from apart."""
+    if c.a.get("range") != ["apart"] or not c.a.get("requires", {}).get("not_in_reach"):
+        c.errors.append(f"{c.w}: flee needs range ['apart'] and requires.not_in_reach")
+
+
+def _check_close_in(c: Ctx) -> None:
+    """A close_in step: for an action usable from apart."""
+    if "apart" not in c.a.get("range", []):
+        c.errors.append(f"{c.w}: close_in needs apart in the range")
+
+
+def _check_relation(c: Ctx) -> None:
+    """A clinch, unclinch or throw step: an action usable apart steps in first (a throw also lands them prone)."""
+    if c.s["step"] == "throw" and (c.a.get("range") != ["clinch"] or not _gives(c.a, "prone")):
+        c.errors.append(f"{c.w}: throw needs range ['clinch'] and a prone condition step")
+    if "apart" in c.a.get("range", []) and not _steps(c.a, "close_in"):
+        c.errors.append(f"{c.w}: an action usable apart needs a close_in step")
+
+
+def _check_disarm(c: Ctx) -> None:
+    """A disarm step: the defender should be required to hold something."""
+    if not c.a.get("requires", {}).get("target_holding"):
+        c.warnings.append(f"{c.w}: disarm should require target_holding (common 'disarm' needs TEC 5)")
+
+
+def _check_break_held(c: Ctx) -> None:
+    """A break_held step follows the damage of a held object."""
+    if not any(x.get("held") for x in _steps(c.a, "damage")):
+        c.errors.append(f"{c.w}: break_held needs a damage step with held: true")
+
+
+def _check_break_holds(c: Ctx) -> None:
+    """A break_holds step: where the holder and the held end up."""
+    if c.s.get("range", "striking") not in RANGES:
+        c.errors.append(f"{c.w}: range must be one of {RANGES}")
+
+
+def _check_submission(c: Ctx) -> None:
+    """A submission step: its params, and the guideline that it needs a pin."""
+    check_submission(c.s, c.w, c.errors)
+    if not c.a.get("requires", {}).get("target_pinned_by_self"):
+        c.warnings.append(f"{c.w}: submission without requiring a pin is very strong")
+
+
+def _check_compel_step(c: Ctx) -> None:
+    """A compel step."""
+    check_compel(c.a, c.s, c.w, c.errors, c.warnings)
+
+
+def _check_condition_step(c: Ctx) -> None:
+    """A condition or remove step: who it is for, the conditions it names (and a condition's turns)."""
+    if c.s.get("on", "target") not in ("target", "self"):
+        c.errors.append(f"{c.w}: on must be 'target' or 'self'")
+    if c.s["step"] == "condition":
+        names = [c.s.get("cond")]
+        if "turns" in c.s and (type(c.s["turns"]) is not int or not 1 <= c.s["turns"] <= MAX_TURNS):
+            c.errors.append(f"{c.w}: turns must be an int 1-10")
+    else:
+        names = c.s.get("conds") if isinstance(c.s.get("conds"), list) and c.s["conds"] else []
+        if not names:
+            c.errors.append(f"{c.w}: conds is a non-empty list of condition names")
+    for cond in names:
+        if cond not in CONDITIONS and not (c.s["step"] == "remove" and cond in REMOVABLE_STATES):
+            c.errors.append(f"{c.w}: unknown condition '{cond}' (allowed: {', '.join(CONDITIONS)})")
+
+
+STEP_CHECKS = {
+    "damage": _check_damage,
+    "heal": _check_heal,
+    "condition": _check_condition_step,
+    "remove": _check_condition_step,
+    "push": _check_count("cells"),
+    "drag": _check_drag,
+    "self_damage": _check_count("hp"),
+    "catch_breath": _check_count("stamina"),
+    "flee": _check_flee,
+    "close_in": _check_close_in,
+    "clinch": _check_relation,
+    "unclinch": _check_relation,
+    "throw": _check_relation,
+    "disarm": _check_disarm,
+    "break_held": _check_break_held,
+    "break_holds": _check_break_holds,
+    "submission": _check_submission,
+    "compel": _check_compel_step,
+}
 
 
 def _steps(a: dict, kind: str) -> list:
@@ -342,33 +447,6 @@ def _steps(a: dict, kind: str) -> list:
 def _gives(a: dict, cond: str) -> bool:
     """Whether a condition step in on_hit gives the defender `cond`."""
     return any(s.get("cond") == cond and s.get("on", "target") == "target" for s in a.get("on_hit", []))
-
-
-def _check_heal(a: dict, s: dict, w: str, warnings: list) -> None:
-    """_check_step(): heal's guidelines."""
-    if DICE.match(str(s.get("dice"))) and avg(s["dice"]) > MAX_HEAL_AVG:
-        warnings.append(f"{w}: heal {s['dice']} is more than a small amount (common 'help' is 1d4)")
-    if not a.get("cost"):
-        warnings.append(f"{w}: free healing; give it a stamina cost (common 'help' costs 2)")
-    if _steps(a, "damage"):
-        warnings.append(f"{w}: heal together with damage is unusual")
-
-
-def _check_condition_step(a: dict, kind: str, s: dict, w: str, errors: list) -> None:
-    """_check_step(): a condition step's condition and turns, a remove step's conditions."""
-    if s.get("on", "target") not in ("target", "self"):
-        errors.append(f"{w}: on must be 'target' or 'self'")
-    if kind == "condition":
-        names = [s.get("cond")]
-        if "turns" in s and (type(s["turns"]) is not int or not 1 <= s["turns"] <= MAX_TURNS):
-            errors.append(f"{w}: turns must be an int 1-10")
-    else:
-        names = s.get("conds") if isinstance(s.get("conds"), list) and s["conds"] else []
-        if not names:
-            errors.append(f"{w}: conds is a non-empty list of condition names")
-    for c in names:
-        if c not in CONDITIONS and not (kind == "remove" and c in REMOVABLE_STATES):
-            errors.append(f"{w}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})")
 
 
 def _check_req_conditions(p: str, req: dict, errors: list) -> None:
@@ -405,7 +483,7 @@ def _check_req_values(p: str, req: dict, errors: list, warnings: list) -> None:
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
 
 
-def _check_held(a: dict, p: str, req: dict, errors: list, warnings: list) -> None:
+def _check_held(a: dict, p: str, req: dict, errors: list) -> None:
     """check_action(): a held-object damage step needs a held object."""
     if any(s.get("held") for s in _steps(a, "damage")) and not req.get("holding_tag"):
         errors.append(f"{p}: a damage step with held: true needs requires.holding_tag")
@@ -415,7 +493,9 @@ def _check_strength(a: dict, p: str, tgt: str, warnings: list) -> None:
     """check_action()'s balance heuristic: expected damage per stamina point."""
     dmg = next((s for s in a.get("on_hit", []) if s.get("step") == "damage" and s.get("dice")), None)
     if dmg and DICE.match(str(dmg["dice"])) and tgt == "opponent" and not _steps(a, "heal"):
-        conds = sum(1 for s in a.get("on_hit", []) if s.get("step") == "condition" and s.get("on", "target") == "target")
+        conds = sum(
+            1 for s in a.get("on_hit", []) if s.get("step") == "condition" and s.get("on", "target") == "target"
+        )
         eff = (avg(dmg["dice"]) + 1.5 * conds + (a.get("roll") or {}).get("to_hit", 0)) / max(1, a.get("cost", 0))
         if eff > STRONG_SCORE:
             warnings.append(f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)")

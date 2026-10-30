@@ -1,5 +1,7 @@
-"""Steps that move people and change who holds whom: `clinch`, `unclinch`, `slip_away`, `throw`, `close_in`, `dash`,
-`disengage`, `push`, `drag`, `flee`."""
+"""Steps that move people and change who holds whom.
+
+`clinch`, `unclinch`, `slip_away`, `throw`, `close_in`, `dash`, `disengage`, `push`, `drag`, `flee`.
+"""
 
 from __future__ import annotations
 
@@ -42,7 +44,7 @@ class Clinch(Step):
         """Used from apart it steps in first."""
         return _needs_close_in(p, a)
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Make the clinch when they are adjacent."""
         if _both_placed(ctx) and R.dist(ctx.actor, ctx.target, ctx.grid) == 1:
             R.make_clinch(ctx.actor, ctx.target, while_out=ctx.while_out)
@@ -63,7 +65,7 @@ class Unclinch(Step):
         """Used from apart it steps in first."""
         return _needs_close_in(p, a)
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """End the grapples when they are adjacent."""
         if _both_placed(ctx) and R.dist(ctx.actor, ctx.target, ctx.grid) == 1:
             R.end_grapples(ctx.actor, ctx.target)
@@ -88,7 +90,7 @@ class SlipAway(Step):
         """The actor's own way out: a rooted one can't take it."""
         return "rooted" if R.rooted(c.actor) else None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Step to `away` when it is one of the cells, else the one farthest from the enemies; stopped by its cell."""
         actor, target = ctx.actor, ctx.target
         if not _both_placed(ctx) or R.band_between(actor, target, ctx.grid) == "apart":
@@ -125,7 +127,7 @@ class Throw(Step):
             return "needs a condition step for prone (the defender lands on the ground)"
         return _needs_close_in(p, a)
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """End the grapples, then land the defender next to the thrower."""
         if not _both_placed(ctx):
             return
@@ -179,7 +181,7 @@ class CloseIn(Step):
             return "no room to close in"
         return None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Step next to the defender (from exactly 2 cells away) before the roll."""
         actor, target, grid = ctx.actor, ctx.target, ctx.grid
         if (
@@ -246,7 +248,7 @@ class Dash(Step):
         """Somewhere to go."""
         return _movement_check("dash", c)
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Pay the cost, then walk to `to` (or the default destination) with twice the speed."""
         ctx.sa["stamina"] -= ctx.a.get("cost", 0)
         ctx.paid = True
@@ -284,7 +286,7 @@ class Disengage(Step):
         """Somewhere to go."""
         return _movement_check("disengage", c)
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Walk to `to` (or the default destination), the adjacent enemies left behind."""
         actor = ctx.actor
         dest = (
@@ -343,7 +345,7 @@ class Push(Step):
         """Words."""
         return [f"Pushes the defender {p['cells']} cell{'s' if p['cells'] > 1 else ''} away"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
         """`Pushed`: the cells it would move them, at most."""
         return [Expect(EV.Pushed, 1.0, ((p["cells"], 1.0),))]
 
@@ -459,7 +461,7 @@ class Flee(Step):
         """A rooted one can't take it."""
         return "rooted" if R.rooted(c.actor) else None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
         """Everyone ends up apart from the actor (they leave the grid); `Fled`."""
         R.flee(ctx.actor, R.scene_of(ctx.target, ctx.others), ctx.ev)
 

@@ -8,7 +8,7 @@ from fights.engine.steps.base import Step, StepCtx, View, Expect
 
 
 def _who(p: dict) -> str:
-    """ "self" or "target": who the step is for."""
+    """Who the step is for: "self" or "target"."""
     return p.get("on", "target")
 
 
