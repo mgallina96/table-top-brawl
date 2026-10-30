@@ -4028,8 +4028,8 @@ class TestMapWindow:
             assert app.expanded and app.focused is view
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
-            # the log strip under it takes STRIP_ROWS of its rows
-            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS) and view.size.width > 100
+            # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
+            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - 1) and view.size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
             assert app.query_one("#work").size.height > 0
@@ -4523,13 +4523,13 @@ class TestBigFight:
             nearest = min((c for c in app.chars if c is not actor),
                           key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])))
             assert names[1] == nearest["name"]
-            assert app.status_title == "Fighters, by distance (v)"
+            assert app.status_title == "Fighters (F) · by distance (v)" == app.query_one("#side").border_title
             assert app.query_one("#side").max_scroll_y > 0  # forty fighters: the roster scrolls
             await press(pilot, "v")
-            assert app.status_title == "Fighters, by initiative (v)"
+            assert app.status_title == "Fighters (F) · by initiative (v)"
             assert self.names(app) == [actor["name"]] + [n for n in app.order if n != actor["name"]]
             await press(pilot, "v")
-            assert app.status_title == "Fighters, by side (v)"
+            assert app.status_title == "Fighters (F) · by side (v)"
             await press(pilot, "v")
             assert app.status_mode == "distance"
 
@@ -4551,7 +4551,7 @@ class TestBigFight:
         chars = on_map(*[(make_char(f"F{i}", initiative=6 - i), 1 + i, 4) for i in range(6)])
 
         async def t(app, pilot):
-            assert self.names(app) == app.order and app.status_title == "Fighters"
+            assert self.names(app) == app.order and app.status_title == "Fighters (F)"
             assert roster_of(app)[app.order[0]][0].startswith("▶")
 
         run_app(RecordingApp(chars, "", None), t, size=(200, 55))
@@ -4791,8 +4791,10 @@ class TestKeys:
         app = F.FightApp.__new__(F.FightApp)
         groups = F.key_rows(app, F.RosterScreen())
         assert groups[0][0] == "Roster" and groups[1][0] == "General"
-        assert [desc for _, desc in groups[0][1]] == ["Close", "Toggle reset"]
-        assert groups[0][1][1][0] == " ".join(app.get_key_display(b) for b in F.RosterScreen.BINDINGS[1:])
+        assert [desc for _, desc in groups[0][1]] == [
+            "Leave the path field; then close", "Toggle reset", "Focus Roster", "Focus Summary"]
+        assert groups[0][1][1][0] == " ".join(app.get_key_display(b) for b in F.RosterScreen.BINDINGS[1:3])
+        assert [k for k, _ in groups[0][1][2:]] == ["l", "d"]
 
     @pytest.mark.tui_fight
     def test_keys_screen_opens_closes_and_changes_nothing(self, duo):
@@ -5482,7 +5484,7 @@ class TestTiles:
         async def t(app, pilot):
             view = mapv(app)
             assert app.tileset["name"] == "dark"  # the default theme is dark
-            assert view.border_title == "Warehouse"
+            assert view.border_title == "Warehouse (m)"
             assert app.side_colors == {"red": F.SIDE_COLORS[0], "blue": F.SIDE_COLORS[1]}
             await press(pilot, "m", "z")
             s = view.ov_scale
@@ -5496,7 +5498,7 @@ class TestTiles:
             await press(pilot, "right", "down")  # the overview's cursor moves by a character: 2 cells, 4 rows
             assert view.ov_cursor == (x + 2, y + 4)
             await press(pilot, "escape", "M")
-            assert view.border_title == "Warehouse"  # the expanded map keeps it
+            assert view.border_title == "Warehouse (m)"  # the expanded map keeps it
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
@@ -5713,9 +5715,9 @@ class TestStrip:
             await press(pilot, "M")
             rows = view.window.rows
             await press(pilot, "b")
-            assert strip(app).size.height == 8 and view.window.rows == rows - 4
+            assert strip(app).size.height == 8 and view.window.rows == rows - 4  # its border is not in .size
             await press(pilot, "b")
-            assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS
+            assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + 1
             await press(pilot, "b")
             assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
             assert view.size.height + strip(app).size.height <= app.size.height - 2  # header and footer
@@ -6434,8 +6436,8 @@ class TestScenarioApp:
             assert app.title == "Brawl" and screen.sub_title == "pick a scenario"
             assert screen.query(F.Header) and screen.query(F.Footer)
             assert footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
-            assert screen.query_one("#scnlist").border_title == "Scenarios"
-            assert screen.query_one("#scnbrief").border_title == "Briefing"
+            assert screen.query_one("#scnlist").border_title == "Scenarios (s)"
+            assert screen.query_one("#scnbrief").border_title == "Briefing (b)"
             await press(pilot, "enter")
             slots = app.screen
             assert slots.sub_title == "Dogs in the Alley: fill the slots"

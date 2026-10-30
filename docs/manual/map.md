@@ -85,7 +85,7 @@ the pane says so.
 
 A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn one level at a time, the one the
 fighter whose turn it is stands on while the map follows the turn; the pane's title names it. With the map focused,
-`<` shows the level above and `>` the level below (on a map without levels they say so); `[`, `]` and the overview go
+`<` shows the level on the left and `>` the one on the right, in the order the overview and the editor's level bar draw them (the ground first; on a map without levels they say so, and at either end they say which way has no level); `[`, `]` and the overview go
 to the level of the fighter or the place they show. The cursor, the keys and the mouse stay on the level shown, the
 ruler counts its rows, and the legend lists its features. The other levels aren't hidden:
 

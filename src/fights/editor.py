@@ -76,6 +76,7 @@ from fights.engine import paths
 from fights.engine import rating as RT
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
+from fights.ui.panels import panel_bindings
 from fights.engine import tilesets as T
 from fights.ui.editor.legend import LegendDetailScreen  # re-exported
 from fights.ui.editor.maps import (  # re-exported: editor.MapPainter, editor.LegendPanel, ...
@@ -153,6 +154,7 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
 )
 from fights.ui.editor.folders import Folders
 from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
+from fights.ui.editor import panes as EP
 from fights.ui.editor.panes import CenterPane
 from fights.ui.editor.records import (  # re-exported: editor.render_stats, ...
     NEW_ACTION,
@@ -322,13 +324,15 @@ ERRORS_SHOWN = 3  # blocking errors a refused save lists
 class EditorApp(App):
     """The editor: the tree of records, the form for the open one, and its lint and figures."""
 
+    PANELS = EP.EDITOR_PANELS  # the panel keys (ui/editor/panes.py)
+
     TITLE = "Brawl editor"
     CSS = """
     #main { height: 1fr; }
     #left { width: 42; }
     #tree { height: 1fr; border: round $primary; }
     #tools { height: 2; grid-size: 4; grid-columns: 1fr; grid-gutter: 0 1; }
-    #tools Button { width: 100%; min-width: 6; }
+    #tools Button { width: 100%; min-width: 6; content-align: left middle; text-align: left; }
     #center { width: 1fr; }
     #tabs { height: 1fr; }
     #form, #form-sheet, #form-creature { padding: 0 1; }
@@ -449,12 +453,17 @@ class EditorApp(App):
     .ruleblock Label { color: $text-muted; }
     #entry-title { height: auto; color: $text-muted; }
     #entry-fields .mapline Label { width: 10; }
+    #entry-fields, #ts-right, #tn-people, #scn-briefing { border: round $secondary; }
+    #right:focus, #palette:focus, #entries:focus, #ts-tiles:focus, #entry-fields:focus, #ts-right:focus,
+    #tn-people:focus, #scn-briefing:focus { border: round $warning; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+s", "save", "Save", priority=True),
         Binding("ctrl+n", "new", "New", priority=True),
         Binding("ctrl+e", "export", "Export", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
+        Binding("escape", "leave_field", "Leave the field", priority=True, show=False),
+        *panel_bindings(EP.EDITOR_PANELS),
     ]
 
     def __init__(
@@ -610,6 +619,7 @@ class EditorApp(App):
         self.pick_tiles()
         if not self.tiles:
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
+        EP.title_panels(self)
         tree = self.main.query_one(Tree)
         tree.show_root = False
         self.groups = {
@@ -1038,6 +1048,20 @@ class EditorApp(App):
         else:
             fn()
         return True
+
+    def action_focus_panel(self, pid: str) -> None:
+        """A panel key: focus the panel `pid` (editor/panes.py), or say there is none for this record."""
+        EP.focus_editor_panel(self, pid)
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """Esc leaves a text field of the main screen; anywhere else it is the widget's or the dialog's own."""
+        if action == "leave_field":
+            return EP.in_text_field(self)
+        return super().check_action(action, parameters)
+
+    def action_leave_field(self) -> None:
+        """Esc in a text field: the focus goes to the panel that holds it, else the tree."""
+        EP.leave_field(self)
 
     def action_new(self) -> None:
         """New (ctrl+n): a record of the highlighted kind."""

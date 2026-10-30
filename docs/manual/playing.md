@@ -25,7 +25,7 @@ the arrow keys move between them, `n` and `r` press them from anywhere on the ho
 ![The start menu's Resume list](images/start-resume.svg)
 
 Enter opens the highlighted entry: a saved one goes on exactly as `--resume` on its folder would. Esc goes back to the
-home; `q` (or ctrl+q) quits. When a fight, a scenario or a tournament started from the menu ends or is quit, the menu comes back, its list
+home; ctrl+q quits. When a fight, a scenario or a tournament started from the menu ends or is quit, the menu comes back, its list
 read again (the fight you just left is at the top). Something that can't start (a fight already over, a sheet gone)
 says why on the menu's last line.
 
@@ -108,8 +108,8 @@ Fighters without a cell are placed on the **placement screen**, one at a time, i
 - `u` undoes the last placement;
 - `z` marks a zone for the current fighter's side: Enter on one corner, Enter on the opposite corner, and every
   unplaced fighter of that side is placed inside it, from its centre out;
-- on a map with [levels](maps.md#levels) the screen shows one level at a time (its name in the title): `<` goes up a
-  level, `>` down. A zone stays on one level: a second corner on another level is refused. Placed automatically, a
+- on a map with [levels](maps.md#levels) the screen shows one level at a time (its name in the title): `<` shows the
+  level on the left and `>` the one on the right (the ground is the leftmost). A zone stays on one level: a second corner on another level is refused. Placed automatically, a
   fighter goes to their side's zone, else to the ground level.
 
 ![The placement screen](images/placement.svg)

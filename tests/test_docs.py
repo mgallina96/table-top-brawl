@@ -23,9 +23,9 @@ BUDGETS = {  # bytes per docs/dev/ file; raising one is a one-line edit in a cha
     "grid.md": 7 * KB,
     "narration.md": 4 * KB,
     "ai.md": 8 * KB,
-    "ui.md": 12 * KB,
+    "ui.md": 15 * KB,
     "scenarios.md": 6 * KB,
-    "testing.md": 8 * KB,
+    "testing.md": 9 * KB,
 }
 CLAUDE_BUDGET = 8 * KB
 # Names from Textual, pydantic, pytest, the standard library and the tools that the docs may name.

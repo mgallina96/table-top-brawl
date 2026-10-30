@@ -1770,21 +1770,31 @@ def ov_size(grid: dict) -> tuple[int, int]:
     return n * grid["w"] + (n - 1) * OV_GAP, grid["h"]
 
 
+def level_order(grid: dict) -> list[int]:
+    """The levels in the order they are drawn from left to right (the ground first); `[0]` without levels.
+
+    The one place that says it: the editor's level bar, the overview and `<` / `>` all follow it.
+    """
+    return list(range(grid["levels"])) if R.leveled(grid) else [0]
+
+
 def ov_spot(cell: Sequence[int], grid: dict) -> tuple:
-    """Where an internal cell is in the overview's plane: level z's cells moved z x (w + OV_GAP) to the right."""
+    """Where an internal cell is in the overview's plane: its level's cells at that level's place."""
     if not R.leveled(grid):
         return tuple(cell)
     z = R.level_of(cell, grid)
-    return (cell[0] + z * (grid["w"] + OV_GAP), cell[1] - z * (grid["h"] + 1))
+    return (cell[0] + level_order(grid).index(z) * (grid["w"] + OV_GAP), cell[1] - z * (grid["h"] + 1))
 
 
 def ov_unspot(spot: Sequence[int], grid: dict) -> tuple | None:
     """The internal cell at a spot of the overview's plane (ov_spot()'s inverse); None between two levels."""
     if not R.leveled(grid):
         return tuple(spot)
-    z, x = divmod(spot[0], grid["w"] + OV_GAP)
-    if x >= grid["w"] or not 0 <= z < grid["levels"]:
+    place, x = divmod(spot[0], grid["w"] + OV_GAP)
+    order = level_order(grid)
+    if x >= grid["w"] or not 0 <= place < len(order):
         return None
+    z = order[place]
     return (x, spot[1] + z * (grid["h"] + 1))
 
 
@@ -1924,8 +1934,8 @@ def level_names_line(grid: dict, cw: int) -> str:
     """
     width = math.ceil(grid["w"] / cw)
     line = ""
-    for z in range(grid["levels"]):
-        at = z * (grid["w"] + OV_GAP) // cw
+    for place, z in enumerate(level_order(grid)):
+        at = place * (grid["w"] + OV_GAP) // cw
         line = line[:at].ljust(at) + cut(R.level_name(z, grid), max(1, width))
     return line
 
@@ -2108,8 +2118,8 @@ class MapView(Static, can_focus=True):
         Binding("c", "recentre", "Recentre"),
         Binding("left_square_bracket", "jump(-1)", "Previous fighter", show=False),
         Binding("right_square_bracket", "jump(1)", "Next fighter", show=False),
-        Binding("less_than_sign", "level(1)", "Level up", show=False),
-        Binding("greater_than_sign", "level(-1)", "Level down", show=False),
+        Binding("less_than_sign", "level(-1)", "Previous level (the tab on the left)", show=False),
+        Binding("greater_than_sign", "level(1)", "Next level (the tab on the right)", show=False),
         Binding("z", "z", "Overview"),
     ]
 
@@ -2170,17 +2180,18 @@ class MapView(Static, can_focus=True):
         return True
 
     def action_level(self, step: int) -> None:
-        """`<` / `>`: the level above / below (following off); a map without levels says it has one."""
+        """`<` / `>`: the tab on the left / right along level_order() (following off); one level says so."""
         if self.grid is None or self.window is None:
             return
         if not R.leveled(self.grid):
             self.notify("This map has one level", severity="warning")
             return
-        z = self.window.level + step
-        if not 0 <= z < self.grid["levels"]:
+        order = level_order(self.grid)
+        place = order.index(self.window.level) + step
+        if not 0 <= place < len(order):
             self.notify(f"No level {'above' if step > 0 else 'below'} {R.level_name(self.window.level, self.grid)}")
             return
-        self.show_level(z)
+        self.show_level(order[place])
         self.follow, self.overview = False, False
         self.redraw()
 

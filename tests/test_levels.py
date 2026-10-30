@@ -1010,6 +1010,14 @@ class TestOneLevel:
         assert MV.ov_unspot(MV.overview_cell(s, 14, 1), g) == up(g, 2, 3)
         assert MV.ov_spot((3, 4), R.default_grid()) == (3, 4)
 
+    def test_the_level_order_is_the_order_drawn_left_to_right(self, g):
+        """`<` / `>` follow MV.level_order(): the overview puts each level at its place in it, ground first."""
+        assert MV.level_order(g) == [0, 1]
+        assert MV.level_order({"levels": 3}) == [0, 1, 2]
+        assert MV.level_order(R.default_grid()) == [0]  # a map without levels
+        for place, z in enumerate(MV.level_order(g)):
+            assert MV.ov_spot(up(g, 2, 2, z), g)[0] == 2 + place * (g["w"] + MV.OV_GAP)
+
 
 class TestFallOnScreen:
     def test_shoved_off_on_screen(self, g, make_char):
@@ -1117,19 +1125,50 @@ class TestFightScreen:
         async def t(app, pilot):
             view = app.query_one("#map", F.MapView)
             assert app.actor["name"] == "A" and view.level == 1
-            assert str(view.border_title) == "Two Level Loft · the mezzanine"
+            assert str(view.border_title) == "Two Level Loft · the mezzanine (m)"
 
         run_loft([a, b], t)
 
+    def test_a_third_level_the_keys_land_on_the_neighbours(self, make_char, tmp_path):
+        """`<` / `>` from the middle level go to the tab on the left / right, along MV.level_order()."""
+        data = loft_data()
+        roof = copy.deepcopy(data["levels"][0])
+        roof["name"] = "the roof"
+        data["levels"].append(roof)
+        path = tmp_path / "three_levels.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        g3 = R.load_map(str(path))
+        R.set_fight_map(g3)
+        a, b = make_char("A"), make_char("B")
+        put(g3, (a, up(g3, 2, 2, 0)), (b, up(g3, 7, 2, 0)))
+        a.session.save()
+        b.session.save()
+        assert MV.level_order(g3) == [0, 1, 2]
+
+        async def t(app, pilot):
+            view = app.query_one("#map", F.MapView)
+            await press(pilot, "m")
+            assert view.level == 0
+            await press(pilot, "greater_than_sign", "greater_than_sign")
+            assert view.level == 2
+            await press(pilot, "less_than_sign")
+            assert view.level == 1 and "the mezzanine" in str(view.border_title)
+            await press(pilot, "less_than_sign")
+            assert view.level == 0
+            await press(pilot, "less_than_sign")  # the left end: nothing below
+            assert view.level == 0 and "No level below" in app.notes[-1]
+
+        run_loft([a, b], t, map_path=str(path))
+
     def test_looking_down(self, g, make_char):
-        """The mezzanine shown, `>`: the ground level, and a click picks that ground-level cell."""
+        """The mezzanine shown, `<` (the tab on the left): the ground level, and a click picks that ground-level cell."""
         a, b, _ = placed_on_loft(make_char, up(g, 2, 4), (7, 2), speed=6)
 
         async def t(app, pilot):
             view = app.query_one("#map", F.MapView)
             await press(pilot, "m")  # the map focused
             assert view.level == 1
-            await press(pilot, "greater_than_sign")
+            await press(pilot, "less_than_sign")
             assert view.level == 0 and not view.follow and "the bar floor" in str(view.border_title)
             assert (2, 3) in view.shade
             col, row = view.window.from_cell((2, 3))
@@ -1137,9 +1176,9 @@ class TestFightScreen:
                                                1 + view.pad[1] + view.ruler[1] + row))
             assert app.dest == (2, 3)
             view.focus()
-            await press(pilot, "less_than_sign")
+            await press(pilot, "greater_than_sign")
             assert view.level == 1
-            await press(pilot, "less_than_sign")  # no level above the mezzanine
+            await press(pilot, "greater_than_sign")  # no level above the mezzanine
             assert view.level == 1 and "No level above" in app.notes[-1]
 
         run_loft([a, b], t)
@@ -1199,7 +1238,7 @@ class TestFightScreen:
             await press(pilot, "less_than_sign")
             assert view.level is None and (view.window.key(), str(view.content)) == before
             assert app.notes[-1] == "This map has one level"
-            assert str(view.border_title) == app.grid["name"]
+            assert str(view.border_title) == app.grid["name"] + " (m)"
 
         run_loft([a, b], t, map_path=None)
 
@@ -1231,7 +1270,7 @@ class TestPlacementOnLevels:
             await press(pilot, "z")
             view.cursor = (2, 2)
             await press(pilot, "enter")
-            await press(pilot, "less_than_sign")
+            await press(pilot, "greater_than_sign")
             assert view.level == 1 and view.cursor is not None and R.level_of(view.cursor, g) == 1
             view.cursor = up(g, 3, 4)
             await press(pilot, "enter")

@@ -63,7 +63,8 @@ the playoff's rounds follow as knockout columns ("seeded by the table" until the
 | `A` | Everyone to the AI (or, when they all are already, everyone back to you) |
 | `p` | Pause auto-play, or resume it |
 | `←` / `→` | A round robin's matchday before or after |
-| `q` | Quit; the tournament is saved, `--resume` goes on with it |
+| ctrl+q | Quit; the tournament is saved, `--resume` goes on with it |
+| `b`, `s` | Focus the bracket, the list of fighters still in (their titles show the key) |
 | `?` | The keys |
 
 A tournament starts with **auto-play paused**: nothing plays by itself until you press `p`. Paused or not carries

@@ -11,6 +11,9 @@ uv run fight --scenario "Wolves in the Park"
 
 (the scenario's `name`, any case, or its file; the files themselves have uuid names).
 
+In the picker, `s` focuses the scenarios and `b` the briefing; on the slot screen the slots are the one panel. Esc
+leaves a choice before it goes back. Panel keys are plain letters written on the pane's border.
+
 ## A worked example: Wolves in the Park
 
 The scenario, in full (its file is a uuid in `data/scenarios/`; the map link below is written with a readable file

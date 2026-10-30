@@ -128,7 +128,7 @@ def test_start(monkeypatch, tmp_path):
         shown["sub"] = app.sub_title
         shown["people"] = [app.query_one("#people").get_option_at_index(i).id
                            for i in range(app.query_one("#people").option_count)]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     monkeypatch.setattr(sys, "argv", ["fight", "--tournament", "back_alley_cup", "--logs", str(tmp_path / "logs")])
@@ -150,7 +150,7 @@ def test_the_next_match_is_highlighted(tmp_path, monkeypatch):
     async def look(app, pilot):
         text = FT.bracket_text(app.state, 0)
         styles["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     assert FT.play(state, args_for(tmp_path)) == 0
@@ -168,7 +168,7 @@ def test_after_a_match(tmp_path, monkeypatch):
         text = FT.bracket_text(app.state, 0)
         after["text"] = text.plain
         after["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [play_it, win_match(0), look])
     assert FT.play(state, args_for(tmp_path)) == 0
@@ -219,7 +219,7 @@ def test_no_keeping_going(tmp_path, monkeypatch):
 
 
 async def quit_bracket(app, pilot):
-    await press(pilot, "q")
+    await press(pilot, "ctrl+q")
 
 
 def test_the_referee_decides_a_match_at_its_round_limit(tmp_path, monkeypatch):
@@ -242,7 +242,7 @@ def test_all_on_auto(tmp_path, monkeypatch):
     async def look(app, pilot):
         final["sub"] = app.sub_title
         final["paused"] = app.paused
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     apps = scripted(monkeypatch, [resume_auto, nothing, look])
     assert FT.play(state, args_for(tmp_path)) == 0
@@ -263,7 +263,7 @@ def test_a_tournament_starts_paused(tmp_path, monkeypatch):
         seen["resumed"] = (app.paused, app.timer is not None)
         await press(pilot, "p")
         seen["again"] = (app.paused, app.timer)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     app = FT.TournamentApp(state, countdown=5)
@@ -271,6 +271,25 @@ def test_a_tournament_starts_paused(tmp_path, monkeypatch):
     FT.play(state, args_for(tmp_path))
     assert seen["start"] == (True, None, "Auto-play paused: Enter plays the next match, p resumes")
     assert seen["still"] and seen["resumed"] == (False, True) and seen["again"] == (True, None)
+
+
+def test_a_panel_key_pauses_the_countdown(tmp_path, monkeypatch):
+    """The panel keys (b, s) are keys like any other: with the automatic start armed, one pauses auto-play."""
+    state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
+    seen = {}
+
+    async def look(app, pilot):
+        await press(pilot, "p")
+        seen["armed"] = (app.paused, app.timer is not None)
+        await press(pilot, "b")
+        seen["after"] = (app.paused, app.timer, app.focused.id)
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [look])
+    app = FT.TournamentApp(state, countdown=5)
+    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
+    FT.play(state, args_for(tmp_path))
+    assert seen["armed"] == (False, True) and seen["after"] == (True, None, "stages")
 
 
 def test_the_countdown(tmp_path, monkeypatch):
@@ -328,7 +347,7 @@ def test_paused_carries_into_the_match_and_waits_for_enter(tmp_path, monkeypatch
 
     async def look(app, pilot):
         seen["bracket"] = (app.paused, app.timer)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), match, look])
     FT.play(state, args_for(tmp_path))
@@ -348,7 +367,7 @@ def test_pausing_in_a_match_carries_to_the_bracket(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         seen["bracket"] = (app.paused, app.timer)
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     real = FT.match_app
 
@@ -400,7 +419,7 @@ def test_a_toggles_everyone(tmp_path, monkeypatch):
         assert app.timer is None  # paused: no automatic start
         await press(pilot, "A")
         assert all(v == "player" for v in app.state.control.values())
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [script])
     FT.play(state, args_for(tmp_path, "--delay", "5"))
@@ -488,7 +507,7 @@ def test_quit_between_matches_and_resume(tmp_path, monkeypatch):
     async def look(app, pilot):
         seen["next"] = app.state.next_match()
         seen["text"] = FT.bracket_text(app.state, 0).plain
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), win_match(1), quit_bracket, look])
     FT.play(state, args_for(tmp_path))
@@ -528,12 +547,12 @@ def test_resumed_with_the_latest_control(tmp_path, monkeypatch):
 
     async def toggle(app, pilot):
         await press(pilot, "a")
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     async def look(app, pilot):
         seen["control"] = dict(app.state.control)
         app.timer and app.timer.stop()
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [toggle, look])
     FT.play(state, args_for(tmp_path, "--delay", "5"))
@@ -589,7 +608,7 @@ def test_a_round_robins_table(tmp_path, monkeypatch):
         seen["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
         seen["columns"] = [str(s.render()).split("\n")[0] for s in app.query(".stage")]
         seen["sub"] = app.sub_title
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), win_match(0), look])
     FT.play(state, args_for(tmp_path))
@@ -615,7 +634,7 @@ def test_browsing_matchdays(tmp_path, monkeypatch):
             await press(pilot, key)
             await until(pilot, lambda: app.query(".stage"))
             seen.append(column(app))
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), win_match(0), look])
     FT.play(state, args_for(tmp_path))
@@ -637,7 +656,7 @@ def test_no_matchdays_in_a_knockout(tmp_path, monkeypatch):
         before = [str(s.render()) for s in app.query(".stage")]
         await press(pilot, "right")
         seen["same"] = [str(s.render()) for s in app.query(".stage")] == before and app.day is None
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     FT.play(state, args_for(tmp_path))
@@ -651,7 +670,7 @@ def test_the_playoff_line_and_columns(tmp_path, monkeypatch):
     async def look(app, pilot):
         seen["table"] = table_rows(app)
         seen["columns"] = [str(s.render()) for s in app.query(".stage")]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     FT.play(state, args_for(tmp_path))
@@ -668,7 +687,7 @@ def test_teams_in_the_list(tmp_path, monkeypatch):
         people = app.query_one("#people")
         seen["ids"] = [people.get_option_at_index(i).id for i in range(people.option_count)]
         seen["lines"] = [str(people.get_option_at_index(i).prompt) for i in range(people.option_count)]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     FT.play(state, args_for(tmp_path))
@@ -712,7 +731,7 @@ def test_an_all_ai_round_robin_with_a_playoff(tmp_path, monkeypatch):
         if isinstance(app, FT.TournamentApp):
             if app.state.winner:
                 final["sub"] = app.sub_title
-                await press(pilot, "q")
+                await press(pilot, "ctrl+q")
             elif not final.get("resumed"):
                 final["resumed"] = True
                 await press(pilot, "p")
@@ -732,7 +751,7 @@ def test_quit_mid_round_robin_and_resume(tmp_path, monkeypatch):
     async def look(app, pilot, key):
         seen[key] = (table_rows(app), app.state.schedule, [s.get("bye") for s in app.state.stages],
                      app.state.next_match())
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     async def before(app, pilot):
         await look(app, pilot, "before")
@@ -869,7 +888,7 @@ def test_killed_in_the_extra_round(tmp_path, monkeypatch):
     async def look(app, pilot):
         people = app.query_one("#people")
         seen["people"] = [people.get_option_at_index(i).id for i in range(people.option_count)]
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, look])
     FT.play(state, args_for(tmp_path))
@@ -1008,7 +1027,7 @@ def test_a_high_risk_final_on_the_bracket(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         seen.append([str(s.render()).split("\n")[0] for s in app.query(".stage")])
-        await press(pilot, "q")
+        await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look, look])
     FT.play(state, args_for(tmp_path))

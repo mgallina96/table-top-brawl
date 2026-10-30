@@ -238,10 +238,11 @@ def bracket(work: Path) -> FT.TournamentApp:
         work / "tournament", T.load_tournament(by_name("Back Alley Cup", R.TOURNAMENTS_PATH))
     )
     winner, loser = state.match(0, 0)["slots"]
-    _, top = FT.fighter_hp(state, winner)
-    status = R.fresh_status(R.read_json(Path(state.sheet_for(winner)), [])) | {"hp": top // 3}
+    win_id, lose_id = state.find(winner), state.find(loser)  # the slots are names, the statuses are by id
+    _, top = FT.fighter_hp(state, win_id)
+    status = R.fresh_status(R.read_json(Path(state.sheet_for(win_id)), [])) | {"hp": top // 3}
     outcome = {"type": "last_side", "text": "Red win: red walks out of the pit"}
-    state.record_result(0, 0, winner, outcome, {winner: status, loser: {**status, "hp": -5}})
+    state.record_result(0, 0, winner, outcome, {win_id: status, lose_id: {**status, "hp": -5}})
     return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
 
 
@@ -666,9 +667,9 @@ RECIPES = [
     ),
     Recipe(
         "levels",
-        "a map with levels: < on the focused map shows the mezzanine, the bar floor seen through the railing gap",
+        "a map with levels: > on the focused map shows the mezzanine, the bar floor seen through the railing gap",
         scenario_fight("Up on the Mezzanine", "Aida Grassi", "Zoie Ross"),
-        steps=[Turns(1), Press("m"), Press("less_than_sign")],
+        steps=[Turns(1), Press("m"), Press("greater_than_sign")],
     ),
     Recipe(
         "threat-overlay",

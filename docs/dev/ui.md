@@ -8,6 +8,7 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
 - Code both apps need lives in `src/fights/ui/` itself (`mapview.py`, `ticks.py`) or in the engine; the two area packages never import each other or the other app (`tests/test_layout.py`). The engine never imports Textual.
 - `fight.py` re-exports the names it held before the split (`F.Selector`, `F.StripLog`, ...). A test that patches a constant patches the module that reads it now (`fights.ui.fight.log.STRIP_KEEP`, `fights.ui.fight.auto.AUTO_ROUNDS`), not the re-export.
 - `start.py` is the start menu and the pickers (`main()` sends a command line that names a target straight to a fight, a scenario or a tournament); `tournament.py` is `TournamentApp` and the per-match app. Both are imported lazily, so a plain fight pays for neither.
+- Panel keys (a key on every pane's border, `src/fights/ui/panels.py`) are described under "Panel keys" below.
 - Checkboxes and selection lists are `Tick` and `TickList` (`ticks.py`): Textual's own draw an X whether on or off. `tests/test_layout.py` fails on a raw one.
 
 ## Why the apps are split into areas
@@ -37,6 +38,16 @@ Bounds: no class above 20, `FightApp` and `EditorApp` at 15 or less (`tests/test
 - **The AI plays off the UI thread.** `think()` runs in a worker and `thought()` lands the result; undo, quit and a roster change must cancel or ignore a result that arrives late. A fight whose AI plays itself is never idle, so tests wait with `until()`.
 - **Tournaments.** The engine side is in [scenarios.md](scenarios.md). On screen, `TournamentApp` builds a match app per match from the record (`saved_match()` rebuilds one on resume from the match's recorded fighters and sides); a finished match's result is recorded once, which is why undo is refused in it.
 - **Levels.** `MapView.level` (None without levels) is the window's level; the window keeps to one level's band, and every level layer is gated on the map having levels, so a flat map draws exactly as before.
+
+## Panel keys
+
+A **panel** is a focusable widget that is more than one control; the controls (`CONTROLS` in `ui/panels.py`: buttons, inputs, selects, ticks, the one-line `Selector`s, the tab strip) are reached with Tab inside their panel and get no key. A screen with two or more panels declares `PANELS` (rows of `Panel(id, title, key)`) and binds each key; the border title is made from the row (`title_with_key()`), so a title and its key can't drift apart. A row id may be `a|b` for a key that serves whichever widget is shown (`log|strip`, `painter|placer`).
+
+- **Plain letters, never modifiers.** A text field stops printable keys, so a panel key works whenever no field has the focus and never steals typing. `alt` needs Option-as-Meta on macOS terminals and the editor's `ctrl+` keys are taken. A focused widget's own bindings win over the app's, so a key must differ from every binding active when no field has the focus: that is why the editor's map is `M`, the tiles `T` and the rules `R` (not `m`, `r`, `l`), and why the fight never uses `h j k l`. `test_panel_keys.py` checks the tables against the bindings.
+- **Esc leaves a text field** for the panel that holds it, else the tree (the editor, a priority `escape` whose `check_action` is true only in an input, a closed select or a text area of the main screen; an open list closes first, and it must beat `TextArea`'s own Esc). The roster dialog's Esc leaves the path field first, then closes. On the fight screen Esc goes back to the actions from the fighters, details, log and selector lines (`check_action` keeps it off the map and the strip, which have their own).
+- **Where the code goes.** The apps gain no class: `FightApp` and `EditorApp` read their table as data (`ui/fight/keys.py`, `ui/editor/panes.py`) and call functions. The Form and JSON keys sit on the tab labels.
+- **The log is focusable but not by a click** (`focus_on_click()` is False), so selecting its text never takes the focus from the actions. The strip under the big map has a top border for its title, so `strip_rows()` counts `STRIP_BORDER` on top of the lines.
+- **Levels.** `<` and `>` step along `mapview.level_order()`, the order the overview and the editor's level bar draw the levels left to right; change the order there.
 
 ## Timers and readiness
 

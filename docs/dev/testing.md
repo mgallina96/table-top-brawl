@@ -86,6 +86,9 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
   out (no timer armed), never by waiting. `test_layout.py` refuses a timed pause.
 - Reach an app's parts through the area accessors: `app.map_form`, `app.records`, `app.scenario_form` in the editor,
   `app.board`, `app.roster`, `app.actions`, `app.autoplay` in the fight.
+- Panel keys: `tests/panel_check.py` (`problems(app)`, `panels_of`, `table_of`: reads only) is asked of each screen;
+  `test_panel_keys.py` (core) holds the static checks, `test_panel_keys_fight.py` and `test_panel_keys_editor.py` open
+  the screens and press the keys.
 - The editor's rating runs only with the `rating` fixture; other editor tests leave `Records.compute_rating` a no-op.
 - `tests/stress.sh 3` (`STRESS_WORKERS=8` here) is a diagnostic: run it when a TUI test fails in a full run or CI but
   passes alone, or after changing the waiting helpers. A new TUI test doesn't need it.

@@ -25,8 +25,10 @@ from textual.widgets import RichLog, Static
 from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import resolve as R
+from fights.ui.fight.keys import LOG
 from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
 from fights.ui.fight.undo import Undo
+from fights.ui.panels import title_with_key
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -51,6 +53,7 @@ STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRI
 
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
 
+STRIP_BORDER = 1  # the strip's top border, which carries its title: a row on top of the lines of STRIP_SIZES
 STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
 
 LOG_FILE = "log.txt"  # the fight's log, in its folder (not *.json: the roster never takes it for a sheet)
@@ -149,6 +152,10 @@ class StripLog(RichLog):
     only while at the bottom) and gives the focus back to the map on Esc.
     """
 
+    def on_mount(self) -> None:
+        """The strip's top border carries its title and its key."""
+        self.border_title = title_with_key(LOG)
+
     def watch_scroll_y(self, old_value: float, new_value: float) -> None:
         """The strip was scrolled: the app is told (it follows the newest line only at the bottom)."""
         super().watch_scroll_y(old_value, new_value)
@@ -177,6 +184,10 @@ class SelectableLog(RichLog):
     """
 
     ALLOW_SELECT = True
+
+    def focus_on_click(self) -> bool:
+        """A click selects text and leaves the focus where it was; only N or Tab focuses the log."""
+        return False
 
     def get_selection(self, selection: Selection) -> tuple[str, str] | None:
         """The selected text of the log, and the line separator for the copy."""
@@ -211,9 +222,9 @@ class SelectableLog(RichLog):
 
 
 def log_pane() -> SelectableLog:
-    """The log at the bottom of the fight screen (#log): it never takes the focus (its text can be selected)."""
+    """The log at the bottom of the fight screen (#log): focused by N or Tab, not by a click (select its text)."""
     log = SelectableLog(id="log", wrap=True, markup=False)
-    log.can_focus = False
+    log.border_title = title_with_key(LOG)
     return log
 
 
@@ -320,7 +331,8 @@ class LogStrip:
 
     def strip_rows(self) -> int:
         """Rows the strip takes under the expanded map (0: not shown)."""
-        return STRIP_SIZES[self.fight.strip_size] if self.fight.expanded else 0
+        rows = STRIP_SIZES[self.fight.strip_size] if self.fight.expanded else 0
+        return rows + STRIP_BORDER if rows else 0
 
     def strip_note(self) -> None:
         """The "↓ N new" line under the strip while it holds with new lines below.
@@ -338,7 +350,7 @@ class LogStrip:
         strip = self.strip_widget()
         strip.display = bool(rows)
         if rows:
-            strip.styles.height = max(1, rows - on)
+            strip.styles.height = max(STRIP_BORDER + 1, rows - on)
 
     def fit_strip(self) -> None:
         """The strip shown under the expanded map at its size (b), hidden otherwise."""

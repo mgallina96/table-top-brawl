@@ -52,6 +52,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/ui/editor/*", frozenset({EDITOR})),
     ("src/fights/engine/balance.py", frozenset({EDITOR})),
     ("tests/test_editor*", frozenset({EDITOR})),
+    ("tests/test_panel_keys_editor.py", frozenset({EDITOR})),
     # the fight screen and the engine behind it
     ("src/fights/fight.py", frozenset({FIGHT})),
     ("src/fights/ui/fight/*", frozenset({FIGHT})),
@@ -78,6 +79,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_scramble.py", frozenset({FIGHT})),
     ("tests/test_start_menu.py", frozenset({FIGHT})),
     ("tests/test_summary.py", frozenset({FIGHT})),
+    ("tests/test_panel_keys_fight.py", frozenset({FIGHT})),
     ("tests/test_ticks.py", frozenset({FIGHT})),
     ("tests/test_tournament_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
@@ -87,9 +89,11 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/vocab.py", BOTH),
     ("src/fights/engine/tilesets.py", BOTH),
     ("src/fights/engine/paths.py", BOTH),
+    ("src/fights/ui/panels.py", BOTH),  # the panel keys of both apps
     ("src/fights/ui/ticks.py", BOTH),  # the checkboxes and selection lists of both apps
     ("src/fights/engine/tournament.py", BOTH),  # the bracket and the editor's tournament form
     ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
+    ("tests/panel_check.py", BOTH),  # the panel-key tests' helper
     ("tests/conftest.py", BOTH),
     ("tests/tui.py", BOTH),
     ("tests/fixtures/*", BOTH),

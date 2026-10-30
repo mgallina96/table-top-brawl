@@ -17,7 +17,9 @@ from textual.widgets import Static
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
+from fights.ui.fight.keys import SIDE
 from fights.ui.mapview import label_of, palette_of, side_color, standing
+from fights.ui.panels import title_with_key
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -170,7 +172,9 @@ class RosterPane(VerticalScroll):
         big = len(rows) > BIG_FIGHT
         if big:  # the actor pinned first, the rest in the order v picks, the dead last
             rows = status_order(rows, actor, self.fight.status_mode, self.fight.sides)
-        box.border_title = self.fight.status_title = f"Fighters, by {self.fight.status_mode} (v)" if big else "Fighters"
+        box.border_title = self.fight.status_title = title_with_key(
+            SIDE, f" · by {self.fight.status_mode} (v)" if big else ""
+        )
         inner = max(20, self.fight.layout()["side"] - 2 - 1 - 1)  # the border, the padding, the scrollbar's gutter
         nw = inner - 4 - 1 - METER_W - 1 - METER_W - 5
         stacked = nw < ROSTER_NAME_MIN  # too narrow: the bars go on a line of their own under the name

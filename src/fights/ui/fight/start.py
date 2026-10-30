@@ -32,6 +32,7 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
+from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 from fights.ui.ticks import TickList
 
 if TYPE_CHECKING:
@@ -273,7 +274,7 @@ class PickFrame:
         self.app.pop_screen()
 
 
-class FighterPickScreen(PickFrame, Screen):
+class FighterPickScreen(PanelKeys, PickFrame, Screen):
     """New fight: the fighters folder's sheets (each ticked at most once) and the common creatures (any number).
 
     Space ticks the highlighted sheet, + and - add or remove one of the highlighted creature, Enter starts the fight
@@ -281,12 +282,18 @@ class FighterPickScreen(PickFrame, Screen):
     """
 
     HELP_GROUP = "New fight"
+    PANELS = (
+        Panel("picksheets", "Fighters", "f"),
+        Panel("pickcreatures", "Creatures", "c"),
+        Panel("pickcard", "Fighter", "s"),
+    )
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "start", "Start the fight", priority=True),
         Binding("space", "tick", "Tick or untick the sheet"),
         Binding("plus", "count(1)", "One more creature"),
         Binding("minus", "count(-1)", "One fewer creature"),
         Binding("escape", "back", "Back"),
+        *panel_bindings(PANELS),
     ]
     MSG = "pickmsg"
     CSS = """
@@ -317,17 +324,17 @@ class FighterPickScreen(PickFrame, Screen):
                 for n, p in self.sheets
             ]
             sheets = TickList(*options, id="picksheets", classes="pane")
-            sheets.border_title = "Fighters"
+            sheets.border_title = title_with_key(self.PANELS[0])
             yield sheets
             creatures = OptionList(
                 *(Option(self.creature_label(t), id=t["id"]) for t in self.creatures),
                 id="pickcreatures",
                 classes="pane",
             )
-            creatures.border_title = "Creatures"
+            creatures.border_title = title_with_key(self.PANELS[1])
             yield creatures
             with VerticalScroll(id="pickcard", classes="pane") as card:
-                card.border_title = "Fighter"
+                card.border_title = title_with_key(self.PANELS[2])
                 yield Static("(highlight a sheet)", id="pickcardtext")
         yield Static("", id="pickmsg")
         yield Footer()
@@ -389,7 +396,7 @@ class FighterPickScreen(PickFrame, Screen):
         self.app.exit(Choice(FIGHT, sheets=list(self.picked), creatures=creatures))
 
 
-class TournamentPickScreen(PickFrame, Screen):
+class TournamentPickScreen(PanelKeys, PickFrame, Screen):
     """New tournament: the tournaments folder's tournaments beside a summary of the highlighted one.
 
     An unusable one is dimmed with its first lint error, and Enter on it says why; Enter on a usable one exits the
@@ -397,9 +404,11 @@ class TournamentPickScreen(PickFrame, Screen):
     """
 
     HELP_GROUP = "New tournament"
+    PANELS = (Panel("tourlist", "Tournaments", "t"), Panel("toursum", "Summary", "s"))
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "start", "Start the tournament", priority=True),
         Binding("escape", "back", "Back"),
+        *panel_bindings(PANELS),
     ]
     MSG = "tourmsg"
     CSS = """
@@ -422,10 +431,10 @@ class TournamentPickScreen(PickFrame, Screen):
         yield Header()
         with Horizontal(id="tourpanes"):
             ol = OptionList(*(tournament_label(e, self.folder) for e in self.entries), id="tourlist", classes="pane")
-            ol.border_title = "Tournaments"
+            ol.border_title = title_with_key(self.PANELS[0])
             yield ol
             with VerticalScroll(id="toursum", classes="pane") as pane:
-                pane.border_title = "Summary"
+                pane.border_title = title_with_key(self.PANELS[1])
                 yield Static(id="toursumtext")
         yield Static("", id="tourmsg")
         yield Footer()
@@ -541,7 +550,7 @@ class HomeScreen(PickFrame, Screen):
         self.app.push_screen(MenuScreen(RESUME_MENU))
 
 
-class MenuScreen(PickFrame, Screen):
+class MenuScreen(PanelKeys, PickFrame, Screen):
     """New's or Resume's list beside a pane that says what the highlighted entry is; Esc back to the home.
 
     New lists New fight, New scenario and New tournament; Resume the logs folder's runs (saved_runs()). Enter (or a
@@ -550,9 +559,11 @@ class MenuScreen(PickFrame, Screen):
     """
 
     HELP_GROUP = "New and Resume"
+    PANELS = (Panel("menu", "New", "m"), Panel("detail", "Details", "d"))
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "open", "Open or start"),
         Binding("escape", "back", "Back"),
+        *panel_bindings(PANELS),
     ]
     MSG = "startmsg"
     CSS = """
@@ -581,10 +592,10 @@ class MenuScreen(PickFrame, Screen):
             else:
                 options = [Option(run_label(r), id=f"run{i}") for i, r in enumerate(self.app.runs)]
             menu = OptionList(*options, id="menu", classes="pane")
-            menu.border_title = "New" if self.kind == NEW_MENU else "Resume"
+            menu.border_title = title_with_key(self.PANELS[0], title="New" if self.kind == NEW_MENU else "Resume")
             yield menu
             with VerticalScroll(id="detail", classes="pane") as pane:
-                pane.border_title = "Details"
+                pane.border_title = title_with_key(self.PANELS[1])
                 yield Static(id="detailtext")
         yield Static("", id="startmsg")
         yield Footer()
@@ -650,14 +661,13 @@ class MenuScreen(PickFrame, Screen):
 class StartApp(App):
     """The start menu, in the fight screen's frame: the home (HomeScreen: the title, New and Resume), then their lists.
 
-    run() returns the Choice made on one of its screens, or None when quit (q, ctrl+q). `note`: a line to show on the
+    run() returns the Choice made on one of its screens, or None when quit (ctrl+q). `note`: a line to show on the
     home at the start (what went wrong last time).
     """
 
     HELP_GROUP = "Start menu"
     BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("q", "quit", "Quit"),
-        Binding("ctrl+q", "quit", "Quit", show=False, priority=True),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
         Binding("question_mark", "keys", "Keys"),
     ]
     CSS = """
