@@ -131,8 +131,12 @@ author's request.
 - **Undo on the fight screen** (`v2-fight-screen-undo`, done, merged after #3 and alongside #4): `u` / `ctrl+z` takes
   the last turn back; turn order, round and the scenario state moved into `fight.state` (version 4). A resume now keeps
   the saved turn order instead of re-rolling initiative (on purpose).
-- **Cell effects as steps**, after #7: only if `R.expect_cells()` turns out to duplicate the `condition` and
-  `damage` steps.
+- **Cell effects as steps**, after #7: not needed (decided 2026-10-30). `expect.py`'s `cells_events()` /
+  `expect_cells()` are about 70 lines on the engine's own helpers (`fail_chance()`, `R.fall_landing()`,
+  `R.cond_entries()`); the overlap with the `condition` and `damage` steps is a dozen lines.
+- **#7's outcome**: the rules-based scoring is the default (it won 51.2% of 4000 mirror duels against the old one);
+  exact playouts only tied the sampled ones at 2.2 times the cost, so by the decided rule sampled playouts stay the
+  default (on named rolls) and exact ones are kept behind `Budget.exact`.
 
 ## Out of scope
 
