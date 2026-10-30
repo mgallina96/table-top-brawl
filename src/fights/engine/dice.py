@@ -7,6 +7,11 @@ for a tie-break, one `random()`, so a seed plays the same fight as a bare `rando
 
 `Scripted` is the tests' dice: a script maps roll names (or `"name:who"` for one fighter's rolls) to values, lists or
 `always(v)`; a roll the script doesn't cover raises `UnscriptedRoll` unless the script has an `otherwise`.
+
+`BranchDice` is the AI's: it answers the rolls of one resolution from a script of values and raises `Unrolled` at the
+first it has no value for, and `explore()` runs a resolution once for every way its rolls can go, each with its exact
+weight: the attack and defense pair as one roll that falls into margin classes, a roll of several dice as its sum
+distribution, any other roll as its values. A resolution is pure, so an aborted run leaves nothing behind.
 """
 
 from __future__ import annotations
@@ -16,7 +21,8 @@ from collections import deque
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
+
 
 ROLLS: dict[str, str] = {
     "attack": "the actor's d10 of an opposed roll (a scramble: each clincher's escape die)",
@@ -124,6 +130,14 @@ class Dice:
         v = self.source.random()
         self.note(name, who, "tiebreak", v)
         return v
+
+    def pair(self, actor: dict, target: dict, diff: int, marks: tuple[int, ...]) -> tuple[int, int]:  # noqa: ARG002
+        """The attack die of `actor` and the defense die of `target`, in that order: two rolls.
+
+        `diff` (the attack's modifiers less the defense's) and `marks` (the margins where the outcome changes) say what
+        the pair will be used for; only a `BranchDice` looks at them.
+        """
+        return self.roll("attack", actor), self.roll("defense", target)
 
     def note(self, name: str, who: dict | None, spec: str, value: float) -> None:
         """Record a roll in `asked` when recording."""
@@ -260,3 +274,132 @@ def check_leftovers(scripts: Iterable[Scripted]) -> None:
     if left:
         msg = f"never rolled: {', '.join(left)}"
         raise LeftoverRolls(msg)
+
+
+# --------------------------------------------------------------------------- exact branches
+
+
+def sum_dist(spec: str) -> tuple[tuple[int, float], ...]:
+    """The exact distribution of the sum of dice like "2d6" (a bare "d6" is one die): (value, chance) by value."""
+    n, sides = parse(spec)
+    dist: dict[int, float] = {0: 1.0}
+    for _ in range(n):
+        nxt: dict[int, float] = {}
+        for total, p in dist.items():
+            for face in range(1, sides + 1):
+                nxt[total + face] = nxt.get(total + face, 0.0) + p / sides
+        dist = nxt
+    return tuple(sorted(dist.items()))
+
+
+PAIRS = 100  # the d10 against d10 pairs of an opposed roll
+
+
+def margin_classes(diff: int, marks: tuple[int, ...]) -> list[tuple[int, int, tuple[int, int]]]:
+    """The classes of an opposed roll d10 + a against d10 + b, with a - b = `diff`, by their margin.
+
+    (lowest margin of the class, pairs of the 100 that fall in it, one pair of dice in it), the miss first. A miss is a
+    margin of 0 or less (its lowest margin is 0); the first margin above 0 and every mark of `marks` (margins above
+    1, sorted) start a class. The pair is the first in dice order, so margins inside a class are all alike to the
+    rules (`marks` holds every margin they tell apart).
+    """
+    cuts = [1, *[m for m in marks if m > 1]]
+    found: dict[int, list] = {}
+    for x in range(1, 11):
+        for y in range(1, 11):
+            margin = x + diff - y
+            k = 0 if margin <= 0 else max(i for i, m in enumerate(cuts, 1) if margin >= m)
+            hit = found.setdefault(k, [0, (x, y)])
+            hit[0] += 1
+    lows = [0, *cuts]
+    return [(lows[k], n, pair) for k, (n, pair) in sorted(found.items())]
+
+
+class Unrolled(Exception):  # noqa: N818  a signal, not an error
+    """A roll a `BranchDice` has no value for: its key `(name, fighter id, k)`, its spec and how to split a pair.
+
+    `k` counts the rolls of that name about that fighter in the resolution. `diff` and `marks` are a pair's (see
+    `Dice.pair()`); `spec` is the dice of any other roll.
+    """
+
+    def __init__(self, key: tuple, spec: str = "", diff: int = 0, marks: tuple[int, ...] = ()) -> None:
+        """The roll `key` of dice `spec`."""
+        super().__init__(f"unrolled: {key} {spec}")
+        self.key, self.spec, self.diff, self.marks = key, spec, diff, marks
+
+    def branches(self) -> list[tuple[float, object]]:
+        """Every way the roll can go: (chance, value). A pair's value is `(attack die, defense die)`."""
+        if self.key[0] == "pair":
+            return [(n / PAIRS, pair) for _, n, pair in margin_classes(self.diff, self.marks)]
+        return [(p, v) for v, p in sum_dist(self.spec)]
+
+
+class BranchDice(Dice):
+    """Dice that answer from a script and stop a resolution at the first roll the script has no value for.
+
+    The script maps `(name, fighter id, k)` (the k-th roll of that name about that fighter, from 0) to a value, and
+    `("pair", attacker id, k)` to a pair of dice. Nothing is drawn: there is no random generator, and a tie-break or a
+    `random()` is a bug in a suggestion (initiative is not rolled in a turn).
+    """
+
+    def __init__(self, script: Mapping[tuple, object]) -> None:
+        """Dice that answer from `script`."""
+        self.source = None  # type: ignore[assignment]  nothing is drawn
+        self.draws = 0
+        self.asked = None
+        self.script = script
+        self.counts: dict[tuple, int] = {}
+
+    def _key(self, name: str, who: dict | None) -> tuple:
+        """The key of the next roll `name` about `who`."""
+        base = (name, None if who is None else who.get("_id") or who.get("name"))
+        k = self.counts.get(base, 0)
+        self.counts[base] = k + 1
+        return (*base, k)
+
+    def roll(self, name: str, who: dict | None, spec: str = "1d10") -> int:
+        """The scripted value of this roll, or `Unrolled`."""
+        check_name(name)
+        key = self._key(name, who)
+        if key not in self.script:
+            raise Unrolled(key, spec)
+        self.draws += parse(spec)[0]
+        return self.script[key]  # type: ignore[return-value]
+
+    def pair(self, actor: dict, target: dict, diff: int, marks: tuple[int, ...]) -> tuple[int, int]:  # noqa: ARG002
+        """The scripted pair of dice of this contest, or `Unrolled` with what it takes to split it."""
+        key = self._key("pair", actor)
+        if key not in self.script:
+            raise Unrolled(key, "", diff, marks)
+        self.draws += 2
+        return self.script[key]  # type: ignore[return-value]
+
+    def tiebreak(self, name: str, who: dict | None) -> float:
+        """Refused: a suggestion draws no random numbers."""
+        msg = f"a suggestion draws no random numbers (tiebreak {name} for {who_name(who)})"
+        raise TypeError(msg)
+
+    def random(self) -> float:
+        """Refused: a suggestion draws no random numbers."""
+        msg = "a suggestion draws no random numbers"
+        raise TypeError(msg)
+
+
+def explore[T](run: Callable[[BranchDice], T], script: Mapping[tuple, object] | None = None) -> list[tuple[float, T]]:
+    """`run` once for every way its rolls can go: (chance, its result), the chances summing to 1.
+
+    `run(dice)` resolves something on the `BranchDice` it is given, starting from nothing each time (a resolution is
+    pure). The first roll with no value splits the run in its ways (Unrolled.branches()), each run again with that
+    value scripted, until every run completes.
+    """
+    out: list[tuple[float, T]] = []
+    todo: list[tuple[float, Mapping[tuple, object]]] = [(1.0, dict(script or {}))]
+    while todo:
+        w, scripted = todo.pop()
+        try:
+            result = run(BranchDice(scripted))
+        except Unrolled as u:
+            todo.extend((w * p, {**scripted, u.key: v}) for p, v in reversed(u.branches()))
+        else:
+            out.append((w, result))
+    return out

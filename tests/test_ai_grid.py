@@ -769,7 +769,8 @@ class TestCover:
         R.place_scene(c, (6, 1), [a, b], g)
         throw = next(x for x in R.all_actions(a) if x["id"] == "throw_object")
         assert R.shot_cover(throw, a, b, g)[0] == 2 and R.shot_cover(throw, a, c, g)[0] == 0
-        assert AI.hit_odds(throw, a, b, cover=2)[0] < AI.hit_odds(throw, a, c)[0]
+        scene = [a, b, c]
+        assert AI.hit_chance(throw, a, b, scene, g) < AI.hit_chance(throw, a, c, scene, g)
         assert AI.value(throw, a, b, None, [a, b, c], grid=g) < AI.value(throw, a, c, None, [a, b, c], grid=g)
 
     def test_ducking_behind_the_bench(self, make_char, ground, tmp_path):

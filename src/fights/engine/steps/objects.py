@@ -30,7 +30,8 @@ class Disarm(Step):
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
         """`Disarmed`, when the defender holds something."""
-        return [Expect(EV.Disarmed, 1.0 if R.st(ctx.target).get("holding") else 0.0)]
+        held = R.st(ctx.target).get("holding") if ctx.target is not None else None
+        return [Expect(EV.Disarmed, 1.0 if held else 0.0, what=held["name"] if held else "")]
 
 
 class PickUp(Step):
@@ -68,6 +69,11 @@ class PickUp(Step):
         """A light object lies next to the attacker."""
         sc["pick_up"] = True
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """The object picked up (`"picked"`), when the actor has a hand free."""
+        free = ctx.obj is not None and not R.st(ctx.actor).get("holding")
+        return [Expect("picked", 1.0 if free else 0.0, on="self", what=ctx.obj["name"] if free else "")]
+
 
 class ThrowHeld(Step):
     """What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."""
@@ -96,7 +102,7 @@ class ThrowHeld(Step):
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
         """`ObjectThrown`, when the actor holds something."""
-        return [Expect(EV.ObjectThrown, 1.0 if R.st(ctx.actor).get("holding") else 0.0)]
+        return [Expect(EV.ObjectThrown, 1.0 if R.st(ctx.actor).get("holding") else 0.0, on="self")]
 
 
 class BreakHeld(Step):
@@ -124,6 +130,8 @@ class BreakHeld(Step):
         return ["A breakable object breaks on a hit"]
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
-        """`ObjectBroke`, when what the actor holds is breakable."""
+        """`ObjectBroke`, when what the actor holds is breakable (and isn't thrown: that already loses it)."""
         held = R.st(ctx.actor).get("holding") or {}
-        return [Expect(EV.ObjectBroke, 1.0 if "breakable" in held.get("tags", []) else 0.0)]
+        if Q.thrown(ctx.a):
+            return []
+        return [Expect(EV.ObjectBroke, 1.0 if "breakable" in held.get("tags", []) else 0.0, on="self")]

@@ -944,6 +944,12 @@ class Roll:
         self.parts.append(["d10", value])
         return self
 
+    def set_die(self, value: int) -> Roll:
+        """The die came up `value` (the roll was built with a die of 0 to learn its modifiers first)."""
+        self.total += value - self.parts[0][1]
+        self.parts[0][1] = value
+        return self
+
     def stat(self, c: dict, spec: str) -> Roll:
         """The stat that counted, by name (stat()'s value; a 0 is left out like any other term)."""
         name = stat_name(c, spec)
@@ -956,23 +962,27 @@ class Roll:
         return self
 
 
-def mod_parts(c: dict, which: str) -> list[list]:
+def mod_parts(c: dict, which: str, *, stamina: int | None = None, skip: Collection[str] = ()) -> list[list]:
     """mods()'s terms by name, for `which` "attack" or "defense".
 
     mods()'s terms by name, for `which` "attack" or "defense": each condition with its own modifier (in the
     sheet's order; `cornered` left out of defense, as in mods()), `knocked down xN`, `out of stamina` for 0 stamina
     (not `winded`: that is the condition, which can come with it).
-    Terms of 0 are left out; the values sum to mods()'s.
+    Terms of 0 are left out; the values sum to mods()'s. `stamina` and `skip` ask what the terms will be at the roll
+    of a turn not yet taken (opposed()): the stamina after the turn's start and the cost, without the stances
+    the start drops.
     """
     i = 0 if which == "attack" else 1
     parts = [
-        [x, CONDITIONS[x][i]] for x in st(c)["conditions"] if CONDITIONS[x][i] and not (i == 1 and x == "cornered")
+        [x, CONDITIONS[x][i]]
+        for x in st(c)["conditions"]
+        if CONDITIONS[x][i] and not (i == 1 and x == "cornered") and x not in skip
     ]
     if CONDITIONS["pinned"][i] and pin_on(c) is not None:  # derived: never in the stored conditions
         parts.append(["pinned", CONDITIONS["pinned"][i]])
     if k := st(c).get("knockdowns", 0):
         parts.append([f"knocked down x{k}", -k])
-    if st(c)["stamina"] <= 0:
+    if (st(c)["stamina"] if stamina is None else stamina) <= 0:
         parts.append(["out of stamina", -2])
     return parts
 
@@ -4277,16 +4287,12 @@ def forget_target(c: dict, gone: str) -> bool:
     return False
 
 
-def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, ev: Events) -> None:
-    """A compel action landed: the defender must use what it asks for on their next `turns` turns.
-
-    Copied onto their sheet (current_status["compelled"]) because their turns can't see the action; independent of the
-    compeller from now on. A new compulsion replaces the old one.
-    """
+def new_compulsion(actor: dict, a: dict, compel_target: dict | None) -> dict:
+    """The compulsion a landed compel action `a` of `actor` puts on its defender (what compel() copies onto them)."""
     spec = Q.compel(a)
     forced_c = {"free": None, "actor": actor, "choose": compel_target}[spec["target"]]
     forced = fid(forced_c) if forced_c else None
-    comp = {
+    return {
         "by": fid(actor),
         "action": a["id"],
         "name": a["name"],
@@ -4297,9 +4303,19 @@ def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, ev: E
         "resist": spec["resist"],
         "broken_by_damage": spec["broken_by_damage"],
     }
+
+
+def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, ev: Events) -> None:
+    """A compel action landed: the defender must use what it asks for on their next `turns` turns.
+
+    Copied onto their sheet (current_status["compelled"]) because their turns can't see the action; independent of the
+    compeller from now on. A new compulsion replaces the old one.
+    """
+    comp = new_compulsion(actor, a, compel_target)
+    turns = Q.compel(a)["turns"]
     st(target)["compelled"] = comp
-    st(target)["conditions"]["compelled"] = spec["turns"]
-    ev.emit(EV.Compelled(who=fid(target), by=fid(actor), what=compel_what(comp), target=forced, turns=spec["turns"]))
+    st(target)["conditions"]["compelled"] = turns
+    ev.emit(EV.Compelled(who=fid(target), by=fid(actor), what=compel_what(comp), target=comp["target"], turns=turns))
 
 
 def want_to_yield(c: dict, ev: Events) -> None:
@@ -4643,6 +4659,12 @@ def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None
             want_to_yield(target, ev)
 
 
+def contest_terms(actor: dict, a: dict, o: dict) -> tuple[Roll, Roll]:
+    """The two sides of a scramble against one clincher `o` before the dice: the actor's attack and `o`'s defense."""
+    ar = Roll().die(0).stat(actor, Q.attack(a)).add("to hit", Q.to_hit(a)).extend(mod_parts(actor, "attack"))
+    return ar, Roll().die(0).stat(o, Q.defense(a)).extend(mod_parts(o, "defense"))
+
+
 def contest_clinchers(actor: dict, a: dict, others: Sequence[dict], dice: D.Dice, ev: Events) -> bool:
     """A `vs_clinchers` self action (scramble up): one contest against every clinching opponent.
 
@@ -4652,14 +4674,10 @@ def contest_clinchers(actor: dict, a: dict, others: Sequence[dict], dice: D.Dice
     """
     held = []
     for o in clinchers(actor, others):
-        ar = (
-            Roll()
-            .die(dice.roll("attack", actor))
-            .stat(actor, Q.attack(a))
-            .add("to hit", Q.to_hit(a))
-            .extend(mod_parts(actor, "attack"))
-        )
-        dr = Roll().die(dice.roll("defense", o)).stat(o, Q.defense(a)).extend(mod_parts(o, "defense"))
+        ar, dr = contest_terms(actor, a, o)
+        die_a, die_d = dice.pair(actor, o, ar.total - dr.total, ())  # a scramble only asks whether it beats them
+        ar.set_die(die_a)
+        dr.set_die(die_d)
         atk, dfn = ar.total, dr.total
         ev.emit(
             EV.Contested(
@@ -5285,16 +5303,22 @@ def _attack_side(
     scene: Sequence[dict],
     sides: dict | None,
     grid: dict,
-    dice: D.Dice,
+    die: int,
     ctx: dict,
+    ahead: dict | None = None,
+    flanked: bool | None = None,
 ) -> Roll:
-    """The attacker's roll: the die, the stat and every modifier (what counted goes in `ctx`, for the `Attacked`)."""
+    """The attacker's roll: the die, the stat and every modifier (what counted goes in `ctx`, for the `Attacked`).
+
+    `ahead` (opposed()) asks the actor's condition terms at the roll of a turn not yet taken (mod_parts()'s
+    `stamina` and `skip`), `flanked` says whether an ally flanks when the scene doesn't (balance's scenarios).
+    """
     ar = (
         Roll()
-        .die(dice.roll("attack", actor))
+        .die(die)
         .stat(actor, Q.attack(a))
         .add("to hit", Q.to_hit(a))
-        .extend(mod_parts(actor, "attack"))
+        .extend(mod_parts(actor, "attack", **(ahead or {})))
     )
     wep = sa.get("holding")
     if Q.held_damage(a) and wep and "ranged" in wep.get("tags", []):
@@ -5304,23 +5328,34 @@ def _attack_side(
         ar.add(f"from {hg}", high_ground_mod(a, actor, target, grid))
         ctx["high_ground"] = hg
         ctx["high_ground_level"] = level_name(max(level_of(position(c), grid) for c in (actor, target)), grid)
-    if (pt := position(target)) is not None and link_adjacent(position(actor), pt, grid):
+    if (
+        (pt := position(target)) is not None
+        and position(actor) is not None
+        and link_adjacent(position(actor), pt, grid)
+    ):
         low = min(position(actor), pt, key=lambda c: level_of(c, grid))
         ctx["on_stairs"] = stair_name(grid, low, level_of(low, grid))  # a fight between the two ends of a stair
     if charged:
         ar.add("charge", 1)
-    if ally := flank_ally(actor, target, scene, sides):
+    if flanked is None:
+        ally = flank_ally(actor, target, scene, sides)
+    else:
+        ally = {"name": "an ally", "_id": None} if flanked else None
+    if ally:
         ar.add(f"flanked by {ally['name']}", 1)  # an ally on the far side: caught between them
-        ctx["flanked_by"] = fid(ally)
+        ctx["flanked_by"] = fid(ally) if ally.get("_id") else None
     if escape_penalty(actor, a):
         ctx["escape_penalty"] = escape_penalty(actor, a)  # fighting out of a lock
         ar.add("escape penalty", -ctx["escape_penalty"])
     return ar
 
 
-def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, dice: D.Dice, ev: Events, ctx: dict) -> Roll:
-    """The defender's roll: the die, the stat, cornered, cover, the dark and the stance it spends."""
-    dr = Roll().die(dice.roll("defense", target)).stat(target, Q.defense(a)).extend(mod_parts(target, "defense"))
+def _defense_roll(actor: dict, a: dict, target: dict, *, grid: dict, die: int, ctx: dict) -> tuple[Roll, list[str]]:
+    """The defender's roll without its side effects: the die, the stat, cornered, cover, the dark, the stances.
+
+    Also the stances that counted (the ones a roll spends): see _defense_side().
+    """
+    dr = Roll().die(die).stat(target, Q.defense(a)).extend(mod_parts(target, "defense"))
     if has(target, "cornered") and "AGI" in Q.defense(a).split("|"):
         dr.add("cornered", -2)
     value, cell = shot_cover(a, actor, target, grid)
@@ -5331,12 +5366,70 @@ def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, dice: D.Dic
     if dark := shot_dark(a, actor, target, grid):  # an unlit cell of a dark map: hard to make out from afar
         dr.add("in the dark", dark)
         ctx["dark"] = True
+    spent = []
     for stance, cats in STANCES.items():
         if has(target, stance) and a["category"] in cats:
             dr.add(stance, 3)
-            st(target)["conditions"].pop(stance, None)
-            ev.emit(EV.StanceAbsorbed(who=fid(target), stance=stance))
-    return dr
+            spent.append(stance)
+    return dr, spent
+
+
+class Opposed(NamedTuple):
+    """The fixed sides of an attack roll, before the dice: what d10 + `atk` against d10 + `dfn` is rolled with.
+
+    `thresholds` are the margins from 1 up where the action's outcome changes: its crit margin and every `min_margin`
+    its steps ask (a hit is any margin above 0).
+    """
+
+    atk: int
+    dfn: int
+    thresholds: tuple[int, ...]
+
+
+def opposed_scene(
+    actor: dict,
+    a: dict,
+    target: dict,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None = None,
+    grid: dict | None = None,
+    charged: bool = False,
+    flanked: bool | None = None,
+) -> Opposed:
+    """What resolve() will roll `a` with from where `actor` and `target` stand now: the modifiers and the thresholds.
+
+    The same terms _contest() adds (the stat, `to_hit`, the conditions, the escape penalty, a ranged weapon's range
+    modifier, high ground, a charge, a flank, cover, the dark, cornered, the stances), the actor's with the turn's
+    start and the cost taken into account (+1 stamina unless winded, the stances dropped, the cost paid: an actor
+    left on 0 stamina is at -2). `charged` says whether the run-up counts; `flanked` overrides the scene's own flank
+    (None: look at the scene).
+    """
+    grid = grid or default_grid()
+    s = st(actor)
+    left = min(s["max_stamina"], s["stamina"] + (0 if "winded" in s["conditions"] else 1)) - a.get("cost", 0)
+    ctx: dict = {}
+    ar = _attack_side(
+        actor, a, target, sa=s, charged=charged, scene=scene, sides=sides, grid=grid, die=0, ctx=ctx,
+        ahead={"stamina": left, "skip": ("guarding", "bracing")}, flanked=flanked,
+    )  # fmt: skip
+    dr, _ = _defense_roll(actor, a, target, grid=grid, die=0, ctx=ctx)
+    return Opposed(ar.total, dr.total, margin_thresholds(a, held=s.get("holding")))
+
+
+def margin_thresholds(a: dict, *, held: dict | None = None) -> tuple[int, ...]:
+    """The margins (1 and up) where `a`'s outcome changes: a crit, every `min_margin`, a heavy held object's daze."""
+    marks = {CRIT_MARGIN, *Q.thresholds(a)}
+    if Q.held_damage(a) and held and is_heavy(held) and "ranged" not in held.get("tags", []):
+        marks.add(DAZE_MARGIN)
+    return tuple(sorted(m for m in marks if m > 0))
+
+
+def opposed(state: FightState, command: Command, *, charged: bool = False) -> Opposed:
+    """opposed_scene() of a command on a state (the actor stays where they are; the scene as the command names it)."""
+    scene, actor, target = _command_scene(state, command, copy_it=False)
+    a = _command_action(actor, command)
+    return opposed_scene(actor, a, target, scene.fighters, sides=scene.sides, grid=scene.grid, charged=charged)
 
 
 def _contest(
@@ -5356,8 +5449,15 @@ def _contest(
     if Q.auto(a):
         return True, False, None
     ctx: dict = {}
-    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, dice=dice, ctx=ctx)
-    dr = _defense_side(actor, a, target, grid=grid, dice=dice, ev=ev, ctx=ctx)
+    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, die=0, ctx=ctx)
+    dr, spent = _defense_roll(actor, a, target, grid=grid, die=0, ctx=ctx)
+    marks = margin_thresholds(a, held=sa.get("holding"))
+    die_a, die_d = dice.pair(actor, target, ar.total - dr.total, marks)  # the attack die, then the defense die
+    ar.set_die(die_a)
+    dr.set_die(die_d)
+    for stance in spent:  # the stance the defender spends
+        st(target)["conditions"].pop(stance, None)
+        ev.emit(EV.StanceAbsorbed(who=fid(target), stance=stance))
     atk, dfn = ar.total, dr.total
     margin = atk - dfn
     hit, crit = margin > 0, margin >= CRIT_MARGIN
@@ -6764,3 +6864,13 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def __getattr__(name: str) -> object:
+    """`R.expect`, `R.expect_scene`, `R.expect_cells`: what a move would do, in expect.py (which reads this module)."""
+    if name in ("expect", "expect_scene", "expect_cells"):
+        from fights.engine import expect as X  # noqa: PLC0415  expect.py imports this module
+
+        return getattr(X, name)
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)

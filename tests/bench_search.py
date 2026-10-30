@@ -8,12 +8,13 @@
     uv run python tests/bench_search.py --what rating --cands ...        # the house-rule roster rating's wall time
     uv run python tests/bench_search.py --what report                    # the tables, from what was measured
 
-Candidates: `Q1` is choose() (the rating's AI: the best heuristic move, no lookahead); `D{depth}x{runs}x{top}` is
-suggest()'s first move (DUEL profile, racing on, no repeat penalty) playing the `top` best moves `runs` times each,
-every playout rolled on for `depth` more turns with choose() on both sides (ai.lookahead(..., depth=)). D0x100x5 is
-today's lookahead. Evaluation variants are suffixes: `-L` drops value()'s LATER parts (from depth 2), `-W0.5` / `-W0`
-the position weight, `-H` the HP-share control (no position, no LATER). In fights the candidate's settings go on the
-FIGHT profile (pruning, work limit) and the reference is FIGHT as it is (D0x100x5).
+Candidates: `Q1` is choose() (the rating's AI: the best heuristic move, no lookahead); `E{depth}` is suggest()'s
+first move (DUEL profile, no repeat penalty) playing the 3 best moves out by exact branches (ai.lookahead(), no seeds,
+no runs), every playout rolled on for `depth` more turns with choose() on both sides; suffixes `-B{n}` (MAX_BRANCHES),
+`-N{n}` (DAMAGE_BANDS) and `-t{n}` (the moves played out) set the rest. `D{depth}x{runs}x{top}` is the sampled
+playout (today's: D1x10x3, `runs` runs of the `top` best moves on seeded named rolls). In fights the candidate's
+settings go on the FIGHT profile (pruning, work limit) and the reference is `D1x10x3`. `speed` also prints the branches
+kept per move (mean, p95) and how often the cap dropped some.
 
 Mirror duels are the strength gate stronger-ai set: tests/bench_rating.py's mirror pairs (the roster, the wolf and
 the cyclops, baselines 3-7, the same sheet on both sides), each seed both ways round; at least 400 (`--seeds 10`).
@@ -41,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
 from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 import bench_quality as Q  # noqa: E402
@@ -49,11 +51,9 @@ from fights.engine import rating as RT  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 
 OUT = Path(tempfile.gettempdir()) / "fights_bench_search"
-DEPTHS = (0, 1, 2, 4, 8)
-RUNS = (10, 20, 50)
-TOPS = (3, 5)
-GRID = tuple(f"D{d}x{r}x{t}" for d in DEPTHS for r in RUNS for t in TOPS)
-TODAY = "D0x100x5"
+DEPTHS = (0, 1, 2, 3)
+GRID = ("D1x10x3", *(f"E{d}" for d in DEPTHS))
+TODAY = "D1x10x3"
 TARGET_P95 = 0.25  # s, a suggestion on the arena with 4 fighters
 TARGET_ROSTER = 180.0  # s wall, -j 8
 TARGET_SHEET = 30.0  # s wall for one sheet, -n 30, -j 8
@@ -65,28 +65,43 @@ FIGHT_TURNS = 60  # rounds before a fight is judged on HP
 
 
 def parse(cid: str) -> dict:
-    """A candidate id -> its settings: {depth, runs, top, later, weight, score} (None for Q1)."""
+    """A candidate id -> its settings: {depth, top, branches, bands} (empty for Q1)."""
     if cid == "Q1":
         return {}
-    m = re.fullmatch(r"D(\d+)x(\d+)x(\d+)((?:-L|-H|-W[0-9.]+)*)", cid)
+    e = re.fullmatch(r"E(\d+)((?:-[BNt]\d+)*)", cid)
+    if e:
+        out = {
+            "depth": int(e[1]),
+            "top": 3,
+            "later": True,
+            "weight": None,
+            "score": "trouble",
+            "branches": None,
+            "bands": None,
+        }
+        for key, val in re.findall(r"-([BNt])(\d+)", e[2]):
+            out[{"B": "branches", "N": "bands", "t": "top"}[key]] = int(val)
+        return out
+    m = re.fullmatch(r"D(\d+)x(\d+)x(\d+)", cid)
     if not m:
         raise SystemExit(f"not a candidate: {cid}")
-    out = {"depth": int(m[1]), "runs": int(m[2]), "top": int(m[3]), "later": True, "weight": None,
-           "score": "trouble"}
-    for flag in re.findall(r"-(L|H|W[0-9.]+)", m[4]):
-        if flag == "L":
-            out["later"] = False
-        elif flag == "H":
-            out["score"] = "hp"
-        else:
-            out["weight"] = float(flag[1:])
-    return out
+    return {"depth": int(m[1]), "runs": int(m[2]), "top": int(m[3]), "later": True, "weight": None, "score": "trouble"}
 
 
 def budget(cid: str, base: ai.Budget = ai.DUEL) -> ai.Budget:
     s = parse(cid)
-    return base._replace(name=cid, top=s["top"], runs=s["runs"], race_small=True, depth=s["depth"],
-                         later=s["later"], weight=s["weight"], score=s["score"])
+    return base._replace(
+        name=cid,
+        top=s["top"],
+        depth=s["depth"],
+        later=s["later"],
+        weight=s["weight"],
+        score=s["score"],
+        exact=cid.startswith("E"),
+        branches=s.get("branches"),
+        bands=s.get("bands"),
+        **({"runs": s["runs"], "race_small": True} if "runs" in s else {}),
+    )
 
 
 def picker(cid: str):
@@ -130,7 +145,7 @@ def arena_scenes(n: int, count: int = SPEED_SCENES) -> list[list[dict]]:
                 ai.play_turn_scene(c, chars, D.Dice(rng), None, None, env=set(), grid=grid)
         actor = next((c for c in chars if R.can_act(c)), None)
         if actor is not None and not ai.decided(actor, chars, None, set()):
-            out.append(chars[chars.index(actor):] + chars[:chars.index(actor)])
+            out.append(chars[chars.index(actor) :] + chars[: chars.index(actor)])
     return out
 
 
@@ -159,18 +174,22 @@ class Counted:
         R.resolve_scene, ai.value = self.r, self.v
 
 
+LOAD = getattr(os, "getloadavg", lambda: (0.0,))  # no load average on Windows
+
+
 def time_cand(cid: str, scenes) -> dict:
     """Wall and CPU ms per suggestion (mean, p95), and the work: resolve() and value() calls per suggestion."""
-    walls, cpus, work = [], [], []
+    walls, cpus, work, kept, pruned = [], [], [], [], []
     for chars in scenes:
         with Counted() as n:
             t, c = time.perf_counter(), time.process_time()
             if cid == "Q1":
                 with ai.situation():
-                    ai.choose(ai.moves(chars[0], chars, R.all_actions(chars[0]), set(), chars), chars[0], None,
-                              chars)
+                    ai.choose(ai.moves(chars[0], chars, R.all_actions(chars[0]), set(), chars), chars[0], None, chars)
             else:
-                ai.suggest(chars[0], chars, set(), budget=budget(cid))
+                ranked = ai.suggest(chars[0], chars, set(), budget=budget(cid))
+                kept += [r["branches"] for r in ranked if r.get("branches")]
+                pruned += [bool(r.get("pruned")) for r in ranked if r.get("branches")]
             walls.append(time.perf_counter() - t)
             cpus.append(time.process_time() - c)
         work.append((n.resolves, n.values))
@@ -179,10 +198,20 @@ def time_cand(cid: str, scenes) -> dict:
         xs = sorted(xs)
         return xs[math.ceil(0.95 * len(xs)) - 1]
 
-    return {"ms_mean": 1000 * statistics.mean(walls), "ms_p95": 1000 * p95(walls),
-            "cpu_mean": 1000 * statistics.mean(cpus), "cpu_p95": 1000 * p95(cpus),
-            "resolves": statistics.mean(w[0] for w in work), "values": statistics.mean(w[1] for w in work),
-            "resolves_p95": p95([w[0] for w in work]), "load": os.getloadavg()[0], "scenes": len(walls)}
+    return {
+        "ms_mean": 1000 * statistics.mean(walls),
+        "ms_p95": 1000 * p95(walls),
+        "cpu_mean": 1000 * statistics.mean(cpus),
+        "cpu_p95": 1000 * p95(cpus),
+        "resolves": statistics.mean(w[0] for w in work),
+        "values": statistics.mean(w[1] for w in work),
+        "resolves_p95": p95([w[0] for w in work]),
+        "load": LOAD()[0],
+        "scenes": len(walls),
+        "branches_mean": statistics.mean(kept) if kept else None,
+        "branches_p95": p95(kept) if kept else None,
+        "capped": sum(pruned) / len(pruned) if pruned else None,
+    }
 
 
 def speed(cands) -> None:
@@ -193,10 +222,22 @@ def speed(cands) -> None:
             continue
         row = {str(n): time_cand(cid, sc) for n, sc in scenes.items()}
         save(f"speed_{cid}", row)
-        print(f"{cid:14} " + ", ".join(
-            f"{n} fighters {r['ms_mean']:7.1f} ms (p95 {r['ms_p95']:7.1f}, cpu {r['cpu_mean']:7.1f}, "
-            f"{r['resolves']:7.0f} resolves, {r['values']:7.0f} values)" for n, r in row.items())
-            + f" load {row['4']['load']:.1f}", flush=True)
+        print(
+            f"{cid:14} "
+            + ", ".join(
+                f"{n} fighters {r['ms_mean']:7.1f} ms (p95 {r['ms_p95']:7.1f}, cpu {r['cpu_mean']:7.1f}, "
+                f"{r['resolves']:7.0f} resolves, {r['values']:7.0f} values)"
+                for n, r in row.items()
+            )
+            + f" load {row['4']['load']:.1f}"
+            + (
+                ""
+                if row["4"]["branches_mean"] is None
+                else f", branches {row['4']['branches_mean']:.1f} (p95 {row['4']['branches_p95']:.0f}), "
+                f"capped {row['4']['capped']:.0%}"
+            ),
+            flush=True,
+        )
 
 
 # --------------------------------------------------------------------------- mirror duels
@@ -212,21 +253,32 @@ def duel_task(args: tuple) -> dict:
     def score(r, side):
         return 0.5 if r["winner"] is None else float(r["winner"] == side)
 
-    return {"name": name, "seed": seed, "scores": [score(one, 0), score(two, 1)],
-            "turns": [one["turns"], two["turns"]], "draws": [one["winner"] is None, two["winner"] is None],
-            "cand_s": sum(pc.times), "cand_picks": len(pc.times)}
+    return {
+        "name": name,
+        "seed": seed,
+        "scores": [score(one, 0), score(two, 1)],
+        "turns": [one["turns"], two["turns"]],
+        "draws": [one["winner"] is None, two["winner"] is None],
+        "cand_s": sum(pc.times),
+        "cand_picks": len(pc.times),
+    }
 
 
 def summarize(rows: list[dict]) -> dict:
     sc = [x for r in rows for x in r["scores"]]
     n = len(sc)
     lo, hi = BR.interval(sum(sc), n)
-    return {"n": n, "share": sum(sc) / n, "lo": lo, "hi": hi,
-            "won_both": sum(r["scores"] == [1.0, 1.0] for r in rows),
-            "lost_both": sum(r["scores"] == [0.0, 0.0] for r in rows),
-            "draws": sum(d for r in rows for d in r["draws"]) / n,
-            "turns": statistics.mean(x for r in rows for x in r["turns"]),
-            "cand_ms": 1000 * sum(r["cand_s"] for r in rows) / max(1, sum(r["cand_picks"] for r in rows))}
+    return {
+        "n": n,
+        "share": sum(sc) / n,
+        "lo": lo,
+        "hi": hi,
+        "won_both": sum(r["scores"] == [1.0, 1.0] for r in rows),
+        "lost_both": sum(r["scores"] == [0.0, 0.0] for r in rows),
+        "draws": sum(d for r in rows for d in r["draws"]) / n,
+        "turns": statistics.mean(x for r in rows for x in r["turns"]),
+        "cand_ms": 1000 * sum(r["cand_s"] for r in rows) / max(1, sum(r["cand_picks"] for r in rows)),
+    }
 
 
 def duels(cands, ref: str, workers: int, seeds: int) -> None:
@@ -247,9 +299,12 @@ def duels(cands, ref: str, workers: int, seeds: int) -> None:
             res = summarize(rows)
             res["wall_since_start"] = time.perf_counter() - t0
             save(f"duels_{c}_vs_{ref}", {"summary": res, "rows": rows})
-            print(f"{c:14} vs {ref:9}: {res['share']:.1%} [{res['lo']:.1%}, {res['hi']:.1%}] of {res['n']}, "
-                  f"won-lost both ways {res['won_both']}-{res['lost_both']}, turns {res['turns']:.1f}, "
-                  f"{res['cand_ms']:.0f} ms a pick", flush=True)
+            print(
+                f"{c:14} vs {ref:9}: {res['share']:.1%} [{res['lo']:.1%}, {res['hi']:.1%}] of {res['n']}, "
+                f"won-lost both ways {res['won_both']}-{res['lost_both']}, turns {res['turns']:.1f}, "
+                f"{res['cand_ms']:.0f} ms a pick",
+                flush=True,
+            )
 
 
 def cost(cid: str) -> float:
@@ -257,7 +312,9 @@ def cost(cid: str) -> float:
     if cid == "Q1":
         return 1
     s = parse(cid)
-    return s["runs"] * s["top"] * (1 + 1.5 * s["depth"])
+    if "runs" in s:
+        return s["runs"] * s["top"] * (1 + 1.5 * s["depth"])
+    return 12 * s["top"] * (1 + 3 * s["depth"])
 
 
 # --------------------------------------------------------------------------- mirror fights (FIGHT)
@@ -271,10 +328,21 @@ def fight_turn(actor, chars, order, grid, rng, budgets) -> None:
         return
     ranked = ai.suggest(actor, chars, set(), grid=grid, budget=budgets[actor["side"]], order=order)
     best = ranked[0]
-    ev = R.resolve_scene(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
-                   to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
+    ev = R.resolve_scene(
+        actor,
+        best["action"],
+        best["target"],
+        best["object"],
+        rng,
+        chars,
+        best["compel_target"],
+        to=best.get("to"),
+        away=best.get("away"),
+        grid=grid,
+        land=best.get("land"),
+    )
     R.cleanup_scene(chars)
-    if ev.get("fled"):
+    if ev.has(EV.Fled):
         order.remove(actor)
         chars.remove(actor)
 
@@ -286,7 +354,11 @@ def fight_task(args: tuple) -> dict:
     chars = Q.camps(2 * per_side, grid, seed, gap=max(6, size // 3))
     budgets = {s: (ai.FIGHT if c == TODAY else budget(c, ai.FIGHT)) for s, c in (("red", red), ("blue", blue))}
     rng = D.Dice(seed + 7)
-    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
+    order = sorted(
+        chars,
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     rounds, winner = 0, None
     t = time.perf_counter()
     try:
@@ -309,8 +381,13 @@ def fight_task(args: tuple) -> dict:
         hp = {s: sum(max(0, R.st(c)["hp"]) for c in chars if c["side"] == s) for s in ("red", "blue")}
         if hp["red"] != hp["blue"]:
             winner = max(hp, key=hp.get)
-    return {"seed": seed, "score": 0.5 if winner is None else float(winner == cand_side), "rounds": rounds,
-            "draw": winner is None, "seconds": time.perf_counter() - t}
+    return {
+        "seed": seed,
+        "score": 0.5 if winner is None else float(winner == cand_side),
+        "rounds": rounds,
+        "draw": winner is None,
+        "seconds": time.perf_counter() - t,
+    }
 
 
 def fights(cands, workers: int, n: int, per_side: int = 3, size: int = 20) -> None:
@@ -330,12 +407,21 @@ def fights(cands, workers: int, n: int, per_side: int = 3, size: int = 20) -> No
             rows = [f.result() for f in futs[c]]
             fs = [r["score"] for r in rows]
             lo, hi = BR.interval(sum(fs), len(fs))
-            res = {"n": len(fs), "share": sum(fs) / len(fs), "lo": lo, "hi": hi,
-                   "draws": sum(r["draw"] for r in rows), "rounds": statistics.mean(r["rounds"] for r in rows),
-                   "seconds": statistics.mean(r["seconds"] for r in rows)}
+            res = {
+                "n": len(fs),
+                "share": sum(fs) / len(fs),
+                "lo": lo,
+                "hi": hi,
+                "draws": sum(r["draw"] for r in rows),
+                "rounds": statistics.mean(r["rounds"] for r in rows),
+                "seconds": statistics.mean(r["seconds"] for r in rows),
+            }
             save(f"fights_{c}", {"summary": res, "rows": rows})
-            print(f"{c:14} vs FIGHT, {per_side} a side on {size}x{size}: {res['share']:.1%} [{lo:.1%}, {hi:.1%}] "
-                  f"of {res['n']}, draws {res['draws']}, rounds {res['rounds']:.1f}", flush=True)
+            print(
+                f"{c:14} vs FIGHT, {per_side} a side on {size}x{size}: {res['share']:.1%} [{lo:.1%}, {hi:.1%}] "
+                f"of {res['n']}, draws {res['draws']}, rounds {res['rounds']:.1f}",
+                flush=True,
+            )
 
 
 # --------------------------------------------------------------------------- bench_grid and the rating
@@ -350,8 +436,11 @@ def grid_check(cands) -> None:
             res = G.timings((50,), (12, 24, 48))
         finally:
             ai.FIGHT = old
-        bad = {f"{k[0]} {k[2]}": [v[1], G.TARGETS[(k[0], k[2])]] for k, v in res.items()
-               if (k[0], k[2]) in G.TARGETS and v[1] is not None and v[1] > G.TARGETS[(k[0], k[2])]}
+        bad = {
+            f"{k[0]} {k[2]}": [v[1], G.TARGETS[(k[0], k[2])]]
+            for k, v in res.items()
+            if (k[0], k[2]) in G.TARGETS and v[1] is not None and v[1] > G.TARGETS[(k[0], k[2])]
+        }
         save(f"grid_{cid}", {"deep": {f"{k[0]} {k[2]}": v[1] for k, v in res.items()}, "missed": bad})
         print(f"{cid:14} bench_grid targets: {'met' if not bad else 'MISSED ' + ', '.join(bad)}", flush=True)
 
@@ -381,12 +470,15 @@ def pct(s) -> str:
 
 
 def report() -> int:
-    names = sorted({p.stem.split("_", 1)[1].split("_vs_")[0] for p in OUT.glob("*.json")} - {"Q1"},
-                   key=lambda c: (parse(c)["depth"], parse(c)["runs"], parse(c)["top"], c) if c.startswith("D") else
-                   (99, 0, 0, c))
+    names = sorted(
+        {p.stem.split("_", 1)[1].split("_vs_")[0] for p in OUT.glob("*.json")} - {"Q1"},
+        key=lambda c: (parse(c)["depth"], parse(c)["top"], c) if c[0] == "E" else (99, 0, 0, c),
+    )
     q1 = load("speed_Q1") or {}
-    print("| Candidate | ms, 2 fighters (mean / p95) | ms, 4 fighters (mean / p95) | vs Q1 (choose) | won-lost "
-          "| vs D0x100x5 (today) | won-lost | turns | mirror fights vs FIGHT |")
+    print(
+        "| Candidate | ms, 2 fighters (mean / p95) | ms, 4 fighters (mean / p95) | vs Q1 (choose) | won-lost "
+        "| vs D1x10x3 (today) | won-lost | turns | mirror fights vs FIGHT |"
+    )
     print("|---|---|---|---|---|---|---|---|---|")
     for c in ["Q1", *names]:
         sp = load(f"speed_{c}") or {}
@@ -398,21 +490,27 @@ def report() -> int:
         a, b = load(f"duels_{c}_vs_Q1"), load(f"duels_{c}_vs_{TODAY}")
         a, b = a and a["summary"], b and b["summary"]
         f = load(f"fights_{c}")
-        wl = (lambda s: "-" if not s else f"{s['won_both']}-{s['lost_both']}")  # noqa: E731
+        wl = lambda s: "-" if not s else f"{s['won_both']}-{s['lost_both']}"  # noqa: E731
         turns = (a or b or {}).get("turns")
-        print(f"| {c} | {ms('2')} | {ms('4')} | {pct(a)} | {wl(a)} | {pct(b)} | {wl(b)} | "
-              f"{'-' if turns is None else f'{turns:.1f}'} | {pct(f and f['summary'])} |")
+        print(
+            f"| {c} | {ms('2')} | {ms('4')} | {pct(a)} | {wl(a)} | {pct(b)} | {wl(b)} | "
+            f"{'-' if turns is None else f'{turns:.1f}'} | {pct(f and f['summary'])} |"
+        )
     if q1:
         print(f"\nQ1 (choose) speed: {q1['2']['ms_mean']:.1f} ms (2 fighters), {q1['4']['ms_mean']:.1f} ms (4).")
     for p in sorted(OUT.glob("grid_*.json")):
         g = json.loads(p.read_text())
-        print(f"\nbench_grid with FIGHT = {p.stem[5:]}: " + ", ".join(f"{k} {v * 1000:.0f} ms" for k, v in g["deep"].items()
-                                                                if v is not None)
-              + ("; targets met" if not g["missed"] else f"; MISSED {g['missed']}"))
+        print(
+            f"\nbench_grid with FIGHT = {p.stem[5:]}: "
+            + ", ".join(f"{k} {v * 1000:.0f} ms" for k, v in g["deep"].items() if v is not None)
+            + ("; targets met" if not g["missed"] else f"; MISSED {g['missed']}")
+        )
     for p in sorted(OUT.glob("rating_*.json")):
         g = json.loads(p.read_text())
-        print(f"\nroster rating with {p.stem[7:]}: {g['wall']:.0f} s at -j {g['jobs']}, slowest sheet "
-              f"{max(r['seconds'] for r in g['sheets'].values()):.0f} s")
+        print(
+            f"\nroster rating with {p.stem[7:]}: {g['wall']:.0f} s at -j {g['jobs']}, slowest sheet "
+            f"{max(r['seconds'] for r in g['sheets'].values()):.0f} s"
+        )
     return 0
 
 
@@ -421,7 +519,7 @@ def main(argv=None) -> int:
     p.add_argument(bench_data.SHIPPED_FLAG, action="store_true", help=bench_data.SHIPPED_HELP)
     p.add_argument("--what", required=True, choices=["speed", "duels", "fights", "grid", "rating", "report"])
     p.add_argument("--cands", default=",".join(GRID), help="candidate ids, comma-separated (default: the grid)")
-    p.add_argument("--ref", default="Q1", help="duels: the reference (Q1 or a D... id)")
+    p.add_argument("--ref", default="Q1", help="duels: the reference (Q1 or an E... id)")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 8)
     p.add_argument("--seeds", type=int, default=10, help="duels: seeds per mirror entry (10: 400 duels)")
     p.add_argument("--fights", type=int, default=100, help="fights: mirror fights per candidate (half each way)")

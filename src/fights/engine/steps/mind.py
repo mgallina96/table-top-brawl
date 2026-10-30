@@ -54,9 +54,15 @@ class Compel(Step):
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
         """`Compelled`: the turns they obey, from the resist check that can shake it off after each but the last."""
+        if ctx.target is None:
+            return []
         spec = Q.compel({"on_hit": [{"step": "compel", **p}]})
         stat = R.stat(ctx.target, spec["resist"]["stat"])
         shakes = sum(1 for d in range(1, 11) if d + stat >= spec["resist"]["dc"]) / 10
         turns = spec["turns"]
         dist = [(k, (1 - shakes) ** (k - 1) * shakes) for k in range(1, turns)] + [(turns, (1 - shakes) ** (turns - 1))]
-        return [Expect(EV.Compelled, 1.0, tuple((k, pk) for k, pk in dist if pk > 0))]
+        mean = sum(k * pk for k, pk in dist)
+        left = R.st(ctx.target)["conditions"].get("compelled") if R.compulsion(ctx.target) else 0
+        left_mean = sum((1 - shakes) ** k for k in range(max(0, left or 0)))  # a compulsion already running is replaced
+        data = {"gain": max(0.0, mean - left_mean), "comp": R.new_compulsion(ctx.actor, ctx.a, ctx.compel_target)}
+        return [Expect(EV.Compelled, 1.0, tuple((k, pk) for k, pk in dist if pk > 0), data=data)]

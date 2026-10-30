@@ -253,7 +253,7 @@ class TestTheLookahead:
             return out
 
         monkeypatch.setattr(AI, "lookahead", recording)
-        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0))
+        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None))
         runs = {}
         for i, n in calls:
             runs[i] = runs.get(i, 0) + n
@@ -267,7 +267,7 @@ class TestTheLookahead:
         calls = []
         real = AI.lookahead
         monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
-        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0))
+        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None))
         assert AI.RACE_RUNS in calls  # a second stage
 
     def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path, fight):
@@ -283,7 +283,7 @@ class TestTheLookahead:
         b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
         assert all(r.get("cut") for r in a) and "budget cut" in AI.explain(a[0])
         assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
-        free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=None))
         assert not any(r.get("cut") for r in free) and "budget cut" not in AI.explain(free[0])
 
     def test_a_cut_looks_at_fewer_fighters_before_it_plays_fewer_runs(self, tmp_path, monkeypatch, fight):

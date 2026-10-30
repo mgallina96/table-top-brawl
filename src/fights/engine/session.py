@@ -72,6 +72,10 @@ class RecordingDice:
         self.rolls.append([name, who.get("_id") if who is not None else None, spec, v])
         return v
 
+    def pair(self, actor: dict, target: dict, diff: int, marks: tuple[int, ...]) -> tuple[int, int]:  # noqa: ARG002
+        """The attack die, then the defense die: two rolls, recorded one by one."""
+        return self.roll("attack", actor), self.roll("defense", target)
+
     def tiebreak(self, name: str, who: dict | None) -> float:
         """The tie-break of the dice underneath, recorded."""
         v = self.dice.tiebreak(name, who)
@@ -106,6 +110,10 @@ class ReplayDice:
     def roll(self, name: str, who: dict | None, spec: str = "1d10") -> int:
         """The next recorded roll, which must be this one."""
         return int(self._next(name, who, spec))
+
+    def pair(self, actor: dict, target: dict, diff: int, marks: tuple[int, ...]) -> tuple[int, int]:  # noqa: ARG002
+        """The next two recorded rolls, which must be the attack die and the defense die."""
+        return self.roll("attack", actor), self.roll("defense", target)
 
     def tiebreak(self, name: str, who: dict | None) -> float:
         """The next recorded tie-break, which must be this one."""

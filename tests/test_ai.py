@@ -271,7 +271,7 @@ def test_struggles_in_a_hold_while_stamina_lasts(stamina, move, fight):
     """Held in a hold, a long shot at escaping beats letting it run, unless the stamina is needed."""
     luz, cy = bear_hugged(fight, stamina)
     bf = next(a for a in R.all_actions(luz) if a["id"] == "break_free")
-    assert AI.hit_odds(bf, luz, cy)[0] <= 0.02
+    assert AI.hit_chance(bf, luz, cy, [luz, cy]) <= 0.02
     assert AI.hold_cost(luz, [luz, cy]) > AI.hold_cost(luz)  # the holder's bear hug can choke her out
     assert AI.suggest(luz, [luz, cy], set(), style=AI.NEUTRAL)[0]["action"]["id"] == move  # the logic, unstyled
     if stamina == 4:  # Luz is a dodger: getting out of the hold (defense) counts half again, so she struggles on

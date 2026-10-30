@@ -12,8 +12,8 @@ try it, or choose something else.
 ![An AI suggestion in the details](images/ai-suggestion.svg)
 
 The reasons are short: what the move does now ("bark on Zoie Ross: -2.5 played out"), what it sets up later, and
-whether it was "picked among N close calls". The AI looks a few moves ahead by playing them out, so its numbers are
-estimates, not promises.
+whether it was "picked among N close calls". The chances behind its first guess are the rules' own, exact; then it
+looks a few moves ahead by playing its best moves out on the dice, so its numbers are estimates, not promises.
 
 ## Fighters the AI plays
 

@@ -21,6 +21,7 @@ import pytest
 from conftest import Dice, Ground, ScriptedDice, common, initiative, state_of, trap_dict, use_grid, working, rec, clinch
 from fights import fight as F
 from fights.engine import ai as AI
+from fights.engine import expect as X
 from fights.engine import balance as B
 from fights.engine import objectives as OB
 from fights.engine import paths
@@ -572,7 +573,10 @@ class TestFallLandings:
                                "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}]}
         bar = write_map(tmp_path, data, "counter_loft")
         b = make_char("Bo")
-        assert AI.fall_cost(b, R.to_cell([4, 2, 1], bar), bar) > AI.fall_cost(b, R.to_cell([4, 2, 1], plain), plain)
+        def cost(grid):
+            return sum(AI.trouble_of(e, b) for e in X.fall_events(b, R.to_cell([4, 2, 1], grid), grid))
+
+        assert cost(bar) > cost(plain)
 
     def test_not_into_the_next_room(self, tmp_path, make_char):
         data = loft_data()
@@ -709,7 +713,7 @@ class TestCoverAcross:
 
 
 class TestAIAcross:
-    def test_up_to_the_mezzanine(self, g, make_char):
+    def test_up_to_the_mezzanine(self, g, make_char, monkeypatch):
         a = make_char("A", speed=6, current={"holding": dict(BOTTLE)})
         z = make_char("Z")
         scene = put(g, (a, (2, 4)), (z, (6, 1)))
@@ -719,7 +723,10 @@ class TestAIAcross:
                and R.level_of(r["to"], g) == 1]
         assert ups and all(r["target"] is z for r in ups)
         with AI.placed(a, tuple(ups[0]["to"])):
-            assert AI._engage(throw_of(a), a, z, scene, None, grid=g, run_from=(2, 4))[0] == 1  # "from above"
+            above = AI.hit_chance(throw_of(a), a, z, scene, g)
+            monkeypatch.setattr(R, "high_ground_mod", lambda *x: 0)
+            assert above > AI.hit_chance(throw_of(a), a, z, scene, g)  # "from above": +1 to hit, in the odds
+            monkeypatch.undo()
             assert R.high_ground(throw_of(a), a, z, g) == "above"
 
     def test_exposed_from_above(self, g, make_char):
