@@ -559,7 +559,7 @@ def compel_worth(
 
 # --------------------------------------------------------------------------- what the rules expect, in worth
 
-SCORE = "rules"  # "rules": value() asks R.expect() and worth(); "legacy": body(), the old model (the checkpoint's baseline)
+SCORE = __import__("os").environ.get("FIGHTS_SCORE", "rules")  # TEMP env switch for the checkpoint # "rules": value() asks R.expect() and worth(); "legacy": body(), the old model (the checkpoint's baseline)
 FINISH_WORTH = 6.0  # "can finish them": the damage brings the enemy to the goal HP
 GETTING_UP = 8.0  # a prone actor getting up (tempo, not a snapshot of trouble)
 LOW_BREATH = 5.0  # catching breath when low on stamina ...

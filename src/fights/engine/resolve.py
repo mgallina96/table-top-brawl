@@ -5328,7 +5328,7 @@ def _attack_side(
         ar.add(f"from {hg}", high_ground_mod(a, actor, target, grid))
         ctx["high_ground"] = hg
         ctx["high_ground_level"] = level_name(max(level_of(position(c), grid) for c in (actor, target)), grid)
-    if (pt := position(target)) is not None and link_adjacent(position(actor), pt, grid):
+    if (pt := position(target)) is not None and position(actor) is not None and link_adjacent(position(actor), pt, grid):
         low = min(position(actor), pt, key=lambda c: level_of(c, grid))
         ctx["on_stairs"] = stair_name(grid, low, level_of(low, grid))  # a fight between the two ends of a stair
     if charged:

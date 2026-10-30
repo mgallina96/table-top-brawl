@@ -15,6 +15,11 @@ today's lookahead. Evaluation variants are suffixes: `-L` drops value()'s LATER 
 the position weight, `-H` the HP-share control (no position, no LATER). In fights the candidate's settings go on the
 FIGHT profile (pruning, work limit) and the reference is FIGHT as it is (D0x100x5).
 
+`E{depth}` is the same move played out by exact branches (v2-ai-from-rules: ai.lookahead_exact(), no seeds, no runs):
+the DUEL profile with `exact` on and the 3 best moves; suffixes `-B{n}` (MAX_BRANCHES), `-N{n}` (DAMAGE_BANDS) and
+`-t{n}` (the moves played out) set the rest. `speed` also prints the branches kept per move (mean, p95) and how often
+the cap dropped some.
+
 Mirror duels are the strength gate stronger-ai set: tests/bench_rating.py's mirror pairs (the roster, the wolf and
 the cyclops, baselines 3-7, the same sheet on both sides), each seed both ways round; at least 400 (`--seeds 10`).
 Results are kept as JSON in OUT (one file per phase and candidate), so phases and stages run separately and a
@@ -41,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
 from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 import bench_quality as Q  # noqa: E402
@@ -68,6 +74,13 @@ def parse(cid: str) -> dict:
     """A candidate id -> its settings: {depth, runs, top, later, weight, score} (None for Q1)."""
     if cid == "Q1":
         return {}
+    e = re.fullmatch(r"E(\d+)((?:-[BNt]\d+)*)", cid)
+    if e:
+        out = {"depth": int(e[1]), "runs": 0, "top": 3, "later": True, "weight": None, "score": "trouble",
+               "exact": True, "branches": None, "bands": None}
+        for key, val in re.findall(r"-([BNt])(\d+)", e[2]):
+            out[{"B": "branches", "N": "bands", "t": "top"}[key]] = int(val)
+        return out
     m = re.fullmatch(r"D(\d+)x(\d+)x(\d+)((?:-L|-H|-W[0-9.]+)*)", cid)
     if not m:
         raise SystemExit(f"not a candidate: {cid}")
@@ -86,7 +99,8 @@ def parse(cid: str) -> dict:
 def budget(cid: str, base: ai.Budget = ai.DUEL) -> ai.Budget:
     s = parse(cid)
     return base._replace(name=cid, top=s["top"], runs=s["runs"], race_small=True, depth=s["depth"],
-                         later=s["later"], weight=s["weight"], score=s["score"])
+                         later=s["later"], weight=s["weight"], score=s["score"], exact=s.get("exact", False),
+                         branches=s.get("branches"), bands=s.get("bands"))
 
 
 def picker(cid: str):
@@ -159,9 +173,12 @@ class Counted:
         R.resolve_scene, ai.value = self.r, self.v
 
 
+LOAD = getattr(os, "getloadavg", lambda: (0.0,))  # no load average on Windows
+
+
 def time_cand(cid: str, scenes) -> dict:
     """Wall and CPU ms per suggestion (mean, p95), and the work: resolve() and value() calls per suggestion."""
-    walls, cpus, work = [], [], []
+    walls, cpus, work, kept, pruned = [], [], [], [], []
     for chars in scenes:
         with Counted() as n:
             t, c = time.perf_counter(), time.process_time()
@@ -170,7 +187,9 @@ def time_cand(cid: str, scenes) -> dict:
                     ai.choose(ai.moves(chars[0], chars, R.all_actions(chars[0]), set(), chars), chars[0], None,
                               chars)
             else:
-                ai.suggest(chars[0], chars, set(), budget=budget(cid))
+                ranked = ai.suggest(chars[0], chars, set(), budget=budget(cid))
+                kept += [r["branches"] for r in ranked if r.get("branches")]
+                pruned += [bool(r.get("pruned")) for r in ranked if r.get("branches")]
             walls.append(time.perf_counter() - t)
             cpus.append(time.process_time() - c)
         work.append((n.resolves, n.values))
@@ -182,7 +201,9 @@ def time_cand(cid: str, scenes) -> dict:
     return {"ms_mean": 1000 * statistics.mean(walls), "ms_p95": 1000 * p95(walls),
             "cpu_mean": 1000 * statistics.mean(cpus), "cpu_p95": 1000 * p95(cpus),
             "resolves": statistics.mean(w[0] for w in work), "values": statistics.mean(w[1] for w in work),
-            "resolves_p95": p95([w[0] for w in work]), "load": os.getloadavg()[0], "scenes": len(walls)}
+            "resolves_p95": p95([w[0] for w in work]), "load": LOAD()[0], "scenes": len(walls),
+            "branches_mean": statistics.mean(kept) if kept else None, "branches_p95": p95(kept) if kept else None,
+            "capped": sum(pruned) / len(pruned) if pruned else None}
 
 
 def speed(cands) -> None:
@@ -196,7 +217,10 @@ def speed(cands) -> None:
         print(f"{cid:14} " + ", ".join(
             f"{n} fighters {r['ms_mean']:7.1f} ms (p95 {r['ms_p95']:7.1f}, cpu {r['cpu_mean']:7.1f}, "
             f"{r['resolves']:7.0f} resolves, {r['values']:7.0f} values)" for n, r in row.items())
-            + f" load {row['4']['load']:.1f}", flush=True)
+            + f" load {row['4']['load']:.1f}"
+            + ("" if row["4"]["branches_mean"] is None else
+               f", branches {row['4']['branches_mean']:.1f} (p95 {row['4']['branches_p95']:.0f}), "
+               f"capped {row['4']['capped']:.0%}"), flush=True)
 
 
 # --------------------------------------------------------------------------- mirror duels
@@ -257,6 +281,8 @@ def cost(cid: str) -> float:
     if cid == "Q1":
         return 1
     s = parse(cid)
+    if s.get("exact"):
+        return 12 * s["top"] * (1 + 3 * s["depth"])
     return s["runs"] * s["top"] * (1 + 1.5 * s["depth"])
 
 
@@ -274,7 +300,7 @@ def fight_turn(actor, chars, order, grid, rng, budgets) -> None:
     ev = R.resolve_scene(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
                    to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
     R.cleanup_scene(chars)
-    if ev.get("fled"):
+    if ev.has(EV.Fled):
         order.remove(actor)
         chars.remove(actor)
 
@@ -382,7 +408,7 @@ def pct(s) -> str:
 
 def report() -> int:
     names = sorted({p.stem.split("_", 1)[1].split("_vs_")[0] for p in OUT.glob("*.json")} - {"Q1"},
-                   key=lambda c: (parse(c)["depth"], parse(c)["runs"], parse(c)["top"], c) if c.startswith("D") else
+                   key=lambda c: (parse(c)["depth"], parse(c)["runs"], parse(c)["top"], c) if c[0] in "DE" else
                    (99, 0, 0, c))
     q1 = load("speed_Q1") or {}
     print("| Candidate | ms, 2 fighters (mean / p95) | ms, 4 fighters (mean / p95) | vs Q1 (choose) | won-lost "
