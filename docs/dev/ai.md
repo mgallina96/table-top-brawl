@@ -41,7 +41,7 @@ from a bear hug is taken), and two lone fighters at the edge of each other's rea
 ## Determinism
 
 The AI draws no dice of the fight: playouts use their own `Dice(seed + i)`. Choice among equals is by list order;
-`pick_varied()` is the one place that uses a `random.Random`, and only for the fight screen's variety. A change that
+`pick_varied()` is the AI's one use of a `random.Random`, and only for the fight screen's variety (`tournament.py` draws from its own seeded `random.Random`). A change that
 moves any pick moves `tests/test_frozen_ai.py`.
 
 ## Strategy that bites
