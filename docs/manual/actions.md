@@ -282,7 +282,7 @@ Goes in `on_hit`, `on_crit`, `on_miss`; any action.
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 | `cond` | one of the conditions | The condition (dazed, prone, pinned, bleeding, ...). |
 | `on` | one of: target, self | Who gets it: the defender (target), or the actor (self: the price of a miss, a stance). |
-| `turns` | number | Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances. |
+| `turns` | number | Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 
 ### `remove`
 
@@ -448,7 +448,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | `escape_penalty` | number | To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked. |
 | `hold.stamina` | number | Stamina the locked defender loses at the end of each of their turns. |
 | `hold.damage` | dice (NdS) | Damage the locked defender takes at the end of each of their turns (can down them). |
-| `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances. |
+| `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `pass_out.at` | number | From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious. |
 | `pass_out.turns` | number | How many of their own turns they stay unconscious (default 3). |
 | `pass_out.check` | a stat: STR, AGI, END, TEC, WIT, NRV | Stat for the pass-out check (default END). |

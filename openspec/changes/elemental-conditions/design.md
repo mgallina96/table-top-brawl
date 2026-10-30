@@ -352,3 +352,39 @@ None left. Confirmed by the author (2026-10-30):
 - The additions stay: `smother`, the object field `inflicts`, the wet cells on six maps.
 - The firebomb breaks on a hit if the engine fix (the thrown copy leaves the ground) is small; otherwise the fallback
   of a plain thrown molotov left on the ground, recorded in "What changed in practice".
+
+## What changed in practice
+
+- **The firebomb engine fix was small**: `BreakHeld` after `ThrowHeld` takes the thrown copy off the target's cell
+  (`_sweep()`), so a molotov that hits is gone and one that misses lies whole (tests cover both). `BreakHeld.expected`
+  reports a zero-chance `ObjectBroke` for a thrown action (the throw already loses the object; counting the break too
+  would charge the AI twice).
+- **`_tick_bleeding()` became three functions**: `_damage_instances()` (HP, kind after kind), `_spread()` and
+  `_tick_instances()` (timers), called in that order by `end_turn()`, so the spread sits after every damage tick and
+  before every timer. `apply()` returns False only when nothing was given; `pinned` and a knocked-out `unconscious`
+  still return True, as `apply_all()` always reported them.
+- **`band()` adds `burning_stacks` / `poisoned_stacks` only when there are some.** `bleeding_stacks` stays always
+  present. This keeps the CLI JSON of a fight without the new conditions byte for byte what it was, so
+  `tests/test_narration_golden.py` is not updated.
+- **`condition_facts()` lives in `steps/conditions.py`** and `expect.py` imports it (the design put it in `expect.py`,
+  but `Damage.expected` needs it and `expect` imports the steps).
+- **The brazier and the fireplace get a second `shoved` effect with no `text`** (`burning`, 3 turns), instead of a longer
+  text on the damage effect. A wet fighter is then told only "the fire dries B off instead of catching", not "catches
+  fire". The puddles' and ponds' wet effects are separate effects without a check, as designed.
+- **`margin_thresholds()` adds a held object's `inflicts` margins**, so the AI's outcome classes split where a torch
+  starts to burn. The object lines come from `Q.inflict_words()`.
+- **Test data**: `put_out`, `smother`, `throw_firebomb`, the four objects, the `fire` tile and the map
+  `elemental_yard.json` are in `tests/fixtures/data/`; the fixture map is listed by the editor, so `test_editor.py`'s
+  two map-list assertions name it. `tests/test_steps_golden.py`'s sweep snapshot gained the three actions (84 added
+  lines, none changed); `tests/test_dice.py` names the fifteenth roll, `spread`; `tests/invariants.py` checks every
+  stacking kind is a list and that no fighter is wet and burning.
+- **`put_out` stamina**: the spec scenario says a fighter with 6 stamina has 4 left; the turn's start gives +1, so the
+  test starts at 5.
+- **The skill builder** (`build_character.py`) knows the three conditions and `inflicts` in a `starting_holding`.
+- **Doc budgets**: `docs/dev/engine.md` 12 to 13 KB and `narration.md` 4 to 5 KB (`tests/test_docs.py`), for the
+  stacking and cancel rules and the tick words.
+- **The AI**: `tests/test_frozen_ai.py` was refrozen (only the `suggest` snapshot moved: the sharp objects' bleeding is
+  now seen by `Damage.expected`; the duels did not move). Roster ratings, `fights-rating ... -n 30 -j 6`, before and
+  after: every sheet, wolf, cyclops and kunoichi unchanged (Marie-Claire 3.8, Pete 8.0, Hatsumi 5.1, Luz 5.9, Britney
+  4.7, Julia 5.5, Zoie 5.6, Aida 5.2, Irina 3.6, Zoya 6.9, Aria 5.1, Lola 4.7, Daisy 4.9, wolf 5.7, cyclops 11.6,
+  kunoichi 6.0); **devil 7.7 to 7.8** (hellfire claw burns) and **plague rat 2.2 to 2.6** (dirty bite poisons).

@@ -107,6 +107,14 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   possibly `STANCES` (guarding and bracing absorb categories), `vocab.SPEED` (a speed factor; 0 means rooted), and
   `ai.HARM` (its price to the AI; a gain is negative).
 - A pin is a grapple relation, not a condition: `has(c, "pinned")` reads it and `remove_condition()` frees it.
+- **A damage-over-time kind** (bleeding, burning, poisoned) is an entry of `vocab.STACKING`: its stored value is a list
+  of remaining turns, one per instance. `instances()`, `_damage_instances()` (1 HP per instance, kind after kind,
+  `Damaged(cause=kind)`) and `_tick_instances()` read the table: a new kind is a table entry.
+- **`wet` and `burning` cancel in `apply()`** (`vocab.CANCELS`): every source of a condition calls it (hit steps, a
+  held object's `inflicts`, a hold, a cell effect, a spread), so a new source must too, never write `conditions[...]`.
+  It returns False when nothing was given (a wet fighter is dried instead of burning) and `apply_all()` reports only
+  what was given. `_spread()` runs in `end_turn()` after the damage and before the timers.
+- `slippery_term()` and `wet_term()` are all of `wet`'s footing and grip (the AI's `fail_chance()` reads them).
 - **A new status key**: see the state value above. A sheet file has no status.
 
 ## Down, out and dead
@@ -127,7 +135,8 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 ## Objects and creatures
 
 - An object is the same dict on the ground, in `holding` and in a sheet's starting hands: whenever one is copied (drop,
-  pick-up) copy the whole dict. A template never carries `at`. Every place a character loses a held object calls
+  pick-up) copy the whole dict. A template never carries `at`. `inflicts` reaches `_held_hit()` as (condition, turns)
+  pairs filtered by the margin; `margin_thresholds()` adds their `min_margin`s so the AI sees the bands. Every place a character loses a held object calls
   `drop_held()`; breaking destroys it. A pick-up command carries an index into the ground or a new object.
 - `creature_type()` filters the pool (`self_type`, `target_type`); `construct` is what traps are. Spawned creatures
   are numbered from 1 even when alone; when the bare name is taken the numbers start at 2.

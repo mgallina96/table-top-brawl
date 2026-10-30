@@ -24,7 +24,7 @@ From events to words. Behaviour: the `narration-output` spec; the model is in [a
 ## The no-digits invariant
 
 `summary()` has no digits and never says "turn" (it is for a narrator who knows nothing of the engine): bleeding says
-"keeps bleeding", a hold "is hurt by the hold". A plain notice whose text still has a digit once the actor's and
+"keeps bleeding", a hold "is hurt by the hold" (`TICK_WORDS` has one row per damage cause). A plain notice whose text still has a digit once the actor's and
 defender's names are out says nothing (`_plain()`), so a third fighter named "C0" isn't told. The simulation asserts
 the rule with `narrator_text()` on every turn (the warehouse too), `tests/test_events.py` on every `Tell`. A new
 notice is worded without a number. The words are the contract: `tests/test_narration_golden.py` pins the summary,

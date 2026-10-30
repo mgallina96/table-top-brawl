@@ -60,6 +60,9 @@ nothing:
 - A scripted value never rolled fails the test at the end (an autouse check), unless `spare=True`; give a reason. A
   value outside the die fails at once.
 
+`spread` is rolled by a burning fighter's clinch partner at the end of the burning fighter's turn. The fire-and-water
+cells are `tests/fixtures/data/maps/elemental_yard.json`.
+
 Assert on events, not strings: `out.has(EV.Down, who="B")`, `out.first(EV.Moved, phase="before")`. Where the narrator's
 JSON is the subject, use `conftest.rec(out)` (what the command line prints). `tests/test_events.py` checks every event
 type has its template, round-trips JSON and carries no digit in a notice.

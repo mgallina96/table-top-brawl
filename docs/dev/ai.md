@@ -7,7 +7,8 @@ scoring guide; this file holds the reasons and the traps. Players' view: `docs/m
 
 1. **The rules say what a move does.** `R.expect()` (`src/fights/engine/expect.py`) returns the outcome classes of a
    command (stopped on the way, a miss, each margin band) with exact weights and the facts each effect step expects in
-   them. The AI keeps no model of the rules: a new step type needs an `expected()` and nothing in `ai.py`
+   them (`condition_facts()` applies the cancel rule to a condition, and `Damage.expected` adds the held object's
+  conditions). The AI keeps no model of the rules: a new step type needs an `expected()` and nothing in `ai.py`
    (`docs/dev/engine.md`, adding a step). A fact with no event is an `Expect` whose `event` is a name (`"range"`).
 2. **Worth is strategy.** `worth()` turns an `Expect` into `Part`s (label, amount, knob, harm); `trouble_of()` is the
    default, the overrides are the strategy parts (a hold's payoff, a compulsion, picking up, fleeing, a rescue).

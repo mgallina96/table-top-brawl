@@ -29,7 +29,7 @@ What limits a move:
   no move after the action, no fleeing. You can still act where you stand, and others can still shove, drag or throw
   you.
 
-Some cells do something when you walk in or stand on them (broken glass, a puddle, the chairs); the details say what
+Some cells do something when you walk in or stand on them (broken glass, a puddle, burning oil, the chairs); the details say what
 the way to your destination may do: "through the chairs: AGI 6 or prone". A cell's effect happens as you step on it:
 one that would put you down ends the move there, and before the action the whole turn ("on the chairs: AGI 6 or
 prone, ending the turn there"), so a trip on the way in costs you the action.

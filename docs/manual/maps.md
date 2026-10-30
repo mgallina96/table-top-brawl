@@ -8,10 +8,10 @@ Maps are JSON files in `data/maps/` (subfolders too), each named by a uuid (`9b2
 | --- | --- | --- |
 | Arena | 10×10 | walls and one door: the default |
 | The Bar | 24×16 | every kind of terrain: the bar, tables, chairs, broken glass, a crowd, a window, a fireplace, a hidden plate |
-| Warehouse | 50×50 | a hall ringed by pillars, four store rooms, crates, loading doors |
-| Night Alley | 32×12 | dumpsters, trash bags, puddles, a chain-link fence, lamps and neon, a loose manhole cover |
-| City Park | 40×24 | paths, trees, bushes, hedges, a fountain, a pond, four gates |
-| The Pit | 30×20 | sand, spiked pits, braziers, loose flagstones, two gates |
+| Warehouse | 50×50 | a hall ringed by pillars, four store rooms, crates, loading doors, pools of burning oil |
+| Night Alley | 32×12 | dumpsters, trash bags, puddles (that soak you), a chain-link fence, lamps and neon, a loose manhole cover |
+| City Park | 40×24 | paths, trees, bushes, hedges, a fountain, a pond (wet), four gates |
+| The Pit | 30×20 | sand, spiked pits, braziers (shoved into one, you burn), loose flagstones, two gates |
 
 The fight screen's map picker lists them; `--map NAME` picks one (`--map "The Bar"`, any case; a file works too). The
 editor's Export writes a copy with a readable file name ([The editor](editor.md#file-names-and-export)).
@@ -106,7 +106,8 @@ Each character's entry describes a feature:
 
 - `when`: `enter` (a cell the fighter walks into on their turn), `stay` (the cell they end their turn on, even a
   skipped one) or `shoved` (a cell they are pushed, dragged or thrown onto, or the wall a push stops at: the
-  fireplace burns whoever is shoved against it).
+  fireplace burns whoever is shoved against it). Burning oil gives `burning` on `enter` and on `stay`; puddles and
+  ponds give `wet`.
 - `check` (optional): d10 + the stat meeting the `dc` avoids it.
 - `conditions` and/or `damage` (dice): what it does.
 - `text`: what the narrator says it does ("steps on broken glass"); `avoid_text` when the check is met ("jumps clear").
