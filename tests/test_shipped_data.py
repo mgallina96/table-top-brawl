@@ -347,3 +347,76 @@ def test_the_builder_builds_an_old_style_draft_and_a_new_one_to_the_same_sheet()
     assert sheets[0] == sheets[1] and sheets[0]["schema_version"] == 2
     _, errors, _ = b.build({**draft, "actions": [{**new, "on_hit": [{"step": "zap"}]}]})
     assert any("unknown step 'zap'" in e for e in errors)
+
+
+def test_the_fire_water_and_poison_content_is_shipped():
+    """The elemental-conditions content: three common actions, four objects, the fire tile in the drawn tilesets, the
+    creatures that burn and poison, the maps that light and soak people."""
+    actions = {a["id"] for a in R.common_actions()}
+    assert {"put_out", "smother", "throw_firebomb"} <= actions
+    objects = {o["name"]: o for o in R.common_objects()}
+    assert objects["torch"]["inflicts"] == [{"cond": "burning", "min_margin": 2}]
+    assert objects["molotov"]["inflicts"] == ["burning"] and "molotov" in objects["molotov"]["tags"]
+    assert objects["water bucket"]["inflicts"] == ["wet"] and objects["water bucket"]["requires"] == {"STR": 3}
+    assert objects["poisoned dagger"]["inflicts"] == [{"cond": "poisoned", "min_margin": 2}]
+    assert all(R.check_object(o, template=True) is None for o in objects.values())
+
+
+def cond_names(steps: list) -> list[str]:
+    return [s["cond"] for s in steps if s["step"] == "condition"]
+
+
+def test_the_creatures_that_burn_and_poison():
+    by_id = {t["id"]: {a["id"]: a for a in t.get("actions", [])} for t in R.common_creatures()}
+    claw = by_id["devil"]["hellfire_claw"]["on_hit"]
+    assert "burning" in cond_names(claw) and "bleeding" not in cond_names(claw)
+    assert [s["min_margin"] for s in claw if s["step"] == "condition"] == [2]
+    bite = by_id["plague_rat"]["dirty_bite"]["on_hit"]
+    assert cond_names(bite) == ["bleeding", "poisoned"]
+    needle = by_id["kunoichi"]["poison_needle"]["on_hit"]
+    assert cond_names(needle) == ["slowed", "poisoned"]
+    assert [s["min_margin"] for s in needle if s["step"] == "condition" and s["cond"] == "poisoned"] == [2]
+
+
+@pytest.mark.parametrize("tileset", ["dark", "light"])
+def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
+    ts = next(
+        t
+        for f in files(paths.SHIPPED, "tiles")
+        if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset
+    )
+    assert "fire" in ts["tiles"] and len(ts["tiles"]["fire"]["glyph"]) == 2
+    for f in files(paths.SHIPPED, "maps"):
+        for entry in json.loads(f.read_text(encoding="utf-8"))["legend"].values():
+            assert entry.get("tile") is None or entry["tile"] in ts["tiles"], (f.stem, entry["tile"])
+
+
+def shipped_map(name: str) -> dict:
+    for f in files(paths.SHIPPED, "maps"):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if d["name"] == name:
+            return d
+    raise AssertionError(name)
+
+
+def effects_of(d: dict, glyph: str) -> list[dict]:
+    return d["legend"][glyph]["effects"]
+
+
+def test_fire_and_water_on_the_shipped_maps():
+    warehouse = shipped_map("Warehouse")
+    oil = warehouse["legend"]["O"]
+    assert oil["name"] == "burning oil" and oil["tile"] == "fire"
+    assert {e["when"] for e in oil["effects"]} == {"enter", "stay"} and all("check" not in e for e in oil["effects"])
+    cells = {(x, y) for y, row in enumerate(warehouse["rows"]) for x, g in enumerate(row) if g == "O"}
+    assert cells == {(32, 31), (33, 31), (32, 32), (33, 32), (19, 18), (20, 18), (19, 19)}
+    for name, glyph in (("The Pit", "B"), ("The Bar", "F")):
+        shoved = [e for e in effects_of(shipped_map(name), glyph) if e["when"] == "shoved"]
+        assert any(e.get("damage") == "1d6" for e in shoved)
+        assert any(e.get("conditions") == [{"cond": "burning", "turns": 3}] for e in shoved)
+    for name, glyph in (("Night Alley", "~"), ("Alley Court", "~"), ("Rec Center Court", "~"), ("The Spike Bridge", "~"),
+                        ("The Spike Bridge", "w"), ("Park Square", "w"), ("City Park", "w")):
+        wet = [e for e in effects_of(shipped_map(name), glyph) if e.get("conditions") == [{"cond": "wet", "turns": 3}]]
+        assert wet and all(e["when"] in ("enter", "shoved") and "check" not in e for e in wet), (name, glyph)
+    for name in ("Park Square", "City Park"):
+        assert {e["when"] for e in effects_of(shipped_map(name), "w") if e.get("conditions") == [{"cond": "wet", "turns": 3}]} == {"enter", "shoved"}

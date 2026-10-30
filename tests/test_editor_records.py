@@ -418,6 +418,33 @@ def test_a_new_throwable(data, monkeypatch):
 
 
 @pytest.mark.tui_editor
+def test_a_torch_inflicts_burning(data, monkeypatch):
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    R.reload_library()
+
+    async def test(app, pilot):
+        await tree_to(app, pilot, app.groups["object"])
+        await until(pilot, lambda: app.target_kind() == "object")
+        await press(pilot, "ctrl+n")
+        await ask(app, pilot, name="lantern")
+        doc = app.object
+        obj_row(app, "tags").query_one(Input).value = "light, swingable"
+        obj_row(app, "damage").query_one(Input).value = "1d4"
+        row = obj_row(app, "inflicts")
+        assert row.f.kind == "conds" and "burning" in row.f.choices and "wet" in row.f.choices
+        row.write([{"cond": "burning", "min_margin": 2}])
+        await settled(pilot)
+        app.field_changed(row)
+        await until(pilot, lambda: doc.obj.get("inflicts") == [{"cond": "burning", "min_margin": 2}])
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
+    assert saved[-1]["inflicts"] == [{"cond": "burning", "min_margin": 2}] and saved[-1]["name"] == "lantern"
+
+
+@pytest.mark.tui_editor
 def test_objects_round_trip(data):
     """Every object opened in turn without edits: nothing unsaved; saved anyway, the file is byte for byte."""
     before = objects_file(data).read_bytes()

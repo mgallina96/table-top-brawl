@@ -36,6 +36,7 @@
     "sand": {"glyph": "· ", "fg": "#6a5a40", "bg": "#1e1a12", "variants": ["· ", "  ", "  ", " ∙"], "checker": "#221d14"},
     "spike_pit": {"glyph": "▲▲", "fg": "#e05a4a", "bg": "#0a0808"},
     "brazier": {"glyph": "¤ ", "fg": "#ffb347", "bg": "#3d1d10"},
+    "fire": {"glyph": "^^", "fg": "#ff7a2a", "bg": "#3d1d10"},
     "obstacle": {"fg": "#b4b8be", "bg": "#2c3036"},
     "feature": {"fg": "#e0b860"}
   },

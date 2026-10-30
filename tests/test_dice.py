@@ -56,10 +56,10 @@ class TestSeededDice:
         with pytest.raises(ValueError, match="initiativ"):
             Dice(1).tiebreak("initiativ", None)
 
-    def test_the_fourteen_names(self):
+    def test_the_fifteen_names(self):
         assert set(D.ROLLS) == {
             "attack", "defense", "damage", "heal", "nerve", "pass_out", "yield", "hold_damage", "resist",
-            "cell_check", "cell_damage", "fall_check", "fall_damage", "initiative",
+            "cell_check", "cell_damage", "fall_check", "fall_damage", "initiative", "spread",
         }
 
     def test_recording(self, jab_pair):

@@ -809,6 +809,23 @@ class TestOverlays:
         sel = M.map_text(grid, [a, b], tileset="dark", cursor=(3, 2))
         assert cell_of(sel, grid, 3, 2)[1].endswith(M.CURSOR_BG)  # the selection wins
 
+    def test_fire_and_poison_markers(self):
+        grid = R.default_grid()
+        a, b = at(sheet("A"), 2, 2), at(sheet("B"), 3, 2)
+        conds = R.st(b)["conditions"]
+        conds["poisoned"] = [3]
+        assert M.marker(b) == M.POISON_BG
+        text = M.map_text(grid, [a, b], tileset="dark")
+        assert bg_of(cell_of(text, grid, 3, 2)[1]) == M.POISON_BG
+        conds["bleeding"] = [3]  # bleeding wins over poison
+        assert M.marker(b) == M.BLEED_BG
+        conds["burning"] = [3]  # burning wins over bleeding
+        assert M.marker(b) == M.BURN_BG
+        assert bg_of(cell_of(M.map_text(grid, [a, b], tileset="dark"), grid, 3, 2)[1]) == M.BURN_BG
+        b.scene.grapples.append({"kind": "pin", "holder": "A", "held": "B"})  # pinned wins over all
+        assert M.marker(b) == M.HELD_BG
+        assert len({M.BURN_BG, M.BLEED_BG, M.POISON_BG, M.HELD_BG}) == 4
+
     def test_selection_wins_over_the_overlays(self):
         grid = R.default_grid()
         look = M.overlay_for(("threat", "sight"), {(2, 2): 2, (3, 3): 1}, lambda c: c != (3, 3))

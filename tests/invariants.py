@@ -87,7 +87,7 @@ COMPELS = [  # one of each target mode and fallback; shaken off by resist checks
 ]
 COMPEL_FIRST = ({"goad", "turn_them", "freeze"},)
 
-HELD_FIELDS = {"name", "tags", "requires", "damage", "damage_stat", "bleeds", "range_mod"}
+HELD_FIELDS = {"name", "tags", "requires", "damage", "damage_stat", "bleeds", "inflicts", "range_mod"}
 
 
 def fresh(path: str) -> dict:
@@ -262,10 +262,11 @@ def check_status(c, by: dict) -> None:
     assert s["hp"] <= s["max_hp"]
     for k, v in s["conditions"].items():
         assert k in R.CONDITIONS
-        if k == "bleeding":
+        if k in R.STACKING:
             assert isinstance(v, list) and v and all(isinstance(t, int) and t >= 1 for t in v), (k, v)
         else:
             assert v is None or (isinstance(v, int) and v >= 1), (k, v)
+    assert not (R.has(c, "wet") and R.has(c, "burning")), (c["name"], s["conditions"])  # the cancel rule
     assert ("down" in s["conditions"]) == (s["hp"] <= 0), (c["name"], s["hp"], s["conditions"])
     if "unconscious" in s["conditions"]:  # out cold, not down: HP stays above 0
         assert s["hp"] > 0 and not R.can_act(c)
