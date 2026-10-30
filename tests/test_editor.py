@@ -19,6 +19,7 @@ from fights.engine import filenames as FN
 from fights import editor as E
 from fights.ui.editor import maps as EM
 from fights.ui.editor import records as ER
+from fights.ui.editor import steps as ES
 from fights.ui import mapview as MV
 from fights.engine import rating as RT
 from fights.engine import paths
@@ -126,15 +127,20 @@ def common_file(d: Path) -> Path:
 
 def test_form_covers_every_field():
     paths = {f.path for f in E.FIELDS}
-    assert B.ACTION_FIELDS - {"requires"} <= paths
+    assert B.ACTION_FIELDS - {"requires", *ES.S.STEP_LISTS} <= paths
+    assert {f"roll.{k}" for k in B.ROLL_FIELDS} <= paths
     assert {f"requires.{k}" for k in B.REQUIRES_FIELDS} <= paths
-    for key in B.SUBMISSION_FIELDS - {"hold", "pass_out"}:
-        assert f"submission.{key}" in paths
-    assert {f"submission.hold.{k}" for k in B.HOLD_FIELDS} <= paths
-    assert {f"submission.pass_out.{k}" for k in B.PASS_OUT_FIELDS} <= paths
-    assert {f"compel.{k}" for k in B.COMPEL_FIELDS - {"resist"}} | {"compel.resist.stat", "compel.resist.dc"} <= paths
-    assert {f"interrupt.{k}" for k in B.INTERRUPT_FIELDS} <= paths
     assert all(f.help for f in E.FIELDS)
+
+
+def test_every_step_field_has_a_row_and_help():
+    """The step lists' blocks: one row per params field of every step type (nested objects by dotted path)."""
+    for kind, model in ES.S.STEP_MODELS.items():
+        fields = ES.step_fields(kind)
+        tiers = set(ES.ST.STEPS[kind].lists) & {"on_hit", "on_crit"}
+        assert [f.path for f in fields] == [p for p in ES.model_paths(model) if tiers or p != "min_margin"], kind
+        assert all(f.help for f in fields), kind
+        assert {k for k in B.STEP_FIELDS[kind]} == {p.split(".")[0] for p in ES.model_paths(model)}, kind
 
 
 def test_set_path_prunes():
@@ -143,15 +149,11 @@ def test_set_path_prunes():
     assert a["requires"] == {"min_stat": {"TEC": 5}}
     E.set_path(a, "requires.min_stat", None)
     assert "requires" not in a
-    a["submission"] = True
-    E.set_path(a, "submission.hold.damage", "1d4")
-    assert a["submission"] == {"hold": {"damage": "1d4"}}
-    E.set_path(a, "submission.hold.damage", None)
-    assert a["submission"] is True  # emptied: back to a plain lock
-    a["interrupt"] = {"min_margin": 2}
-    E.set_path(a, "interrupt.min_margin", None)
-    assert a["interrupt"] == {}
-    assert E.get_path({"submission": True}, "submission.lock_at") is None
+    E.set_path(a, "roll.to_hit", 2)
+    assert a["roll"] == {"to_hit": 2}
+    E.set_path(a, "roll.to_hit", None)
+    assert a["roll"] == {}  # only `requires` is pruned when emptied: the roll toggle owns the rest
+    assert E.get_path({"roll": {"attack": "STR"}}, "roll.defense") is None
 
 
 # --------------------------------------------------------------------------- loading
@@ -194,24 +196,28 @@ def test_edit_fields_and_save(data):
     # the working tree's newlines depend on git autocrlf (LF on CI): force CRLF so the save has something to keep
     raw = common_file(data).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
     common_file(data).write_bytes(raw)
-    before =json.loads(common_file(data).read_text(encoding="utf-8"))
+    before = json.loads(common_file(data).read_text(encoding="utf-8"))
 
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
         app.rows["cost"].query_one(Input).value = "3"
         await settled(pilot)
         assert a["cost"] == 3 and app.owner.source.dirty
-        app.rows["damage"].query_one(Input).value = ""  # emptied: removed
+        damage = app.step_lists["on_hit"].blocks[0]
+        damage.rows["dice"].query_one(Input).value = "1d8"
         next(i for i in app.rows["requires.min_stat"].query(Input) if i.name == "TEC").value = "5"
         next(x for x in app.rows["range"].query(E.Tick) if x.name == "clinch").value = True
-        app.rows["set_range"].query_one(Select).value = "clinch"
-        app.rows["auto"].query_one(Checkbox).value = True
+        app.step_lists["on_hit"].add("unclinch")
         await settled(pilot)
-        assert "damage" not in a and Q.auto(a) is True and Q.set_range(a) == "clinch"
+        assert Q.damage_dice(a) == "1d8" and Q.set_range(a) == "striking"
+        assert [s["step"] for s in a["on_hit"]] == ["damage", "unclinch"]  # added where the engine plays it
         assert a["requires"]["min_stat"] == {"TEC": 5} and a["range"] == ["striking", "clinch"]
-        app.rows["auto"].query_one(Checkbox).value = False  # unchecked: removed, not false
+        app.rows["roll"].query_one(Checkbox).value = False  # unticked: no roll at all, not an empty one
         await settled(pilot)
-        assert "auto" not in a
+        assert "roll" not in a
+        app.rows["roll"].query_one(Checkbox).value = True  # and back: what it had
+        await settled(pilot)
+        assert Q.rolls(a) and a["roll"]["attack"] == Q.attack(a)
         await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty
 
@@ -219,9 +225,9 @@ def test_edit_fields_and_save(data):
     after = json.loads(common_file(data).read_text(encoding="utf-8"))
     cross = next(a for a in after["actions"] if a["id"] == "cross")
     old = next(a for a in before["actions"] if a["id"] == "cross")
-    assert cross["cost"] == 3 and "damage" not in cross and cross["set_range"] == "clinch"
+    assert cross["cost"] == 3 and cross["on_hit"][0]["dice"] == "1d8" and cross["on_hit"][1] == {"step": "unclinch"}
     assert cross["requires"]["min_stat"] == {"TEC": 5} and cross["requires"]["self_type"] == ["humanoid"]
-    touched = {"cost", "damage", "set_range", "requires", "range", "auto"}
+    touched = {"cost", "on_hit", "requires", "range"}
     assert {k: v for k, v in cross.items() if k not in touched} == {k: v for k, v in old.items() if k not in touched}
     assert list(cross)[:5] == list(old)[:5]  # key order kept
     assert after["_doc"] == before["_doc"]
@@ -237,20 +243,26 @@ def test_edit_fields_and_save(data):
 def test_condition_rows(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
-        cl = app.rows["on_hit"].query_one(E.CondList)
-        cl.set_value(["winded", {"cond": "bleeding", "turns": 4}])
+        lst = app.step_lists["on_hit"]
+        lst.add("condition")
         await settled(pilot)
-        app.field_changed(app.rows["on_hit"])
-        assert a["on_hit"] == ["winded", {"cond": "bleeding", "turns": 4}]
-        row = cl.rows()[0]
-        row.margin.value = "3"
+        block = lst.blocks[-1]
+        assert a["on_hit"][-1] == {"step": "condition", "cond": "dazed"}
+        block.rows["turns"].query_one(Input).value = "4"
         await settled(pilot)
-        assert a["on_hit"][0] == {"cond": "winded", "min_margin": 3}
-        await click(pilot, row.query_one(".del"))
-        assert a["on_hit"] == [{"cond": "bleeding", "turns": 4}]
-        cl.rows()[0].query_one(".del").press()
+        assert a["on_hit"][-1] == {"step": "condition", "cond": "dazed", "turns": 4}
+        block.rows["min_margin"].query_one(Input).value = "3"
         await settled(pilot)
-        assert "on_hit" not in a
+        assert a["on_hit"][-1]["min_margin"] == 3
+        block.query_one(".stepremove").press()
+        await settled(pilot)
+        assert [s["step"] for s in a["on_hit"]] == ["damage"]
+        lst.blocks[0].query_one(".stepremove").press()
+        await settled(pilot)
+        assert "on_hit" not in a  # an emptied list is removed
+        lst.add("condition")  # the step removed last comes back with its values
+        await settled(pilot)
+        assert a["on_hit"] == [{"step": "condition", "cond": "dazed", "turns": 4, "min_margin": 3}]
 
     drive(make_app(data), test)
 
@@ -259,24 +271,30 @@ def test_condition_rows(data):
 def test_sections_toggle(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
-        sub = app.rows["submission"].query_one(Checkbox)
-        assert not app.rows["submission.lock_at"].display
-        sub.value = True
+        roll = app.rows["roll"].query_one(Checkbox)
+        assert app.rows["roll.attack"].display
+        app.rows["roll.to_hit"].query_one(Input).value = "2"
         await settled(pilot)
-        assert Q.submission(a) is True and app.rows["submission.lock_at"].display
-        app.rows["submission.lock_at"].query_one(Input).value = "3"
+        assert a["roll"]["to_hit"] == 2
+        roll.value = False
         await settled(pilot)
-        assert Q.submission(a) == {"lock_at": 3}
-        sub.value = False
+        assert "roll" not in a and not app.rows["roll.attack"].display
+        roll.value = True  # switched back on: what it had
         await settled(pilot)
-        assert "submission" not in a
-        sub.value = True  # switched back on: what it had
+        assert a["roll"]["to_hit"] == 2 and app.rows["roll.to_hit"].query_one(Input).value == "2"
+        lst = app.step_lists["on_hit"]
+        lst.add("compel")
         await settled(pilot)
-        assert Q.submission(a) == {"lock_at": 3}
-        app.rows["compel"].query_one(Checkbox).value = True
-        await settled(pilot)
+        compel = lst.blocks[-1]
         assert Q.compel(a)["resist"] == {"stat": "NRV", "dc": 8}
-        assert app.rows["compel.turns"].query_one(Input).value == "1"
+        assert compel.rows["turns"].query_one(Input).value == "1"
+        compel.rows["turns"].query_one(Input).value = "3"
+        await settled(pilot)
+        compel.query_one(".stepremove").press()
+        await settled(pilot)
+        lst.add("compel")  # switched back on: what it had
+        await settled(pilot)
+        assert Q.compel(a)["turns"] == 3
 
     drive(make_app(data), test)
 
@@ -457,7 +475,7 @@ def test_stats_panel(data):
         assert {p["id"] for p, _ in s["peers"]} >= {"jab", "haymaker"} and "cross" not in {p["id"] for p, _ in s["peers"]}
         text = str(app.query_one("#stats", Static).render())
         assert "Hit 45%" in text and "> this one" in text
-        app.rows["damage"].query_one(Input).value = "4d12"  # edits feed the figures
+        app.step_lists["on_hit"].blocks[0].rows["dice"].query_one(Input).value = "4d12"  # edits feed the figures
         s = await stats(app, pilot)
         assert s["report"]["avg_damage"] > 5
         assert "Look closer" in str(app.query_one("#stats", Static).render())
@@ -779,8 +797,8 @@ def test_a_long_narrator_text_warns_and_still_saves(data):
 
 @pytest.mark.tui_editor
 def test_positional_fields_in_the_editor(data):
-    """self_near / target_near are comma lists of map feature tags (warned when no map has one), drag is an int and
-    charge a bool; emptying them removes the key."""
+    """self_near / target_near are comma lists of map feature tags (warned when no map has one), charge a bool of the
+    roll and drag a step with cells; emptying them removes the key."""
 
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
@@ -795,18 +813,18 @@ def test_positional_fields_in_the_editor(data):
         app.rows["requires.self_near"].query_one(Input).value = ""
         await settled(pilot)
         assert "self_near" not in a["requires"]
-        app.rows["charge"].query_one(Checkbox).value = True
+        app.rows["roll.charge"].query_one(Checkbox).value = True
         await settled(pilot)
         assert Q.charge(a) is True
-        app.rows["charge"].query_one(Checkbox).value = False
+        app.rows["roll.charge"].query_one(Checkbox).value = False
         await settled(pilot)
-        assert "charge" not in a
-        app.rows["drag"].query_one(Input).value = "2"
+        assert "charge" not in a["roll"]
+        app.step_lists["on_hit"].add("drag")
         await settled(pilot)
         assert Q.drag(a) == 2 and any("drag" in e for e in app.records.problems(app.owner, a)[0])  # jab isn't a clinch action
-        app.rows["drag"].query_one(Input).value = ""
+        app.step_lists["on_hit"].blocks[-1].query_one(".stepremove").press()
         await settled(pilot)
-        assert "drag" not in a
+        assert Q.drag(a) is None
 
     drive(make_app(data), test)
 
@@ -816,25 +834,23 @@ def test_positional_fields_in_the_editor(data):
 
 @pytest.mark.tui_editor
 def test_margin_only_where_a_roll_decides(data):
-    """min_margin means nothing for on_miss_self, a hold's conditions and a self action's self_conditions: no box
-    there (one already filled in stays, so it can be cleared)."""
+    """min_margin means nothing without a roll or against clinchers: no box there; a step in on_hit or on_crit of an
+    action that rolls has one (a box already filled in stays, so it can be cleared); on_miss, before and always have
+    none."""
 
     async def test(app, pilot):
         await pick(app, pilot, "haymaker")
-        miss, hit = (app.rows[k].query_one(E.CondList) for k in ("on_miss_self", "on_hit"))
-        hit.set_value(["dazed"])
-        await settled(pilot)
-        assert not miss.rows()[0].margin.display and hit.rows()[0].margin.display
-        miss.set_value([{"cond": "off_balance", "min_margin": 2}])
-        await settled(pilot)
-        assert miss.rows()[0].margin.display  # filled in: shown, to clear it
+        hit, miss = app.step_lists["on_hit"], app.step_lists["on_miss"]
+        assert hit.blocks[0].rows["min_margin"].display and not miss.blocks[0].rows["min_margin"].display
         await pick(app, pilot, "guard")
-        mine = app.rows["self_conditions"].query_one(E.CondList)
-        assert not mine.rows()[0].margin.display
+        mine = app.step_lists["on_hit"].blocks[0]
+        assert not mine.rows["min_margin"].display  # a self action that rolls nothing
+        await pick(app, pilot, "scramble_up")
+        assert not app.step_lists["on_hit"].blocks[0].rows["min_margin"].display  # against clinchers: no margin
         await pick(app, pilot, "cross")
-        mine.set_value(["off_balance"])
+        app.step_lists["on_crit"].add("condition")
         await settled(pilot)
-        assert mine.rows()[0].margin.display  # an opponent action: on a hit, so the margin counts
+        assert app.step_lists["on_crit"].blocks[0].rows["min_margin"].display
 
     drive(make_app(data), test)
 
@@ -911,16 +927,24 @@ def test_sheet_json_has_no_status(data):
 def test_move_and_push_fields(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
-        app.rows["move"].query_one(Select).value = "dash"
-        app.rows["set_range"].query_one(Select).value = "clinch"
+        app.step_lists["before"].add("dash")
+        app.step_lists["on_hit"].add("clinch")
+        await settled(pilot)
         problems = lambda: str(app.query_one("#problems", Static).render())  # noqa: E731
-        await until(pilot, lambda: Q.move(a) == "dash" and "move and set_range can't be combined" in problems())
-        app.rows["set_range"].query_one(Select).clear()
-        app.rows["move"].query_one(Select).clear()  # back to none: removed
-        app.rows["push"].query_one(Input).value = "2"
-        await until(pilot, lambda: "move" not in a and "set_range" not in a and Q.push(a) == 2)
-        app.rows["push"].query_one(Input).value = ""
-        await until(pilot, lambda: "push" not in a)
+        await until(pilot, lambda: Q.move(a) == "dash" and "dash and clinch can't be combined" in problems())
+        app.step_lists["on_hit"].blocks[-1].query_one(".stepremove").press()
+        await settled(pilot)
+        app.step_lists["before"].blocks[0].query_one(".stepremove").press()
+        await settled(pilot)  # back to none: removed
+        assert "before" not in a
+        app.step_lists["on_hit"].add("push")
+        await until(pilot, lambda: "before" not in a and Q.push(a) == 1)
+        await settled(pilot)
+        app.step_lists["on_hit"].blocks[-1].rows["cells"].query_one(Input).value = "2"
+        await until(pilot, lambda: Q.push(a) == 2)
+        app.step_lists["on_hit"].blocks[-1].query_one(".stepremove").press()
+        await settled(pilot)
+        await until(pilot, lambda: Q.push(a) is None)
 
     drive(make_app(data), test)
 

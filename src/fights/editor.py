@@ -536,6 +536,7 @@ class EditorApp(App):
         self.new_category: str | None = None  # ... and its category, when a category node was highlighted
         self.action: dict | None = None
         self.rows: dict[str, FieldRow] = {}  # the action form
+        self.step_lists: dict = {}  # its five step lists, by name
         self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}, "object": {}}
         self.mode = "action"  # what the middle panel edits: action | sheet | creature
         self.char: dict | None = None  # the sheet or creature template being edited
@@ -664,6 +665,11 @@ class EditorApp(App):
         self.stash = {}
         for path, row in self.rows.items():
             row.write(get_path(a, path))
+        for lst in self.step_lists.values():
+            lst.load(a)
+        if o.migrated and not o.told:
+            o.told = True
+            self.notify("old action format: converted here, save to rewrite the file", severity="warning")
         self.records.refresh_visibility()
         self.show_json()
         self.sub_title = f"{o.scope}: {o.label}"
@@ -731,6 +737,8 @@ class EditorApp(App):
         """A form field changed: to the area of the record it edits (an object, a character or an action)."""
         if row.form == "object":
             return self.object_form.object_field_changed(row)
+        if row.form == "step":
+            return self.records.step_field_changed(row)
         if row.form != "action":
             return self.records.char_field_changed(row)
         return self.records.action_field_changed(row)

@@ -12,6 +12,8 @@ is rewritten. NAME is one of:
 - `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md), `object-fields`
   (objects.md): the editor's form sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS, OBJECT_SECTIONS),
   each field's label, kind and help text;
+- `action-steps` (actions.md, and the brawl-character skill's references/action_schema.md): every effect step type
+  of an action (schema.STEP_MODELS, the steps registry): what it does, where it goes, its fields with kind and help;
 - `tournament-fields` (tournaments.md): a tournament file's fields (schema.Tournament, TournamentParticipant,
   TournamentTeam) with
   tournament.FIELD_HELP.
@@ -41,6 +43,8 @@ from fights.ui.editor import tiles as editor_tiles
 from fights.ui.editor import tournaments as editor_tournaments
 from fights.ui.editor import tree as editor_tree
 from fights.engine import schema as S
+from fights.engine import steps as ST
+from fights.ui.editor import steps as ES
 from fights.engine import tournament as T
 from fights.ui.fight import actions as FA
 from fights.ui.fight import start as FS
@@ -58,11 +62,14 @@ MANUAL = Path(__file__).resolve().parent
 PAGES = {
     "keys": "keys.md",
     "action-fields": "actions.md",
+    "action-steps": "actions.md",
     "sheet-fields": "characters.md",
     "creature-fields": "creatures.md",
     "object-fields": "objects.md",
     "tournament-fields": "tournaments.md",
 }
+SKILL_SCHEMA = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "action_schema.md"
+ALSO_IN = {"action-steps": (SKILL_SCHEMA,)}  # sections that a page outside the manual carries too
 BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!-- end generated -->)", re.S)
 
 
@@ -254,6 +261,29 @@ def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
     return out[:-1]
 
 
+def steps_section() -> list[str]:
+    """The `action-steps` section: a heading per step type with what it does, where it goes and its fields."""
+    out = []
+    for kind, model in S.STEP_MODELS.items():
+        step = ST.STEPS[kind]
+        who = {("opponent",): "opponent actions only", ("self",): "self actions only"}.get(step.targets, "any action")
+        lists = ", ".join(f"`{name}`" for name in step.lists)
+        out += [
+            f"### `{kind}`",
+            "",
+            cell((model.__doc__ or "").strip()),
+            "",
+            f"Goes in {lists}; {who}{'; at most once' if step.once else ''}.",
+            "",
+            "| Field | Kind | What it does |",
+            "| --- | --- | --- |",
+        ]
+        for f in ES.step_fields(kind):
+            out.append(f"| `{f.path}` | {cell(kind_of(f))} | {cell(f.help)} |")
+        out.append("")
+    return out[:-1]
+
+
 def tournament_fields_section() -> list[str]:
     """The `tournament-fields` section: the fields of a tournament file, a participant and a team, with what they do."""
     names = [
@@ -271,6 +301,7 @@ def tournament_fields_section() -> list[str]:
 SECTIONS = {
     "keys": keys_section,
     "action-fields": lambda: fields_section(E.SECTIONS),
+    "action-steps": steps_section,
     "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
     "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
     "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
@@ -303,8 +334,8 @@ def expected(page: Path) -> str:
 
 
 def pages() -> list[Path]:
-    """The manual pages that hold a generated section."""
-    return [MANUAL / p for p in dict.fromkeys(PAGES.values())]
+    """The pages that hold a generated section: the manual's, and the skill's action schema."""
+    return [*(MANUAL / p for p in dict.fromkeys(PAGES.values())), *dict.fromkeys(p for ps in ALSO_IN.values() for p in ps)]
 
 
 def main(argv: list[str] | None = None) -> int:

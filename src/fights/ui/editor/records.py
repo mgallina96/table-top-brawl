@@ -25,9 +25,11 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import rating as RT
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.ui.editor.dialogs import Ask, CondList, NewCreatureScreen, NewFighterScreen
 from fights.ui.editor.docs import Owner, Source, _new_file_problem, get_path, numbered, set_path, sorted_actions
 from fights.ui.editor.fields import FORMS, SECTIONS, FieldRow
+from fights.ui.editor.steps import LIST_TITLES, StepList
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,16 +52,12 @@ NEW_ACTION = {
     "target": "opponent",
     "range": ["striking"],
     "cost": 2,
-    "attack": "STR",
-    "defense": "AGI",
-    "damage": "1d6",
-    "damage_stat": "STR",
+    "roll": {"attack": "STR", "defense": "AGI"},
+    "on_hit": [{"step": "damage", "dice": "1d6", "stat": "STR"}],
 }
 
 TOGGLE_DEFAULTS = {  # what switching a section on writes
-    "submission": True,
-    "interrupt": {},
-    "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
+    "roll": {"attack": "STR", "defense": "AGI"},
 }
 
 
@@ -131,7 +129,7 @@ def render_stats(a: dict, rep: dict, grid: list[list[float]] | None, peer_list: 
         t.append("   Crit ", "bold").append(pct(rep["crit"]) + "\n")
     else:
         t.append("Automatic", "bold").append(f" (works {pct(rep['hit'])})\n")
-    if rep["avg_damage"] or a.get("damage") or a.get("held_damage"):
+    if rep["avg_damage"] or Q.aimed(a):
         _stats_damage(t, rep)
     _stats_effects(t, rep)
     if grid:
@@ -296,11 +294,17 @@ class RecordForm(VerticalScroll):
         """A row per field, by section (an action's first sections open; a character's info line first)."""
         if self.kind == "action":
             for title, fs in SECTIONS:
-                with Collapsible(title=title, collapsed=title not in ("Basics", "Roll", "Damage and effects")):
+                with Collapsible(title=title, collapsed=title not in ("Basics", "Roll")):
                     for f in fs:
                         row = FieldRow(f)
                         self.editor.rows[f.path] = row
                         yield row
+                if title == "Roll":
+                    for name, heading in LIST_TITLES.items():
+                        with Collapsible(title=heading, collapsed=name not in ("on_hit",)):
+                            lst = StepList(name)
+                            self.editor.step_lists[name] = lst
+                            yield lst
             return
         yield Static(id=f"info-{self.kind}", classes="info")
         for title, fs in FORMS[self.kind]:
@@ -405,15 +409,39 @@ class Records:
             m.display = on
 
     def refresh_visibility(self) -> None:
-        """Show each toggled section's fields only while it is on; self conditions roll or not."""
+        """Show the roll's fields only while the action rolls; the step lists follow the target and the roll."""
         a = self.editor.action or {}
         for path, row in self.editor.rows.items():
             root = path.split(".")[0]
             if root in TOGGLE_DEFAULTS and "." in path:
                 row.display = root in a
-        # self_conditions of a self action land without a roll (unless it rolls against clinchers)
-        rolled = a.get("target", "opponent") != "self" or bool(a.get("vs_clinchers"))
-        self.editor.rows["self_conditions"].query_one(CondList).set_rolled(rolled=rolled)
+        bare = a.get("target", "opponent") == "self" and "roll" not in a  # a self action with no roll: only on success
+        for name, lst in self.editor.step_lists.items():
+            next(w for w in lst.ancestors if isinstance(w, Collapsible)).display = not bare or name == "on_hit" or name in a
+            lst.refresh_options()
+            lst.refresh_margins()
+        return None
+
+    def steps_changed(self) -> None:
+        """A step list changed (a step added, removed or edited): the action is unsaved, the JSON and the lint follow."""
+        if self.editor.action is None:
+            return
+        self.editor.mark_dirty()
+        self.editor.show_json()
+        self.editor.changed(recompute=True)
+
+    def step_field_changed(self, row: FieldRow) -> None:
+        """A field of a step block changed: the step is rewritten from its rows, the list written back."""
+        block = row.block
+        if not block.ready:
+            return
+        new = block.collect()
+        if new is None or new == block.step:
+            return
+        block.step.clear()
+        block.step.update(new)
+        block.retitle()
+        block.list.written()
 
     def action_field_changed(self, row: FieldRow) -> None:
         """An action field changed: write it into the action (unsaved), then lint and figures."""
@@ -436,7 +464,7 @@ class Records:
         self.editor.mark_dirty()
         if path in ("id", "category") and self.editor.owner:
             self.editor.tree_pane.fill_owner(self.editor.owner, a)  # re-sort, or move it to its new category
-        if path in ("target", "vs_clinchers"):
+        if path in ("target", "roll", "roll.against"):
             self.refresh_visibility()
         self.editor.show_json()
         self.editor.changed(recompute=True)
@@ -1048,7 +1076,8 @@ class Records:
         if self.editor.new_category:  # New from a category node (or next to an action): same category
             a["category"] = self.editor.new_category
         if o.scope == "creature" and R.creature_type(o.creature) == "beast":
-            a.update(attack="AGI", damage_stat="STR", name="new move")
+            a.update(name="new move", roll={"attack": "AGI", "defense": "AGI"})
+            a["on_hit"][0]["stat"] = "STR"
         self.insert(o, a)
         return None
 
