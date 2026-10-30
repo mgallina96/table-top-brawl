@@ -183,8 +183,11 @@ another case than on disk, CRLF assumptions. If a check fails:
 2. Reproduce it locally. The runner is Linux, so a failure that passes on Windows is often environmental (LF vs CRLF
    checkouts, path separators, ordering, timing in TUI tests). Fix the test or the code so it holds on both, never by
    skipping, retrying or weakening a test.
-3. Run the loop of step 5 again on the fix (step 4's pyscn and ruff, then step 5's tests).
-4. Commit, push, and watch the checks again.
+3. Run the loop of step 5 again on the fix (step 4's pyscn and ruff, then step 5's tests). Only what the fix can
+   affect: a lint-only fix (`ruff format`, an import order, a docstring) changes no behaviour and needs no test rerun;
+   a code fix reruns the tests of the files it touched (`tests/select.py --paths <files> --run`), not the full suite.
+4. Before pushing a fix to a PR labelled `ci` or `full-tests` whose tests already passed, remove the label (`gh pr edit
+   <n> --remove-label ci`) unless the fix needs the Linux run again. Commit, push, and watch the checks again.
 
 Keep going until the checks that run are green. Stop early only when a failure is clearly unrelated to the change and can't be fixed
 inside it (a broken runner, a dependency outage, a failure on main too). Then report the failing check with its log
