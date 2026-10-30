@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Aida Grassi",
   "tier": "average",
   "style": "dodger",
@@ -31,10 +31,14 @@
       "category": "improvised",
       "target": "self",
       "cost": 1,
-      "picks_up": true,
       "requires": {
         "not_holding": true
-      }
+      },
+      "on_hit": [
+        {
+          "step": "pick_up"
+        }
+      ]
     },
     {
       "id": "book_corner",
@@ -47,15 +51,21 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI",
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "holding_tag": "swingable"
       },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
@@ -72,15 +82,29 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI|TEC",
-      "to_hit": 1,
-      "set_range": "apart",
-      "remove_self_conditions": [
-        "cornered"
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI|TEC",
+        "to_hit": 1
+      },
+      "on_hit": [
+        {
+          "step": "slip_away"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "cornered"
+          ]
+        }
       ],
-      "on_miss_self": [
-        "off_balance"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -95,8 +119,14 @@
           "rattled"
         ]
       },
-      "remove_self_conditions": [
-        "rattled"
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "rattled"
+          ]
+        }
       ]
     }
   ],

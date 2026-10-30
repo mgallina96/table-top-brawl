@@ -24,19 +24,28 @@
                         "striking",
                         "clinch"
                     ],
-                    "attack": "AGI",
-                    "defense": "AGI",
-                    "damage": "1d6",
-                    "damage_stat": "STR",
+                    "cost": 2,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
                         {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
                             "cond": "bleeding"
                         }
                     ],
                     "on_crit": [
-                        "bleeding"
-                    ],
-                    "cost": 2
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
                 },
                 {
                     "id": "savage_maul",
@@ -48,16 +57,30 @@
                         "clinch"
                     ],
                     "cost": 8,
-                    "attack": "AGI",
-                    "defense": "AGI",
-                    "damage": "3d8",
-                    "damage_stat": "STR",
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
-                        "bleeding",
-                        "bleeding"
+                        {
+                            "step": "damage",
+                            "dice": "3d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
                     ],
                     "on_crit": [
-                        "bleeding"
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
                     ]
                 }
             ]
@@ -88,20 +111,28 @@
                         "striking"
                     ],
                     "cost": 8,
-                    "attack": "STR",
-                    "defense": "AGI",
-                    "damage": "2d12",
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
                         {
+                            "step": "damage",
+                            "dice": "2d12"
+                        },
+                        {
+                            "step": "condition",
                             "cond": "prone",
                             "min_margin": 2
                         },
                         {
+                            "step": "condition",
                             "cond": "dazed"
                         }
                     ],
                     "on_crit": [
                         {
+                            "step": "condition",
                             "cond": "unconscious",
                             "turns": 2
                         }

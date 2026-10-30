@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Irina Prikhodko",
   "tier": "frail",
   "style": "trickster",
@@ -35,13 +35,23 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT|TEC",
-      "defense": "AGI",
-      "damage": "1d4",
+      "roll": {
+        "attack": "WIT|TEC",
+        "defense": "AGI"
+      },
       "on_hit": [
-        "off_balance"
-      ],
-      "set_range": "clinch"
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "sneaker_trip",
@@ -53,23 +63,33 @@
         "striking"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "AGI",
-      "to_hit": -1,
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "requires": {
         "target_not": [
           "prone"
         ]
       },
       "on_hit": [
-        "off_balance",
         {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
           "cond": "prone",
           "min_margin": 3
         }
       ],
-      "on_miss_self": [
-        "off_balance"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -80,9 +100,17 @@
       "target": "self",
       "cost": 1,
       "allow_prone": true,
-      "self_conditions": [
-        "guarding",
-        "bracing"
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "bracing"
+        }
       ]
     }
   ],

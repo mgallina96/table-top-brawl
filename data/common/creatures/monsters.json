@@ -24,19 +24,28 @@
                         "striking",
                         "clinch"
                     ],
-                    "attack": "AGI",
-                    "defense": "AGI",
-                    "damage": "1d6",
-                    "damage_stat": "STR",
+                    "cost": 2,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
                         {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
                             "cond": "bleeding"
                         }
                     ],
                     "on_crit": [
-                        "bleeding"
-                    ],
-                    "cost": 2
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
                 },
                 {
                     "id": "savage_maul",
@@ -48,16 +57,30 @@
                         "clinch"
                     ],
                     "cost": 8,
-                    "attack": "AGI",
-                    "defense": "AGI",
-                    "damage": "3d8",
-                    "damage_stat": "STR",
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
-                        "bleeding",
-                        "bleeding"
+                        {
+                            "step": "damage",
+                            "dice": "3d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
                     ],
                     "on_crit": [
-                        "bleeding"
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
                     ]
                 }
             ]
@@ -88,20 +111,28 @@
                         "striking"
                     ],
                     "cost": 8,
-                    "attack": "STR",
-                    "defense": "AGI",
-                    "damage": "2d12",
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
                         {
+                            "step": "damage",
+                            "dice": "2d12"
+                        },
+                        {
+                            "step": "condition",
                             "cond": "prone",
                             "min_margin": 2
                         },
                         {
+                            "step": "condition",
                             "cond": "dazed"
                         }
                     ],
                     "on_crit": [
                         {
+                            "step": "condition",
                             "cond": "unconscious",
                             "turns": 2
                         }
@@ -142,18 +173,27 @@
                         "clinch"
                     ],
                     "cost": 3,
-                    "attack": "STR",
-                    "defense": "AGI",
-                    "damage": "1d8",
-                    "damage_stat": "STR",
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
                         {
+                            "step": "damage",
+                            "dice": "1d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
                             "cond": "bleeding",
                             "min_margin": 2
                         }
                     ],
                     "on_crit": [
-                        "dazed"
+                        {
+                            "step": "condition",
+                            "cond": "dazed"
+                        }
                     ]
                 },
                 {
@@ -166,15 +206,26 @@
                         "clinch"
                     ],
                     "cost": 5,
-                    "attack": "STR",
-                    "defense": "END",
-                    "damage": "2d6",
-                    "damage_stat": "STR",
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "END"
+                    },
                     "on_hit": [
-                        "off_balance"
+                        {
+                            "step": "damage",
+                            "dice": "2d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "off_balance"
+                        }
                     ],
                     "on_crit": [
-                        "prone"
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        }
                     ]
                 },
                 {
@@ -189,8 +240,10 @@
                         "clinch"
                     ],
                     "cost": 3,
-                    "attack": "WIT",
-                    "defense": "NRV",
+                    "roll": {
+                        "attack": "WIT",
+                        "defense": "NRV"
+                    },
                     "requires": {
                         "target_type": [
                             "humanoid"
@@ -199,19 +252,22 @@
                             "compelled"
                         ]
                     },
-                    "compel": {
-                        "actions": [
-                            "back_off",
-                            "flee"
-                        ],
-                        "target": "actor",
-                        "turns": 2,
-                        "fallback": "free",
-                        "resist": {
-                            "stat": "NRV",
-                            "dc": 11
+                    "on_hit": [
+                        {
+                            "step": "compel",
+                            "actions": [
+                                "back_off",
+                                "flee"
+                            ],
+                            "target": "actor",
+                            "turns": 2,
+                            "fallback": "free",
+                            "resist": {
+                                "stat": "NRV",
+                                "dc": 11
+                            }
                         }
-                    }
+                    ]
                 }
             ]
         },
@@ -244,17 +300,26 @@
                         "clinch"
                     ],
                     "cost": 2,
-                    "attack": "AGI",
-                    "defense": "AGI",
-                    "damage": "1d6",
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
                     "on_hit": [
                         {
+                            "step": "damage",
+                            "dice": "1d6"
+                        },
+                        {
+                            "step": "condition",
                             "cond": "bleeding",
                             "min_margin": 2
                         }
                     ],
                     "on_crit": [
-                        "blinded"
+                        {
+                            "step": "condition",
+                            "cond": "blinded"
+                        }
                     ]
                 },
                 {
@@ -267,8 +332,10 @@
                         "apart"
                     ],
                     "cost": 1,
-                    "attack": "WIT",
-                    "defense": "NRV",
+                    "roll": {
+                        "attack": "WIT",
+                        "defense": "NRV"
+                    },
                     "requires": {
                         "target_type": [
                             "humanoid"
@@ -277,18 +344,21 @@
                             "compelled"
                         ]
                     },
-                    "compel": {
-                        "actions": [
-                            "close_in"
-                        ],
-                        "target": "actor",
-                        "turns": 1,
-                        "fallback": "free",
-                        "resist": {
-                            "stat": "NRV",
-                            "dc": 9
+                    "on_hit": [
+                        {
+                            "step": "compel",
+                            "actions": [
+                                "close_in"
+                            ],
+                            "target": "actor",
+                            "turns": 1,
+                            "fallback": "free",
+                            "resist": {
+                                "stat": "NRV",
+                                "dc": 9
+                            }
                         }
-                    }
+                    ]
                 },
                 {
                     "id": "enthrall",
@@ -301,8 +371,10 @@
                         "clinch"
                     ],
                     "cost": 4,
-                    "attack": "WIT",
-                    "defense": "NRV",
+                    "roll": {
+                        "attack": "WIT",
+                        "defense": "NRV"
+                    },
                     "requires": {
                         "target_type": [
                             "humanoid"
@@ -311,17 +383,20 @@
                             "compelled"
                         ]
                     },
-                    "compel": {
-                        "category": "strike",
-                        "target": "choose",
-                        "turns": 2,
-                        "fallback": "skip",
-                        "resist": {
-                            "stat": "NRV",
-                            "dc": 12
-                        },
-                        "broken_by_damage": 4
-                    }
+                    "on_hit": [
+                        {
+                            "step": "compel",
+                            "category": "strike",
+                            "target": "choose",
+                            "turns": 2,
+                            "fallback": "skip",
+                            "resist": {
+                                "stat": "NRV",
+                                "dc": 12
+                            },
+                            "broken_by_damage": 4
+                        }
+                    ]
                 }
             ]
         }

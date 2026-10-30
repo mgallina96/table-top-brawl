@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Britney Rogers",
   "tier": "average",
   "style": "dodger",
@@ -28,13 +28,18 @@
       "id": "flyer_climb",
       "name": "climb onto their back",
       "description": "scrambles up the opponent like a base in a stunt, hanging off their shoulders and yanking them around",
+      "narration": "scrambles up the opponent, hanging off their shoulders and yanking them around",
       "category": "grapple",
       "target": "opponent",
       "range": [
         "clinch"
       ],
-      "attack": "AGI",
-      "defense": "AGI|STR",
+      "cost": 3,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI|STR",
+        "to_hit": 1
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -44,16 +49,26 @@
         }
       },
       "on_hit": [
-        "off_balance",
-        "rattled"
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "cond": "rattled"
+        }
       ],
-      "on_miss_self": [
-        "off_balance"
-      ],
-      "cost": 3,
-      "narration": "scrambles up the opponent, hanging off their shoulders and yanking them around",
-      "damage": "1d4",
-      "to_hit": 1
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "toe_touch_kick",
@@ -65,26 +80,43 @@
         "apart",
         "striking"
       ],
-      "attack": "AGI",
-      "defense": "AGI",
-      "damage": "1d8",
+      "cost": 3,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": 1
+      },
       "requires": {
         "min_stat": {
           "AGI": 7
         }
       },
+      "before": [
+        {
+          "step": "close_in"
+        }
+      ],
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d8"
+        },
+        {
+          "step": "unclinch"
+        },
+        {
+          "step": "condition",
           "cond": "off_balance",
           "min_margin": 2
         }
       ],
-      "set_range": "striking",
-      "on_miss_self": [
-        "off_balance"
-      ],
-      "to_hit": 1,
-      "cost": 3
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "cheer_shriek",
@@ -95,17 +127,23 @@
       "range": [
         "clinch"
       ],
-      "attack": "WIT",
-      "defense": "NRV",
+      "cost": 2,
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
       "on_hit": [
         {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
       ],
-      "cost": 2,
       "on_crit": [
-        "rooted"
+        {
+          "step": "condition",
+          "cond": "rooted"
+        }
       ]
     }
   ],

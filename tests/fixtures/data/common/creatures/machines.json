@@ -26,12 +26,22 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "1d8",
-          "damage_stat": "STR",
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
+          ],
           "on_crit": [
-            "dazed"
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
           ]
         },
         {
@@ -44,12 +54,21 @@
             "clinch"
           ],
           "cost": 3,
-          "attack": "STR",
-          "defense": "STR|AGI",
-          "damage": "1d4",
+          "roll": {
+            "attack": "STR",
+            "defense": "STR|AGI"
+          },
           "on_hit": [
-            "off_balance",
             {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
               "cond": "prone",
               "min_margin": 3
             }
@@ -62,9 +81,10 @@
           "category": "recovery",
           "target": "self",
           "cost": 1,
-          "auto": true,
-          "self_conditions": [
+          "on_hit": [
             {
+              "step": "condition",
+              "on": "self",
               "cond": "bolstered",
               "turns": 2
             }
@@ -104,9 +124,16 @@
             "clinch"
           ],
           "cost": 1,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "1d4"
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            }
+          ]
         },
         {
           "id": "leg_snare",
@@ -119,12 +146,20 @@
             "clinch"
           ],
           "cost": 2,
-          "attack": "AGI",
-          "defense": "STR|AGI",
-          "set_range": "clinch",
+          "roll": {
+            "attack": "AGI",
+            "defense": "STR|AGI"
+          },
           "on_hit": [
-            "off_balance",
             {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
               "cond": "prone",
               "min_margin": 3
             }
@@ -139,10 +174,11 @@
           "range": [
             "clinch"
           ],
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "1d4",
-          "damage_stat": "TEC",
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
           "requires": {
             "target_has_any": [
               "off_balance",
@@ -152,14 +188,22 @@
           },
           "on_hit": [
             {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "TEC"
+            },
+            {
+              "step": "condition",
               "cond": "bleeding",
               "min_margin": 2
             }
           ],
           "on_crit": [
-            "dazed"
-          ],
-          "cost": 2
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
         },
         {
           "id": "swarm_link",
@@ -167,8 +211,12 @@
           "description": "pulses its light at another bot; the two fall into step and move as one",
           "category": "recovery",
           "target": "opponent",
+          "range": [
+            "apart",
+            "striking",
+            "clinch"
+          ],
           "cost": 1,
-          "auto": true,
           "requires": {
             "target_tags": [
               "swarm"
@@ -176,14 +224,10 @@
           },
           "on_hit": [
             {
+              "step": "condition",
               "cond": "bolstered",
               "turns": 2
             }
-          ],
-          "range": [
-            "apart",
-            "striking",
-            "clinch"
           ]
         }
       ],

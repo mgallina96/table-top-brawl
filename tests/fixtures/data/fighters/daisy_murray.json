@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Daisy Murray",
   "tier": "average",
   "style": "trickster",
@@ -35,13 +35,20 @@
         "clinch"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "TEC|WIT",
+      "roll": {
+        "attack": "WIT",
+        "defense": "TEC|WIT"
+      },
       "on_hit": [
-        "off_balance"
-      ],
-      "self_conditions": [
-        "guarding"
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        }
       ]
     },
     {
@@ -55,15 +62,21 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI|WIT",
-      "defense": "AGI",
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "AGI|WIT",
+        "defense": "AGI"
+      },
       "requires": {
         "holding_tag": "light"
       },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "bleeding",
           "min_margin": 2
         }
@@ -80,18 +93,29 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI|TEC",
-      "to_hit": 1,
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI|TEC",
+        "to_hit": 1
+      },
       "requires": {
         "self_has": [
           "rattled"
         ]
       },
-      "remove_self_conditions": [
-        "rattled"
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "rattled"
+          ]
+        }
       ]
     }
   ],

@@ -30,12 +30,22 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "1d8",
-          "damage_stat": "STR",
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
+          ],
           "on_crit": [
-            "bleeding"
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
           ]
         }
       ]
@@ -70,9 +80,16 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "2d4"
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d4"
+            }
+          ]
         }
       ]
     },
@@ -105,16 +122,30 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "AGI",
-          "defense": "STR|AGI",
-          "damage": "1d4",
-          "damage_stat": "STR",
-          "push": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "STR|AGI"
+          },
           "on_hit": [
-            "off_balance"
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "STR"
+            },
+            {
+              "step": "push",
+              "cells": 2
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            }
           ],
           "on_crit": [
-            "prone"
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
           ]
         }
       ]
@@ -148,9 +179,15 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "AGI",
-          "defense": "AGI|TEC",
-          "set_range": "clinch"
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI|TEC"
+          },
+          "on_hit": [
+            {
+              "step": "clinch"
+            }
+          ]
         },
         {
           "id": "haul_down",
@@ -162,15 +199,20 @@
             "clinch"
           ],
           "cost": 0,
-          "attack": "STR",
-          "defense": "STR|AGI",
+          "roll": {
+            "attack": "STR",
+            "defense": "STR|AGI"
+          },
           "requires": {
             "target_not": [
               "prone"
             ]
           },
           "on_hit": [
-            "prone"
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
           ]
         },
         {
@@ -183,9 +225,11 @@
             "clinch"
           ],
           "cost": 0,
-          "attack": "STR",
-          "defense": "STR|AGI",
-          "to_hit": 1,
+          "roll": {
+            "attack": "STR",
+            "defense": "STR|AGI",
+            "to_hit": 1
+          },
           "requires": {
             "target_has": [
               "prone"
@@ -195,7 +239,10 @@
             ]
           },
           "on_hit": [
-            "pinned"
+            {
+              "step": "condition",
+              "cond": "pinned"
+            }
           ]
         },
         {
@@ -208,15 +255,22 @@
             "clinch"
           ],
           "cost": 0,
-          "attack": "STR",
-          "defense": "END",
+          "roll": {
+            "attack": "STR",
+            "defense": "END"
+          },
           "requires": {
             "target_has": [
               "pinned"
             ]
           },
-          "damage": "1d4",
-          "damage_stat": "STR"
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "STR"
+            }
+          ]
         }
       ]
     },
@@ -249,10 +303,13 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "AGI",
-          "defense": "AGI",
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
           "on_hit": [
             {
+              "step": "condition",
               "cond": "blinded",
               "turns": 1
             }

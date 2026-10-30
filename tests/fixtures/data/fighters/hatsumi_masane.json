@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Hatsumi Masane",
   "tier": "fit",
   "style": "dodger",
@@ -34,13 +34,20 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "TEC",
+      "roll": {
+        "attack": "WIT",
+        "defense": "TEC"
+      },
       "on_hit": [
-        "off_balance"
-      ],
-      "self_conditions": [
-        "guarding"
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        }
       ]
     },
     {
@@ -53,19 +60,29 @@
         "striking"
       ],
       "cost": 3,
-      "attack": "AGI",
-      "defense": "AGI",
-      "to_hit": -1,
-      "damage": "1d8",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d8",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
       ],
-      "on_miss_self": [
-        "off_balance"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -79,17 +96,31 @@
         "striking"
       ],
       "cost": 3,
-      "attack": "AGI",
-      "defense": "AGI",
-      "to_hit": 1,
-      "held_damage": true,
-      "damage_stat": "STR",
-      "held_after": "drop",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": 1
+      },
       "requires": {
         "holding_tag": "throwable"
       },
+      "always": [
+        {
+          "step": "throw_held"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true,
+          "stat": "STR"
+        }
+      ],
       "on_crit": [
-        "dazed"
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
       ]
     },
     {
@@ -103,14 +134,25 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "STR|AGI",
-      "set_range": "apart",
+      "roll": {
+        "attack": "AGI",
+        "defense": "STR|AGI"
+      },
       "on_hit": [
-        "off_balance"
-      ],
-      "remove_self_conditions": [
-        "cornered"
+        {
+          "step": "slip_away"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "cornered"
+          ]
+        }
       ]
     }
   ],
