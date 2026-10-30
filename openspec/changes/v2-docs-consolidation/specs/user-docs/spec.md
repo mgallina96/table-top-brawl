@@ -74,3 +74,25 @@ The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by
 #### Scenario: A change adds a step type
 - **WHEN** a new OpenSpec change adds an effect step type
 - **THEN** its tasks include rerunning `generate.py` (the `step-types` blocks of `actions.md` and the skill) and explaining the step in `actions.md`
+
+### Requirement: Creators' pages cover every kind of content
+The creators' pages SHALL explain how to make each kind of content and where it lives: characters (`data/fighters/*.json`: stats, tiers and their budgets, styles, the `brawl-character` skill, peculiar actions, the strength rating with `uv run fights-rating`); actions (categories, costs, rolls, `requires`, effects, overriding a common action); objects (`data/common/objects/`, tags, the ground); creatures (`data/common/creatures/`, `--creature`, fixed creatures as traps); maps (`data/maps/*.json`: terrain, traps, lights, tiles and tilesets, `--tiles dark|light|ascii|PATH`); scenarios (`data/scenarios/*.json`: slots, zones, objectives, waves); the editor (each mode, lint errors and warnings, balance figures, saving, the mirror folder); and the `uv run fights-resolve` command line for narrators (`range`, `place`, `initiative`, `options`, `act`, `status`, `reset`, `--fight`, the outcome JSON and its `summary`). `command-line.md` MAY name outcome fields and flags as they appear in the JSON.
+
+#### Scenario: Making a scenario with waves
+- **WHEN** a creator reads `scenarios.md`
+- **THEN** it walks through making a scenario in the editor (map, slots, zones, an objective, a wave), using a shipped scenario such as "Wolves in the Park" as the worked example, and says how to play it with `uv run fight --scenario NAME`
+
+#### Scenario: Driving a fight from the command line
+- **WHEN** a narrator reads `command-line.md`
+- **THEN** it shows `uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5` and explains the outcome JSON's `summary` (prose with no numbers) and its flags
+
+### Requirement: Examples use shipped data and work
+Every example in the manual SHALL use data that ships with the project (the scenarios "Death Match", "Dogs in the Alley", "Wolves in the Park", by their names, since files are uuids; the sheets in `data/fighters/`; the maps in `data/maps/`; the common actions, objects and creatures) or say plainly that a path is a placeholder (`data/fighters/a.json`). Every procedure SHALL have been tried in the app, or in a headless session, when it is written. The check that a named file exists SHALL report a missing one as a pytest warning, not a failure, so that renaming content never breaks the build.
+
+#### Scenario: A named scenario exists
+- **WHEN** a page names a scenario, map or fighter file as something to run
+- **THEN** that file exists in `data/scenarios/`, `data/maps/` or `data/fighters/`
+
+#### Scenario: A renamed scenario
+- **WHEN** the scenario "Dogs in the Alley" is renamed and a manual page still names it
+- **THEN** `tests/test_manual.py` passes with a warning naming the page and the missing file

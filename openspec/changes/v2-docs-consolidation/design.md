@@ -194,3 +194,34 @@ None left.
 - **The budgets**: Decided (2026-10-29): as in the table; raising one is a one-line edit with a reason.
 - **`next_features/13_faster_simulations.md`**: Decided (2026-10-29): removed. Its one live idea, parallel duels for the rating,
   goes into `architecture.md`'s list of later work.
+
+## What changed in practice
+
+- **The step list was already generated.** `v2-effect-steps` made the `action-steps` block (in `actions.md` and the
+  skill's `references/action_schema.md`, through `generate.py`'s `ALSO_IN`), so it keeps that name; the deltas say
+  `action-steps` where the draft said `step-types`. This change added the refusal of an undocumented step type or
+  field and the tests that the skill's file is checked with the pages. Only `event-types` is new (in
+  `command-line.md`, under "The outcome").
+- **Events have no per-field help.** An event class is described by the first paragraph of its docstring and its
+  fields are listed with their type in words (fighter id, cell, roll total, ...), so `generate.py` refuses an event
+  without a docstring, not a field without help (a dataclass without a docstring gets its signature as `__doc__`,
+  which doesn't count).
+- **The name check is a little wider than designed.** Besides the defined names of the design, it counts the
+  identifier-shaped string literals of `src/` (status keys, event types, action fields) and the keys and strings of
+  the test fixtures' JSON (action and creature ids), which the docs name as data, not as code; and an `EXAMPLES`
+  allowlist holds the sheet, creature and object ids the specs use as worked examples (`aida_grassi`, `wolf_copy`,
+  ...). Without them a third of the findings were data, not stale code. `tests/test_docs.py` takes about 3 s, not
+  under one: parsing `tests/` dominates.
+- **No class above CBO 7 is an engine class**, so `architecture.md` has no CBO entries; `ui.md` lists them all.
+- **`docs/dev/` sizes.** 301 KB in 12 files became 8 files within the budgets (see the table in
+  `tests/test_docs.py`), and CLAUDE.md went from 20.7 KB to under 8 KB.
+- **The agent's base-branch note stays** until `v2` is merged into `main` (its removal belongs to that merge); the
+  note no longer names `docs/v2/plan.md`, which is removed here.
+- **Spec sweep.** After the checker's own noise was dealt with (above), the stale names left in `openspec/specs/`
+  were: `ScriptedRNG` (`action-resolution`, `test-suite`), `compel_worth()` (`fight-ai`), the removed module globals
+  (`fight-state`) and the scenarios' old file names (`user-docs`, twice). Each has a MODIFIED requirement in this
+  change's `specs/` (the whole block, the name replaced by `ScriptedDice`, the compel step's gain, plain words and
+  the scenarios' display names). The warnings go away when the change is archived.
+- **Screenshots.** Rerunning every recipe rewrote eight SVGs (the fight screen, the big map, levels, the move
+  preview, the overview, placement, the start menu's resume and the threat overlay), which hadn't been regenerated
+  since the layout changes of #1-#7.

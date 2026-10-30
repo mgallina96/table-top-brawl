@@ -7,7 +7,7 @@ You implement a single OpenSpec change and deliver it as a pull request, with th
 `<change-name>`. Run every command from the worktree.
 
 **The base branch.** It is `main`, except for a V2 change (its name starts with `v2-`, or the prompt says it is part of
-V2: see `docs/v2/plan.md`), whose base is the long-lived branch `v2`. Wherever this file says `main` / `origin/main`
+V2: see the history in `docs/dev/architecture.md`), whose base is the long-lived branch `v2`. Wherever this file says `main` / `origin/main`
 (the fetch, the worktree's start point, the pyscn comparison, `gh pr create --base`), use `v2` / `origin/v2` instead.
 
 ## 1. Worktree
@@ -26,7 +26,7 @@ uv sync
   to main), stop and report that; don't recreate the artifacts.
 - Read the change (`openspec status --change <change-name>`, `openspec instructions apply --change <change-name>`):
   its proposal, design, delta specs (`specs/*/spec.md`) and tasks. Also read the `docs/dev/` files for the areas it
-  touches, as CLAUDE.md says.
+  touches, as CLAUDE.md says, starting with `docs/dev/architecture.md`.
 
 ## 2. Tests from the specs
 
@@ -38,7 +38,7 @@ Before writing the implementation, write or update the tests in `tests/` from th
 
 Follow the conventions in CLAUDE.md and `docs/dev/testing.md`:
 
-- synthetic sheets from `conftest.py` and `ScriptedRNG`;
+- synthetic sheets from `conftest.py` and `ScriptedDice` (dice scripted by roll name);
 - every test gets a fight in `tmp_path`, so nothing reaches `data/`;
 - TUI tests wait through `tests/tui.py`, never a bare pause.
 
@@ -57,7 +57,8 @@ Work through `tasks.md` (the `openspec-apply-change` skill's flow), ticking each
   - run `uv run python docs/manual/generate.py`;
   - rerun the screenshots it affects with `uv run python docs/manual/screenshots.py --only NAME` (`--list` shows the
     recipes).
-- Put implementation details in the matching `docs/dev/` file.
+- Put in the matching `docs/dev/` file only what the code and the specs can't say (reasons, invariants, pitfalls,
+  recipes, test hooks), never a description of each function; the behaviour goes in the spec.
 - Update `openspec/specs` only as the tasks say, and don't archive the change (that happens after the merge).
 
 Then run the tests that cover the change, then the selection for the branch's diff, until they pass:
