@@ -7,13 +7,14 @@ import copy
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Check, Step, StepCtx, View
+from fights.engine.steps.base import Check, Step, StepCtx, View, Expect
 
 
 class Disarm(Step):
     """The defender drops what they hold."""
 
     kind = "disarm"
+    arranged = False  # the defender's object comes with requires.target_holding
     SLOT = 12.5
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
@@ -26,6 +27,10 @@ class Disarm(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["Makes the defender drop what they hold"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Disarmed`, when the defender holds something."""
+        return [Expect(EV.Disarmed, 1.0 if R.st(ctx.target).get("holding") else 0.0)]
 
 
 class PickUp(Step):
@@ -59,11 +64,16 @@ class PickUp(Step):
         """Words."""
         return ["Needs an object from the ground (o); add one with n"]
 
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
+        """A light object lies next to the attacker."""
+        sc["pick_up"] = True
+
 
 class ThrowHeld(Step):
     """What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."""
 
     kind = "throw_held"
+    arranged = False  # the held object comes with requires.holding_tag
     lists = ("always",)
     stage = "range_first"
     SLOT = 7.0
@@ -84,11 +94,16 @@ class ThrowHeld(Step):
         """Words."""
         return ["Thrown: leaves the hand, hit or miss"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`ObjectThrown`, when the actor holds something."""
+        return [Expect(EV.ObjectThrown, 1.0 if R.st(ctx.actor).get("holding") else 0.0)]
+
 
 class BreakHeld(Step):
     """What the actor holds breaks on a hit when it is breakable."""
 
     kind = "break_held"
+    arranged = False  # the held object comes with requires.holding_tag
     SLOT = 9.5
 
     def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002
@@ -107,3 +122,8 @@ class BreakHeld(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["A breakable object breaks on a hit"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`ObjectBroke`, when what the actor holds is breakable."""
+        held = R.st(ctx.actor).get("holding") or {}
+        return [Expect(EV.ObjectBroke, 1.0 if "breakable" in held.get("tags", []) else 0.0)]

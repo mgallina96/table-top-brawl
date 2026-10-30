@@ -18,6 +18,37 @@ if TYPE_CHECKING:
     from fights.engine.events import Event, Events
 
 
+Dist = tuple[tuple[int, float], ...]  # (value, chance) pairs, by value: an exact distribution
+
+
+def dice_dist(spec: str) -> Dist:
+    """The exact distribution of the sum of dice like "2d6" (a bare "d6" is one die)."""
+    n, _, sides = spec.lower().partition("d")
+    dist: dict[int, float] = {0: 1.0}
+    for _ in range(int(n or 1)):
+        nxt: dict[int, float] = {}
+        for total, p in dist.items():
+            for face in range(1, int(sides) + 1):
+                nxt[total + face] = nxt.get(total + face, 0.0) + p / int(sides)
+        dist = nxt
+    return tuple(sorted(dist.items()))
+
+
+def shifted(dist: Dist, add: int = 0, *, floor: int | None = None, after: int = 0) -> Dist:
+    """`dist` with `add` on every value, at least `floor` if given, then `after` more (merging equal values)."""
+    out: dict[int, float] = {}
+    for v, p in dist:
+        v2 = v + add
+        v2 = max(floor, v2) if floor is not None else v2
+        out[v2 + after] = out.get(v2 + after, 0.0) + p
+    return tuple(sorted(out.items()))
+
+
+def mean(dist: Dist) -> float:
+    """The mean of an exact distribution."""
+    return sum(v * p for v, p in dist)
+
+
 class Expect(NamedTuple):
     """An event a step would emit: its chance, and for a number its exact distribution (the event holds the mean)."""
 
@@ -152,6 +183,7 @@ class Predicate:
     keys: tuple[str, ...] = ()
     stage: str = ""  # "actor" (where the actor stands doesn't matter), "own", "kind", "conditions", "hold"
     against_fixed: str | None = None  # a fixed defender refuses an action carrying it
+    arranged: bool = True  # False: balance.scenario() needs nothing for it (say why in a comment)
 
     def check(self, req: dict, c: Check) -> str | None:  # noqa: ARG002  the legality it adds
         """Why the requirement isn't met (today's reason), or None."""

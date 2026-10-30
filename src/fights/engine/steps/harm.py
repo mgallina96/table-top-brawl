@@ -5,13 +5,14 @@ from __future__ import annotations
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Step, StepCtx, View
+from fights.engine.steps.base import Step, StepCtx, View, Expect, dice_dist, shifted
 
 
 class Damage(Step):
     """Rolls the damage on a hit (dealt later, once soft ground has had its say)."""
 
     kind = "damage"
+    arranged = False  # the baseline defender can be hurt
     SLOT = 9.0
 
     def validate(self, p: dict, a: dict) -> str | None:
@@ -49,6 +50,17 @@ class Damage(Step):
         if p.get("held"):
             lines += _held_lines(p, view, bonus)
         return lines
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`Damaged`: the dice's exact distribution plus the stat bonus, +2 on a crit, at least 1, +1 charged."""
+        spec, stat = p.get("dice"), p.get("stat")
+        held = ctx.held if ctx.held is not None else R.st(ctx.actor).get("holding")
+        if p.get("held") and held:
+            spec, stat, _ = _held_hit(ctx.a, held, p, ctx.margin)
+        if not spec:
+            return []
+        bonus = ((R.stat(ctx.actor, stat) - 4) // 2 if stat else 0) + (2 if ctx.crit else 0)
+        return [Expect(EV.Damaged, 1.0, shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0))]
 
 
 def _held_hit(a: dict, held: dict, p: dict, margin: int | None) -> tuple[str, str | None, list[str]]:
@@ -88,6 +100,7 @@ class Heal(Step):
     """Hit points back for the defender, and back up when it lifts them over 0."""
 
     kind = "heal"
+    arranged = False  # the baseline defender can be healed
     SLOT = 16.0
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
@@ -108,11 +121,16 @@ class Heal(Step):
         """The dice."""
         return [f"Heals {p['dice']} HP"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Healed`: the dice's exact distribution (before the cap at max HP)."""
+        return [Expect(EV.Healed, 1.0, dice_dist(p["dice"]))]
+
 
 class SelfDamage(Step):
     """The actor loses hit points (never below 1)."""
 
     kind = "self_damage"
+    arranged = False  # nothing to arrange
     SLOT = 14.2
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
@@ -128,6 +146,7 @@ class CatchBreath(Step):
     """A self action's stamina gain (and the guard it drops with someone near)."""
 
     kind = "catch_breath"
+    arranged = False  # nothing to arrange
     targets = ("self",)
     SLOT = 14.3
 
@@ -145,3 +164,7 @@ class CatchBreath(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """The gain."""
         return [f"Recovers {p['stamina']} + END//4 stamina"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`CaughtBreath`: the stamina it gives."""
+        return [Expect(EV.CaughtBreath, 1.0, ((p["stamina"] + ctx.actor["stats"]["END"] // 4, 1.0),))]

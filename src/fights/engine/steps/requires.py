@@ -6,6 +6,13 @@ from fights.engine import resolve as R
 from fights.engine.steps.base import Check, Predicate
 
 
+def _b():  # noqa: ANN202  balance sets the scenarios up; it imports the rules, which import this module
+    """The `balance` module, imported when a scenario is arranged."""
+    from fights.engine import balance  # noqa: PLC0415
+
+    return balance
+
+
 class SelfType(Predicate):
     """The actor is one of these creature types."""
 
@@ -17,6 +24,12 @@ class SelfType(Predicate):
         if req.get("self_type") and R.creature_type(c.actor) not in req["self_type"]:
             return f"actor is not {' or '.join(req['self_type'])}"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker is treated as the first type listed."""
+        actor = sc["sheets"][0]
+        if (kinds := req.get("self_type")) and R.creature_type(actor) not in kinds:
+            actor["creature_type"] = kinds[0]
+            sc["notes"].append(f"attacker treated as {kinds[0]}")
 
 
 class SelfTags(Predicate):
@@ -28,6 +41,16 @@ class SelfTags(Predicate):
     def check(self, req: dict, c: Check) -> str | None:
         """The tag requirements."""
         return R.tags_problem(req, c.actor, "actor", "self")
+    def arrange(self, req: dict, sc: dict) -> None:
+        """Give the attacker the tags it must have, and take away the ones it must not."""
+        c = sc["sheets"][0]
+        wanted = list(req.get("self_tags", [])) + (R.tag_groups(req.get("self_tags_any", [])) or [[]])[0]
+        if new := [t for t in wanted if t not in R.tags(c)]:
+            c["tags"] = sorted(R.tags(c) | set(new))
+            sc["notes"].append(f"attacker tagged {', '.join(new)}")
+        if barred := sorted(R.tags(c) & set(req.get("self_tags_not", []))):  # a real sheet given as the matchup
+            c["tags"] = sorted(R.tags(c) - set(barred))
+            sc["notes"].append(f"attacker untagged {', '.join(barred)}")
 
 
 class MinStat(Predicate):
@@ -42,9 +65,8 @@ class MinStat(Predicate):
             if c.actor["stats"][k] < v:
                 return f"needs {k} {v} (has {c.actor['stats'][k]})"
         return None
-
     def arrange(self, req: dict, sc: dict) -> None:
-        """Raise the attacker's stats."""
+        """Raise the attacker's stats to the minimums."""
         actor = sc["sheets"][0]
         for k, v in req.get("min_stat", {}).items():
             if k in actor["stats"] and actor["stats"][k] < v:
@@ -64,6 +86,11 @@ class SelfHas(Predicate):
             if not R.has(c.actor, cond):
                 return f"actor is not {cond}"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker has the conditions."""
+        for cond in req.get("self_has", []):
+            _b().give(sc["actor"], cond, sc["target"])
+            sc["notes"].append(f"attacker is {cond}")
 
 
 class SelfNot(Predicate):
@@ -78,6 +105,8 @@ class SelfNot(Predicate):
             if R.has(c.actor, cond):
                 return f"actor is {cond}"
         return None
+    arranged = False  # the baseline fighter has no conditions
+
 
 
 class EnvTag(Predicate):
@@ -91,6 +120,11 @@ class EnvTag(Predicate):
         if req.get("env_tag") and req["env_tag"] not in c.env:
             return f"scene has no '{req['env_tag']}' (pass --env)"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The scene has the tag."""
+        if req.get("env_tag"):
+            sc["env"].add(req["env_tag"])
+            sc["notes"].append(f"scene has {req['env_tag']}")
 
 
 class HoldingTag(Predicate):
@@ -106,6 +140,11 @@ class HoldingTag(Predicate):
             if req["holding_tag"] not in held.get("tags", []):
                 return f"actor is not holding something {req['holding_tag']}"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker holds an object with the tag."""
+        held = _b().object_with(req["holding_tag"])
+        R.st(sc["actor"])["holding"] = held
+        sc["notes"].append(f"attacker holds {held['name']}")
 
 
 class NotHolding(Predicate):
@@ -119,6 +158,10 @@ class NotHolding(Predicate):
         if req.get("not_holding") and R.st(c.actor).get("holding"):
             return "actor's hands are full"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker's hands are empty (unless a held object is wanted too)."""
+        if not req.get("holding_tag"):
+            R.st(sc["actor"])["holding"] = None
 
 
 class NotClinched(Predicate):
@@ -130,6 +173,8 @@ class NotClinched(Predicate):
     def check(self, req: dict, c: Check) -> str | None:
         """The clinch."""
         return "actor is in a clinch" if req.get("not_clinched") and R.clinched(c.actor) else None
+    arranged = False  # the pair starts out of a clinch unless the action asks for one
+
 
 
 class Clinched(Predicate):
@@ -141,6 +186,9 @@ class Clinched(Predicate):
     def check(self, req: dict, c: Check) -> str | None:
         """The clinch."""
         return "actor is not in a clinch" if req.get("clinched") and not R.clinched(c.actor) else None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The pair is in a clinch."""
+        sc["range"] = "clinch"
 
 
 class NotInReach(Predicate):
@@ -156,6 +204,9 @@ class NotInReach(Predicate):
             if near:
                 return f"actor is within reach of {', '.join(near)}"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The pair stands apart."""
+        sc["range"] = "apart"
 
 
 class SelfNear(Predicate):
@@ -167,6 +218,9 @@ class SelfNear(Predicate):
     def check(self, req: dict, c: Check) -> str | None:
         """The features."""
         return R.near_problem(c.actor, req.get("self_near", []), "actor", c.grid)
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker stands next to the features."""
+        sc["near"]["actor"] = list(req.get("self_near", []))
 
 
 class TargetType(Predicate):
@@ -180,6 +234,12 @@ class TargetType(Predicate):
         if req.get("target_type") and R.creature_type(c.target) not in req["target_type"]:
             return f"defender is not {' or '.join(req['target_type'])}"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender is treated as the first type listed."""
+        target = sc["sheets"][1]
+        if (kinds := req.get("target_type")) and R.creature_type(target) not in kinds:
+            target["creature_type"] = kinds[0]
+            sc["notes"].append(f"defender treated as {kinds[0]}")
 
 
 class TargetTags(Predicate):
@@ -191,6 +251,16 @@ class TargetTags(Predicate):
     def check(self, req: dict, c: Check) -> str | None:
         """The tag requirements."""
         return R.tags_problem(req, c.target, "defender", "target")
+    def arrange(self, req: dict, sc: dict) -> None:
+        """Give the defender the tags it must have, and take away the ones it must not."""
+        c = sc["sheets"][1]
+        wanted = list(req.get("target_tags", [])) + (R.tag_groups(req.get("target_tags_any", [])) or [[]])[0]
+        if new := [t for t in wanted if t not in R.tags(c)]:
+            c["tags"] = sorted(R.tags(c) | set(new))
+            sc["notes"].append(f"defender tagged {', '.join(new)}")
+        if barred := sorted(R.tags(c) & set(req.get("target_tags_not", []))):  # a real sheet given as the matchup
+            c["tags"] = sorted(R.tags(c) - set(barred))
+            sc["notes"].append(f"defender untagged {', '.join(barred)}")
 
 
 class TargetNear(Predicate):
@@ -202,6 +272,9 @@ class TargetNear(Predicate):
     def check(self, req: dict, c: Check) -> str | None:
         """The features."""
         return R.near_problem(c.target, req.get("target_near", []), "defender", c.grid)
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender stands next to the features."""
+        sc["near"]["defender"] = list(req.get("target_near", []))
 
 
 class TargetHas(Predicate):
@@ -216,6 +289,11 @@ class TargetHas(Predicate):
             if not R.has(c.target, cond):
                 return f"defender is not {cond}"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender has the conditions."""
+        for cond in req.get("target_has", []):
+            _b().give(sc["target"], cond, sc["actor"])
+            sc["notes"].append(f"defender is {cond}")
 
 
 class TargetNot(Predicate):
@@ -230,6 +308,8 @@ class TargetNot(Predicate):
             if R.has(c.target, cond):
                 return f"defender is {cond}"
         return None
+    arranged = False  # the baseline fighter has no conditions
+
 
 
 class TargetHasAny(Predicate):
@@ -244,6 +324,12 @@ class TargetHasAny(Predicate):
         if groups and not any(all(R.has(c.target, cond) for cond in g) for g in groups):
             return "defender needs one of: " + " / ".join("+".join(g) for g in groups)
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender has the first group's conditions."""
+        groups = [[g] if isinstance(g, str) else g for g in req.get("target_has_any", [])]
+        for cond in groups[0] if groups else []:
+            _b().give(sc["target"], cond, sc["actor"])
+            sc["notes"].append(f"defender is {cond}")
 
 
 class TargetPinnedBySelf(Predicate):
@@ -258,6 +344,13 @@ class TargetPinnedBySelf(Predicate):
         if req.get("target_pinned_by_self") and R.pinned_by(c.target) != R.fid(c.actor):
             return "defender is not pinned by actor"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """In a clinch, with the defender pinned by the attacker."""
+        if sc["phase"] == "range":
+            sc["range"] = "clinch"
+        elif req.get("target_pinned_by_self"):
+            _b().give(sc["target"], "pinned", sc["actor"])
+            sc["notes"].append("defender is pinned by the attacker")
 
 
 class TargetHolding(Predicate):
@@ -271,6 +364,10 @@ class TargetHolding(Predicate):
         if req.get("target_holding") and not R.st(c.target).get("holding"):
             return "defender is not holding anything"
         return None
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender holds a light object."""
+        R.st(sc["target"])["holding"] = _b().object_with("light")
+        sc["notes"].append(f"defender holds {R.st(sc['target'])['holding']['name']}")
 
 
 class TargetPinsSomeone(Predicate):
@@ -284,3 +381,7 @@ class TargetPinsSomeone(Predicate):
         if req.get("target_pins_someone") and not R.held_by(c.target, c.others):
             return "defender is not holding anyone down"
         return None
+
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender pins a bystander."""
+        sc["bystander_pinned"] = True

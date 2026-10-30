@@ -68,10 +68,10 @@
 
 ## 5. Balance and expectations
 
-- [ ] 5.1 `arrange()` on every predicate and step; `balance.scenario()` built from them (design Decision 10);
+- [x] 5.1 `arrange()` on every predicate and step; `balance.scenario()` built from them (design Decision 10);
   `rolls()`, `reach()`, `builder_score()` on steps
-- [ ] 5.2 `expected()` on every step (design Decision 9)
-- [ ] 5.3 Tests: `test_scenarios_make_every_shipped_action_legal` passes; a registry test fails for a class without
+- [x] 5.2 `expected()` on every step (design Decision 9)
+- [x] 5.3 Tests: `test_scenarios_make_every_shipped_action_legal` passes; a registry test fails for a class without
   `arrange()` (unless `arranged = False`); per step, `expected()` agrees with `apply()`: the same event types, and
   for `damage` / `heal` the mean of the distribution equals the exact mean of the dice with the bonuses; over the
   fixture actions, expected damage weighted by `balance.odds()` matches `balance.simulate()` within tolerance;

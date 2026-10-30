@@ -182,6 +182,31 @@ def fixture_problem(a: dict, target: dict) -> str | None:
     return None
 
 
+# What balance.scenario() asks to be arranged, phase by phase, in this order: the sheets (stats, types, tags), where
+# the pair stands (range, a step in first), the features beside them, their conditions, what they hold and the scene's
+# tags, and the rest of the scene (a bystander, an object, a chosen target).
+ARRANGE: dict[str, tuple] = {
+    "sheets": (MinStat, SelfType, SelfTags, TargetTags, TargetType),
+    "range": (NotInReach, Clinched, TargetPinnedBySelf, CloseIn),
+    "near": (SelfNear, TargetNear),
+    "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf),
+    "hands": (EnvTag, HoldingTag, NotHolding, TargetHolding),
+    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel),
+}
+
+
+def arrange(a: dict, sc: dict, phase: str) -> None:
+    """Let every predicate and step of this action that has something to set up do it, for this phase of `sc`."""
+    sc["phase"] = phase
+    req = a.get("requires") or {}
+    for cls in ARRANGE[phase]:
+        if issubclass(cls, Step):
+            for p in query.steps(a, cls.kind):
+                STEPS[cls.kind].arrange(p, sc)
+        elif not req.keys().isdisjoint(cls.keys):
+            next(p for p in PREDICATES if type(p) is cls).arrange(req, sc)
+
+
 def _below_tier(p: dict, name: str, margin: int | None) -> bool:
     """Whether the roll's margin is under the step's `min_margin` (a tier of an on_hit or on_crit step)."""
     return name in query.HIT_LISTS and margin is not None and margin < p.get("min_margin", 0)
@@ -194,6 +219,12 @@ def run(ctx: StepCtx, lo: float, hi: float) -> None:
     step whose `min_margin` the roll's margin didn't reach is skipped. Within a slot the steps keep their list order
     (`on_hit` before `on_crit`).
     """
+    for step, p in _plays(ctx, lo, hi):
+        step.apply(p, ctx)
+
+
+def _plays(ctx: StepCtx, lo: float, hi: float) -> list[tuple[Step, dict]]:
+    """The (step, params) that play in slots [lo, hi) of this outcome, in the order they play."""
     names = ["before", "always"]
     names += ["on_hit"] if ctx.hit else ["on_miss"]
     names += ["on_crit"] if ctx.crit else []
@@ -205,8 +236,13 @@ def run(ctx: StepCtx, lo: float, hi: float) -> None:
             slot = step.slot(p, name)
             if lo <= slot < hi and not _below_tier(p, name, ctx.margin):
                 items.append((slot, len(items), step, p))
-    for _, _, step, p in sorted(items, key=lambda t: t[:2]):
-        step.apply(p, ctx)
+    return [(step, p) for _, _, step, p in sorted(items, key=lambda t: t[:2])]
+
+
+def expect(ctx: StepCtx) -> list[Expect]:
+    """What the action would do in the outcome class `ctx` describes (hit, crit, margin, charged): each step's
+    expectation in the order they play. Draws no dice and changes nothing."""
+    return [e for step, p in _plays(ctx, 0, 100) for e in step.expected(p, ctx)]
 
 
 def action_problem(a: dict) -> str | None:

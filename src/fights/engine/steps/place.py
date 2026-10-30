@@ -9,7 +9,7 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Check, Step, StepCtx, View
+from fights.engine.steps.base import Check, Step, StepCtx, View, Expect
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,6 +34,7 @@ class Clinch(Step):
     """The pair ends up in a clinch (when they stand next to each other)."""
 
     kind = "clinch"
+    arranged = False  # the pair stands next to each other
     against_fixed = "grappled"
     SLOT = 11.0
 
@@ -55,6 +56,7 @@ class Unclinch(Step):
     """Every grapple between the pair ends: they stand at striking range."""
 
     kind = "unclinch"
+    arranged = False  # the pair stands next to each other
     SLOT = 11.0
 
     def validate(self, p: dict, a: dict) -> str | None:
@@ -75,6 +77,7 @@ class SlipAway(Step):
     """The actor steps one cell out of reach, or stays put out of the grip when there is no room."""
 
     kind = "slip_away"
+    arranged = False  # the arena has room to step away
     uses = ("away",)
     carries_movement = True
     stage = "own"
@@ -109,6 +112,7 @@ class Throw(Step):
     """A throw: the grapple ends and the defender lands next to the thrower (on `land` when it is one of the cells)."""
 
     kind = "throw"
+    arranged = False  # a clinch (range) and room next to the thrower come with the placement
     uses = ("land",)
     against_fixed = "moved"
     SLOT = 11.1
@@ -141,6 +145,10 @@ class Throw(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["Throws the defender: they land next to you"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Landed`."""
+        return [Expect(EV.Landed, 1.0)]
 
 
 class CloseIn(Step):
@@ -187,6 +195,10 @@ class CloseIn(Step):
         """Words."""
         return ["Steps in first from 2 cells away"]
 
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
+        """The pair stands 2 cells apart: the action steps in first."""
+        sc["closing"] = True
+
 
 def _movement_check(kind: str, c: Check) -> str | None:
     """A movement action (`dash`, `disengage`) needs somewhere to go: the cell given, or one that gains ground."""
@@ -222,6 +234,7 @@ class Dash(Step):
     """The action is the turn's movement: taken (and paid) even if the way stops it, up to twice the speed."""
 
     kind = "dash"
+    arranged = False  # the arena is open
     lists = ("before",)
     uses = ("to",)
     carries_movement = True
@@ -260,6 +273,7 @@ class Disengage(Step):
     """On a hit the actor gets away: up to the speed, free of the enemies next to them."""
 
     kind = "disengage"
+    arranged = False  # the arena is open
     uses = ("to",)
     carries_movement = True
     stage = "late"
@@ -296,6 +310,7 @@ class Push(Step):
     """The defender is pushed straight away from the actor, stopping before a wall or someone else."""
 
     kind = "push"
+    arranged = False  # the arena is open
     against_fixed = "moved"
     conflicts = ("dash", "disengage", "drag")
     SLOT = 11.4
@@ -328,11 +343,16 @@ class Push(Step):
         """Words."""
         return [f"Pushes the defender {p['cells']} cell{'s' if p['cells'] > 1 else ''} away"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`Pushed`: the cells it would move them, at most."""
+        return [Expect(EV.Pushed, 1.0, ((p["cells"], 1.0),))]
+
 
 class Drag(Step):
     """A clinch action: the actor goes ahead, the defender follows into the cell they left, still clinched."""
 
     kind = "drag"
+    arranged = False  # a clinch (range) and room come with the placement
     uses = ("to",)
     against_fixed = "moved"
     carries_movement = True
@@ -401,6 +421,10 @@ class Drag(Step):
         """Words."""
         return [f"Drags the defender up to {p['cells']} cells, still clinched"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Dragged`."""
+        return [Expect(EV.Dragged, 1.0)]
+
 
 def _drag_miss(
     to: tuple[int, int], actor: dict, target: dict, scene: Sequence[dict], grid: dict, *, across: bool
@@ -420,6 +444,7 @@ class Flee(Step):
     """On a hit the actor gets away and leaves the fight."""
 
     kind = "flee"
+    arranged = False  # range [apart] and not_in_reach come with the requirements
     carries_movement = True
     stage = "own"
     SLOT = 18.2
@@ -441,3 +466,7 @@ class Flee(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return ["Gets away on a hit and leaves the fight"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Fled`."""
+        return [Expect(EV.Fled, 1.0)]

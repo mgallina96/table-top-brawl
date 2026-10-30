@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Check, Step, StepCtx, View
+from fights.engine.steps.base import Check, Step, StepCtx, View, Expect
 
 
 class Compel(Step):
@@ -44,3 +45,16 @@ class Compel(Step):
         if spec.get("broken_by_damage"):
             out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage")
         return out
+
+    def arrange(self, p: dict, sc: dict) -> None:
+        """A compulsion that sends the defender after a chosen target is given the bystander."""
+        sc["choose"] = p.get("target") == "choose"
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`Compelled`: the turns they obey, from the resist check that can shake it off after each but the last."""
+        spec = Q.compel({"on_hit": [{"step": "compel", **p}]})
+        stat = R.stat(ctx.target, spec["resist"]["stat"])
+        shakes = sum(1 for d in range(1, 11) if d + stat >= spec["resist"]["dc"]) / 10
+        turns = spec["turns"]
+        dist = [(k, (1 - shakes) ** (k - 1) * shakes) for k in range(1, turns)] + [(turns, (1 - shakes) ** (turns - 1))]
+        return [Expect(EV.Compelled, 1.0, tuple((k, pk) for k, pk in dist if pk > 0))]

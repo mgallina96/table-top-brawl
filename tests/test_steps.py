@@ -269,3 +269,104 @@ class TestChecks:
 
 def test_the_context_is_a_plain_value():
     assert {f.name for f in dataclasses.fields(ST.StepCtx)} >= {"actor", "a", "target", "hit", "crit", "margin", "dmg"}
+
+
+# --------------------------------------------------------------------------- arranging scenarios and expecting
+
+
+def test_every_class_arranges_or_says_why_not():
+    arranged = {c for items in ST.ARRANGE.values() for c in items}
+    for cls in (*ST.STEP_CLASSES, *ST.PREDICATE_CLASSES):
+        assert cls in arranged or cls.arranged is False, f"{cls.__name__} has no arrange() and is not `arranged = False`"
+    for cls in arranged:
+        assert cls.arranged is not False and "arrange" in vars(cls), cls.__name__
+
+
+def fixture_actions():
+    from test_steps_golden import fixture_actions as fx  # noqa: PLC0415
+
+    return fx()
+
+
+def ctx_for(a, sc, *, crit=False):
+    """A context to ask the expectations in, for the scenario `sc` of action `a`."""
+    return ST.StepCtx(
+        actor=sc["actor"], a=a, target=sc["defender"], obj=sc["obj"], others=sc["others"], scene=[], grid=sc["grid"],
+        sides=None, dice=None, ev=None, trail={}, hit=True, crit=crit, margin=7 if crit else 3,
+        charged=bool(sc["to"]),
+    )  # fmt: skip
+
+
+def test_expected_damage_is_the_dice_with_the_bonuses(make_char):
+    a, b = make_char("A", stats={"STR": 6}), make_char("B")
+    hay = action(roll={"attack": "STR", "defense": "AGI"}, on_hit=[{"step": "damage", "dice": "1d8", "stat": "STR"}])
+    ctx = ST.StepCtx(actor=a, a=hay, target=b, obj=None, others=[a, b], scene=[], grid={}, sides=None, dice=None,
+                     ev=None, trail={}, margin=3)  # fmt: skip
+    [e] = ST.expect(ctx)
+    assert e.event is EV.Damaged and e.p == 1.0
+    assert dict(e.dist) == {n: 1 / 8 for n in range(2, 10)}  # 1d8 + 1
+    from fights.engine.steps.base import mean  # noqa: PLC0415
+
+    assert mean(e.dist) == pytest.approx(5.5)
+    ctx.crit = True
+    assert mean(ST.expect(ctx)[0].dist) == pytest.approx(7.5)
+    ctx.charged = True
+    assert mean(ST.expect(ctx)[0].dist) == pytest.approx(8.5)
+
+
+def test_a_heal_is_the_dice_exactly():
+    from fights.engine.steps.base import mean  # noqa: PLC0415
+
+    [e] = ST.STEPS["heal"].expected({"step": "heal", "dice": "2d4"}, None)
+    assert e.event is EV.Healed and mean(e.dist) == pytest.approx(5.0)
+
+
+def test_expectations_name_the_events_the_steps_emit():
+    """In a crit scenario of every fixture action: an event a step with an expectation emits is expected, and an event
+    expected for sure is emitted (the dice here are scripted so nothing resists)."""
+    from conftest import ScriptedDice as SD  # noqa: PLC0415
+    from fights.engine import balance as B  # noqa: PLC0415
+
+    owned = {EV.Damaged, EV.Healed, EV.Pushed, EV.Landed, EV.Dragged, EV.Fled, EV.Disarmed, EV.ObjectThrown,
+             EV.ObjectBroke, EV.SubmissionProgress, EV.Compelled, EV.Released}  # fmt: skip
+    for source, a in fixture_actions():
+        sc = B.scenario(a, B.baseline(), B.baseline())
+        cmd = B.scenario_command(a, sc)
+        if R.why_not(sc["state"], cmd):
+            continue
+        want = ST.expect(ctx_for(a, sc, crit=True))
+        dice = SD({"attack": 10, "defense": 1}, otherwise=1, spare=True)
+        _, out = R.resolve(sc["state"], cmd, dice)
+        if out.result not in ("crit", "auto"):
+            continue
+        got = {type(e) for e in out.events} & owned
+        expected = {e.event for e in want}
+        assert got <= expected, f"{source}: {a['id']} emitted {got - expected} unexpectedly"
+        sure = {e.event for e in want if e.p == 1.0} & owned
+        assert sure <= got | {EV.Damaged}, f"{source}: {a['id']} expected {sure - got}"
+
+
+def test_expected_damage_matches_the_simulation():
+    """Over the fixture actions that deal damage: the expected damage weighted by the exact odds of the scenario is what
+    balance.simulate() averages (within the noise of 2000 runs)."""
+    from fights.engine import balance as B  # noqa: PLC0415
+    from fights.engine.steps.base import mean  # noqa: PLC0415
+
+    checked = 0
+    for source, a in fixture_actions():
+        if not Q.damage_dice(a) or not Q.rolls(a) or a["target"] == "self":
+            continue
+        sc = B.scenario(a, B.baseline(), B.baseline())
+        if R.why_not(sc["state"], B.scenario_command(a, sc)):
+            continue
+        atk, dfn = B.roll_bonuses(a, sc)
+        hit, crit = B.odds(atk, dfn)
+        plain = ST.expect(ctx_for(a, sc))
+        big = ST.expect(ctx_for(a, sc, crit=True))
+        m1 = sum(mean(e.dist) for e in plain if e.event is EV.Damaged)
+        m2 = sum(mean(e.dist) for e in big if e.event is EV.Damaged)
+        want = (hit - crit) * m1 + crit * m2
+        got = sum(B.simulate(a, sc, 1500)["damage"]) / 1500
+        assert got == pytest.approx(want, abs=0.45), f"{source}: {a['id']}"
+        checked += 1
+    assert checked > 10

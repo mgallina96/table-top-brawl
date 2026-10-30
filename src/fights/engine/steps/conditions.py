@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fights.engine import events as EV
 from fights.engine import resolve as R
-from fights.engine.steps.base import Step, StepCtx, View
+from fights.engine.steps.base import Step, StepCtx, View, Expect
 
 
 def _who(p: dict) -> str:
@@ -24,6 +24,7 @@ class Condition(Step):
     """A condition on the defender or the actor; the ones of one side are applied together, at the end of their slot."""
 
     kind = "condition"
+    arranged = False  # the baseline fighters can take any condition
     lists = ("on_hit", "on_crit", "on_miss")
     targets = ("opponent", "self")
     once = False
@@ -51,11 +52,16 @@ class Condition(Step):
         text = f"{p['cond']}{_margin_words(p)}"
         return [f"{when}{who}: {text}" if when else f"{who.capitalize()}: {text}"]
 
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`ConditionApplied`."""
+        return [Expect(EV.ConditionApplied, 1.0)]
+
 
 class Remove(Step):
     """Conditions taken off the defender or the actor."""
 
     kind = "remove"
+    arranged = False  # nothing to arrange (the conditions come with the requirements, if the action needs them)
     targets = ("opponent", "self")
     once = False
 
@@ -94,6 +100,14 @@ class Remove(Step):
         """Who loses what."""
         who = "Self loses" if _who(p) == "self" else "Defender loses"
         return [f"{who}: {', '.join(p['conds'])}"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`ConditionRemoved` for a removal that reports (the defender's, or the actor's in a self action)."""
+        if _who(p) == "self" and ctx.a.get("target") != "self":
+            return []
+        who = ctx.actor if _who(p) == "self" else ctx.target
+        had = any(R.has(who, c) for c in p["conds"] if c != "unconscious")
+        return [Expect(EV.ConditionRemoved, 1.0 if had else 0.0)]
 
 
 def _take_off(target: dict, cond: str, ev: R.Events) -> None:

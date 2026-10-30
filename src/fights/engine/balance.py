@@ -35,6 +35,7 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import resolve as R
+from fights.engine import steps as ST
 from fights.engine.steps import query as Q
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
@@ -1351,7 +1352,7 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
     grid = sc["grid"]
     actor, target = sc["actor"], sc["defender"]
     ap, tp = R.position(actor), R.position(target)
-    want = {"actor": list(req.get("self_near", [])), "defender": list(req.get("target_near", []))}
+    want = {"actor": list(req.get("self_near") or []), "defender": list(req.get("target_near") or [])}
     for who, tags in want.items():
         for tag in tags:
             if not any(tag in c["tags"] for c in grid["cells"].values()):
@@ -1383,33 +1384,49 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
 
 
 def scenario(a: dict, attacker: dict, defender: dict) -> dict:
-    """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}."""
+    """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}.
+
+    The action's requirement predicates and steps set the scene up (`steps.arrange()`, phase by phase: the sheets, where
+    the pair stands, the features beside them, conditions, hands and tags, a bystander, an object, a chosen target).
+    """
     Q.forget(a)  # an action edited in place is read again
     sheets = [fighter(attacker, "Attacker"), fighter(defender, "Defender"), fighter(defender, "Bystander")]
-    notes = []
-    req = a.get("requires", {})
-    _meet_requirements(req, sheets[0], sheets[1], notes)
+    sc: dict = {
+        "notes": [],
+        "sheets": sheets,
+        "env": set(),
+        "near": {},
+        "range": (a.get("range") or list(R.RANGES))[0],
+        "closing": False,
+        "bystander_pinned": False,
+        "pick_up": False,
+        "choose": False,
+    }
+    notes = sc["notes"]
+    ST.arrange(a, sc, "sheets")
     defs = R.make_defs(sheets, R.default_grid())
     work = R.new_state(defs, [R.fid(c) for c in sheets]).thaw()
     actor, target, third = work.fighters
+    sc.update(actor=actor, target=target, third=third)
     s = R.st(actor)
     s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
     self_target = a.get("target", "opponent") == "self"
-    r = _place_at_range(a, req, actor, target, notes, self_target=self_target)
-    grid = _place_near_features(a, req, r, actor, target, notes=notes, self_target=self_target)
-    to = _charge_run_up(a, actor, target, grid, notes) if Q.charge(a) and not self_target else None
-    _give_conditions(req, actor, target, notes)
-    env = set()
-    if req.get("env_tag"):
-        env.add(req["env_tag"])
-        notes.append(f"scene has {req['env_tag']}")
-    _set_holdings(req, s, target, notes)
-    if req.get("target_pins_someone") or Q.interrupt(a) is not None:
+    ST.arrange(a, sc, "range")
+    if Q.vs_clinchers(a):
+        sc["range"] = "clinch"
+    r = _place_at_range(sc, actor, target, self_target=self_target)
+    ST.arrange(a, sc, "near")
+    grid = _place_near_features(sc, r, actor, target, self_target=self_target)
+    to = _charge_run_up(a, sc, actor, target, grid) if Q.charge(a) and not self_target else None
+    ST.arrange(a, sc, "conditions")
+    ST.arrange(a, sc, "hands")
+    ST.arrange(a, sc, "scene")
+    if sc["bystander_pinned"]:
         give(third, "pinned", target)
         notes.append("defender is pinning a bystander")
-    obj = _object_to_pick_up(actor, grid, notes) if Q.picks_up(a) else None
-    spec = Q.compel(a)
-    compel_target = third if spec and spec["target"] == "choose" else None
+    obj = _object_to_pick_up(actor, grid, notes) if sc["pick_up"] else None
+    compel_target = third if sc["choose"] else None
+    env = sc["env"]
     state = work.freeze().replace(
         defs=defs.with_grid(grid), env=frozenset(env), ground=(obj,) if obj is not None else ()
     )
@@ -1441,74 +1458,47 @@ def scenario_command(a: dict, sc: dict) -> R.Command:
     )
 
 
-def _meet_requirements(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
-    """scenario()'s stats, creature types and tags the action requires, given to the attacker and the defender."""
-    for k, v in req.get("min_stat", {}).items():
-        if k in actor["stats"] and actor["stats"][k] < v:
-            actor["stats"][k] = v
-            notes.append(f"attacker {k} raised to {v} (min_stat)")
-    if (self_type := req.get("self_type")) and R.creature_type(actor) not in self_type:
-        actor["creature_type"] = self_type[0]
-        notes.append(f"attacker treated as {self_type[0]}")
-    for who, c in (("self", actor), ("target", target)):
-        wanted = list(req.get(f"{who}_tags", [])) + (R.tag_groups(req.get(f"{who}_tags_any", [])) or [[]])[0]
-        if new := [t for t in wanted if t not in R.tags(c)]:
-            c["tags"] = sorted(R.tags(c) | set(new))
-            notes.append(f"{'attacker' if who == 'self' else 'defender'} tagged {', '.join(new)}")
-        if barred := sorted(R.tags(c) & set(req.get(f"{who}_tags_not", []))):  # a real sheet given as the matchup
-            c["tags"] = sorted(R.tags(c) - set(barred))
-            notes.append(f"{'attacker' if who == 'self' else 'defender'} untagged {', '.join(barred)}")
-    if (target_type := req.get("target_type")) and R.creature_type(target) not in target_type:
-        target["creature_type"] = target_type[0]
-        notes.append(f"defender treated as {target_type[0]}")
+def _place_at_range(sc: dict, actor: dict, target: dict, *, self_target: bool) -> str:
+    """scenario()'s range: the pair placed at the range the predicates and steps settled on; returns that range.
 
-
-def _place_at_range(a: dict, req: dict, actor: dict, target: dict, notes: list[str], *, self_target: bool) -> str:
-    """scenario()'s range: the pair placed at the action's first range; returns that range.
-
-    scenario()'s range: the attacker and the defender placed at the action's first range (apart, clinch when it requires
-    one); returns that range.
+    The pair is placed on the arena: adjacent, or 3 cells apart; a closing action is used from 2 cells apart, stepping in
+    first.
     """
-    ranges = a.get("range") or list(R.RANGES)
-    r = "apart" if req.get("not_in_reach") else ranges[0]
-    if req.get("clinched") or Q.vs_clinchers(a) or req.get("target_pinned_by_self"):
-        r = "clinch"
+    r = sc["range"]
     if not self_target or r == "clinch":
         R.set_range_scene(actor, target, r)  # placed on the arena: adjacent, or 3 cells apart
-        if r == "apart" and Q.closing(a):  # tackle, lunge: used from 2 cells, stepping in first
+        if r == "apart" and sc["closing"]:  # tackle, lunge: used from 2 cells, stepping in first
             ax, ay = R.position(actor)
             R.st(target)["position"] = [ax + 2, ay]
-            notes.append("2 cells apart (closes in first)")
+            sc["notes"].append("2 cells apart (closes in first)")
     if r != "apart":
-        notes.append(f"at {r} range")
+        sc["notes"].append(f"at {r} range")
     return r
 
 
-def _place_near_features(
-    a: dict, req: dict, r: str, actor: dict, target: dict, *, notes: list[str], self_target: bool
-) -> dict:
-    """scenario()'s grid: the default arena with the features the action wants; returns the grid.
+def _place_near_features(sc: dict, r: str, actor: dict, target: dict, *, self_target: bool) -> dict:
+    """scenario()'s grid: the default arena with the features the predicates asked for; returns the grid.
 
-    scenario()'s grid: the default arena, with the features the action wants next to the attacker or the defender
-    (placing them by those features); returns the grid.
+    The features go next to the attacker or the defender (placing them by those features).
     """
     grid = R.default_grid()
+    notes = sc["notes"]
     if R.position(actor) is None:  # a self action: stands somewhere so features and objects can be next to them
         R.st(actor)["position"] = list(R.start_cell(grid))
-    sc = {"actor": actor, "defender": target, "grid": grid}
-    if not self_target and (req.get("self_near") or req.get("target_near")):
-        place_by_features(sc, req, r, closing=Q.closing(a) and r == "apart", notes=notes)
-    elif self_target and req.get("self_near"):
-        sc["grid"] = (
-            add_feature(grid, req["self_near"][0], R.position(actor))
-            if not any(req["self_near"][0] in c["tags"] for c in grid["cells"].values())
-            else grid
+    near = {"self_near": sc["near"].get("actor"), "target_near": sc["near"].get("defender")}
+    box = {"actor": actor, "defender": target, "grid": grid}
+    if not self_target and (near["self_near"] or near["target_near"]):
+        place_by_features(box, near, r, closing=sc["closing"] and r == "apart", notes=notes)
+    elif self_target and near["self_near"]:
+        tag = near["self_near"][0]
+        box["grid"] = (
+            add_feature(grid, tag, R.position(actor)) if not any(tag in c["tags"] for c in grid["cells"].values()) else grid
         )
-        notes.append(f"attacker next to {feature_name(sc['grid'], req['self_near'][0])}")
-    return sc["grid"]
+        notes.append(f"attacker next to {feature_name(box['grid'], tag)}")
+    return box["grid"]
 
 
-def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[str]) -> tuple[int, int] | None:
+def _charge_run_up(a: dict, sc: dict, actor: dict, target: dict, grid: dict) -> tuple[int, int] | None:
     """scenario()'s charge: the defender 3 cells away in a straight line with room to run (2 cells).
 
     Returns the cell the attacker moves to first, None when there is no room.
@@ -1526,35 +1516,9 @@ def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[s
     if step:
         R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
         R.prune_grapples(actor.scene, grid)
-        to = (ax + (1 if Q.closing(a) else 2) * step[0], ay + (1 if Q.closing(a) else 2) * step[1])
-        notes.append("a straight run-up of 2 cells")
+        to = (ax + (1 if sc["closing"] else 2) * step[0], ay + (1 if sc["closing"] else 2) * step[1])
+        sc["notes"].append("a straight run-up of 2 cells")
     return to
-
-
-def _give_conditions(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
-    """scenario()'s conditions the action requires on the attacker and the defender."""
-    for c in req.get("self_has", []):
-        give(actor, c, target)
-        notes.append(f"attacker is {c}")
-    groups = [[g] if isinstance(g, str) else g for g in req.get("target_has_any", [])]
-    for c in req.get("target_has", []) + (groups[0] if groups else []):
-        give(target, c, actor)
-        notes.append(f"defender is {c}")
-    if req.get("target_pinned_by_self"):
-        give(target, "pinned", actor)
-        notes.append("defender is pinned by the attacker")
-
-
-def _set_holdings(req: dict, s: dict, target: dict, notes: list[str]) -> None:
-    """scenario()'s held objects: what the attacker (status `s`) and the defender hold, as the action requires."""
-    if req.get("holding_tag"):
-        s["holding"] = object_with(req["holding_tag"])
-        notes.append(f"attacker holds {s['holding']['name']}")
-    elif req.get("not_holding"):
-        s["holding"] = None
-    if req.get("target_holding"):
-        R.st(target)["holding"] = object_with("light")
-        notes.append(f"defender holds {R.st(target)['holding']['name']}")
 
 
 def _object_to_pick_up(actor: dict, grid: dict, notes: list[str]) -> dict:

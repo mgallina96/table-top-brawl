@@ -5,13 +5,14 @@ from __future__ import annotations
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Check, Step, StepCtx, View
+from fights.engine.steps.base import Check, Step, StepCtx, View, Expect
 
 
 class Submission(Step):
     """A hold: each hit adds 1 to the defender's progress; at lock_at they are locked."""
 
     kind = "submission"
+    arranged = False  # the pin comes with requires.target_pinned_by_self
     against_fixed = "grappled"
     SLOT = 18.0
 
@@ -42,6 +43,22 @@ class Submission(Step):
             )
         if sub.get("yield_check"):
             out.append("  one nerve check to yield when the lock closes")
+        return out
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """The progress, the lock when this hit reaches it, the pass-out check and its chance, the yield check."""
+        spec = {"lock_at": 2, **{k: v for k, v in p.items() if k not in ("step", "min_margin")}}
+        rel = R.hold_on(ctx.target)
+        n = (rel["progress"] if rel is not None and rel["holder"] == R.fid(ctx.actor) else 0) + 1
+        locks = n >= spec["lock_at"]
+        out = [Expect(EV.SubmissionProgress, 1.0, ((n, 1.0),)), Expect(EV.Locked, 1.0 if locks else 0.0)]
+        if locks and (po := spec.get("pass_out")) and n >= po["at"]:
+            needed = po.get("dc", 10) + n - po["at"]
+            stat = R.stat(ctx.target, po.get("check", "END"))
+            fails = sum(1 for d in range(1, 11) if d + stat < needed) / 10
+            out += [Expect(EV.Checked, 1.0), Expect(EV.PassedOut, fails)]
+        if locks and spec.get("yield_check") and n == spec["lock_at"]:
+            out.append(Expect(EV.Checked, 1.0))
         return out
 
 
@@ -75,3 +92,11 @@ class BreakHolds(Step):
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
         return [f"Breaks the defender's hold on whoever they pin: those two end up {p.get('range', 'striking')}"]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
+        """The defender pins a bystander."""
+        sc["bystander_pinned"] = True
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Released`, when the defender holds someone down."""
+        return [Expect(EV.Released, 1.0 if R.held_by(ctx.target, ctx.others) else 0.0)]
