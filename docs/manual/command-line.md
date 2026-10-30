@@ -166,6 +166,284 @@ The fields a narrator needs:
 
 Ending the fight, or letting someone yield, is up to you.
 
+### Event types
+
+`events` is the turn's record, one entry per fact, each with a `type` and its fields (fighters by id, cells as `[x, y]`). Every event the program can write:
+
+<!-- generated: event-types -->
+
+### `Attacked`
+
+The attack against the defence, with what counted in them (only a rolled action has one).
+
+Fields: `actor` (fighter id), `target` (fighter id), `attack` (roll total), `defense` (roll total), `margin` (number), `result` (text), `flanked_by` (fighter id, or none), `high_ground` (text, or none), `high_ground_level` (text, or none), `on_stairs` (text, or none), `dark` (yes / no), `range_mod` (number, or none), `escape_penalty` (number, or none), `cover` (object, or none).
+
+### `BackUp`
+
+`who` was healed over 0 HP: up again, weakened.
+
+Fields: `who` (fighter id).
+
+### `CaughtBreath`
+
+`who` gained `stamina`; `exposed` when someone was near enough to drop their guard for it.
+
+Fields: `who` (fighter id), `stamina` (number), `exposed` (yes / no).
+
+### `Charged`
+
+A straight run of two cells or more ended next to the defender.
+
+Fields: `who` (fighter id), `target` (fighter id).
+
+### `Checked`
+
+A check of `who`: `check` is nerve, pass_out, yield, resist or steady.
+
+Fields: `who` (fighter id), `check` (text), `roll` (roll total), `needed` (number), `passed` (yes / no).
+
+### `Compelled`
+
+`who` must use `what` (against `target`) for `turns` of their turns, as `by` made them.
+
+Fields: `who` (fighter id), `by` (fighter id, or none), `what` (text), `target` (fighter id, or none), `turns` (number).
+
+### `CompulsionEnded`
+
+`who`'s compulsion ran out.
+
+Fields: `who` (fighter id).
+
+### `ConditionApplied`
+
+`who` got `condition` for `turns` (None: until removed) from the action, a cell, a hold or waking up.
+
+Fields: `who` (fighter id), `condition` (text), `turns` (number, or none), `cause` (text), `by` (fighter id, or none).
+
+### `ConditionRemoved`
+
+`who` lost `condition`.
+
+Fields: `who` (fighter id), `condition` (text), `cause` (text).
+
+### `Contested`
+
+One contest of a self action against someone holding the actor down (scramble up).
+
+Fields: `actor` (fighter id), `vs` (fighter id), `attack` (roll total), `defense` (roll total), `margin` (number).
+
+### `Cushioned`
+
+Soft ground (`feature`) took the sting out of the blow for `who`.
+
+Fields: `who` (fighter id), `feature` (text).
+
+### `Damaged`
+
+`who` lost `amount` HP, from a `cause` (hit, bleeding, hold, terrain, fall); `max_hp` sets how it reads.
+
+Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number).
+
+### `Died`
+
+`who` is dead.
+
+Fields: `who` (fighter id).
+
+### `Disarmed`
+
+`who` was disarmed of `item` by `by`.
+
+Fields: `who` (fighter id), `by` (fighter id), `item` (text).
+
+### `Down`
+
+`who` went down (0 HP or less).
+
+Fields: `who` (fighter id).
+
+### `Dragged`
+
+`by` dragged `who` along; the dragger ended on `to` (`place` in words).
+
+Fields: `who` (fighter id), `by` (fighter id), `to` (cell), `place` (object).
+
+### `Dropped`
+
+`who` dropped `item` (down, out cold, prone, dead).
+
+Fields: `who` (fighter id), `item` (text).
+
+### `Fell`
+
+`who` went over open air from `frm` and landed on `to`, `levels` down, taking `damage` (the AGI `check`).
+
+Fields: `who` (fighter id), `from` (cell), `to` (cell), `levels` (number), `damage` (number), `prone` (yes / no), `check` (object), `edge` (text), `level` (text), `place` (object), `onto` (text, or none), `cushioned` (text, or none).
+
+### `Fled`
+
+`who` got away and left the fight, by `path` (the cells to the exit).
+
+Fields: `who` (fighter id), `path` (list of cell).
+
+### `Flew`
+
+What `by` let fly, over these cells (a throw or a shot).
+
+Fields: `by` (fighter id), `cells` (list of cell).
+
+### `Healed`
+
+`who` recovered `amount` HP.
+
+Fields: `who` (fighter id), `amount` (number).
+
+### `HoldSqueezed`
+
+At the end of `who`'s turn the `hold` they are locked in takes its toll.
+
+Fields: `who` (fighter id), `by` (fighter id, or none), `hold` (text).
+
+### `Interrupted`
+
+A cell on the way left `who` unable to go on: where, which feature, what it did, in which part of the turn.
+
+Fields: `who` (fighter id), `at` (cell), `feature` (text), `text` (text), `during` (text).
+
+### `KeptDown`
+
+`who` stays down: every opponent of `by` that beat their contest.
+
+Fields: `who` (fighter id), `by` (list of fighter id).
+
+### `Knockdown`
+
+The hit put `who` on the ground (prone).
+
+Fields: `who` (fighter id).
+
+### `Landed`
+
+`who` was thrown from `frm` and landed on `to` (`place` in words).
+
+Fields: `who` (fighter id), `from` (cell), `to` (cell), `place` (object).
+
+### `Locked`
+
+`who` is locked in the `hold` of `by`.
+
+Fields: `who` (fighter id), `by` (fighter id), `hold` (text).
+
+### `Moved`
+
+The actor's move, `phase` "before" or "after" the action: where from and to, and how it reads.
+
+Fields: `who` (fighter id), `phase` (text), `from` (cell), `to` (cell), `path` (list of cell), `how` (text, or none), `place` (object, or none), `toward` (fighter id, or none), `away` (fighter id, or none), `feature` (text, or none), `ally` (fighter id, or none), `object` (text, or none), `dragging` (fighter id, or none), `up` (yes / no, or none), `level` (text, or none).
+
+### `Note`
+
+A line for whoever runs the fight, not the story: a `warning` or the reason a `forced` action was allowed.
+
+Fields: `kind` (text), `text` (text).
+
+### `NowhereToGo`
+
+A slip-away with no cell to slip to.
+
+Fields: `who` (fighter id).
+
+### `ObjectBroke`
+
+The object `by` hit with broke.
+
+Fields: `by` (fighter id), `item` (text).
+
+### `ObjectThrown`
+
+`by` threw the object they held, to the cell `to` (hit or miss).
+
+Fields: `by` (fighter id), `item` (text), `to` (cell, or none).
+
+### `PassedOut`
+
+`who` is out cold for `turns` of their turns.
+
+Fields: `who` (fighter id), `turns` (number).
+
+### `Pushed`
+
+`who` was pushed `cells` cells by `by` (`blocked` cells of the push short), against the feature `against`.
+
+Fields: `who` (fighter id), `by` (fighter id), `cells` (number), `blocked` (number), `from` (cell, or none), `to` (cell, or none), `against` (text, or none).
+
+### `Released`
+
+`who` was held by `by` and is pulled free.
+
+Fields: `who` (fighter id), `by` (fighter id).
+
+### `ShookOff`
+
+`who` shook off a compulsion: a `resist` check passed, or `damage` snapped them out of it.
+
+Fields: `who` (fighter id), `cause` (text).
+
+### `Skipped`
+
+A turn with no action: `why` (is down, is out cold, can't bring themselves to ..., does nothing).
+
+Fields: `who` (fighter id), `why` (text).
+
+### `Slid`
+
+`who` skidded on across these cells of sliding ground (`on`).
+
+Fields: `who` (fighter id), `cells` (list of cell), `on` (text).
+
+### `StanceAbsorbed`
+
+The defender's stance (guarding, bracing) took part of the blow, and is spent.
+
+Fields: `who` (fighter id), `stance` (text).
+
+### `Steadied`
+
+`who` calmed down (a passed `resist` check, or the `timer` ran out) and stays in the fight.
+
+Fields: `who` (fighter id), `cause` (text).
+
+### `SubmissionProgress`
+
+One more step of a submission by `by` on `who`.
+
+Fields: `who` (fighter id), `by` (fighter id), `progress` (number).
+
+### `TerrainEffect`
+
+A cell effect on `who`: what it did (`conditions`, `damage`), its `check`, when and in which part of the turn.
+
+Fields: `who` (fighter id), `feature` (text), `at` (cell, or none), `when` (text), `during` (text, or none), `check` (object, or none), `conditions` (list of text), `damage` (number), `severity` (text, or none), `text` (text, or none), `sprung` (yes / no), `avoid_text` (text, or none), `cushioned` (yes / no).
+
+### `ThenBlocked`
+
+The move after the action could not be made.
+
+Fields: `who` (fighter id), `reason` (text).
+
+### `WantsToYield`
+
+`who` lost their nerve and wants out.
+
+Fields: `who` (fighter id).
+
+### `WokeUp`
+
+`who` came to, groggy.
+
+Fields: `who` (fighter id).
+
+<!-- end generated -->
+
 ## File names
 
 Sheets, maps, scenarios, tournaments and tilesets live in files named by a random id (a uuid, such as

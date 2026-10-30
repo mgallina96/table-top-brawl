@@ -40,7 +40,7 @@ Bounds: no class above 20, `FightApp` and `EditorApp` at 15 or less (`tests/test
 
 ## Timers and readiness
 
-- Every timer an app makes goes through its own `set_timer` / `set_interval` and its `clock`, so `tests/tui.py`'s `ManualTimers` can put them in the test's hand. Read time through the app's `clock`, not the system clock directly; `tests/test_layout.py` refuses a timed `pilot.pause()` in a test.
+- Every timer an app makes goes through its own `set_timer` / `set_interval`, so `tests/tui.py`'s `ManualTimers` can put them in the test's hand (and an app that keeps a `clock` attribute has it replaced too). `tests/test_layout.py` refuses a timed `pilot.pause()` in a test.
 - `app.ready` is set once start-up has finished (the fight's map and log fit; the editor's start-up tree cursor). The apps never read it; `start()` in `tests/tui.py` waits for it. A new start-up step that runs after the first paint must come before `ready` is set.
 - A widget's initial events fire on mount (a `Select` without a blank takes its first option). A form that writes on change must guard with a ready flag set after its first fill, or the mount overwrites the record (`StepBlock` does).
 

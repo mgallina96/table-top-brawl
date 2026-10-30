@@ -14,6 +14,8 @@ is rewritten. NAME is one of:
   each field's label, kind and help text;
 - `action-steps` (actions.md, and the brawl-character skill's references/action_schema.md): every effect step type
   of an action (schema.STEP_MODELS, the steps registry): what it does, where it goes, its fields with kind and help;
+- `event-types` (command-line.md): every event class of the outcome (events.Event.REGISTRY): its `type` as written
+  in the outcome's `events`, when it comes (its docstring's first paragraph) and its fields;
 - `tournament-fields` (tournaments.md): a tournament file's fields (schema.Tournament, TournamentParticipant,
   TournamentTeam) with
   tournament.FIELD_HELP.
@@ -24,6 +26,7 @@ tests/test_manual.py calls expected() and fails when a page differs from it.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import inspect
 import re
 import sys
@@ -42,6 +45,7 @@ from fights.ui.editor import scenarios as editor_scenarios
 from fights.ui.editor import tiles as editor_tiles
 from fights.ui.editor import tournaments as editor_tournaments
 from fights.ui.editor import tree as editor_tree
+from fights.engine import events as EV
 from fights.engine import schema as S
 from fights.engine import steps as ST
 from fights.ui.editor import steps as ES
@@ -63,6 +67,7 @@ PAGES = {
     "keys": "keys.md",
     "action-fields": "actions.md",
     "action-steps": "actions.md",
+    "event-types": "command-line.md",
     "sheet-fields": "characters.md",
     "creature-fields": "creatures.md",
     "object-fields": "objects.md",
@@ -261,8 +266,22 @@ def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
     return out[:-1]
 
 
+def undocumented_steps() -> list[str]:
+    """The step types with no description (model docstring) and the step fields with no help, as `kind` or
+    `kind.field`."""
+    found = []
+    for kind, model in S.STEP_MODELS.items():
+        if not (model.__doc__ or "").strip():
+            found.append(kind)
+        found += [f"{kind}.{f.path}" for f in ES.step_fields(kind) if not f.help.strip()]
+    return found
+
+
 def steps_section() -> list[str]:
     """The `action-steps` section: a heading per step type with what it does, where it goes and its fields."""
+    if undocumented := undocumented_steps():
+        msg = f"generate.py: step types or fields with no description or help: {undocumented}"
+        raise SystemExit(msg)
     out = []
     for kind, model in S.STEP_MODELS.items():
         step = ST.STEPS[kind]
@@ -284,6 +303,36 @@ def steps_section() -> list[str]:
     return out[:-1]
 
 
+EVENT_KINDS = {"FighterId": "fighter id", "Cell": "cell", "RollTotal": "roll total", "str": "text", "int": "number",
+               "bool": "yes / no", "dict": "object"}
+
+
+def event_kind(annotation: str) -> str:
+    """An event field's type in words: `FighterId | None` is "fighter id, or none", `tuple[Cell, ...]` "list of cell"."""
+    optional = annotation.endswith("| None")
+    base = annotation.removesuffix("| None").strip()
+    if base.startswith("tuple["):
+        base = "list of " + event_kind(base.removeprefix("tuple[").split(",")[0].rstrip("]"))
+    else:
+        base = EVENT_KINDS.get(base, base)
+    return f"{base}, or none" if optional else base
+
+
+def event_types_section() -> list[str]:
+    """The `event-types` section: a heading per event class with when it comes and its fields (kind), refusing an
+    event whose class has no docstring."""
+    classes = sorted(EV.Event.REGISTRY.values(), key=lambda c: c.__name__)
+    if missing := [c.__name__ for c in classes if not (c.__doc__ or "").strip()]:
+        msg = f"generate.py: events with no docstring (their description): {missing}"
+        raise SystemExit(msg)
+    out = []
+    for cls in classes:
+        first = inspect.cleandoc(cls.__doc__).split(chr(10) * 2)[0]
+        fields = [f"`{'from' if f.name == 'frm' else f.name}` ({event_kind(str(f.type))})" for f in dataclasses.fields(cls)]
+        out += [f"### `{cls.__name__}`", "", cell(first), "", "Fields: " + ", ".join(fields) + ".", ""]
+    return out[:-1]
+
+
 def tournament_fields_section() -> list[str]:
     """The `tournament-fields` section: the fields of a tournament file, a participant and a team, with what they do."""
     names = [
@@ -302,6 +351,7 @@ SECTIONS = {
     "keys": keys_section,
     "action-fields": lambda: fields_section(E.SECTIONS),
     "action-steps": steps_section,
+    "event-types": event_types_section,
     "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
     "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
     "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
