@@ -1,0 +1,99 @@
+{
+  "name": "Parking Lot Duel (2v2)",
+  "_note": "Mirror-symmetric left-right. Rows of parked cars (high cover, crossable) north and south, a big oil slick in the middle with a patch of burning oil in its heart, a storm drain with puddles on each side (wet puts out flames); a molotov and a bat each, bottles in the lanes. Team version: 2 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 27 - x).",
+  "briefing": "Closing time at the municipal lot: rows of cars, a drain gurgling by the ramp, and a slick of oil across the middle where somebody's engine gave up. Somebody has lit it. Two a side: keep the cars between you and them, and the fire out of your boots.",
+  "map": "933a43a4-5a1c-4f43-9b90-53da308f1f13.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "molotov",
+      "at": [
+        5,
+        5
+      ]
+    },
+    {
+      "name": "molotov",
+      "at": [
+        22,
+        5
+      ]
+    },
+    {
+      "name": "baseball bat",
+      "at": [
+        3,
+        8
+      ]
+    },
+    {
+      "name": "baseball bat",
+      "at": [
+        24,
+        8
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        9,
+        4
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        18,
+        4
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        6
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        7
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        25,
+        6
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        25,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team holds the field"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team holds the field"
+    }
+  ],
+  "waves": []
+}

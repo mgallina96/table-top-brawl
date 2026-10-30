@@ -1,0 +1,264 @@
+{
+  "name": "The Gauntlet Duel (3v3)",
+  "_note": "Mirror-symmetric left-right; every trap is on side traps and hits both duelists alike. Each half: a blade trap pair guarding the lane (north niche and south niche: no row is free), a crossbow turret, a spring ram over the pit (a hit pushes you off the walkway: fall, then spikes), burning oil with slicks either side, a flooded stretch (wet, slippery), a fog machine; at the centre another turret and, flanking the middle cells, two sets of grasping chains. The pit floor is spikes; rope ladders at both ends lead back up. Team version: 3 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 32 - x).",
+  "briefing": "A walkway over a pit, built to be crossed by one, and now crossed by teams. Blades swing in the niches, bolts fly from the walls, rams wait over the drop, chains sleep in the middle of the planks, fog and fire and flooded boards in between. The walkway is two planks wide, so Three a side start packed at their end. The traps don't pick sides. Whoever gets across and still stands, wins.",
+  "map": "adbc81e3-03b5-4d5f-adff-280a1ac5cd5e.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "blade_trap",
+      "at": [
+        5,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        27,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        6,
+        4,
+        1
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        26,
+        4,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        8,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        24,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        16,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        10,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        22,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        14,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        18,
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        15,
+        3,
+        1
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        17,
+        3,
+        1
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "molotov",
+      "at": [
+        3,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "molotov",
+      "at": [
+        29,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        4,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        28,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "poisoned dagger",
+      "at": [
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "poisoned dagger",
+      "at": [
+        29,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        11,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        21,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        11,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        3,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        3,
+        1
+      ]
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        30,
+        2,
+        1
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        30,
+        3,
+        1
+      ]
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        31,
+        2,
+        1
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team walks out of the gauntlet"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team walks out of the gauntlet"
+    }
+  ],
+  "waves": []
+}

@@ -1,0 +1,175 @@
+{
+  "name": "House Duel (3v3)",
+  "_note": "Mirror-symmetric left-right; the hall, the staircase and the stair well on the axis. Twin wings: a study with a fireplace (shoved into it, you burn) and a torch beside it, a dining room with a heavy table, a bedroom with a poisoned dagger upstairs, a bathroom with a tub and water on the floor (wet puts out flames and trips). The stair well upstairs is a one-level fall to the hall floor. Team version: 3 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 26 - x).",
+  "briefing": "A tall old house, built the same on both sides of the hall: study and dining room below, bedroom and bathroom above, one grand staircase between them with a gap in the landing. A fire in each hearth, water on the bathroom floor, and nobody home. Three a side, side by side at the front door. Mind the stairs, and mind each other's backs.",
+  "map": "07fea8c8-5fd4-4e52-9a12-4af2675d060b.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "chair",
+      "at": [
+        3,
+        7
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        23,
+        7
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        4,
+        10
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        22,
+        10
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        4,
+        1
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        22,
+        1
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        6,
+        1
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        20,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        12,
+        10
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        14,
+        10
+      ]
+    },
+    {
+      "name": "poisoned dagger",
+      "at": [
+        2,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "poisoned dagger",
+      "at": [
+        24,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        7,
+        10,
+        1
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        19,
+        10,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        10
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        11
+      ]
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        2,
+        9
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        24,
+        10
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        24,
+        11
+      ]
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        24,
+        9
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team holds the field"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team holds the field"
+    }
+  ],
+  "waves": []
+}

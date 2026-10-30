@@ -1,0 +1,129 @@
+{
+  "name": "Grocery Store Duel (3v3)",
+  "_note": "Mirror-symmetric left-right. Shelf aisles block sight, the middle shelf has a gap; a spill of cooking oil down the central aisle (slippery, shove them into the shelves); a dark, frosty freezer at the back (slippery, unlit: +2 defense against throws) with a meltwater puddle at its door. Team version: 3 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 25 - x).",
+  "briefing": "After closing, the lights half down. Aisles of shelving, a cooking-oil spill down the middle, a freezer at the back where the light doesn't reach and the floor is ice. Tins on the shelves, bottles in the aisles, a mop bucket by the door. Three a side, one aisle each to start with.",
+  "map": "8bee649b-61ad-46f4-98e3-576a92efa81d.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "beer bottle",
+      "at": [
+        4,
+        6
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        21,
+        6
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        10,
+        6
+      ]
+    },
+    {
+      "name": "kitchen knife",
+      "at": [
+        15,
+        6
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        1,
+        10
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        24,
+        10
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        7,
+        10
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        18,
+        10
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        1,
+        7
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        1,
+        8
+      ]
+    },
+    {
+      "label": "Red 3",
+      "side": "red",
+      "at": [
+        1,
+        6
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        24,
+        7
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        24,
+        8
+      ]
+    },
+    {
+      "label": "Blue 3",
+      "side": "blue",
+      "at": [
+        24,
+        6
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team holds the field"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team holds the field"
+    }
+  ],
+  "waves": []
+}

@@ -1,0 +1,226 @@
+{
+  "name": "The Trap Pit Duel (2v2)",
+  "_note": "Mirror-symmetric left-right; every trap is on side traps and hits both duelists alike. A small closed pit, no way out. Visible: corner crossbow turrets, a blade trap pair per half guarding the lane, a fog machine and a pair of grasping chains across the middle, a spring ram on each side of the central spiked pits. Hidden: loose flagstones (spikes, AGI 7) in the lane and by the pits, scorched flagstones (flame, AGI 7) mid-lane and by the north/south corners. Hazards: oil slicks, burning oil, puddles, braziers to be shoved into. Team version: 2 per side, the first slot is the original duel's, the others stand beside it, each blue slot the left-right mirror of its red one (x -> 20 - x).",
+  "briefing": "A little pit under the old arena, closed on every side and built by someone with a grudge. Turrets in the corners, blades turning by the lane, a ram above the spikes, chains in the sand. Some of the flagstones aren't what they look like. The traps don't pick sides, and with Two a side there are more feet for them to find. Last team standing.",
+  "map": "2afb61e2-a0eb-447a-9187-3340fad55e54.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        1,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        19,
+        1
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        1,
+        11
+      ]
+    },
+    {
+      "creature": "crossbow_turret",
+      "at": [
+        19,
+        11
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        7,
+        5
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        13,
+        5
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        7,
+        7
+      ]
+    },
+    {
+      "creature": "blade_trap",
+      "at": [
+        13,
+        7
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        9,
+        6
+      ]
+    },
+    {
+      "creature": "grasping_chains",
+      "at": [
+        11,
+        6
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        5,
+        6
+      ]
+    },
+    {
+      "creature": "fog_machine",
+      "at": [
+        15,
+        6
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        10,
+        4
+      ]
+    },
+    {
+      "creature": "spring_ram",
+      "at": [
+        10,
+        8
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "name": "torch",
+      "at": [
+        2,
+        7
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        18,
+        7
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        2,
+        5
+      ]
+    },
+    {
+      "name": "torch",
+      "at": [
+        18,
+        5
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        3,
+        6
+      ]
+    },
+    {
+      "name": "water bucket",
+      "at": [
+        17,
+        6
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        9,
+        5
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        11,
+        5
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        9,
+        7
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        11,
+        7
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red 1",
+      "side": "red",
+      "at": [
+        2,
+        6
+      ]
+    },
+    {
+      "label": "Red 2",
+      "side": "red",
+      "at": [
+        2,
+        5
+      ]
+    },
+    {
+      "label": "Blue 1",
+      "side": "blue",
+      "at": [
+        18,
+        6
+      ]
+    },
+    {
+      "label": "Blue 2",
+      "side": "blue",
+      "at": [
+        18,
+        5
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red's team holds the field"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue's team holds the field"
+    }
+  ],
+  "waves": []
+}
