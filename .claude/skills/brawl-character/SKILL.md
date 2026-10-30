@@ -62,9 +62,9 @@ The sheet holds only the character's **peculiar actions**: 1–5 moves that only
 
 - Each needs a unique snake_case `id` (not a common id) and a one-sentence `description` of how *this* character does it.
 - The narrator's line shows the `description` in parentheses after the action's name, so keep it to 100 characters. When it has to be longer, add a short `narration` (100 characters or less): the narrator's line shows that instead. The lint warns about longer ones.
-- Build them only from schema fields and the fixed condition list (`references/action_schema.md`), and balance them with its guide.
+- Build them only from the step types and fields and the fixed condition list (`references/action_schema.md`), and balance them with its guide.
 - Use `requires.min_stat` when a move needs real ability (a judo throw needs TEC).
-- Healing and downed-target moves are allowed when they fit the person (a nurse's first aid, a medic's stabilize, a gloating bully's kick at a man on the ground): use `heal` and `requires.target_has: ["down"]`. Fighters who are down (HP ≤ 0) stay targetable until dead (HP below −max_hp/2). The common pool already has `help` (1d4), so a peculiar heal must add something (a better heal for more stamina, an extra effect, a stat gate such as `min_stat` TEC) rather than rename it.
+- Healing and downed-target moves are allowed when they fit the person (a nurse's first aid, a medic's stabilize, a gloating bully's kick at a man on the ground): use a `heal` step and `requires.target_has: ["down"]`. Fighters who are down (HP ≤ 0) stay targetable until dead (HP below −max_hp/2). The common pool already has `help` (1d4), so a peculiar heal must add something (a better heal for more stamina, an extra effect, a stat gate such as `min_stat` TEC) rather than rename it.
 - If the character always carries something usable (a cane, keys, a lighter), set `starting_holding`: the name of an object in `references/common_objects/` (every `.json` file there, subfolders included) if one fits (`"baseball bat"`), otherwise `{"name": "...", "tags": [...]}`. For a weapon or heavy tool also give `requires` (stats to handle it), `damage` and `damage_stat` as described in the Objects section of `references/action_schema.md` (a nurse's scalpel is light and sharp, a smith's hammer needs STR).
 
 ## Draft format
@@ -86,11 +86,16 @@ The sheet holds only the character's **peculiar actions**: 1–5 moves that only
     {"id": "rugby_tackle", "name": "rugby tackle",
      "description": "drops her shoulder low and drives through the hips like at Sunday matches",
      "category": "grapple", "target": "opponent", "range": ["apart", "striking"], "cost": 4,
-     "attack": "STR", "defense": "STR|AGI", "damage": "1d6", "damage_stat": "STR",
-     "requires": {"target_not": ["prone"]}, "on_hit": ["prone"], "set_range": "clinch",
-     "on_miss_self": ["off_balance"]}
+     "roll": {"attack": "STR", "defense": "STR|AGI"},
+     "requires": {"target_not": ["prone"]},
+     "before": [{"step": "close_in"}],
+     "on_hit": [{"step": "damage", "dice": "1d6", "stat": "STR"}, {"step": "clinch"},
+                {"step": "condition", "cond": "prone"}],
+     "on_miss": [{"step": "condition", "on": "self", "cond": "off_balance"}]}
   ]
 }
 ```
 
-The builder outputs the same data plus `schema_version`, normalized `stats`, `initiative` and `starting_status` (hp, max_hp, stamina, max_stamina, conditions, holding, low_hp_checked: no range, pin or hold, which the fight keeps as grapples of its own state). There is no `current_status`: the sheet is only the character's definition, and each fight keeps everyone's current status in its own folder (`fight.state`), starting from `starting_status`.
+An action is action-level fields, a `roll` (none: it just works), `requires`, and lists of effect **steps** (`before`, `always`, `on_hit`, `on_crit`, `on_miss`); the step types and their fields are in `references/action_schema.md`. A draft written the old way (`"attack"`, `"damage"`, `"on_hit": ["prone"]`, `"set_range": "clinch"`) still builds: the builder converts it.
+
+The builder outputs the same data plus `schema_version` (2), normalized `stats`, `initiative` and `starting_status` (hp, max_hp, stamina, max_stamina, conditions, holding, low_hp_checked: no range, pin or hold, which the fight keeps as grapples of its own state). There is no `current_status`: the sheet is only the character's definition, and each fight keeps everyone's current status in its own folder (`fight.state`), starting from `starting_status`.

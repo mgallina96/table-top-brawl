@@ -86,26 +86,26 @@
 
 ## 7. The editor's action form
 
-- [ ] 7.1 `src/fights/ui/editor/steps.py`: `StepList` (blocks, type picker, slot insertion, remove, stash per type,
+- [x] 7.1 `src/fights/ui/editor/steps.py`: `StepList` (blocks, type picker, slot insertion, remove, stash per type,
   margin box rule, help from `Params` descriptions); `fields.SECTIONS` keeps Basics, Roll, Requirements, Stance
-- [ ] 7.2 `records.py`: the action form with the step lists; writes back only touched lists; an old-format file opens
+- [x] 7.2 `records.py`: the action form with the step lists; writes back only touched lists; an old-format file opens
   migrated, marked unsaved, with the notice
-- [ ] 7.3 Tests (`tui_editor`): browsing every action writes nothing; adding a `push` to the jab and saving writes
+- [x] 7.3 Tests (`tui_editor`): browsing every action writes nothing; adding a `push` to the jab and saving writes
   `{"step": "push", "cells": 1}` in `on_hit`; removing and re-adding a compel restores its values; no margin box in
   `on_miss`; an old-format sheet opens unsaved and saves in the new format; every step field has a row with help
 - [ ] 7.4 `docs/dev/editor.md`: the step list
 
 ## 8. The skill
 
-- [ ] 8.1 `build_character.py`: step tables and checks (design Decision 12); imports
+- [x] 8.1 `build_character.py`: step tables and checks (design Decision 12); imports
   `scripts/migrate_actions.py` (a copy of `steps/migrate.py`)
-- [ ] 8.2 `references/action_schema.md` (generated step section), `SKILL.md`'s example draft
-- [ ] 8.3 Tests: the vendored copy equals `steps/migrate.py`; the builder builds the old-style example draft and the
+- [x] 8.2 `references/action_schema.md` (generated step section), `SKILL.md`'s example draft
+- [x] 8.3 Tests: the vendored copy equals `steps/migrate.py`; the builder builds the old-style example draft and the
   new one to the same sheet; `balance`'s builder warnings still run
 
 ## 9. Docs and manual
 
-- [ ] 9.1 `docs/manual/generate.py`: the `action-steps` section (manual and skill pages); rerun it
+- [x] 9.1 `docs/manual/generate.py`: the `action-steps` section (manual and skill pages); rerun it
 - [ ] 9.2 Manual pages: `actions.md` (anatomy, what it does, holds and compulsions, field and step reference),
   `editor.md` (the step lists), `objects.md` (pick-up, held damage, throwing), `characters.md`, `creatures.md`,
   `command-line.md` (wording of the actions that carry the whole move)

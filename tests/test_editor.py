@@ -240,6 +240,48 @@ def test_edit_fields_and_save(data):
 
 
 @pytest.mark.tui_editor
+def test_adding_a_push_to_the_jab_and_saving(data):
+    async def test(app, pilot):
+        a = await pick(app, pilot, "jab")
+        app.step_lists["on_hit"].add("push")
+        await settled(pilot)
+        assert a["on_hit"][-1] == {"step": "push", "cells": 1}
+        await press(pilot, "ctrl+s")
+        assert not app.owner.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads(common_file(data).read_text(encoding="utf-8"))
+    jab = next(a for a in saved["actions"] if a["id"] == "jab")
+    assert {"step": "push", "cells": 1} in jab["on_hit"]
+
+
+@pytest.mark.tui_editor
+def test_an_old_format_sheet_opens_converted_and_unsaved(data):
+    path = data / "fighters" / "pete_rammer.json"
+    old = json.loads(path.read_text(encoding="utf-8"))
+    old["schema_version"] = 1
+    old["actions"] = [
+        {"id": "wild_swing", "name": "wild swing", "category": "strike", "target": "opponent", "description": "x",
+         "range": ["striking"], "cost": 2, "attack": "STR", "defense": "AGI", "damage": "1d6", "on_hit": ["prone"],
+         "on_miss_self": ["off_balance"]}
+    ]  # fmt: skip
+    path.write_text(json.dumps(old, indent=2), encoding="utf-8")
+
+    async def test(app, pilot):
+        o, a = find(app, "wild_swing", "sheet")
+        assert o.migrated and o.source.dirty  # converted in memory, the file still old
+        app.select(o, a)
+        await settled(pilot)
+        assert a["roll"] == {"attack": "STR", "defense": "AGI"} and "attack" not in a
+        assert [s["step"] for s in a["on_hit"]] == ["damage", "condition"]
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["schema_version"] == 2 and saved["actions"][0]["on_miss"][0]["cond"] == "off_balance"
+
+
+@pytest.mark.tui_editor
 def test_condition_rows(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
