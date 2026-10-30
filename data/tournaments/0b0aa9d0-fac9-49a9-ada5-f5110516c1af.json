@@ -19,8 +19,8 @@
     {"creature": "succubus", "auto": true},
     {"creature": "kunoichi", "auto": true}
   ],
-  "rounds": ["f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "0d69dfaf-b46b-4433-8ea5-800563955f97", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "e375981f-9401-407f-b0c9-f142ae771ace", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "0d69dfaf-b46b-4433-8ea5-800563955f97", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2"],
+  "rounds": ["0df19910-0156-47f6-a54f-70b8b995ca7e", "1fbfc3fe-5f09-41b2-9559-423c0f374c41", "3d38a45f-cec2-4edf-af7e-d144d92901b2", {"scenario": "6471769e-4b15-4424-91b4-18dd5cca2da2", "high_risk": 1}, "65762ed6-ad28-4526-ae02-d113466a8f9e", "661cfe4b-6565-493b-8776-9391346ce7e4", "a9fac06c-2945-4dd9-874b-1b5b720589b8", {"scenario": "03c6f228-da99-44a4-9b0f-62be6128cbd6", "high_risk": 2}, "aeb63871-1b12-4b2f-a40a-25840a95a32e", "b5fa672e-2857-4bb8-9dd8-eeb60aaedd50", "d00ae799-8e19-4ef2-8a6f-5725547cb473", {"scenario": "3b1dd2a4-52c5-4bc7-98ee-1ae9d3bc79fd", "high_risk": 1}, "d6377384-06c7-472b-a4e0-b11aa2f6d265", "dff74b54-d903-4bb4-a59c-ab5a9b2342db", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca"],
   "format": "round_robin",
   "playoff": 4,
-  "playoff_rounds": ["e375981f-9401-407f-b0c9-f142ae771ace", "e375981f-9401-407f-b0c9-f142ae771ace"]
+  "playoff_rounds": [{"scenario": "0d69dfaf-b46b-4433-8ea5-800563955f97", "high_risk": 2}, {"scenario": "0d69dfaf-b46b-4433-8ea5-800563955f97", "high_risk": 2}]
 }
