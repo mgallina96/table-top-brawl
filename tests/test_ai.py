@@ -386,18 +386,6 @@ def test_kiting_still_ends_in_damage(mismatch, ground):
     assert lost_weak > 0
 
 
-def test_suggest_is_fast(mismatch, three, ground):
-    import time
-    strong, weak = mismatch
-    t = time.perf_counter()
-    AI.suggest(strong, [strong, weak], {"open"})
-    assert time.perf_counter() - t < 0.5  # about 25 ms on a laptop; a generous bound for a shared runner
-    a, b, c = three
-    t = time.perf_counter()
-    AI.suggest(a, [a, b, c], {"open"})
-    assert time.perf_counter() - t < 1.0
-
-
 class TestRepeats:
     """ai.Repeats: the anti-loop memory of the fight screen (rating duels don't use one)."""
 

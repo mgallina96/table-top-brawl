@@ -13,19 +13,7 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
 
 ## Why the apps are split into areas
 
-`FightApp` and `EditorApp` sit at the CBO bound (15). Every new feature that would add a class to an app's own file adds its coupling too, so new code goes into the area it belongs to, and an area that needs another area's state asks the app, not the other way round. `Undo` is built by `LogStrip` for exactly this reason: it trims the strip and the narration log, and building it in `FightApp` broke the bound.
-
-## Class coupling (CBO) above 7
-
-Bounds: no class above 20, `FightApp` and `EditorApp` at 15 or less (`tests/test_layout.py`). Every class above 7 and why it stays; all are UI classes (no engine class is above 7). The reasons are the Textual widgets a form composes plus the engine records it edits, not logic that wants splitting.
-
-- `ScenarioForm` (18), `TilesetForm` (17), `TournamentForm` (16), `MapForm` (12), `ObjectForm` (9): one form per record kind, each composing a dozen widgets (inputs, selects, ticks, lists, the placer or painter) and touching its `Doc` class and the engine's validators.
-- `FightApp` (15), `EditorApp` (14): the apps; they compose the areas, the screens they push and the engine modules. Kept at the bound by moving code out, never by raising it.
-- `CenterPane` (14): the editor's middle panel, a `ContentSwitcher` over every form.
-- `FighterPickScreen` (13), `MenuScreen` (11), `HomeScreen` (8), `TournamentPickScreen` (9), `ScenarioPickScreen` (10), `SlotScreen` (11), `MapPickScreen` (8): start-menu and picker screens; each composes lists, buttons, a preview pane and the catalog it lists.
-- `RosterScreen` (12), `SidesScreen` (9), `SpawnScreen` (8), `NewMapScreen` (8), `NewScenarioScreen` (8), `AskScreen` (9): modal dialogs composing inputs and buttons and returning one value.
-- `TournamentApp` (11): the bracket screen plus the match app it starts.
-- `LegendDetailScreen` (11), `EffectRow` (8), `LegendPanel` (8), `FieldRow` (8), `TileList` (9), `Records` (8): editor parts built from many small widgets (legend effects, one field per row, the tile list, the New / Copy / Delete dispatch).
+`FightApp` and `EditorApp` compose areas (`ui/fight/*.py`, `ui/editor/*.py`) instead of growing: new code goes into the area it belongs to, and an area that needs another area's state asks the app, not the other way round. `Undo` is built by `LogStrip` for exactly this reason: it trims the strip and the narration log. There is no coupling or complexity gate (pyscn is an on-demand tool).
 
 ## The fight screen
 

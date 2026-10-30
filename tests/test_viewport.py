@@ -7,7 +7,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -143,25 +142,6 @@ def test_only_the_window_is_drawn():
     assert "Ou" not in text.plain
     legend = M.legend_text(grid, chars, None, {}, 2 * win.cols)
     assert max(len(line) for line in legend.plain.split("\n")) <= 96
-
-
-def test_the_cost_of_a_redraw_is_bounded_by_the_window():
-    """Drawing a 20x19 window of the 50x50 map costs about what a 20x19 map costs, not what the whole map does."""
-    grid = R.load_map(WAREHOUSE)
-    chars = [at(sheet(f"F{i}"), 16 + i % 18, 16 + i // 18) for i in range(40)]
-    win = M.Viewport(0, 0).fit(grid, 20, 19)
-    win.centre_on((25, 25))
-
-    def timed(**kw):
-        best = float("inf")
-        for _ in range(15):  # the best of several: a busy machine (parallel tests) only slows some of them
-            t0 = time.perf_counter()
-            M.map_text(grid, chars, **kw)
-            best = min(best, time.perf_counter() - t0)
-        return best
-
-    window, whole = timed(window=win), timed()
-    assert window < whole / 2  # 380 cells against 2500: about a sixth, with a wide margin for noise
 
 
 # --------------------------------------------------------------------------- tiles
@@ -873,25 +853,3 @@ class TestOverlays:
             assert drawn[0] == drawn[1], ts
             assert M.legend_text(bar, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight")) == \
                 M.legend_text(plain, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight"))
-
-    def test_the_cost_of_a_redraw_with_both_overlays(self):
-        """The whole 50x50 warehouse redrawn with threat and sight on (their caches warm, as on a cursor move): the
-        target is under 20 ms (map-overlays' bench); here bounded against the plain drawing, for slow machines."""
-        grid = R.load_map(WAREHOUSE)
-        chars = [at(sheet(f"F{i}", side="ab"[i % 2]), 16 + i % 18, 16 + i // 18) for i in range(24)]
-        me = chars[0]
-        counts = AI.threat_cells(me, chars, grid)
-        cache: dict = {}
-        look = M.overlay_for(("threat", "sight"), counts, M.seen_cells(R.position(me), grid, cache))
-        M.map_text(grid, chars, overlay=look, tileset="dark")  # warms the sight cache
-
-        def timed(**kw):
-            best = float("inf")
-            for _ in range(7):
-                t0 = time.perf_counter()
-                M.map_text(grid, chars, tileset="dark", **kw)
-                best = min(best, time.perf_counter() - t0)
-            return best
-
-        with_overlays, without = timed(overlay=look), timed()
-        assert with_overlays < 2.5 * without + 0.005

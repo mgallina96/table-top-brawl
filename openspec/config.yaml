@@ -19,8 +19,8 @@ context: |
     references/common_objects/ mirror data/common/actions/ and data/common/objects/ (tests check).
 
   House rules every change keeps:
-  - Personal project: a fast development loop beats catching every bug. Prefer targeted checks to full runs and
-    gates, and fix what shows up in play.
+  - Personal project: fast iterations and short lead times beat caution; if bugs happen, we fix them. Prefer
+    targeted checks to full runs and gates.
   - Packages are fine when they help (uv add). The engine package src/fights/engine/ stays free of Textual and UI code
     (tests/test_layout.py checks); shared Textual code goes in src/fights/ui/. A new default location goes in src/fights/engine/paths.py.
   - Tests never write to data/fighters/*.json, data/common/* or a real fight folder (data/logs/): conftest.py opens a fight in
@@ -32,15 +32,20 @@ context: |
     data/ (paths.SHIPPED), and only for validity: loads, lint errors, the skill mirror, actions usable, smoke fights.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
-  - Run the selection for the branch's changes, `uv run python tests/select.py --run`; add `--full` (the whole
-    suite: slow tests, every browse item) only when the change's tasks ask for it (the nightly run and the PR's
-    full-tests label cover the rest). A test that starts an app carries tui_editor or tui_fight (the conftest
-    guard enforces it); a statistical or exhaustive test over 5 s carries slow. If the AI's decisions change
-    on purpose, refreeze the AI reference snapshots (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under -n) in that commit and say so in the PR, and
-    rerun `uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`,
-    recording the new levels in the change. No strength gate or timing benchmark is required (they are on-demand
-    tools: `tests/bench_quality.py --what versus`, `tests/bench_grid.py --check`); odd AI behaviour is fixed as it
-    shows up in play. Agreement with the old AI and unchanged ratings are not requirements.
+  - The gate is the tests of the touched areas, `uv run python tests/select.py --run`: no `--full` runs and no rerun
+    after a rebase unless chasing a specific failure (the nightly run and the PR's full-tests label cover the rest).
+    Tests follow the spec scenarios (every Scenario of an ADDED or MODIFIED requirement gets a test); there is no
+    write-them-first step. A test that starts an app carries tui_editor or tui_fight (the conftest guard enforces
+    it); a statistical or exhaustive test over 5 s carries slow. A flaky fight-screen test is fixed or skipped when
+    it fails. No test asserts wall-clock speed.
+  - If the AI's decisions change on purpose, refreeze the AI reference snapshots (`uv run pytest
+    tests/test_frozen_ai.py --snapshot-update`, that file only, never under -n): one command, no justification. No
+    roster rerating, strength gate or timing benchmark is required (they are on-demand tools:
+    `uv run fights-rating`, `tests/bench_quality.py --what versus`, `tests/bench_grid.py --check`); odd AI behaviour
+    is fixed as it shows up in play.
+  - Small work (fixes, polish, content, small features) goes straight to main: no change, no PR. Bigger features get
+    an OpenSpec change with full artifacts, one implementer, one pass, and a PR merged as soon as the local run
+    passes.
   - Some files are CRLF in the working tree: keep each file's own newline when patching.
   - A change that alters what a player or creator sees (a key, a screen, a flag, a data field, a step type, an event
     type, a rule) updates the manual page in docs/manual/ that describes it, reruns
@@ -56,5 +61,5 @@ rules:
     - Use SHALL/MUST in the first sentence of each requirement (the validator looks there).
     - Ground every requirement in the code; use real values in scenarios.
   tasks:
-    - Include the tests to write, the docs/dev/ update and, for AI or rating work, the roster rating rerun.
-    - For a user-facing change, include the manual pages to update and the screenshots to rerun (by recipe name).
+    - Include the tests to write (one per Scenario) and the docs/dev/ update.
+    - For a user-facing change, include the manual pages to update and the screenshots to rerun (by recipe name), only where a screen visibly changes.

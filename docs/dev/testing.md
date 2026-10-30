@@ -15,16 +15,18 @@ What each test file covers is in its docstring.
   nothing; `tests/test_select.py` checks it). A new module under `src/` needs a rule if it should not trigger both.
 - **Full**: `uv run pytest -n auto --dist worksteal --full` (about 2600 tests, 3 minutes): the `slow` tests and every
   item of the editor's browse tests (without `--full`, `conftest.sample()` keeps the first of each key plus the first
-  and last). Only a change whose tasks ask for it, the nightly run and the `full-tests` label use it.
+  and last). Not a gate: the nightly run and the `full-tests` label use it; run it by hand only when chasing a failure.
 - Every test runs under pytest-timeout (120 s, `pyproject.toml`); a test that legitimately runs longer carries
   `@pytest.mark.timeout(N)` with a comment saying why (`tests/test_timeouts.py` checks).
 - **CI** (`.github/workflows/tests.yml`): a PR runs only the `lint` job (`uv run ruff format --check .`,
-  `uv run ruff check .`). The tests run only on a PR labelled `ci` (the selection against the PR's base) or
+  `uv run ruff check .`), which has `continue-on-error: true`: it never blocks a merge. Implementers still run
+  `ruff format .` and `ruff check --fix .`. The tests run only on a PR labelled `ci` (the selection against the PR's base) or
   `full-tests` (everything); the full suite also runs nightly on `main` when it moved. Nothing runs on a push to
   `main`. The runner is Linux: path case and CRLF assumptions that Windows forgives fail there, so label a PR that
-  touches paths or newlines `ci`. The local run is the gate; turn PR tests back on if the project gets contributors.
-- Layout and quality bounds are tests: `tests/test_layout.py` (pyscn complexity 19, class coupling 20 and 15 for the
-  two apps, import rules, no timed `pilot.pause()`).
+  touches paths or newlines `ci`. The gate is the local selection of the touched areas; turn PR tests back on if the
+  project gets contributors.
+- Layout rules are tests: `tests/test_layout.py` (import rules, no timed `pilot.pause()`). There is no complexity or
+  coupling gate (pyscn is an on-demand tool), and no test asserts wall-clock speed.
 
 ## Tests never read `data/`
 
@@ -74,8 +76,8 @@ Reference values use syrupy with the JSON extension, one readable file per asser
 line's JSON on seeded fights), `test_steps_golden.py` (every fixture action's outcomes on seeds 0 to 19 plus hand-made
 scenes) and `test_viewport.py`. Update a snapshot only on purpose, for that one file, never under `-n`:
 `uv run pytest tests/test_frozen_ai.py --snapshot-update`. A narration or step snapshot that changes means a
-player-visible change: it needs the change's say-so. The AI's refreeze comes with a roster rerating
-(`docs/dev/ai.md`).
+player-visible change: it needs the change's say-so. The AI's snapshots are a tripwire: refreeze after an intended
+AI change with the one command above, no justification and no rerating (`docs/dev/ai.md`).
 
 ## TUI tests
 
@@ -93,20 +95,20 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
   `test_panel_keys.py` (core) holds the static checks, `test_panel_keys_fight.py` and `test_panel_keys_editor.py` open
   the screens and press the keys.
 - The editor's rating runs only with the `rating` fixture; other editor tests leave `Records.compute_rating` a no-op.
-- `tests/stress.sh 3` (`STRESS_WORKERS=8` here) is a diagnostic: run it when a TUI test fails in a full run or CI but
-  passes alone, or after changing the waiting helpers. A new TUI test doesn't need it.
-- No retry plugins; a flaky test is a bug in the test.
+- `tests/stress.sh 3` (`STRESS_WORKERS=8` here) stays a tool for hunting an intermittent failure; it is not a step.
+- No retry plugins; a flaky fight-screen test is fixed or skipped when it fails.
 
 ## Benchmarks
 
-Offline, not collected: `tests/bench_grid.py --check` (suggestion timings per scene, and `frozen_cases()` for the
-snapshot), `bench_quality.py --what versus` (the strength gate: mirror duels), `bench_rating.py`, `bench_search.py`
-(playout candidates), `bench_fidelity.py`, `bench_data.py`. On demand only; odd AI behaviour is fixed as it shows up.
+Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and
+`frozen_cases()` for the snapshot), `bench_quality.py --what versus` (mirror duels), `bench_rating.py`,
+`bench_search.py` (playout candidates), `bench_fidelity.py`, `bench_data.py`. No gate; odd AI behaviour is fixed as it
+shows up.
 
 ## The docs are tests too
 
 `tests/test_docs.py` (core): every backticked code name and repository path in `docs/dev/*.md`, CLAUDE.md,
 `openspec/config.yaml` and the agent file must exist (`ast` over `src/`, `tests/` and `docs/manual/*.py`; data ids
-count); `docs/dev/` is a fixed set under size budgets; a stale name in a spec is a warning. A false positive is fixed
+count); `docs/dev/` is a fixed set of files (no size budgets); a stale name in a spec is a warning. A false positive is fixed
 by rewording, or one `THIRD_PARTY` entry. `tests/test_manual.py` checks the manual's generated sections, links, flags
 and screenshots.

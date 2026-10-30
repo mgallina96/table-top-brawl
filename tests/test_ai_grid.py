@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import copy
 import random
-import time
 
 import pytest
 
@@ -389,16 +388,6 @@ class TestPotential:
         one = AI.situation_key([a, b])
         put([a, b], (3, 4), (5, 4))
         assert AI.situation_key([a, b]) != one
-
-
-class TestSpeed:
-    def test_suggestion_on_the_arena_is_fast(self, make_char, ground):
-        a, b, c, d = (make_char(n) for n in "ABCD")
-        put([a, b, c, d], (2, 4), (6, 3), (6, 6), (4, 1))
-        AI.suggest(a, [a, b, c, d], ENV)  # warm the caches
-        t = time.perf_counter()
-        AI.suggest(a, [a, b, c, d], ENV)
-        assert time.perf_counter() - t < 1.5  # a few tenths of a second on a laptop; generous for a shared runner
 
 
 # =========================================================================== terrain

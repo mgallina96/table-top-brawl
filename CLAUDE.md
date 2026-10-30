@@ -46,8 +46,7 @@ uv run editor                                          # actions, sheets, creatu
 uv run fights-resolve act A jab B [--to 4,5] [--seed N]    # one action, outcome as JSON; options, status, undo, reset, ...
 uv run fights-rating "Aida Grassi" -n 30               # strength rating;   fights-balance: lint and action figures
 uv run python tests/select.py --run                    # the tests the branch's changed paths need
-uv run pytest -n auto --dist worksteal --full          # everything (about 3 minutes)
-uv run ruff format --check . && uv run ruff check .    # CI's lint job
+uv run ruff format . && uv run ruff check --fix .      # before every commit
 ```
 
 Every flag of every command is in `docs/manual/command-line.md`.
@@ -69,8 +68,8 @@ Every flag of every command is in `docs/manual/command-line.md`.
   for every test. Use `make_char` or a fixture; only `tests/test_shipped_data.py` reads `data/`, for validity.
 - Dice in tests are `ScriptedDice` by roll name; an unscripted roll or a scripted value never rolled fails the test.
 - A test that starts an app carries `tui_editor` (EditorApp) or `tui_fight` (anything else); TUI tests wait through
-  `tests/tui.py`, never a bare pause, and timers go through `ManualTimers`. `tests/stress.sh 3` only when a TUI test
-  passes alone but fails in a full run or CI.
+  `tests/tui.py`, never a bare pause, and timers go through `ManualTimers`. A flaky fight-screen test is fixed or
+  skipped when it fails (`tests/stress.sh` is a tool for hunting one).
 - A new effect step, event type, condition or status key follows its recipe in `docs/dev/engine.md` and
   `docs/dev/narration.md`; the manual's generated lists refuse an undocumented one.
 - A new `requires` key or step that needs setup is taught to `balance.scenario()`.
@@ -78,23 +77,25 @@ Every flag of every command is in `docs/manual/command-line.md`.
 - Editing `data/common/actions/` or `data/common/objects/`: mirror the folder into the skill's
   `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks).
 - `src/fights/engine/` never imports Textual; `ui/editor/` and `ui/fight/` never import each other or their app
-  (`tests/test_layout.py` checks, with pyscn's bounds: no function above complexity 19, no class above CBO 20,
-  `EditorApp` and `FightApp` at 15 or less).
-- A change to the AI's decisions refreezes the snapshots (`uv run pytest tests/test_frozen_ai.py --snapshot-update`,
-  that file only, never under `-n`) in the commit that changes behaviour on purpose, says so in the PR, and reruns the
-  roster ratings, recording the levels in the change.
+  (`tests/test_layout.py` checks).
+- The frozen AI snapshots are a tripwire: after an intended change to the AI's decisions, refreeze them with one
+  command (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under `-n`). No
+  justification, no roster rerating, no strength or speed gate (the benchmarks in `tests/bench_*.py` are on demand).
 - Code passes `ruff format` and `ruff check` with `ruff.toml` (annotations, Google docstrings, no magic values); a
-  `# noqa: CODE` carries its reason on the line. pyscn grades `src/` B or better with `.pyscn.toml` as it is.
+  `# noqa: CODE` carries its reason on the line. pyscn is an on-demand tool, not a gate.
 - Throwaway scripts and outputs go in `.scratch/` (gitignored); `.pyscn/` holds pyscn's reports only.
 - Some files are CRLF in the working tree: scripts that patch files keep each file's own newline.
-- Personal project: a fast development loop beats catching every bug; prefer targeted checks, fix what shows up in
-  play. If you change behaviour outside an OpenSpec change, update the matching spec too.
+- Personal project: fast iterations and short lead times beat caution; if a bug happens, fix it. The gate is the
+  tests of the touched areas (`tests/select.py --run`): no `--full` runs, no rerun after a rebase unless chasing a
+  failure. If you change behaviour outside an OpenSpec change, update the matching spec too.
 
 ## Development workflow
 
-Implementing an OpenSpec change (`/opsx:apply <name>`) is always delegated: spawn one `change-implementer` subagent
-(`.claude/agents/change-implementer.md`) with the change name; don't implement it in this session. It works in its own
-worktree and branch `changes/<name>`, writes the tests from the specs, implements, runs the quality pass (ruff clean,
-pyscn B or better), reruns its test selection, pushes and opens a PR titled with the change name. A PR runs CI's `lint`
-job only; tests run when it carries the `ci` or `full-tests` label (`docs/dev/testing.md`). Relay the PR URL.
-Archiving (`/opsx:archive`) happens after the merge, not in the PR; the change's artifacts are committed first.
+Small work (fixes, polish, content, small features) goes straight to `main`: no OpenSpec change, no PR. A bigger
+feature gets an OpenSpec change (full artifacts: proposal, design, delta specs, tasks; every Scenario of an ADDED or
+MODIFIED requirement gets a test). Implementing it (`/opsx:apply <name>`) is delegated: spawn one `change-implementer`
+subagent (`.claude/agents/change-implementer.md`) with the change name; don't implement it in this session. One pass in
+its own worktree and branch `changes/<name>`: implement, tests per spec scenario, the touched areas' tests green, ruff;
+then a PR, merged as soon as the local run passes (CI's `lint` job doesn't block; tests run only on the `ci` or
+`full-tests` label, `docs/dev/testing.md`). Relay the PR URL. Archiving (`/opsx:archive`) happens after the merge, not
+in the PR; the change's artifacts are committed first.

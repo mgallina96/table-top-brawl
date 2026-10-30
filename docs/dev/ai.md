@@ -79,12 +79,11 @@ moves any pick moves `tests/test_frozen_ai.py`.
 
 ## When the AI changes on purpose
 
-1. `uv run pytest tests/test_frozen_ai.py --snapshot-update` (that file only, never under `-n`), in the commit that
-   changes behaviour, and say so in the PR.
-2. Rerun the roster (`uv run fights-rating --report`, `-j` for speed) and record the levels in the change. No
-   strength gate is required.
-3. Optional on-demand tools: `tests/bench_quality.py --what versus` (mirror duels against a reference), `bench_rating.py`,
-   `bench_search.py`, `bench_grid.py --check` (timings).
+1. `uv run pytest tests/test_frozen_ai.py --snapshot-update` (that file only, never under `-n`). One command, no
+   justification needed in the PR.
+2. Nothing else is required: no roster rerating, no strength gate, no speed gate. On-demand tools:
+   `uv run fights-rating --report` (`-j` for speed), `tests/bench_quality.py --what versus` (mirror duels against a
+   reference), `bench_rating.py`, `bench_search.py`, `bench_grid.py --check` (timings).
 
 ## When the AI plays oddly
 

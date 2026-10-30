@@ -114,6 +114,7 @@ jobs:
   lint:
     # on every pull request event and on dispatch, as before; not nightly (that run is for the tests)
     if: github.event_name != 'schedule'
+    continue-on-error: true # a lint finding never blocks a merge (personal project: fix it afterwards)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

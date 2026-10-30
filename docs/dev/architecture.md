@@ -17,7 +17,7 @@ don't say.
 | Planned work | `openspec/changes/` (`next_features/` only for notes that aren't changes) |
 
 The test for a paragraph in this folder: would reading the code or the spec tell you this? If yes it doesn't belong.
-`tests/test_docs.py` fails when a backticked name or path here is stale, and holds each file to a size budget.
+`tests/test_docs.py` fails when a backticked name or path here is stale and that `docs/dev/` is the fixed set of files.
 
 The doc map, one file per area:
 
@@ -26,7 +26,7 @@ The doc map, one file per area:
 - [grid.md](grid.md): derived range, grapple relations, movement, levels
 - [narration.md](narration.md): events to words, adding an event type, the no-digits rule
 - [ai.md](ai.md): scoring from the rules, budgets, the frozen snapshots, the rating
-- [ui.md](ui.md): the two Textual apps, the CBO list, timers, drawing, the editor
+- [ui.md](ui.md): the two Textual apps, timers, drawing, the editor
 - [scenarios.md](scenarios.md): objectives, waves, tournaments
 - [testing.md](testing.md): tiers, fixtures, named rolls, TUI helpers, snapshots, benchmarks
 
@@ -90,8 +90,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 Import rules, all checked by `tests/test_layout.py`: `engine/` never imports Textual (a fresh interpreter proves it);
 `ui/editor/` never imports `fights.ui.fight` or `fights.fight`, nor the reverse (any import, lazy or
 `TYPE_CHECKING` too); code both apps need goes in `ui/` itself or the engine; no path is built from a module's
-`__file__`; no function above pyscn complexity 19, no class above CBO 20, `EditorApp` and `FightApp` at 15 or less.
-Every class above CBO 7 is a UI class: the list with the reasons is in [ui.md](ui.md). The engine has none.
+`__file__`. There is no complexity or coupling gate (pyscn is an on-demand tool).
 
 Library use, from the repository root: `session = R.open_fight(folder)`, `session.join(R.load(path))`,
 `session.act(R.Command(actor, action, target, ...), dice)` plays and logs one turn (resolve then cleanup).
@@ -130,7 +129,7 @@ current version; a newer version is refused. A dry run never saves.
 A seed gives the same fight: every roll goes through one `Dice`, a seeded `Dice` draws exactly what a bare
 `random.Random(seed)` draws, and the AI's varied pick has its own generator. Not dice, and not part of a replay: a
 tournament's draw and coins. A change to the order or the number of rolls changes seeded results, so it refreezes
-the AI snapshots and reruns the roster ratings (see [ai.md](ai.md)). Tests script the dice by name instead of by
+the AI snapshots (see [ai.md](ai.md)). Tests script the dice by name instead of by
 draw order (see [testing.md](testing.md)).
 
 ## Why V2

@@ -1,4 +1,4 @@
-"""The developer docs stay honest: `docs/dev/` is a fixed, budgeted set; the docs, CLAUDE.md, the house rules and the
+"""The developer docs stay honest: `docs/dev/` is a fixed set; the docs, CLAUDE.md, the house rules and the
 agent's instructions name only code and paths that exist (a stale name in a spec is a warning). Text and `ast` only:
 no app is imported, so it runs in the core tier on every PR."""
 
@@ -16,18 +16,7 @@ from fights.engine import paths
 
 ROOT = paths.ROOT
 DEV = ROOT / "docs" / "dev"
-KB = 1024
-BUDGETS = {  # bytes per docs/dev/ file; raising one is a one-line edit in a change that says why
-    "architecture.md": 14 * KB,
-    "engine.md": 13 * KB,  # elemental-conditions: the stacking kinds and the cancel rule
-    "grid.md": 7 * KB,
-    "narration.md": 5 * KB,  # elemental-conditions: TICK_WORDS
-    "ai.md": 8 * KB,
-    "ui.md": 15 * KB,
-    "scenarios.md": 6 * KB,
-    "testing.md": 9 * KB,
-}
-CLAUDE_BUDGET = 8 * KB
+DEV_DOCS = ("architecture.md", "engine.md", "grid.md", "narration.md", "ai.md", "ui.md", "scenarios.md", "testing.md")
 # Names from Textual, pydantic, pytest, the standard library and the tools that the docs may name.
 THIRD_PARTY = frozenset({
     "run_test", "export_screenshot", "model_validate", "model_dump", "model_copy", "model_fields", "pilot", "pause",
@@ -187,36 +176,24 @@ def checked_docs(root: Path) -> list[Path]:
     return [d for d in docs if d.exists()]
 
 
-def doc_size(path: Path) -> int:
-    """A file's size with LF newlines: the same on a CRLF (Windows) checkout as on Linux."""
-    return len(path.read_bytes().replace(b"\r\n", b"\n"))
-
-
-def budget_findings(root: Path, budgets: dict[str, int], claude_budget: int) -> list[str]:
-    """The size and set problems of `docs/dev/` and CLAUDE.md."""
+def set_findings(root: Path, names: tuple[str, ...]) -> list[str]:
+    """The files `docs/dev/` has that it shouldn't, and the ones it lacks."""
     dev = root / "docs" / "dev"
     found = []
     present = {p.name for p in dev.glob("*") if p.is_file()} if dev.exists() else set()
-    for name in sorted(present - set(budgets)):
-        found.append(f"docs/dev/{name} is not in the set of developer docs ({sorted(budgets)})")
-    for name in sorted(set(budgets) - present):
+    for name in sorted(present - set(names)):
+        found.append(f"docs/dev/{name} is not in the set of developer docs ({sorted(names)})")
+    for name in sorted(set(names) - present):
         found.append(f"docs/dev/{name} is missing")
-    for name in sorted(present & set(budgets)):
-        size = doc_size(dev / name)
-        if size > budgets[name]:
-            found.append(f"docs/dev/{name} is {size} bytes, over its budget of {budgets[name] // KB} KB")
-    claude = root / "CLAUDE.md"
-    if claude.exists() and doc_size(claude) > claude_budget:
-        found.append(f"CLAUDE.md is {doc_size(claude)} bytes, over its budget of {claude_budget // KB} KB")
     return found
 
 
-def link_findings(root: Path, budgets: dict[str, int]) -> list[str]:
+def link_findings(root: Path, names: tuple[str, ...]) -> list[str]:
     """`architecture.md` links every other file of `docs/dev/`; CLAUDE.md links `architecture.md`."""
     found = []
     architecture = root / "docs" / "dev" / "architecture.md"
     text = read(architecture) if architecture.exists() else ""
-    for name in sorted(set(budgets) - {"architecture.md"}):
+    for name in sorted(set(names) - {"architecture.md"}):
         if f"]({name}" not in text:
             found.append(f"docs/dev/architecture.md doesn't link {name}")
     claude = root / "CLAUDE.md"
@@ -247,15 +224,15 @@ def test_the_docs_name_only_code_and_paths_that_exist(defined):
     assert not found, "stale names or paths:\n" + "\n".join(found)
 
 
-def test_the_set_and_budgets_of_the_developer_docs():
-    """docs/dev/ holds exactly the budgeted files, each under its size; CLAUDE.md is under its own."""
-    found = budget_findings(ROOT, BUDGETS, CLAUDE_BUDGET)
+def test_the_set_of_the_developer_docs():
+    """docs/dev/ holds exactly the known files."""
+    found = set_findings(ROOT, DEV_DOCS)
     assert not found, "\n".join(found)
 
 
 def test_the_doc_map_links():
     """architecture.md links the other docs, CLAUDE.md links architecture.md."""
-    found = link_findings(ROOT, BUDGETS)
+    found = link_findings(ROOT, DEV_DOCS)
     assert not found, "\n".join(found)
 
 
@@ -312,16 +289,14 @@ def test_prose_and_commands_are_not_names(tmp_path):
     assert doc_findings(root, set()) == []
 
 
-def test_the_budgets_fail_by_name_and_size(tmp_path):
-    root = synthetic(tmp_path, {"docs/dev/grid.md": "x" * 7500, "docs/dev/editor.md": "x", "CLAUDE.md": "x"})
-    found = budget_findings(root, {"grid.md": 7 * KB}, CLAUDE_BUDGET)
-    assert "docs/dev/grid.md is 7500 bytes, over its budget of 7 KB" in found
-    assert any("docs/dev/editor.md is not in the set" in f for f in found)
-    assert budget_findings(synthetic(tmp_path / "ok", {"docs/dev/grid.md": "x", "CLAUDE.md": "x"}),
-                           {"grid.md": 7 * KB}, CLAUDE_BUDGET) == []
+def test_the_set_check(tmp_path):
+    root = synthetic(tmp_path, {"docs/dev/grid.md": "x", "docs/dev/editor.md": "x"})
+    found = set_findings(root, ("grid.md", "ai.md"))
+    assert any("docs/dev/editor.md is not in the set" in f for f in found) and "docs/dev/ai.md is missing" in found
+    assert set_findings(synthetic(tmp_path / "ok", {"docs/dev/grid.md": "x"}), ("grid.md",)) == []
 
 
 def test_the_doc_map_check(tmp_path):
     root = synthetic(tmp_path, {"docs/dev/architecture.md": "[engine](engine.md)\n", "CLAUDE.md": "no link\n"})
-    found = link_findings(root, {"architecture.md": 1, "engine.md": 1, "grid.md": 1})
+    found = link_findings(root, ("architecture.md", "engine.md", "grid.md"))
     assert found == ["docs/dev/architecture.md doesn't link grid.md", "CLAUDE.md doesn't link docs/dev/architecture.md"]

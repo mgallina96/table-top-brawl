@@ -36,7 +36,7 @@ it. Test drivers SHALL wait for it instead of a fixed pause.
 
 ### Requirement: A stress run finds intermittent failures
 
-The repository SHALL provide `tests/stress.sh [N]` (offline, not in CI), running the TUI test files N times (default
+The repository SHALL provide `tests/stress.sh [N]` (a hand-run tool, not a step of any workflow and not in CI), running the TUI test files N times (default
 10) with 16 workers and printing each test that failed with its failure count, or "no failures".
 
 #### Scenario: A clean suite
@@ -173,10 +173,10 @@ table in `tests/select.py`, and `tests/test_select.py` SHALL check them.
 
 The CI workflow SHALL run, on a pull request labelled `ci`, the selection `tests/select.py` makes for the PR's changed
 paths, with `-n auto --dist worksteal`; a PR labelled `full-tests` SHALL run the full suite instead, and a PR with
-neither label SHALL run no tests (the local selection is the gate while the project has one author). The full suite
+neither label SHALL run no tests (the local selection of the touched areas is the gate while the project has one author). The full suite
 (`pytest -n auto --dist worksteal --full`, every marker) SHALL run nightly on `main`, but only when `main` has a
 commit the last scheduled full run didn't test (whatever that run's result), and on manual dispatch, always. A push to
-`main` SHALL start no test run. The lint job SHALL be unchanged.
+`main` SHALL start no test run. The lint job SHALL run on pull requests with `continue-on-error: true`, so a finding never blocks a merge.
 
 #### Scenario: A docs-only pull request
 

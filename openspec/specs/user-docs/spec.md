@@ -146,7 +146,7 @@ The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by
 - **THEN** no file under `docs/manual/images/` is written
 
 ### Requirement: User-facing changes update the manual
-`openspec/config.yaml` SHALL carry a house rule that a change altering what a player or creator sees (a key, a screen, a flag, a data field, a step type, an event type, a rule) updates the manual page that describes it, reruns `docs/manual/generate.py`, and reruns the screenshots it affects, and that its tasks name those pages and shots. CLAUDE.md's "where things live" section SHALL point to `docs/manual/` and its two scripts.
+`openspec/config.yaml` SHALL carry a house rule that a change altering what a player or creator sees (a key, a screen, a flag, a data field, a step type, an event type, a rule) updates the manual page that describes it, reruns `docs/manual/generate.py`, and reruns the screenshots of a screen that visibly changes, and that its tasks name those pages and shots. CLAUDE.md's "where things live" section SHALL point to `docs/manual/` and its two scripts.
 
 #### Scenario: A change adds a fight screen key
 - **WHEN** a new OpenSpec change adds a key to the fight screen

@@ -66,7 +66,7 @@ every key, ctrl+q quits back to the menu; the fight is saved every turn and the 
   code in `src/fights/ui/`), installed by `uv sync`; all the data (common actions, objects and creatures, fighters,
   maps, scenarios, tilesets, fight logs) under `data/`.
 - Tests: `uv run python tests/select.py --run` (what the branch's changes need), or
-  `uv run pytest -n auto --dist worksteal --full` (everything) ([docs/dev/testing.md](docs/dev/testing.md)); lint:
-  `uv run ruff format --check .` and `uv run ruff check .`.
+  `uv run pytest -n auto --dist worksteal --full` (everything, on demand) ([docs/dev/testing.md](docs/dev/testing.md));
+  lint: `uv run ruff format .` and `uv run ruff check --fix .`.
 - Start with [docs/dev/architecture.md](docs/dev/architecture.md): the model, the modules and the developer docs.
 - The specs and planned changes are in [openspec/](openspec/); [CLAUDE.md](CLAUDE.md) holds the rules that bite.
