@@ -15,6 +15,7 @@ import pytest
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from conftest import action, spawn_creature
 
 
@@ -148,10 +149,10 @@ class TestTools:
         b = B.builder()
         draft = {"name": "Sister Ada", "tier": "fit", "style": "brawler", "tags": ["priest", "nun"],
                  "stats": {"STR": 5, "AGI": 6, "END": 6, "TEC": 5, "WIT": 6, "NRV": 5},
-                 "actions": [{"id": "rebuke", "name": "rebuke", "description": "a hand on the forehead",
+                 "actions": [migrate_action({"id": "rebuke", "name": "rebuke", "description": "a hand on the forehead",
                               "category": "dirty", "target": "opponent", "range": ["striking"], "cost": 2,
                               "attack": "NRV", "defense": "NRV", "on_hit": ["rattled"],
-                              "requires": {"target_tags_any": ["undead", "demon"]}}]}
+                              "requires": {"target_tags_any": ["undead", "demon"]}})]}
         char, errors, _ = b.build(draft)
         assert not errors and char["tags"] == ["priest", "nun"]
         _, errors, _ = b.build(dict(draft, tags=["Priest"]))

@@ -21,6 +21,7 @@ from textual.widgets import Static
 from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.engine.tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # re-exported
 
 if TYPE_CHECKING:
@@ -1378,8 +1379,8 @@ def pure_move(ev: EV.Outcome, action: dict | None = None) -> bool:
     if ev.action == "wait":
         return True
     if action is not None:
-        return bool(action.get("move") or action.get("flee")) and not (
-            action.get("damage") or action.get("on_hit") or action.get("push")
+        return bool(Q.move(action) or Q.flee(action)) and not (
+            Q.damage_dice(action) or Q.conditions(action, "on_hit") or Q.push(action)
         )
     return ev.category == "movement" and ev.result == "auto" and not ev.has(EV.Damaged, cause="hit")
 

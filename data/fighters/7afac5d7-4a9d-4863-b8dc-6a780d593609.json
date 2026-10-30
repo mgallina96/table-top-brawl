@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Zoie Ross",
   "tier": "fit",
   "style": "trickster",
@@ -35,11 +35,19 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "AGI",
-      "damage": "1d4",
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
       "on_hit": [
-        "off_balance"
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -53,14 +61,23 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT|AGI",
-      "defense": "AGI",
-      "damage": "1d4",
-      "disarm": true,
+      "roll": {
+        "attack": "WIT|AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "holding_tag": "swingable",
         "target_holding": true
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "disarm"
+        }
+      ]
     },
     {
       "id": "creeper_slide",
@@ -73,9 +90,10 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "AGI",
-      "defense": "AGI|STR",
-      "allow_prone": true,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI|STR"
+      },
       "requires": {
         "self_has": [
           "prone"
@@ -84,10 +102,19 @@
           "pinned"
         ]
       },
-      "remove_self_conditions": [
-        "prone"
-      ],
-      "set_range": "apart"
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "slip_away"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "prone"
+          ]
+        }
+      ]
     }
   ],
   "starting_status": {

@@ -84,6 +84,7 @@ from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.engine import narration as N
 from fights.engine import tournament as T
 from fights.engine.state import copy_status
@@ -153,8 +154,6 @@ from fights.ui.fight.text import (  # re-exported: F.fmt_roll, F.out_label, ...
     risk_text,
     terrain_risks,
     requires_text,
-    _require_bits,
-    _require_tag_bit,
     obj_details,
 )
 
@@ -199,11 +198,6 @@ from fights.ui.fight.actions import (  # re-exported: F.Selector, F.TurnPanel, .
     TurnPanel,
     _detail_head,
     _detail_contest,
-    _detail_damage,
-    _detail_conds,
-    _detail_effects,
-    _detail_submission,
-    _detail_compel,
 )
 
 from fights.ui.fight.auto import (  # re-exported: F.AUTO_ROUNDS, ...
@@ -2209,7 +2203,7 @@ class FightApp(App):
         if self.over or not self.panes_up():
             return None
         a = self.selected_action()
-        if not a or not (R.slipping(a) or R.landing_action(a)):
+        if not a or not (Q.slipping(a) or Q.landing(a)):
             return self.notify("w: only for an action that slips out of reach or throws", severity="warning")
         cells = self.board.away_cells()
         if not cells:
@@ -2231,7 +2225,7 @@ class FightApp(App):
         a = self.selected_action()
         if not a:
             return None
-        if not R.splits(a):
+        if not Q.splits(a):
             return self.notify(f"W: {a['id']} carries the whole move", severity="warning")
         cells = self.board.then_cells()
         if not cells:
@@ -2987,8 +2981,8 @@ class FightApp(App):
         if self.actions.needs_compel_target(a) and compel_t is None:
             return self.notify(f"{a['name']}: needs a compel target (c)", severity="error")
         fp = None if dry else self.autoplay.fingerprint()  # the situation this move is chosen in
-        to, away = self.board.to_for(a), self.away if R.slipping(a) else None
-        land = self.away if R.landing_action(a) else None
+        to, away = self.board.to_for(a), self.away if Q.slipping(a) else None
+        land = self.away if Q.landing(a) else None
         state = self.session.state  # where everyone was (the motion's start, the dry run's start)
         if not dry:
             self.stall_before = self.autoplay.stall_view(actor)
@@ -4389,10 +4383,8 @@ def _apply_paths(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
             load_tileset(args.tiles)
         except SystemExit as e:
             p.error(f"--tiles: {e}")
-    if args.common:
-        R.COMMON_PATH = R.Path(args.common)
-    if args.common_creatures:
-        R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
+    if args.common or args.common_creatures:
+        R.use_library(R.library(args.common, None, args.common_creatures))
 
 
 def _main_scenario(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:

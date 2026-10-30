@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Pete Rammer",
   "tier": "fit",
   "style": "tank",
@@ -34,12 +34,20 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "STR|TEC",
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
       "on_hit": [
-        "off_balance"
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -52,11 +60,11 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "STR",
-      "defense": "END",
-      "to_hit": -1,
-      "damage": "1d8",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "END",
+        "to_hit": -1
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -64,6 +72,12 @@
       },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d8",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
@@ -80,25 +94,51 @@
         "striking"
       ],
       "cost": 6,
-      "attack": "STR",
-      "defense": "STR|AGI",
-      "to_hit": -1,
-      "damage": "2d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI",
+        "to_hit": -1,
+        "charge": true
+      },
       "requires": {
         "target_not": [
           "prone"
         ]
       },
-      "on_hit": [
-        "prone",
-        "pinned"
+      "before": [
+        {
+          "step": "close_in"
+        }
       ],
-      "set_range": "clinch",
-      "charge": true,
-      "on_miss_self": [
-        "prone",
-        "off_balance"
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "2d6",
+          "stat": "STR"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "prone"
+        },
+        {
+          "step": "condition",
+          "cond": "pinned"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "prone"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -111,18 +151,39 @@
         "striking"
       ],
       "cost": 6,
-      "attack": "STR",
-      "defense": "AGI",
-      "to_hit": 2,
-      "damage": "2d6",
-      "damage_stat": "STR",
-      "on_crit": [
-        "prone",
-        "unconscious"
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": 2
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "2d6",
+          "stat": "STR"
+        }
       ],
-      "on_miss_self": [
-        "off_balance",
-        "winded"
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "prone"
+        },
+        {
+          "step": "condition",
+          "cond": "unconscious"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "winded"
+        }
       ]
     },
     {
@@ -136,15 +197,20 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "NRV",
-      "defense": "NRV",
+      "roll": {
+        "attack": "NRV",
+        "defense": "NRV"
+      },
       "requires": {
         "target_not": [
           "rattled"
         ]
       },
       "on_hit": [
-        "rattled"
+        {
+          "step": "condition",
+          "cond": "rattled"
+        }
       ]
     },
     {
@@ -154,12 +220,24 @@
       "category": "defense",
       "target": "self",
       "cost": 2,
-      "self_conditions": [
-        "guarding",
-        "bracing"
-      ],
-      "remove_self_conditions": [
-        "off_balance"
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "bracing"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "off_balance"
+          ]
+        }
       ]
     }
   ],

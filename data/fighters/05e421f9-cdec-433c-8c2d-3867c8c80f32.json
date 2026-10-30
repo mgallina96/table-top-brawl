@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "Marie-Claire Girardot",
   "tier": "frail",
   "style": "trickster",
@@ -36,16 +36,22 @@
         "clinch"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "WIT",
+      "roll": {
+        "attack": "WIT",
+        "defense": "WIT"
+      },
       "requires": {
         "target_not": [
           "rattled"
         ]
       },
       "on_hit": [
-        "rattled",
         {
+          "step": "condition",
+          "cond": "rattled"
+        },
+        {
+          "step": "condition",
           "cond": "off_balance",
           "min_margin": 3
         }
@@ -62,12 +68,22 @@
         "clinch"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "TEC|AGI",
-      "to_hit": 1,
-      "set_range": "apart",
-      "remove_self_conditions": [
-        "cornered"
+      "roll": {
+        "attack": "WIT",
+        "defense": "TEC|AGI",
+        "to_hit": 1
+      },
+      "on_hit": [
+        {
+          "step": "slip_away"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "cornered"
+          ]
+        }
       ]
     },
     {
@@ -82,8 +98,14 @@
           "rattled"
         ]
       },
-      "remove_self_conditions": [
-        "rattled"
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "rattled"
+          ]
+        }
       ]
     }
   ],

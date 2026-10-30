@@ -14,10 +14,11 @@ import json
 
 import pytest
 
-from conftest import use_grid, ScriptedDice, always, common, spring_trap, Ground, rec, clinch
+from conftest import use_grid, ScriptedDice, always, common, spring_trap, Ground, rec, clinch, tweak
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 
 ENV = {"open"}
 MAP = paths.DATA / "maps" / "shove_hazards.json"
@@ -93,7 +94,7 @@ class TestShoveCells:
     def test_a_free_push(self, make_char, g, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (8, 2)), (b, (7, 2)))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         cells, end, _ = recorded(monkeypatch, a, shove2, b, scene, g)
         assert foreseen(a, shove2, b, scene, g) == cells == [(6, 2), (5, 2)] and end == (5, 2)
         assert R.position(b) == (7, 2)  # nothing moved
@@ -108,7 +109,7 @@ class TestShoveCells:
     def test_stopped_by_the_window(self, make_char, g, monkeypatch):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, (10, 2)), (b, (10, 1)))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         cells, end, ev = recorded(monkeypatch, a, shove2, b, scene, g)
         assert R.shove_cells(a, b, shove2, scene, g) == [(WINDOW, True)]
         assert cells == [WINDOW] and end == (10, 1) and ev["against"] == "a tall window"
@@ -116,7 +117,7 @@ class TestShoveCells:
     def test_stopped_by_a_fighter(self, make_char, g, monkeypatch):
         a, b, c = make_char("A"), make_char("B"), make_char("C")
         scene = put(g, (a, (8, 2)), (b, (7, 2)), (c, (5, 2)))
-        shove2 = dict(common("shove"), push=2)
+        shove2 = tweak(common("shove"), "push", cells=2)
         cells, end, _ = recorded(monkeypatch, a, shove2, b, scene, g)
         assert foreseen(a, shove2, b, scene, g) == cells == [(6, 2)] and end == (6, 2)
 
@@ -128,7 +129,7 @@ class TestShoveCells:
         cells, end, _ = recorded(monkeypatch, a, drag, b, scene, plain)
         assert foreseen(a, drag, b, scene, plain) == cells and end == cells[-1]
         to = (9, 5)
-        assert to in R.drag_paths(a, b, scene, plain, drag["drag"]) and to != R.default_drag(a, b, scene, plain, 2)
+        assert to in R.drag_paths(a, b, scene, plain, Q.drag(drag)) and to != R.default_drag(a, b, scene, plain, 2)
         cells, end, _ = recorded(monkeypatch, a, drag, b, scene, plain, to=to)
         assert foreseen(a, drag, b, scene, plain, to=to) == cells and end == cells[-1]
         assert cells[0] == (8, 4)  # the cell the actor left first

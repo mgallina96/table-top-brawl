@@ -1,0 +1,217 @@
+{
+  "stairwell": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            6,
+            3
+          ],
+          "stamina": 8
+        },
+        "B": {
+          "conditions": {
+            "off_balance": 1,
+            "prone": null
+          },
+          "holding": null,
+          "hp": 16,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            3
+          ],
+          "stamina": 10
+        }
+      },
+      "grapples": [],
+      "ground": [],
+      "present": [
+        "A",
+        "B"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "shove",
+      "action_name": "shove",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          6,
+          3
+        ],
+        "range": {},
+        "stamina": 8,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "movement",
+      "cleanup": [],
+      "description": null,
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 14
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 7
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 7,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "B",
+          "type": "Attacked"
+        },
+        {
+          "against": null,
+          "blocked": 0,
+          "by": "A",
+          "cells": 1,
+          "from": [
+            5,
+            3
+          ],
+          "to": [
+            4,
+            3
+          ],
+          "type": "Pushed",
+          "who": "B"
+        },
+        {
+          "by": null,
+          "cause": "action",
+          "condition": "off_balance",
+          "turns": null,
+          "type": "ConditionApplied",
+          "who": "B"
+        },
+        {
+          "by": null,
+          "cause": "action",
+          "condition": "prone",
+          "turns": null,
+          "type": "ConditionApplied",
+          "who": "B"
+        },
+        {
+          "type": "Knockdown",
+          "who": "B"
+        },
+        {
+          "amount": 4,
+          "cause": "terrain",
+          "max_hp": 20,
+          "type": "Damaged",
+          "who": "B"
+        },
+        {
+          "at": [
+            4,
+            3
+          ],
+          "avoid_text": null,
+          "check": null,
+          "conditions": [
+            "prone"
+          ],
+          "cushioned": false,
+          "damage": 4,
+          "during": null,
+          "feature": "the open stairwell",
+          "severity": "a heavy hit",
+          "sprung": false,
+          "text": "is shoved over the edge and drops down the stairwell",
+          "type": "TerrainEffect",
+          "when": "shoved",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "B",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "off_balance",
+          "prone"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 16,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          4,
+          3
+        ],
+        "range": {},
+        "stamina": 10,
+        "stamina_band": "fresh"
+      }
+    }
+  }
+}

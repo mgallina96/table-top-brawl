@@ -16,6 +16,8 @@ import pytest
 import conftest
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
+from fights.engine.steps import query as Q
 from conftest import use_grid, ScriptedDice, action, common, saved_status, spawn_creature, rec, clinch, arrange
 
 
@@ -639,11 +641,11 @@ def aida_zoie(make_char, aida, zoie, **kw):
 
 class TestActThenMove:
     def test_splits(self):
-        assert all(R.splits(common(x)) for x in ("jab", "shove", "grab", "pick_up", "get_up", "wait", "guard",
+        assert all(Q.splits(common(x)) for x in ("jab", "shove", "grab", "pick_up", "get_up", "wait", "guard",
                                                  "throw_object", "catch_breath"))
-        assert not any(R.splits(common(x)) for x in ("close_in", "back_off", "tackle", "drag", "flee"))
+        assert not any(Q.splits(common(x)) for x in ("close_in", "back_off", "tackle", "drag", "flee"))
         spin = action(id="spin", range=["striking", "clinch"], set_range="apart", category="movement")
-        assert not R.splits(spin)
+        assert not Q.splits(spin)
 
     def test_throw_then_walk_on(self, make_char, no_ground):
         a, z = aida_zoie(make_char, (2, 4), (6, 4), current={"holding": dict(BOTTLE)})
@@ -899,13 +901,22 @@ class TestCli:
 
 class TestSchema:
     def test_movement_fields(self):
-        base = {"id": "x", "name": "x", "category": "movement", "target": "opponent", "auto": True}
-        assert R.schema.action_errors({**base, "move": "teleport"}) == ["move must be one of dash, disengage"]
-        assert R.schema.action_errors({**base, "move": "dash", "set_range": "striking"}) == \
-            ["move and set_range can't be combined"]
-        assert R.schema.action_errors({**base, "move": "dash", "push": 1}) == ["move and push can't be combined"]
-        assert R.schema.action_errors({**base, "push": 0}) == ["push must be an integer >= 1"]
-        assert R.schema.action_errors({**base, "move": "dash"}) == []
+        base = migrate_action({"id": "x", "name": "x", "category": "movement", "target": "opponent", "auto": True})
+        dash, unclinch = {"step": "dash"}, {"step": "unclinch"}
+        assert R.schema.action_errors({**base, "on_hit": [dash]}) == ["on_hit[0] dash: can't go in on_hit"]
+        assert R.schema.action_errors({**base, "before": [dash], "on_hit": [unclinch]}) == [
+            "dash and unclinch can't be combined"
+        ]
+        assert R.schema.action_errors({**base, "before": [dash], "on_hit": [{"step": "push", "cells": 1}]}) == [
+            "dash and push can't be combined"
+        ]
+        assert R.schema.action_errors({**base, "on_hit": [{"step": "push", "cells": 0}]}) == [
+            "on_hit[0] push: cells must be an integer >= 1"
+        ]
+        assert R.schema.action_errors({**base, "before": [dash]}) == []
+        assert R.schema.action_errors({**base, "before": [{"step": "disengage"}]}) == [
+            "before[0] disengage: can't go in before"
+        ]
 
     def test_speed_and_position(self, make_char):
         sheet = {k: v for k, v in make_char("A").items() if k != "_path"}

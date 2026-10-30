@@ -1,0 +1,172 @@
+"""Steps that hurt or help: `damage`, `heal`, `self_damage`, `catch_breath`."""
+
+from __future__ import annotations
+
+from fights.engine import events as EV
+from fights.engine import resolve as R
+from fights.engine.steps import query as Q
+from fights.engine.steps.base import Step, StepCtx, View, Expect, dice_dist, shifted
+
+
+class Damage(Step):
+    """Rolls the damage on a hit (dealt later, once soft ground has had its say)."""
+
+    kind = "damage"
+    arranged = False  # the baseline defender can be hurt
+    SLOT = 9.0
+
+    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
+        """It needs dice, or the held object's."""
+        if not p.get("dice") and not p.get("held"):
+            return "needs dice, or held: true"
+        return None
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """Roll the action's dice (or the held object's) with the stat bonus, +2 on a crit, +1 charged.
+
+        The conditions the held object brings are queued.
+        """
+        spec, stat, extra = p.get("dice"), p.get("stat"), []
+        held = ctx.held
+        if p.get("held") and held:
+            spec, stat, extra = _held_hit(ctx.a, held, p, ctx.margin)
+        dmg = 0
+        if spec:
+            dmg = ctx.dice.roll("damage", ctx.target, spec)
+            if stat:
+                dmg += (R.stat(ctx.actor, stat) - 4) // 2
+            dmg = max(1, dmg + (2 if ctx.crit else 0)) + (1 if ctx.charged else 0)
+        ctx.dmg, ctx.extra = dmg, extra
+
+    def describe(self, p: dict, view: View) -> list[str]:
+        """The dice with the stat bonus, or the held object's."""
+        lines = []
+        stat = p.get("stat")
+        bonus = ""
+        if stat and view.actor is not None:
+            bonus = f" + (({stat}-4)//2 = {(view.actor['stats'][stat] - 4) // 2:+d})"
+        elif stat:
+            bonus = f" + (({stat}-4)//2)"
+        if p.get("dice") and not p.get("held"):
+            lines.append(f"Damage: {p['dice']}{bonus} (+2 on crit)")
+        if p.get("held"):
+            lines += _held_lines(p, view, bonus)
+        return lines
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`Damaged`: the dice's exact distribution plus the stat bonus, +2 on a crit, at least 1, +1 charged."""
+        spec, stat = p.get("dice"), p.get("stat")
+        held = ctx.held if ctx.held is not None else R.st(ctx.actor).get("holding")
+        if p.get("held") and held:
+            spec, stat, _ = _held_hit(ctx.a, held, p, ctx.margin)
+        if not spec:
+            return []
+        bonus = ((R.stat(ctx.actor, stat) - 4) // 2 if stat else 0) + (2 if ctx.crit else 0)
+        return [Expect(EV.Damaged, 1.0, shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0))]
+
+
+def _held_hit(a: dict, held: dict, p: dict, margin: int | None) -> tuple[str, str | None, list[str]]:
+    """What the object in the hand does to a hit: (dice, damage stat, extra conditions)."""
+    extra = []
+    dice = R.held_dice(held, thrown=Q.thrown(a))
+    stat = held.get("damage_stat") or p.get("stat")
+    if R.is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= R.DAZE_MARGIN:
+        extra.append("dazed")
+    if "sharp" in held.get("tags", []) or held.get("bleeds"):
+        extra.append("bleeding")
+    return dice, stat, extra
+
+
+def _held_lines(p: dict, view: View, bonus: str) -> list[str]:
+    """The details of a held object's damage: its dice at this distance, what a hit does, the damage."""
+    actor, target = view.actor, view.target
+    held = R.st(actor).get("holding") if actor is not None else None
+    if actor is None or not held:
+        return ["Damage from held object: (nothing held)"]
+    stat = held.get("damage_stat") or p.get("stat")
+    bonus = f" + (({stat}-4)//2 = {(R.stat(actor, stat) - 4) // 2:+d})" if stat else ""
+    lines = []
+    if "ranged" in held.get("tags", []) and target is not None:
+        band = R.band_between(actor, target)
+        lines.append(f"Weapon at this distance ({band}): {held.get('range_mod', {}).get(band, 0):+d} to hit")
+    if held.get("bleeds") or "sharp" in held.get("tags", []):
+        lines.append("A hit makes the target bleed")
+    thrown = bool(view.a) and Q.thrown(view.a)
+    lines.append(
+        f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}{' (thrown)' if thrown else ''}"
+    )
+    return lines
+
+
+class Heal(Step):
+    """Hit points back for the defender, and back up when it lifts them over 0."""
+
+    kind = "heal"
+    arranged = False  # the baseline defender can be healed
+    SLOT = 16.0
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """Roll the dice, restore the HP (capped at the maximum), `BackUp` when it lifts a downed fighter."""
+        target = ctx.target
+        if R.dead(target):
+            return
+        ts = R.st(target)
+        was_down = ts["hp"] <= 0
+        healed = ctx.dice.roll("heal", target, p["dice"])
+        ts["hp"] = min(ts["max_hp"], ts["hp"] + healed)
+        ctx.ev.emit(EV.Healed(who=R.fid(target), amount=healed))
+        if was_down and ts["hp"] > 0:
+            ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
+            ctx.ev.emit(EV.BackUp(who=R.fid(target)))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+        """The dice."""
+        return [f"Heals {p['dice']} HP"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+        """`Healed`: the dice's exact distribution (before the cap at max HP)."""
+        return [Expect(EV.Healed, 1.0, dice_dist(p["dice"]))]
+
+
+class SelfDamage(Step):
+    """The actor loses hit points (never below 1)."""
+
+    kind = "self_damage"
+    arranged = False  # nothing to arrange
+    SLOT = 14.2
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """Lower the actor's HP, to 1 at the least."""
+        ctx.sa["hp"] = max(1, ctx.sa["hp"] - p["hp"])
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+        """The cost."""
+        return [f"Costs you {p['hp']} HP"]
+
+
+class CatchBreath(Step):
+    """A self action's stamina gain (and the guard it drops with someone near)."""
+
+    kind = "catch_breath"
+    arranged = False  # nothing to arrange
+    targets = ("self",)
+    SLOT = 14.3
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """Restore stamina + END // 4; off balance when anyone is within reach."""
+        actor, sa = ctx.actor, ctx.sa
+        gain = p["stamina"] + actor["stats"]["END"] // 4
+        sa["stamina"] = min(sa["max_stamina"], sa["stamina"] + gain)
+        near = R.reach_of(actor)
+        if near:
+            R.apply(actor, "off_balance", ctx.ev)
+            R.given(ctx.ev, actor, ["off_balance"])
+        ctx.ev.emit(EV.CaughtBreath(who=R.fid(actor), stamina=gain, exposed=bool(near)))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+        """The gain."""
+        return [f"Recovers {p['stamina']} + END//4 stamina"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`CaughtBreath`: the stamina it gives."""
+        return [Expect(EV.CaughtBreath, 1.0, ((p["stamina"] + ctx.actor["stats"]["END"] // 4, 1.0),))]

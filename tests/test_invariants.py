@@ -9,9 +9,10 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from conftest import use_grid, ScriptedDice, always, common, set_traps, Ground, rec, put
+from conftest import use_grid, ScriptedDice, always, common, set_traps, Ground, rec, put, action
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from invariants import (
     HELD_FIELDS,
     check_fixtures,
@@ -35,9 +36,7 @@ HIT = {"attack": 10, "defense": 1}
 
 
 def act(**kw) -> dict:
-    base = {"id": "test_hit", "name": "test hit", "category": "strike", "target": "opponent",
-            "range": ["striking", "clinch"], "cost": 0, "attack": "STR", "defense": "AGI", "source": "common"}
-    return {**base, **kw}
+    return action(**kw)
 
 
 @pytest.fixture

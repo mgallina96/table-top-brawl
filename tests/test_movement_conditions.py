@@ -12,6 +12,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
 from fights.engine import vocab
 from conftest import ScriptedDice, action, common, rec, clinch
 
@@ -23,8 +24,8 @@ LEG_KICK = action(id="leg_kick", name="leg kick", range=["striking"], cost=2, at
 STAMP_FOOT = action(id="stamp_foot", name="stamp on the foot", category="dirty", range=["clinch"], cost=1,
                     attack="AGI", defense="AGI", damage="1d1", on_hit=[{"cond": "rooted", "min_margin": 2}],
                     requires={"self_type": ["humanoid"], "target_not": ["prone"]})
-SPRINT = {"id": "sprint", "name": "sprint", "category": "movement", "target": "self", "cost": 2,
-          "self_conditions": ["hastened"], "requires": {"self_not": ["rooted"]}, "source": "common"}
+SPRINT = migrate_action({"id": "sprint", "name": "sprint", "category": "movement", "target": "self", "cost": 2,
+          "self_conditions": ["hastened"], "requires": {"self_not": ["rooted"]}, "source": "common"})
 
 
 def put(c, x, y, *others):
@@ -249,7 +250,7 @@ class TestAI:
         a, b = make_char("A"), make_char("B")
         put(a, 1, 1)
         put(b, 8, 8, a)
-        plain = {k: v for k, v in SPRINT.items() if k != "self_conditions"}
+        plain = {**SPRINT, "on_hit": []}
         assert AI.value(SPRINT, a, None, None, [a, b]) > AI.value(plain, a, None, None, [a, b])
 
     def test_slowing_an_enemy_scores_as_harm(self, make_char):

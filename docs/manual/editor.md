@@ -113,10 +113,15 @@ name and fixes the links to them (see [The command line](command-line.md#file-na
 
 ## Actions
 
-Select an action in the tree. The form has a section per part of an action (Basics, Roll, Damage and effects,
-Attacker, Requirements, Objects, Submission, Compel, Interrupt, Special); the submission, compel and interrupt
-sections are switched on and off as a whole, and keep their values while off. Condition lists are rows of condition,
-margin and turns, with `+ add condition`. [Actions](actions.md) explains every field.
+Select an action in the tree. The form has a section per part of an action: Basics, Roll (the roll is switched on and
+off as a whole, and keeps its values while off), the five **step lists** (Before the roll, Always, On success, On a crit,
+On a miss) and Requirements, then Stance. A step list shows a block per step: its words, its fields (every field has
+its help) and an `x` to remove it; the `+ step` picker adds a step of a type the list and the action allow, at the place
+the engine plays it. A step you remove and add back in the same session comes back with its values. The `margin`
+box (`min_margin`) is there only where a roll decides: a step in On success or On a crit of an action that rolls. A
+self action with no roll shows only On success. [Actions](actions.md) explains every field and every step.
+
+A file in the old action format opens converted, marked unsaved, with a notice: save to rewrite it in the new format.
 
 The right panel computes the action's figures in the background, a moment after your last change: hit and crit
 chance, damage per use and per stamina, the chance of each condition, hit chances at stats 3, 5 and 7, and the common

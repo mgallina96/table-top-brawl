@@ -7,8 +7,11 @@
       "category": "movement",
       "target": "opponent",
       "cost": 1,
-      "auto": true,
-      "move": "dash"
+      "before": [
+        {
+          "step": "dash"
+        }
+      ]
     },
     {
       "id": "back_off",
@@ -19,12 +22,22 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "AGI",
-      "defense": "AGI",
-      "to_hit": 1,
-      "move": "disengage",
-      "remove_self_conditions": [
-        "cornered"
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": 1
+      },
+      "on_hit": [
+        {
+          "step": "disengage"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "cornered"
+          ]
+        }
       ]
     },
     {
@@ -38,15 +51,21 @@
         "apart"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "not_in_reach": true,
         "self_near": [
           "exit"
         ]
       },
-      "flee": true
+      "on_hit": [
+        {
+          "step": "flee"
+        }
+      ]
     },
     {
       "id": "break_free",
@@ -57,13 +76,23 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR|AGI",
-      "defense": "STR|TEC",
+      "roll": {
+        "attack": "STR|AGI",
+        "defense": "STR|TEC"
+      },
       "allow_prone": true,
       "allow_pinned": true,
-      "set_range": "striking",
-      "remove_self_conditions": [
-        "pinned"
+      "on_hit": [
+        {
+          "step": "unclinch"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "pinned"
+          ]
+        }
       ]
     },
     {
@@ -71,11 +100,15 @@
       "name": "cover up",
       "category": "defense",
       "target": "self",
+      "cost": 1,
       "allow_prone": true,
-      "self_conditions": [
-        "guarding"
-      ],
-      "cost": 1
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        }
+      ]
     },
     {
       "id": "catch_breath",
@@ -83,7 +116,12 @@
       "category": "recovery",
       "target": "self",
       "cost": 0,
-      "stamina_gain": 4
+      "on_hit": [
+        {
+          "step": "catch_breath",
+          "stamina": 4
+        }
+      ]
     },
     {
       "id": "get_up",
@@ -91,15 +129,21 @@
       "category": "recovery",
       "target": "self",
       "cost": 2,
-      "allow_prone": true,
       "requires": {
         "self_has": [
           "prone"
         ],
         "not_clinched": true
       },
-      "remove_self_conditions": [
-        "prone"
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "prone"
+          ]
+        }
       ]
     },
     {
@@ -109,19 +153,27 @@
       "category": "recovery",
       "target": "self",
       "cost": 2,
-      "attack": "AGI|STR",
-      "defense": "STR|TEC",
-      "allow_prone": true,
+      "roll": {
+        "attack": "AGI|STR",
+        "defense": "STR|TEC",
+        "against": "clinchers"
+      },
       "requires": {
         "self_has": [
           "prone"
         ],
         "clinched": true
       },
-      "remove_self_conditions": [
-        "prone"
-      ],
-      "vs_clinchers": true
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "prone"
+          ]
+        }
+      ]
     },
     {
       "id": "jab",
@@ -133,16 +185,23 @@
         "clinch"
       ],
       "cost": 1,
-      "attack": "TEC",
-      "defense": "AGI",
-      "to_hit": 1,
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI",
+        "to_hit": 1
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        }
+      ]
     },
     {
       "id": "cross",
@@ -153,18 +212,28 @@
         "striking"
       ],
       "cost": 2,
-      "attack": "TEC",
-      "defense": "AGI",
-      "damage": "1d6",
-      "damage_stat": "STR",
-      "on_crit": [
-        "dazed"
-      ],
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
     },
     {
       "id": "haymaker",
@@ -175,25 +244,35 @@
         "striking"
       ],
       "cost": 3,
-      "attack": "STR",
-      "defense": "AGI",
-      "to_hit": -2,
-      "damage": "1d8",
-      "damage_stat": "STR",
-      "on_hit": [
-        {
-          "cond": "dazed",
-          "min_margin": 3
-        }
-      ],
-      "on_miss_self": [
-        "off_balance"
-      ],
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": -2
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d8",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "body_shot",
@@ -205,21 +284,27 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "END",
-      "damage": "1d6",
-      "damage_stat": "STR",
-      "on_hit": [
-        {
-          "cond": "winded",
-          "min_margin": 2
-        }
-      ],
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
     },
     {
       "id": "kick",
@@ -230,14 +315,11 @@
         "striking"
       ],
       "cost": 3,
-      "attack": "AGI",
-      "defense": "AGI",
-      "to_hit": -1,
-      "damage": "1d8",
-      "damage_stat": "STR",
-      "on_miss_self": [
-        "off_balance"
-      ],
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "requires": {
         "min_stat": {
           "AGI": 4
@@ -245,7 +327,21 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d8",
+          "stat": "STR"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "stomp",
@@ -257,11 +353,11 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "AGI",
-      "to_hit": 1,
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": 1
+      },
       "requires": {
         "target_has": [
           "prone"
@@ -272,7 +368,14 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ]
     },
     {
       "id": "up_kick",
@@ -284,11 +387,10 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI",
-      "damage": "1d4",
-      "damage_stat": "STR",
-      "allow_prone": true,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "self_has": [
           "prone"
@@ -300,8 +402,17 @@
           "humanoid"
         ]
       },
+      "allow_prone": true,
       "on_hit": [
-        "off_balance"
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -313,22 +424,31 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "END",
-      "damage": "1d6",
-      "damage_stat": "STR",
-      "self_damage": 1,
-      "on_hit": [
-        {
-          "cond": "dazed",
-          "min_margin": 2
-        }
-      ],
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed",
+          "min_margin": 2
+        },
+        {
+          "step": "self_damage",
+          "hp": 1
+        }
+      ]
     },
     {
       "id": "elbow",
@@ -339,21 +459,27 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "TEC",
-      "defense": "AGI",
-      "damage": "1d6",
-      "damage_stat": "STR",
-      "on_hit": [
-        {
-          "cond": "bleeding",
-          "min_margin": 4
-        }
-      ],
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "bleeding",
+          "min_margin": 4
+        }
+      ]
     },
     {
       "id": "knee",
@@ -364,10 +490,10 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "END",
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -378,6 +504,12 @@
       },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "winded",
           "min_margin": 2
         }
@@ -392,17 +524,24 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "AGI",
-      "to_hit": 2,
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": 2
+      },
       "requires": {
         "target_pinned_by_self": true,
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ]
     },
     {
       "id": "grab",
@@ -413,9 +552,15 @@
         "striking"
       ],
       "cost": 2,
-      "attack": "STR|TEC",
-      "defense": "AGI|TEC",
-      "set_range": "clinch"
+      "roll": {
+        "attack": "STR|TEC",
+        "defense": "AGI|TEC"
+      },
+      "on_hit": [
+        {
+          "step": "clinch"
+        }
+      ]
     },
     {
       "id": "tackle",
@@ -427,11 +572,12 @@
         "striking"
       ],
       "cost": 4,
-      "attack": "STR",
-      "defense": "STR|AGI",
-      "to_hit": -1,
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI",
+        "to_hit": -1,
+        "charge": true
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -440,13 +586,31 @@
           "STR": 5
         }
       },
-      "on_hit": [
-        "prone"
+      "before": [
+        {
+          "step": "close_in"
+        }
       ],
-      "set_range": "clinch",
-      "charge": true,
-      "on_miss_self": [
-        "prone"
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "prone"
+        }
       ]
     },
     {
@@ -459,9 +623,16 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "STR|AGI",
-      "drag": 2
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI"
+      },
+      "on_hit": [
+        {
+          "step": "drag",
+          "cells": 2
+        }
+      ]
     },
     {
       "id": "hold_creature",
@@ -472,11 +643,11 @@
         "striking"
       ],
       "cost": 3,
-      "attack": "STR",
-      "defense": "AGI",
-      "to_hit": -1,
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "requires": {
         "min_stat": {
           "STR": 10
@@ -490,14 +661,31 @@
         ]
       },
       "on_hit": [
-        "pinned"
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "pinned"
+        },
+        {
+          "step": "remove",
+          "conds": [
+            "prone"
+          ]
+        }
       ],
-      "set_range": "clinch",
-      "on_miss_self": [
-        "off_balance"
-      ],
-      "remove_target_conditions": [
-        "prone"
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
       ]
     },
     {
@@ -509,10 +697,10 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "TEC",
-      "defense": "STR|TEC",
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "TEC",
+        "defense": "STR|TEC"
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -525,12 +713,25 @@
         ]
       },
       "on_hit": [
-        "prone"
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "throw"
+        },
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
       ],
       "on_crit": [
-        "dazed"
-      ],
-      "set_range": "striking"
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
     },
     {
       "id": "wall_slam",
@@ -541,10 +742,10 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "STR",
-      "defense": "STR|TEC",
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -558,6 +759,12 @@
       },
       "on_hit": [
         {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 3
         }
@@ -572,9 +779,11 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "STR|AGI",
-      "to_hit": 1,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI",
+        "to_hit": 1
+      },
       "requires": {
         "target_has": [
           "prone"
@@ -584,7 +793,10 @@
         ]
       },
       "on_hit": [
-        "pinned"
+        {
+          "step": "condition",
+          "cond": "pinned"
+        }
       ]
     },
     {
@@ -596,10 +808,10 @@
         "clinch"
       ],
       "cost": 4,
-      "attack": "TEC",
-      "defense": "END",
-      "damage": "12d4",
-      "damage_stat": "TEC",
+      "roll": {
+        "attack": "TEC",
+        "defense": "END"
+      },
       "requires": {
         "target_has_any": [
           "dazed",
@@ -614,7 +826,15 @@
         ]
       },
       "on_hit": [
-        "dazed"
+        {
+          "step": "damage",
+          "dice": "12d4",
+          "stat": "TEC"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
       ]
     },
     {
@@ -627,10 +847,10 @@
         "clinch"
       ],
       "cost": 6,
-      "attack": "STR",
-      "defense": "END",
-      "damage": "12d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
       "requires": {
         "target_has_any": [
           "unconscious",
@@ -644,20 +864,31 @@
         ]
       },
       "on_hit": [
-        "dazed"
+        {
+          "step": "damage",
+          "dice": "12d4",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
       ]
     },
     {
       "id": "choke",
       "name": "choke hold",
+      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out",
       "category": "grapple",
       "target": "opponent",
       "range": [
         "clinch"
       ],
       "cost": 3,
-      "attack": "TEC",
-      "defense": "END",
+      "roll": {
+        "attack": "TEC",
+        "defense": "END"
+      },
       "requires": {
         "target_pinned_by_self": true,
         "min_stat": {
@@ -668,23 +899,26 @@
         ]
       },
       "on_hit": [
-        "winded"
-      ],
-      "submission": {
-        "lock_at": 2,
-        "escape_penalty": 3,
-        "hold": {
-          "stamina": 1
+        {
+          "step": "condition",
+          "cond": "winded"
         },
-        "pass_out": {
-          "at": 3,
-          "turns": 3,
-          "check": "END",
-          "dc": 10
-        },
-        "yield_check": true
-      },
-      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out"
+        {
+          "step": "submission",
+          "lock_at": 2,
+          "escape_penalty": 3,
+          "hold": {
+            "stamina": 1
+          },
+          "pass_out": {
+            "at": 3,
+            "turns": 3,
+            "check": "END",
+            "dc": 10
+          },
+          "yield_check": true
+        }
+      ]
     },
     {
       "id": "arm_bar",
@@ -696,9 +930,10 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "TEC",
-      "defense": "STR",
-      "damage": "1d4",
+      "roll": {
+        "attack": "TEC",
+        "defense": "STR"
+      },
       "requires": {
         "target_pinned_by_self": true,
         "min_stat": {
@@ -712,31 +947,43 @@
         ]
       },
       "on_hit": [
-        "rattled"
-      ],
-      "submission": {
-        "lock_at": 2,
-        "escape_penalty": 2,
-        "hold": {
-          "damage": "1d4",
-          "conditions": [
-            "rattled"
-          ]
+        {
+          "step": "damage",
+          "dice": "1d4"
         },
-        "yield_check": true
-      }
+        {
+          "step": "condition",
+          "cond": "rattled"
+        },
+        {
+          "step": "submission",
+          "lock_at": 2,
+          "escape_penalty": 2,
+          "hold": {
+            "damage": "1d4",
+            "conditions": [
+              "rattled"
+            ]
+          },
+          "yield_check": true
+        }
+      ]
     },
     {
       "id": "bear_hug",
       "name": "bear hug",
+      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out",
+      "narration": "wraps arms around the back and squeezes",
       "category": "grapple",
       "target": "opponent",
       "range": [
         "clinch"
       ],
       "cost": 3,
-      "attack": "STR",
-      "defense": "AGI",
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI"
+      },
       "requires": {
         "min_stat": {
           "STR": 6
@@ -746,28 +993,30 @@
         ]
       },
       "on_hit": [
-        "pinned"
-      ],
-      "submission": {
-        "lock_at": 1,
-        "escape_penalty": 3,
-        "hold": {
-          "stamina": 2,
-          "damage": "1d6",
-          "conditions": [
-            "winded"
-          ]
+        {
+          "step": "condition",
+          "cond": "pinned"
         },
-        "pass_out": {
-          "at": 3,
-          "turns": 3,
-          "check": "END",
-          "dc": 10
-        },
-        "yield_check": true
-      },
-      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out",
-      "narration": "wraps arms around the back and squeezes"
+        {
+          "step": "submission",
+          "lock_at": 1,
+          "escape_penalty": 3,
+          "hold": {
+            "stamina": 2,
+            "damage": "1d6",
+            "conditions": [
+              "winded"
+            ]
+          },
+          "pass_out": {
+            "at": 3,
+            "turns": 3,
+            "check": "END",
+            "dc": 10
+          },
+          "yield_check": true
+        }
+      ]
     },
     {
       "id": "shove",
@@ -779,20 +1028,31 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "STR|TEC",
-      "push": 1,
-      "on_hit": [
-        "off_balance"
-      ],
-      "on_crit": [
-        "prone"
-      ],
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "push",
+          "cells": 1
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ]
     },
     {
       "id": "pull_off",
@@ -805,20 +1065,28 @@
         "clinch"
       ],
       "cost": 3,
-      "attack": "STR",
-      "defense": "STR|TEC",
-      "set_range": "clinch",
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
       "requires": {
         "target_pins_someone": true,
         "self_type": [
           "humanoid"
         ]
       },
-      "interrupt": {
-        "range": "striking"
-      },
       "on_hit": [
-        "off_balance"
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "break_holds",
+          "range": "striking"
+        }
       ]
     },
     {
@@ -832,10 +1100,11 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "TEC",
-      "defense": "AGI|TEC",
-      "disarm": true,
-      "to_hit": 1,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI|TEC",
+        "to_hit": 1
+      },
       "requires": {
         "min_stat": {
           "TEC": 5
@@ -844,7 +1113,12 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "disarm"
+        }
+      ]
     },
     {
       "id": "trip",
@@ -857,15 +1131,11 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI",
-      "to_hit": -2,
-      "on_hit": [
-        "prone"
-      ],
-      "on_miss_self": [
-        "off_balance"
-      ],
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -2
+      },
       "requires": {
         "target_not": [
           "prone"
@@ -873,7 +1143,20 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "slap",
@@ -885,17 +1168,25 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR|TEC",
-      "defense": "STR|TEC",
-      "damage": "1d3",
-      "on_hit": [
-        "dazed"
-      ],
+      "roll": {
+        "attack": "STR|TEC",
+        "defense": "STR|TEC"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d3"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
     },
     {
       "id": "press",
@@ -906,8 +1197,10 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "AGI",
-      "defense": "AGI",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "target_near": [
           "wall"
@@ -917,7 +1210,10 @@
         ]
       },
       "on_hit": [
-        "cornered"
+        {
+          "step": "condition",
+          "cond": "cornered"
+        }
       ]
     },
     {
@@ -925,10 +1221,14 @@
       "name": "set feet and brace",
       "category": "defense",
       "target": "self",
-      "self_conditions": [
-        "bracing"
-      ],
-      "cost": 1
+      "cost": 1,
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "bracing"
+        }
+      ]
     },
     {
       "id": "feint",
@@ -939,17 +1239,22 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "WIT",
-      "to_hit": 1,
-      "on_hit": [
-        "off_balance"
-      ],
+      "roll": {
+        "attack": "WIT",
+        "defense": "WIT",
+        "to_hit": 1
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
+      ]
     },
     {
       "id": "low_blow",
@@ -961,20 +1266,26 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "AGI",
-      "damage": "1d4",
-      "on_hit": [
-        {
-          "cond": "winded",
-          "min_margin": 2
-        }
-      ],
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
     },
     {
       "id": "eye_gouge",
@@ -985,17 +1296,22 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "AGI",
-      "to_hit": -1,
-      "on_hit": [
-        "blinded"
-      ],
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI",
+        "to_hit": -1
+      },
       "requires": {
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "blinded"
+        }
+      ]
     },
     {
       "id": "throw_dirt",
@@ -1007,8 +1323,10 @@
         "striking"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "AGI",
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
       "requires": {
         "env_tag": "blinding",
         "self_type": [
@@ -1016,7 +1334,10 @@
         ]
       },
       "on_hit": [
-        "blinded"
+        {
+          "step": "condition",
+          "cond": "blinded"
+        }
       ]
     },
     {
@@ -1030,8 +1351,10 @@
         "clinch"
       ],
       "cost": 0,
-      "attack": "WIT",
-      "defense": "NRV",
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
       "requires": {
         "target_not": [
           "rattled"
@@ -1044,7 +1367,10 @@
         ]
       },
       "on_hit": [
-        "rattled"
+        {
+          "step": "condition",
+          "cond": "rattled"
+        }
       ]
     },
     {
@@ -1057,8 +1383,10 @@
         "apart"
       ],
       "cost": 1,
-      "attack": "WIT",
-      "defense": "NRV",
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
       "requires": {
         "min_stat": {
           "WIT": 7
@@ -1070,18 +1398,21 @@
           "humanoid"
         ]
       },
-      "compel": {
-        "actions": [
-          "close_in"
-        ],
-        "target": "actor",
-        "turns": 1,
-        "fallback": "free",
-        "resist": {
-          "stat": "NRV",
-          "dc": 8
+      "on_hit": [
+        {
+          "step": "compel",
+          "actions": [
+            "close_in"
+          ],
+          "target": "actor",
+          "turns": 1,
+          "fallback": "free",
+          "resist": {
+            "stat": "NRV",
+            "dc": 8
+          }
         }
-      }
+      ]
     },
     {
       "id": "fear",
@@ -1095,26 +1426,31 @@
         "clinch"
       ],
       "cost": 1,
-      "attack": "STR",
-      "defense": "NRV",
+      "roll": {
+        "attack": "STR",
+        "defense": "NRV"
+      },
       "requires": {
         "min_stat": {
           "STR": 8
         }
       },
-      "compel": {
-        "actions": [
-          "back_off",
-          "flee"
-        ],
-        "target": "actor",
-        "turns": 3,
-        "fallback": "free",
-        "resist": {
-          "stat": "NRV",
-          "dc": 12
+      "on_hit": [
+        {
+          "step": "compel",
+          "actions": [
+            "back_off",
+            "flee"
+          ],
+          "target": "actor",
+          "turns": 3,
+          "fallback": "free",
+          "resist": {
+            "stat": "NRV",
+            "dc": 12
+          }
         }
-      }
+      ]
     },
     {
       "id": "pick_up",
@@ -1122,14 +1458,18 @@
       "category": "improvised",
       "target": "self",
       "cost": 1,
-      "picks_up": true,
       "requires": {
         "not_holding": true,
         "not_clinched": true,
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "pick_up"
+        }
+      ]
     },
     {
       "id": "swing_object",
@@ -1141,17 +1481,26 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR",
-      "defense": "AGI",
-      "damage_stat": "STR",
-      "held_damage": true,
-      "held_after": "break_if_breakable",
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI"
+      },
       "requires": {
         "holding_tag": "swingable",
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true,
+          "stat": "STR"
+        },
+        {
+          "step": "break_held"
+        }
+      ]
     },
     {
       "id": "wait",
@@ -1173,16 +1522,27 @@
         "striking"
       ],
       "cost": 2,
-      "attack": "AGI",
-      "defense": "AGI",
-      "held_damage": true,
-      "held_after": "drop",
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "holding_tag": "throwable",
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "always": [
+        {
+          "step": "throw_held"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        }
+      ]
     },
     {
       "id": "shoot",
@@ -1196,15 +1556,22 @@
         "clinch"
       ],
       "cost": 1,
-      "attack": "TEC",
-      "defense": "AGI",
-      "held_damage": true,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI"
+      },
       "requires": {
         "holding_tag": "ranged",
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        }
+      ]
     },
     {
       "id": "help",
@@ -1217,8 +1584,6 @@
         "clinch"
       ],
       "cost": 2,
-      "auto": true,
-      "heal": "1d4",
       "requires": {
         "target_has": [
           "down"
@@ -1226,7 +1591,13 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "heal",
+          "dice": "1d4"
+        }
+      ]
     },
     {
       "id": "shake_awake",
@@ -1239,10 +1610,6 @@
         "clinch"
       ],
       "cost": 1,
-      "auto": true,
-      "remove_target_conditions": [
-        "unconscious"
-      ],
       "requires": {
         "target_has": [
           "unconscious"
@@ -1250,7 +1617,15 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "remove",
+          "conds": [
+            "unconscious"
+          ]
+        }
+      ]
     },
     {
       "id": "bark_rub",
@@ -1261,10 +1636,10 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "WIT",
-      "defense": "AGI",
-      "damage": "1d4",
-      "damage_stat": "STR",
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
       "requires": {
         "self_near": [
           "tree"
@@ -1272,7 +1647,14 @@
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        }
+      ]
     },
     {
       "id": "stab",
@@ -1284,32 +1666,40 @@
         "clinch"
       ],
       "cost": 2,
-      "attack": "STR|AGI",
-      "defense": "AGI",
-      "damage": "2d4",
-      "to_hit": 2,
-      "damage_stat": "AGI",
-      "held_damage": true,
+      "roll": {
+        "attack": "STR|AGI",
+        "defense": "AGI",
+        "to_hit": 2
+      },
       "requires": {
         "holding_tag": "sharp",
         "self_type": [
           "humanoid"
         ]
-      }
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true,
+          "dice": "2d4",
+          "stat": "AGI"
+        }
+      ]
     },
     {
-      "category": "grapple",
-      "target": "opponent",
-      "attack": "STR|AGI",
-      "defense": "AGI",
-      "damage_stat": "STR",
       "id": "squeeze_her",
       "name": "squeeze",
+      "narration": "squeezes her",
+      "category": "grapple",
+      "target": "opponent",
       "range": [
         "clinch"
       ],
       "cost": 1,
-      "allow_prone": true,
+      "roll": {
+        "attack": "STR|AGI",
+        "defense": "AGI"
+      },
       "requires": {
         "self_tags": [
           "male"
@@ -1319,28 +1709,36 @@
         ],
         "target_pinned_by_self": true
       },
-      "submission": {
-        "hold": {
-          "stamina": 1,
-          "conditions": [
-            "winded"
-          ],
-          "damage": "1d2"
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
         },
-        "lock_at": 1,
-        "escape_penalty": 1,
-        "pass_out": {
-          "at": 1
+        {
+          "step": "submission",
+          "hold": {
+            "stamina": 1,
+            "conditions": [
+              "winded"
+            ],
+            "damage": "1d2"
+          },
+          "lock_at": 1,
+          "escape_penalty": 1,
+          "pass_out": {
+            "at": 1
+          }
         }
-      },
+      ],
       "on_crit": [
         {
+          "step": "condition",
           "cond": "dazed",
           "min_margin": 2
         }
-      ],
-      "narration": "squeezes her",
-      "damage": "1d4"
+      ]
     }
   ]
 }

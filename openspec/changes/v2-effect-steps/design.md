@@ -482,3 +482,61 @@ None left.
 - **Names**: Decided (2026-10-29): `step` for the key, `on_miss` for the list.
 - **Stricter validation** (combinations that do nothing today are refused) and **old field names in other specs
   renamed at archive** (task 10.4): Decided (2026-10-29): both as designed.
+
+## What changed in practice
+
+Written after the implementation; each item is a place where the code differs from the plan above, and why.
+
+- **Task group 0.** The delta specs already named the same requirements the archived specs have (checked by listing
+  each MODIFIED requirement's scenarios against the current spec: the scenarios the deltas dropped are the ones the step
+  shape replaces). The names of #3-#5 are the ones this change uses (`Events`, `Outcome`, `band_between()`,
+  `grapple_scene()`, `state.grapples`, `make_clinch()`, `end_grapples()`, `release_pin()`, the named rolls). Task 0.4:
+  `fight.py`, the editor's `main()` and `balance.main()` no longer rebind `R.COMMON_*_PATH`; they build a `Library` from
+  their options and make it the default (`R.use_library()`, kept across `reload_library()`); `conftest` resets it.
+- **`steps.query` has more, and different, functions than Decision 7 lists.** Each reads one concept, with the answer
+  the field used to give (`Q.damage_dice()`, `Q.damage_stat()`, `Q.held_damage()`, `Q.thrown()`, `Q.push()`, `Q.drag()`,
+  `Q.move()`, `Q.set_range()` (derived from `clinch` / `unclinch` / `throw` / `slip_away`), `Q.conditions(a, slot, on)`,
+  `Q.removes()`, `Q.submission()`, `Q.compel()`, `Q.interrupt()`, `Q.affects_target()`, ...), so the AI and the screens
+  changed by renaming a read, not by being rewritten (group 2 was done on the old shape first and passed the frozen
+  snapshots untouched; group 3 only changed the module's body). `Q.plan(a)` remembers each action's first step of every
+  type by identity (the AI asks millions of times: without it the AI tests were 55% slower, with it 7%); an action
+  edited in place needs `Q.forget(a)` (`balance.lint()` and `scenario()` call it).
+- **The order is decimal slots.** A step class has `SLOT`, or `slot(p, where)` where it depends on the list or on `on`
+  (`condition`: 8 on a miss, 12 on the defender, 14 on the actor). The conditions of a side are queued by the step and
+  applied together by `_flush()` in the core (the held object's extra conditions go after the action's own, and the
+  flush runs even when the action has no condition step). `_resolve()` was split (`_resolve_hit()`) for the statement
+  bound. Seeds are identical: `test_steps_golden.py` was recorded before the engine changed and passes untouched, and so
+  do `test_frozen_ai.py` and `test_narration_golden.py`.
+- **Helpers that stayed in `resolve.py`.** `submit()`, `compel()`, `flee()`, `hurt()`, the geometry (`push()`, `walk()`,
+  `drag_paths()`, `fall()`) and the grapple helpers are rules, not action reads: the steps call them. Removed:
+  `apply_set_range()`, `_approach()`'s branches, `_resolve_self()`'s, `_damage()`, `_held_hit()`, `_land()`, `_drag()`,
+  `_disengage()`, `_push_back()`, `_hit_moves()`, `_hit_target()`, `_break_holds()`, `_hit_self()`, `_heal()`,
+  `_catch_breath()`, `_let_fly()`, `fixture_problem()`, `_pickup_problem()`, `drag_problem()`, `closing()`, `slipping()`,
+  `splits()`, `landing_action()`, `compel_spec()`, `submission_spec()`. `movement_problem()`, `compel_target_problem()`,
+  `base_problem()` and `why_not_free()` stay as thin entries (the AI and `test_ai_speed.py` call them).
+- **Legality is `steps.problem(stage, check)`.** The stages (`actor`, `own`, `range_first`, `range_apart`, `kind`,
+  `conditions`, `hold`, `late`) and the order inside each are `CHECKS`; every reason and its precedence is as before.
+  `Check` is a dataclass carrying the command's choices. Each action remembers (`Q.notes()`) which checks can say
+  anything about it, so the walk costs a few lookups.
+- **Migration notes.** `migrate_action()` also drops `min_margin` from `on_miss_self` entries (they never counted),
+  an `auto` action's `charge` (nowhere to put it: `charge` lives in `roll`), and a self action's attack and defense
+  without `vs_clinchers` (inert). `fights-migrate-actions` keeps each file's indent, newline and final newline and sets
+  a sheet's `schema_version` to 2; the editor does the same when it opens an old sheet. The skill's vendored copy is
+  `scripts/migrate_actions.py`, byte-equal to `steps/migrate.py` (a test), which has a shebang so ruff doesn't call
+  the script folder a namespace package.
+- **Messages.** `_at_least()` is a before-validator, so `"far"` for `cells` reads `cells must be an integer >= 1` like
+  the spec says. Step errors are `list[index] type: ...` (`schema.step_place()`), `unknown keys` of a step name the step.
+- **Details pane.** The wording is unchanged (`On hit: ...`, `Self gains: ...`, `Defender loses: ...`, the hold and
+  compulsion lines), now each step's `describe()` through `steps.describe()`; `requires_text()` is `steps.needs()`
+  (a predicate's words, key by key in the order written). No screenshot but the editor's changed.
+- **The editor.** A block's rows write into its step only after `fill()` ran (`ready`): the widgets' own initial events
+  would otherwise overwrite the step (a `Select` without a blank takes its first option on mount). The step lists of a
+  self action with no roll hide but `On success`. `PRUNE` is `("requires",)`; the old toggle sections are gone.
+- **The skill's builder** keeps its guideline bounds; its step tables are `STEPS`, `CONFLICTS`, and one small checker per
+  step type (`STEP_CHECKS`), reached through a `Ctx` tuple.
+- **ruff.** One house-convention ignore: `T201` (print) for `steps/migrate.py`, the command that says what it
+  rewrote. The `Step` interface's unused `p` / `ctx` carry `# noqa: ARG002  the Step interface`.
+- **pyscn on `src/`:** grade B (80) on the branch, B (83) on `v2`; the sub-scores are equal but dependency (70 to 50:
+  the step modules import `resolve`, which imports the registry) and architecture (89 to 91).
+- **Not done here, as designed:** the AI keeps its own harm model (`expected()` is delivered and tested, #7 uses it);
+  cell effects and falls stay out of the steps; the archive commit renames the old field names in the other specs.

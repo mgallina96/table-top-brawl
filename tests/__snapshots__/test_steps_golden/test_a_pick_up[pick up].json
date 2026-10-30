@@ -1,0 +1,96 @@
+{
+  "bottle": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": {
+            "name": "beer bottle",
+            "tags": [
+              "light",
+              "swingable",
+              "throwable",
+              "breakable"
+            ]
+          },
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 9
+        },
+        "B": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 10
+        }
+      },
+      "grapples": [],
+      "ground": [],
+      "present": [
+        "A",
+        "B"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "pick_up",
+      "action_name": "grab an object",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": "beer bottle",
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          4
+        ],
+        "range": {
+          "B": "striking"
+        },
+        "stamina": 9,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "improvised",
+      "cleanup": [],
+      "description": null,
+      "events": [],
+      "names": {
+        "A": "A",
+        "B": "B"
+      },
+      "narration": null,
+      "object": "beer bottle",
+      "result": "auto",
+      "source": "common",
+      "target": null,
+      "target_state": null
+    }
+  }
+}

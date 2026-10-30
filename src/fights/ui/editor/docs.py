@@ -25,6 +25,7 @@ from textual.widgets import Button, Static
 
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import is_old, migrate_action
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -32,15 +33,13 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
 
-PRUNE = ("requires", "submission.hold", "submission.pass_out", "compel.resist")  # dropped when emptied
+PRUNE = ("requires",)  # dropped when emptied
 
 
 def get_path(a: dict, path: str) -> object:
-    """The value at a dotted path of `a` (None when a part is missing; `submission: true` reads as {})."""
+    """The value at a dotted path of `a` (None when a part is missing)."""
     cur = a
     for p in path.split("."):
-        if cur is True:  # submission: true
-            cur = {}
         if not isinstance(cur, dict) or p not in cur:
             return None
         cur = cur[p]
@@ -64,8 +63,6 @@ def set_path(a: dict, path: str, value: object) -> None:
                 break
             if sub in PRUNE:
                 chain[i - 1].pop(parts[i - 1], None)
-            elif sub == "submission":
-                chain[i - 1]["submission"] = True
         return
     cur = a
     for p in parts[:-1]:
@@ -207,6 +204,8 @@ class Owner:
     orig_name: str = ""
     new: bool = False  # not on disk yet (New / Copy): a sheet's file is written on ctrl+s
     deleted: bool = False  # Delete: out of the tree and every list; its file or entry goes on ctrl+s
+    migrated: bool = False  # it had actions in the old format: converted in memory, the file unsaved
+    told: bool = False  # the editor said so already
 
     @property
     def key(self) -> str:
@@ -321,7 +320,23 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
                 owners.append(Owner(src, src.data["actions"], "sheet", src.data.get("name", f.stem)))
     for o in owners:
         o.orig_name = o.label
+        migrate_owner(o)
     return owners
+
+
+def migrate_owner(o: Owner) -> None:
+    """Convert the owner's old-format actions in place (steps.migrate): the file is unsaved, the owner `migrated`.
+
+    A file already in the new format is left exactly as it is, so opening and closing it writes nothing.
+    """
+    for i, a in enumerate(o.actions):
+        if isinstance(a, dict) and is_old(a):
+            o.actions[i] = migrate_action(a)
+            o.migrated = True
+    if o.migrated:
+        o.source.dirty = True
+        if o.scope == "sheet" and isinstance(o.source.data, dict):
+            o.source.data["schema_version"] = max(o.source.data.get("schema_version", 1), 2)
 
 
 XY = 2  # a cell: [x, y]

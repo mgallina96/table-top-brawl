@@ -13,6 +13,8 @@ import json
 import pytest
 
 from fights.engine import resolve as R
+from fights.engine.steps.migrate import migrate_action
+from fights.engine.steps import query as Q
 from conftest import ScriptedDice, action, common, saved_grapples, saved_status, rec, Events, put
 
 HIT = {"attack": 6, "defense": 5}
@@ -63,7 +65,6 @@ class TestSubmission:
     def test_true_is_a_plain_lock_after_two_hits(self, held):
         a, b = held
         act = lock_action()
-        act["submission"] = True
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
         assert (
             ev["submission_progress"] == 1 and "B:submission_locked" not in ev["flags"]
@@ -498,7 +499,7 @@ class TestInterrupt:
     def test_default_range_is_striking(self, trio):
         a, b, c = trio
         act = self.pull()
-        act["interrupt"] = {}
+        next(s for s in act["on_hit"] if s["step"] == "break_holds").pop("range")
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice(HIT))
         assert R.band_between(a, b) == "striking"
 
@@ -511,7 +512,7 @@ class TestInterrupt:
     def test_actor_target_range_is_the_actions_set_range(self, trio):
         a, b, c = trio
         act = self.pull("apart")
-        act["set_range"] = "clinch"
+        act["on_hit"].insert(0, {"step": "clinch"})
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice(HIT))
         assert R.band_between(c, a) == "clinch" and R.band_between(a, b) == "apart"
 
@@ -533,7 +534,7 @@ class TestInterrupt:
     def test_other_effects_still_apply_to_the_holder(self, trio):
         a, b, c = trio
         act = self.pull()
-        act["on_hit"] = ["off_balance"]
+        act["on_hit"].append({"step": "condition", "cond": "off_balance"})
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice(HIT))
         assert "off_balance" in conds(a)
 
@@ -748,7 +749,7 @@ class TestCli:
         holder = fight.join(R.load(str(a)))
         R.st(holder)["hp"] = 1
         fight.save()
-        stab = {
+        stab = migrate_action({
             "id": "smash",
             "name": "smash",
             "category": "strike",
@@ -759,7 +760,7 @@ class TestCli:
             "defense": "AGI",
             "to_hit": 20,
             "damage": "1d6",
-        }
+        })
         cdata = json.loads(c.read_text())
         cdata["actions"].append(stab)
         c.write_text(json.dumps(cdata))

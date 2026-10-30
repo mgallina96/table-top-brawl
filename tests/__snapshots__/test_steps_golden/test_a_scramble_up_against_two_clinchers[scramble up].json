@@ -1,0 +1,419 @@
+{
+  "both lose": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 10
+        },
+        "B": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 7
+        },
+        "C": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            5,
+            4
+          ],
+          "stamina": 10
+        },
+        "D": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "stamina": 10
+        }
+      },
+      "grapples": [
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "clinch",
+          "while_out": []
+        },
+        {
+          "held": "B",
+          "holder": "C",
+          "kind": "clinch",
+          "while_out": []
+        }
+      ],
+      "ground": [],
+      "present": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "scramble_up",
+      "action_name": "scramble back up",
+      "actor": "B",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "clinch",
+          "C": "clinch"
+        },
+        "stamina": 7,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "recovery",
+      "cleanup": [],
+      "description": "fights their way up off the floor while someone is wrapped around them",
+      "events": [
+        {
+          "actor": "B",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "AGI",
+                5
+              ],
+              [
+                "prone",
+                -1
+              ]
+            ],
+            "total": 13
+          },
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                3
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 8
+          },
+          "margin": 5,
+          "type": "Contested",
+          "vs": "A"
+        },
+        {
+          "actor": "B",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "AGI",
+                5
+              ],
+              [
+                "prone",
+                -1
+              ]
+            ],
+            "total": 13
+          },
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                3
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 8
+          },
+          "margin": 5,
+          "type": "Contested",
+          "vs": "C"
+        },
+        {
+          "cause": "action",
+          "condition": "prone",
+          "type": "ConditionRemoved",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B",
+        "C": "C"
+      },
+      "narration": null,
+      "object": null,
+      "result": "hit",
+      "source": "common",
+      "target": null,
+      "target_state": null
+    }
+  },
+  "one wins": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 10
+        },
+        "B": {
+          "conditions": {
+            "prone": null
+          },
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 8
+        },
+        "C": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            5,
+            4
+          ],
+          "stamina": 10
+        },
+        "D": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "stamina": 10
+        }
+      },
+      "grapples": [
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "clinch",
+          "while_out": []
+        },
+        {
+          "held": "B",
+          "holder": "C",
+          "kind": "clinch",
+          "while_out": []
+        }
+      ],
+      "ground": [],
+      "present": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "scramble_up",
+      "action_name": "scramble back up",
+      "actor": "B",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "prone"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "clinch",
+          "C": "clinch"
+        },
+        "stamina": 8,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "recovery",
+      "cleanup": [],
+      "description": "fights their way up off the floor while someone is wrapped around them",
+      "events": [
+        {
+          "actor": "B",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "AGI",
+                5
+              ],
+              [
+                "prone",
+                -1
+              ]
+            ],
+            "total": 13
+          },
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                3
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 8
+          },
+          "margin": 5,
+          "type": "Contested",
+          "vs": "A"
+        },
+        {
+          "actor": "B",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "AGI",
+                5
+              ],
+              [
+                "prone",
+                -1
+              ]
+            ],
+            "total": 6
+          },
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                8
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 13
+          },
+          "margin": -7,
+          "type": "Contested",
+          "vs": "C"
+        },
+        {
+          "by": [
+            "C"
+          ],
+          "type": "KeptDown",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B",
+        "C": "C"
+      },
+      "narration": null,
+      "object": null,
+      "result": "miss",
+      "source": "common",
+      "target": null,
+      "target_state": null
+    }
+  }
+}

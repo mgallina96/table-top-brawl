@@ -7,7 +7,7 @@ import random
 
 import pytest
 
-from conftest import Dice, ScriptedDice, always, common, rec
+from conftest import Dice, ScriptedDice, always, common, rec, tweak
 from fights.engine import dice as D
 from fights.engine import resolve as R
 
@@ -73,7 +73,7 @@ class TestSeededDice:
         """A hit with damage 2d6 on Dice(7, record=True): the damage equals two randint(1, 6) after the two d10s,
         recorded once, as `damage` for the defender with spec 2d6."""
         a, b = jab_pair
-        hit = {**common("jab"), "damage": "2d6", "to_hit": 20}
+        hit = tweak(tweak(common("jab"), "damage", dice="2d6"), roll={"to_hit": 20})
         d = Dice(7, record=True)
         ev = rec(a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), d))
         r = random.Random(7)

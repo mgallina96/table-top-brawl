@@ -30,12 +30,22 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "1d8",
-          "damage_stat": "STR",
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
+          ],
           "on_crit": [
-            "bleeding"
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
           ]
         }
       ]
@@ -70,9 +80,16 @@
             "striking"
           ],
           "cost": 0,
-          "attack": "TEC",
-          "defense": "AGI",
-          "damage": "2d4"
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d4"
+            }
+          ]
         }
       ]
     }

@@ -1,0 +1,415 @@
+{
+  "obeying": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 10
+        },
+        "B": {
+          "compelled": {
+            "action": "order",
+            "actions": [],
+            "broken_by_damage": null,
+            "by": "A",
+            "category": [
+              "strike"
+            ],
+            "fallback": "free",
+            "name": "test hit",
+            "resist": {
+              "dc": 8,
+              "stat": "NRV"
+            },
+            "target": "C"
+          },
+          "conditions": {
+            "compelled": 1
+          },
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 9
+        },
+        "C": {
+          "conditions": {},
+          "holding": null,
+          "hp": 16,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            3
+          ],
+          "stamina": 10
+        }
+      },
+      "grapples": [],
+      "ground": [],
+      "present": [
+        "A",
+        "B",
+        "C"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "jab",
+      "action_name": "jab",
+      "actor": "B",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "compelled"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "striking",
+          "C": "striking"
+        },
+        "stamina": 9,
+        "stamina_band": "fresh"
+      },
+      "aimed": true,
+      "category": "strike",
+      "cleanup": [],
+      "description": null,
+      "events": [
+        {
+          "actor": "B",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                8
+              ],
+              [
+                "TEC",
+                5
+              ],
+              [
+                "to hit",
+                1
+              ]
+            ],
+            "total": 14
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "AGI",
+                5
+              ]
+            ],
+            "total": 7
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 7,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "C",
+          "type": "Attacked"
+        },
+        {
+          "amount": 4,
+          "cause": "hit",
+          "max_hp": 20,
+          "type": "Damaged",
+          "who": "C"
+        },
+        {
+          "check": "resist",
+          "needed": 8,
+          "passed": false,
+          "roll": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "NRV",
+                5
+              ]
+            ],
+            "total": 7
+          },
+          "type": "Checked",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B",
+        "C": "C"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "C",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 16,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          3
+        ],
+        "range": {
+          "A": "striking",
+          "B": "striking"
+        },
+        "stamina": 10,
+        "stamina_band": "fresh"
+      }
+    }
+  },
+  "ordered": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 10
+        },
+        "B": {
+          "compelled": {
+            "action": "order",
+            "actions": [],
+            "broken_by_damage": null,
+            "by": "A",
+            "category": [
+              "strike"
+            ],
+            "fallback": "free",
+            "name": "test hit",
+            "resist": {
+              "dc": 8,
+              "stat": "NRV"
+            },
+            "target": "C"
+          },
+          "conditions": {
+            "compelled": 2
+          },
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 10
+        },
+        "C": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            3
+          ],
+          "stamina": 10
+        }
+      },
+      "grapples": [],
+      "ground": [],
+      "present": [
+        "A",
+        "B",
+        "C"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "order",
+      "action_name": "test hit",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          4
+        ],
+        "range": {
+          "B": "striking",
+          "C": "striking"
+        },
+        "stamina": 10,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "strike",
+      "cleanup": [],
+      "description": null,
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                8
+              ],
+              [
+                "WIT",
+                8
+              ]
+            ],
+            "total": 16
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "NRV",
+                5
+              ]
+            ],
+            "total": 7
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 9,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "B",
+          "type": "Attacked"
+        },
+        {
+          "by": "A",
+          "target": "C",
+          "turns": 2,
+          "type": "Compelled",
+          "what": "a strike action",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B",
+        "C": "C"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "B",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "compelled"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "striking",
+          "C": "striking"
+        },
+        "stamina": 10,
+        "stamina_band": "fresh"
+      }
+    }
+  }
+}

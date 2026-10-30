@@ -109,25 +109,37 @@ class TestValidation:
     @pytest.mark.parametrize(
         "field, err",
         [
-            ({"on_hit": [{"cond": "dazzled"}]}, "unknown condition 'dazzled'"),
-            ({"on_crit": [{"cond": "dazed", "for": 2}]}, "entries are a condition name"),
-            ({"on_hit": [{"cond": "dazed", "turns": 0}]}, "turns must be an integer >= 1"),
-            ({"self_conditions": [{"cond": "dazed", "min_margin": "2"}]}, "min_margin must be an integer"),
-            ({"remove_target_conditions": ["sleepy"]}, "unknown condition 'sleepy'"),
-            ({"on_miss_self": "dazed"}, "must be a list"),
+            ({"on_hit": [{"step": "condition", "cond": "dazzled"}]}, "on_hit[0] condition: unknown condition 'dazzled'"),
+            ({"on_crit": [{"step": "condition", "cond": "sleepy"}]}, "on_crit[0] condition: unknown condition 'sleepy'"),
+            ({"on_hit": [{"step": "remove", "conds": ["sleepy"]}]}, "on_hit[0] remove: unknown condition 'sleepy'"),
+            (
+                {"on_hit": [{"step": "submission", "hold": {"conditions": ["sleepy"]}}]},
+                "on_hit[0] submission: hold.conditions: unknown condition 'sleepy'",
+            ),
         ],
     )
     def test_check_action_conditions(self, field, err):
         assert err in R.check_action_conditions(action(**field))
 
+    @pytest.mark.parametrize(
+        "field, err",
+        [
+            ({"on_crit": [{"step": "condition", "cond": "dazed", "for": 2}]}, "on_crit[0] condition: unknown keys ['for']"),
+            ({"on_hit": [{"step": "condition", "cond": "dazed", "turns": 0}]}, "turns must be an integer >= 1"),
+            ({"on_hit": [{"step": "condition", "cond": "dazed", "min_margin": "2"}]}, "min_margin must be an integer"),
+        ],
+    )
+    def test_the_editor_rejects_malformed_steps(self, field, err):
+        assert any(err in e for e in R.schema.action_errors(action(**field)))
+
     def test_sheets_fail_on_load(self, make_char):
-        with pytest.raises(SystemExit, match="action 'test_hit': on_hit: unknown condition 'dazzled'"):
+        with pytest.raises(SystemExit, match=r"action 'test_hit': on_hit\[0\] condition: unknown condition 'dazzled'"):
             make_char("A", actions=[action(on_hit=["dazzled"])])
 
     def test_creature_templates_fail_on_load(self):
         tpl = {**R.creature_template("wolf")}
-        tpl["actions"] = [dict(tpl["actions"][0], on_crit=[{"cond": "bleeding", "turns": -1}])]
-        assert "on_crit: turns must be" in R.check_creature(tpl)
+        tpl["actions"] = [dict(tpl["actions"][0], on_crit=[{"step": "condition", "cond": "sleepy"}])]
+        assert "on_crit[0] condition: unknown condition" in R.check_creature(tpl)
 
     def test_common_pool_fails_on_load(self, tmp_path, monkeypatch):
         bad = tmp_path / "common.json"

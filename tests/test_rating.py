@@ -16,6 +16,7 @@ from fights.engine import balance as B
 from fights.engine import rating as RT
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from conftest import use_grid
 
 ROOT = paths.ROOT
@@ -84,7 +85,7 @@ def test_the_ai_only_plays_legal_moves(monkeypatch, fight):
         why = R.why_not_scene(a, actor, target, set(), obj, others, compel_target, to=kw.get("to"),
                               sides=kw.get("sides"), grid=kw.get("grid"))
         assert why is None, (a["id"], kw.get("to"))
-        assert a["id"] != "help" and not a.get("flee") or R.compulsion(actor), a["id"]
+        assert a["id"] != "help" and not Q.flee(a) or R.compulsion(actor), a["id"]
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
     monkeypatch.setattr(R, "resolve_scene", checked)

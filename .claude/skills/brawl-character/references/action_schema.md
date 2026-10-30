@@ -1,6 +1,8 @@
 # Action schema and rules (mirrors src/fights/engine/resolve.py)
 
 ## Fields
+An action is action-level fields, an optional `roll`, `requires`, and up to five lists of effect steps.
+
 | field | type | meaning |
 |---|---|---|
 | id | snake_case | unique within the character |
@@ -8,39 +10,282 @@
 | description | str | how this character does it, for the narrator (required for peculiar actions) |
 | narration | str | optional: what the turn summary says about the move instead of `description`, when the in-game text and the narrator's should differ (the summary prints it in parentheses after the action's name). No numbers, no game terms like "turn" |
 | category | strike, grapple, movement, defense, dirty, improvised, recovery | stances react to it (see below) |
-| target | "opponent" (default) or "self" | self actions never roll, except `vs_clinchers` ones |
+| target | "opponent" (default) or "self" | self actions never roll, except against clinchers (`roll.against`) |
 | range | list of apart, striking, clinch | where an opponent action is usable |
 | cost | int 0–6 | stamina |
-| attack / defense | stat or "A\|B" (better of the two) | contest stats |
-| to_hit | int −3..3 | attacker modifier |
-| auto | bool | no roll, always succeeds |
-| damage | "NdS" (S ∈ 4,6,8,10,12) | dice |
-| damage_stat | stat | adds (stat − 4) // 2 |
-| on_hit | list of cond or {"cond", "min_margin", "turns"} | conditions on the defender. `min_margin` (default 0) asks for a better roll; `turns` overrides how many of the owner's turns it lasts (default: the conditions table; ignored by conditions that last until removed, like prone or pinned; for bleeding it sets just that instance). List bleeding twice for two instances |
-| on_crit | list, same entries as on_hit | extra conditions on margin ≥ 5 |
-| on_miss_self | list, same entries as on_hit | conditions on the attacker when it fails |
-| set_range | apart / striking / clinch | distance after a hit |
-| move | dash / disengage | the action is the turn's movement on the grid: `dash` goes up to twice the speed (zone of control applies, no attack: common `close_in`), `disengage` (rolled) gets away up to the speed on a hit, free of the enemies next to them (common `back_off`). Not with `set_range` or `push` |
-| push | int ≥ 1 | on a hit the defender is pushed that many cells straight away from the attacker, stopping before a wall or someone else (common `shove`: 1) |
-| drag | int ≥ 1 | clinch actions: on a hit the attacker moves up to that many cells to the chosen free cell (no zone of control) and the clinched defender follows into the cell behind them, still clinched, pins and holds kept (common `drag`: 2). Not with `move`, `push` or `set_range` |
-| charge | bool | +1 attack and +1 damage when this turn's move covered 2 or more cells in one straight line and ended next to the defender (common `tackle`, creature `lunge`, `ram`) |
-| self_conditions | list, same entries as on_hit | applied to the attacker (self actions always, opponent actions on hit) |
-| remove_self_conditions | list | removed from the attacker on success |
-| self_damage | int | attacker loses HP (never below 1) |
-| heal | "NdS" | restores HP to the targeted character on success (opponent actions only; can target an ally). Capped at max_hp. A downed target pushed above 0 HP gets up (flag `<name>:back_up`) but keeps `wounded`. Dead targets are never healed. Keep it small (1d4 like the common `help`) and give it a cost |
-| disarm | bool | on a hit the defender drops what they hold. Pair with `requires.target_holding`. Falling prone also makes them drop it |
-| stamina_gain | int | self actions; + END // 4; adds off_balance if an opponent is in reach |
+| roll | object `{"attack", "defense", "to_hit", "charge", "against"}` | the contest. `attack` / `defense`: a stat or "A\|B" (better of the two); `to_hit`: int −3..3; `charge`: +1 attack and +1 damage after a straight run of 2+ cells ending next to the defender (common `tackle`, creature `lunge`, `ram`); `against`: "target" (default) or "clinchers" (a self action rolling against every opponent clinched with the actor, who can still act; it works only if it beats them all; needs `requires.clinched`; common `scramble_up`). **No `roll`: the action just works** (no roll, never a crit) |
 | requires | object | see below |
 | allow_prone / allow_pinned | bool | usable while on the ground / pinned |
-| submission | true or object | a hold. Each hit adds 1 to the defender's hold progress (kept in the fight's state, not on the sheet); at `lock_at` (default 2) the flag `<name>:submission_locked` is raised and the hold's effects start. `true` = a plain lock after 2 hits. Object keys: `lock_at` (1–5), `escape_penalty` (0–6: to-hit penalty on the defender's escape moves, i.e. any action that removes `pinned`, while locked), `hold` (`{"stamina": n, "damage": "1d4", "conditions": [...]}`: paid by the defender at the end of each of their turns while locked; damage can down them), `pass_out` (`{"at": n, "turns": 3, "check": "END", "dc": 10}`: from hit `at` on, each hit forces a d10 + stat check against `dc + (progress − at)`; a fail makes them **unconscious** for `turns` of their own turns), `yield_check` (true: one NRV check, d10 + NRV vs 8, the moment the lock closes; a fail flags `wants_to_yield`). Pair it with `requires.target_pinned_by_self`. Progress and the lock reset when the pin is released, the clinch ends, the defender goes down or an interrupt breaks the hold |
-| remove_target_conditions | list | on a hit the defender loses these. `unconscious` wakes them (dazed). Pair with `requires.target_has: ["unconscious"]` for a "wake them up" move (common `shake_awake`) |
-| interrupt | object `{"range", "min_margin"}` | the defender is holding someone down (pin or submission): on a hit the hold on every character they hold is released (pin, lock, progress) and the distance between the holder and each of them becomes `range` (apart / striking / clinch, default striking: `clinch` breaks the hold but keeps the grapple). `min_margin` (default 0) asks for a better roll. `set_range` still sets the distance between attacker and defender. Needs the held characters' sheets in the scene (`--with`) and implies `requires.target_pins_someone` (common `pull_off`) |
-| compel | object | a mind game for high-WIT characters (gate it with `requires.min_stat: {"WIT": 7}`; contest WIT vs NRV or `NRV\|WIT`). On a hit the defender is **compelled**: on their next `turns` own turns (1–5, default 1) they may only use actions of `category` (one or a list) or the listed `actions` ids. `target`: `free` (any target, default), `actor` (must go after the compeller: provoking) or `choose` (the compeller names who they must go after when acting: `--compel-target NAME`; never the defender, may be the compeller). Self actions ignore the target. `min_margin` (default 0) asks for a better roll. `fallback` decides what happens when nothing they're compelled to do is legal (out of range, pinned, target dead): `free` (default) they act normally that turn, `skip` they lose the turn. `resist` (`{"stat": "NRV", "dc": 8}`, required): at the end of each of their compelled turns that isn't the last, d10 + stat vs dc, a success shakes it off (`<name>:shook_off`); the first compelled turn is always obeyed, so `turns: N` gives N−1 checks. `broken_by_damage` (int, optional): a hit of that much damage snaps them out of it. Once applied it is independent of the compeller (their going down changes nothing); if the forced target dies or leaves, only the target is dropped. A new compel replaces the old one; flag `<name>:compelled`. Expensive: cost 2–4; a low `dc` makes a long duration fair |
-| flee | bool | on a hit the attacker gets away and leaves the fight (`<name>:fled`). Opponent action with range `["apart"]` and `requires.not_in_reach`: the defender is the one they outrun (common `flee`, AGI vs AGI, cost 2) |
-| vs_clinchers | bool | self action that rolls `attack` vs `defense` against every opponent clinched with the attacker (who can still act); it works only if it beats all of them. Pair with `requires.clinched` (common `scramble_up`: getting up off the floor in a clinch, AGI\|STR vs STR\|TEC) |
-| picks_up | bool | self action; needs `--object` when resolved: the name of an object lying on the ground (anything dropped, knocked loose or thrown lands in a shared pool, anyone can grab it) or a new object |
-| held_damage | bool | damage from held object: swung light 1d6 / heavy 1d10, thrown light 1d6 / heavy 1d8; heavy + margin ≥ 3 → dazed; sharp → bleeding |
-| held_after | "break_if_breakable" or "drop" | breakable objects break on a hit; "drop" = thrown, leaves the hand hit or miss |
+| before | list of steps | before the roll, whatever happens (`dash`, `close_in`) |
+| always | list of steps | after the roll, hit or miss (`throw_held`) |
+| on_hit | list of steps | when it works: a hit, a crit, an action with no roll, a won contest against clinchers |
+| on_crit | list of steps | also, on a crit (margin ≥ 5) |
+| on_miss | list of steps | on a miss: the price of a wild swing |
+
+A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
+
+<!-- generated: action-steps -->
+
+### `damage`
+
+Damage to the defender: the action's dice, or the held object's, plus a stat bonus (+2 on a crit).
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `dice` | dice (NdS) | Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit. With held: the dice used when nothing is held. |
+| `stat` | a stat: STR, AGI, END, TEC, WIT, NRV | Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat. |
+| `held` | yes / no | Damage comes from the held object (its own damage, else its requirements, else light 1d6 / heavy 1d10). Heavy and margin 3 dazes, sharp makes them bleed. Needs requires.holding_tag. |
+
+### `heal`
+
+Hit points back for the targeted character (an ally), up to their maximum.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `dice` | dice (NdS) | Restores HP on a hit. Capped at max HP; a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4). |
+
+### `self_damage`
+
+The actor loses hit points (never below 1).
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `hp` | number | The HP the actor loses (never below 1). |
+
+### `catch_breath`
+
+A self action: regain stamina.
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `stamina` | number | Regain this + END // 4 stamina. Leaves them off balance if an opponent is in reach. |
+
+### `condition`
+
+A condition on the defender, or on the actor.
+
+Goes in `on_hit`, `on_crit`, `on_miss`; any action.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `cond` | one of the conditions | The condition (dazed, prone, pinned, bleeding, ...). |
+| `on` | one of: target, self | Who gets it: the defender (target), or the actor (self: the price of a miss, a stance). |
+| `turns` | number | Overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances. |
+
+### `remove`
+
+Conditions taken off the defender or the actor.
+
+Goes in `on_hit`, `on_crit`; any action.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `conds` | any of the conditions | The conditions taken off. unconscious wakes the defender (dazed); compelled ends a compulsion; pinned on the actor releases the pin. |
+| `on` | one of: target, self | From whom: the defender (target) or the actor (self). |
+
+### `clinch`
+
+The pair ends up in a clinch.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `unclinch`
+
+Every grapple between the pair ends: they stand at striking range.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `slip_away`
+
+The actor steps one cell out of reach (or stays put, out of the grip, when there is no room).
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `throw`
+
+A throw: the grapple ends and the defender lands next to the thrower.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `close_in`
+
+From 2 cells away the actor steps next to the defender before the roll.
+
+Goes in `before`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+
+### `dash`
+
+The action is the turn's movement: up to twice the speed, zone of control applies.
+
+Goes in `before`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+
+### `disengage`
+
+On a hit the actor gets away: up to the speed, free of the enemies next to them.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `push`
+
+The defender is pushed straight away from the actor, stopping before a wall or someone else.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `cells` | number | How many cells the defender is pushed (shove: 1). |
+
+### `drag`
+
+A clinch action: the actor moves ahead and the defender follows into the cell behind, still clinched.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `cells` | number | How many cells the actor moves, to the chosen cell (drag: 2). |
+
+### `flee`
+
+On a hit the actor gets away and leaves the fight.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `disarm`
+
+The defender drops what they hold (pair with requires.target_holding).
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `pick_up`
+
+A self action: the actor picks up an object from the ground pool (or a new scene object).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `throw_held`
+
+What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell.
+
+Goes in `always`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+
+### `break_held`
+
+What the actor holds breaks on a hit when it is breakable.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `submission`
+
+A hold: each hit adds 1 to the defender's progress; at lock_at they are locked.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `lock_at` | number | Hits needed to lock it (default 2). |
+| `escape_penalty` | number | To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked. |
+| `hold.stamina` | number | Stamina the locked defender loses at the end of each of their turns. |
+| `hold.damage` | dice (NdS) | Damage the locked defender takes at the end of each of their turns (can down them). |
+| `hold.conditions` | condition rows | Conditions the locked defender gets at the end of each of their turns. One entry per condition. 'min_margin' asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding it sets that instance). List bleeding twice for two instances. |
+| `pass_out.at` | number | From this hit on (at least lock_at), each hit forces a check: d10 + the check stat against dc + (progress - at). A fail knocks them unconscious. |
+| `pass_out.turns` | number | How many of their own turns they stay unconscious (default 3). |
+| `pass_out.check` | a stat: STR, AGI, END, TEC, WIT, NRV | Stat for the pass-out check (default END). |
+| `pass_out.dc` | number | Difficulty of the pass-out check (default 10). |
+| `yield_check` | yes / no | One nerve check (d10 + NRV against 8) the moment the lock closes; a fail makes them want to yield. |
+
+### `break_holds`
+
+The defender is holding someone down: everyone they hold is released.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `range` | one of: apart, striking, clinch | Distance between the holder and each released character (clinch breaks the hold but keeps the grapple). |
+
+### `compel`
+
+A mind game: the defender may only use the given kind of action on their next turns.
+
+Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `category` | any of: strike, grapple, movement, defense, dirty, improvised, recovery | Categories the defender may use. |
+| `actions` | comma-separated words | Action ids the defender may use (close_in, back_off). |
+| `target` | one of: free, actor, choose | free: any target. actor: must go after the compeller (provoking). choose: the compeller names who, when acting (never the defender). |
+| `turns` | number | How many of the defender's turns it lasts (1-5). The first is always obeyed, so N turns give N-1 resist checks. |
+| `fallback` | one of: free, skip | When nothing they are compelled to do is legal: free = act normally that turn, skip = lose it. |
+| `resist.stat` | a stat, or `A\\|B` for the better of two | End of each compelled turn but the last: d10 + this stat against dc shakes it off (default NRV). |
+| `resist.dc` | number | Difficulty to shake it off (default 8). A low dc makes a long duration fair. |
+| `broken_by_damage` | number | A hit of this much damage snaps them out of it (empty = never). |
+
+<!-- end generated -->
 
 Characters that are **down** (HP ≤ 0) can still be targeted, so an action can aim at them: `requires.target_has: ["down"]` (heals, first aid, finishers, checking a pulse) or `target_not: ["down"]` (moves that need a standing foe). Dead characters are never valid targets.
 
@@ -57,7 +302,7 @@ An object is `{"name", "tags", ...}` with optional fields:
 Use these on `starting_holding`. `starting_holding` can also be just the name of an object from `common_objects/` (e.g. `"baseball bat"`, `"pistol"`, `"kitchen knife"`), which the builder expands; prefer that when one fits, and write a full object only for something personal (a mother's hardback library book). Dropped objects keep all their fields.
 
 ## Conditions (fixed vocabulary)
-Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) only the conditions in the first table. `down` and `wounded` are set by the engine from HP; use them only in `requires` (`target_has`, `target_not`, `self_has`, `self_not`).
+Actions may inflict (`condition` steps in `on_hit`, `on_crit` or `on_miss`) only the conditions in the first table. `down` and `wounded` are set by the engine from HP; use them only in `requires` (`target_has`, `target_not`, `self_has`, `self_not`).
 
 | condition | attack | defense | lasts (owner's turns) |
 |---|---|---|---|
@@ -76,13 +321,13 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 | slowed | 0 | 0 | 2; speed ×0.5 (rounded half up, at least 1), e.g. the common `leg_kick` |
 | rooted | 0 | 0 | 1; speed ×0: no movement of their own (no free move, dash, disengage, closing in, slipping away, move after the action or flee), but they can still act where they stand and still be shoved, dragged or thrown. E.g. the common `stamp_foot` on a margin of 2 |
 | hastened | 0 | 0 | 2; speed ×1.5 (rounded half up), e.g. the common `sprint` (a self condition) |
-| unconscious | 0 | −10 | 3 (`turns` sets it); knocked out cold: by an action (a knockout blow: `on_crit: [{"cond": "unconscious", "turns": 2}]`, or `on_hit` with a high `min_margin`) or by a submission's `pass_out`, both the same way (`<name>:unconscious`, drops what they hold, any hold on them ends). Can't act and counts as prone, but HP stays above 0 and there is no knockdown or wounded stack. Their pin outlasts it (the holder can follow up). The timer runs on their own skipped turns; when it ends, or a later hit of 4+ damage or a `remove_target_conditions: ["unconscious"]` action reaches them, they come to (`<name>:woke_up`) dazed. The blow's own damage doesn't wake them; going down or dying ends it. Strong: keep it behind a crit or a big margin and a high cost |
+| unconscious | 0 | −10 | 3 (`turns` sets it); knocked out cold: by an action (a knockout blow: `on_crit: [{"step": "condition", "cond": "unconscious", "turns": 2}]`, or `on_hit` with a high `min_margin`) or by a submission's `pass_out`, both the same way (`<name>:unconscious`, drops what they hold, any hold on them ends). Can't act and counts as prone, but HP stays above 0 and there is no knockdown or wounded stack. Their pin outlasts it (the holder can follow up). The timer runs on their own skipped turns; when it ends, or a later hit of 4+ damage or a `remove_target_conditions: ["unconscious"]` action reaches them, they come to (`<name>:woke_up`) dazed. The blow's own damage doesn't wake them; going down or dying ends it. Strong: keep it behind a crit or a big margin and a high cost |
 
-### Engine-managed states (requires only; `compelled` can also be removed with `remove_target_conditions`)
+### Engine-managed states (requires only; `compelled` can also be removed with a `remove` step)
 | condition | attack | defense | meaning |
 |---|---|---|---|
 | down | 0 | −10 | HP ≤ 0. Can't act; counts as prone; attacks against them land almost automatically; still targetable |
-| compelled | 0 | 0 | set by a `compel` action (see above), timer = its `turns`. Can be removed with `remove_target_conditions: ["compelled"]` (an ally snapping them out of it) |
+| compelled | 0 | 0 | set by a `compel` action (see above), timer = its `turns`. Can be removed with `{"step": "remove", "conds": ["compelled"]}` (an ally snapping them out of it) |
 | wounded | | | permanent mark left by a knockdown. Each knockdown adds a stack: −1 attack and −1 defense per stack, kept even after being helped up |
 
 ## Core rules
@@ -95,7 +340,7 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 A holder who can't act (down, unconscious) lets go: whoever they pinned is released (the clinch stays); the dead let go of everybody (distance `apart`).
 
 ## Balance guide for unique actions
-Score = (average damage + 1.5 × number of on_hit conditions + to_hit) / cost. Common strikes score 1.3–3.5; the builder warns above 4.5. Ways to pay for a strong effect: higher cost, negative to_hit, a `min_margin` on the condition, a requirement (range, holding, condition on the target), `on_miss_self`, or `self_damage`. Grapples without damage are balanced by what they set up (prone, pinned, clinch), so keep them at cost 2–4.
+Score = (average damage + 1.5 × number of on_hit `condition` steps on the defender + roll.to_hit) / cost. Common strikes score 1.3–3.5; the builder warns above 4.5. Ways to pay for a strong effect: higher cost, negative to_hit, a `min_margin` on the condition, a requirement (range, holding, condition on the target), `on_miss_self`, or `self_damage`. Grapples without damage are balanced by what they set up (prone, pinned, clinch), so keep them at cost 2–4.
 
 ## Common pool
 `common_actions/` (every `.json` file in it and its subfolders, each with an `actions` list) is the pool every character can always use, minus the actions whose `requires.self_type` excludes their creature type (hand, object and speech moves are humanoid only; a beast keeps movement, `break_free`, `guard`, `brace`, `catch_breath`, `get_up`, `scramble_up`, `wait`, `tackle`, `pin`, `press`, `fear`) (copy of the repo's `data/common/actions/`; includes `help`, which heals a downed target for 1d4). The resolver checks legality: range, stamina, conditions, scene tags and `min_stat` gates (tackle STR 5, kick AGI 4, throw TEC 5, choke TEC 5, arm_bar TEC 5, compel_duel WIT 7). The pool also has `compel_duel` (from apart, WIT vs NRV: on a hit the defender's next turn must be `close_in` towards the caller), `get_up` (automatic, only when nobody is clinched with them) and `scramble_up` (getting up in a clinch: must beat every clinching opponent, so a takedown in a clinch gives the holder a chance to `pin`), `pull_off` (interrupt a hold), `shake_awake` (wake someone unconscious) and the two submissions `choke` (locks after 2 hits, can knock out) and `arm_bar` (hurts every turn, no knockout). Peculiar actions must not reuse a common id.

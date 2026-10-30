@@ -35,6 +35,8 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import resolve as R
+from fights.engine import steps as ST
+from fights.engine.steps import query as Q
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
 from fights.engine import schema as S
@@ -51,12 +53,13 @@ PEER_SIMS = 600
 
 # the field sets of the action schema (schema.py), for the editor's form and the tests
 ACTION_FIELDS = S.ACTION_FIELDS
+ROLL_FIELDS = S.ROLL_FIELDS
 REQUIRES_FIELDS = S.REQUIRES_FIELDS
-SUBMISSION_FIELDS = S.SUBMISSION_FIELDS
+STEP_KINDS = S.STEP_KINDS
+STEP_FIELDS = S.STEP_FIELDS
 HOLD_FIELDS = S.HOLD_FIELDS
 PASS_OUT_FIELDS = S.PASS_OUT_FIELDS
-INTERRUPT_FIELDS = S.INTERRUPT_FIELDS
-COMPEL_FIELDS = S.COMPEL_FIELDS
+RESIST_FIELDS = S.RESIST_FIELDS
 CATEGORIES = R.CATEGORIES
 OP_FACTOR = 1.25  # damage per stamina this far above the best common peer gets flagged
 BUILDER_SCORE_MAX = 4.5  # verdicts(): a builder score above this gets flagged
@@ -952,6 +955,7 @@ def lint(
     has into a warning: probably a typo. The same for `self_near` / `target_near` tags no map has (`features`, default:
     the shipped maps' legends).
     """
+    Q.forget(a)  # the editor edits an action in place and lints it again
     errors = engine_errors(a)
     _scope_errors(a, siblings, scope, kind, errors)
     warnings = _unrolled_warnings(a)
@@ -1010,16 +1014,23 @@ def _scope_errors(a: dict, siblings: Iterable[dict], scope: str, kind: str, erro
 
 
 def _unrolled_warnings(a: dict) -> list[str]:
-    """lint()'s warnings for a min_margin where resolve() applies entries without a margin."""
+    """lint()'s warnings for a tier or a crit where nothing is rolled, and a hold's condition margin.
+
+    Without a roll (or against clinchers, which has no margin) a `min_margin` has no effect and `on_crit` never
+    fires; a hold's conditions are applied with no roll at all.
+    """
     warnings = []
-    unrolled = [("on_miss_self", a.get("on_miss_self"))]  # where resolve() applies entries without a margin
-    if a.get("target", "opponent") == "self" and not a.get("vs_clinchers"):
-        unrolled.append(("self_conditions", a.get("self_conditions")))
-    if isinstance(a.get("submission"), dict):
-        unrolled.append(("submission.hold.conditions", (a["submission"].get("hold") or {}).get("conditions")))
-    for key, entries in unrolled:
-        if isinstance(entries, list) and any(isinstance(e, dict) and e.get("min_margin") for e in entries):
-            warnings.append(f"{key}: min_margin has no effect there (nothing is rolled), the condition always applies")
+    if not Q.rolls(a) or Q.vs_clinchers(a):
+        for name, s in Q.all_steps(a):
+            if name in Q.HIT_LISTS and s.get("min_margin"):
+                warnings.append(
+                    f"{name}: {s['step']} min_margin has no effect there (nothing is rolled), the step always applies"
+                )
+        if a.get("on_crit"):
+            warnings.append("on_crit: nothing is rolled, so it never fires")
+    sub = Q.submission(a) or {}
+    if any(isinstance(e, dict) and e.get("min_margin") for e in (sub.get("hold") or {}).get("conditions") or []):
+        warnings.append("submission.hold.conditions: min_margin has no effect there (nothing is rolled)")
     return warnings
 
 
@@ -1231,11 +1242,11 @@ def builder_score(a: dict) -> float | None:
 
     Common strikes are 1.3-3.5, the builder warns above 4.5.
     """
-    if not a.get("damage") or a.get("target", "opponent") != "opponent" or not dice_ok(a["damage"]):
+    if not Q.damage_dice(a) or a.get("target", "opponent") != "opponent" or not dice_ok(Q.damage_dice(a)):
         return None
-    n, s = a["damage"].lower().split("d")
+    n, s = Q.damage_dice(a).lower().split("d")
     avg = int(n or 1) * (int(s) + 1) / 2
-    return (avg + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)) / max(1, a.get("cost", 0))
+    return (avg + 1.5 * len(Q.conditions(a, "on_hit")) + Q.to_hit(a)) / max(1, a.get("cost", 0))
 
 
 # --------------------------------------------------------------------------- matchups
@@ -1341,7 +1352,7 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
     grid = sc["grid"]
     actor, target = sc["actor"], sc["defender"]
     ap, tp = R.position(actor), R.position(target)
-    want = {"actor": list(req.get("self_near", [])), "defender": list(req.get("target_near", []))}
+    want = {"actor": list(req.get("self_near") or []), "defender": list(req.get("target_near") or [])}
     for who, tags in want.items():
         for tag in tags:
             if not any(tag in c["tags"] for c in grid["cells"].values()):
@@ -1373,32 +1384,49 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
 
 
 def scenario(a: dict, attacker: dict, defender: dict) -> dict:
-    """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}."""
+    """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}.
+
+    The action's requirement predicates and steps set the scene up (`steps.arrange()`, phase by phase: the sheets, where
+    the pair stands, the features beside them, conditions, hands and tags, a bystander, an object, a chosen target).
+    """
+    Q.forget(a)  # an action edited in place is read again
     sheets = [fighter(attacker, "Attacker"), fighter(defender, "Defender"), fighter(defender, "Bystander")]
-    notes = []
-    req = a.get("requires", {})
-    _meet_requirements(req, sheets[0], sheets[1], notes)
+    sc: dict = {
+        "notes": [],
+        "sheets": sheets,
+        "env": set(),
+        "near": {},
+        "range": (a.get("range") or list(R.RANGES))[0],
+        "closing": False,
+        "bystander_pinned": False,
+        "pick_up": False,
+        "choose": False,
+    }
+    notes = sc["notes"]
+    ST.arrange(a, sc, "sheets")
     defs = R.make_defs(sheets, R.default_grid())
     work = R.new_state(defs, [R.fid(c) for c in sheets]).thaw()
     actor, target, third = work.fighters
+    sc.update(actor=actor, target=target, third=third)
     s = R.st(actor)
     s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
     self_target = a.get("target", "opponent") == "self"
-    r = _place_at_range(a, req, actor, target, notes, self_target=self_target)
-    grid = _place_near_features(a, req, r, actor, target, notes=notes, self_target=self_target)
-    to = _charge_run_up(a, actor, target, grid, notes) if a.get("charge") and not self_target else None
-    _give_conditions(req, actor, target, notes)
-    env = set()
-    if req.get("env_tag"):
-        env.add(req["env_tag"])
-        notes.append(f"scene has {req['env_tag']}")
-    _set_holdings(req, s, target, notes)
-    if req.get("target_pins_someone") or a.get("interrupt") is not None:
+    ST.arrange(a, sc, "range")
+    if Q.vs_clinchers(a):
+        sc["range"] = "clinch"
+    r = _place_at_range(sc, actor, target, self_target=self_target)
+    ST.arrange(a, sc, "near")
+    grid = _place_near_features(sc, r, actor, target, self_target=self_target)
+    to = _charge_run_up(sc, actor, target, grid) if Q.charge(a) and not self_target else None
+    ST.arrange(a, sc, "conditions")
+    ST.arrange(a, sc, "hands")
+    ST.arrange(a, sc, "scene")
+    if sc["bystander_pinned"]:
         give(third, "pinned", target)
         notes.append("defender is pinning a bystander")
-    obj = _object_to_pick_up(actor, grid, notes) if a.get("picks_up") else None
-    spec = R.compel_spec(a)
-    compel_target = third if spec and spec["target"] == "choose" else None
+    obj = _object_to_pick_up(actor, grid, notes) if sc["pick_up"] else None
+    compel_target = third if sc["choose"] else None
+    env = sc["env"]
     state = work.freeze().replace(
         defs=defs.with_grid(grid), env=frozenset(env), ground=(obj,) if obj is not None else ()
     )
@@ -1430,74 +1458,49 @@ def scenario_command(a: dict, sc: dict) -> R.Command:
     )
 
 
-def _meet_requirements(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
-    """scenario()'s stats, creature types and tags the action requires, given to the attacker and the defender."""
-    for k, v in req.get("min_stat", {}).items():
-        if k in actor["stats"] and actor["stats"][k] < v:
-            actor["stats"][k] = v
-            notes.append(f"attacker {k} raised to {v} (min_stat)")
-    if (self_type := req.get("self_type")) and R.creature_type(actor) not in self_type:
-        actor["creature_type"] = self_type[0]
-        notes.append(f"attacker treated as {self_type[0]}")
-    for who, c in (("self", actor), ("target", target)):
-        wanted = list(req.get(f"{who}_tags", [])) + (R.tag_groups(req.get(f"{who}_tags_any", [])) or [[]])[0]
-        if new := [t for t in wanted if t not in R.tags(c)]:
-            c["tags"] = sorted(R.tags(c) | set(new))
-            notes.append(f"{'attacker' if who == 'self' else 'defender'} tagged {', '.join(new)}")
-        if barred := sorted(R.tags(c) & set(req.get(f"{who}_tags_not", []))):  # a real sheet given as the matchup
-            c["tags"] = sorted(R.tags(c) - set(barred))
-            notes.append(f"{'attacker' if who == 'self' else 'defender'} untagged {', '.join(barred)}")
-    if (target_type := req.get("target_type")) and R.creature_type(target) not in target_type:
-        target["creature_type"] = target_type[0]
-        notes.append(f"defender treated as {target_type[0]}")
+def _place_at_range(sc: dict, actor: dict, target: dict, *, self_target: bool) -> str:
+    """scenario()'s range: the pair placed at the range the predicates and steps settled on; returns that range.
 
-
-def _place_at_range(a: dict, req: dict, actor: dict, target: dict, notes: list[str], *, self_target: bool) -> str:
-    """scenario()'s range: the pair placed at the action's first range; returns that range.
-
-    scenario()'s range: the attacker and the defender placed at the action's first range (apart, clinch when it requires
-    one); returns that range.
+    The pair is placed on the arena: adjacent, or 3 cells apart; a closing action is used from 2 cells apart,
+    stepping in first.
     """
-    ranges = a.get("range") or list(R.RANGES)
-    r = "apart" if req.get("not_in_reach") else ranges[0]
-    if req.get("clinched") or a.get("vs_clinchers") or req.get("target_pinned_by_self"):
-        r = "clinch"
+    r = sc["range"]
     if not self_target or r == "clinch":
         R.set_range_scene(actor, target, r)  # placed on the arena: adjacent, or 3 cells apart
-        if r == "apart" and R.closing(a):  # tackle, lunge: used from 2 cells, stepping in first
+        if r == "apart" and sc["closing"]:  # tackle, lunge: used from 2 cells, stepping in first
             ax, ay = R.position(actor)
             R.st(target)["position"] = [ax + 2, ay]
-            notes.append("2 cells apart (closes in first)")
+            sc["notes"].append("2 cells apart (closes in first)")
     if r != "apart":
-        notes.append(f"at {r} range")
+        sc["notes"].append(f"at {r} range")
     return r
 
 
-def _place_near_features(
-    a: dict, req: dict, r: str, actor: dict, target: dict, *, notes: list[str], self_target: bool
-) -> dict:
-    """scenario()'s grid: the default arena with the features the action wants; returns the grid.
+def _place_near_features(sc: dict, r: str, actor: dict, target: dict, *, self_target: bool) -> dict:
+    """scenario()'s grid: the default arena with the features the predicates asked for; returns the grid.
 
-    scenario()'s grid: the default arena, with the features the action wants next to the attacker or the defender
-    (placing them by those features); returns the grid.
+    The features go next to the attacker or the defender (placing them by those features).
     """
     grid = R.default_grid()
+    notes = sc["notes"]
     if R.position(actor) is None:  # a self action: stands somewhere so features and objects can be next to them
         R.st(actor)["position"] = list(R.start_cell(grid))
-    sc = {"actor": actor, "defender": target, "grid": grid}
-    if not self_target and (req.get("self_near") or req.get("target_near")):
-        place_by_features(sc, req, r, closing=R.closing(a) and r == "apart", notes=notes)
-    elif self_target and req.get("self_near"):
-        sc["grid"] = (
-            add_feature(grid, req["self_near"][0], R.position(actor))
-            if not any(req["self_near"][0] in c["tags"] for c in grid["cells"].values())
+    near = {"self_near": sc["near"].get("actor"), "target_near": sc["near"].get("defender")}
+    box = {"actor": actor, "defender": target, "grid": grid}
+    if not self_target and (near["self_near"] or near["target_near"]):
+        place_by_features(box, near, r, closing=sc["closing"] and r == "apart", notes=notes)
+    elif self_target and near["self_near"]:
+        tag = near["self_near"][0]
+        box["grid"] = (
+            add_feature(grid, tag, R.position(actor))
+            if not any(tag in c["tags"] for c in grid["cells"].values())
             else grid
         )
-        notes.append(f"attacker next to {feature_name(sc['grid'], req['self_near'][0])}")
-    return sc["grid"]
+        notes.append(f"attacker next to {feature_name(box['grid'], tag)}")
+    return box["grid"]
 
 
-def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[str]) -> tuple[int, int] | None:
+def _charge_run_up(sc: dict, actor: dict, target: dict, grid: dict) -> tuple[int, int] | None:
     """scenario()'s charge: the defender 3 cells away in a straight line with room to run (2 cells).
 
     Returns the cell the attacker moves to first, None when there is no room.
@@ -1515,35 +1518,9 @@ def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[s
     if step:
         R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
         R.prune_grapples(actor.scene, grid)
-        to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
-        notes.append("a straight run-up of 2 cells")
+        to = (ax + (1 if sc["closing"] else 2) * step[0], ay + (1 if sc["closing"] else 2) * step[1])
+        sc["notes"].append("a straight run-up of 2 cells")
     return to
-
-
-def _give_conditions(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
-    """scenario()'s conditions the action requires on the attacker and the defender."""
-    for c in req.get("self_has", []):
-        give(actor, c, target)
-        notes.append(f"attacker is {c}")
-    groups = [[g] if isinstance(g, str) else g for g in req.get("target_has_any", [])]
-    for c in req.get("target_has", []) + (groups[0] if groups else []):
-        give(target, c, actor)
-        notes.append(f"defender is {c}")
-    if req.get("target_pinned_by_self"):
-        give(target, "pinned", actor)
-        notes.append("defender is pinned by the attacker")
-
-
-def _set_holdings(req: dict, s: dict, target: dict, notes: list[str]) -> None:
-    """scenario()'s held objects: what the attacker (status `s`) and the defender hold, as the action requires."""
-    if req.get("holding_tag"):
-        s["holding"] = object_with(req["holding_tag"])
-        notes.append(f"attacker holds {s['holding']['name']}")
-    elif req.get("not_holding"):
-        s["holding"] = None
-    if req.get("target_holding"):
-        R.st(target)["holding"] = object_with("light")
-        notes.append(f"defender holds {R.st(target)['holding']['name']}")
 
 
 def _object_to_pick_up(actor: dict, grid: dict, notes: list[str]) -> dict:
@@ -1579,14 +1556,14 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
     target = vs or sc["defender"]
     R.start_turn(actor)
     R.st(actor)["stamina"] -= a.get("cost", 0)
-    atk = R.stat(actor, a["attack"]) + a.get("to_hit", 0) + R.mods(actor)[0] - R.escape_penalty(actor, a)
+    atk = R.stat(actor, Q.attack(a)) + Q.to_hit(a) + R.mods(actor)[0] - R.escape_penalty(actor, a)
     wep = R.st(actor).get("holding")
-    if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
+    if Q.held_damage(a) and wep and "ranged" in wep.get("tags", []):
         atk += R.range_mod(wep, actor, target, sc.get("grid"))
-    atk += (1 if flanked else 0) + (1 if a.get("charge") and sc.get("to") else 0)
+    atk += (1 if flanked else 0) + (1 if Q.charge(a) and sc.get("to") else 0)
     atk += R.high_ground_mod(a, actor, target, sc.get("grid"))  # thrown down from a level above, or up at it
-    dfn = R.stat(target, a["defense"]) + R.mods(target)[1]
-    if R.has(target, "cornered") and "AGI" in a["defense"].split("|"):
+    dfn = R.stat(target, Q.defense(a)) + R.mods(target)[1]
+    if R.has(target, "cornered") and "AGI" in Q.defense(a).split("|"):
         dfn -= 2
     return atk, dfn
 
@@ -1595,13 +1572,6 @@ def odds(atk: int, dfn: int) -> tuple[float, float]:
     """(hit chance, crit chance) for d10 + atk vs d10 + dfn, exact."""
     ms = margins(atk, dfn)
     return sum(m > 0 for m in ms) / 100, sum(m >= CRIT_MARGIN for m in ms) / 100
-
-
-def rolls(a: dict) -> bool:
-    """Whether using `a` rolls attack against defense."""
-    if a.get("target", "opponent") == "self":
-        return bool(a.get("vs_clinchers"))
-    return not a.get("auto")
 
 
 def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
@@ -1647,7 +1617,7 @@ def reach(a: dict, speed: int) -> int | None:
     """
     if a.get("target", "opponent") == "self":
         return None
-    if a.get("move") == "dash":
+    if Q.move(a) == "dash":
         return 2 * speed + 1
     return _range_reach(a, speed)
 
@@ -1655,11 +1625,11 @@ def reach(a: dict, speed: int) -> int | None:
 def _range_reach(a: dict, speed: int) -> int | None:
     """reach() for an action aimed at someone that isn't a dash: by its movement, its closing and its range."""
     ranges = a.get("range", R.RANGES)
-    if a.get("move") == "disengage":
+    if Q.move(a) == "disengage":
         return 1
-    if R.closing(a):
+    if Q.closing(a):
         return speed + 2
-    if a.get("held_after") == "drop":
+    if Q.thrown(a):
         return speed + R.THROW_RANGE
     if "apart" in ranges:
         return None
@@ -1692,7 +1662,7 @@ def analyze(
         return out
     out["speed"] = R.speed(sc["actor"])
     out["reach"] = reach(a, out["speed"])
-    out["rolled"] = rolls(a)
+    out["rolled"] = Q.rolls(a)
     if out["rolled"]:
         atk, dfn = roll_bonuses(a, sc)
         out["hit"], out["crit"] = odds(atk, dfn)
@@ -1718,10 +1688,10 @@ def analyze(
     out["down"] = out["flags"].get("defender down", 0.0)
     out["avg_healed"] = t["healed"] / n
     out["avg_stamina_gained"] = t["stamina"] / n
-    sub = R.submission_spec(a)
+    sub = Q.submission(a)
     if sub and out["hit"]:
         out["submission"] = {"lock_at": sub["lock_at"], "uses_to_lock": sub["lock_at"] / out["hit"]}
-    spec = R.compel_spec(a)
+    spec = Q.compel(a)
     if spec:
         lands = out["flags"].get("defender compelled", 0.0)
         res = spec["resist"]
@@ -1738,7 +1708,7 @@ def hit_grid(a: dict, levels: Iterable[int] = (3, 5, 7)) -> list[list[float]] | 
 
     In the action's scenario. None for actions that don't roll or can't be set up.
     """
-    if not rolls(a) or engine_errors(a):
+    if not Q.rolls(a) or engine_errors(a):
         return None
     grid = []
     for la in levels:
@@ -1844,7 +1814,7 @@ def main(argv: list[str] | None = None) -> int:
     p = parser()
     args = p.parse_args(argv)
     if args.common:
-        R.COMMON_PATH = Path(args.common)
+        R.use_library(R.library(args.common))
     att, dfn = matchup_arg(args.attacker), matchup_arg(args.defender)
     rows = [("common", a) for a in R.common_actions()]
     for f in args.sheet:
