@@ -16,6 +16,7 @@ from textual.widgets import Static
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.ui.mapview import label_of, palette_of, side_color, standing
 
 if TYPE_CHECKING:
@@ -142,7 +143,7 @@ class RosterPane(VerticalScroll):
         holder = next((x for x in self.fight.chars if R.fid(x) == by), None)
         aid = hold.get("action")
         a = holder and next((x for x in R.all_actions(holder) if x["id"] == aid), None)
-        spec = R.submission_spec(a) if a else None
+        spec = Q.submission(a) if a else None
         name = hold.get("name") or (a or {}).get("name") or "submission"
         note = f"{name} by {(holder['name'] if holder else by).split()[0]}: {n}"
         if spec:

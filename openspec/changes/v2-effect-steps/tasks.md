@@ -1,33 +1,33 @@
 ## 0. Before starting
 
-- [ ] 0.1 `v2-typed-events` (#4) and `v2-grid-relations` (#5) are merged into `v2` and archived; branch
+- [x] 0.1 `v2-typed-events` (#4) and `v2-grid-relations` (#5) are merged into `v2` and archived; branch
   `changes/v2-effect-steps` from `origin/v2` (the PR goes to `v2`)
-- [ ] 0.2 Rebase the delta specs on the archived specs: copy the current text of each MODIFIED requirement from
+- [x] 0.2 Rebase the delta specs on the archived specs: copy the current text of each MODIFIED requirement from
   `openspec/specs/` and reapply this change's edits; recount the field reads named in design.md's Context
-- [ ] 0.3 Align names with what #2-#5 actually shipped (event classes, roll names, `state.grapples` helpers, the
+- [x] 0.3 Align names with what #2-#5 actually shipped (event classes, roll names, `state.grapples` helpers, the
   command's fields) and update design.md where they differ
 
-- [ ] 0.4 Left over from `v2-fight-state-value` (its task 1.3, see its design.md "What changed in practice"): the
+- [x] 0.4 Left over from `v2-fight-state-value` (its task 1.3, see its design.md "What changed in practice"): the
   CLI builds its `Library` from its options, but `fight.py` and the editor's `main()` still rebind
   `R.COMMON_*_PATH`. This change rewrites the action loading, so build the `Library` from the options there too and
   drop the rebinding
 
 ## 1. Golden outcomes (before any engine change)
 
-- [ ] 1.1 `tests/test_steps_golden.py` (syrupy): every action of `tests/fixtures/data/` (common pool, creatures,
+- [x] 1.1 `tests/test_steps_golden.py` (syrupy): every action of `tests/fixtures/data/` (common pool, creatures,
   sheets) set up by `balance.scenario()` against every-stat-5 baselines, seeds 0-19, plus the hand-made scenes of
   design Decision 5 (throw onto soft ground, push over an edge, drag over a trap, choke to pass-out, compel `choose`,
   scramble-up against two clinchers, pick-up); snapshot each outcome's events and the state after
-- [ ] 1.2 Record the snapshot on the base commit (`--snapshot-update`, that file only) and commit it alone
+- [x] 1.2 Record the snapshot on the base commit (`--snapshot-update`, that file only) and commit it alone
 
 ## 2. One reader: `steps.query` (old format still; no behaviour change)
 
-- [ ] 2.1 `src/fights/engine/steps/query.py` with design Decision 7's functions, reading today's fields
+- [x] 2.1 `src/fights/engine/steps/query.py` with design Decision 7's functions, reading today's fields
   (`closing()`, `slipping()`, `landing_action()`, `splits()`, `compel_spec()`, `submission_spec()`, `cond_entries()`,
   `balance.rolls()` move there)
-- [ ] 2.2 Route every action read in `ai.py`, `fight.py`, `src/fights/ui/fight/*.py`, `balance.py`, `rating.py`
+- [x] 2.2 Route every action read in `ai.py`, `fight.py`, `src/fights/ui/fight/*.py`, `balance.py`, `rating.py`
   through it (the fight screen's choices through `query.uses()`)
-- [ ] 2.3 Tests: `tests/test_query.py` (each function on fixture actions); the selection green, `test_frozen_ai.py`
+- [x] 2.3 Tests: `tests/test_query.py` (each function on fixture actions); the selection green, `test_frozen_ai.py`
   and the golden test untouched
 
 ## 3. Steps, predicates, schema, migration on read (the fight works on migrated actions)

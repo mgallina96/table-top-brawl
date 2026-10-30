@@ -19,6 +19,7 @@ from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 
 SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
 OBJECTS = [
@@ -430,7 +431,7 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
                 if ok(None, None):
                     options.append((a, None, obj, None))
             else:
-                compels_choice = (R.compel_spec(a) or {}).get("target") == "choose"
+                compels_choice = (Q.compel(a) or {}).get("target") == "choose"
                 for t in chars:
                     ct = None
                     if compels_choice and t is not actor:
@@ -543,7 +544,7 @@ def play_turn(
 
     assert R.why_not(state, cmd(to=to)) is None, (a["id"], to)  # the engine agrees
     then = None
-    if R.splits(a) and choose.chance(0.3, "a move after the action"):  # to a cell the engine accepts before the roll
+    if Q.splits(a) and choose.chance(0.3, "a move after the action"):  # to a cell the engine accepts before the roll
         after = sorted(R.then_reach(a, actor, t, to, chars, sides=state.sides, grid=grid))
         then = choose.choice(after, "then to") if after else None
         assert R.why_not(state, cmd(to=to, then=then)) is None, (a["id"], then)

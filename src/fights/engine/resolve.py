@@ -64,6 +64,7 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import paths, schema
 from fights.engine.events import Events
+from fights.engine.steps import query as Q
 from fights.engine.state import (
     Command,
     Defs,
@@ -86,6 +87,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     DIRECTIONS,
     LETHALITY,
     MOVES,
+    NERVE_DC,
     RANGES,
     SEVERITY,
     SPEED,
@@ -115,7 +117,6 @@ _DISPLAY: dict = {"map": None}  # the map of the session opened last: where figh
 THROW_RANGE = 6  # cells a thrown object reaches; a range_mod's "far" key starts at this distance
 CRIT_MARGIN = 5  # an attack beating the defence by this much (or more) is a critical hit
 DAZE_MARGIN = 3  # a heavy held object (not a ranged one) hitting by this much (or more) dazes
-NERVE_DC = 8  # the default DC of a nerve check: the yield check, a compulsion's resist
 
 # damage in one hit that wakes a character from the condition (an early wake-up leaves them dazed)
 WAKE_DAMAGE = {"unconscious": 4}
@@ -460,7 +461,7 @@ def library(
 
 
 def use_library(lib: Library | None) -> None:
-    """Make `lib` (built from an app's folder options) what library() gives by default; None goes back to the defaults."""
+    """Make `lib` (built from an app's options) what library() gives by default; None: the defaults again."""
     _DEFAULT.clear()
     if lib is not None:
         _DEFAULT.append(lib)
@@ -2300,7 +2301,7 @@ def _shot(a: dict, actor: dict, target: dict, grid: dict | None = None) -> bool:
         or pt is None
         or a.get("target", "opponent") == "self"
         or a.get("move")
-        or closing(a)
+        or Q.closing(a)
         or reach_dist(pa, pt, grid) < APART
     )
 
@@ -3058,29 +3059,6 @@ def default_destination(
     return best if field.get(best, UNREACHABLE) > far else None
 
 
-def closing(a: dict) -> bool:
-    """A closing action (tackle, lunge).
-
-    A closing action (tackle, lunge): usable from apart, it ends at striking or in a clinch; on the grid it is
-    used from 2 cells away and steps in first.
-    """
-    return "apart" in a.get("range", RANGES) and a.get("set_range") in ("striking", "clinch") and not a.get("move")
-
-
-def slipping(a: dict) -> bool:
-    """An action that gets the actor out of reach on a hit (set_range apart, no move or push)."""
-    return a.get("set_range") == "apart" and not a.get("move") and not a.get("push")
-
-
-def splits(a: dict) -> bool:
-    """The turn's free movement may be split around the action (a move after it, `then`).
-
-    The turn's free movement may be split around the action (a move after it, `then`): every action but the
-    ones that carry the movement themselves (`move`, `drag`, `flee`, a closing action's step-in, a slip-away).
-    """
-    return not (a.get("move") or a.get("drag") or a.get("flee") or closing(a) or slipping(a))
-
-
 def ghost(c: dict, cell: tuple[int, int]) -> Fighter:
     """A bare copy of `c` standing on `cell`, free of every condition and grip.
 
@@ -3129,7 +3107,7 @@ def then_reach(
     """
     grid = grid or default_grid()
     start = position(actor)
-    if not splits(a) or start is None or fixed(actor):
+    if not Q.splits(a) or start is None or fixed(actor):
         return set()
     left, caught, moved = then_budget(actor, to, full_scene(actor, target, others), grid, sides)
     here = tuple(to) if moved else start
@@ -3163,7 +3141,7 @@ def then_problem(
         return None
     grid = grid or default_grid()
     then = tuple(then)
-    if not splits(a):
+    if not Q.splits(a):
         return f"{a['id']} carries the whole move: no move after it"
     start = position(actor)
     if start is None:
@@ -3575,7 +3553,7 @@ def shove_cells(
     if a_at is None or t_at is None or fixed(target):
         return []
     out: list = []
-    if landing_action(a):
+    if Q.landing(a):
         cells = land_cells(actor, target, chars, grid)
         dest = tuple(land) if land is not None and tuple(land) in cells else (cells[0] if cells else None)
         if dest is not None and dest != t_at:
@@ -3775,15 +3753,6 @@ def _drag_miss(
     if (o := occupant(to, scene, target)) and o is not actor:
         return f"{pre}: taken by {o['name']}"
     return f"{pre}: too far"
-
-
-def landing_action(a: dict) -> bool:
-    """A throw: from a clinch to striking distance, the defender ending prone."""
-    return (
-        a.get("range") == ["clinch"]
-        and a.get("set_range") == "striking"
-        and any((e if isinstance(e, str) else e.get("cond")) == "prone" for e in a.get("on_hit", []))
-    )
 
 
 def land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict | None = None) -> list:
@@ -4196,7 +4165,7 @@ def _own_problem(a: dict, actor: dict, obj: dict | None, req: dict, *, grid: dic
     """why_not_free(): the actor's clinch, reach and surroundings, footing, and the object it picks up."""
     if why := _clinch_problem(actor, req):
         return why
-    if rooted(actor) and (slipping(a) or a.get("flee")):  # the actor's own way out: a rooted one can't take it
+    if rooted(actor) and (Q.slipping(a) or a.get("flee")):  # the actor's own way out: a rooted one can't take it
         return "rooted"
     if why := near_problem(actor, req.get("self_near", []), "actor", grid):
         return why
@@ -4253,7 +4222,7 @@ def _range_problem(a: dict, actor: dict, target: dict, others: Sequence[dict], g
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
     if (
         r == "apart"
-        and closing(a)
+        and Q.closing(a)
         and (d := dist(actor, target, grid)) is not None
         and (why := _close_in_problem(actor, target, others, grid, d))
     ):
@@ -4318,7 +4287,7 @@ def fixture_problem(a: dict, target: dict) -> str | None:
     What a fixed defender refuses: being moved (a drag, a throw), grappled (clinched, pinned, held, submitted)
     or compelled.
     """
-    if a.get("drag") or landing_action(a):
+    if a.get("drag") or Q.landing(a):
         return f"{target['name']} can't be moved"
     pins = any(e == "pinned" for e, _ in cond_entries(a.get("on_hit", []) + a.get("on_crit", [])))
     if (
@@ -4340,7 +4309,7 @@ def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
     is a movement action (it goes there) or a closing one (it steps in first).
     """
     pa, pt = position(actor), position(target)
-    if pa is None or pt is None or reach_dist(pa, pt, grid) < APART or a.get("move") or closing(a):
+    if pa is None or pt is None or reach_dist(pa, pt, grid) < APART or a.get("move") or Q.closing(a):
         return None
     return None if sees(pa, pt, grid) else f"can't see {target['name']}"
 
@@ -4355,29 +4324,6 @@ YIELD_COMPEL = {
     "resist": {"stat": "NRV", "dc": 9},
 }
 PLACEHOLDER_OBJ = {"name": "object", "tags": []}
-
-
-def compel_spec(a: dict) -> dict | None:
-    """The action's `compel` with defaults, or None.
-
-    The action's `compel` with defaults: category (str or list) and/or actions (ids) say what the defender
-    must use, target free|actor|choose, turns, min_margin, fallback free|skip, resist {stat, dc} (required by
-    the validators; NRV vs 8 if missing), broken_by_damage (optional).
-    """
-    c = a.get("compel")
-    if not c:
-        return None
-    cats = c.get("category", [])
-    return {
-        "category": [cats] if isinstance(cats, str) else list(cats),
-        "actions": list(c.get("actions", [])),
-        "target": c.get("target", "free"),
-        "turns": c.get("turns", 1),
-        "min_margin": c.get("min_margin", 0),
-        "fallback": c.get("fallback", "free"),
-        "resist": {"stat": "NRV", "dc": NERVE_DC, **(c.get("resist") or {})},
-        "broken_by_damage": c.get("broken_by_damage"),
-    }
 
 
 def compulsion(c: dict) -> dict | None:
@@ -4502,7 +4448,7 @@ def forget_target(c: dict, gone: str) -> bool:
 
 def compel_target_problem(a: dict, target: dict | None, compel_target: dict | None) -> str | None:
     """Why the --compel-target of a `choose` compulsion can't be the one, or None."""
-    spec = compel_spec(a)
+    spec = Q.compel(a)
     if not spec or spec["target"] != "choose" or compel_target is None:
         return None
     if dead(compel_target):
@@ -4518,7 +4464,7 @@ def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, ev: E
     Copied onto their sheet (current_status["compelled"]) because their turns can't see the action; independent of the
     compeller from now on. A new compulsion replaces the old one.
     """
-    spec = compel_spec(a)
+    spec = Q.compel(a)
     forced_c = {"free": None, "actor": actor, "choose": compel_target}[spec["target"]]
     forced = fid(forced_c) if forced_c else None
     comp = {
@@ -4822,17 +4768,6 @@ def hurt(t: dict, dmg: int, dice: D.Dice, ev: Events, *, cause: str = "hit") -> 
             want_to_yield(t, ev)
 
 
-def submission_spec(a: dict) -> dict | None:
-    """The action's submission as a dict (`true` = a plain lock after 2 hits).
-
-    Keys: lock_at, escape_penalty, hold {stamina, damage, conditions}, pass_out {at, turns, check, dc}, yield_check.
-    """
-    sub = a.get("submission")
-    if not sub:
-        return None
-    return {"lock_at": 2, **(sub if isinstance(sub, dict) else {})}
-
-
 def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None:
     """A submission move landed: one more step of progress.
 
@@ -4841,7 +4776,7 @@ def submit(actor: dict, target: dict, a: dict, dice: D.Dice, ev: Events) -> None
     lock closes. The pass_out roll comes before the yield roll. A target who can't act (down, out cold) gets
     neither: the progress and the lock count, and nothing is rolled.
     """
-    spec = submission_spec(a)
+    spec = Q.submission(a)
     if (rel := hold_on(target)) is not None and rel["holder"] != fid(actor):
         end_hold(target)  # somebody else's progress doesn't carry over
         rel = None
@@ -5275,7 +5210,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     (before the action: `result` "interrupted"). Callers save every sheet they passed. Returns the `Outcome`: no
     prose in it (narration.py says it).
     """
-    spec = compel_spec(a)
+    spec = Q.compel(a)
     if spec and spec["target"] == "choose" and compel_target is None:
         msg = f"{a['id']} needs a compel_target"
         raise ValueError(msg)
@@ -5397,7 +5332,7 @@ def apply_set_range(
     if position(actor) is None or position(target) is None:
         return None  # a grapple needs both on the map
     if r == "apart":
-        if cur != "apart" and slipping(a):
+        if cur != "apart" and Q.slipping(a):
             cells = slip_cells(actor, target, scene, grid, sides)
             if cells:
                 dest = tuple(away) if away is not None and tuple(away) in cells else cells[0]
@@ -5537,7 +5472,7 @@ def _approach(
     if (
         stop is None
         and target is not None
-        and closing(a)
+        and Q.closing(a)
         and band_between(actor, target, grid) == "apart"
         and dist(actor, target, grid) == CLOSE_IN
         and (cell := step_in_cell(actor, target, scene, grid))
@@ -5900,7 +5835,7 @@ def _hit_moves(
         )
     ):
         interrupt(ev, actor, stop)  # the slip-away's cell stopped them (the action stands)
-    if landing_action(a) and position(actor) is not None and position(target) is not None:
+    if Q.landing(a) and position(actor) is not None and position(target) is not None:
         _land(actor, target, scene=scene, grid=grid, trail=trail, land=land, ev=ev)
     if a.get("drag") and position(actor) is not None and position(target) is not None:
         _drag(actor, a, target, to=to, scene=scene, grid=grid, trail=trail, dice=dice, ev=ev)
@@ -6758,7 +6693,7 @@ def _compel_args(a: dict, actor: dict, args: argparse.Namespace, scene: list[dic
             },
             None,
         )
-    spec = compel_spec(a)
+    spec = Q.compel(a)
     compel_t = None
     if spec and spec["target"] == "choose":
         if not args.compel_target:

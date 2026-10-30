@@ -25,6 +25,7 @@ from fights.engine import balance as B
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.engine import narration as N
 from fights.engine import schema as S
 from fights.ui import mapview as MV
@@ -423,7 +424,7 @@ class TestStairFights:
         use_grid(a.session, g)
         a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1))
         assert (R.position(a), R.position(b)) == (up(g, *STAIRS), STAIRS)
-        throw = next(x for x in R.common_actions() if R.landing_action(x))
+        throw = next(x for x in R.common_actions() if Q.landing(x))
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=throw, target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1)))
         assert R.position(b) == STAIRS and R.has(b, "prone") and "landed" not in ev
@@ -523,7 +524,7 @@ class TestFalls:
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, up(g, 3, 2)), (b, up(g, 2, 2)))
         clinch(a, b)
-        throw = next(x for x in R.common_actions() if R.landing_action(x))
+        throw = next(x for x in R.common_actions() if Q.landing(x))
         assert up(g, 4, 2) in R.land_cells(a, b, scene, g)
         rng = ScriptedDice({"attack": 10, "defense": 1}, otherwise=1)  # the throw hits; every other die the lowest
         use_grid(a.session, g)

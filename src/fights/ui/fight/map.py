@@ -17,6 +17,7 @@ from textual.widgets import OptionList
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.ui.fight.text import is_self, out_label, risk_text
 from fights.ui.mapview import (
     OVERLAYS,
@@ -101,7 +102,7 @@ class Board:
         The `then` for why_not()/resolve(): the second destination, for an action that splits (one that carries
         the whole move goes without it).
         """
-        if self.fight.then is None or self.fight.over or not self.fight.order or a is None or not R.splits(a):
+        if self.fight.then is None or self.fight.over or not self.fight.order or a is None or not Q.splits(a):
             return None
         return self.fight.then
 
@@ -112,7 +113,7 @@ class Board:
         the roll, not what will be open after it).
         """
         a = self.fight.selected_action()
-        if self.fight.over or not a or not R.on_grid(self.fight.actor) or not R.splits(a):
+        if self.fight.over or not a or not R.on_grid(self.fight.actor) or not Q.splits(a):
             return set()
         t = None if is_self(a) else self.fight.selected_target()
         return R.then_reach(
@@ -154,12 +155,12 @@ class Board:
         if self.fight.then_mode:
             return self.then_cells()
         a = self.fight.selected_action()
-        if a and a.get("move"):
+        if a and Q.move(a):
             return set(R.move_cells(a, self.fight.actor, self.fight.chars, self.fight.grid, self.fight.sides))
-        if a and a.get("drag"):  # a drag: where the actor can haul the clinched defender to
+        if a and Q.drag(a):  # a drag: where the actor can haul the clinched defender to
             t = self.fight.selected_target()
             if t is not None and R.on_grid(t):
-                return set(R.drag_paths(self.fight.actor, t, self.fight.chars, self.fight.grid, a["drag"]))
+                return set(R.drag_paths(self.fight.actor, t, self.fight.chars, self.fight.grid, Q.drag(a)))
         return set(R.reachable(self.fight.actor, self.fight.chars, self.fight.grid, self.fight.sides))
 
     def away_cells(self) -> list:
@@ -172,7 +173,7 @@ class Board:
         if (
             self.fight.over
             or not a
-            or not (R.slipping(a) or R.landing_action(a))
+            or not (Q.slipping(a) or Q.landing(a))
             or t is None
             or not R.on_grid(t)
             or not R.on_grid(self.fight.actor)
@@ -183,7 +184,7 @@ class Board:
         me = by[R.fid(self.fight.actor)]
         if (to := self.to_for(a)) is not None:
             R.move_to(me, to)
-        if R.landing_action(a):
+        if Q.landing(a):
             return R.land_cells(me, by[R.fid(t)], copies, self.fight.grid)
         return R.slip_cells(me, by[R.fid(t)], copies, self.fight.grid, self.fight.sides)
 
@@ -485,23 +486,23 @@ class Board:
         t_ok = t is not None and t is not actor and R.on_grid(t)
         path: list = []
         if self.fight.dest is not None and self.fight.dest != start:
-            if a and a.get("drag"):
+            if a and Q.drag(a):
                 if t_ok:
                     path = R.path_to(
-                        R.drag_paths(actor, t, self.fight.chars, self.fight.grid, a["drag"]), self.fight.dest
+                        R.drag_paths(actor, t, self.fight.chars, self.fight.grid, Q.drag(a)), self.fight.dest
                     )
             else:  # the way the move will take (R.move_way(): the straightest of the cheapest)
                 path = R.move_way(a, actor, self.fight.dest, self.fight.chars, self.fight.grid, sides=self.fight.sides)
         line: list = []
         arrow = None
-        if a and t_ok and not is_self(a) and not a.get("move") and not a.get("drag"):
+        if a and t_ok and not is_self(a) and not Q.move(a) and not Q.drag(a):
             end = self.to_for(a) or start
             tp = R.position(t)
-            if not R.closing(a) and R.cell_dist(end, tp) >= APART_CELLS:
+            if not Q.closing(a) and R.cell_dist(end, tp) >= APART_CELLS:
                 line = sight_line(end, tp, self.fight.grid)
-            if a.get("push") and end != tp:
+            if Q.push(a) and end != tp:
                 others = [c for c in self.fight.chars if c is not actor] if end != start else self.fight.chars
-                cells = push_cells(end, t, others, self.fight.grid, a["push"])
+                cells = push_cells(end, t, others, self.fight.grid, Q.push(a))
                 d = R.snap(tp[0] - end[0], tp[1] - end[1])
                 if not cells and not R.fixed(t) and (tp[0] + d[0], tp[1] + d[1]) in self.fight.grid["cells"]:
                     cells = [(tp[0] + d[0], tp[1] + d[1])]

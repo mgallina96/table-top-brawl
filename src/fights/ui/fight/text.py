@@ -10,6 +10,7 @@ import json
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.engine.vocab import STATS
 from fights.ui.mapview import standing
 
@@ -122,12 +123,12 @@ def terrain_risks(
     ignore = ()
     if after:  # the move after the action: `budget` is what is left of the speed
         ignore = ()
-    elif a.get("move") == "dash":
+    elif Q.move(a) == "dash":
         budget = 2 * R.speed(actor)
-    elif a.get("move") == "disengage":
+    elif Q.move(a) == "disengage":
         ignore = [R.fid(o) for o in R.enemies_adjacent(actor, chars, sides)]
     way = R.move_path(actor, to, chars, grid, sides, budget=budget, ignore=ignore) or []
-    ending = ", ending the move there" if after or a.get("move") else ", ending the turn there"
+    ending = ", ending the move there" if after or Q.move(a) else ", ending the turn there"
     out, seen = [], set()
     for i, cell in enumerate(way):
         e = R.shown_entry(grid, cell, R.traps_of(actor))

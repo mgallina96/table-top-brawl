@@ -16,6 +16,7 @@ import pytest
 import conftest
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from conftest import use_grid, ScriptedDice, action, common, saved_status, spawn_creature, rec, clinch, arrange
 
 
@@ -639,11 +640,11 @@ def aida_zoie(make_char, aida, zoie, **kw):
 
 class TestActThenMove:
     def test_splits(self):
-        assert all(R.splits(common(x)) for x in ("jab", "shove", "grab", "pick_up", "get_up", "wait", "guard",
+        assert all(Q.splits(common(x)) for x in ("jab", "shove", "grab", "pick_up", "get_up", "wait", "guard",
                                                  "throw_object", "catch_breath"))
-        assert not any(R.splits(common(x)) for x in ("close_in", "back_off", "tackle", "drag", "flee"))
+        assert not any(Q.splits(common(x)) for x in ("close_in", "back_off", "tackle", "drag", "flee"))
         spin = action(id="spin", range=["striking", "clinch"], set_range="apart", category="movement")
-        assert not R.splits(spin)
+        assert not Q.splits(spin)
 
     def test_throw_then_walk_on(self, make_char, no_ground):
         a, z = aida_zoie(make_char, (2, 4), (6, 4), current={"holding": dict(BOTTLE)})

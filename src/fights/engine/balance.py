@@ -35,6 +35,7 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
 from fights.engine import schema as S
@@ -1013,10 +1014,10 @@ def _unrolled_warnings(a: dict) -> list[str]:
     """lint()'s warnings for a min_margin where resolve() applies entries without a margin."""
     warnings = []
     unrolled = [("on_miss_self", a.get("on_miss_self"))]  # where resolve() applies entries without a margin
-    if a.get("target", "opponent") == "self" and not a.get("vs_clinchers"):
+    if a.get("target", "opponent") == "self" and not Q.vs_clinchers(a):
         unrolled.append(("self_conditions", a.get("self_conditions")))
-    if isinstance(a.get("submission"), dict):
-        unrolled.append(("submission.hold.conditions", (a["submission"].get("hold") or {}).get("conditions")))
+    if isinstance(Q.submission(a), dict):
+        unrolled.append(("submission.hold.conditions", (Q.submission(a).get("hold") or {}).get("conditions")))
     for key, entries in unrolled:
         if isinstance(entries, list) and any(isinstance(e, dict) and e.get("min_margin") for e in entries):
             warnings.append(f"{key}: min_margin has no effect there (nothing is rolled), the condition always applies")
@@ -1231,11 +1232,11 @@ def builder_score(a: dict) -> float | None:
 
     Common strikes are 1.3-3.5, the builder warns above 4.5.
     """
-    if not a.get("damage") or a.get("target", "opponent") != "opponent" or not dice_ok(a["damage"]):
+    if not Q.damage_dice(a) or a.get("target", "opponent") != "opponent" or not dice_ok(Q.damage_dice(a)):
         return None
-    n, s = a["damage"].lower().split("d")
+    n, s = Q.damage_dice(a).lower().split("d")
     avg = int(n or 1) * (int(s) + 1) / 2
-    return (avg + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)) / max(1, a.get("cost", 0))
+    return (avg + 1.5 * len(Q.conditions(a, "on_hit")) + Q.to_hit(a)) / max(1, a.get("cost", 0))
 
 
 # --------------------------------------------------------------------------- matchups
@@ -1386,18 +1387,18 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     self_target = a.get("target", "opponent") == "self"
     r = _place_at_range(a, req, actor, target, notes, self_target=self_target)
     grid = _place_near_features(a, req, r, actor, target, notes=notes, self_target=self_target)
-    to = _charge_run_up(a, actor, target, grid, notes) if a.get("charge") and not self_target else None
+    to = _charge_run_up(a, actor, target, grid, notes) if Q.charge(a) and not self_target else None
     _give_conditions(req, actor, target, notes)
     env = set()
     if req.get("env_tag"):
         env.add(req["env_tag"])
         notes.append(f"scene has {req['env_tag']}")
     _set_holdings(req, s, target, notes)
-    if req.get("target_pins_someone") or a.get("interrupt") is not None:
+    if req.get("target_pins_someone") or Q.interrupt(a) is not None:
         give(third, "pinned", target)
         notes.append("defender is pinning a bystander")
-    obj = _object_to_pick_up(actor, grid, notes) if a.get("picks_up") else None
-    spec = R.compel_spec(a)
+    obj = _object_to_pick_up(actor, grid, notes) if Q.picks_up(a) else None
+    spec = Q.compel(a)
     compel_target = third if spec and spec["target"] == "choose" else None
     state = work.freeze().replace(
         defs=defs.with_grid(grid), env=frozenset(env), ground=(obj,) if obj is not None else ()
@@ -1460,11 +1461,11 @@ def _place_at_range(a: dict, req: dict, actor: dict, target: dict, notes: list[s
     """
     ranges = a.get("range") or list(R.RANGES)
     r = "apart" if req.get("not_in_reach") else ranges[0]
-    if req.get("clinched") or a.get("vs_clinchers") or req.get("target_pinned_by_self"):
+    if req.get("clinched") or Q.vs_clinchers(a) or req.get("target_pinned_by_self"):
         r = "clinch"
     if not self_target or r == "clinch":
         R.set_range_scene(actor, target, r)  # placed on the arena: adjacent, or 3 cells apart
-        if r == "apart" and R.closing(a):  # tackle, lunge: used from 2 cells, stepping in first
+        if r == "apart" and Q.closing(a):  # tackle, lunge: used from 2 cells, stepping in first
             ax, ay = R.position(actor)
             R.st(target)["position"] = [ax + 2, ay]
             notes.append("2 cells apart (closes in first)")
@@ -1486,7 +1487,7 @@ def _place_near_features(
         R.st(actor)["position"] = list(R.start_cell(grid))
     sc = {"actor": actor, "defender": target, "grid": grid}
     if not self_target and (req.get("self_near") or req.get("target_near")):
-        place_by_features(sc, req, r, closing=R.closing(a) and r == "apart", notes=notes)
+        place_by_features(sc, req, r, closing=Q.closing(a) and r == "apart", notes=notes)
     elif self_target and req.get("self_near"):
         sc["grid"] = (
             add_feature(grid, req["self_near"][0], R.position(actor))
@@ -1515,7 +1516,7 @@ def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[s
     if step:
         R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
         R.prune_grapples(actor.scene, grid)
-        to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
+        to = (ax + (1 if Q.closing(a) else 2) * step[0], ay + (1 if Q.closing(a) else 2) * step[1])
         notes.append("a straight run-up of 2 cells")
     return to
 
@@ -1579,14 +1580,14 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
     target = vs or sc["defender"]
     R.start_turn(actor)
     R.st(actor)["stamina"] -= a.get("cost", 0)
-    atk = R.stat(actor, a["attack"]) + a.get("to_hit", 0) + R.mods(actor)[0] - R.escape_penalty(actor, a)
+    atk = R.stat(actor, Q.attack(a)) + Q.to_hit(a) + R.mods(actor)[0] - R.escape_penalty(actor, a)
     wep = R.st(actor).get("holding")
-    if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
+    if Q.held_damage(a) and wep and "ranged" in wep.get("tags", []):
         atk += R.range_mod(wep, actor, target, sc.get("grid"))
-    atk += (1 if flanked else 0) + (1 if a.get("charge") and sc.get("to") else 0)
+    atk += (1 if flanked else 0) + (1 if Q.charge(a) and sc.get("to") else 0)
     atk += R.high_ground_mod(a, actor, target, sc.get("grid"))  # thrown down from a level above, or up at it
-    dfn = R.stat(target, a["defense"]) + R.mods(target)[1]
-    if R.has(target, "cornered") and "AGI" in a["defense"].split("|"):
+    dfn = R.stat(target, Q.defense(a)) + R.mods(target)[1]
+    if R.has(target, "cornered") and "AGI" in Q.defense(a).split("|"):
         dfn -= 2
     return atk, dfn
 
@@ -1595,13 +1596,6 @@ def odds(atk: int, dfn: int) -> tuple[float, float]:
     """(hit chance, crit chance) for d10 + atk vs d10 + dfn, exact."""
     ms = margins(atk, dfn)
     return sum(m > 0 for m in ms) / 100, sum(m >= CRIT_MARGIN for m in ms) / 100
-
-
-def rolls(a: dict) -> bool:
-    """Whether using `a` rolls attack against defense."""
-    if a.get("target", "opponent") == "self":
-        return bool(a.get("vs_clinchers"))
-    return not a.get("auto")
 
 
 def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
@@ -1647,7 +1641,7 @@ def reach(a: dict, speed: int) -> int | None:
     """
     if a.get("target", "opponent") == "self":
         return None
-    if a.get("move") == "dash":
+    if Q.move(a) == "dash":
         return 2 * speed + 1
     return _range_reach(a, speed)
 
@@ -1655,11 +1649,11 @@ def reach(a: dict, speed: int) -> int | None:
 def _range_reach(a: dict, speed: int) -> int | None:
     """reach() for an action aimed at someone that isn't a dash: by its movement, its closing and its range."""
     ranges = a.get("range", R.RANGES)
-    if a.get("move") == "disengage":
+    if Q.move(a) == "disengage":
         return 1
-    if R.closing(a):
+    if Q.closing(a):
         return speed + 2
-    if a.get("held_after") == "drop":
+    if Q.thrown(a):
         return speed + R.THROW_RANGE
     if "apart" in ranges:
         return None
@@ -1692,7 +1686,7 @@ def analyze(
         return out
     out["speed"] = R.speed(sc["actor"])
     out["reach"] = reach(a, out["speed"])
-    out["rolled"] = rolls(a)
+    out["rolled"] = Q.rolls(a)
     if out["rolled"]:
         atk, dfn = roll_bonuses(a, sc)
         out["hit"], out["crit"] = odds(atk, dfn)
@@ -1718,10 +1712,10 @@ def analyze(
     out["down"] = out["flags"].get("defender down", 0.0)
     out["avg_healed"] = t["healed"] / n
     out["avg_stamina_gained"] = t["stamina"] / n
-    sub = R.submission_spec(a)
+    sub = Q.submission(a)
     if sub and out["hit"]:
         out["submission"] = {"lock_at": sub["lock_at"], "uses_to_lock": sub["lock_at"] / out["hit"]}
-    spec = R.compel_spec(a)
+    spec = Q.compel(a)
     if spec:
         lands = out["flags"].get("defender compelled", 0.0)
         res = spec["resist"]
@@ -1738,7 +1732,7 @@ def hit_grid(a: dict, levels: Iterable[int] = (3, 5, 7)) -> list[list[float]] | 
 
     In the action's scenario. None for actions that don't roll or can't be set up.
     """
-    if not rolls(a) or engine_errors(a):
+    if not Q.rolls(a) or engine_errors(a):
         return None
     grid = []
     for la in levels:
