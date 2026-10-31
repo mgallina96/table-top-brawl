@@ -894,6 +894,26 @@ class TestFixedInTheApp:
 
         drive([a, b, trap], t, init=(1, 1, 10))
 
+    def test_an_ai_fixture_with_no_pick_passes_its_turn(self, make_char, tmp_path, fight, monkeypatch):
+        """A fixture has no `wait`: when the AI finds nothing the rules missed, its turn passes, auto-play goes on."""
+        monkeypatch.setattr(F.AI, "suggest", lambda *a, **k: [])
+        monkeypatch.setattr(F, "DELAY", 60)
+        turret = fixture_sheet(fight, "crossbow_turret", tmp_path / "den")
+        a, b = make_char("A", initiative=0), make_char("B", initiative=0)
+        chars = [a, b, turret]
+        app = RecordingApp(chars, "", None, auto={R.fid(turret)})
+        app.dice = initiative(chars, (1, 1, 10))
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot, workers=False)
+                await until(pilot, lambda: app.actor is not None and app.actor["name"] != turret["name"], timeout=30)
+                assert "--- Turn 1: Crossbow turret 1's turn ---" in app.logged
+                assert "   Crossbow turret 1 finds nothing to do and lets the turn pass" in app.logged
+                assert not app.auto_paused and app.turn_no == 2 and not app.over
+
+        asyncio.run(go())
+
     def test_cant_leave_and_shown_fixed(self, make_char, tmp_path, fight):
         turret = fixture_sheet(fight, "crossbow_turret", tmp_path / "den")
         chars = [make_char("A", initiative=9), make_char("B"), make_char("C"), turret]

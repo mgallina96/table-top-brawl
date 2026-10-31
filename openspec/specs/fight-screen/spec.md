@@ -384,8 +384,14 @@ key, also while paused.
 
 Auto-play SHALL pause, with a log line saying why, when every fighter still able to act is an auto fighter and they are
 all allies; when the suggested move is blocked or there is no legal move; and after a fixed cap of consecutive rounds
-(30) of auto turns with no user turn in between, a round being one pass through the turn order. The fight's own end
-SHALL work as for user-played fights.
+(30) of auto turns with no user turn in between, a round being one pass through the turn order. A fixed creature has no
+`wait`: when the AI finds no move for an auto fixture, its turn SHALL pass (upkeep, a log line) and auto-play SHALL go
+on. The fight's own end SHALL work as for user-played fights.
+
+#### Scenario: A fixture with no move passes its turn
+
+- **WHEN** the AI finds no move for an auto crossbow turret whose turn has begun
+- **THEN** the log says it lets the turn pass, the next fighter's turn begins and auto-play is not paused
 
 #### Scenario: Fight to the end
 

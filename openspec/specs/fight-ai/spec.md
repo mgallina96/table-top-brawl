@@ -375,7 +375,9 @@ held down or compelled), the 2 most hurt allies, the 2 enemies with the lowest s
 ally down, whoever holds, is held by or is clinched with any of those, and whoever the actor is compelled to go
 after; and SHALL score, play out and evaluate that
 neighbourhood only. An actor with no enemy within the horizon SHALL take the advance move without moves
-enumeration or lookahead.
+enumeration or lookahead. A fixed actor (`fixed: true`) never moves, so it SHALL have no horizon: every fighter on the
+map is within it. When the neighbourhood leaves no move (a fixture's shots at its own side counting as none), the
+suggestion SHALL look at everyone.
 
 #### Scenario: Small scenes are unchanged
 
@@ -392,6 +394,11 @@ enumeration or lookahead.
 
 - **WHEN** the nearest enemy is 30 cells away
 - **THEN** the suggestion is the advance move, computed without a lookahead
+
+#### Scenario: A turret shoots past the horizon
+
+- **WHEN** a crossbow turret, with an allied turret near it, sees its only enemy 34 cells away in the `FIGHT` profile
+- **THEN** the suggestion is a bolt at that enemy
 
 #### Scenario: The holder of an ally stays a candidate
 

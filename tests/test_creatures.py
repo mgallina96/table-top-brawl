@@ -16,7 +16,7 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_grapples, saved_status, spawn_creature, rec, Events
+from conftest import ScriptedDice, action, common, initiative, saved_grapples, saved_status, spawn_creature, rec, Events, use_grid
 from tui import press, settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -303,6 +303,27 @@ class TestFixed:
         assert not R.fixed_idle(turret, set(), scene)
         picks = AI.suggest(turret, scene, set())
         assert picks and all(r["target"] is a for r in picks)
+
+    def test_a_turret_shoots_past_the_horizon(self, make_char, turret, den, tmp_path, fight):
+        """A fixture never marches, so the FIGHT profile's horizon doesn't hide an enemy it can shoot. On The Bridge
+        the rules saw the shot (no skip) while the AI saw only its own side near (shots it never takes, so not even
+        the look at everyone), and auto-play paused on "no legal move"."""
+        from fights.engine import ai as AI
+
+        path = tmp_path / "long.json"
+        path.write_text(json.dumps({"name": "Long", "rows": ["." * 40] * 3, "legend": {}}), encoding="utf-8")
+        grid = R.load_map(str(path))
+        use_grid(fight, grid)
+        (other,) = spawn_creature(fight, "crossbow_turret", den, taken=[turret["name"]])
+        a = make_char("A")
+        scene = [turret, other, a]
+        R.place_scene(turret, (1, 1), scene, grid)
+        R.place_scene(other, (5, 0), scene, grid)  # its own side, in sight and near
+        R.place_scene(a, (35, 1), scene, grid)
+        assert R.shot_dist((1, 1), (35, 1), grid) > AI.horizon(turret, AI.FIGHT)
+        assert not R.fixed_idle(turret, set(), scene, grid)
+        picks = AI.suggest(turret, scene, set(), grid=grid, budget=AI.FIGHT)
+        assert picks and picks[0]["target"] is a
 
     def test_lint(self):
         from fights.engine import balance as B

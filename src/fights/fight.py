@@ -2288,12 +2288,15 @@ class FightApp(App):
                 return True, None
         return False, None
 
-    def _skip_turn(self, c: dict) -> tuple[bool, object]:
+    def _skip_turn(self, c: dict, *, begun: bool = False) -> tuple[bool, object]:
         """_skip_turns(): one skipped turn (upkeep, log, stall clock, scenario).
 
-        (True, what begin_turn() returns) when the fight or the scenario ended.
+        (True, what begin_turn() returns) when the fight or the scenario ended. `begun`: the turn already began (a
+        fixture the AI found no move for, pass_turn()), so it keeps its number and its heading.
         """
-        if standing(c) and R.fixed(c) and not R.compulsion(c):
+        if begun:
+            why = ""
+        elif standing(c) and R.fixed(c) and not R.compulsion(c):
             why = "fixed with nothing in reach,"
         elif standing(c):
             comp = R.compulsion(c)
@@ -2304,8 +2307,11 @@ class FightApp(App):
         before = self.autoplay.stall_view(c)
         ev = self.session.upkeep(c, self.dice)
         self.cleanup()
-        self.turn_no += 1
-        self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
+        if begun:
+            self.log_line(f"   {c['name']} finds nothing to do and lets the turn pass", "dim")
+        else:
+            self.turn_no += 1
+            self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
         self.log_strip.log_checks(ev)
         for f in N.flags(ev):
             self.log_line(f"   ! {f}", "red")
@@ -2316,6 +2322,14 @@ class FightApp(App):
         if len(self.alive_chars()) <= 1:
             return True, self.finish()
         return False, None
+
+    def pass_turn(self) -> None:
+        """The actor's begun turn passed without a move (a fixture the AI found nothing for), then the next turn."""
+        done, _value = self._skip_turn(self.actor, begun=True)
+        if done:
+            return
+        self.advance_turn()
+        self.begin_turn()
 
     def _turn_target(self) -> None:
         """begin_turn(): the target the turn starts on (the compelled one, the last one, else the first standing)."""

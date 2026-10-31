@@ -285,6 +285,8 @@ class AutoPlay:
         if isinstance(got, Exception):
             return self.pause_auto(f"the AI failed for {name}: {got}")
         best = self.take_pick(got, quiet=True)
+        if best is None and R.fixed(self.fight.actor):  # a fixture has no wait: its turn passes
+            return self.fight.pass_turn()
         if best is None:
             return self.pause_auto(f"the AI sees no legal move for {name}")
         self.fight.log_line(f"   AI ({name}): {self.explain_pick(best)}", "dim")

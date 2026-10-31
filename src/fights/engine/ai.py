@@ -3637,7 +3637,8 @@ def neighbourhood(
         return list(scene), list(scene), False, [], list(scene)
     ke = budget.k_enemies if ke is None else ke
     ka = budget.k_allies if ka is None else ka
-    h = horizon(actor, budget)
+    # a fixture never moves, so it never marches: anyone it can shoot from its cell is near, however far
+    h = R.UNREACHABLE if R.fixed(actor) else horizon(actor, budget)
     near, beyond, loose = _split_by_horizon(actor, scene, start, h, sides, grid=grid)
     must = _must_targets(actor, scene)
     if len(near) + 1 <= budget.small:
@@ -4221,6 +4222,8 @@ def suggest(
             )
         finally:
             _WORK = outer
+        # a fixture's shots at its own side count as none before the check
+        ranked = no_friendly_fire(actor, ranked, sides)
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
             ranked = rank_moves(actor, scene, acts, env, sides, lethal=lethal, grid=grid, pressure=pressure)
         return no_friendly_fire(actor, ranked, sides)
