@@ -2430,6 +2430,28 @@ class TestAutoplay:
 
         self.run(duo, t, auto={"A"})
 
+    def test_the_pick_is_computed_on_copies(self, duo, monkeypatch):
+        """The AI stands the actor on cells while it thinks: on copies, so the map never draws them there."""
+        real, given = F.AI.suggest, []
+
+        def probing(actor, scene, *a, **k):
+            given.append((actor, list(scene)))
+            return real(actor, scene, *a, **k)
+
+        monkeypatch.setattr(F.AI, "suggest", probing)
+        monkeypatch.setattr(F, "DELAY", 60)
+
+        async def t(app, pilot):
+            await until(pilot, lambda: not app.thinking and app.auto_best is not None, timeout=30)
+            actor, scene = given[0]
+            live = {R.fid(c): R.st(c) for c in app.chars}
+            assert R.fid(actor) == R.fid(app.actor) and R.st(actor) is not live[R.fid(actor)]
+            assert all(R.st(c) is not live[R.fid(c)] for c in scene)
+            target = app.auto_best[0]["target"]
+            assert target is None or R.fid(target) in live  # the pick still names the fight's fighters
+
+        self.run(duo, t, auto={"A"})
+
     def test_a_result_that_lands_after_a_pause_is_dropped(self, duo, monkeypatch):
         self.slow(monkeypatch)
 
