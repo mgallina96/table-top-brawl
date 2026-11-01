@@ -68,6 +68,7 @@ from fights.engine.events import Events
 from fights.engine import steps as S
 from fights.engine.steps import query as Q
 from fights.engine.steps.migrate import migrate_action as MIGRATE
+from fights.engine.steps.migrate import migrate_sheet
 from fights.engine.state import (
     Command,
     Defs,
@@ -89,11 +90,13 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CONDITIONS,
     CREATURE_TYPES,
     DIRECTIONS,
+    FOOTPRINT,
     LETHALITY,
     MOVES,
     NERVE_DC,
     RANGES,
     SEVERITY,
+    SIZES,
     SLIPPERY,
     SPEED,
     SPREAD_DC,
@@ -102,6 +105,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     STAT_MIN,
     STATS,
     STYLES,
+    TARGET_VS_SELF,
     severity,
 )
 
@@ -193,8 +197,11 @@ def load(path: str) -> dict:
 def prepare_actions(data: object) -> object:
     """`data` (a sheet or a creature template) with its actions in the new shape, as every loader reads it.
 
-    Old files keep loading: an action written the old way is converted on read; a new one is left as it is.
+    Old files keep loading: an action written the old way is converted on read; a new one is left as it is. A size
+    tag becomes `size` (migrate_sheet()).
     """
+    if isinstance(data, dict) and "stats" in data:
+        migrate_sheet(data)
     if isinstance(data, dict) and isinstance(data.get("actions"), list):
         data["actions"] = [MIGRATE(a) if isinstance(a, dict) else a for a in data["actions"]]
     return data
@@ -599,6 +606,8 @@ def creature_sheet(tpl: dict, name: str) -> dict:
     for key in ("initiative", "speed"):
         if key in tpl:
             sheet[key] = tpl[key]
+    if size(tpl) != "medium":
+        sheet["size"] = size(tpl)
     if tpl.get("tags"):
         sheet["tags"] = list(tpl["tags"])
     for key in ("side", "lethality"):
@@ -1214,11 +1223,11 @@ def band_between(a: dict, b: dict, grid: dict | None = None) -> str:
     else the map the scene is played on: the two ends of a stair are 1 apart); otherwise clinch when a clinch
     relation joins them, else striking. Nothing stores it.
     """
-    pa, pb = position(a), position(b)
-    if pa is None or pb is None or fid(a) == fid(b) or dead(a) or dead(b):
+    pa, pb = cells_of(a), cells_of(b)
+    if not pa or not pb or fid(a) == fid(b) or dead(a) or dead(b):
         return "apart"
     sc = a.scene
-    if reach_dist(pa, pb, grid if grid is not None else sc.grid or shown_map()) != 1:
+    if foot_dist(pa, pb, grid if grid is not None else sc.grid or shown_map()) != 1:
         return "apart"
     return "clinch" if _clinch_in(sc.grapples, fid(a), fid(b)) else "striking"
 
@@ -1231,15 +1240,15 @@ def state_band(state: FightState, a: str, b: str) -> str:
 
 def reach_of(c: dict, grid: dict | None = None) -> dict[str, str]:
     """Everyone within reach of `c` in the fight (alive, on a cell next to theirs): {id: "striking" | "clinch"}."""
-    p = position(c)
-    if p is None or dead(c):
+    p = cells_of(c)
+    if not p or dead(c):
         return {}
     sc, me = c.scene, fid(c)
     grid = grid if grid is not None else sc.grid or shown_map()
     near = {}
     for i, s in scene_statuses(c).items():
         q = s.get("position")
-        if i != me and q and not dead_status(s) and reach_dist(p, (q[0], q[1]), grid) == 1:
+        if i != me and q and not dead_status(s) and foot_dist(p, cells_in(sc, i, s), grid) == 1:
             near[i] = "clinch" if _clinch_in(sc.grapples, me, i) else "striking"
     return near
 
@@ -1289,10 +1298,10 @@ def clinch_problem(a: dict, b: dict, grid: dict | None = None) -> str | None:
     for x in (a, b):
         if dead(x):
             return f"{x['name']} is dead"
-    pa, pb = position(a), position(b)
-    if pa is None or pb is None:
+    pa, pb = cells_of(a), cells_of(b)
+    if not pa or not pb:
         return "both need a cell to be in a clinch"
-    if reach_dist(pa, pb, grid if grid is not None else a.scene.grid or shown_map()) != 1:
+    if foot_dist(pa, pb, grid if grid is not None else a.scene.grid or shown_map()) != 1:
         return "a clinch needs fighters on adjacent cells"
     return None
 
@@ -1392,17 +1401,17 @@ def _clinch_holds(scene: Scene, g: dict, grid: dict | None) -> bool:
 
     A scene made by hand (no state behind it) does not judge a fighter it does not hold.
     """
-    ends = [_status_in(scene, g["holder"]), _status_in(scene, g["held"])]
+    ends = [(i, _status_in(scene, i)) for i in (g["holder"], g["held"])]
     if scene.state is None:
-        ends = [s for s in ends if s is not None]
-    elif None in ends:
+        ends = [(i, s) for i, s in ends if s is not None]
+    elif any(s is None for _, s in ends):
         return False
     cells = []
-    for s in ends:
+    for i, s in ends:
         if dead_status(s) or not s.get("position"):
             return False
-        cells.append(tuple(s["position"]))
-    return len(cells) < PAIR or reach_dist(cells[0], cells[1], grid) == 1
+        cells.append(cells_in(scene, i, s))
+    return len(cells) < PAIR or foot_dist(cells[0], cells[1], grid) == 1
 
 
 def prune_grapples(scene: Scene, grid: dict | None = None) -> None:
@@ -1490,11 +1499,13 @@ def set_range_scene(a: dict, b: dict, r: str, others: Sequence[dict] = (), grid:
     anchor, mover = (b, a) if position(a) is None and position(b) is not None else (a, b)
     known = known_cells(anchor, mover, others)
     if position(anchor) is None:
-        st(anchor)["position"] = list(start_cell(grid, set(known.values())))
-    pa, pm = position(anchor), position(mover)
-    ok = pm is not None and pm != pa and (cell_dist(pa, pm) >= APART if r == "apart" else cell_dist(pa, pm) == 1)
+        taken = {x for cells in known.values() for x in cells}
+        st(anchor)["position"] = list(start_cell(grid, taken, n=foot(anchor)))
+    pa, pm = cells_of(anchor), cells_of(mover)
+    d = foot_dist(pa, pm, stairs=False) if pm else None
+    ok = d is not None and d > 0 and (d >= APART if r == "apart" else d == 1)
     if not ok:
-        st(mover)["position"] = list(setup_cell(mover, pa, r, pm, grid, known=known))
+        st(mover)["position"] = list(setup_cell(mover, pa, r, position(mover), grid, known=known))
     prune_grapples(a.scene, grid)  # the move may have taken the mover out of other clinches
     if r == "clinch":
         make_clinch(a, b, while_out=unable(a, b))
@@ -1975,6 +1986,111 @@ def position(c: dict | None) -> tuple | None:
     return (p[0], p[1]) if p else None
 
 
+def size(c: dict | None) -> str:
+    """The size of `c` (its sheet's `size`, default medium): one of SIZES."""
+    got = c.get("size") if c is not None else None
+    return got if got in FOOTPRINT else "medium"
+
+
+def size_rank(c: dict | None) -> int:
+    """The place of size() on the scale: 0 for small, 1 for medium, ..."""
+    return SIZES.index(size(c))
+
+
+def foot(c: dict | None) -> int:
+    """The side of the square of cells `c` takes (FOOTPRINT: 1 for small and medium, 2 large, 3 huge)."""
+    return FOOTPRINT[size(c)]
+
+
+@cache
+def square(cell: tuple[int, int], n: int) -> tuple:
+    """The n x n cells whose top-left is `cell`, row by row (the order a footprint enters cells in)."""
+    x, y = cell
+    return tuple((x + i, y + j) for j in range(n) for i in range(n))
+
+
+def cells_of(c: dict | None) -> tuple:
+    """Every cell `c` takes: the square of foot() cells from their position (its top-left); () when not placed.
+
+    The one source of a fighter's cells: every rule that asks where someone is asks this. A 1-cell fighter's is
+    `(position,)`, so the rules give today's answers for them.
+    """
+    p = position(c)
+    if p is None:
+        return ()
+    n = FOOTPRINT.get(c.get("size") or "medium", 1)
+    return (p,) if n == 1 else square(p, n)
+
+
+def size_in(scene: Scene, i: str) -> str:
+    """The size of fighter `i` of the fight `scene` plays on (from the scene's sheet, else its state's)."""
+    f = scene.by_id.get(i)
+    if f is not None:
+        return size(f)
+    sheets = scene.state.defs.sheets if scene.state is not None else {}
+    return size(sheets.get(i))
+
+
+def cells_in(scene: Scene, i: str, s: dict) -> tuple:
+    """cells_of() for fighter `i` of the fight `scene` plays on, with their status `s` (the scene may not hold them)."""
+    p = s.get("position")
+    if not p:
+        return ()
+    n = FOOTPRINT[size_in(scene, i)]
+    return ((p[0], p[1]),) if n == 1 else square((p[0], p[1]), n)
+
+
+def foot_dist(pa: Sequence[tuple], pb: Sequence[tuple], grid: dict | None = None, *, stairs: bool = True) -> int:
+    """The distance between the nearest cells of two footprints: reach_dist() (cell_dist() without `stairs`)."""
+    if len(pa) == 1 and len(pb) == 1:  # two 1-cell fighters: the one pair
+        return reach_dist(pa[0], pb[0], grid) if stairs else cell_dist(pa[0], pb[0])
+    if stairs:
+        return min(reach_dist(p, q, grid) for p in pa for q in pb)
+    return min(cell_dist(p, q) for p in pa for q in pb)
+
+
+def nearest_pair(pa: Sequence[tuple], pb: Sequence[tuple], grid: dict | None = None) -> tuple:
+    """The pair of cells (one of each footprint) at foot_dist(), the first in reading order of each on a tie."""
+    if len(pa) == 1 and len(pb) == 1:
+        return pa[0], pb[0]
+    return min(((p, q) for p in pa for q in pb), key=lambda pq: reach_dist(pq[0], pq[1], grid))
+
+
+def fighter_dist(a: dict, b: dict, grid: dict | None = None) -> int | None:
+    """foot_dist() between where `a` and `b` stand (reach_dist(): stairs count), or None when one isn't placed."""
+    pa, pb = cells_of(a), cells_of(b)
+    if not pa or not pb:
+        return None
+    return foot_dist(pa, pb, grid)
+
+
+def fighter_cell_dist(a: dict, b: dict) -> int | None:
+    """foot_dist() by cell_dist() (no stairs: zone of control, flanking, crowding), or None when one isn't placed."""
+    pa, pb = cells_of(a), cells_of(b)
+    if not pa or not pb:
+        return None
+    return foot_dist(pa, pb, stairs=False)
+
+
+def dist_to_cell(c: dict, cell: Sequence[int]) -> int | None:
+    """cell_dist() from the nearest cell of `c` to `cell`, or None when `c` isn't placed."""
+    pa = cells_of(c)
+    if not pa:
+        return None
+    cell = (cell[0], cell[1])
+    return cell_dist(pa[0], cell) if len(pa) == 1 else min(cell_dist(p, cell) for p in pa)
+
+
+def ring(cells: Sequence[tuple]) -> list:
+    """The cells next to a footprint (not in it), in reading order: where someone stands to be next to it."""
+    if len(cells) == 1:
+        x, y = cells[0]
+        return sorted(((x + dx, y + dy) for dx, dy in DIRECTIONS.values()), key=lambda c: (c[1], c[0]))
+    own = set(cells)
+    out = {(x + dx, y + dy) for x, y in cells for dx, dy in DIRECTIONS.values()} - own
+    return sorted(out, key=lambda c: (c[1], c[0]))
+
+
 APART = 2  # cells: two fighters this far from each other (or farther) are out of reach (1: next to each other)
 CLOSE_IN = 2  # cells: a closing action steps in from this far, then acts next to the target
 
@@ -2000,11 +2116,8 @@ def reach_dist(p: tuple[int, int], q: tuple[int, int], grid: dict | None) -> int
 
 
 def dist(a: dict, b: dict, grid: dict | None = None) -> int | None:
-    """Cells between a and b by reach_dist() on `grid` (default: shown_map()), or None when one isn't placed."""
-    pa, pb = position(a), position(b)
-    if pa is None or pb is None:
-        return None
-    return reach_dist(pa, pb, grid if grid is not None else shown_map())
+    """Cells between the nearest cells of a and b by reach_dist() on `grid` (default: shown_map()), or None."""
+    return fighter_dist(a, b, grid if grid is not None else shown_map())
 
 
 def fmt_cell(cell: Sequence[int], grid: dict | None = None) -> str:
@@ -2327,7 +2440,7 @@ def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> 
     """
     if not _shot(a, actor, target, grid):
         return 0, None
-    return cover_at(position(actor), position(target), grid)
+    return cover_at(*sight_pair(actor, target, grid), grid)
 
 
 DARK_DEFENSE = 2  # "in the dark": + to the defense against a shot or a throw at someone on an unlit cell of a dark map
@@ -2372,6 +2485,14 @@ def soft_at(cell: Sequence[int] | None, grid: dict | None) -> int:
     return grid["soft_cells"].get(tuple(cell), 0)
 
 
+def soft_cell(c: dict, grid: dict | None) -> tuple | None:
+    """The softest cell under `c` (the first in reading order on a tie; their own for one cell), None unplaced."""
+    mine = cells_of(c)
+    if len(mine) <= 1:
+        return mine[0] if mine else None
+    return max(mine, key=lambda x: soft_at(x, grid))
+
+
 def dark_at(cell: Sequence[int], grid: dict | None) -> int:
     """DARK_DEFENSE for a cell no light reaches on a dark map, else 0."""
     if not grid or not grid.get("dark"):
@@ -2387,7 +2508,7 @@ def shot_dark(a: dict, actor: dict, target: dict, grid: dict | None = None) -> i
     grid = grid or default_grid()
     if not grid.get("dark") or not _shot(a, actor, target, grid):
         return 0
-    return dark_at(position(target), grid)
+    return dark_at(sight_pair(actor, target, grid)[1], grid)
 
 
 HIGH_GROUND = 1  # to hit: an action used across levels, from above (+) or from below (-): "from above" / "from below"
@@ -2407,7 +2528,7 @@ def high_ground(a: dict, actor: dict, target: dict, grid: dict | None) -> str | 
     """
     if not leveled(grid) or not _shot(a, actor, target, grid):
         return None
-    m = high_ground_at(position(actor), position(target), grid)
+    m = high_ground_at(*sight_pair(actor, target, grid), grid)
     return None if not m else "above" if m > 0 else "below"
 
 
@@ -2422,15 +2543,28 @@ def _shot(a: dict, actor: dict, target: dict, grid: dict | None = None) -> bool:
     An opponent action from 2 or more cells away (reach_dist() on `grid`: the ends of a stair are next to each
     other), not a movement action, not a closing one.
     """
-    pa, pt = position(actor), position(target)
+    pa, pt = cells_of(actor), cells_of(target)
     return not (
-        pa is None
-        or pt is None
+        not pa
+        or not pt
         or a.get("target", "opponent") == "self"
         or Q.move(a)
         or Q.closing(a)
-        or reach_dist(pa, pt, grid) < APART
+        or foot_dist(pa, pt, grid) < APART
     )
+
+
+def sight_pair(a: dict, b: dict, grid: dict | None = None) -> tuple:
+    """The cells sight and shots between `a` and `b` are judged on: the nearest pair (one of each) that sees each other.
+
+    Nearest by reach_dist(), the first in reading order of `a`'s, then `b`'s cells on a tie; the nearest pair when
+    none sees the other. Two 1-cell fighters: their two cells. Both must be placed.
+    """
+    pa, pb = cells_of(a), cells_of(b)
+    if len(pa) == 1 and len(pb) == 1:
+        return pa[0], pb[0]
+    pairs = sorted(((p, q) for p in pa for q in pb), key=lambda pq: reach_dist(pq[0], pq[1], grid))
+    return next((pq for pq in pairs if sees(pq[0], pq[1], grid)), pairs[0])
 
 
 def sees(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -> bool:
@@ -2493,9 +2627,9 @@ def near_cell(cell: tuple[int, int], tag: str, grid: dict) -> bool:
 
 
 def near(c: dict, tag: str, grid: dict | None = None) -> bool:
-    """`c` stands on or next to a cell tagged `tag` (False when they have no cell)."""
-    p = position(c)
-    return p is not None and near_cell(p, tag, grid or default_grid())
+    """`c` stands on or next to a cell tagged `tag` (any cell of theirs; False when they have no cell)."""
+    grid = grid or default_grid()
+    return any(near_cell(p, tag, grid) for p in cells_of(c))
 
 
 def near_problem(c: dict, tags: Iterable[str], who: str, grid: dict) -> str | None:
@@ -2514,9 +2648,9 @@ def on_grid(c: dict) -> bool:
 
 
 def occupant(cell: tuple[int, int], chars: Sequence[dict], besides: dict | None = None) -> dict | None:
-    """Who stands on `cell` among `chars` (`besides` left out), or None."""
-    cell = tuple(cell)
-    return next((c for c in chars if c is not besides and on_grid(c) and position(c) == cell), None)
+    """Who stands on `cell` among `chars` (`besides` left out): whose footprint covers it, or None."""
+    cell = (cell[0], cell[1])
+    return next((c for c in chars if c is not besides and on_grid(c) and cell in cells_of(c)), None)
 
 
 def needs_cell(c: dict) -> bool:
@@ -2525,18 +2659,30 @@ def needs_cell(c: dict) -> bool:
 
 
 def place_problem(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), grid: dict | None = None) -> str | None:
-    """Why `c` can't stand on `cell` (dead, off the map, a blocking cell, someone else there), or None."""
+    """Why `c` can't stand with the top-left of their footprint on `cell`, or None.
+
+    Dead, or a cell of the footprint (square(), row by row) off the map, blocking or under someone else's footprint:
+    the first such cell's reason.
+    """
     if dead(c):
         return f"{c['name']} is dead"
     grid = grid or default_grid()
-    cell = tuple(cell)
-    if cell not in grid["cells"]:
-        return f"cell {fmt_cell(cell, grid)} is off the map"
-    if grid["cells"][cell]["blocks"]:
-        return f"cell {fmt_cell(cell, grid)} blocks ({grid['cells'][cell]['name']})"
-    if o := occupant(cell, chars, c):
-        return f"cell {fmt_cell(cell, grid)} is taken by {o['name']}"
+    for x in square((cell[0], cell[1]), foot(c)):
+        if x not in grid["cells"]:
+            return f"cell {fmt_cell(x, grid)} is off the map"
+        if grid["cells"][x]["blocks"]:
+            return f"cell {fmt_cell(x, grid)} blocks ({grid['cells'][x]['name']})"
+        if o := occupant(x, chars, c):
+            return f"cell {fmt_cell(x, grid)} is taken by {o['name']}"
     return None
+
+
+def room_problem(c: dict, chars: Sequence[dict] = (), grid: dict | None = None) -> str | None:
+    """Why `c` can't be put anywhere on `grid` (no free square for their footprint), or None."""
+    grid = grid or default_grid()
+    if any(not place_problem(c, x, chars, grid) for x in grid["cells"]):
+        return None
+    return f"no room for a {size(c)} creature" if c.get("creature") else f"no room for {c['name']} ({size(c)})"
 
 
 def place_scene(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), grid: dict | None = None) -> None:
@@ -2568,54 +2714,63 @@ def leave_grid(c: dict) -> None:
 def known_cells(anchor: dict, mover: dict, others: Sequence[dict] = ()) -> dict:
     """set_range()'s picture of who else stands where.
 
-    set_range()'s picture of who else stands where: every other fighter of the fight on a cell (the scene's, and
-    `others`), keyed by fighter id.
+    set_range()'s picture of who else stands where: the cells (cells_of()) of every other fighter of the fight on the
+    map (the scene's, and `others`), keyed by fighter id.
     """
     skip = {fid(anchor), fid(mover)}
     found = {
-        i: (s["position"][0], s["position"][1])
+        i: cells_in(anchor.scene, i, s)
         for i, s in scene_statuses(anchor).items()
         if i not in skip and s.get("position") and not dead_status(s)
     }
-    found.update({fid(o): position(o) for o in others if fid(o) not in skip and on_grid(o)})
+    found.update({fid(o): cells_of(o) for o in others if fid(o) not in skip and on_grid(o)})
     return found
 
 
-def start_cell(grid: dict, taken: Collection[tuple[int, int]] = ()) -> tuple:
-    """The cell of the first fighter set_range() places.
+def start_cell(grid: dict, taken: Collection[tuple[int, int]] = (), *, n: int = 1) -> tuple:
+    """The cell of the first fighter set_range() places (the top-left of an n x n footprint).
 
     The first fighter set_range() places: two cells left of the centre of the middle row (room all around),
-    else the first free cell of the map.
+    else the first free cell of the map; every cell of the footprint free and standable.
     """
     y, x0 = (grid["h"] - 1) // 2, (grid["w"] - 1) // 2 - 1
     order = [(x0 - i, y) for i in range(grid["w"])] + [(x0 + i, y) for i in range(1, grid["w"])]
     order += sorted(grid["cells"], key=lambda c: (c[1], c[0]))
-    return next(c for c in order if not blocking(grid, c) and c not in taken)
+    return next(c for c in order if all(not blocking(grid, x) and x not in taken for x in square(c, n)))
 
 
 def setup_cell(
-    mover: dict, anchor_cell: tuple[int, int], r: str, current: tuple[int, int] | None, grid: dict, *, known: dict
+    mover: dict, anchor_cell: Sequence, r: str, current: tuple[int, int] | None, grid: dict, *, known: dict
 ) -> tuple:
-    """Where set_range() puts `mover` to be `r` from anchor_cell.
+    """Where set_range() puts `mover` to be `r` from anchor_cell (a cell, or the anchor's cells).
 
-    Where set_range() puts `mover` to be `r` from anchor_cell: a free cell at distance 1 (striking, clinch) or
-    APART_SETUP (apart; farther, then 2, when there's no room), keeping as many of the mover's distances to `known`
-    fighters (in reach or not, as where they stand now) as it can, then the nearest to where they stand (or to the
-    east of the anchor).
+    Where set_range() puts `mover` (the top-left of its footprint) to be `r` from anchor_cell: a free cell at
+    distance 1 (striking, clinch) or APART_SETUP (apart; farther, then 2, when there's no room), keeping as many of
+    the mover's distances to `known` fighters (in reach or not, as where they stand now) as it can, then the nearest
+    to where they stand (or to the east of the anchor).
     """
+    anchor = tuple(anchor_cell) if isinstance(anchor_cell[0], int) else tuple(anchor_cell[0])
+    anchor_cells = (anchor,) if isinstance(anchor_cell[0], int) else tuple(anchor_cell)
+    n = foot(mover)
     rings = [1] if r != "apart" else [APART_SETUP, *range(APART_SETUP + 1, 3 * max(grid["w"], grid["h"])), 2]
-    taken = set(known.values()) | {tuple(anchor_cell)}
+    taken = {x for cells in known.values() for x in cells} | set(anchor_cells)
     for want in rings:
-        ideal = current or (anchor_cell[0] + want, anchor_cell[1])
+        ideal = current or (anchor[0] + want, anchor[1])
         cells = [
-            c for c in grid["cells"] if cell_dist(c, anchor_cell) == want and not blocking(grid, c) and c not in taken
+            c
+            for c in grid["cells"]
+            if foot_dist(square(c, n), anchor_cells, stairs=False) == want
+            and all(not blocking(grid, x) and x not in taken for x in square(c, n))
         ]
         if not cells:
             continue
 
         def miss(cell: tuple[int, int]) -> int:
+            mine = square(cell, n)
+            was = square(current, n) if current is not None else None
             return sum(
-                (current is None or cell_dist(current, at) >= APART) != (cell_dist(cell, at) >= APART)
+                (was is None or foot_dist(was, at, stairs=False) >= APART)
+                != (foot_dist(mine, at, stairs=False) >= APART)
                 for at in known.values()
             )
 
@@ -2658,8 +2813,8 @@ def enemies_adjacent(c: dict, chars: Sequence[dict], sides: dict | None = None) 
         and can_act(o)
         and not fixed(o)
         and not allied(c, o, sides)
-        and (p := position(c)) is not None
-        and cell_dist(p, position(o)) == 1  # never across a stair (reach_dist())
+        and position(c) is not None
+        and fighter_cell_dist(c, o) == 1  # never across a stair (reach_dist())
     ]
 
 
@@ -2789,10 +2944,108 @@ def move_path(
     budget = speed(c) if budget is None else budget
     walls, zone, one = _zone_of_control(c, chars, sides, start, zoc=zoc, ignore=ignore)
     cells = grid["cells"]
+    if (n := foot(c)) > 1:
+        return _big_way(c, cell, n, chars, grid, budget=budget, held=(walls, zone, one))
     e = cells.get(cell)
-    if e is None or e["blocks"] or any(o is not c and on_grid(o) and position(o) == cell for o in chars):
+    if e is None or e["blocks"] or any(o is not c and on_grid(o) and cell in cells_of(o) for o in chars):
         return None  # nobody ends a move on a wall or on someone
     return _straightest_way(grid, start, cell, budget, walls, zone=zone, one=one)
+
+
+def _big_way(
+    c: dict, cell: tuple[int, int], n: int, chars: Sequence[dict], grid: dict, *, budget: int, held: tuple
+) -> list | None:
+    """move_path() for an n x n footprint: its straightest cheapest way of top-left cells, or None.
+
+    `held` is _zone_of_control()'s (walls, zone, caught at the start).
+    """
+    if not _free_square(cell, n, grid, chars, c):
+        return None  # nobody ends a move on a wall or on someone
+    walls, zone, one = held
+    spent, parent = _big_search(grid, position(c), n, budget, walls, zone=zone, one=one, goal=cell)
+    return path_to(parent, cell) if cell in spent else None
+
+
+def _free_square(cell: tuple[int, int], n: int, grid: dict, chars: Sequence[dict], c: dict) -> bool:
+    """Every cell of the n x n square from `cell` is on the map, doesn't block and is nobody's but `c`'s."""
+    cells = grid["cells"]
+    return all(
+        (e := cells.get(x)) is not None and not e["blocks"] and not occupant(x, chars, c) for x in square(cell, n)
+    )
+
+
+def _corners(cur: tuple[int, int], dx: int, dy: int, n: int) -> tuple:
+    """The two cells a diagonal step of an n x n square from `cur` squeezes between (the corner it cuts)."""
+    lead_x, trail_x = (cur[0] + n, cur[0]) if dx > 0 else (cur[0] - 1, cur[0] + n - 1)
+    lead_y, trail_y = (cur[1] + n, cur[1]) if dy > 0 else (cur[1] - 1, cur[1] + n - 1)
+    return (lead_x, trail_y), (trail_x, lead_y)
+
+
+def _big_search(
+    grid: dict,
+    start: tuple[int, int],
+    n: int,
+    budget: int,
+    walls: set[tuple[int, int]],
+    *,
+    zone: set[tuple[int, int]],
+    one: bool,
+    goal: tuple[int, int] | None = None,
+) -> tuple[dict, dict]:
+    """reachable()'s and move_path()'s search for an n x n footprint (n > 1), over its top-left cells.
+
+    A step moves the whole square one cell in 8 directions: every cell it newly covers on the map, nobody's wall and
+    not blocking (a crossable cell may be passed); a diagonal can't squeeze between two blocking cells (_corners());
+    no stairs. It costs the highest `cost` among the newly covered cells. Entering a cell next to an enemy who holds
+    (any cell of the square in `zone`) ends the move; `one`: one step only. Cheapest first, then fewer known `enter`
+    cells, then (with a `goal`) the straightest way. Returns ({top-left: spent}, {top-left: parent}).
+    """
+    cells = grid["cells"]
+    hot = known_enter_cells(grid) if grid.get("hazards") else frozenset()
+    solid = grid["solid"]
+    sx, sy = start
+    vx, vy = (goal[0] - sx, goal[1] - sy) if goal is not None else (0, 0)
+    best = {start: (0, 0, 0)}
+    parent: dict = {start: None}
+    heap = [(0, 0, 0, 0, start)]
+    order = 0
+    while heap:
+        k, h, d, _, cur = heapq.heappop(heap)
+        if best[cur] != (k, h, d):
+            continue
+        if cur == goal:
+            break
+        if cur != start and (one or any(x in zone for x in square(cur, n))):
+            continue  # entering an enemy's reach ends the move
+        old = set(square(cur, n))
+        for dx, dy in _STEPS:
+            nxt = (cur[0] + dx, cur[1] + dy)
+            step, hz, ok = 0, 0, True
+            for x in square(nxt, n):
+                if x in old:
+                    continue
+                e = cells.get(x)
+                if e is None or x in walls or (e["blocks"] and not e["cross"]):
+                    ok = False
+                    break
+                step = max(step, e["cost"])
+                hz += x in hot
+            if not ok:
+                continue
+            if dx and dy and all(x in solid or x not in cells for x in _corners(cur, dx, dy, n)):
+                continue  # no cutting the corner between two walls (or tables)
+            nk = k + step
+            if nk > budget:
+                continue
+            cr = vx * (nxt[1] - sy) - vy * (nxt[0] - sx)
+            nkey = (nk, h + hz, d + cr * cr)
+            was = best.get(nxt)
+            if was is None or nkey < was:
+                best[nxt] = nkey
+                parent[nxt] = cur
+                order += 1
+                heapq.heappush(heap, (*nkey, order, nxt))
+    return {x: v[0] for x, v in best.items()}, parent
 
 
 def _zone_of_control(
@@ -2800,10 +3053,11 @@ def _zone_of_control(
 ) -> tuple[set, set, bool]:
     """The search's enemies: (the cells they stand on, the cells next to the ones who hold, caught at the start)."""
     foes = [o for o in chars if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides)]
-    walls = {position(o) for o in foes}
-    holders = [position(o) for o in foes if fid(o) not in ignore and not fixed(o)] if zoc else []
+    walls = {x for o in foes for x in cells_of(o)}
+    holders = [x for o in foes if fid(o) not in ignore and not fixed(o) for x in cells_of(o)] if zoc else []
     zone = {(x + dx, y + dy) for x, y in holders for dx, dy in DIRECTIONS.values()}
-    one = start in zone  # caught: one cell only
+    mine = cells_of(c)
+    one = any(x in zone for x in mine) if len(mine) > 1 else start in zone  # caught: one cell only
     return walls, zone, one
 
 
@@ -2929,8 +3183,16 @@ def _search(
         return {start: 0}, {start: None}
     budget = speed(c) if budget is None else budget
     walls, zone, one = _zone_of_control(c, chars, sides, start, zoc=zoc, ignore=ignore)
-    taken = {position(o) for o in chars if o is not c and on_grid(o)}
+    taken = {x for o in chars if o is not c and on_grid(o) for x in cells_of(o)}
     cells = grid["cells"]
+    if (n := foot(c)) > 1:
+        spent, parent = _big_search(grid, start, n, budget, walls, zone=zone, one=one)
+        ends = {
+            x: k
+            for x, k in spent.items()
+            if x == start or all(y not in taken and not cells[y]["blocks"] for y in square(x, n))
+        }
+        return ends, parent
     if not grid.get("terrain") and not grid.get("hazards"):  # every step costs 1: breadth-first, the fast way
         return _bfs(grid, start, budget, walls, zone, one=one, taken=taken, paths=paths)
     spent, parent = _cheapest_first(grid, start, budget, walls, zone=zone, one=one, paths=paths)
@@ -2999,23 +3261,33 @@ _PATHS: dict = {}  # (id(grid), goal) -> (grid, {cell: steps}), in the order the
 path_searches = 0  # how many fields were computed (tests read it)
 
 
-def path_steps(grid: dict, goal: tuple[int, int]) -> dict:
+def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> dict:
     """The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross.
 
     The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross (8 directions, a
     corner can't be cut between two blocking cells, blocking cells excluded unless crossable, the goal never a
     blocking cell), each cell entered on the way costing its `cost` (1 for floor, so a map without costs counts
     steps): {cell: cost}, the goal itself 0, cells with no way there absent. Fighters don't block it (they move).
-    Computed once per map and goal, then reused.
+    Computed once per map and goal, then reused. `n` > 1: the same for an n x n footprint, over its top-left
+    cells, to any top-left whose square covers `goal` (_big_steps()).
     """
     global path_searches  # noqa: PLW0603  search counter the tests read
     goal = tuple(goal)
-    key = (id(grid), goal)
+    key = (id(grid), goal) if n == 1 else (id(grid), goal, n)
     hit = _PATHS.get(key)
     if hit is not None and hit[0] is grid:
         _PATHS[key] = _PATHS.pop(key)  # now the most recently used
         return hit[1]
     path_searches += 1
+    seen = _big_steps(grid, goal, n) if n > 1 else _one_steps(grid, goal)
+    _PATHS[key] = (grid, seen)
+    while len(_PATHS) > PATH_FIELDS:
+        del _PATHS[next(iter(_PATHS))]
+    return seen
+
+
+def _one_steps(grid: dict, goal: tuple[int, int]) -> dict:
+    """path_steps() for one cell: the bucket search from `goal` (uncached)."""
     cells = grid["cells"]
     steps = grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links
     seen: dict = {}
@@ -3047,9 +3319,47 @@ def path_steps(grid: dict, goal: tuple[int, int]) -> dict:
                             buckets.append([])
                         buckets[step].append(n)
             k += 1
-    _PATHS[key] = (grid, seen)
-    while len(_PATHS) > PATH_FIELDS:
-        del _PATHS[next(iter(_PATHS))]
+    return seen
+
+
+def _big_steps(grid: dict, goal: tuple[int, int], n: int) -> dict:
+    """path_steps() for an n x n footprint: {top-left: cost} to cover `goal`, the squares that do 0.
+
+    A square stands where none of its cells is off the map or blocking (crossable ones are passed); a step costs the
+    highest `cost` among the cells it newly covers; no corner cut, no stairs.
+    """
+    cells = grid["cells"]
+
+    def passable(x: tuple[int, int]) -> bool:
+        e = cells.get(x)
+        return e is not None and (not e["blocks"] or e["cross"])
+
+    def stands(p: tuple[int, int]) -> bool:
+        return all(passable(x) for x in square(p, n))
+
+    seeds = [p for p in square((goal[0] - n + 1, goal[1] - n + 1), n) if stands(p)]
+    seen = dict.fromkeys(seeds, 0)
+    buckets, k = [list(seeds)], 0
+    while k < len(buckets):
+        for cur in buckets[k]:
+            if seen[cur] != k:
+                continue
+            here = set(square(cur, n))
+            for dx, dy in _STEPS:
+                nb = (cur[0] + dx, cur[1] + dy)
+                if not stands(nb):
+                    continue
+                if dx and dy and all(blocking(grid, x) for x in _corners(nb, -dx, -dy, n)):
+                    continue
+                gone = set(square(nb, n))
+                step = k + max(cells[x]["cost"] for x in here if x not in gone)  # from nb into cur
+                old = seen.get(nb)
+                if old is None or step < old:
+                    seen[nb] = step
+                    while len(buckets) <= step:
+                        buckets.append([])
+                    buckets[step].append(nb)
+        k += 1
     return seen
 
 
@@ -3097,9 +3407,10 @@ def _unreachable_why(
     pre: str,
 ) -> str:
     """reach_problem() for a cell out of reach: blocked, taken, held by an enemy's reach, or too far."""
-    if blocking(grid, cell):
+    foot_cells = square(cell, foot(c))
+    if any(blocking(grid, x) for x in foot_cells):
         return f"{pre}: blocked"
-    if o := occupant(cell, chars, c):
+    if o := next((o for x in foot_cells if (o := occupant(x, chars, c))), None):
         return f"{pre}: taken by {o['name']}"
     far = reachable(c, chars, grid, sides, 10**9, zoc=False)
     if cell not in far:
@@ -3164,7 +3475,7 @@ def default_destination(
         return None
     grid = grid or default_grid()
     cells = move_cells(a, c, chars, grid, sides)
-    field = path_steps(grid, tp)
+    field = path_steps(grid, tp, foot(c))
     far = field.get(start, UNREACHABLE)
     if Q.move(a) == "dash":
         best = min(
@@ -3193,8 +3504,9 @@ def ghost(c: dict, cell: tuple[int, int]) -> Fighter:
     the static checks of the move after the action.
     """
     g = {"_id": fid(c), "name": c["name"], "stats": c["stats"]}
-    if c.get("speed"):
-        g["speed"] = c["speed"]
+    for key in ("speed", "size"):
+        if c.get(key):
+            g[key] = c[key]
     return Fighter.stub(g, {"position": list(cell), "conditions": {}, "hp": 1})
 
 
@@ -3291,8 +3603,7 @@ def _then_cell_problem(
     if caught and moved:
         return f"can't move after the action: next to {caught}, one step only"
     pre = f"can't reach {fmt_cell(then, grid)} after the action"
-    e = grid["cells"].get(then)
-    if e is None or e["blocks"]:
+    if any((e := grid["cells"].get(x)) is None or e["blocks"] for x in square(then, foot(actor))):
         return f"{pre}: blocked"
     if caught and cell_dist(here, then) > 1:
         return f"{pre}: next to {caught}, one step only"
@@ -3328,11 +3639,13 @@ def then_cells(
     """
     cells = reachable(actor, scene, grid, sides, budget)
     here = position(actor)
-    near = [position(o) for o in enemies_adjacent(actor, scene, sides)]
+    n = foot(actor)
+    near = [cells_of(o) for o in enemies_adjacent(actor, scene, sides)]
     return {
         c: k
         for c, k in cells.items()
-        if all(cell_dist(c, p) <= 1 for p in near) and (not one or here is None or cell_dist(c, here) <= 1)
+        if all(foot_dist(square(c, n), p, stairs=False) <= 1 for p in near)
+        and (not one or here is None or cell_dist(c, here) <= 1)
     }
 
 
@@ -3377,15 +3690,17 @@ def _then_reach_block(
     """then_block() for a cell then_cells() leaves out: the enemy's reach, the one step, or reach_problem()."""
     if cell in reachable(actor, scene, grid, sides, budget):
         here = position(actor)
-        if o := next((o for o in enemies_adjacent(actor, scene, sides) if cell_dist(cell, position(o)) > 1), None):
+        mine = square(cell, foot(actor))
+        if o := next(
+            (o for o in enemies_adjacent(actor, scene, sides) if foot_dist(mine, cells_of(o), stairs=False) > 1), None
+        ):
             return f"{pre}: next to {o['name']}, stay in reach"
         if caught and cell_dist(cell, here) > 1:
             return f"{pre}: next to {caught}, one step only"
     if (
         caught
         and cell_dist(cell, position(actor)) > 1
-        and not blocking(grid, cell)
-        and not occupant(cell, scene, actor)
+        and all(not blocking(grid, x) and not occupant(x, scene, actor) for x in square(cell, foot(actor)))
     ):
         return f"{pre}: next to {caught}, one step only"
     return reach_problem(actor, cell, scene, grid, sides, budget=budget, after=True)
@@ -3399,6 +3714,8 @@ def step_in_cell(c: dict, target: dict, chars: Sequence[dict], grid: dict | None
     """
     grid = grid or default_grid()
     a, t = position(c), position(target)
+    if foot(c) > 1 or foot(target) > 1:
+        return _big_step_in(c, target, chars, grid)
     line = (a[0] + round((t[0] - a[0]) / 2), a[1] + round((t[1] - a[1]) / 2))
     for cell in [line] + [(t[0] + dx, t[1] + dy) for dx, dy in DIRECTIONS.values()]:
         if (
@@ -3411,6 +3728,24 @@ def step_in_cell(c: dict, target: dict, chars: Sequence[dict], grid: dict | None
     return None
 
 
+def _big_step_in(c: dict, target: dict, chars: Sequence[dict], grid: dict) -> tuple[int, int] | None:
+    """step_in_cell() when a footprint is bigger than a cell: the one step of `c` that ends next to `target`.
+
+    Among the 8 top-left cells one step away whose square is free and next to the target's, the one nearest the
+    target's middle, then clockwise from north.
+    """
+    a, n, tc = position(c), foot(c), cells_of(target)
+    mx, my = sum(x for x, _ in tc) / len(tc), sum(y for _, y in tc) / len(tc)
+    options = [
+        cell
+        for dx, dy in DIRECTIONS.values()
+        if foot_dist(square(cell := (a[0] + dx, a[1] + dy), n), tc, stairs=False) == 1
+        and _free_square(cell, n, grid, chars, c)
+    ]
+    half = (n - 1) / 2
+    return min(options, key=lambda x: (x[0] + half - mx) ** 2 + (x[1] + half - my) ** 2, default=None)
+
+
 def slip_cells(
     c: dict, target: dict, chars: Sequence[dict], grid: dict | None = None, sides: dict | None = None
 ) -> list:
@@ -3421,16 +3756,16 @@ def slip_cells(
     neighbour on `c`'s own level is out of reach.
     """
     grid = grid or default_grid()
-    a, t = position(c), position(target)
-    foes = [position(o) for o in chars if o is not c and on_grid(o) and not allied(c, o, sides)] or [t]
+    a, t, n = position(c), cells_of(target), foot(c)
+    foes = [cells_of(o) for o in chars if o is not c and on_grid(o) and not allied(c, o, sides)] or [t]
     cells = [
         (a[0] + dx, a[1] + dy)
         for dx, dy in DIRECTIONS.values()
-        if reach_dist((a[0] + dx, a[1] + dy), t, grid) >= APART
-        and not blocking(grid, (a[0] + dx, a[1] + dy))
-        and not occupant((a[0] + dx, a[1] + dy), chars, c)
+        if foot_dist(square((a[0] + dx, a[1] + dy), n), t, grid) >= APART
+        and all(not blocking(grid, x) and not occupant(x, chars, c) for x in square((a[0] + dx, a[1] + dy), n))
     ]
-    return sorted(cells, key=lambda x: -min(cell_dist(x, f) for f in foes))  # stable: ties keep N, NE, ... order
+    # stable: ties keep N, NE, ... order
+    return sorted(cells, key=lambda x: -min(foot_dist(square(x, n), f, stairs=False) for f in foes))
 
 
 def snap(dx: int, dy: int) -> tuple:
@@ -3462,8 +3797,8 @@ def push(
     grid = grid or default_grid()
     if position(target) is None or fixed(target):  # a fixture doesn't budge (and isn't driven back)
         return n
-    way = push_way(position(actor), target, n, chars, grid)
-    shoved_onto(trail, target, way.cells)
+    way = push_way(position(actor), target, n, chars, grid, actor_cells=cells_of(actor))
+    shoved_onto(trail, target, covered(target, way.cells))
     if way.slam is not None:
         shoved_onto(trail, target, [way.slam])  # slammed into it
         wall = grid["cells"].get(way.slam)  # None off the map (a door in the edge)
@@ -3494,8 +3829,44 @@ class PushWay(NamedTuple):
 SLIDE_MAX = 3  # the most cells a pushed fighter skids on across sliding ground beyond the push's own
 
 
-def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Sequence[dict], grid: dict) -> PushWay:
-    """Where a push of up to `n` cells from `actor_cell` moves `target`, without moving them.
+def covered(c: dict, positions: Iterable[tuple[int, int]]) -> list:
+    """The cells `c`'s footprint newly covers going through `positions` (top-left cells), in order, each once.
+
+    For a 1-cell fighter the positions themselves.
+    """
+    n = foot(c)
+    if n == 1:
+        return [tuple(x) for x in positions]
+    seen = set(cells_of(c))
+    out = []
+    for p in positions:
+        for x in square(tuple(p), n):
+            if x not in seen:
+                seen.add(x)
+                out.append(x)
+    return out
+
+
+def _middle(cells: Sequence[tuple]) -> tuple:
+    """The middle of a footprint (a cell's own coordinates for one cell)."""
+    if len(cells) == 1:
+        return cells[0]
+    return sum(x for x, _ in cells) / len(cells), sum(y for _, y in cells) / len(cells)
+
+
+def push_way(
+    actor_cell: tuple[int, int] | None,
+    target: dict,
+    n: int,
+    chars: Sequence[dict],
+    grid: dict,
+    *,
+    actor_cells: Sequence[tuple] | None = None,
+) -> PushWay:
+    """Where a push of up to `n` cells from `actor_cell` (or a footprint, `actor_cells`) moves `target`.
+
+    Without moving them. A footprint bigger than a cell moves whole: the direction is from the middle of the actor's
+    cells to the middle of the target's, and a step stops at the first cell it newly covers that blocks or is taken.
 
     The one stepping every push uses (push(), shove_cells(), the fight screen's preview): straight away from the
     actor (snap() to the 8 directions), one cell at a time, stopping before a blocking cell, anyone else, or a
@@ -3507,7 +3878,13 @@ def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Se
     fall from there: fall()). A push from the other end of a stair moves nobody: they brace on the stair.
     """
     t = position(target)
-    if actor_cell is None or t is None or fixed(target) or link_adjacent(actor_cell, t, grid):
+    if actor_cell is None or t is None or fixed(target):
+        return PushWay([], None)
+    ac = tuple(actor_cells) if actor_cells else (tuple(actor_cell),)
+    k = foot(target)
+    if len(ac) > 1 or k > 1:
+        return _big_push_way(ac, target, n, chars, grid)
+    if link_adjacent(actor_cell, t, grid):
         return PushWay([], None)
     dx, dy = snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
     slides = grid.get("slide_cells") or ()
@@ -3527,6 +3904,35 @@ def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Se
             break
         cur = nxt
         cells.append(cur)
+    return PushWay(cells, slam, max(0, len(cells) - n))
+
+
+def _big_push_way(ac: tuple, target: dict, n: int, chars: Sequence[dict], grid: dict) -> PushWay:
+    """push_way() when a footprint is bigger than a cell: the target's whole square steps away from the actor."""
+    tc = cells_of(target)
+    if foot_dist(ac, tc, grid) == 1 and foot_dist(ac, tc, stairs=False) > 1:
+        return PushWay([], None)  # from the other end of a stair: they brace
+    (ax, ay), (tx, ty) = _middle(ac), _middle(tc)
+    dx, dy = snap(tx - ax, ty - ay)
+    k = foot(target)
+    slides = grid.get("slide_cells") or ()
+    air = grid.get("open_cells") or ()
+    cur, cells, slam = position(target), [], None
+    while len(cells) < n or (cells and len(cells) < n + SLIDE_MAX and any(x in slides for x in square(cur, k))):
+        nxt = (cur[0] + dx, cur[1] + dy)
+        old = set(square(cur, k))
+        new = [x for x in square(nxt, k) if x not in old]
+        if hit := next((x for x in new if blocking(grid, x) and x not in air), None):
+            slam = hit
+            break
+        if any(occupant(x, chars, target) for x in new) or (
+            dx and dy and all(blocking(grid, x) for x in _corners(cur, dx, dy, k))
+        ):
+            break
+        cur = nxt
+        cells.append(cur)
+        if any(x in air for x in new):
+            break
     return PushWay(cells, slam, max(0, len(cells) - n))
 
 
@@ -3684,7 +4090,7 @@ def shove_cells(
         cells = land_cells(actor, target, chars, grid)
         dest = tuple(land) if land is not None and tuple(land) in cells else (cells[0] if cells else None)
         if dest is not None and dest != t_at:
-            out.append((dest, False))
+            out += [(c, False) for c in covered(target, [dest])]
     if Q.drag(a):
         prev = drag_paths(actor, target, chars, grid, Q.drag(a))
         dest = (
@@ -3692,10 +4098,13 @@ def shove_cells(
         )
         if dest is not None:
             way = path_to(prev, dest)
-            out += [(c, False) for c in [a_at, *way[:-1]]]
+            if foot(actor) > 1 or foot(target) > 1:
+                out += [(c, False) for c in covered(target, [drag_shift(a_at, x, target) for x in way])]
+            else:
+                out += [(c, False) for c in [a_at, *way[:-1]]]
     if Q.push(a):
-        way = push_way(a_at, target, Q.push(a), chars, grid)
-        out += [(c, False) for c in way.cells]
+        way = push_way(a_at, target, Q.push(a), chars, grid, actor_cells=cells_of(actor))
+        out += [(c, False) for c in covered(target, way.cells)]
         if way.slam is not None:
             out.append((way.slam, True))
     return out
@@ -3718,7 +4127,11 @@ def flank_ally(actor: dict, target: dict, chars: Sequence[dict], sides: dict | N
     them, or one of its two neighbours on their ring), or None. Only for a defender next to the actor.
     """
     a, t = position(actor), position(target)
-    if a is None or t is None or cell_dist(a, t) != 1:
+    if a is None or t is None:
+        return None
+    if foot(actor) > 1 or foot(target) > 1 or any(foot(o) > 1 for o in chars):
+        return _big_flank(cells_of(actor), cells_of(target), actor, target, chars=chars, sides=sides)
+    if cell_dist(a, t) != 1:
         return None
     k = ring_index(t[0] - a[0], t[1] - a[1])
     far = {(t[0] + _RING[(k + i) % 8][0], t[1] + _RING[(k + i) % 8][1]) for i in (-1, 0, 1)}
@@ -3736,6 +4149,38 @@ def flank_ally(actor: dict, target: dict, chars: Sequence[dict], sides: dict | N
         ),
         None,
     )
+
+
+FLANK_COS = (
+    -0.7
+)  # flanking with footprints: the ally's middle is at least about 135 degrees round the target from yours
+
+
+def _big_flank(
+    ac: Sequence[tuple], tc: Sequence[tuple], actor: dict, target: dict, *, chars: Sequence[dict], sides: dict | None
+) -> dict | None:
+    """flank_ally() when a footprint is bigger than a cell, with the actor on `ac` and the target on `tc`.
+
+    An ally next to the target's footprint (cell_dist()) whose middle is on the far side of the target's middle from
+    the actor's: the angle between the two is at least about 135 degrees (FLANK_COS), as the opposite cell and its two
+    neighbours are for one cell.
+    """
+    if foot_dist(ac, tc, stairs=False) != 1:
+        return None
+    (tx, ty), (ax, ay) = _middle(tc), _middle(ac)
+    va = (ax - tx, ay - ty)
+    for o in chars:
+        if o is actor or o is target or not on_grid(o) or not can_act(o) or fixed(o) or not allied(actor, o, sides):
+            continue
+        oc = cells_of(o)
+        if foot_dist(oc, tc, stairs=False) != 1:
+            continue
+        ox, oy = _middle(oc)
+        vo = (ox - tx, oy - ty)
+        norm = math.hypot(*va) * math.hypot(*vo)
+        if norm and (va[0] * vo[0] + va[1] * vo[1]) / norm <= FLANK_COS:
+            return o
+    return None
 
 
 CHARGE_RUN = 2  # cells in one straight line a move needs to count as a run
@@ -3777,7 +4222,9 @@ def deviation(start: tuple[int, int], dest: tuple[int, int], cell: tuple[int, in
     return cr * cr
 
 
-def drag_paths(actor: dict, target: dict, chars: Sequence[dict], grid: dict | None = None, n: int = 1) -> dict:
+def drag_paths(  # noqa: PLR0912  the 1-cell search as it was, after the branch to the big one
+    actor: dict, target: dict, chars: Sequence[dict], grid: dict | None = None, n: int = 1
+) -> dict:
     """Where `actor` can drag `target` to with a drag of up to `n` cells.
 
     Where `actor` can drag `target` to with a drag of up to `n` cells: {cell: the cell before it on the way},
@@ -3791,9 +4238,11 @@ def drag_paths(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     start = position(actor)
     out = DragPaths()
     out.ways = {}
+    if start is not None and position(target) is not None and (foot(actor) > 1 or foot(target) > 1):
+        return _big_drag_paths(actor, target, chars, grid, n, out)
     if start is None or ((t := position(target)) is not None and link_adjacent(start, t, grid)):
         return out
-    taken = {position(o) for o in chars if o is not actor and o is not target and on_grid(o)}
+    taken = {x for o in chars if o is not actor and o is not target and on_grid(o) for x in cells_of(o)}
     level, parents, frontier = {start: 0}, {}, [start]
     for k in range(1, n + 1):
         found: dict = {}  # new cell -> the frontier cells it can be reached from
@@ -3828,6 +4277,60 @@ def drag_paths(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     return out
 
 
+def _big_drag_paths(  # noqa: PLR0917  drag_paths()'s arguments and the result it fills
+    actor: dict, target: dict, chars: Sequence[dict], grid: dict, n: int, out: DragPaths
+) -> DragPaths:
+    """drag_paths() when a footprint is bigger than a cell: both squares step together, the same way each step.
+
+    The actor's top-left goes up to `n` steps in 8 directions and the target keeps where it is beside them (it is
+    moved by the same steps: drag_shift()); every cell either square newly covers is on the map, doesn't block and is
+    nobody else's. No stairs, no corner cut. {actor's top-left: the one before it}, each way the first one found.
+    """
+    ac, tc = cells_of(actor), cells_of(target)
+    if foot_dist(ac, tc, grid) == 1 and foot_dist(ac, tc, stairs=False) > 1:
+        return out  # across a stair: they brace
+    start, t0, na, nt = position(actor), position(target), foot(actor), foot(target)
+    taken = {x for o in chars if o is not actor and o is not target and on_grid(o) for x in cells_of(o)}
+
+    def free(x: tuple[int, int]) -> bool:
+        return not blocking(grid, x) and x not in taken
+
+    ways = {start: []}
+    frontier = [start]
+    for _ in range(n):
+        nxt = []
+        for p in frontier:
+            d0 = (p[0] - start[0], p[1] - start[1])
+            for dx, dy in DIRECTIONS.values():
+                q = (p[0] + dx, p[1] + dy)
+                if q in ways:
+                    continue
+                t = (t0[0] + d0[0] + dx, t0[1] + d0[1] + dy)
+                if not all(free(x) for x in (*square(q, na), *square(t, nt))):
+                    continue
+                if (
+                    dx
+                    and dy
+                    and (
+                        all(blocking(grid, x) for x in _corners(p, dx, dy, na))
+                        or all(blocking(grid, x) for x in _corners((t[0] - dx, t[1] - dy), dx, dy, nt))
+                    )
+                ):
+                    continue
+                ways[q] = [*ways[p], q]
+                out[q] = p
+                nxt.append(q)
+        frontier = nxt
+    out.ways = {q: w for q, w in ways.items() if w}
+    return out
+
+
+def drag_shift(actor_from: tuple[int, int], actor_to: tuple[int, int], target: dict) -> tuple[int, int]:
+    """Where a dragged footprint bigger than a cell ends: moved as far, the same way, as the actor's top-left."""
+    t = position(target)
+    return t[0] + actor_to[0] - actor_from[0], t[1] + actor_to[1] - actor_from[1]
+
+
 def drag_steps(prev: dict, cell: tuple[int, int]) -> int:
     """The steps of the way to `cell` in `prev` (drag_paths())."""
     n = 0
@@ -3859,6 +4362,8 @@ def land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     """
     grid = grid or default_grid()
     a, t = position(actor), position(target)
+    if a is not None and t is not None and (foot(actor) > 1 or foot(target) > 1):
+        return _big_land_cells(actor, target, chars, grid)
     if a is None or t is None or link_adjacent(a, t, grid):
         return []
     k = ring_index(a[0] - t[0], a[1] - t[1])
@@ -3867,10 +4372,38 @@ def land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     return [c for c in cells if (not blocking(grid, c) or c in air) and not occupant(c, chars, target)]
 
 
+def _big_land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict) -> list:
+    """land_cells() when a footprint is bigger than a cell: the target's top-left cells whose square lands beside.
+
+    Every top-left cell whose square is next to the actor's (not on it), free of others and standable (open air
+    too), the one behind the actor first, then clockwise by the angle round the actor's middle.
+    """
+    ac, tc, k = cells_of(actor), cells_of(target), foot(target)
+    if foot_dist(ac, tc, grid) == 1 and foot_dist(ac, tc, stairs=False) > 1:
+        return []  # across a stair: they brace
+    air = grid.get("open_cells") or ()
+    (ax, ay), (tx, ty) = _middle(ac), _middle(tc)
+    behind = math.atan2(ay - ty, ax - tx)
+    xs, ys = [x for x, _ in ac], [y for _, y in ac]
+    half = (k - 1) / 2
+    own = set(ac)
+    options = []
+    for y in range(min(ys) - k, max(ys) + 2):
+        for x in range(min(xs) - k, max(xs) + 2):
+            sq = square((x, y), k)
+            if own.intersection(sq) or foot_dist(sq, ac, stairs=False) != 1:
+                continue
+            if all((not blocking(grid, c) or c in air) and not occupant(c, chars, target) for c in sq):
+                turn = (math.atan2(y + half - ay, x + half - ax) - behind) % (2 * math.pi)
+                options.append((round(turn, 9), y, x))
+    return [(x, y) for _, y, x in sorted(options)]
+
+
 def throw_dist(actor: dict, target: dict, grid: dict | None = None) -> int | None:
-    """shot_dist() between where `actor` and `target` stand (None when one has no cell)."""
-    pa, pt = position(actor), position(target)
-    return None if pa is None or pt is None else shot_dist(pa, pt, grid)
+    """shot_dist() between where `actor` and `target` stand (sight_pair()), None when one has no cell."""
+    if not cells_of(actor) or not cells_of(target):
+        return None
+    return shot_dist(*sight_pair(actor, target, grid), grid)
 
 
 def range_mod(weapon: dict, actor: dict, target: dict, grid: dict | None = None) -> int:
@@ -4279,10 +4812,10 @@ def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
     An opponent action used from 2 or more cells away needs line of sight to the defender (sees()), unless it
     is a movement action (it goes there) or a closing one (it steps in first).
     """
-    pa, pt = position(actor), position(target)
-    if pa is None or pt is None or reach_dist(pa, pt, grid) < APART or Q.move(a) or Q.closing(a):
+    pa, pt = cells_of(actor), cells_of(target)
+    if not pa or not pt or foot_dist(pa, pt, grid) < APART or Q.move(a) or Q.closing(a):
         return None
-    return None if sees(pa, pt, grid) else f"can't see {target['name']}"
+    return None if sees(*sight_pair(actor, target, grid), grid) else f"can't see {target['name']}"
 
 
 # --------------------------------------------------------------------------- compulsion
@@ -4631,14 +5164,15 @@ def bury(c: dict, others: Sequence[dict]) -> list:
     characters who were within reach of them (their sheet is the one that changed).
     """
     p = position(c)
+    mine = cells_of(c)
     changed = [
         o
         for o in others
         if o is not c
         and p is not None
         and not dead(o)
-        and (q := position(o)) is not None
-        and reach_dist(p, q, c.scene.grid or shown_map()) == 1
+        and (q := cells_of(o))
+        and foot_dist(mine, q, c.scene.grid or shown_map()) == 1
     ]
     end_hold(c)
     end_all_grapples(c)
@@ -5067,12 +5601,15 @@ def enter_cell(
     Returns the stop ({at, feature, text, during}) when an effect left them unable to go on (stopped()), else None.
     """
     cell = tuple(cell)
+    before = cells_of(c)
     entered(trail, [cell])
     move_to(c, cell, grid)
     if not grid.get("hazards") or dead(c):
         return None
     stop = None
-    for eff, feat, at_, i in cell_effects(grid, [cell], "enter", c):
+    mine = cells_of(c)
+    new = [x for x in mine if x not in before] if len(mine) > 1 else [cell]  # every cell the footprint newly covers
+    for eff, feat, at_, i in cell_effects(grid, new, "enter", c):
         if id(eff) in trail["seen"] or dead(c):
             continue
         trail["seen"].add(id(eff))
@@ -5107,10 +5644,15 @@ def step_back(
     A mover stopped on `cell` where someone else stands (an ally, someone down: passed, never stood on) ends on the
     last free cell of the way before it (else where they started).
     """
-    if not occupant(cell, scene, c):
+    n = foot(c)
+
+    def taken(x: tuple[int, int]) -> bool:
+        return any(occupant(y, scene, c) for y in square(tuple(x), n))
+
+    if not taken(cell):
         return
     k = way.index(tuple(cell)) if tuple(cell) in way else len(way)
-    back = next((x for x in reversed(way[:k]) if not occupant(x, scene, c)), start)
+    back = next((x for x in reversed(way[:k]) if not taken(x)), start)
     move_to(c, back, grid)
 
 
@@ -5143,10 +5685,10 @@ def terrain_effects(actor: dict, trail: dict, grid: dict, dice: D.Dice, ev: Even
 
 def stay_effects(c: dict, grid: dict | None, dice: D.Dice, ev: Events, fresh: list | None = None) -> None:
     """The `stay` effects of the cell `c` ends their turn on (skipped turns too), unless they are dead."""
-    p = position(c)
-    if grid is None or not grid.get("hazards") or p is None or dead(c):
+    p = cells_of(c)
+    if grid is None or not grid.get("hazards") or not p or dead(c):
         return
-    for eff, feat, cell, i in cell_effects(grid, [p], "stay", c):
+    for eff, feat, cell, i in cell_effects(grid, p, "stay", c):
         if not dead(c):
             apply_effect(c, eff, feat, "stay", dice, ev=ev, fresh=fresh, grid=grid, cell=cell, i=i)
 
@@ -5444,9 +5986,9 @@ def _fly(ctx: S.StepCtx) -> None:
         and target is not None
         and position(actor) is not None
         and position(target) is not None
-        and reach_dist(position(actor), position(target), ctx.grid) >= APART
+        and fighter_dist(actor, target, ctx.grid) >= APART
     ):
-        cells = flight_line(position(actor), position(target), ctx.grid)  # what flies, where
+        cells = flight_line(*sight_pair(actor, target, ctx.grid), ctx.grid)  # what flies, where
         ctx.ev.emit(EV.Flew(by=fid(actor), cells=tuple(tuple(x) for x in cells)))
 
 
@@ -5486,11 +6028,11 @@ def _attack_side(
         ctx["high_ground"] = hg
         ctx["high_ground_level"] = level_name(max(level_of(position(c), grid) for c in (actor, target)), grid)
     if (
-        (pt := position(target)) is not None
+        position(target) is not None
         and position(actor) is not None
-        and link_adjacent(position(actor), pt, grid)
+        and link_adjacent(*(pair := nearest_pair(cells_of(actor), cells_of(target), grid)), grid)
     ):
-        low = min(position(actor), pt, key=lambda c: level_of(c, grid))
+        low = min(pair, key=lambda c: level_of(c, grid))
         ctx["on_stairs"] = stair_name(grid, low, level_of(low, grid))  # a fight between the two ends of a stair
     if charged:
         ar.add("charge", 1)
@@ -5783,10 +6325,11 @@ def _cushion(target: dict, dmg: int, *, grid: dict, ev: Events) -> int:
     """
     moved = ev.has(EV.Landed) or ev.has(EV.Dragged) or any(e.to is not None for e in ev.of(EV.Pushed))
     prone = ev.has(EV.ConditionApplied, who=fid(target), condition="prone", cause="action")
-    soft = soft_at(position(target), grid) if dmg and (moved or prone) else 0
+    cell = soft_cell(target, grid)
+    soft = soft_at(cell, grid) if dmg and (moved or prone) else 0
     if not soft:
         return dmg
-    ev.emit(EV.Cushioned(who=fid(target), feature=shown_entry(grid, position(target), traps_of(target))["name"]))
+    ev.emit(EV.Cushioned(who=fid(target), feature=shown_entry(grid, cell, traps_of(target))["name"]))
     return max(0, dmg - soft)
 
 
@@ -6017,7 +6560,12 @@ def flanker_at(
     sides: dict | None = None,
 ) -> dict | None:
     """flank_ally() with the actor on `cell` and the target on `t_cell`."""
-    if cell is None or t_cell is None or cell_dist(cell, t_cell) != 1:
+    if cell is None or t_cell is None:
+        return None
+    if foot(actor) > 1 or foot(target) > 1 or any(foot(o) > 1 for o in chars):
+        ac, tc = square(tuple(cell), foot(actor)), square(tuple(t_cell), foot(target))
+        return _big_flank(ac, tc, actor, target, chars=chars, sides=sides)
+    if cell_dist(cell, t_cell) != 1:
         return None
     k = ring_index(t_cell[0] - cell[0], t_cell[1] - cell[1])
     far = {(t_cell[0] + _RING[(k + i) % 8][0], t_cell[1] + _RING[(k + i) % 8][1]) for i in (-1, 0, 1)}
@@ -6071,7 +6619,9 @@ def describe_move(
     tn = fid(target) if t is not None else None
     d0 = d1 = None
     if t is not None:
-        d0, d1 = cell_dist(start, t), cell_dist(end, t)
+        na, nt = foot(actor), foot(target)
+        d0 = foot_dist(square(start, na), square(t, nt), stairs=False)
+        d1 = foot_dist(square(end, na), square(t, nt), stairs=False)
         if d1 == 1 < d0:
             mv["toward"] = tn
         elif d1 > d0:

@@ -26,6 +26,28 @@ The orderings and edge cases the spec states and the code spreads out. Behaviour
 - `set_range()` and `grapple()` are setup helpers (tests, the CLI's `range`, `balance.scenario()`): they place
   unplaced fighters, then make or end the relation. The rules move fighters only through `move_to()` and `push()`.
 
+## Footprints
+
+- **`cells_of()` is the one source of a fighter's cells.** `position` stays the top-left of the square of
+  `vocab.FOOTPRINT` cells, so files, states and commands keep one cell; a 1-cell fighter's `cells_of()` is
+  `(position,)` and every helper built on it (`foot_dist()`, `fighter_dist()`, `occupant()`, `place_problem()`,
+  `sight_pair()`) has a fast branch for two 1-cell footprints, which is why the steps golden snapshot and the frozen
+  AI cases of 1-cell fighters don't move. A rule that reads `position(c)` to mean "where they are" for distance,
+  occupancy, reach or terrain is a bug for a big fighter: read `cells_of()`.
+- A status read without its sheet (`scene_statuses()`, a fighter the scene doesn't hold) gets its size through
+  `size_in()` / `cells_in()` from the state's sheets.
+- **Big moves are their own searches** (`_big_search()`, `_big_steps()`, `_big_push_way()`, `_big_drag_paths()`,
+  `_big_land_cells()`, `_big_flank()`) so the 1-cell ones stay exactly as they were. They search top-left cells; a
+  step costs the highest `cost` among the cells it newly covers, and a diagonal can't cut between the two corner
+  cells `_corners()` names. Big fighters never take stairs: the big searches only use the 8 directions.
+- A drag with a footprint bigger than a cell moves both squares by the same steps (`drag_shift()`): the 1-cell drag
+  puts the defender on the cell the actor left, which would overlap a square.
+- **Once per fighter.** `enter_cell()` applies the `enter` effects of every cell the footprint newly covers, and
+  `cell_effects()` keeps each effect once however many cells have it, so a cyclops on two spike cells is hurt once;
+  `stay_effects()` reads every cell of the footprint; soft ground is the softest cell under it (`soft_cell()`).
+- The AI's path fields take the footprint (`path_steps(grid, goal, n)`): a field for one cell would send a cyclops to
+  a gap it can't pass.
+
 ## Moving
 
 - **Cost, then straightness.** `reachable()` is a cheapest-first search (the answer is a cost per cell);

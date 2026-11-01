@@ -29,6 +29,21 @@ What limits a move:
   no move after the action, no fleeing. You can still act where you stand, and others can still shove, drag or throw
   you.
 
+### Big fighters
+
+A large fighter (a cyclops, the devil) takes a 2×2 square of cells, a huge one 3×3; small and medium ones take one
+cell. The map draws them as a block in their side's colour with their label in the top-left cell, and a click on any
+of their cells makes them the target. Their cell (in the details, the files, `fights-resolve`) is the top-left one.
+
+- **Room.** Every cell of the square must be free and walkable to stand, move or be put there, so a 2×2 creature
+  can't pass a gap one cell wide: the shaded cells of its move are the top-left cells it can reach. The placement
+  screen shows the square under the cursor, green where it fits and red where it doesn't, and Enter on a red one says
+  why ("cell 8,3 blocks (the wall)").
+- **Distance** is from the nearest cells: four people can stand round a cyclops, each next to a different part of it,
+  and all of them strike it and flank it. Its zone of control holds the cells next to any cell of it.
+- **Terrain.** A trap goes off when any cell of the square steps on it, once; soft ground under any corner softens a
+  fall; large and huge fighters never take stairs.
+
 Some cells do something when you walk in or stand on them (broken glass, a puddle, burning oil, the chairs); the details say what
 the way to your destination may do: "through the chairs: AGI 6 or prone". A cell's effect happens as you step on it:
 one that would put you down ends the move there, and before the action the whole turn ("on the chairs: AGI 6 or

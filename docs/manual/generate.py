@@ -249,6 +249,8 @@ KINDS = {
     "holding": "an object",
     "pack": "object names",
     "rangemod": "to-hit per distance",
+    "size": "one of: small, medium (the default), large, huge",
+    "span": "a smallest and a largest size (either may be empty)",
 }
 
 

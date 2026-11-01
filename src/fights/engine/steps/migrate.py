@@ -89,7 +89,7 @@ def migrate_action(a: dict) -> dict:
     keys are kept after them, so the full schema still reports them.
     """
     if not is_old(a):
-        return a
+        return migrate_sizes(a)
     out = {k: a[k] for k in ORDER[: ORDER.index("roll")] if k in a}
     lists = {k: [dict(s) for s in a.get(k) or () if isinstance(s, dict) and "step" in s] for k in LISTS}
     self_action = a.get("target") == "self"
@@ -108,7 +108,90 @@ def migrate_action(a: dict) -> dict:
     _on_miss(a, lists)
     out |= {k: v for k, v in lists.items() if v}
     out |= {k: v for k, v in a.items() if k not in out and k not in OLD_ONLY and k not in LISTS}
-    return out
+    return migrate_sizes(out)
+
+
+# --------------------------------------------------------------------------- sizes: from tags to `size`
+
+SIZES = ("small", "medium", "large", "huge")  # the size scale, smallest first (vocab.SIZES; absent: medium)
+SIZE_TAG_KEYS = ("self_tags", "self_tags_any", "target_tags", "target_tags_any")  # where old actions named sizes
+OLD_HOLD = ({"self_tags": ["large"]}, {"target_tags_any": ["small", "medium"]})  # hold_creature's old pair
+
+
+def _size_words(entries: object) -> list[str]:
+    """The size words among a tag list's plain entries (groups, [tag, tag], are left alone)."""
+    return [t for t in entries or () if isinstance(t, str) and t in SIZES]
+
+
+def _span(words: list[str]) -> dict:
+    """{min, max} over these size words."""
+    ranks = sorted(SIZES.index(w) for w in words)
+    return {"min": SIZES[ranks[0]], "max": SIZES[ranks[-1]]}
+
+
+def migrate_sizes(a: dict) -> dict:
+    """The action with the size words of its tag requirements as size requirements (a new dict), else `a` itself.
+
+    An all-of list's size becomes `{min: s, max: s}`, an any-of list's sizes `{min, max}` over them, both for the side
+    they were on (`self_size`, `target_size`); hold_creature's pair (`self_tags: [large]` and `target_tags_any:
+    [small, medium]`) becomes `self_size: {min: large}` and `target_vs_self: smaller`. The size words leave the lists
+    and an emptied list goes. Idempotent.
+    """
+    req = a.get("requires")
+    if not isinstance(req, dict) or not any(_size_words(req.get(k)) for k in SIZE_TAG_KEYS):
+        return a
+    found = {k: _size_words(req.get(k)) for k in SIZE_TAG_KEYS}
+    new = {}
+    for k, v in req.items():
+        if k in SIZE_TAG_KEYS and found[k]:
+            rest = [t for t in v if t not in found[k]]
+            if rest:
+                new[k] = rest
+        else:
+            new[k] = v
+    if (
+        found["self_tags"] == OLD_HOLD[0]["self_tags"]
+        and found["target_tags_any"] == OLD_HOLD[1]["target_tags_any"]
+        and not found["self_tags_any"]
+        and not found["target_tags"]
+    ):
+        new["self_size"] = {"min": "large"}
+        new["target_vs_self"] = "smaller"
+        return {**a, "requires": new}
+    for who in ("self", "target"):
+        words = found[f"{who}_tags"] or found[f"{who}_tags_any"]
+        if words:
+            new[f"{who}_size"] = _span(words)
+    return {**a, "requires": new}
+
+
+def migrate_sheet(data: dict) -> dict:
+    """A sheet or a creature template with its size tag moved to `size` (`medium`: no `size`), in place; `data`.
+
+    The size words leave `tags` (an emptied list goes), the largest becomes `size` unless the record has one; a
+    `size` of medium is dropped. Idempotent.
+    """
+    if not isinstance(data, dict):
+        return data
+    tags = data.get("tags")
+    words = _size_words(tags) if isinstance(tags, list) else []
+    if words and "size" not in data:
+        biggest = max(words, key=SIZES.index)
+        if biggest != "medium":
+            items = list(data.items())
+            at = next(i for i, (k, _) in enumerate(items) if k == "tags")
+            items.insert(at, ("size", biggest))
+            data.clear()
+            data.update(items)
+    if words:
+        rest = [t for t in tags if t not in words]
+        if rest:
+            data["tags"] = rest
+        else:
+            del data["tags"]
+    if data.get("size") == "medium":
+        del data["size"]
+    return data
 
 
 def closing(a: dict) -> bool:
@@ -272,6 +355,11 @@ def migrate_data(data: object) -> bool:
     if isinstance(data, dict):
         holders = [data] if isinstance(data.get("actions"), list) else []
         holders += [t for t in data.get("creatures", ()) if isinstance(t, dict) and isinstance(t.get("actions"), list)]
+        for h in [data, *data.get("creatures", ())] if isinstance(data.get("creatures"), list) else [data]:
+            if isinstance(h, dict) and "stats" in h:  # a sheet or a creature template: its size
+                before = dict(h)
+                migrate_sheet(h)
+                changed = changed or list(h.items()) != list(before.items())
         for h in holders:
             new = [migrate_action(a) if isinstance(a, dict) else a for a in h["actions"]]
             if new != h["actions"]:

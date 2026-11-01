@@ -142,7 +142,7 @@ def place_everyone(state: R.FightState, ids: Sequence[str], choose, grid: dict, 
                 x
                 for x in grid["cells"]
                 if not R.place_problem(c, x, scene.fighters, grid)
-                and all(R.cell_dist(x, R.position(o)) >= 2 for o in placed)
+                and all(R.foot_dist(R.square(x, R.foot(c)), R.cells_of(o), stairs=False) >= 2 for o in placed)
                 and (around is None or R.cell_dist(x, around) <= 6)
             )
             R.place_scene(c, choose.choice(free, f"{c['name']} starts at"), scene.fighters, grid)
@@ -150,7 +150,8 @@ def place_everyone(state: R.FightState, ids: Sequence[str], choose, grid: dict, 
 
 
 def check_grid(chars: list, ground: Sequence[dict], grid: dict):
-    """Positions are the truth: living fighters stand on distinct floor cells, no status stores a range, every clinch
+    """Positions are the truth: living fighters' footprints (R.cells_of()) are all on floor cells and never share one,
+    no status stores a range, every clinch
     joins two living fighters on adjacent cells (one per pair), the dead have no cell but record where they fell
     (`died_at`, a floor cell: everyone in these fights is placed), the living have no `died_at`; objects on the
     ground lie on floor cells."""
@@ -165,9 +166,11 @@ def check_grid(chars: list, ground: Sequence[dict], grid: dict):
             assert died_at is not None and not R.blocking(grid, tuple(died_at)), (c["name"], died_at)
             continue
         assert died_at is None, (c["name"], died_at)
-        assert p is not None and not R.blocking(grid, p), (c["name"], p)
-        assert p not in cells, (c["name"], cells.get(p), p)
-        cells[p] = c["name"]
+        assert p is not None, c["name"]
+        for x in R.cells_of(c):
+            assert not R.blocking(grid, x), (c["name"], p, x)
+            assert x not in cells, (c["name"], cells.get(x), x)
+            cells[x] = c["name"]
         assert not set(R.st(c)) & set(R.LEGACY_GRAPPLE_KEYS), (c["name"], sorted(R.st(c)))
         for o in chars:
             if o is not c and not R.dead(o):

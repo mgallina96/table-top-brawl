@@ -704,13 +704,10 @@
         "min_stat": {
           "STR": 10
         },
-        "self_tags": [
-          "large"
-        ],
-        "target_tags_any": [
-          "small",
-          "medium"
-        ]
+        "self_size": {
+          "min": "large"
+        },
+        "target_vs_self": "smaller"
       },
       "on_hit": [
         {

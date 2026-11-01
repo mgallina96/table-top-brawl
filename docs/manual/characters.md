@@ -33,7 +33,7 @@ An excerpt of Pete Rammer's sheet:
   "reasons": {"STR": "203 cm, 110 kg, decades hauling a welding rig and wrestling farm equipment", "...": "..."},
   "initiative": 2,
   "initiative_reason": "slow to speak and slow to act: he watches and waits before committing",
-  "tags": ["male", "medium"],
+  "tags": ["male"],
   "actions": [
     {"id": "welders_grip", "name": "welder's grip", "category": "grapple", "target": "opponent",
      "range": ["clinch"], "cost": 2, "attack": "STR", "defense": "STR|TEC", "damage": "1d4", "damage_stat": "STR",
@@ -82,7 +82,12 @@ action with the id of a common one replaces it for this character. [Actions](act
 - `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality)).
 - `ai_style`: how the AI plays them when it should differ from `style` (one of the same five;
   [The AI](ai.md#styles)).
-- `tags`: free words actions can ask for (`male`, `medium`, `cop`, `armored`).
+- `size`: `small`, `medium` (the default: leave it out), `large` or `huge`. It is the room they take on the map:
+  small and medium one cell, large a 2×2 square, huge 3×3 ([The map](map.md#big-fighters)). Nobody can throw, drag,
+  push, pin or hold someone bigger than themselves, and actions can ask for a size
+  ([Actions](actions.md#size)); size changes no roll. Older sheets that said `small`, `medium` or `large` in `tags`
+  are read with that as their size.
+- `tags`: free words actions can ask for (`male`, `cop`, `armored`).
 - `speed`: cells per free move, when not 2 + AGI / 3.
 - `creature_type`: `humanoid` (the default), `beast` or `construct`; beasts don't get the hand, object and speech moves.
 - `willing_to_yield`: `false` for someone who never gives up.
@@ -129,6 +134,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | `tier` | one of: frail, average, fit, trained, elite | The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite 40 (the stats should sum to it). Compare with the strength rating on the right. |
 | `style` | one of: brawler, grappler, dodger, trickster, tank | How they fight (brawler, grappler, dodger, trickster, tank): the builder's budget, a note for the narrator, and how the AI plays them unless AI style says otherwise. |
 | `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
+| `size` | one of: small, medium (the default), large, huge | small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, drag, push, pin or hold someone bigger than themselves; size changes no roll. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out, whatever the nerve check says (the low-HP check can't make them yield). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any): undead, armored, cop, ... Comma separated. |

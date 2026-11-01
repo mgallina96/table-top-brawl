@@ -25,7 +25,7 @@ from textual.widgets import Button, Static
 
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from fights.engine.steps.migrate import is_old, migrate_action
+from fights.engine.steps.migrate import is_old, migrate_action, migrate_sheet
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
 
-PRUNE = ("requires", "use")  # dropped when emptied
+PRUNE = ("requires", "use", "requires.self_size", "requires.target_size")  # dropped when emptied
 
 
 def get_path(a: dict, path: str) -> object:
@@ -330,17 +330,23 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
 
 
 def migrate_owner(o: Owner) -> None:
-    """Convert the owner's old-format actions in place (steps.migrate): the file is unsaved, the owner `migrated`.
+    """Convert the owner's old-format actions and size tags in place (steps.migrate): the file unsaved, `migrated`.
 
     A file already in the new format is left exactly as it is, so opening and closing it writes nothing.
     """
+    old = False
     for i, a in enumerate(o.actions):
-        if isinstance(a, dict) and is_old(a):
-            o.actions[i] = migrate_action(a)
+        if isinstance(a, dict) and (new := migrate_action(a)) is not a:
+            old = old or is_old(a)
+            o.actions[i] = new
+            o.migrated = True
+    if isinstance(rec := o.record(), dict):
+        before = list(rec.items())
+        if list(migrate_sheet(rec).items()) != before:
             o.migrated = True
     if o.migrated:
         o.source.dirty = True
-        if o.scope == "sheet" and isinstance(o.source.data, dict):
+        if old and o.scope == "sheet" and isinstance(o.source.data, dict):
             o.source.data["schema_version"] = max(o.source.data.get("schema_version", 1), 2)
 
 

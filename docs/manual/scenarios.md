@@ -97,7 +97,8 @@ take (ctrl+z brings them back).
 - `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`, found next to the scenario,
   then in `data/` and the project folder, so that one is `data/fighters/pete_rammer.json`; shipped and editor-made
   sheets are uuid files, `fighters/<uuid>.json`, which the editor writes when you pick a fighter by name) or a `creature` (an id
-  from `data/common/creatures/`), an `at` cell, and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
+  from `data/common/creatures/`), an `at` cell (for a large or huge one, the top-left cell of its square: the checks
+  look at every cell of it), and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
   default yes) and an `id` that objectives can refer to.
 - `objects`: a common object's `name` and an `at` cell.
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
@@ -148,11 +149,14 @@ says the same message. In the editor, a wave's `times` and `every` fields set th
 ## Checks
 
 The editor checks a scenario as you build it, and the fight screen refuses to start one with errors (the picker dims
-it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall, two entries on one cell, a zone
+it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall (for a big fighter, any cell of its
+square: "Cyclops 1: cell 4,4 blocks (the wall)"), two entries on one cell, a zone
 too small for its slots, two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
 an objective or wave that names something that isn't there, a digit in a wave's message, a `times` without an
 `every` (or the other way round), a sheet in a wave that comes more than once. Warnings: no slots, an
-objective for a side with nobody able to fight, and the map's own warnings.
+objective for a side with nobody able to fight, a large or huge preset whose square can walk to nobody from where it
+starts (a room whose only door is one cell wide), and the map's own warnings. A big wave fighter whose cell is taken
+arrives on the nearest cell where its whole square is free.
 
 The three shipped scenarios are worth reading: **Dogs in the Alley** (escape or defeat, a fourth dog in round 4),
 **Wolves in the Park** (above) and **Death Match** (two slots at opposite gates, blade traps, lethality dead).

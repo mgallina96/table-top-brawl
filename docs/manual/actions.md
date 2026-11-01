@@ -84,6 +84,9 @@ In short: `damage` and `heal` (and `self_damage`, `catch_breath`), `condition` a
 - types and tags: `self_type`, `target_type` (`humanoid`, `beast`, `construct`), `self_tags`, `target_tags` (all of
   them), `self_tags_any`, `target_tags_any` (one of them; an entry may be a list that must all be there),
   `self_tags_not`, `target_tags_not` (none of them);
+- size: `self_size` and `target_size` (`{"min": "large"}`, `{"max": "medium"}`, both ends included, either may be
+  left out) and `target_vs_self` (`smaller`, `not_larger`, `same`, `not_smaller`, `larger`: the defender's size
+  against the actor's); see [Size](#size);
 - the place: `env_tag` (a scene tag such as `blinding`), `self_near` / `target_near` (a map feature with that tag on or
   next to their cell: `wall`, `tree`, `exit`);
 - the grip: `clinched`, `not_clinched`, `target_pinned_by_self`, `target_pins_someone`, `not_in_reach`;
@@ -91,6 +94,19 @@ In short: `damage` and `heal` (and `self_damage`, `catch_breath`), `condition` a
 
 Some steps add legality of their own, with their own reasons: a `throw_held` needs the target within throwing range, a
 `close_in` needs room to step in, a `drag` a free cell, a `break_holds` a defender who is holding someone.
+
+### Size
+
+A fighter's size (small, medium, large, huge: [Characters](characters.md#optional-fields)) changes no roll. What it
+changes is who can do what to whom:
+
+- **The floor.** Whatever an action asks for, a throw, a push, a drag, a pin and a hold are refused against someone
+  bigger than the actor ("Cyclops is too big to throw", "... to move", "... to pin", "... to hold"). Grabbing them,
+  clinching and hitting stay allowed: you can hang on to a cyclops.
+- **Requirements.** `self_size: {"min": "huge"}` makes a stomp only the huge can do ("needs you huge (you are
+  large)"); `target_vs_self: "smaller"` a hold only on someone smaller ("needs a target smaller than you (Devil is
+  large)"), as the common hold creature asks (`self_size: {"min": "large"}` too). Older actions that named sizes in
+  their tag requirements (`self_tags: ["large"]`) are read with size requirements instead.
 
 ### Objects
 
@@ -186,6 +202,9 @@ with its help text.
 | `requires.min_stat` | stat minimums | The attacker needs at least these stats (empty = no gate). Use it for skilled moves (throw TEC 5, kick AGI 4, compel WIT 7). |
 | `requires.self_type` | any of: humanoid, beast, construct | The attacker must be one of these creature types. A common action whose self_type excludes a character isn't in their pool at all. |
 | `requires.target_type` | any of: humanoid, beast, construct | The defender must be one of these creature types. |
+| `requires.self_size` | a smallest and a largest size (either may be empty) | The attacker's size must be within these (min and max both inclusive, either may be left empty): a stomp only the large can make, min large. |
+| `requires.target_size` | a smallest and a largest size (either may be empty) | The defender's size must be within these (min and max both inclusive, either may be left empty). |
+| `requires.target_vs_self` | one of: smaller, not_larger, same, not_smaller, larger | The defender's size against the attacker's: smaller, not_larger, same, not_smaller or larger (empty = any). Throws, drags, pushes, pins and holds already refuse anyone bigger than the attacker. |
 | `requires.self_has` | any of the conditions | The attacker must have all of these conditions. |
 | `requires.self_not` | any of the conditions | The attacker must have none of these. |
 | `requires.target_has` | any of the conditions | The defender must have all of these (down: aim at someone at 0 HP; prone counts down and unconscious too). |

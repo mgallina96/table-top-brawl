@@ -14,6 +14,7 @@ class Submission(Step):
     kind = "submission"
     arranged = False  # the pin comes with requires.target_pinned_by_self
     against_fixed = "grappled"
+    against_bigger = "hold"
     SLOT = 18.0
 
     def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface

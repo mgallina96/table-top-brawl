@@ -182,6 +182,12 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   pin or compel on it, there is no zone of control, flanking or nerve check, `fixed_idle()` skips its turn when
   nothing is legal against someone not on its side, and the fight screen counts only non-fixed fighters for its end
   checks. When you add a rule that moves, holds or scares a fighter, ask what it does to a fixture.
+- **Someone bigger** has a floor of its own beside the fixture's: a step's `against_bigger` ("throw", "move",
+  "hold"; the `pinned` condition counts as "pin") is refused by `bigger_problem()` when the target's `size_rank()` is
+  above the actor's, in the same "kind" slot as `fixture_problem()` (so every reason between fighters of one size
+  keeps its precedence). A new step that moves or holds its target sets `against_bigger` too; `clinch` has none on
+  purpose (you can hang on to a cyclops). `bigger_problem()` reads the size through `vocab.SIZES`, not the rules,
+  because `steps/` loads before `resolve.py`.
 - Compulsion: a hit sets the `compelled` condition and its record; `compel_stuck()` means the compelled fighter has
   nothing legal and callers run `upkeep()` instead; a forced target who dies or leaves is dropped by
   `forget_target()`; the resist roll runs in `end_turn`, `broken_by_damage` in `hurt()`.

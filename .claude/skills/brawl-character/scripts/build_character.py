@@ -165,7 +165,11 @@ REQ_KEYS = {
     "target_tags_not",
     "self_near",
     "target_near",
+    "self_size",
+    "target_size",
+    "target_vs_self",
 }
+SIZES = ("small", "medium", "large", "huge")  # a sheet's `size` (medium: left out)
 TAG = re.compile(r"[a-z0-9_]+")
 CREATURE_TYPES = ("humanoid", "beast")
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
@@ -650,6 +654,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         "style": style,
         "willing_to_yield": bool(draft.get("willing_to_yield", True)),
         **({"creature_type": kind} if kind != "humanoid" else {}),
+        **({"size": draft["size"]} if draft.get("size", "medium") != "medium" else {}),
         **({"tags": tags} if tags else {}),
         **({"side": draft["side"]} if draft.get("side") else {}),
         **({"lethality": draft["lethality"]} if draft.get("lethality") else {}),
@@ -802,6 +807,10 @@ def _check_extras(draft: dict, errors: list) -> tuple:
     kind = draft.get("creature_type", "humanoid")
     if kind not in CREATURE_TYPES:
         errors.append(f"creature_type must be one of {CREATURE_TYPES}")
+    if draft.get("size", "medium") not in SIZES:
+        errors.append(f"size must be one of {SIZES}")
+    if any(t in SIZES for t in tags):
+        errors.append("a size is not a tag: give it as `size` (small, large, huge; medium is the default)")
     return tags, kind
 
 

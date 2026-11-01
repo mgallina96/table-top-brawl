@@ -342,8 +342,9 @@ def map_text(
     if rows is None:
         rows = shown_rows(grid)
     names = [c["name"] for c in chars]
-    at = {R.position(c): c for c in chars if R.on_grid(c)}
+    at = {x: c for c in chars if R.on_grid(c) for x in R.cells_of(c)}  # a big fighter on every cell of theirs
     moved = _frame_moves(chars, frame, at)
+    parts = {x for x, c in at.items() if R.foot(c) > 1 and x != _top_of(c, frame)}  # drawn as a block, no label
     lying = _lying(objects)
     dead_at = bodies(grid, [c for c in chars if R.fid(c) not in moved])
     flying = frame.glyphs if frame is not None else {}
@@ -384,6 +385,7 @@ def map_text(
         lights=lights,
         lit=lit,
         leveled=leveled,
+        parts=parts,
     )
     for y in ys:
         if y != ys.start:
@@ -415,6 +417,17 @@ class _Cells(NamedTuple):
     lights: dict
     lit: Collection
     leveled: bool
+    parts: Collection = ()  # the cells of a big fighter's footprint but its top-left (their label is there)
+
+
+FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
+
+
+def _top_of(c: dict, frame: object) -> tuple | None:
+    """Where map_text() draws `c`'s label: the frame's cell when an animation frame moves them, else their position."""
+    if frame is not None and getattr(frame, "fighters", None) and R.fid(c) in frame.fighters:
+        return tuple(frame.fighters[R.fid(c)])
+    return R.position(c)
 
 
 def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
@@ -429,6 +442,8 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     mark_bg = None
     if c is not None:
         content = _fighter_content(c, ctx.look)
+        if cell in ctx.parts:
+            content = (FOOT_GLYPH * len(content[0]), content[1])
         if not sel:
             mark_bg = marker(c)
     else:
@@ -485,11 +500,12 @@ def _frame_moves(chars: Iterable[dict], frame: Frame | None, at: dict) -> set:
         by = {R.fid(c): c for c in chars}
         moved = {n for n in frame.fighters if n in by}
         for n in moved:
-            p = R.position(by[n])
-            if p is not None and at.get(p) is by[n]:
-                del at[p]
+            for p in R.cells_of(by[n]):
+                if at.get(p) is by[n]:
+                    del at[p]
         for n in moved:
-            at[tuple(frame.fighters[n])] = by[n]
+            for p in R.square(tuple(frame.fighters[n]), R.foot(by[n])):
+                at[p] = by[n]
     return moved
 
 
@@ -1993,10 +2009,11 @@ def _paint_fighters(
         if R.dead(c) or not R.on_grid(c):
             continue
         col = side_color(c, sides, colors, palette)
-        if c is actor:
-            paint[R.position(c)] = (3, OV_ACTOR)
-        else:
-            paint[R.position(c)] = (OV_FIGHTER, col if standing(c) else _mix(col, floor_col, 0.55))
+        for cell in R.cells_of(c):
+            if c is actor:
+                paint[cell] = (3, OV_ACTOR)
+            else:
+                paint[cell] = (OV_FIGHTER, col if standing(c) else _mix(col, floor_col, 0.55))
 
 
 def _border_cells(window: Viewport | None) -> set:
