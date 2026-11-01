@@ -256,6 +256,15 @@ SECTIONS = [
                 OBJECT_TAGS,
             ),
             Field("requires.not_holding", "bool", "not_holding", "The attacker's hands must be empty."),
+            Field(
+                "requires.pack_tag",
+                "enum",
+                "pack_tag",
+                "Something in the attacker's pack must have this tag (use_packed: consumable); the command names "
+                "which item.",
+                OBJECT_TAGS,
+            ),
+            Field("requires.pack_not_empty", "bool", "pack_not_empty", "The attacker must carry something (draw)."),
             Field("requires.clinched", "bool", "clinched", "The attacker must be in a clinch with someone."),
             Field("requires.not_clinched", "bool", "not_clinched", "The attacker must not be in a clinch."),
             Field(
@@ -435,7 +444,16 @@ SHEET_SECTIONS = [
                 "starting with",
                 "An object in hand when the fight starts "
                 "(from data/common/objects/), or nothing. A personal object written by the builder is kept as is.",
-            )
+            ),
+            Field(
+                "starting_status.pack",
+                "pack",
+                "pack",
+                "What they carry but don't hold when the fight starts: common objects by name, comma separated "
+                "(bandage, pocket knife); a personal object already there is kept by its name. The pack holds 2 x STR "
+                "+ 2 of weight (a light object 1, a heavy one 8, else 1 + its STR requirement, at least 2); nothing "
+                "bulky. Empty: nothing.",
+            ),
         ],
     ),
 ]
@@ -529,8 +547,8 @@ OBJECT_SECTIONS = [
                 "tags",
                 "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
                 "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
-                "bleed), ranged (shot, not swung), consumable (used up: needs a Use). Actions ask for them "
-                "(requires.holding_tag).",
+                "bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put "
+                "in a pack: a chair, a pool cue). Actions ask for them (requires.holding_tag).",
             ),
             Field(
                 "requires",
@@ -574,6 +592,13 @@ OBJECT_SECTIONS = [
                 "int",
                 "uses",
                 "A consumable: how many times it can be used (empty = once); the last use leaves the hand empty.",
+            ),
+            Field(
+                "weight",
+                "int",
+                "weight",
+                "How much it weighs in a pack (at least 1); a pack holds 2 x STR + 2. Empty: derived, shown "
+                "in the box (light 1, heavy 8, else 1 + its STR requirement, at least 2).",
             ),
         ],
     ),
@@ -636,6 +661,7 @@ class FieldRow(Vertical):
         self.f = f
         self.form = form  # action | sheet | creature: which record it edits
         self.custom = None  # holding: a personal object that isn't a common one, offered as is
+        self.own: dict[str, dict] = {}  # pack: the personal objects in it, by name, kept as they are
         self.tooltip = f.help
 
     def compose(self) -> ComposeResult:
@@ -647,11 +673,12 @@ class FieldRow(Vertical):
                 yield Tick("", compact=True, tooltip=f.help)
             elif f.kind == "holding":
                 yield Select(holding_options(self.templates()), compact=True, tooltip=f.help, prompt="nothing")
-            elif f.kind in ("text", "id", "dice", "csv", "anygroups"):
+            elif f.kind in ("text", "id", "dice", "csv", "anygroups", "pack"):
                 ph = {
                     "dice": "none (e.g. 1d6)",
                     "csv": "none (e.g. back_off, flee)",
                     "anygroups": "none (e.g. prone+dazed, unconscious)",
+                    "pack": "nothing (e.g. bandage, pocket knife)",
                 }.get(f.kind, "none")
                 yield Input(placeholder=ph, compact=True, tooltip=f.help)
             elif f.kind == "int":
@@ -709,7 +736,31 @@ class FieldRow(Vertical):
             out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
             return out or None
         raw = self.query_one(Input).value
+        if k == "pack":
+            return self._read_pack(raw)
         return self._read_text(k, raw)
+
+    def _read_pack(self, raw: str) -> list | None:
+        """read() of a pack field: each name a personal object of the pack or a common one (ValueError: unknown yet)."""
+        out = []
+        for name in (x.strip() for x in raw.split(",")):
+            if not name:
+                continue
+            o = copy.deepcopy(self.own[name]) if name in self.own else common_object(name, self.templates())
+            if o is None:
+                raise ValueError(name)  # not an object's name (yet)
+            out.append(o)
+        return out or None
+
+    def _write_pack(self, v: list | None) -> None:
+        """write() of a pack field: the names; the personal objects among them kept by name."""
+        items = [o for o in v or [] if isinstance(o, dict)]
+        self.own = {
+            o.get("name", "?"): copy.deepcopy(o)
+            for o in items
+            if o != common_object(o.get("name", ""), self.templates())
+        }
+        self.query_one(Input).value = ", ".join(str(o.get("name", "?")) for o in items)
 
     def _read_choice(self, f: Field, k: str) -> object:
         """read() of a ticked or picked kind: bool, toggle, flag, holding, multi, conds, gives."""
@@ -772,8 +823,8 @@ class FieldRow(Vertical):
             self.query_one(Checkbox).value = bool(v)
         elif k == "flag":
             self.query_one(Checkbox).value = bool(f.default if v is None else v)
-        elif k in ("holding", "hurt"):
-            (self._write_holding if k == "holding" else self._write_hurt)(v)
+        elif k in ("holding", "hurt", "pack"):
+            {"holding": self._write_holding, "hurt": self._write_hurt, "pack": self._write_pack}[k](v)
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
             for t in self.query(Tick):
@@ -843,6 +894,8 @@ class FieldRow(Vertical):
             return out or None
         if k == "anygroups":
             return [g[0] if isinstance(g, list) and len(g) == 1 else g for g in v] or None
+        if k == "pack":
+            return list(v) or None
         if k in ("text", "id", "dice"):
             return v if str(v).strip() else None
         return v

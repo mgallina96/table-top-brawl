@@ -302,6 +302,8 @@ class RosterPane(VerticalScroll):
             )
         if hold := R.held_label(R.st(c).get("holding")):
             out.append(f"holding {hold}")
+        if pack := R.pack_label(c):
+            out.append(pack)
         return out
 
     def roster_click(self, line: int) -> None:

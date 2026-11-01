@@ -65,6 +65,8 @@ PATH_KINDS: dict[str, tuple[str, tuple]] = {
     "resist.stat": ("stat", tuple(STAT_SPECS)),
     "resist.dc": ("int", ()),
     "broken_by_damage": ("int", ()),
+    "into": ("enum", ("hand", "pack")),
+    "from": ("enum", ("hand", "pack")),
 }
 # what a step starts with when it is added
 NEW_STEP = {

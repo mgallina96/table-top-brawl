@@ -1071,6 +1071,8 @@ class RosterScreen(PanelKeys, ModalScreen):
                 conds += f" ({kind} x{b[f'{kind}_stacks']})"
         out.append(f"Conditions: {conds}\n")
         out.append(f"Holding: {R.held_label(R.st(c).get('holding')) or '-'}\n")
+        if pack := R.pack_label(c):
+            out.append(pack[0].upper() + pack[1:] + "\n")
         if oid[0] == "l":
             near = {o["name"]: b["range"][R.fid(o)] for o in self.app.chars if R.fid(o) in b["range"]}
             out.append("Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n")
@@ -3026,7 +3028,7 @@ class FightApp(App):
         if not a:
             return None
         actor, target = self.actor, None if is_self(a) else self.selected_target()
-        obj = self.actions.chosen_object()
+        obj, item = self.actions.chosen_object(), self.actions.chosen_item()
         compel_t = self.actions.chosen_compel_target()
         if self.actions.needs_compel_target(a) and compel_t is None:
             return self.notify(f"{a['name']}: needs a compel target (c)", severity="error")
@@ -3046,6 +3048,7 @@ class FightApp(App):
             then=self.board.then_for(a),
             away=away,
             land=land,
+            item=item,
         )
         if dry:  # a plain step on the state: its result is shown and dropped, nothing to put back
             after, ev = R.step(state, command, self.dice)
@@ -3695,6 +3698,8 @@ def sheet_card(path: str | Path | None) -> Text:
     )
     if held := status.get("holding"):
         out.append(f"\nholding {R.held_label(held)}")
+    if packed := R.pack_label(R.Fighter.stub(data, status)):
+        out.append(f"\n{packed}")
     n = len(data.get("actions") or [])
     out.append(f"\n{n} own action{'' if n == 1 else 's'}", style="dim")
     return out

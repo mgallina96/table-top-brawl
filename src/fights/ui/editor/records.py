@@ -515,6 +515,8 @@ class Records:
         self.editor.mark_dirty()
         self.editor.show_json()
         self.editor.changed(recompute=True)
+        if row.f.kind == "pack":
+            self.editor.show_help(row)  # the load against the capacity
         return
 
     def problems(self, o: Owner, a: dict) -> tuple[list, list]:
