@@ -216,6 +216,27 @@ Goes in `on_hit`, `on_crit`; self actions only; at most once.
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `into` | one of: hand, pack | hand: the hands must be free (the default). pack: it goes into the pack whatever they hold, if it fits (not bulky, within 2 x STR + 2). |
+
+### `stow`
+
+A self action: what the actor holds goes into their pack, if it fits.
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `draw`
+
+A self action: the pack item the command names goes into the hand; what was held goes into the pack first.
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
 ### `throw_held`
 
@@ -245,6 +266,7 @@ Goes in `on_hit`, `on_crit`; any action; at most once.
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `from` | one of: hand, pack | hand: the held object (the default). pack: the pack item the command names (`item`), the hand untouched. |
 
 ### `submission`
 
@@ -299,7 +321,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 Characters that are **down** (HP ≤ 0) can still be targeted, so an action can aim at them: `requires.target_has: ["down"]` (heals, first aid, finishers, checking a pulse) or `target_not: ["down"]` (moves that need a standing foe). Dead characters are never valid targets.
 
-`requires` keys: `self_tags` / `target_tags` (lists: the attacker / defender must carry every one of these character tags, the sheet's or creature's `tags`), `self_tags_any` / `target_tags_any` (they need at least one entry; an entry is a tag or a list of tags that must all be there: `[["undead", "large"], "boss"]` = undead and large, or a boss), `self_tags_not` / `target_tags_not` (lists: the attacker / defender must carry none of these tags, e.g. poison that does nothing to the `undead`), `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`, or listed in the map's `tags`; standard: `blinding`), `self_near` / `target_near` (lists of map feature tags such as `wall`, `exit`, `tree`: the attacker / defender stands on or next to a cell with every one of them), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp), `not_holding`, `not_clinched`, `clinched` (the attacker is in a clinch with someone), `target_holding` (defender must be holding something), `target_pins_someone` (the defender is holding someone down; needs the other sheets in the scene), `not_in_reach` (nobody is within striking range or in a clinch with the actor), `self_type` / `target_type` (lists of creature types, `humanoid` or `beast`: the attacker / defender must be one of them; a sheet without `creature_type` is humanoid).
+`requires` keys: `self_tags` / `target_tags` (lists: the attacker / defender must carry every one of these character tags, the sheet's or creature's `tags`), `self_tags_any` / `target_tags_any` (they need at least one entry; an entry is a tag or a list of tags that must all be there: `[["undead", "large"], "boss"]` = undead and large, or a boss), `self_tags_not` / `target_tags_not` (lists: the attacker / defender must carry none of these tags, e.g. poison that does nothing to the `undead`), `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`, or listed in the map's `tags`; standard: `blinding`), `self_near` / `target_near` (lists of map feature tags such as `wall`, `exit`, `tree`: the attacker / defender stands on or next to a cell with every one of them), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp, consumable), `not_holding`, `pack_tag` (something in the actor's pack has this tag; the command names which item), `pack_not_empty`, `not_clinched`, `clinched` (the attacker is in a clinch with someone), `target_holding` (defender must be holding something), `target_pins_someone` (the defender is holding someone down; needs the other sheets in the scene), `not_in_reach` (nobody is within striking range or in a clinch with the actor), `self_type` / `target_type` (lists of creature types, `humanoid` or `beast`: the attacker / defender must be one of them; a sheet without `creature_type` is humanoid).
 
 ## Objects (held or lying on the ground)
 An object is `{"name", "tags", ...}` with optional fields:
@@ -309,8 +331,9 @@ An object is `{"name", "tags", ...}` with optional fields:
 - `bleeds`: true → a hit with this object makes the target bleed (`sharp` objects always do; use `bleeds` for things that aren't sharp tools: a bullet, an arrow; a sling doesn't). Each hit adds a bleeding stack.
 - `damage_stat`: stat that adds (stat − 4) // 2 to the damage, or `"STR|TEC"` for the better of two. Defaults to the action's (STR).
 - `inflicts`: a list of conditions a hit with this object gives, each a name or `{"cond", "min_margin", "turns"}` (a torch: `[{"cond": "burning", "min_margin": 2}]`; a water bucket: `["wet"]`; a poisoned dagger: `[{"cond": "poisoned", "min_margin": 2}]`). A molotov is tagged `molotov` and thrown with the common `throw_firebomb`.
-- tags: light, heavy, swingable, throwable, breakable, sharp, ranged. A `ranged` object (bow, pistol, sling) is used with the common `shoot` action (TEC vs AGI, cost 1, any range); ammunition is not tracked. `range_mod` is a to-hit modifier per distance for the weapon, `{"striking": -2, "clinch": -5}`: a pistol needs none (works in a clinch), a bow or rifle should be bad up close (clinch −4 to −6), a sniper rifle could add `"apart": 1`. Always give it an explicit `damage`; it can't be swung or thrown unless it also has `swingable`/`throwable`, and it never dazes. `damage_stat` is empty by default for shooting, so a gun's damage doesn't depend on STR. `heavy` or `requires.STR` ≥ 5 → dazed on margin ≥ 3 when swung; `sharp` → bleeding. A light object that needs skill is a `requires` on TEC plus an explicit `damage` (katana: `{"TEC": 6}`, `1d10`, `damage_stat` `TEC`; greatsword: `{"STR": 7, "TEC": 5}`, `1d12`, `STR|TEC`).
-Use these on `starting_holding`. `starting_holding` can also be just the name of an object from `common_objects/` (e.g. `"baseball bat"`, `"pistol"`, `"kitchen knife"`), which the builder expands; prefer that when one fits, and write a full object only for something personal (a mother's hardback library book). Dropped objects keep all their fields.
+- tags: light, heavy, swingable, throwable, breakable, sharp, ranged, consumable (it has a `use`), bulky (held, never packed). A `ranged` object (bow, pistol, sling) is used with the common `shoot` action (TEC vs AGI, cost 1, any range); ammunition is not tracked. `range_mod` is a to-hit modifier per distance for the weapon, `{"striking": -2, "clinch": -5}`: a pistol needs none (works in a clinch), a bow or rifle should be bad up close (clinch −4 to −6), a sniper rifle could add `"apart": 1`. Always give it an explicit `damage`; it can't be swung or thrown unless it also has `swingable`/`throwable`, and it never dazes. `damage_stat` is empty by default for shooting, so a gun's damage doesn't depend on STR. `heavy` or `requires.STR` ≥ 5 → dazed on margin ≥ 3 when swung; `sharp` → bleeding. A light object that needs skill is a `requires` on TEC plus an explicit `damage` (katana: `{"TEC": 6}`, `1d10`, `damage_stat` `TEC`; greatsword: `{"STR": 7, "TEC": 5}`, `1d12`, `STR|TEC`).
+- `weight`: what it weighs in a pack (at least 1); absent, 1 if light, 8 if heavy, else 1 + its STR requirement, at least 2. A pack holds 2 × STR + 2; `bulky` objects (a chair, a pool cue) never go in one.
+Use these on `starting_holding` and in `starting_pack`. `starting_holding` can also be just the name of an object from `common_objects/` (e.g. `"baseball bat"`, `"pistol"`, `"kitchen knife"`), which the builder expands; prefer that when one fits, and write a full object only for something personal (a mother's hardback library book). Dropped objects keep all their fields.
 
 ## Conditions (fixed vocabulary)
 Actions may inflict (`condition` steps in `on_hit`, `on_crit` or `on_miss`) only the conditions in the first table. `down` and `wounded` are set by the engine from HP; use them only in `requires` (`target_has`, `target_not`, `self_has`, `self_not`).

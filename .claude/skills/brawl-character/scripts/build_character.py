@@ -79,7 +79,7 @@ SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check
 HOLD_KEYS = {"stamina", "damage", "conditions"}
 PASS_OUT_KEYS = {"at", "turns", "check", "dc"}
 COMPEL_KEYS = {"category", "actions", "target", "turns", "min_margin", "fallback", "resist", "broken_by_damage"}
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
+OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged", "consumable", "bulky")
 ENV_TAGS = ("wall", "blinding")
 LISTS = ("before", "always", "on_hit", "on_crit", "on_miss")
 ROLL_KEYS = {"attack", "defense", "to_hit", "charge", "against"}
@@ -120,9 +120,12 @@ STEPS = {
     "drag": ({"cells"}, HIT, OPP, True),
     "flee": (set(), HIT, OPP, True),
     "disarm": (set(), HIT, OPP, True),
-    "pick_up": (set(), HIT, SELF, True),
+    "pick_up": ({"into"}, HIT, SELF, True),
+    "stow": (set(), HIT, SELF, True),
+    "draw": (set(), HIT, SELF, True),
     "throw_held": (set(), ("always",), OPP, True),
     "break_held": (set(), HIT, OPP, True),
+    "use_held": ({"from"}, HIT, BOTH, True),
     "submission": (SUBMISSION_KEYS, HIT, OPP, True),
     "break_holds": ({"range"}, HIT, OPP, True),
     "compel": (COMPEL_KEYS, HIT, OPP, True),
@@ -145,6 +148,8 @@ REQ_KEYS = {
     "env_tag",
     "holding_tag",
     "not_holding",
+    "pack_tag",
+    "pack_not_empty",
     "not_clinched",
     "target_holding",
     "target_pins_someone",
@@ -634,6 +639,8 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
     holding = _starting_holding(draft, errors, warnings)
     tags, kind = _check_extras(draft, errors)
     status = _starting_status(stats, holding)
+    if pack := _starting_pack(draft, stats, errors, warnings):
+        status["pack"] = pack
     if errors:
         return None, errors, warnings
     char = {
@@ -710,6 +717,48 @@ def _starting_holding(draft: dict, errors: list, warnings: list) -> dict | None:
     return holding
 
 
+def _starting_pack(draft: dict, stats: dict, errors: list, warnings: list) -> list:
+    """build()'s starting_pack: common objects by name or the draft's objects, within 2 x STR + 2 and none bulky."""
+    entries = draft.get("starting_pack") or []
+    if not isinstance(entries, list):
+        errors.append("starting_pack must be a list of objects (names of common objects, or objects)")
+        return []
+    templates = {o["name"].lower(): o for o in load_entries(COMMON_OBJECTS, "objects")}
+    pack = []
+    for o in entries:
+        if isinstance(o, str):
+            if o.lower() not in templates:
+                errors.append(f"starting_pack: '{o}' is not a common object; give a full object or pick a common one")
+                continue
+            o = copy.deepcopy(templates[o.lower()])  # noqa: PLW2901  the name becomes its record
+        _check_holding(o, errors, warnings)
+        if "bulky" in o.get("tags", []):
+            errors.append(f"starting_pack: {o.get('name')} is too bulky to carry")
+        pack.append(o)
+    load, cap = sum(weight(o) for o in pack), 2 * stats["STR"] + 2
+    if load > cap:
+        errors.append(f"starting_pack: load {load} of {cap} (2 x STR + 2)")
+    return pack
+
+
+def weight(o: dict) -> int:
+    """What an object weighs in a pack (the engine's resolve.weight())."""
+    if isinstance(o.get("weight"), int):
+        return o["weight"]
+    tags = o.get("tags", [])
+    if "light" in tags:
+        return 1
+    if "heavy" in tags:
+        return 8
+    return max(2, 1 + (o.get("requires") or {}).get("STR", 0))
+
+
+def _weight_errors(o: dict) -> list[str]:
+    """An object's `weight`, when it has one: an integer of at least 1."""
+    w = o.get("weight", 1)
+    return [] if isinstance(w, int) and w >= 1 else ["starting_holding.weight must be an integer >= 1"]
+
+
 def _check_holding(holding: dict, errors: list, warnings: list) -> None:
     """_starting_holding(): the object's tags, damage, bleeds, range_mod, fields and requires."""
     bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
@@ -725,7 +774,9 @@ def _check_holding(holding: dict, errors: list, warnings: list) -> None:
     for e in holding.get("inflicts", []):
         if (e.get("cond") if isinstance(e, dict) else e) not in CONDITIONS:
             errors.append(f"starting_holding.inflicts: unknown condition '{e}' (allowed: {', '.join(CONDITIONS)})")
-    for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds", "inflicts"}:
+    known = {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds", "inflicts", "use", "uses"}
+    errors += _weight_errors(holding)
+    for k in set(holding) - known - {"weight"}:
         errors.append(f"starting_holding: unknown field '{k}'")
     for k, v in holding.get("requires", {}).items():
         if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:

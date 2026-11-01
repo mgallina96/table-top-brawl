@@ -88,7 +88,7 @@ uv run fights-resolve status "Aida Grassi" "Zoie Ross" --prose
 | `range A B apart\|striking\|clinch` | place two fighters at that distance |
 | `place FILE X,Y` | put a fighter on a cell |
 | `initiative FILES...` | roll initiative, print the order |
-| `status FILES...` | everyone's state as the fight has it, with `range`, `pinned_by` and `hold` (`{by, progress, locked}`) read from the grapples (`--prose`: in words) |
+| `status FILES...` | everyone's state as the fight has it, with `range`, `pinned_by` and `hold` (`{by, progress, locked}`) read from the grapples, and `pack` (the items) with its `load` ("3/10") (`--prose`: in words) |
 | `reset FILES...` | forget their state in this fight, empty the ground |
 | `undo` | take the last change of the fight back (`{"error": "nothing to undo"}` when there is none) |
 | `objects` / `pool` | the common objects / what lies on the ground |
@@ -103,6 +103,8 @@ Options of `act`:
 - `--env wall,blinding`: scene tags this action may need (the map's own tags count too).
 - `--object NAME` or `--object JSON`: what a pick-up takes, from the ground or new
   (`'{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'`).
+- `--item N` or `--item NAME`: the pack item a draw or a use from the pack takes: its index in the actor's pack, or
+  the first one of that name (any case). A name not in the pack stops with what is in it.
 - `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
 - `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.
 
@@ -310,6 +312,18 @@ A cell on the way left `who` unable to go on: where, which feature, what it did,
 
 Fields: `who` (fighter id), `at` (cell), `feature` (text), `text` (text), `during` (text).
 
+### `ItemDrawn`
+
+`who` took `item` out of their pack into the hand, putting `stowed` away in the same step (None: hands empty).
+
+Fields: `who` (fighter id), `item` (text), `stowed` (text, or none).
+
+### `ItemStowed`
+
+`who` put `item` into their pack, from the hand or (a stash) from the ground: `source` "hand" or "ground".
+
+Fields: `who` (fighter id), `item` (text), `source` (text).
+
 ### `ItemUsed`
 
 `by` used the consumable `item` on `on` (themselves or someone else), `left` uses remaining (0: it is gone).
@@ -369,6 +383,12 @@ Fields: `by` (fighter id), `item` (text).
 `by` threw the object they held, to the cell `to` (hit or miss).
 
 Fields: `by` (fighter id), `item` (text), `to` (cell, or none).
+
+### `PackDropped`
+
+`who` died and everything in their pack, `items` by name, fell on their cell.
+
+Fields: `who` (fighter id), `items` (list of text).
 
 ### `PassedOut`
 

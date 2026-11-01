@@ -232,11 +232,12 @@ KINDS = {
     "anygroups": "tag groups",
     "toggle": "section on / off",
     "holding": "an object",
+    "pack": "object names",
     "rangemod": "to-hit per distance",
 }
 
 
-MANY_CHOICES = 8  # more choices than this: named ("the conditions"), not listed
+MANY_CHOICES = 10  # more choices than this: named ("the conditions"), not listed
 
 
 def kind_of(f: E.Field) -> str:

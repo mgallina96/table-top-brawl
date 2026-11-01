@@ -82,6 +82,43 @@ The ready-made consumables:
 | moonshine | 1 | 6 stamina, poisons unless an END check meets 9 (breakable, throwable) |
 | adrenaline shot | 1 | 4 stamina and hastened, costs 2 HP |
 
+## Inventory
+
+Besides what is in their hand, a person carries a **pack**: a belt pouch, pockets, a bag. It holds whole objects, in
+the order they went in, and a sheet can start a fight with some (`starting_status.pack`). Beasts and machines carry
+none.
+
+- **Weight and capacity.** An object weighs its `weight` when it has one; else 1 if it is light, 8 if it is heavy,
+  else 1 + its STR requirement, at least 2 (a pocket knife 1, a kitchen knife or a katana 2, a baseball bat 5, a big
+  stone 6, a dumbbell 8). The pack holds up to **2 × STR + 2**; what is in the hand doesn't count. The limit is hard:
+  putting something away past it is refused, naming the weights ("no room for baseball bat (5): pack 7/10").
+- **Bulky things** (tag `bulky`: a chair, a bar stool, a water bucket, a big stone, a pool cue, a basketball) can be
+  held and swung but never put in a pack, whatever they weigh ("chair is too bulky to stow").
+
+The pack's actions, for people only:
+
+| Action | Cost | What it does |
+| --- | --- | --- |
+| **put it away** (`stow`) | 1 | what they hold goes into the pack |
+| **draw from the pack** (`draw`) | 1 | the chosen item goes into the hand; what they held goes into the pack in the same move (refused when it doesn't fit) |
+| **grab and stash** (`stash`) | 1 | an object on or next to their cell goes straight into the pack, whatever they hold (not in a clinch) |
+| **use from the pack** (`use_packed`) | 2 | a consumable from the pack, used on themselves: the hand stays as it is |
+| **use it on them, from the pack** (`use_packed_on`) | 3 | the same on someone next to them (striking or clinch distance, no roll) |
+
+Drawing and putting away work in a clinch (a hand to the belt); none of them works while prone. Throwing and shooting
+use only what is in hand: draw first. Using something from the pack costs one more than from the hand, and its uses
+left are kept in the pack ("bandage ×2"); used up, it is gone from it.
+
+Going down, passing out or going prone drops only what is in hand: the pack stays with them. Dying drops everything:
+the pack spills on the cell where they fell ("Aida's things spill on the floor"), where anyone can pick it up. A
+fighter who flees keeps the pack.
+
+The fight screen shows the pack after what they hold ("pack: bandage ×2, kitchen knife · 3/10": the load against the
+capacity), and for **draw** and **use from the pack** the object line under the actions lists the pack instead of the
+ground (`o` steps through it; what the action can't take is dimmed). The AI draws a better weapon when it has one in
+the pack (not a worse one), stashes what is worth keeping, and uses a bandage from the belt while keeping its bat in
+hand. On the command line `--item N` or `--item NAME` names the pack item ([The command line](command-line.md)).
+
 ## Adding objects
 
 To add or change objects for every scene, use the editor: the **Objects** group lists them, highlighting one opens
@@ -102,7 +139,7 @@ screen the object line under the actions lists what is in reach after the move, 
 fresh common object on the ground.
 
 A scenario can lay objects on its map (`objects` with a name and a cell), and a sheet can start a fight holding one
-(`starting_status.holding`).
+(`starting_status.holding`) and carrying more (`starting_status.pack`, see [Inventory](#inventory)).
 
 On the command line ([The command line](command-line.md)):
 
@@ -115,6 +152,12 @@ uv run fights-resolve act "Aida Grassi" pick_up --object '{"name": "beer bottle"
 
 (Any fighter does, by name or by sheet file.) `--object` takes a name from the ground, or a new object as JSON.
 
+```bash
+uv run fights-resolve act "Aida Grassi" stash --object "bandage"          # into the pack, the bat still in hand
+uv run fights-resolve act "Aida Grassi" draw --item "kitchen knife"        # out of the pack, the bat put away
+uv run fights-resolve act "Aida Grassi" use_packed --item 0                # the pack's first item, used
+```
+
 ## Field reference
 
 Generated from the editor's object form by `uv run python docs/manual/generate.py`.
@@ -126,7 +169,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `name` | text | What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name. |
-| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use). Actions ask for them (requires.holding_tag). |
+| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue). Actions ask for them (requires.holding_tag). |
 | `requires` | stat minimums | Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing. |
 | `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
@@ -134,6 +177,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `inflicts` | condition rows | The conditions a hit with it gives, after the action's own (a torch burns, a bucket soaks). One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how many of the owner's turns it lasts (ignored by conditions that last until removed, like prone or pinned; for bleeding, burning and poison it sets that instance). List one twice for two instances. |
 | `range_mod` | to-hit per distance | A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none. |
 | `uses` | number | A consumable: how many times it can be used (empty = once); the last use leaves the hand empty. |
+| `weight` | number | How much it weighs in a pack (at least 1); a pack holds 2 x STR + 2. Empty: derived, shown in the box (light 1, heavy 8, else 1 + its STR requirement, at least 2). |
 
 ### Use
 
