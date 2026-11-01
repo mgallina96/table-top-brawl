@@ -716,7 +716,11 @@ field:
 - `damage_stat`;
 - `bleeds` (default false);
 - `inflicts` (condition rows with `min_margin` and `turns`, empty = removed);
-- `range_mod` (rows of distance and to-hit modifier, empty = removed).
+- `range_mod` (rows of distance and to-hit modifier, empty = removed);
+- `uses` (an integer, empty = removed);
+- `use`, as five rows: `heal` (dice), `stamina` (an integer, negative takes), `remove` (conditions), `gives` (condition
+  rows with `turns` and an optional check: a stat and a dc) and `hurt` (HP, with an optional check), each empty one
+  left out of `use` and `use` removed when all are empty.
 
 Every `schema.GameObject` field but `at` SHALL have a row, and only touched fields SHALL be written. New SHALL ask for a
 name and a file, and refuse a name another object has, in any case.
@@ -748,6 +752,24 @@ The scenario lint SHALL use the editor's in-memory objects, so a renamed or dele
 
 - **WHEN** the iron pipe is renamed "lead pipe"
 - **THEN** "Dogs in the Alley"'s lint shows "objects: unknown object 'iron pipe'"
+
+#### Scenario: A first-aid kit
+
+- **WHEN** the user creates "first-aid kit" with tags `consumable`, uses `3`, use heal `1d6` and use remove `bleeding`,
+  and saves
+- **THEN** the file's object has `"uses": 3, "use": {"heal": "1d6", "remove": ["bleeding"]}`
+
+#### Scenario: A downside with a check
+
+- **WHEN** the user creates "moonshine" with tags `consumable`, use stamina `6` and a `gives` row poisoned with check
+  stat END and dc 9, and saves
+- **THEN** the file's object has `"use": {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc":
+  9}}]}`
+
+#### Scenario: A use without the tag
+
+- **WHEN** the user gives an object with tags `light` a use stamina of `2`
+- **THEN** the lint shows the error that a `use` needs the tag `consumable`, and ctrl+s refuses
 
 ### Requirement: Objectives in the scenario form
 

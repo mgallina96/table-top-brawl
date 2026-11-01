@@ -380,8 +380,8 @@ creature type SHALL not be in their pool at all.
 The system SHALL draw every die of the rules through one dice object (`fights.engine.dice.Dice`), asking for each
 roll by name and by the fighter it is about: `roll(name, who, spec)` for a die or a sum of dice (`"1d10"`, `"2d6"`)
 and `tiebreak(name, who)` for initiative's tie-break. The names SHALL be those of `dice.ROLLS`: `attack`, `defense`,
-`damage`, `heal`, `nerve`, `pass_out`, `yield`, `hold_damage`, `resist`, `cell_check`, `cell_damage`, `fall_check`,
-`fall_damage` and `initiative`; a name outside them SHALL be refused. `resolve()`, `upkeep()`, the CLI, the fight
+`damage`, `heal`, `use`, `use_check`, `nerve`, `pass_out`, `yield`, `hold_damage`, `resist`, `cell_check`,
+`cell_damage`, `fall_check`, `spread`, `fall_damage` and `initiative`; a name outside them SHALL be refused. `resolve()`, `upkeep()`, the CLI, the fight
 screen, the rating's duels, `balance.simulate()` and the AI's playouts SHALL all roll through it, and no rule SHALL
 call `randint()` or `random()` itself. A `Dice` built on a seed SHALL draw, for each roll, one `randint(1, S)` per
 die of its spec from `random.Random(seed)` and, for a tie-break, one `random()`, in the order the rules ask, so that
@@ -480,8 +480,8 @@ cost; the roll; `throw_held`; on a miss the `on_miss` steps; on a hit `damage` (
 moving steps (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`) and a fall over an edge;
 `condition` steps on the defender, all applied together, then `disarm` and `remove` on the defender; `break_holds`;
 `condition` steps on the actor, all applied together, then `remove` on the actor, `self_damage`, `catch_breath`,
-`pick_up`; soft ground; `heal`; the damage dealt (with the low-HP nerve check); `submission`, `compel`, `flee`; the
-end of the turn. The same seed SHALL give the same outcome as before the actions moved to steps.
+`pick_up`; soft ground; `heal`; `use_held`; the damage dealt (with the low-HP nerve check); `submission`, `compel`,
+`flee`; the end of the turn. The same seed SHALL give the same outcome as before the actions moved to steps.
 
 #### Scenario: Damage is dealt after the shove
 
@@ -492,6 +492,13 @@ end of the turn. The same seed SHALL give the same outcome as before the actions
 
 - **WHEN** a fixture action is resolved with a seed before and after its migration to steps
 - **THEN** the two outcomes' events and the states after are identical
+
+#### Scenario: A consumable after the heal
+
+- **WHEN** an opponent action with a `heal` step (`1d4`) and a `use_held` step is used with painkillers on a downed B
+  with `{"heal": 2, "use": 3}`
+- **THEN** the outcome has the `heal` step's `Healed` (2) and `BackUp` first, then the painkillers' `Healed` (3) and
+  `ItemUsed`, and B has 5 HP
 
 ### Requirement: Steps report what they do
 
