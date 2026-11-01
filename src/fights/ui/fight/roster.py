@@ -300,7 +300,7 @@ class RosterPane(VerticalScroll):
                 f"→ {R.compel_what(comp)}"
                 + (f" vs {R.name_in(comp['target'], self.fight.chars)}" if comp.get("target") else "")
             )
-        if hold := b.get("holding"):
+        if hold := R.held_label(R.st(c).get("holding")):
             out.append(f"holding {hold}")
         return out
 

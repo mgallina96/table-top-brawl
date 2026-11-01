@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
 
-PRUNE = ("requires",)  # dropped when emptied
+PRUNE = ("requires", "use")  # dropped when emptied
 
 
 def get_path(a: dict, path: str) -> object:

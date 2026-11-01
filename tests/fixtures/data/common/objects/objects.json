@@ -1,5 +1,5 @@
 {
-  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (python -m engine.resolve spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do), inflicts (conditions a hit gives: a name, or {cond, min_margin, turns}; a torch burns, a bucket soaks).",
+  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (python -m engine.resolve spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do), inflicts (conditions a hit gives: a name, or {cond, min_margin, turns}; a torch burns, a bucket soaks). A consumable (tag consumable) has use (what using it does: heal dice, stamina, remove and gives conditions, hurt HP; a downside may carry a check {stat, dc} that avoids it) and uses (how many times, default 1), used with use_item and use_item_on.",
   "objects": [
     {
       "name": "small stone",
@@ -234,6 +234,65 @@
           "min_margin": 2
         }
       ]
+    },
+    {
+      "name": "bandage",
+      "tags": [
+        "light",
+        "consumable"
+      ],
+      "uses": 2,
+      "use": {
+        "remove": [
+          "bleeding"
+        ]
+      }
+    },
+    {
+      "name": "painkillers",
+      "tags": [
+        "light",
+        "consumable"
+      ],
+      "use": {
+        "heal": "2d4"
+      }
+    },
+    {
+      "name": "smelling salts",
+      "tags": [
+        "light",
+        "consumable"
+      ],
+      "uses": 2,
+      "use": {
+        "remove": [
+          "dazed",
+          "rattled",
+          "unconscious"
+        ]
+      }
+    },
+    {
+      "name": "moonshine",
+      "tags": [
+        "light",
+        "throwable",
+        "breakable",
+        "consumable"
+      ],
+      "use": {
+        "stamina": 6,
+        "gives": [
+          {
+            "cond": "poisoned",
+            "check": {
+              "stat": "END",
+              "dc": 9
+            }
+          }
+        ]
+      }
     }
   ]
 }

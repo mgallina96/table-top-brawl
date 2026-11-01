@@ -34,6 +34,7 @@ AFFECTS = frozenset(
         "break_holds",
         "flee",
         "pick_up",
+        "use_held",
     )
 )
 MOVERS = ("dash", "disengage", "drag", "flee", "close_in", "slip_away")  # the steps that carry the actor's movement
@@ -80,6 +81,55 @@ def inflict_words(o: dict) -> list[str]:
                 + (f" (margin>={c.min_margin})" if c.min_margin else "")
             )
     return out
+
+
+# what a consumable gives, in the details' words ("slows"); any other condition is "gives <cond>"
+GIVE_WORDS = {
+    "slowed": "slows",
+    "hastened": "hastens",
+    "poisoned": "poisons",
+    "bleeding": "makes them bleed",
+    "burning": "sets them alight",
+    "wet": "soaks them",
+    "dazed": "dazes",
+    "rattled": "rattles",
+    "bolstered": "bolsters",
+}
+
+
+def _avoids(chk: object) -> str:
+    """`, END 9 avoids`: a downside's check in words (empty without one)."""
+    return f", {chk['stat']} {chk['dc']} avoids" if isinstance(chk, dict) and "stat" in chk and "dc" in chk else ""
+
+
+def use_words(o: dict) -> list[str]:
+    """What using a consumable does, one phrase each: "heals 2d4", "ends bleeding", "poisons, END 9 avoids"."""
+    use = o.get("use") if isinstance(o.get("use"), dict) else {}
+    out = []
+    if use.get("heal"):
+        out.append(f"heals {use['heal']}")
+    st = use.get("stamina")
+    if isinstance(st, int) and st:
+        out.append(f"{st} stamina" if st > 0 else f"takes {-st} stamina")
+    if use.get("remove"):
+        out.append("ends " + ", ".join(str(c) for c in use["remove"]))
+    for e in use.get("gives") or []:
+        cond = e if isinstance(e, str) else e.get("cond", "?") if isinstance(e, dict) else "?"
+        turns = e.get("turns") if isinstance(e, dict) else None
+        words = GIVE_WORDS.get(cond, f"gives {cond}") + (f" ({turns} turns)" if turns else "")
+        out.append(words + (_avoids(e.get("check")) if isinstance(e, dict) else ""))
+    hurt = use.get("hurt")
+    if isinstance(hurt, int):
+        out.append(f"costs {hurt} HP")
+    elif isinstance(hurt, dict):
+        out.append(f"costs {hurt.get('hp', '?')} HP" + _avoids(hurt.get("check")))
+    return out
+
+
+def uses_left(o: dict) -> int:
+    """How many uses a consumable has left (absent: 1)."""
+    n = o.get("uses", 1)
+    return n if isinstance(n, int) else 1
 
 
 # --------------------------------------------------------------------------- the steps themselves
@@ -256,6 +306,11 @@ def stamina_gain(a: dict) -> int:
     """The stamina a self action restores (catching breath), 0 for none."""
     s = first(a, "catch_breath")
     return s["stamina"] if s else 0
+
+
+def uses_held(a: dict) -> bool:
+    """Whether the action uses the held consumable (a `use_held` step)."""
+    return has(a, "use_held")
 
 
 def self_damage(a: dict) -> int:

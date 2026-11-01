@@ -482,6 +482,12 @@ class BreakHeldStep(StepParams):
     step: Literal["break_held"]
 
 
+class UseHeldStep(StepParams):
+    """The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise."""
+
+    step: Literal["use_held"]
+
+
 class SubmissionStep(StepParams):
     """A hold: each hit adds 1 to the defender's progress; at lock_at they are locked."""
 
@@ -575,6 +581,7 @@ STEP_MODELS: dict[str, type[StepParams]] = {
         PickUpStep,
         ThrowHeldStep,
         BreakHeldStep,
+        UseHeldStep,
         SubmissionStep,
         BreakHoldsStep,
         CompelStep,
@@ -735,12 +742,94 @@ def _range_mod(v: object) -> object:
     return v
 
 
+CONSUMABLE = "consumable"  # the tag of an object with a `use`
+USE_KEYS = ("heal", "stamina", "remove", "gives", "hurt")
+
+
+class UseCheck(Strict):
+    """A downside's `check` (the shape of a cell effect's): d10 + `stat` meeting `dc` avoids it."""
+
+    stat: StatSpec = Field(description="The stat the person rolls with (d10 + stat); 'A|B' takes the higher.")
+    dc: int = Field(description="Meeting it avoids the downside.")
+
+
+class UseGives(Strict):
+    """A condition a `use` gives: {cond, turns, check}."""
+
+    cond: Cond = Field(description="The condition given (slowed, hastened, poisoned, ...).")
+    turns: Annotated[int, _at_least(1)] | None = Field(None, description="Overrides how long it lasts.")
+    check: UseCheck | None = Field(None, description="A check that avoids it.")
+
+
+class UseHurt(Strict):
+    """The HP a `use` costs, with a check: {hp, check}."""
+
+    hp: Annotated[int, _at_least(1)] = Field(description="The HP lost (never below 1).")
+    check: UseCheck | None = Field(None, description="A check that avoids it.")
+
+
+def _use_gives(v: object) -> object:
+    """`use.gives`: a list of condition names or {cond, turns, check} entries."""
+    if not isinstance(v, list):
+        fail("must be a list of conditions")
+    for e in v:
+        if isinstance(e, dict):
+            if err := first(UseGives, e):
+                fail(f"entries are a condition or {{cond, turns, check}}: {err}")
+        else:
+            _cond(e)
+    return v
+
+
+def _use_hurt(v: object) -> object:
+    """`use.hurt`: HP of at least 1, or {hp, check}."""
+    if isinstance(v, dict):
+        if err := first(UseHurt, v):
+            fail(f"must be HP >= 1 or {{hp, check}}: {err}")
+    elif type(v) is not int or v < 1:
+        fail("must be HP >= 1 or {hp, check}")
+    return v
+
+
+def _stamina_change(v: object) -> object:
+    """`use.stamina`: a non-zero integer."""
+    if type(v) is not int or v == 0:
+        fail("must be a non-zero integer (negative takes stamina)")
+    return v
+
+
+class UseEffect(Strict):
+    """What using a consumable does to whoever it is used on: benefits first, then downsides."""
+
+    heal: Dice | None = Field(
+        None, description="Dice of HP back (the roll 'use'), capped at max HP; lifts a downed person back up."
+    )
+    stamina: Annotated[int, PlainValidator(_stamina_change)] | None = Field(
+        None, description="Stamina back, capped at the maximum; a negative number takes stamina (to 0 at the least)."
+    )
+    remove: list[Cond] = Field([], description="Conditions it ends (bleeding, poisoned, dazed, unconscious, ...).")
+    gives: Annotated[list, PlainValidator(_use_gives)] = Field(
+        [],
+        description="Conditions it gives, good or bad: a name or {cond, turns, check}; a check (d10 + stat meeting "
+        "dc) avoids that one.",
+    )
+    hurt: Annotated[Any, PlainValidator(_use_hurt)] = Field(
+        None, description="HP it costs (never below 1): a number, or {hp, check} with a check that avoids it."
+    )
+
+    @model_validator(mode="after")
+    def _does_something(self) -> Self:
+        if self.heal is None and self.stamina is None and not self.remove and not self.gives and self.hurt is None:
+            fail("a use needs at least one of heal, stamina, remove, gives or hurt", whole=True)
+        return self
+
+
 class GameObject(Strict):
-    """An object: {name, tags} plus optional requires, damage, damage_stat, bleeds, inflicts and range_mod.
+    """An object: {name, tags} plus optional requires, damage, damage_stat, bleeds, inflicts, range_mod, use, uses.
 
     An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds,
-    inflicts (the conditions a hit with it gives: a name or {cond, min_margin, turns} each) and range_mod (to-hit by
-    distance, for ranged objects).
+    inflicts (the conditions a hit with it gives: a name or {cond, min_margin, turns} each), range_mod (to-hit by
+    distance, for ranged objects), use (what using it does: a consumable, tagged so) and uses (how many times).
     """
 
     name: Text
@@ -751,7 +840,24 @@ class GameObject(Strict):
     bleeds: bool = False
     inflicts: list[CondEntry] = []
     range_mod: Annotated[dict, PlainValidator(_range_mod)] = {}
+    use: UseEffect | None = Field(
+        None, description="What using it does (use_item, use_item_on): needs the tag consumable."
+    )
+    uses: Annotated[int, _at_least(1)] | None = Field(
+        None, description="How many times it can be used (absent: once); the last use leaves the hand empty."
+    )
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
+
+    @model_validator(mode="after")
+    def _consumable(self) -> Self:
+        consumable = CONSUMABLE in self.tags
+        if self.use is not None and not consumable:
+            fail("a use needs the tag consumable", whole=True)
+        if consumable and self.use is None:
+            fail("the tag consumable needs a use", whole=True)
+        if self.uses is not None and self.use is None:
+            fail("uses needs a use", whole=True)
+        return self
 
 
 # --------------------------------------------------------------------------- creatures and sheets

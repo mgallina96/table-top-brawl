@@ -738,6 +738,14 @@ def check_object(o: dict, *, template: bool = False) -> str | None:
     return schema.check_object(o, template=template)
 
 
+def held_label(o: dict | None) -> str | None:
+    """What a held object is called on the screens: its name, with "×N" for a consumable with more than one use left."""
+    if not o:
+        return None
+    n = o.get("uses", 1)
+    return o["name"] + (f" ×{n}" if o.get("use") and isinstance(n, int) and n > 1 else "")
+
+
 def is_heavy(o: dict) -> bool:
     """`o` is heavy: tagged so, or requiring HEAVY_STR or more."""
     return "heavy" in o.get("tags", []) or o.get("requires", {}).get("STR", 0) >= HEAVY_STR
@@ -3806,6 +3814,20 @@ def pass_out(c: dict, turns: int, ev: Events) -> None:
     ev.emit(EV.PassedOut(who=fid(c), turns=turns))
 
 
+def restore_hp(c: dict, amount: int, ev: Events) -> None:
+    """`amount` HP back for `c`, capped at the maximum (`Healed`); `BackUp` when it lifts a downed fighter over 0.
+
+    Back in action, but `wounded` and the knockdown count stay. The `heal` step and a consumable's `use` share it.
+    """
+    s = st(c)
+    was_down = s["hp"] <= 0
+    s["hp"] = min(s["max_hp"], s["hp"] + amount)
+    ev.emit(EV.Healed(who=fid(c), amount=amount))
+    if was_down and s["hp"] > 0:
+        s["conditions"].pop("down", None)
+        ev.emit(EV.BackUp(who=fid(c)))
+
+
 def wake(c: dict, ev: Events) -> None:
     """Back from unconscious (timer ran out or woken early): groggy."""
     if "unconscious" in st(c)["conditions"]:
@@ -5322,6 +5344,7 @@ def _resolve_self(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     S.run(ctx, 14, 14.05)
     _flush(ctx, "self")
     S.run(ctx, 14.05, 15)
+    S.run(ctx, 16, 17)  # what the held consumable does
     close()
     ev.scratch["actor_state"] = band(actor)
     return ev
@@ -5689,7 +5712,7 @@ def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
     """
     target, ev, dice = ctx.target, ctx.ev, ctx.dice
     ctx.out_before = not can_act(target)
-    S.run(ctx, 16, 17)  # the heal
+    S.run(ctx, 16, 17)  # the heal, the held consumable
     if ctx.dmg:
         hurt(target, ctx.dmg, dice, ev)
         if was_out and ctx.dmg >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:

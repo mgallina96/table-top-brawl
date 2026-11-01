@@ -233,6 +233,7 @@ TICK_WORDS = {
     "burning": ("{n} loses {a} HP to the flames", "{n} keeps burning"),
     "poisoned": ("{n} loses {a} HP to poison", "{n} suffers from the poison"),
     "hold": ("{n} takes {a} damage from the hold", "{n} is hurt by the hold"),
+    "use": ("{n} loses {a} HP to it", "{n} is hurt by it"),
 }
 
 
@@ -352,6 +353,8 @@ def _scene_effects(e: dict, a: str, t: str | None, say: Callable[..., str], res:
     effects += _ground_effects(e, t, say, res, t_band=t_band)
     if e.get("healed"):
         effects.append(f"{t} gets some help and recovers a little")
+    if e.get("healed_self"):
+        effects.append(f"{a} recovers a little")
     if e.get("stamina_gained"):
         effects.append(f"{a} catches their breath")
     return effects
@@ -756,10 +759,41 @@ def _r_checked(e: EV.Checked, _out: Outcome, ev: dict) -> None:
         "resist": "resist_check",
         "steady": "resist_check",
         "spread": "spread_check",
+        "use_check": "use_check",
     }[e.check]
     ev[key] = {"roll": e.roll.total, "needed": e.needed, "passed": e.passed, "parts": _rolled(e.roll)}
     if e.check == "steady":
         ev[key]["yield"] = True  # steadying their nerve, not resisting someone
+
+
+def _r_healed(e: EV.Healed, out: Outcome, ev: dict) -> None:
+    """The HP the defender got back (`healed`, every heal of the turn added up), or the actor's own (`healed_self`)."""
+    key = "healed_self" if e.who == out.actor and e.who != out.target else "healed"
+    ev[key] = ev.get(key, 0) + e.amount
+
+
+def _r_item_used(e: EV.ItemUsed, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("used", []).append({"by": e.by, "on": e.on, "item": e.item, "left": e.left, "stamina": e.stamina})
+
+
+def _item_used_beat(e: EV.ItemUsed, out: Outcome) -> str:
+    """The beat of a use: "Aida uses the bandage on Bruno, the last of it", then what it ended on someone else."""
+    words = f"{_n(out, e.by)} uses the {e.item}" + (f" on {_n(out, e.on)}" if e.on != e.by else "")
+    words += ", the last of it" if e.left == 0 else ""
+    ended = [
+        REMOVED_TEXT.get(r.condition, "{n} is no longer " + r.condition.replace("_", " ")).format(n=_n(out, e.on))
+        for r in out.of(EV.ConditionRemoved)
+        if r.who == e.on and r.cause == "action" and e.on != out.actor
+    ]  # the actor's own are told by the summary; the beat says what it did to someone else
+    return "; ".join([words, *ended])
+
+
+def _shrugged(e: EV.Checked, out: Outcome) -> str | None:
+    """A passed check against a consumable's downside: "<person> shrugs off the <item>"."""
+    if e.check != "use_check" or not e.passed:
+        return None
+    item = next((u.item for u in out.of(EV.ItemUsed) if u.on == e.who), "drink")
+    return f"{_n(out, e.who)} shrugs off the {item}"
 
 
 def _r_compelled(e: EV.Compelled, _out: Outcome, ev: dict) -> None:
@@ -930,7 +964,8 @@ TELL: dict[type[Event], Tell] = {
     EV.Dropped: _prose(lambda e, out: f"{_n(out, e.who)} drops {e.item}"),
     EV.Damaged: Tell(flag=_damaged_flag, notice=_damaged_notice, beat=_damaged_flag, record=_r_damaged),
     EV.Cushioned: Tell(record=_set("cushioned", lambda e: e.feature)),
-    EV.Healed: Tell(record=_set("healed", lambda e: e.amount)),
+    EV.Healed: Tell(record=_r_healed),
+    EV.ItemUsed: Tell(beat=_item_used_beat, record=_r_item_used),
     EV.BackUp: _tagged("back_up", "is back in the fight, weakened"),
     EV.CaughtBreath: Tell(
         flag=lambda e, out: f"{_n(out, e.who)} drops their guard to breathe" if e.exposed else None,
@@ -949,7 +984,7 @@ TELL: dict[type[Event], Tell] = {
         beat=lambda e, out: f"{_n(out, e.who)} passes out",
     ),
     EV.WokeUp: _tagged("woke_up", "comes to, groggy"),
-    EV.Checked: Tell(record=_r_checked),
+    EV.Checked: Tell(notice=lambda e, out: _plain(_shrugged(e, out), out), beat=_shrugged, record=_r_checked),
     EV.WantsToYield: _tagged("wants_to_yield", "wants to give up"),
     EV.SubmissionProgress: Tell(record=_set("submission_progress", lambda e: e.progress)),
     EV.Locked: _tagged("submission_locked", "is caught in a hold they can't escape"),

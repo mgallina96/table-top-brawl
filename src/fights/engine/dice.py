@@ -29,6 +29,8 @@ ROLLS: dict[str, str] = {
     "defense": "the defender's d10 of an opposed roll (a scramble: each clincher's hold die)",
     "damage": "a hit's damage dice (the action's or the held object's), on the one hit",
     "heal": "a healing action's dice, on the one healed",
+    "use": "a consumable's healing dice (use.heal), on the one it is used on",
+    "use_check": "a consumable's check against one of its downsides, on the one it is used on",
     "nerve": "the low-HP NRV check after damage, on the one hurt",
     "pass_out": "a submission's pass-out check, on the one held",
     "yield": "a submission's yield check, on the one held",

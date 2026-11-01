@@ -1177,7 +1177,7 @@ def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str
     return e, w
 
 
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")  # what the engine reads
+OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged", "consumable")  # engine reads
 
 
 def lint_object(o: object, other_names: Iterable[object] = ()) -> tuple[list[str], list[str]]:

@@ -18,7 +18,7 @@ from fights.engine.steps.conditions import Condition, Remove
 from fights.engine.steps.harm import CatchBreath, Damage, Heal, SelfDamage
 from fights.engine.steps.holds import BreakHolds, Submission
 from fights.engine.steps.mind import Compel
-from fights.engine.steps.objects import BreakHeld, Disarm, PickUp, ThrowHeld
+from fights.engine.steps.objects import BreakHeld, Disarm, PickUp, ThrowHeld, UseHeld
 from fights.engine.steps.place import Clinch, CloseIn, Dash, Disengage, Drag, Flee, Push, SlipAway, Throw, Unclinch
 from fights.engine.steps.requires import (
     Clinched,
@@ -70,6 +70,7 @@ STEP_CLASSES: tuple[type[Step], ...] = (
     PickUp,
     ThrowHeld,
     BreakHeld,
+    UseHeld,
     Submission,
     BreakHolds,
     Compel,
@@ -109,7 +110,7 @@ FIXTURE = "fixture"  # the place in the "kind" stage where a fixed defender's re
 # A step or predicate class stands for its checks; "fixture" for a fixed defender's refusals.
 CHECKS: dict[str, tuple] = {
     "actor": (SelfType, SelfTags, MinStat, SelfHas, SelfNot, EnvTag, HoldingTag, NotHolding),
-    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp),
+    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, UseHeld),
     "range_first": (ThrowHeld,),
     "range_apart": (CloseIn,),
     "kind": (TargetType, FIXTURE, TargetTags, TargetNear),
@@ -194,7 +195,7 @@ ARRANGE: dict[str, tuple] = {
     "near": (SelfNear, TargetNear),
     "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf),
     "hands": (EnvTag, HoldingTag, NotHolding, TargetHolding),
-    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel),
+    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel, UseHeld),
 }
 
 
