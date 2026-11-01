@@ -29,7 +29,6 @@ From `data/common/creatures/creatures.json`, the wolf, shortened:
   "creature_type": "beast",
   "description": "a lean grey wolf, all teeth and patience, circling for an opening",
   "stats": {"STR": 5, "AGI": 7, "END": 5, "TEC": 3, "WIT": 4, "NRV": 5},
-  "tags": ["medium"],
   "actions": [
     {"id": "bite", "name": "bite", "category": "strike", "target": "opponent", "range": ["striking", "clinch"],
      "cost": 2, "attack": "AGI", "defense": "AGI", "damage": "1d6", "damage_stat": "STR",
@@ -41,6 +40,12 @@ From `data/common/creatures/creatures.json`, the wolf, shortened:
 
 A template needs an `id` (what `--creature` uses), a `name` and the six `stats`; everything else is optional. HP is
 18 + 2 × END and stamina 10 + END unless `hp` and `stamina` say otherwise.
+
+The **size** (`size`: `small`, `medium` when left out, `large` or `huge`) is the room it takes on the map: large is a
+2×2 square, huge 3×3 ([The map](map.md#big-fighters)), and nobody smaller can throw, drag, push, pin or hold it.
+Every spawned instance has its template's size. The shipped rats and the swarm bot are small, the cyclops and the
+devil large; a big one is spawned only where its whole square is free ("no room for a large creature"). Older
+templates that said `small`, `medium` or `large` in `tags` are read with that as their size.
 
 The **creature type** decides which common actions it gets: a `beast` has no hand, object or speech moves (no
 punches, no picking up, no taunts), so give it actions of its own (bites, lunges, a snarl). A `construct` gets the
@@ -99,6 +104,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `id` | snake_case id | Unique snake_case id: what --creature and the roster's spawn use. |
 | `name` | text | The name each spawned instance gets, numbered from 1 (Wolf 1, Wolf 2, ...). |
 | `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
+| `size` | one of: small, medium (the default), large, huge | small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, drag, push, pin or hold someone bigger than themselves; size changes no roll. |
 | `description` | text | What it is, for the narrator. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |

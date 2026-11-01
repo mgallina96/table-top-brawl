@@ -142,6 +142,10 @@ Between two fighters the distance is one of three:
 - **striking**: next to each other. Punches, kicks, grabs.
 - **clinch**: next to each other and holding on. Knees, headbutts, throws, pins, chokes.
 
+A big fighter (large: 2×2 cells, huge: 3×3) is as far as its nearest cell: next to any of its cells is next to it
+([Big fighters](map.md#big-fighters)). Nobody throws, drags, pushes, pins or holds someone bigger than themselves
+([Size](actions.md#size)); size changes no roll.
+
 Each action lists the distances it works at. An attack from two or more cells away needs to see the target: walls,
 crowds and hedges block the view.
 
@@ -209,4 +213,4 @@ few turns, dazed, or sooner when hit hard or shaken awake.
 Cells can cost more to walk into, be crossable but not stoppable (a table, a bar counter), block sight, and do
 things: broken glass makes you bleed, a puddle may put you down and soaks you, burning oil sets you alight, a
 fireplace burns whoever is shoved against it, a
-hidden plate springs once. [The map in play](map.md#moving) shows how to read them.
+hidden plate springs once. A big fighter feels a cell's effect when any of its cells is on it, once. [The map in play](map.md#moving) shows how to read them.

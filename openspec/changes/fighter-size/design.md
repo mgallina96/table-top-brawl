@@ -113,3 +113,37 @@ and the fixtures rewritten with it in the change; `fight.state` needs none (posi
 
 None blocking. Area-of-effect actions (a later change) count a big fighter once however many of its cells are in the
 area, through `cells_of()`.
+
+## What changed in practice
+
+- **Stages.** `self_size` is checked in the "actor" stage with the other actor predicates (where the pair stands
+  doesn't matter for it); `target_size` and `target_vs_self` in "kind", after the fixture and size floor.
+- **Reasons** name the fighter as the sheet does: "Cyclops is too big to throw" (the floor uses the target's `name`,
+  as `fixture_problem()` does). The pinned condition's refusal is "... too big to pin", a submission's "... to hold",
+  a push's and a drag's "... to move".
+- **Big searches beside the old ones.** Rather than generalising `_bfs()`, `_cheapest_first()`, `_straightest_way()`,
+  `push_way()`, `drag_paths()`, `land_cells()` and `flank_ally()`, a footprint bigger than a cell goes through its own
+  search (`_big_search()`, `_big_push_way()`, `_big_drag_paths()`, `_big_land_cells()`, `_big_flank()`,
+  `_big_step_in()`); the 1-cell code is untouched apart from reading other fighters' footprints, so 1-cell fights give
+  the same seeds the same outcomes.
+- **A drag with a big fighter** moves both squares by the same steps (`drag_shift()`): the 1-cell rule (the defender
+  into the cell the actor left) would overlap two squares.
+- **Push direction and flanking with footprints** are measured between the footprints' middles: a push goes the
+  snapped way from the actor's middle to the target's; an ally flanks when their middle is at least about 135 degrees
+  round the target's middle from the actor's (`FLANK_COS`), which is the old opposite cell and its two neighbours for
+  one cell. A throw lands a big defender on the free square beside the thrower nearest "behind", then clockwise.
+- **Path fields with footprints.** The AI's `path_steps()` takes the footprint (`n`): the advance, the idle check and a
+  dash's default destination use it, so a cyclops walks to the 2-cell opening. Other AI heuristics (perches, rescues,
+  objects, the crowd neighbourhood) still measure from the top-left cell: approximate, not wrong for 1-cell fighters.
+- **The scenario lint** labels a creature preset as the fight will ("Cyclops 1: cell 4,4 blocks (the wall)"), and the
+  "can't reach anyone from where it starts" warning is for presets only: a wave fighter arrives on the nearest free
+  square anyway.
+- **The placement screen** lets the cursor go to every free cell for a big fighter (the cells where the square fits are
+  marked green under the cursor, the others red), so Enter on a refused one says why; for a 1-cell fighter it is as
+  before.
+- **Spawning** a big creature with no free square is refused by the fight screen's `spawn_creature()` before the sheet
+  is written (`R.room_problem()`: "no room for a large creature").
+- **Falls** from open air look at the top-left cell only (no shipped map puts a big fighter by a level's edge).
+- **Snapshots.** The steps golden snapshot moved for `hold_creature` only: its arranged scene now makes the attacker
+  large (a 2x2 footprint) instead of tagging it, which changes where the pair stands. `tests/test_tags.py` uses
+  other words than sizes for its generic tags, since size words are no longer tags.
