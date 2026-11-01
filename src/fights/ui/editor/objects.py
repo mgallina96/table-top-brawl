@@ -53,6 +53,8 @@ def object_words(o: dict) -> str:
     if isinstance(o.get("use"), dict) and (words := Q.use_words(o)):
         n = Q.uses_left(o)
         out.append(f"used ({n} use{'s' if n != 1 else ''}): " + ", ".join(words))
+    if isinstance(o.get("wear"), dict) and (words := Q.wear_words(o)):
+        out.append(", ".join(words))
     if isinstance(o.get("range_mod"), dict) and o["range_mod"]:
         out.append(
             "to-hit "
@@ -108,7 +110,13 @@ class ObjectForm(VerticalScroll):
         path = row.f.path
         if new == row.canon(get_path(doc.obj, path)):
             return
-        set_path(doc.obj, path, new)
+        if path == "wear.slot" and new is None:  # no slot: no wear at all
+            doc.obj.pop("wear", None)
+            for p, r in self.editor.char_rows["object"].items():
+                if p.startswith("wear."):
+                    r.write(None)
+        else:
+            set_path(doc.obj, path, new)
         doc.source.dirty = True
         self.editor.show_dirty()
         self.editor.show_json()

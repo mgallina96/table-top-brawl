@@ -186,7 +186,7 @@ class AutoPlay:
         self.fight.actions.rebuild_targets()
         self.fight.actions.rebuild_actions()
         if best["object"] is not None and Q.takes_item(best["action"]):  # a draw, a use from the pack: that item
-            idx = R.pack_slot(self.fight.actor, best["object"])
+            idx = R.item_slot(self.fight.actor, best["action"], best["object"])
             if idx is not None:
                 sel = self.fight.query_one("#pool", Selector)
                 sel.set_items(sel.items, f"i{idx}")

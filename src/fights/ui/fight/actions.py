@@ -105,6 +105,11 @@ def _detail_head(out: Text, a: dict) -> None:
     out.append("\n")
 
 
+def _gear_terms(parts: list[list]) -> str:
+    """The worn pieces' parts of a roll as the details say them: ", brass knuckles +1" (empty for none)."""
+    return "".join(f", {name} {n:+d}" for name, n in parts)
+
+
 def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
     """FightApp.update_detail(): the target or range, and the roll: attack against defense."""
     if is_self(a):
@@ -121,12 +126,20 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
     elif Q.rolls(a):
         am = R.mods(actor)[0]
         ep = R.escape_penalty(actor, a)
+        grid = getattr(getattr(actor, "scene", None), "grid", None)
         out.append(
             f"Attack: {Q.attack(a)} {R.stat(actor, Q.attack(a))}"
-            f" {Q.to_hit(a):+d} to-hit {am:+d} conditions" + (f" {-ep:+d} escaping the lock" if ep else "") + "\n"
+            f" {Q.to_hit(a):+d} to-hit {am:+d} conditions"
+            + (f" {-ep:+d} escaping the lock" if ep else "")
+            + _gear_terms(R.worn_parts(actor, "attack", a, actor, t, grid))
+            + "\n"
         )
         if t:
-            out.append(f"Defense: {Q.defense(a)} {R.stat(t, Q.defense(a))} {R.mods(t)[1]:+d} conditions\n")
+            out.append(
+                f"Defense: {Q.defense(a)} {R.stat(t, Q.defense(a))} {R.mods(t)[1]:+d} conditions"
+                + _gear_terms(R.worn_parts(t, "defense", a, actor, t, grid))
+                + "\n"
+            )
         else:
             out.append(f"Defense: {Q.defense(a)}\n")
         out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
@@ -179,7 +192,7 @@ class TurnPanel(Vertical):
 
     def any_item(self, a: dict) -> int | None:
         """A pack item the action can take (the first), else the first item, else None: to judge the action by."""
-        n = len(R.pack_of(self.fight.actor))
+        n = len(R.item_entries(self.fight.actor, a))
         return next((i for i in range(n) if self.item_problem(a, i) is None), 0 if n else None)
 
     def in_reach(self, o: dict) -> bool:
@@ -204,7 +217,8 @@ class TurnPanel(Vertical):
             sel.title = "Item"
             pack = [
                 (f"i{i}", Text(R.held_label(o), style="dim" if self.item_problem(a, i) else ""))
-                for i, o in enumerate(R.pack_of(self.fight.actor))
+                for i, o in enumerate(R.item_entries(self.fight.actor, a))
+                if not Q.wears(a) or R.wear_of(o)  # putting on: only the equipment of the pack
             ]
             sel.set_items(pack, sel.value)
             sel.display = True
@@ -268,8 +282,9 @@ class TurnPanel(Vertical):
         item = None
         if Q.takes_item(a):
             obj, item = None, self.chosen_item() if real else self.any_item(a)
-            if real and item is None and R.pack_of(self.fight.actor):
-                return "needs an item: pick one from the pack (o)"
+            if real and item is None and R.item_entries(self.fight.actor, a):
+                where = "what they wear" if Q.item_list(a) == "worn" else "the pack"
+                return f"needs an item: pick one from {where} (o)"
         t = None if is_self(a) else self.fight.selected_target()
         if not is_self(a) and t is None:
             return "needs a defender: select a target"

@@ -1094,6 +1094,8 @@ class RosterScreen(PanelKeys, ModalScreen):
         out.append(f"Holding: {R.held_label(R.st(c).get('holding')) or '-'}\n")
         if pack := R.pack_label(c):
             out.append(pack[0].upper() + pack[1:] + "\n")
+        if worn := R.worn_label(c):
+            out.append(worn[0].upper() + worn[1:] + "\n")
         if oid[0] == "l":
             near = {o["name"]: b["range"][R.fid(o)] for o in self.app.chars if R.fid(o) in b["range"]}
             out.append("Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n")
@@ -3727,6 +3729,8 @@ def sheet_card(path: str | Path | None) -> Text:
         out.append(f"\nholding {R.held_label(held)}")
     if packed := R.pack_label(R.Fighter.stub(data, status)):
         out.append(f"\n{packed}")
+    if worn := R.worn_label(R.Fighter.stub(data, status)):
+        out.append(f"\n{worn}")
     n = len(data.get("actions") or [])
     out.append(f"\n{n} own action{'' if n == 1 else 's'}", style="dim")
     return out
