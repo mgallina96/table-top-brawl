@@ -47,6 +47,9 @@ def object_words(o: dict) -> str:
     out += Q.inflict_words(o)
     if "breakable" in tags:
         out.append("breaks on a hit")
+    if isinstance(o.get("use"), dict) and (words := Q.use_words(o)):
+        n = Q.uses_left(o)
+        out.append(f"used ({n} use{'s' if n != 1 else ''}): " + ", ".join(words))
     if isinstance(o.get("range_mod"), dict) and o["range_mod"]:
         out.append(
             "to-hit "

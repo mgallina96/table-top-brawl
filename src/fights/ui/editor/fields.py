@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
 
-OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged
+OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged, consumable
 
 RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
 
@@ -35,7 +35,7 @@ class Field:
     """One field of a form: its dotted path, kind, label, help and choices."""
 
     path: str  # dotted path in the record ("requires.min_stat", "stats.STR")
-    kind: str  # text id enum bool flag int dice stat multi conds minstat csv anygroups toggle holding
+    kind: str  # text id enum bool flag int dice stat multi conds gives hurt minstat csv anygroups toggle holding
     label: str
     help: str
     choices: tuple = ()
@@ -529,7 +529,8 @@ OBJECT_SECTIONS = [
                 "tags",
                 "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
                 "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
-                "bleed), ranged (shot, not swung). Actions ask for them (requires.holding_tag).",
+                "bleed), ranged (shot, not swung), consumable (used up: needs a Use). Actions ask for them "
+                "(requires.holding_tag).",
             ),
             Field(
                 "requires",
@@ -568,8 +569,53 @@ OBJECT_SECTIONS = [
                 "A ranged object's to-hit change by distance, -10..3: apart, "
                 "striking, clinch, and far for 6 cells or more; empty = none.",
             ),
+            Field(
+                "uses",
+                "int",
+                "uses",
+                "A consumable: how many times it can be used (empty = once); the last use leaves the hand empty.",
+            ),
         ],
-    )
+    ),
+    (
+        "Use",
+        [
+            Field(
+                "use.heal",
+                "dice",
+                "heal",
+                "A consumable (tag consumable): dice of HP back for whoever it is used on, capped at max HP; it lifts "
+                "a downed fighter back up. The rows of Use together are what using it does; all empty = no use.",
+            ),
+            Field(
+                "use.stamina",
+                "int",
+                "stamina",
+                "Stamina back (capped at the maximum); a negative number takes stamina (to 0 at the least).",
+            ),
+            Field(
+                "use.remove",
+                "multi",
+                "remove",
+                "Conditions it ends (bleeding, poisoned, dazed, unconscious wakes them, ...).",
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "use.gives",
+                "gives",
+                "gives",
+                "Conditions it gives, good or bad (hastened, slowed, poisoned): 'turns' overrides how long it lasts; "
+                "a check (a stat and a dc: d10 + the stat meeting the dc) avoids that one.",
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "use.hurt",
+                "hurt",
+                "hurt",
+                "HP it costs whoever it is used on (never below 1); with a stat and a dc, a check that avoids it.",
+            ),
+        ],
+    ),
 ]
 
 OBJECT_FIELDS = [f for _, fs in OBJECT_SECTIONS for f in fs]
@@ -614,32 +660,34 @@ class FieldRow(Vertical):
                 yield Select(
                     [(c, c) for c in f.choices], allow_blank=f.blank, compact=True, tooltip=f.help, prompt="none"
                 )
-            elif f.kind == "minstat":
-                for s in R.STATS:
-                    yield Input(
-                        placeholder=s,
-                        type="integer",
-                        compact=True,
-                        classes="small stat",
-                        name=s,
-                        tooltip=f"{s} needed (empty = any)",
-                    )
-            elif f.kind == "rangemod":
-                for r in RANGE_KEYS:
-                    yield Input(
-                        placeholder=r,
-                        type="integer",
-                        compact=True,
-                        classes="small range",
-                        name=r,
-                        tooltip=f"to-hit {r} (empty = no change)",
-                    )
+            elif f.kind in ("minstat", "rangemod", "hurt"):
+                yield from self._small_inputs(f)
             elif f.kind == "multi":
                 with Grid(classes="ticks"):
                     for c in f.choices:
                         yield Tick(c, compact=True, name=c, tooltip=f.help)
-            elif f.kind == "conds":
-                yield CondList(f.choices, rolled=f.rolled)
+            elif f.kind in ("conds", "gives"):  # a consumable's gives: a check (stat and dc) instead of a margin
+                gives = f.kind == "gives"
+                yield CondList(f.choices, rolled=f.rolled and not gives, stats=tuple(STAT_SPECS) if gives else ())
+
+    @staticmethod
+    def _small_inputs(f: Field) -> ComposeResult:
+        """The widgets of a row of small boxes: a minimum per stat, a to-hit per distance, or HP with a check."""
+        if f.kind == "hurt":
+            yield Input(placeholder="HP", type="integer", compact=True, classes="small", name="hp", tooltip=f.help)
+            yield Select([(c, c) for c in STAT_SPECS], compact=True, prompt="no check", tooltip="check: the stat")
+            yield Input(placeholder="dc", type="integer", compact=True, classes="small", name="dc", tooltip="dc")
+            return
+        stat = f.kind == "minstat"
+        for key in R.STATS if stat else RANGE_KEYS:
+            yield Input(
+                placeholder=key,
+                type="integer",
+                compact=True,
+                classes="small stat" if stat else "small range",
+                name=key,
+                tooltip=f"{key} needed (empty = any)" if stat else f"to-hit {key} (empty = no change)",
+            )
 
     def templates(self) -> list:
         """The common objects a holding field offers: the editor's in memory (unsaved edits too)."""
@@ -650,8 +698,10 @@ class FieldRow(Vertical):
     def read(self) -> object:
         """The field's value in the record's terms (None: the field is absent)."""
         f, k = self.f, self.f.kind
-        if k in ("bool", "toggle", "flag", "holding", "multi", "conds"):
+        if k in ("bool", "toggle", "flag", "holding", "multi", "conds", "gives"):
             return self._read_choice(f, k)
+        if k == "hurt":
+            return self._read_hurt()
         if k in ("enum", "stat"):
             s = self.query_one(Select)
             return None if s.is_blank() else s.value
@@ -662,7 +712,7 @@ class FieldRow(Vertical):
         return self._read_text(k, raw)
 
     def _read_choice(self, f: Field, k: str) -> object:
-        """read() of a ticked or picked kind: bool, toggle, flag, holding, multi, conds."""
+        """read() of a ticked or picked kind: bool, toggle, flag, holding, multi, conds, gives."""
         if k in ("bool", "toggle"):
             return True if self.query_one(Checkbox).value else None
         if k == "flag":
@@ -676,6 +726,28 @@ class FieldRow(Vertical):
             on = {t.name for t in self.query(Tick) if t.value}
             return [c for c in f.choices if c in on] or None
         return self.query_one(CondList).value()
+
+    def _read_hurt(self) -> object:
+        """read() of a hurt field: the HP (None when empty), or {hp, check} with a stat and a dc."""
+        hp = self._named("hp").value.strip()
+        if not hp:
+            return None
+        stat, dc = self.query_one(Select), self._named("dc").value.strip()
+        if stat.is_blank() or not dc:
+            return int(hp)
+        return {"hp": int(hp), "check": {"stat": stat.value, "dc": int(dc)}}
+
+    def _write_hurt(self, v: object) -> None:
+        """write() of a hurt field: a number or {hp, check}."""
+        rec = v if isinstance(v, dict) else {"hp": v} if v is not None else {}
+        chk = rec.get("check") or {}
+        self._named("hp").value = "" if rec.get("hp") is None else str(rec["hp"])
+        self._write_choice(Field("", "stat", "", "", tuple(STAT_SPECS)), chk.get("stat"))
+        self._named("dc").value = str(chk.get("dc", ""))
+
+    def _named(self, name: str) -> Input:
+        """The row's Input called `name`."""
+        return next(i for i in self.query(Input) if i.name == name)
 
     @staticmethod
     def _read_text(k: str, raw: str) -> object:
@@ -700,13 +772,13 @@ class FieldRow(Vertical):
             self.query_one(Checkbox).value = bool(v)
         elif k == "flag":
             self.query_one(Checkbox).value = bool(f.default if v is None else v)
-        elif k == "holding":
-            self._write_holding(v)
+        elif k in ("holding", "hurt"):
+            (self._write_holding if k == "holding" else self._write_hurt)(v)
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
             for t in self.query(Tick):
                 t.value = t.name in vals
-        elif k == "conds":
+        elif k in ("conds", "gives"):
             self.query_one(CondList).set_value(v)
         elif k in ("enum", "stat"):
             self._write_choice(f, v)
@@ -764,7 +836,7 @@ class FieldRow(Vertical):
         if k == "multi":
             vals = [v] if isinstance(v, str) else list(v)
             return [c for c in self.f.choices if c in vals] or None
-        if k == "conds":
+        if k in ("conds", "gives"):
             out = []
             for e in v:
                 out.append(e["cond"] if isinstance(e, dict) and set(e) == {"cond"} else e)

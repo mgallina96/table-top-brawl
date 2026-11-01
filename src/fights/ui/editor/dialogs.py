@@ -32,10 +32,33 @@ if TYPE_CHECKING:
 class CondRow(Horizontal):
     """One condition row of a CondList: the condition, its min_margin, its turns and a remove button."""
 
-    def __init__(self, entry: dict | str | None, choices: list[str], *, rolled: bool = True) -> None:
-        """Set up the row for `entry` (a name, a {cond, min_margin, turns} dict or None), offering `choices`."""
+    def __init__(self, entry: dict | str | None, choices: list[str], *, rolled: bool = True, stats: tuple = ()) -> None:
+        """Set up the row for `entry` (a name, a {cond, min_margin, turns} dict or None), offering `choices`.
+
+        With `stats` (a consumable's `gives`), the row has a check instead of a margin: a stat and a dc.
+        """
         super().__init__(classes="condrow")
         cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
+        chk = (entry.get("check") if isinstance(entry, dict) else None) or {}
+        self.stats = stats
+        stat_opts = [(x, x) for x in stats] + (
+            [(chk["stat"], chk["stat"])] if chk.get("stat") not in (None, *stats) else []
+        )
+        self.stat = Select(
+            stat_opts,
+            value=chk.get("stat") or Select.NULL,
+            prompt="no check",
+            compact=True,
+            tooltip="check: the stat the person rolls (d10 + stat) to avoid it (empty = no check)",
+        )
+        self.dc = Input(
+            str(chk.get("dc", "")),
+            placeholder="dc",
+            type="integer",
+            compact=True,
+            classes="small",
+            tooltip="check: meeting this dc avoids it",
+        )
         margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
         turns = "" if isinstance(entry, str) or entry is None else str(entry.get("turns", ""))
         opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
@@ -57,21 +80,24 @@ class CondRow(Horizontal):
             tooltip="turns: how long it lasts (empty = the condition's default)",
         )
         self.gone = False
-        self.show_margin(rolled=rolled)
+        self.show_margin(rolled=rolled and not stats)
 
     def show_margin(self, *, rolled: bool) -> None:
         """The margin box only where a roll decides; one already filled in stays, so it can be cleared.
 
         The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint warns about
-        it).
+        it). A row with a check never shows it.
         """
-        self.margin.display = rolled or bool(self.margin.value.strip())
+        self.margin.display = not self.stats and (rolled or bool(self.margin.value.strip()))
 
     def compose(self) -> ComposeResult:
         """The row's widgets: the condition, the margin, the turns and the remove button."""
         yield self.sel
         yield self.margin
         yield self.turns
+        if self.stats:
+            yield self.stat
+            yield self.dc
         yield Button("x", classes="del", compact=True, tooltip="remove this condition")
 
     def entry(self) -> dict | str | None:
@@ -80,8 +106,10 @@ class CondRow(Horizontal):
             return None
         e = {"cond": self.sel.value}
         for key, inp in (("min_margin", self.margin), ("turns", self.turns)):
-            if inp.value.strip():
+            if inp.value.strip() and not (key == "min_margin" and self.stats):
                 e[key] = int(inp.value)
+        if self.stats and not self.stat.is_blank() and self.dc.value.strip():
+            e["check"] = {"stat": self.stat.value, "dc": int(self.dc.value)}
         return e["cond"] if len(e) == 1 else e
 
 
@@ -96,11 +124,15 @@ class CondList(Vertical):
             super().__init__()
             self.cond_list = cond_list
 
-    def __init__(self, choices: list[str], *, rolled: bool = True) -> None:
-        """Set up the list offering `choices`; `rolled`: a roll decides the conditions (margin boxes shown)."""
+    def __init__(self, choices: list[str], *, rolled: bool = True, stats: tuple = ()) -> None:
+        """Set up the list offering `choices`; `rolled`: a roll decides the conditions (margin boxes shown).
+
+        `stats`: the rows carry a check (a stat of these and a dc) instead of a margin.
+        """
         super().__init__(classes="condlist")
         self.choices = choices
         self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
+        self.stats = stats
 
     def set_rolled(self, *, rolled: bool) -> None:
         """Show or hide every row's margin box (`rolled`: a roll decides)."""
@@ -123,7 +155,7 @@ class CondList(Vertical):
             r.remove()
         add = self.query_one(".add")
         for e in entries or []:
-            self.mount(CondRow(e, self.choices, rolled=self.rolled), before=add)
+            self.mount(CondRow(e, self.choices, rolled=self.rolled, stats=self.stats), before=add)
 
     def value(self) -> list | None:
         """The rows' entries as the file writes them (None: none)."""
@@ -134,7 +166,7 @@ class CondList(Vertical):
         """+ add condition: a new row, focused; a row's x: the row removed, Removed posted."""
         ev.stop()
         if ev.button.has_class("add"):
-            row = CondRow(None, self.choices, rolled=self.rolled)
+            row = CondRow(None, self.choices, rolled=self.rolled, stats=self.stats)
             self.mount(row, before=self.query_one(".add"))
             row.call_after_refresh(row.sel.focus)
             return

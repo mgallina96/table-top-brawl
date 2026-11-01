@@ -1070,7 +1070,7 @@ class RosterScreen(PanelKeys, ModalScreen):
             if b.get(f"{kind}_stacks"):
                 conds += f" ({kind} x{b[f'{kind}_stacks']})"
         out.append(f"Conditions: {conds}\n")
-        out.append(f"Holding: {b['holding'] or '-'}\n")
+        out.append(f"Holding: {R.held_label(R.st(c).get('holding')) or '-'}\n")
         if oid[0] == "l":
             near = {o["name"]: b["range"][R.fid(o)] for o in self.app.chars if R.fid(o) in b["range"]}
             out.append("Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n")
@@ -3694,7 +3694,7 @@ def sheet_card(path: str | Path | None) -> Text:
         f"\ninitiative{NBSP}{R.initiative_of(data)} · speed{NBSP}{R.speed(R.Fighter.stub(data, status))}"
     )
     if held := status.get("holding"):
-        out.append(f"\nholding {held['name']}")
+        out.append(f"\nholding {R.held_label(held)}")
     n = len(data.get("actions") or [])
     out.append(f"\n{n} own action{'' if n == 1 else 's'}", style="dim")
     return out
