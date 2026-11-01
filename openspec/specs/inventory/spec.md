@@ -23,11 +23,12 @@ included) without `at`.
 ### Requirement: Weight and capacity
 
 An object's weight SHALL be its `weight` when set, else 1 when tagged `light`, 8 when tagged `heavy`, else 1 + its
-STR requirement and at least 2. A fighter's capacity SHALL be 2 × STR + 2, and the pack's load the sum of its items'
-weights; the held object SHALL not count. An object tagged `bulky` SHALL never go into a pack. Putting an object in
+STR requirement and at least 2. A fighter's capacity SHALL be 2 × STR + 2 (the STR with the worn gear's bonuses), and
+the pack's load the sum of the weights of its items and of the equipment the fighter wears (equipment, Worn gear);
+the held object SHALL not count. An object tagged `bulky` SHALL never go into a pack. Putting an object in
 the pack SHALL be refused when it is bulky ("chair is too bulky to stow") or when it would take the load past the
-capacity ("no room for baseball bat (5): pack 7/10"). A sheet whose starting pack is over capacity or holds a bulky
-object SHALL be a lint error.
+capacity ("no room for baseball bat (5): pack 7/10"). A sheet whose starting pack and worn gear together are over
+capacity or whose pack holds a bulky object SHALL be a lint error.
 
 #### Scenario: Derived weights
 
@@ -51,6 +52,12 @@ object SHALL be a lint error.
 
 - **WHEN** a sheet with STR 2 (capacity 6) starts with a dumbbell in its pack
 - **THEN** the sheet lint has an error naming the pack's load 8 of 6
+
+#### Scenario: The jacket weighs too
+
+- **WHEN** a fighter with STR 4 (capacity 10) wears a leather jacket (3), has a pack of weight 6 and stows a kitchen
+  knife (2)
+- **THEN** it is refused ("no room for kitchen knife (2): pack 9/10")
 
 ### Requirement: Drawing and stowing
 

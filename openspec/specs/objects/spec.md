@@ -14,8 +14,11 @@ from d4 to d12), `damage_stat` (a stat or "A|B"), `bleeds` (true/false), `inflic
 stamina; `remove` a list of conditions; `gives` a list of conditions, each a name or `{cond, turns, check}`; `hurt`
 the HP it costs, a number of at least 1 or `{hp, check}`; a `check` is `{stat, dc}`) and `uses` (how many times it can
 be used, at least 1, absent meaning 1) and `weight` (at least 1; absent, it is derived: inventory, Weight and
-capacity). An object with `use` SHALL carry the tag `consumable`, and the tag
-`consumable` or a `uses` SHALL need a `use`. The same record SHALL be used on the ground, in a character's hands and in common templates, and copying an
+capacity) and `wear` (what wearing it does: its `slot` and at least one effect, equipment, Equipment pieces). An
+object with `use` SHALL carry the tag `consumable`, and the tag
+`consumable` or a `uses` SHALL need a `use`. An object with `wear` SHALL carry the tag `equipment`, the tag
+`equipment` SHALL need a `wear`, and an object SHALL not have both `use` and `wear`. The same record SHALL be used on
+the ground, in a character's hands, in a pack, worn and in common templates, and copying an
 object SHALL copy the whole record, its `uses` left included.
 
 #### Scenario: A torch
@@ -56,6 +59,11 @@ object SHALL copy the whole record, its `uses` left included.
 
 - **WHEN** an object is `{"name": "sack of coins", "tags": ["throwable"], "weight": 6}`, and another has `"weight": 0`
 - **THEN** the first is accepted and the second rejected
+
+#### Scenario: Worn and used
+
+- **WHEN** an object tagged `equipment` and `consumable` has both a `wear` and a `use`
+- **THEN** it is rejected, saying an object has a `use` or a `wear`, not both
 
 ### Requirement: The ground pool
 
@@ -334,4 +342,21 @@ The common objects `chair`, `bar stool`, `water bucket`, `big stone`, `pool cue`
 
 - **WHEN** the common chair is spawned
 - **THEN** its tags include `bulky`
+
+### Requirement: Common equipment
+
+The common objects SHALL include, each tagged `equipment`:
+- `leather jacket` (body, weight 3): soak blunt 1 and sharp 1;
+- `kevlar vest` (body, weight 5): soak shot 3 and sharp 1, AGI −1;
+- `motorcycle helmet` (head, light, weight 2): soak blunt 2, resist dazed with an END check of dc 8;
+- `gas mask` (head, light, weight 1): immune to poisoned and blinded, WIT −1;
+- `work gloves` (hands, light, weight 1): attack +1 for grapples;
+- `brass knuckles` (hands, light, weight 1): attack +1 for strikes;
+- `steel-toe boots` (feet, weight 3): soak fall 2, resist slowed with a STR check of dc 7;
+- `lucky charm` (accessory, light, weight 1): NRV +1.
+
+#### Scenario: The common pieces
+
+- **WHEN** the common objects are loaded
+- **THEN** the eight pieces are there, each with its slot, and every one passes the object lint
 
