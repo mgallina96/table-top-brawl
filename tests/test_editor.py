@@ -51,7 +51,7 @@ def rating(monkeypatch, fewer_sims):
 
 @pytest.fixture
 def data(tmp_path):
-    """Copies of the real common actions, creatures, objects, maps, scenarios, tournaments and tilesets, one real sheet, empty
+    """Copies of the real common actions, creatures, objects, maps, scenarios, tournaments, campaigns and tilesets, one real sheet, empty
     mirror folders (refs/common_actions and its sibling refs/common_objects, as the skill's references/) and an
     empty logs folder."""
     shutil.copytree(paths.DATA / "common" / "actions", tmp_path / "common_actions")
@@ -65,6 +65,7 @@ def data(tmp_path):
     shutil.copytree(paths.DATA / "scenarios", tmp_path / "scenarios")
     shutil.copytree(paths.DATA / "tiles", tmp_path / "tiles")
     shutil.copytree(paths.DATA / "tournaments", tmp_path / "tournaments")
+    shutil.copytree(paths.DATA / "campaigns", tmp_path / "campaigns")
     (tmp_path / "logs").mkdir()
     return tmp_path
 
@@ -77,7 +78,7 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
     app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles=tiles,
                       scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
-                      tournaments=d / "tournaments")
+                      tournaments=d / "tournaments", campaigns=d / "campaigns")
     show = app.records.show_stats
 
     def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
@@ -1745,7 +1746,7 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     assert R.blocking(grid, (4, 4)) and R.blocking(grid, (4, 9))
     # nothing that refers to the map is touched: sheets, no fight.state, no fight.settings
     assert sheet.read_bytes() == sheet_before
-    assert sorted(p.name for p in data.iterdir()) == ["common_actions", "common_creatures", "fighters", "logs",
+    assert sorted(p.name for p in data.iterdir()) == ["campaigns", "common_actions", "common_creatures", "fighters", "logs",
                                                      "maps", "objects", "refs", "scenarios", "tiles",
                                                      "tournaments"]
     assert not list(mirror(data).iterdir()) and not list((data / "logs").iterdir())

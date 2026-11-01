@@ -207,6 +207,7 @@ from fights.ui.editor.fields import (  # re-exported: editor.FIELDS, editor.Fiel
     common_object,
 )
 from fights.ui.editor.tournaments import TournamentForm  # re-exported: editor.TournamentForm
+from fights.ui.editor.campaigns import CampaignForm  # re-exported: editor.CampaignForm
 from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc, ...
     ConfirmScreen,
     Source,
@@ -240,6 +241,8 @@ from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc
     load_scenarios,
     TournamentDoc,
     load_tournaments,
+    CampaignDoc,
+    load_campaigns,
     TilesetDoc,
     load_tilesets,
     _put_problems,
@@ -282,10 +285,11 @@ AREA_OF_KIND = {
     "map": "map_form",
     "scenario": "scenario_form",
     "tournament": "tournament_form",
+    "campaign": "campaign_form",
     "tileset": "tileset_form",
     "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
-FORM_MODES = ("object", "tileset", "map", "scenario", "tournament")  # a record with its own form area (app.<mode>_form)
+FORM_MODES = ("object", "tileset", "map", "scenario", "tournament", "campaign")  # with a form area: app.<mode>_form
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -294,6 +298,7 @@ MODE_KIND = {
     "map": "map",
     "scenario": "scenario",
     "tournament": "tournament",
+    "campaign": "campaign",
     "tileset": "tileset",
 }  # the open form -> what New / Copy / Delete act on
 
@@ -399,6 +404,20 @@ class EditorApp(App):
     .lline Button { min-width: 3; margin-right: 1; }
     #form-scenario { padding: 0 1; }
     #form-tournament { padding: 0 1; }
+    #form-campaign { padding: 0 1; }
+    .cphead { color: $text-muted; margin-top: 1; }
+    .cpbar { height: 1; }
+    .cpbar Button { margin-right: 1; min-width: 4; }
+    .cpbar Select { width: 32; margin-right: 1; }
+    #cp-roster { height: auto; max-height: 12; }
+    #cp-anyone { height: auto; }
+    #cp-stepbox, #cp-sets, #cp-joins, #cp-next, #cp-endings { height: auto; }
+    .cprow { height: 1; layout: grid; grid-gutter: 0 1; }
+    .cpset, .cpjoin { grid-size: 3; grid-columns: 1fr 1fr 3; }
+    .cpnext { grid-size: 6; grid-columns: 12 1fr 1fr 1fr 3 3; }
+    .cpend { grid-size: 4; grid-columns: 1fr 10 2fr 3; }
+    .cprow Button { min-width: 3; }
+    .cprow Input, .cprow Select { width: 100%; }
     .tnline { height: 1; margin-bottom: 1; }
     .tnline Label { width: 14; }
     .tnline Input { width: 1fr; }
@@ -480,6 +499,7 @@ class EditorApp(App):
         tilesets: Path | None = None,
         logs: Path | None = paths.LOGS,
         tournaments: Path | None = R.TOURNAMENTS_PATH,
+        campaigns: Path | None = R.CAMPAIGNS_PATH,
     ) -> None:
         """Set up the editor on the folders it edits (`tiles`: the painter's tileset, None: by the theme)."""
         super().__init__()
@@ -489,6 +509,10 @@ class EditorApp(App):
         self.tournaments, self.skipped_tournaments = load_tournaments(self.tournaments_root)
         self.tournament: TournamentDoc | None = None  # the tournament the middle panel is editing (mode "tournament")
         self._tournament_timer = None
+        self.campaigns_root = None if campaigns is None else Path(campaigns)
+        self.campaigns, self.skipped_campaigns = load_campaigns(self.campaigns_root)
+        self.campaign: CampaignDoc | None = None  # the campaign the middle panel is editing (mode "campaign")
+        self._campaign_timer = None
         self._init_owners(common, creatures, fighters, mirror)
         self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
 
@@ -632,6 +656,7 @@ class EditorApp(App):
         self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
         self.scenarios_node = tree.root.add("Scenarios", data={"scenarios": True}, expand=False)
         self.groups["tournament"] = tree.root.add("Tournaments", data={"group": "tournament"}, expand=False)
+        self.groups["campaign"] = tree.root.add("Campaigns", data={"group": "campaign"}, expand=False)
         self.groups["tileset"] = tree.root.add("Tilesets", data={"group": "tileset"}, expand=False)
         self.folders.fill_all()  # each one-file kind's folders, then its records (the fighters' with their actions)
         for what, skipped, why in (
@@ -639,6 +664,7 @@ class EditorApp(App):
             ("maps", self.skipped_maps, "is not a JSON object"),
             ("scenarios", self.skipped_scenarios, "is not a JSON object"),
             ("tournaments", self.skipped_tournaments, "is not a JSON object"),
+            ("campaigns", self.skipped_campaigns, "is not a JSON object"),
             ("tiles", self.skipped_tilesets, "is not a JSON object"),
         ):
             for rel in skipped:
@@ -706,7 +732,7 @@ class EditorApp(App):
         """
         if self.mode == "action":
             return self.action
-        if self.mode in ("map", "scenario", "tournament"):
+        if self.mode in ("map", "scenario", "tournament", "campaign"):
             return getattr(self, self.mode).data
         if self.mode == "object":
             return self.object.obj
@@ -771,8 +797,8 @@ class EditorApp(App):
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
 
     def file_docs(self) -> list:
-        """Every live record that is a whole file of its own: maps, scenarios, tournaments, tilesets."""
-        return [*self.maps, *self.scenarios, *self.tournaments, *self.tilesets]
+        """Every live record that is a whole file of its own: maps, scenarios, tournaments, campaigns, tilesets."""
+        return [*self.maps, *self.scenarios, *self.tournaments, *self.campaigns, *self.tilesets]
 
     def entry_sources(self) -> list:
         """Every file of records kept in a list (common actions, creatures, objects), once each.
@@ -879,6 +905,11 @@ class EditorApp(App):
     def tournament_form(self) -> TournamentForm:
         """The tournament area: its fields, participants and rounds (editor/tournaments.py)."""
         return self.main.query_one(TournamentForm)
+
+    @property
+    def campaign_form(self) -> CampaignForm:
+        """The campaign area: its fields, roster, steps and endings (editor/campaigns.py)."""
+        return self.main.query_one(CampaignForm)
 
     @property
     def map_form(self) -> MapForm:
@@ -1014,11 +1045,13 @@ class EditorApp(App):
         if doc.node is not None:
             doc.node.remove()
             doc.node = None
-        if doc in (self.map, self.scenario, self.tournament, self.tileset_doc):
+        if doc in (self.map, self.scenario, self.tournament, self.campaign, self.tileset_doc):
             if doc is self.scenario:
                 self.scenario = None
             if doc is self.tournament:
                 self.tournament = None
+            if doc is self.campaign:
+                self.campaign = None
             if doc is self.tileset_doc:
                 self.tileset_doc = None
             self.clear_panel()
@@ -1116,6 +1149,7 @@ class EditorApp(App):
             (self.maps, self.map_form.map_problems),
             (self.scenarios, self.scenario_form.scenario_problems),
             (self.tournaments, self.tournament_form.tournament_problems),
+            (self.campaigns, self.campaign_form.campaign_problems),
         ):
             for d in docs:
                 if d.source.dirty:
@@ -1177,7 +1211,7 @@ class EditorApp(App):
                 self.save_source(d.source)
                 d.source.dirty, d.new = False, False
                 saved.append(d.source.rel)
-        for d in [*self.scenarios, *self.tournaments, *self.tilesets]:
+        for d in [*self.scenarios, *self.tournaments, *self.campaigns, *self.tilesets]:
             if d.source.dirty:
                 self.save_source(d.source)
                 d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
@@ -1256,6 +1290,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tournaments", default=str(R.TOURNAMENTS_PATH), help="folder of tournament files (subfolders included)"
     )
+    p.add_argument("--campaigns", default=str(R.CAMPAIGNS_PATH), help="folder of campaign files (subfolders included)")
     p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
@@ -1286,6 +1321,7 @@ def main(argv: list[str] | None = None) -> int:
         objects=Path(args.objects),
         tilesets=Path(args.tilesets),
         tournaments=Path(args.tournaments),
+        campaigns=Path(args.campaigns),
     ).run()
     return 0
 

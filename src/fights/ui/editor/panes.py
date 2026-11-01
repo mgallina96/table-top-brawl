@@ -17,6 +17,7 @@ from fights.ui.editor.objects import ObjectForm
 from fights.ui.editor.records import RecordForm
 from fights.ui.editor.scenarios import ScenarioForm
 from fights.ui.editor.tiles import TilesetForm
+from fights.ui.editor.campaigns import CampaignForm
 from fights.ui.editor.tournaments import TournamentForm
 from fights.ui.panels import Panel, focus_panel, shown, title_with_key
 
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
 # on the tab's label for the form and the JSON. The letters avoid the tree's `m`, the painter's `r o e -`, the
 # placer's `f s o w z c v` and the map's `h j k l H J K L c z`.
 TREE = Panel("tree", "Records", "t")
-FORM = Panel("form|form-sheet|form-creature|form-object|form-tournament", "Form", "F")  # the open one
+FORM = Panel("form|form-sheet|form-creature|form-object|form-tournament|form-campaign", "Form", "F")  # the open one
 JSON = Panel("json", "JSON", "n")
 EDITOR_PANELS = (
     TREE,
@@ -127,6 +128,7 @@ class CenterPane(Vertical):
                 yield TilesetForm(id="form-tileset")
                 yield ScenarioForm(id="form-scenario")
                 yield TournamentForm(id="form-tournament")
+                yield CampaignForm(id="form-campaign")
             with TabPane(title_with_key(JSON), id="jsontab"):
                 yield TextArea(id="json", tab_behavior="indent")
                 with Horizontal(id="jsonbar"):

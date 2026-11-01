@@ -32,20 +32,29 @@ if TYPE_CHECKING:
     from fights.editor import EditorApp
 
 
-KINDS = ("fighter", "map", "scenario", "tournament", "tileset")  # the one-file kinds, which have folders
+KINDS = ("fighter", "map", "scenario", "tournament", "campaign", "tileset")  # the one-file kinds, with folders
 ROOT_ATTR = {
     "fighter": "fighters_root",
     "map": "maps_root",
     "scenario": "scenarios_root",
     "tournament": "tournaments_root",
+    "campaign": "campaigns_root",
     "tileset": "tilesets_root",
 }  # where the app keeps each kind's folder
-NODE_KEY = {"fighter": "owner", "map": "map", "scenario": "scenario", "tournament": "tournament", "tileset": "tileset"}
+NODE_KEY = {
+    "fighter": "owner",
+    "map": "map",
+    "scenario": "scenario",
+    "tournament": "tournament",
+    "campaign": "campaign",
+    "tileset": "tileset",
+}
 SOURCE_KIND = {
     "sheet": "fighter",
     "map": "map",
     "scenario": "scenario",
     "tournament": "tournament",
+    "campaign": "campaign",
     "tileset": "tileset",
 }
 WORDS = {
@@ -53,6 +62,7 @@ WORDS = {
     "map": "maps",
     "scenario": "scenarios",
     "tournament": "tournaments",
+    "campaign": "campaigns",
     "tileset": "tilesets",
 }
 MARK = "● "  # before a marked record's label
@@ -136,7 +146,8 @@ class Folders:
         ed = self.editor
         if kind == "fighter":
             return ed.sheet_owners()
-        return {"map": ed.maps, "scenario": ed.scenarios, "tournament": ed.tournaments, "tileset": ed.tilesets}[kind]
+        records = {"map": ed.maps, "scenario": ed.scenarios, "tournament": ed.tournaments, "tileset": ed.tilesets}
+        return (records | {"campaign": ed.campaigns})[kind]
 
     @staticmethod
     def kind_of(rec: object) -> str | None:
@@ -164,7 +175,7 @@ class Folders:
         d = (node.data if node is not None else None) or {}
         if "action" in d or "category" in d:
             return None
-        for key in ("owner", "map", "scenario", "tournament", "tileset"):
+        for key in ("owner", "map", "scenario", "tournament", "campaign", "tileset"):
             rec = d.get(key)
             if rec is not None and self.kind_of(rec) is not None:
                 return rec
@@ -482,7 +493,7 @@ class Folders:
             self.editor.records.rebuild_matchups()
         self.editor.show_dirty()
         self.cursor_to(focus)
-        if self.editor.mode in ("map", "scenario", "tournament", "tileset", "sheet"):
+        if self.editor.mode in ("map", "scenario", "tournament", "campaign", "tileset", "sheet"):
             self.editor.changed(recompute=False)
 
     # ------------------------------------------------------------------ save
@@ -583,6 +594,11 @@ class LinkRewriter:
             changed = False
             people = [*doc.participants(), *(m for t in doc.teams() or [] for m in t.get("members", []))]
             for e in people:
+                changed |= self.sheet_link(doc, e)
+            doc.source.dirty |= changed
+        for doc in self.editor.campaigns:
+            changed = False
+            for e in doc.people():
                 changed |= self.sheet_link(doc, e)
             doc.source.dirty |= changed
 

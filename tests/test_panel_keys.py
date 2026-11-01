@@ -82,6 +82,7 @@ ONE_PANEL = {
     "PresetPickScreen": "one list",
     "ParticipantPickScreen": "one list",
     "RoundPickScreen": "one list",
+    "StepScenarioPickScreen": "one list",
 }
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
@@ -98,7 +99,7 @@ TABLES = {
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
     "EditorApp": {
         "tree": "t",
-        "form|form-sheet|form-creature|form-object|form-tournament": "F",
+        "form|form-sheet|form-creature|form-object|form-tournament|form-campaign": "F",
         "json": "n",
         "right": "i",
         "painter|placer": "M",
