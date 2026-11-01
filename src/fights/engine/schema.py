@@ -688,6 +688,52 @@ class RollParams(Strict):
     )
 
 
+AREA_SHAPES = ("burst", "around", "line", "cone")
+# what an area action can't carry: the requirements on one defender (the steps say their own, steps.action_problem())
+AREA_REFUSED_REQUIRES = (
+    "target_has",
+    "target_has_any",
+    "target_not",
+    "target_pinned_by_self",
+    "target_holding",
+    "target_pins_someone",
+    "not_in_reach",
+    "clinched",
+    "target_type",
+    "target_tags",
+    "target_tags_any",
+    "target_tags_not",
+    "target_near",
+    "target_size",
+    "target_vs_self",
+)
+
+
+class Area(Strict):
+    """An area action's `area`: the shape of the cells it catches and how big it is."""
+
+    shape: Literal[AREA_SHAPES] = Field(
+        description="burst: every cell within size of an aimed cell (thrown). around: every cell within size of the "
+        "actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: "
+        "the cells within size of the actor in a quarter turn toward the aimed cell."
+    )
+    size: Annotated[int, _at_least(1)] = Field(
+        description="How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's "
+        "length, the cone's depth."
+    )
+    aim_range: Annotated[int, _at_least(1)] | None = Field(
+        None, description="A burst only (and needed there): how many cells from the actor the aimed cell may be."
+    )
+
+    @model_validator(mode="after")
+    def _aim(self) -> Self:
+        if self.shape == "burst" and self.aim_range is None:
+            fail("a burst needs aim_range", whole=True)
+        if self.shape != "burst" and self.aim_range is not None:
+            fail("aim_range is for a burst", whole=True)
+        return self
+
+
 class Action(Strict):
     """An action as the engine reads it (common pool, creature template or sheet).
 
@@ -699,7 +745,8 @@ class Action(Strict):
     description: str | None = None
     narration: Narration = None  # explicit null is an error
     category: Category
-    target: Literal["self", "opponent"]
+    target: Literal["self", "opponent", "area"]
+    area: Area = None  # target "area" only (and needed there); an explicit null is an error
     range: list[Range] = []
     cost: Annotated[int, _at_least(0)] = 0
     roll: RollParams = None  # absent = automatic; an explicit null is an error
@@ -716,8 +763,10 @@ class Action(Strict):
     def _shape(self) -> Self:
         from fights.engine import steps  # noqa: PLC0415  the step classes import this module
 
-        opp = self.target == "opponent"
+        opp = self.target in ("opponent", "area")
         roll = self.roll
+        if why := self._area_problem():
+            fail(why, whole=True)
         if roll is not None:
             if opp and roll.against != "target":
                 fail("roll.against: clinchers is for a self action", whole=True)
@@ -728,6 +777,21 @@ class Action(Strict):
         if problem := steps.action_problem(self.model_dump(exclude_defaults=False)):
             fail(problem, whole=True)
         return self
+
+    def _area_problem(self) -> str | None:
+        """What an area action needs (an `area`, a roll) and refuses (a range, a requirement on one defender)."""
+        if self.target != "area":
+            return "area is for an action with target: area" if self.area is not None else None
+        req = self.requires.model_dump(exclude_defaults=True)
+        bad = next((k for k in AREA_REFUSED_REQUIRES if k in req), None)
+        problems = (
+            (self.area is None, "an area action needs an area"),
+            (self.roll is None, "an area action needs a roll"),
+            (self.roll is not None and self.roll.charge, "roll.charge has no effect in an area action"),
+            (bool(self.range), "an area action has no range (its area says where it reaches)"),
+            (bad is not None, f"requires.{bad}: an area action has no one defender"),
+        )
+        return next((why for found, why in problems if found), None)
 
 
 def _loose_steps(name: str) -> Callable[[object], object]:

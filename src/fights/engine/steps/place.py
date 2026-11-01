@@ -330,10 +330,11 @@ class Disengage(Step):
 
 
 class Push(Step):
-    """The defender is pushed straight away from the actor, stopping before a wall or someone else."""
+    """The defender is pushed straight away from the actor (an area's: from its origin), stopping before a wall."""
 
     kind = "push"
     arranged = False  # the arena is open
+    targets = ("opponent", "area")
     against_fixed = "moved"
     against_bigger = "move"
     conflicts = ("dash", "disengage", "drag")
@@ -344,7 +345,8 @@ class Push(Step):
         actor, target, ev = ctx.actor, ctx.target, ctx.ev
         info: dict = {}
         p0 = R.position(target)
-        left = R.push(target, actor, p["cells"], ctx.scene, ctx.grid, info=info, trail=ctx.trail)
+        frm = (ctx.extras.get("area") or {}).get("push_from")  # an area pushes away from where it comes from
+        left = R.push(target, actor, p["cells"], ctx.scene, ctx.grid, info=info, trail=ctx.trail, frm=frm)
         moved = p0 is not None and R.position(target) != p0
         if info.get("slid"):  # skidded on across sliding ground
             ev.emit(EV.Slid(who=R.fid(target), cells=tuple(tuple(c) for c in info["slid"]), on=info["slid_on"]))

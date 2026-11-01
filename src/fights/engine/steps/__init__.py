@@ -334,6 +334,8 @@ def _place_problem(step: Step, p: dict, a: dict, name: str) -> str | None:
     if name not in step.lists:
         return f"can't go in {name}"
     if a["target"] not in step.targets:
+        if a["target"] == "area":
+            return "can't be in an area action (it needs one defender)"
         return "only on a self action" if step.targets == ("self",) else "only on an opponent action"
     if p.get("min_margin") and name not in query.HIT_LISTS:
         return f"min_margin has no effect in {name} (nothing is rolled there)"

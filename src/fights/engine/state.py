@@ -483,8 +483,8 @@ class Command:
     `action` is an id in the actor's pool or an inline action (tests, balance, the editor); `object` an index into the
     state's ground (a pick-up from the ground) or a new object; `item` an index into the actor's pack (a draw, a use
     from the pack); `others` the scene beside the actor and target (None:
-    everyone present); `to`, `then`, `away` and `land` are engine cells; `env` the scene tags for this command (None:
-    the state's).
+    everyone present); `to`, `then`, `away`, `land` and `aim` (the cell an area action is aimed at) are engine cells;
+    `env` the scene tags for this command (None: the state's).
     """
 
     actor: str
@@ -499,6 +499,7 @@ class Command:
     land: tuple | None = None
     env: frozenset[str] | None = None
     item: int | None = None
+    aim: tuple | None = None
 
     def __post_init__(self) -> None:
         """Turn fighters into ids, cells into tuples, `others` into a tuple and `env` into a frozenset."""
@@ -509,7 +510,7 @@ class Command:
         if self.others is not None:
             ids = (o if isinstance(o, str) else command_id(o) for o in self.others)
             setter(self, "others", tuple(i for i in ids if i is not None))  # a missing target in the list is no one
-        for k in ("to", "then", "away", "land"):
+        for k in ("to", "then", "away", "land", "aim"):
             if getattr(self, k) is not None:
                 setter(self, k, tuple(getattr(self, k)))
         if self.env is not None:
@@ -529,7 +530,7 @@ class Command:
             out["object"] = self.object
         if self.item is not None:
             out["item"] = self.item
-        for k in ("to", "then", "away", "land"):
+        for k in ("to", "then", "away", "land", "aim"):
             if getattr(self, k) is not None:
                 out[k] = R.from_cell(getattr(self, k), grid)
         if self.env is not None:
@@ -544,7 +545,7 @@ class Command:
         kw: dict = {k: rec[k] for k in ("actor", "action", "target", "compel_target", "object", "item") if k in rec}
         if "others" in rec:
             kw["others"] = tuple(rec["others"])
-        for k in ("to", "then", "away", "land"):
+        for k in ("to", "then", "away", "land", "aim"):
             if k in rec:
                 kw[k] = R.to_cell(rec[k], grid)
         if "env" in rec:

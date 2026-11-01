@@ -305,9 +305,17 @@ class ThrowHeld(Step):
 
     kind = "throw_held"
     arranged = False  # the held object comes with requires.holding_tag
+    targets = ("opponent", "area")
     lists = ("always",)
     stage = "range_first"
     SLOT = 7.0
+
+    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
+        """In an area action, only a burst is thrown (it lands on the aimed cell)."""
+        spec = Q.area(a)
+        if spec is not None and spec["shape"] != "burst":
+            return "an area action throws only in a burst"
+        return None
 
     def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
         """Within throwing range."""
@@ -315,11 +323,12 @@ class ThrowHeld(Step):
         return "too far to throw" if d is not None and d > R.THROW_RANGE else None
 
     def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
-        """Out of the hand onto the defender's cell (`ObjectThrown`)."""
+        """Out of the hand onto the defender's cell, or an area's aimed cell (`ObjectThrown`)."""
         held = ctx.held
         if held:
-            R.drop_held(ctx.actor, at=R.position(ctx.target))
-            ctx.ev.emit(EV.ObjectThrown(by=R.fid(ctx.actor), item=held["name"], to=R.position(ctx.target)))
+            to = ctx.aim if Q.area(ctx.a) else R.position(ctx.target)
+            R.drop_held(ctx.actor, at=to)
+            ctx.ev.emit(EV.ObjectThrown(by=R.fid(ctx.actor), item=held["name"], to=to))
 
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
@@ -344,6 +353,7 @@ class BreakHeld(Step):
 
     kind = "break_held"
     arranged = False  # the held object comes with requires.holding_tag
+    targets = ("opponent", "area")
     SLOT = 9.5
 
     def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
@@ -357,7 +367,9 @@ class BreakHeld(Step):
         held = ctx.held
         if held and "breakable" in held.get("tags", []):
             ctx.sa["holding"] = None
-            if Q.thrown(ctx.a) and ctx.target is not None:  # throw_held put the copy on their cell: it broke there
+            if Q.thrown(ctx.a) and Q.area(ctx.a):  # thrown in a burst: it broke on the aimed cell
+                _sweep(ctx, held["name"], ctx.aim)
+            elif Q.thrown(ctx.a) and ctx.target is not None:  # throw_held put the copy on their cell: it broke there
                 _sweep(ctx, held["name"], R.position(ctx.target))
             ctx.ev.emit(EV.ObjectBroke(by=R.fid(ctx.actor), item=held["name"]))
 

@@ -247,11 +247,12 @@ _MARCH: tuple | None = None  # inside rank_moves() for a march: (the actor, the 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
 # cell the actor moves to first (for a dash or a disengage, where it takes them; for a drag, where it goes), `away`
 # and `land` the slip-away and landing cells (None: the engine's pick); `extra` the (label, amount) parts the move's
-# place adds to value(), `note` how explain() names the move; `then` the cell the actor moves to after the action
+# place adds to value(), `note` how explain() names the move; `then` the cell the actor moves to after the action;
+# `aim` the cell an area action is aimed at (its target is None: it catches whoever is in the area)
 Move = namedtuple(
     "Move",
-    "action target object compel_target to away land extra note then",
-    defaults=(None, None, None, (), None, None),
+    "action target object compel_target to away land extra note then aim",
+    defaults=(None, None, None, (), None, None, None),
 )
 
 
@@ -906,6 +907,7 @@ def value(
     style: str | None = None,
     memo: dict | None = None,
     land: Sequence[int] | None = None,
+    aim: Sequence[int] | None = None,
 ) -> float:
     """What using `a` on `target` is worth to `actor` right now, roughly in HP of damage dealt.
 
@@ -918,7 +920,8 @@ def value(
     `style` is the fighting style the parts are scaled by (STYLE_WEIGHTS; None: the actor's, style_of(), or
     NEUTRAL inside neutral_styles(); NEUTRAL: unscaled). `memo` (a dict one caller keeps for one scene: choose(),
     rank_moves()) reuses the parts of a move that differs from one scored before only by its `extra` (a move after
-    the action is its base move plus the place parts).
+    the action is its base move plus the place parts). An area action (aimed at `aim`) is worth the sum over the
+    ones it catches (area_parts()).
     """
     parts = why if why is not None else []
     if _WORK is not None:
@@ -935,6 +938,7 @@ def value(
             shallow,
             style,
             tuple(land) if land is not None else None,
+            tuple(aim) if aim is not None else None,
         )
         if key in memo:
             parts.extend(memo[key])
@@ -943,10 +947,13 @@ def value(
                     parts.append((label, x))
             return sum(x for _, x in parts)
     weights = STYLE_WEIGHTS.get(style)
-    own = _rules_parts(
-        a, actor, target, obj, scene, sides=sides, lethal=lethal, ct=ct, shallow=shallow, to=to, grid=grid, land=land,
-        weights=weights,
-    )  # fmt: skip
+    if Q.area(a):
+        own = area_parts(a, actor, obj, scene, aim=aim, sides=sides, lethal=lethal, grid=grid, weights=weights)
+    else:
+        own = _rules_parts(
+            a, actor, target, obj, scene, sides=sides, lethal=lethal, ct=ct, shallow=shallow, to=to, grid=grid,
+            land=land, weights=weights,
+        )  # fmt: skip
     if key is not None:
         memo[key] = list(own)
     parts.extend(own)
@@ -954,6 +961,134 @@ def value(
         if x:
             parts.append((label, x))
     return sum(x for _, x in parts)
+
+
+def area_parts(
+    a: dict,
+    actor: dict,
+    obj: dict | None,
+    scene: Sequence[dict],
+    *,
+    aim: Sequence[int] | None,
+    sides: dict | None,
+    lethal: dict | None,
+    grid: dict | None,
+    weights: dict | None,
+) -> list:
+    """value()'s parts for an area action aimed at `aim`: the one-target worth of it on each one it catches.
+
+    The first one caught counts the whole action (R.one_target(): the cost, the actor's own steps, the thrown
+    object); each one after only what it does to them (R.bare_target()). A foe's harm counts for the actor and an
+    ally's against them, as for an action on that one defender; each part is named for whom it is about. One damage
+    roll dealt to every one hit changes nothing to the expected sum (the mean of a sum is the sum of the means).
+    """
+    grid = grid or R.default_grid()
+    cells = R.area_cells(actor, a, aim, grid)
+    caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), scene)
+    parts: list = []
+    for i, t in enumerate(caught):
+        one = R.one_target(a) if i == 0 else R.bare_target(a)
+        sub = _rules_parts(
+            one, actor, t, obj, scene, sides=sides, lethal=lethal, ct=None, shallow=True, to=None, grid=grid,
+            land=None, weights=weights,
+        )  # fmt: skip
+        parts += [(f"{t['name']}: {label}", x) for label, x in sub]
+    return parts
+
+
+AREA_AIMS = 6  # area_moves(): the aims kept per area action, those catching the most foes and the fewest friends first
+
+
+def area_moves(
+    actor: dict,
+    acts: list[dict],
+    env: set,
+    scene: Sequence[dict],
+    *,
+    free: bool = False,
+    sides: dict | None = None,
+    grid: dict | None = None,
+) -> list[Move]:
+    """The Moves of the area actions in `acts`, from where the actor stands: one per candidate aim that catches a foe.
+
+    A burst at the foes' cells and their neighbours within its `aim_range`, a line or a cone toward each foe and the
+    eight directions, an around once; the aims are told apart by whom they catch (the first aim of each set is kept),
+    and the AREA_AIMS that catch the most foes (then the fewest allies) are kept.
+    """
+    grid = grid or R.default_grid()
+    mine = R.cells_of(actor)
+    if not mine:
+        return []
+    foes = [o for o in scene if o is not actor and R.on_grid(o) and not R.dead(o) and real_foe(actor, o, sides)]
+    if not foes:
+        return []
+    foe_ids = {id(o) for o in foes}
+    out: list[Move] = []
+    for a in acts:
+        spec = Q.area(a)
+        if spec is None:
+            continue
+        found: dict[frozenset, tuple] = {}
+        for aim in _area_aims(actor, spec, foes, grid):
+            cells = R.area_cells(actor, a, aim, grid)
+            caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), scene)
+            key = frozenset(R.fid(c) for c in caught)
+            if key in found or not any(id(c) in foe_ids for c in caught):
+                continue
+            if not _area_legal(a, actor, env, scene, aim=aim, free=free, sides=sides, grid=grid):
+                continue
+            n_foes = sum(1 for c in caught if id(c) in foe_ids)
+            n_friends = sum(1 for c in caught if allied(actor, c, sides))
+            found[key] = (-n_foes, n_friends, len(found), aim)
+        for *_, aim in sorted(found.values())[:AREA_AIMS]:
+            out.append(Move(a, None, None, None, aim=aim))
+    return out
+
+
+def _area_aims(actor: dict, spec: dict, foes: Sequence[dict], grid: dict) -> list:
+    """area_moves()'s candidate aims for an area of `spec` (None alone for an around), nearest first."""
+    if spec["shape"] == "around":
+        return [None]
+    mine = R.cells_of(actor)
+    aims: list = []
+    if spec["shape"] == "burst":
+        for o in foes:
+            for c in R.cells_of(o):
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        x = (c[0] + dx, c[1] + dy)
+                        if x in grid["cells"] and min(R.cell_dist(m, x) for m in mine) <= spec["aim_range"]:
+                            aims.append(x)
+    else:
+        aims += [R.nearest_cell(o, R.position(actor)) for o in foes]
+        x0, y0 = R.position(actor)
+        n = max(spec["size"], 1)
+        aims += [(x0 + dx * n, y0 + dy * n) for dx, dy in R.DIRECTIONS.values()]
+        aims = [x for x in aims if x not in mine]
+    seen: set = set()
+    out = []
+    for x in sorted(aims, key=lambda c: (min(R.cell_dist(m, c) for m in mine), c[1], c[0])):
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out
+
+
+def _area_legal(
+    a: dict,
+    actor: dict,
+    env: set,
+    scene: Sequence[dict],
+    *,
+    aim: tuple | None,
+    free: bool,
+    sides: dict | None,
+    grid: dict,
+) -> bool:
+    """Whether the area action `a` aimed at `aim` is legal for the actor where they stand (free: no compulsion)."""
+    if free:
+        return R.why_not_free(a, actor, None, env, None, others=scene, grid=grid, aim=aim) is None
+    return R.why_not_scene(a, actor, None, env, None, scene, None, sides=sides, grid=grid, aim=aim) is None
 
 
 NEUTRAL = "neutral"  # no style: every part as it is
@@ -1293,6 +1428,8 @@ def options(
     targets = [targets] if isinstance(targets, dict | R.Fighter) else list(targets)
     out = []
     for a in acts:
+        if Q.area(a):  # an area names nobody: area_moves() aims it
+            continue
         if a.get("target", "opponent") == "self":
             out += _self_options(a, actor, env, scene, free=free, sides=sides, grid=grid, skip_base=skip_base)
             continue
@@ -1868,7 +2005,15 @@ def obj_key(obj: dict | None) -> str | None:
 
 # what why_not_free() says of an action that is out of the question for the actor wherever they stand: anything but
 # these (no defender given, a feature or an enemy that depends on the cell, an object to pick up)
-CELL_BOUND = ("needs a defender", "not next to", "actor is within reach", "needs --object", "needs --item")
+CELL_BOUND = (
+    "needs a defender",
+    "not next to",
+    "actor is within reach",
+    "needs --object",
+    "needs --item",
+    "needs a cell to aim at",  # an aimed area: area_moves() gives it its aims
+    "nobody in the area",
+)
 
 
 def usable(a: dict, actor: dict, env: set, scene: Sequence[dict], grid: dict | None) -> bool:
@@ -1913,9 +2058,13 @@ def moves(  # noqa: PLR0915  one walk through the candidate cells; the footprint
     """
     targets = [targets] if isinstance(targets, dict | R.Fighter) else list(targets)
     everything, acts = acts, [a for a in acts if usable(a, actor, env, scene, grid)]
+    areas = [a for a in acts if Q.area(a)]
+    acts = [a for a in acts if not Q.area(a)]
     out = [
         Move(*o) for o in options(actor, targets, acts, env, scene, free=free, sides=sides, grid=grid, skip_base=True)
     ]
+    if areas:  # from where they stand, aimed at the foes (area_moves())
+        out += area_moves(actor, areas, env, scene, free=free, sides=sides, grid=grid)
     start = R.position(actor)
     if free or start is None or R.move_block(actor, scene):
         return shove_cells_chosen(out, actor, scene, sides, grid)
@@ -2911,6 +3060,9 @@ def describe(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = N
     after the action: ", then moves to X,Y".
     """
     text = where_to(m, actor, scene, sides)
+    if getattr(m, "aim", None) is not None:  # an area aimed at a cell
+        aimed = f"aimed at {R.fmt_cell(m.aim)}"
+        text = f"{text}, {aimed}" if text else aimed
     if m.then is None:
         return text
     after = f"then moves to {R.fmt_cell(m.then)}"
@@ -2984,6 +3136,7 @@ def choose(
                     style=style,
                     memo=memo,
                     land=m.land,
+                    aim=m.aim,
                 ),
                 i,
                 m,
@@ -3190,6 +3343,7 @@ def play_turn_scene(
         grid=grid,
         land=m.land,
         then=getattr(m, "then", None),
+        aim=getattr(m, "aim", None),
     )
     R.cleanup_scene(scene)
     return ev
@@ -3421,16 +3575,16 @@ def _spec(m: Move | None, work: Any) -> tuple | None:  # noqa: ANN401  a Scene
     ref = None if m.object is None else ("slot", slot) if slot is not None else ("new", m.object)
     tid = None if m.target is None else R.fid(m.target)
     cid = None if m.compel_target is None else R.fid(m.compel_target)
-    return (m.action, tid, ref, cid, m.to, m.away, m.land, m.then)
+    return (m.action, tid, ref, cid, m.to, m.away, m.land, m.then, m.aim)
 
 
 def _rebuild(spec: tuple | None, work: Any) -> Move | None:  # noqa: ANN401  a Scene
     """The Move `_spec()` described, on the fighters of `work`."""
     if spec is None:
         return None
-    action, tid, ref, cid, to, away, land, then = spec
+    action, tid, ref, cid, to, away, land, then, aim = spec
     obj = None if ref is None else work.ground[ref[1]] if ref[0] == "slot" else ref[1]
-    return Move(action, work.by_id.get(tid), obj, work.by_id.get(cid), to, away, land, (), None, then)
+    return Move(action, work.by_id.get(tid), obj, work.by_id.get(cid), to, away, land, (), None, then, aim)
 
 
 def _move_of(state: Any, ids: Sequence[str], who: str, ctx: dict) -> tuple | None:  # noqa: ANN401  a FightState
@@ -3559,6 +3713,7 @@ def lookahead(
                 grid=grid,
                 land=r.get("land"),
                 then=r.get("then"),
+                aim=r.get("aim"),
             )
             R.cleanup_scene(copies)
             fled = ev.has(EV.Fled)
@@ -3652,6 +3807,7 @@ def lookahead_exact(
                 me, r["action"], pick(copies, r["target"]), r["object"] if slot is None else work.ground[slot],
                 dice, copies, pick(copies, r["compel_target"]),
                 to=r.get("to"), away=r.get("away"), sides=sides, grid=grid, land=r.get("land"), then=r.get("then"),
+                aim=r.get("aim"),
             )  # fmt: skip
             R.cleanup_scene(copies)
         ctx["work"][0] += 1
@@ -3937,6 +4093,7 @@ def _rank_moves(
             grid=grid,
             memo=memo,
             land=m.land,
+            aim=m.aim,
         )
         ranked.append(
             {
@@ -3948,6 +4105,7 @@ def _rank_moves(
                 "away": m.away,
                 "land": m.land,
                 "then": m.then,
+                "aim": m.aim,
                 "note": describe(m, actor, view, sides),
                 "score": score,
                 "parts": parts,
@@ -4257,6 +4415,7 @@ def _style_delta(
             grid=grid,
             style=NEUTRAL,
             land=m.land,
+            aim=m.aim,
         )
 
 

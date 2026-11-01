@@ -25,9 +25,11 @@ if TYPE_CHECKING:
 
 
 ROLLS: dict[str, str] = {
-    "attack": "the actor's d10 of an opposed roll (a scramble: each clincher's escape die)",
-    "defense": "the defender's d10 of an opposed roll (a scramble: each clincher's hold die)",
-    "damage": "a hit's damage dice (the action's or the held object's), on the one hit",
+    "attack": "the actor's d10 of an opposed roll (a scramble: each clincher's escape die; an area: its one attack)",
+    "defense": (
+        "the defender's d10 of an opposed roll (a scramble: each clincher's hold die; an area: each one caught's)"
+    ),
+    "damage": "a hit's damage dice (the action's or the held object's), on the one hit (an area: the first one hit)",
     "heal": "a healing action's dice, on the one healed",
     "use": "a consumable's healing dice (use.heal), on the one it is used on",
     "use_check": "a consumable's check against one of its downsides, on the one it is used on",

@@ -510,6 +510,10 @@ def expect_scene(
     run-up), `land` where a throw lands (None: the engine's pick); a drag goes to `to`. Draws nothing, changes nothing.
     """
     grid = grid or R.default_grid()
+    if Q.area(a):  # an area, for one of those it catches: the same action on that one defender (R.one_target())
+        if target is None:
+            return Expectation((Case(1.0, (), MISS, hit=False),))
+        a = R.one_target(a)
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     start = R.position(actor)
     run_from = start if run_from is None else run_from
@@ -531,10 +535,17 @@ def expect_scene(
 
 
 def expect(state: FightState, command: Command) -> Expectation:
-    """What `command` would do on `state`, as the fighter sees the room (`state` is never changed)."""
+    """What `command` would do on `state`, as the fighter sees the room (`state` is never changed).
+
+    For an area action, what it would do to the first one it catches (its target, when the command names one).
+    """
     scene, actor, target = R._command_scene(state.ai_view(), command, copy_it=False)  # noqa: SLF001  the engine's own
     a = R._command_action(actor, command)  # noqa: SLF001
     obj = R._command_object(state, scene, command)  # noqa: SLF001
+    if Q.area(a) and target is None:  # an area: what it does to the first one it catches
+        cells = R.area_cells(actor, a, command.aim, scene.grid)
+        caught = R.caught_in(actor, cells, R.area_origin(actor, a, command.aim), scene.fighters)
+        target = caught[0] if caught else None
     with R.seen_traps(scene.traps):
         return expect_scene(
             actor,

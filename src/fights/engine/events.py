@@ -216,6 +216,20 @@ class Attacked(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AreaStruck(Event):
+    """An area action came down: its shape, where it came from, its cells and whom it caught, in catch order.
+
+    Emitted after the attack die and before each one caught's `Attacked`.
+    """
+
+    actor: FighterId
+    shape: str
+    origin: Cell
+    cells: tuple[Cell, ...]
+    caught: tuple[FighterId, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StanceAbsorbed(Event):
     """The defender's stance (guarding, bracing) took part of the blow, and is spent."""
 
