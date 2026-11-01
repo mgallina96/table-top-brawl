@@ -55,7 +55,11 @@ class Damage(Step):
         return lines
 
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
-        """`Damaged`: the dice's exact distribution plus the stat bonus, +2 on a crit, at least 1, +1 charged."""
+        """`Damaged`: the dice's exact distribution with the stat bonus, crit and charge, less the target's soak.
+
+        Plus the stat bonus, +2 on a crit, at least 1, +1 charged; less the target's soak for the hit's kind (never
+        below 0).
+        """
         spec, stat = p.get("dice"), p.get("stat")
         held = ctx.held if ctx.held is not None else R.st(ctx.actor).get("holding")
         extra: list[tuple[str, int | None]] = []
@@ -64,7 +68,10 @@ class Damage(Step):
         out = []
         if spec:
             bonus = ((R.stat(ctx.actor, stat) - 4) // 2 if stat else 0) + (2 if ctx.crit else 0)
-            out.append(Expect(EV.Damaged, 1.0, shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0)))
+            dist = shifted(dice_dist(spec), bonus, floor=1, after=1 if ctx.charged else 0)
+            if ctx.target is not None and (soak := R.soak_total(ctx.target, R.hit_kind(ctx.a, held))):
+                dist = shifted(dist, -soak, floor=0)  # the target's jacket, vest or helmet
+            out.append(Expect(EV.Damaged, 1.0, dist))
         for cond, _ in extra:  # what the held object brings along: bleeding, a daze, the fire of a torch
             out += condition_facts(ctx.target, cond)
         return out
@@ -171,8 +178,7 @@ class CatchBreath(Step):
         gain = p["stamina"] + actor["stats"]["END"] // 4
         sa["stamina"] = min(sa["max_stamina"], sa["stamina"] + gain)
         near = R.reach_of(actor)
-        if near:
-            R.apply(actor, "off_balance", ctx.ev)
+        if near and R.apply(actor, "off_balance", ctx.ev, dice=ctx.dice):
             R.given(ctx.ev, actor, ["off_balance"])
         ctx.ev.emit(EV.CaughtBreath(who=R.fid(actor), stamina=gain, exposed=bool(near)))
 

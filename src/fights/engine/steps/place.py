@@ -348,8 +348,8 @@ class Push(Step):
         moved = p0 is not None and R.position(target) != p0
         if info.get("slid"):  # skidded on across sliding ground
             ev.emit(EV.Slid(who=R.fid(target), cells=tuple(tuple(c) for c in info["slid"]), on=info["slid_on"]))
-        if info.get("against"):  # driven into a wall (at the end of a push or of a slide): backed against it
-            R.apply(target, "cornered", ev)
+        # driven into a wall (at the end of a push or of a slide): backed against it
+        if info.get("against") and R.apply(target, "cornered", ev, dice=ctx.dice):
             R.given(ev, target, ["cornered"])
         ev.emit(
             EV.Pushed(

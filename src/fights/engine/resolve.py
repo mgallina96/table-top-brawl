@@ -91,6 +91,8 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CREATURE_TYPES,
     DIRECTIONS,
     FOOTPRINT,
+    GEAR_MOD_KEYS,
+    GEAR_UNSTOPPABLE,
     LETHALITY,
     MOVES,
     NERVE_DC,
@@ -98,6 +100,9 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     SEVERITY,
     SIZES,
     SLIPPERY,
+    SLOT_PIECES,
+    SLOTS,
+    SOAK_KINDS,
     SPEED,
     SPREAD_DC,
     STACKING,
@@ -118,7 +123,7 @@ COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subf
 COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
 COMMON_CREATURES_PATH = paths.COMMON_CREATURES
 STATE = "fight.state"  # in a fight's folder: {"version": 3, "seq", "fighters": {id: status}, "present", "ground", ...}
-STATE_VERSION = 6  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
+STATE_VERSION = 7  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
 CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
 # traps (cell effects with `once`, legend entries with `hidden`) are the fight state's (`Traps`): `spent` holds
 # (x, y, i) for the i-th effect of the cell's entry once it fired there, `revealed` the hidden cells set off
@@ -713,19 +718,22 @@ def drop_held(c: dict, at: tuple[int, int] | None = None) -> None:
 
 
 def drop_pack(c: dict, ev: Events) -> None:
-    """Every pack item falls on `c`'s cell and joins the pool (`PackDropped`): what dying does to the pack."""
+    """Every pack item, then every worn piece, falls on `c`'s cell and joins the pool (one `PackDropped`): dying."""
     s = st(c)
-    pack = s.get("pack") or []
-    if not pack:
+    pack, worn = s.get("pack") or [], s.get("worn") or []
+    if not pack and not worn:
         return
     cell = position(c)
-    for o in pack:
+    for o in (*pack, *worn):
         o2 = copy.deepcopy(o)
         if cell is not None:
             o2["at"] = list(cell)
         ground_of(c).append(o2)
-    s["pack"] = []
-    ev.emit(EV.PackDropped(who=fid(c), items=tuple(o["name"] for o in pack)))
+    if pack:
+        s["pack"] = []
+    if worn:
+        s["worn"] = []
+    ev.emit(EV.PackDropped(who=fid(c), items=tuple(o["name"] for o in (*pack, *worn))))
 
 
 def pool_object(name: str, ground: Iterable[dict]) -> dict | None:
@@ -791,7 +799,7 @@ def weight(o: dict) -> int:
 
 
 def capacity(c: dict) -> int:
-    """How much `c`'s pack holds: 2 x STR + 2, from the sheet's STR (conditions don't change it)."""
+    """How much `c`'s pack holds: 2 x STR + 2, from the STR with the worn gear (conditions don't change it)."""
     return 2 * c["stats"]["STR"] + 2
 
 
@@ -805,8 +813,156 @@ def pack_of(c: dict) -> list:
 
 
 def pack_load(c: dict, without: dict | None = None) -> int:
-    """The weight of `c`'s pack (the hand doesn't count), less the entry `without` (by identity) if given."""
-    return sum(weight(o) for o in pack_of(c) if o is not without)
+    """The weight of `c`'s pack and worn gear (the hand doesn't count), less the entry `without` (by identity)."""
+    return sum(weight(o) for o in pack_of(c) if o is not without) + sum(weight(o) for o in worn_of(c))
+
+
+# --------------------------------------------------------------------------- equipment: what is worn
+
+EQUIPMENT = schema.EQUIPMENT  # the tag of an object with a `wear`
+
+
+def worn_of(c: dict) -> list:
+    """The equipment `c` wears (the status's own list; a status without one wears nothing), in the order put on."""
+    return st(c).get("worn") or []
+
+
+def base_stats(c: dict) -> dict:
+    """`c`'s stats as the sheet has them, without the worn gear (the editor, the rating's sheet figures)."""
+    return c.sheet["stats"] if isinstance(c, Fighter) else c["stats"]
+
+
+def wear_of(o: dict | None) -> dict:
+    """An object's `wear` record ({} for anything that isn't equipment)."""
+    return (o or {}).get("wear") or {}
+
+
+def slot_problem(c: dict, o: dict) -> str | None:
+    """Why `c` can't put on `o`: not equipment ("a brick isn't worn"), its slot full ("take off the gas mask first")."""
+    w = wear_of(o)
+    if EQUIPMENT not in o.get("tags", []) or not w:
+        return f"a {o['name']} isn't worn"
+    on = [x for x in worn_of(c) if wear_of(x).get("slot") == w["slot"]]
+    if len(on) >= SLOT_PIECES.get(w["slot"], 1):
+        return f"take off the {on[0]['name']} first"
+    return None
+
+
+def worn_label(c: dict) -> str | None:
+    """What `c` wears on the screens: "wearing: motorcycle helmet, leather jacket" (None when nothing)."""
+    worn = worn_of(c)
+    return f"wearing: {', '.join(o['name'] for o in worn)}" if worn else None
+
+
+def soak_parts(c: dict, kind: str) -> list[tuple[str, int]]:
+    """(piece, n) for each worn piece of `c` that soaks damage of `kind`, in the order they were put on."""
+    return [(o["name"], n) for o in worn_of(c) if (n := (wear_of(o).get("soak") or {}).get(kind, 0))]
+
+
+def soak_total(c: dict, kind: str) -> int:
+    """What `c`'s gear takes off a hit of `kind` (blunt, sharp, shot, fall)."""
+    return sum(n for _, n in soak_parts(c, kind))
+
+
+def hit_kind(a: dict, held: dict | None) -> str:
+    """The kind of `a`'s hit, for soak: shot, sharp or blunt.
+
+    Shot with a ranged held object, sharp with a sharp or bleeding one (or when the action gives bleeding on the hit),
+    else blunt.
+    """
+    if held and Q.held_damage(a):
+        tags = held.get("tags", [])
+        if "ranged" in tags:
+            return "shot"
+        if "sharp" in tags or held.get("bleeds"):
+            return "sharp"
+    if any(c == "bleeding" for slot in Q.HIT_LISTS for c, _ in Q.applying(Q.conditions(a, slot))):
+        return "sharp"
+    return "blunt"
+
+
+def soak(c: dict, dmg: int, kind: str, ev: Events) -> int:
+    """`dmg` less what `c`'s worn gear soaks of `kind`, never below 0; a `Soaked` for each piece that took some."""
+    for name, n in soak_parts(c, kind):
+        if dmg <= 0:
+            break
+        took = min(n, dmg)
+        dmg -= took
+        ev.emit(EV.Soaked(who=fid(c), item=name, amount=took, damage_kind=kind))
+    return dmg
+
+
+def worn_parts(  # noqa: PLR0917  the roll builders pass the sides as they pass them to every other term
+    c: dict, which: str, a: dict, actor: dict, target: dict | None, grid: dict | None
+) -> list[list]:
+    """`[piece, n]` for each worn piece of `c` whose `mods[which]` has `a`'s category, `all`, or `shot` for a shot.
+
+    `which` is "attack" (the actor's gear) or "defense" (the target's); the shot is _shot() of `a` by `actor` on
+    `target` as they stand.
+    """
+    worn = worn_of(c)
+    if not worn:
+        return []
+    out = []
+    shot: bool | None = None
+    for o in worn:
+        terms = (wear_of(o).get("mods") or {}).get(which) or {}
+        if not terms:
+            continue
+        n = terms.get(a["category"], 0) + terms.get("all", 0)
+        if "shot" in terms:
+            if shot is None:
+                shot = _shot(a, actor, target, grid)
+            n += terms["shot"] if shot else 0
+        if n:
+            out.append([o["name"], n])
+    return out
+
+
+def _gear_stop(c: dict, cond: str, ev: Events, dice: D.Dice | None) -> bool:
+    """Whether `c`'s worn gear keeps `cond` off.
+
+    An immune piece (`Resisted`), or a resist check met (`Checked`, the roll gear_check, then `Resisted`). Without
+    `dice` a resistance isn't rolled.
+    """
+    for o in worn_of(c):
+        if cond in (wear_of(o).get("immune") or ()):
+            ev.emit(EV.Resisted(who=fid(c), condition=cond, item=o["name"]))
+            return True
+    if dice is None:
+        return False
+    for o in worn_of(c):
+        for r in wear_of(o).get("resist") or ():
+            if r["cond"] != cond:
+                continue
+            chk = r["check"]
+            ck = Roll().die(dice.roll("gear_check", c)).stat(c, chk["stat"]).extend(wet_term(c, chk["stat"]))
+            ok = ck.total >= chk["dc"]
+            ev.emit(EV.Checked(who=fid(c), check="gear_check", roll=EV.RollTotal.of(ck), needed=chk["dc"], passed=ok))
+            if ok:
+                ev.emit(EV.Resisted(who=fid(c), condition=cond, item=o["name"], check="gear_check"))
+                return True
+    return False
+
+
+def gear_through(c: dict | None, cond: str) -> float:
+    """The chance a condition given to `c` gets past their worn gear (0 for an immune piece, a resist's fail chance)."""
+    if c is None:
+        return 1.0
+    p = 1.0
+    for o in worn_of(c):
+        w = wear_of(o)
+        if cond in (w.get("immune") or ()):
+            return 0.0
+        for r in w.get("resist") or ():
+            if r["cond"] == cond:
+                chk = r["check"]
+                wet = sum(v for _, v in wet_term(c, chk["stat"]))
+                p *= min(1.0, max(0.0, (chk["dc"] - stat(c, chk["stat"]) - wet - 1) / GEAR_DIE))
+    return p
+
+
+GEAR_DIE = 10  # the gear_check die
 
 
 def pack_problem(c: dict, o: dict, without: dict | None = None) -> str | None:
@@ -4039,10 +4195,10 @@ def fall(c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, dice
     shoved_onto(trail, c, [below, dest] if obstacle else [dest])
     ck = Roll().die(dice.roll("fall_check", c)).stat(c, "AGI").extend(wet_term(c, "AGI"))
     check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
-    if not check["ok"]:
-        apply(c, "prone", ev)
+    if not check["ok"] and apply(c, "prone", ev, dice=dice):
         given(ev, c, ["prone"], new_only=True)
     dmg = max(0, dice.roll("fall_damage", c, f"{n}d{FALL_DIE}") - soft_at(dest, grid))
+    dmg = soak(c, dmg, "fall", ev)  # the boots take some of the landing, after the soft ground
     ev.emit(
         EV.Fell(
             who=fid(c),
@@ -4447,12 +4603,12 @@ def restore_hp(c: dict, amount: int, ev: Events) -> None:
         ev.emit(EV.BackUp(who=fid(c)))
 
 
-def wake(c: dict, ev: Events) -> None:
-    """Back from unconscious (timer ran out or woken early): groggy."""
+def wake(c: dict, ev: Events, dice: D.Dice | None = None) -> None:
+    """Back from unconscious (timer ran out or woken early): groggy (`dice` for the gear that resists a daze)."""
     if "unconscious" in st(c)["conditions"]:
         del st(c)["conditions"]["unconscious"]
         ev.emit(EV.WokeUp(who=fid(c)))
-        apply(c, "dazed", ev)
+        apply(c, "dazed", ev, dice=dice)
 
 
 def instances(c: dict, cond: str) -> list:
@@ -4466,18 +4622,22 @@ def bleeds(c: dict) -> list:
     return instances(c, "bleeding")
 
 
-def apply(c: dict, cond: str, ev: Events, turns: int | None = None) -> bool:
+def apply(c: dict, cond: str, ev: Events, turns: int | None = None, *, dice: D.Dice | None = None) -> bool:
     """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table); False when none was given.
 
     Conditions that last until removed (prone, pinned, cornered, ...) ignore `turns`. `unconscious` knocks them out
     through pass_out() (event, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a
     hold's effects. `pinned` is not a condition that is stored: a hit that pins adds the relation (add_pin()). A
     STACKING condition adds an instance. The one place every source of a condition goes through, so it holds the
-    CANCELS rule: giving `wet` puts a fire out, and a wet fighter who would catch fire is dried instead (False).
+    CANCELS rule: giving `wet` puts a fire out, and a wet fighter who would catch fire is dried instead (False), and
+    the worn gear's: an immune piece refuses it, a resisting one rolls its check with `dice` (False when kept off;
+    without `dice` a resistance isn't rolled, so every rule passes its dice).
     """
     s = st(c)
     if cond == "pinned":  # a pin is a relation (add_pin()), made where the holder is known
         return True
+    if s.get("worn") and cond not in GEAR_UNSTOPPABLE and _gear_stop(c, cond, ev, dice):
+        return False
     default = CONDITIONS[cond][2]
     timer = default if default is None else (turns or default)
     if cond == "unconscious":  # knocked out by a hit: the same as being choked out
@@ -4515,7 +4675,7 @@ def cond_entries(entries: list, margin: int | None = None) -> list[tuple[str, in
     return out
 
 
-def apply_all(c: dict, entries: list, ev: Events) -> list[str]:
+def apply_all(c: dict, entries: list, ev: Events, *, dice: D.Dice | None = None) -> list[str]:
     """Apply (condition, turns) pairs to `c`; returns the names of the conditions that were given.
 
     Apply (condition, turns) pairs to `c`: every entry of a STACKING kind is its own instance, any other condition
@@ -4535,9 +4695,9 @@ def apply_all(c: dict, entries: list, ev: Events) -> list[str]:
         else:
             default = CONDITIONS[cond][2] or 0
             timers[cond] = max(timers[cond] or default, turns or default) or None
-    given_ = [cond for cond in order if apply(c, cond, ev, timers[cond])]
+    given_ = [cond for cond in order if apply(c, cond, ev, timers[cond], dice=dice)]
     for cond, turns in stacked:
-        if apply(c, cond, ev, turns) and cond not in given_:
+        if apply(c, cond, ev, turns, dice=dice) and cond not in given_:
             given_.append(cond)
     return [cond for cond in given_ if cond not in CANCELS or cond in st(c)["conditions"]]
 
@@ -5067,7 +5227,7 @@ def end_turn(c: dict, ev: Events, fresh: Collection[str] = (), dice: D.Dice | No
     _damage_instances(c, s, ev)
     _spread(c, ev, dice or D.Dice())
     _tick_instances(c, s, fresh)
-    _tick_conditions(c, s, ev, fresh)
+    _tick_conditions(c, s, ev, fresh, dice)
     if s.get("compelled") and "compelled" not in s["conditions"]:
         gone = s.pop("compelled")  # ran out (or was removed)
         if gone.get("yield"):  # the panic passed by itself: as much a story beat as a won resist roll
@@ -5102,7 +5262,7 @@ def _spread(c: dict, ev: Events, dice: D.Dice) -> None:
         ck = Roll().die(dice.roll("spread", p)).stat(p, "AGI")
         ok = ck.total >= SPREAD_DC
         ev.emit(EV.Checked(who=pid, check="spread", roll=EV.RollTotal.of(ck), needed=SPREAD_DC, passed=ok))
-        if not ok and apply(p, "burning", ev):
+        if not ok and apply(p, "burning", ev, dice=dice):
             ev.emit(
                 EV.ConditionApplied(
                     who=pid, condition="burning", turns=CONDITIONS["burning"][2], cause="spread", by=fid(c)
@@ -5120,7 +5280,7 @@ def _tick_instances(c: dict, s: dict, fresh: Collection[str]) -> None:
                 del s["conditions"][kind]
 
 
-def _tick_conditions(c: dict, s: dict, ev: Events, fresh: Collection[str]) -> None:
+def _tick_conditions(c: dict, s: dict, ev: Events, fresh: Collection[str], dice: D.Dice | None = None) -> None:
     """end_turn(): every other timed condition ticks (not the fresh ones), then the unconscious one."""
     for k, v in list(s["conditions"].items()):
         if v is not None and k not in fresh and k not in (*STACKING, "unconscious"):
@@ -5131,7 +5291,7 @@ def _tick_conditions(c: dict, s: dict, ev: Events, fresh: Collection[str]) -> No
     left = s["conditions"].get("unconscious")
     if left is not None and not dead(c):
         if left <= 1:
-            wake(c, ev)  # after the tick loop, so the grogginess lasts a full turn
+            wake(c, ev, dice)  # after the tick loop, so the grogginess lasts a full turn
         else:
             s["conditions"]["unconscious"] = left - 1
 
@@ -5149,7 +5309,7 @@ def apply_hold_effects(c: dict, ev: Events, dice: D.Dice) -> None:
     h = hold.get("hold") or {}
     if h.get("stamina"):
         st(c)["stamina"] = max(0, st(c)["stamina"] - h["stamina"])
-    apply_all(c, cond_entries(h.get("conditions", [])), ev)
+    apply_all(c, cond_entries(h.get("conditions", [])), ev, dice=dice)
     ev.emit(EV.HoldSqueezed(who=fid(c), by=rel["holder"], hold=hold.get("name") or "submission"))
     if h.get("damage"):
         hurt(c, dice.roll("hold_damage", c, h["damage"]), dice, ev, cause="hold")
@@ -5548,7 +5708,7 @@ def apply_effect(
         r = ck.total
         check = {"roll": r, "need": chk["dc"], "ok": r >= chk["dc"], "parts": ck.parts}
     if not (check and check["ok"]):
-        conditions = apply_all(c, cond_entries(eff.get("conditions", [])), ev)
+        conditions = apply_all(c, cond_entries(eff.get("conditions", [])), ev, dice=dice)
         if fresh is not None:
             fresh += conditions
         if eff.get("damage"):
@@ -5952,9 +6112,9 @@ def _flush(ctx: S.StepCtx, side: str) -> None:
     """
     actor, target, ev = ctx.actor, ctx.target, ctx.ev
     if side == "self":
-        given(ev, actor, apply_all(actor, ctx.conds["self"], ev))
+        given(ev, actor, apply_all(actor, ctx.conds["self"], ev, dice=ctx.dice))
         return
-    for c in apply_all(target, ctx.conds["target"] + ctx.extra, ev):
+    for c in apply_all(target, ctx.conds["target"] + ctx.extra, ev, dice=ctx.dice):
         if c == "pinned" and not add_pin(actor, target):
             continue  # nothing to hold them down with: not next to each other
         given(ev, target, [c], new_only=True)
@@ -6018,6 +6178,7 @@ def _attack_side(
         .stat(actor, Q.attack(a))
         .add("to hit", Q.to_hit(a))
         .extend(mod_parts(actor, "attack", **(ahead or {})))
+        .extend(worn_parts(actor, "attack", a, actor, target, grid))
     )
     wep = sa.get("holding")
     if Q.held_damage(a) and wep and "ranged" in wep.get("tags", []):
@@ -6093,6 +6254,7 @@ def _defense_roll(actor: dict, a: dict, target: dict, *, grid: dict, die: int, c
         if has(target, stance) and a["category"] in cats:
             dr.add(stance, 3)
             spent.append(stance)
+    dr.extend(worn_parts(target, "defense", a, actor, target, grid))
     return dr, spent
 
 
@@ -6311,6 +6473,8 @@ def _resolve_hit(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     if ev.has(EV.ConditionApplied, who=fid(target), condition="prone", cause="action"):
         ev.emit(EV.Knockdown(who=fid(target)))
     ctx.dmg = _cushion(target, ctx.dmg, grid=grid, ev=ev)
+    if ctx.dmg:
+        ctx.dmg = soak(target, ctx.dmg, hit_kind(ctx.a, ctx.held), ev)  # the jacket, the vest: after soft ground
     _blow_lands(ctx, was_out=was_out)
     close()
     ev.scratch["actor_state"], ev.scratch["target_state"] = band(actor), band(target)
@@ -6345,7 +6509,7 @@ def _blow_lands(ctx: S.StepCtx, *, was_out: bool) -> None:
     if ctx.dmg:
         hurt(target, ctx.dmg, dice, ev)
         if was_out and ctx.dmg >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
-            wake(target, ev)  # a hard enough hit snaps them out of it
+            wake(target, ev, dice)  # a hard enough hit snaps them out of it
     S.run(ctx, 18, 19)  # the hold, the compulsion, the flight
 
 
@@ -6812,15 +6976,30 @@ def ground_slot(state: FightState, obj: object) -> object:
 NO_ITEM = {"name": "no such item", "tags": []}  # what an item index outside the actor's pack names: in no pack
 
 
+def item_entries(c: dict, a: dict) -> list:
+    """The list of `c`'s that a command's `item` indexes for action `a`: the worn gear (a take-off), else the pack."""
+    return worn_of(c) if Q.item_list(a) == "worn" else pack_of(c)
+
+
+def item_slot(c: dict, a: dict, o: dict | None) -> int | None:
+    """The index of `o` in the list `a`'s `item` indexes (item_entries()): the entry itself, else an equal one."""
+    if o is None:
+        return None
+    items = item_entries(c, a)
+    same = next((i for i, x in enumerate(items) if x is o), None)
+    return same if same is not None else next((i for i, x in enumerate(items) if x == o), None)
+
+
 def _command_object(state: FightState, scene: Scene, command: Command) -> dict | None:
     """The object a command carries.
 
-    The actor's own pack entry for an `item` (NO_ITEM for an index outside the pack); else the scene's own ground
-    entry for an index (or for the state's own entry), else the new object.
+    The actor's own pack entry (worn piece, for a take-off) for an `item` (NO_ITEM for an index outside the list);
+    else the scene's own ground entry for an index (or for the state's own entry), else the new object.
     """
     if command.item is not None:
-        pack = pack_of(scene.by_id[command.actor])
-        return pack[command.item] if 0 <= command.item < len(pack) else NO_ITEM
+        actor = scene.by_id[command.actor]
+        items = item_entries(actor, _command_action(actor, command))
+        return items[command.item] if 0 <= command.item < len(items) else NO_ITEM
     slot = ground_slot(state, command.object)
     if isinstance(slot, int):
         return scene.ground[slot]
@@ -7143,7 +7322,7 @@ def cmd_act(args: argparse.Namespace) -> int:
     a = find_action(actor, args.action)
     env = frozenset(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object, state.ground)
-    item = parse_item_arg(args.item, actor)
+    item = parse_item_arg(args.item, actor, a)
     grid = session.grid
     if _report_unplaced(scene):
         return 1
@@ -7208,16 +7387,21 @@ def parse_object_arg(raw: str | None, ground: Sequence[dict] = ()) -> int | dict
     return found
 
 
-def parse_item_arg(raw: str | None, actor: dict) -> int | None:
-    """A number -> that index of the actor's pack; a name -> the first pack item of that name (any case)."""
+def parse_item_arg(raw: str | None, actor: dict, a: dict | None = None) -> int | None:
+    """A number -> that index of the actor's pack; a name -> the first entry of that name (any case).
+
+    For a take-off, the list is what they wear (item_entries()).
+    """
     if raw is None or not raw.strip():
         return None
     if raw.strip().lstrip("-").isdigit():
         return int(raw)
-    pack = pack_of(actor)
+    worn = a is not None and Q.item_list(a) == "worn"
+    pack = worn_of(actor) if worn else pack_of(actor)
     found = next((i for i, o in enumerate(pack) if o["name"].lower() == raw.strip().lower()), None)
     if found is None:
-        msg = f"no '{raw}' in {actor['name']}'s pack (in it: {[o['name'] for o in pack] or 'nothing'})"
+        where = "worn gear" if worn else "pack"
+        msg = f"no '{raw}' in {actor['name']}'s {where} (in it: {[o['name'] for o in pack] or 'nothing'})"
         raise SystemExit(msg)
     return found
 
@@ -7438,7 +7622,10 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def pack_view(c: dict) -> dict:
     """The status command's pack of `c`: the items by name and the load against the capacity ("3/10")."""
-    return {"pack": [held_label(o) for o in pack_of(c)], "load": f"{pack_load(c)}/{capacity(c)}"}
+    out = {"pack": [held_label(o) for o in pack_of(c)], "load": f"{pack_load(c)}/{capacity(c)}"}
+    if worn_of(c):
+        out["worn"] = [o["name"] for o in worn_of(c)]
+    return out
 
 
 def cmd_undo(args: argparse.Namespace) -> int:
@@ -7487,8 +7674,8 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
     s.add_argument(
         "--item",
         metavar="N|NAME",
-        help="pack item to draw or use (draw, use_packed, use_packed_on): its index in the actor's pack, or a name "
-        "(the first of that name)",
+        help="pack item to draw, use or put on (draw, use_packed, use_packed_on, wear): its index in the actor's "
+        "pack, or a name (the first of that name); for take_off a worn piece",
     )
     s.add_argument(
         "--with",

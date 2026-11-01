@@ -79,7 +79,19 @@ SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check
 HOLD_KEYS = {"stamina", "damage", "conditions"}
 PASS_OUT_KEYS = {"at", "turns", "check", "dc"}
 COMPEL_KEYS = {"category", "actions", "target", "turns", "min_margin", "fallback", "resist", "broken_by_damage"}
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged", "consumable", "bulky")
+OBJECT_TAGS = (
+    "light",
+    "heavy",
+    "swingable",
+    "throwable",
+    "breakable",
+    "sharp",
+    "ranged",
+    "consumable",
+    "bulky",
+    "equipment",
+)
+SLOT_PIECES = {"head": 1, "body": 1, "hands": 1, "feet": 1, "accessory": 2}  # an object's wear.slot, pieces each
 ENV_TAGS = ("wall", "blinding")
 LISTS = ("before", "always", "on_hit", "on_crit", "on_miss")
 ROLL_KEYS = {"attack", "defense", "to_hit", "charge", "against"}
@@ -645,6 +657,8 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
     status = _starting_status(stats, holding)
     if pack := _starting_pack(draft, stats, errors, warnings):
         status["pack"] = pack
+    if worn := _starting_worn(draft, stats, pack, errors, warnings):
+        status["worn"] = worn
     if errors:
         return None, errors, warnings
     char = {
@@ -746,6 +760,38 @@ def _starting_pack(draft: dict, stats: dict, errors: list, warnings: list) -> li
     return pack
 
 
+def _starting_worn(draft: dict, stats: dict, pack: list, errors: list, warnings: list) -> list:
+    """build()'s starting_worn: equipment by name or the draft's objects, one per slot (two accessories).
+
+    Worn pieces weigh in the pack's load with the pack.
+    """
+    entries = draft.get("starting_worn") or []
+    if not isinstance(entries, list):
+        errors.append("starting_worn must be a list of objects (names of common equipment, or objects)")
+        return []
+    templates = {o["name"].lower(): o for o in load_entries(COMMON_OBJECTS, "objects")}
+    worn = []
+    for o in entries:
+        if isinstance(o, str):
+            if o.lower() not in templates:
+                errors.append(f"starting_worn: '{o}' is not a common object; give a full object or pick a common one")
+                continue
+            o = copy.deepcopy(templates[o.lower()])  # noqa: PLW2901  the name becomes its record
+        _check_holding(o, errors, warnings)
+        if "equipment" not in o.get("tags", []) or not isinstance(o.get("wear"), dict):
+            errors.append(f"starting_worn: {o.get('name')} isn't equipment")
+            continue
+        worn.append(o)
+    for slot, most in SLOT_PIECES.items():
+        on = [o["name"] for o in worn if o["wear"].get("slot") == slot]
+        if len(on) > most:
+            errors.append(f"starting_worn: {len(on)} pieces for the {slot} ({', '.join(on)}), at most {most}")
+    load, cap = sum(weight(o) for o in [*pack, *worn]), 2 * stats["STR"] + 2
+    if worn and load > cap:
+        errors.append(f"starting_worn: load {load} of {cap} with the pack (2 x STR + 2)")
+    return worn
+
+
 def weight(o: dict) -> int:
     """What an object weighs in a pack (the engine's resolve.weight())."""
     if isinstance(o.get("weight"), int):
@@ -779,7 +825,19 @@ def _check_holding(holding: dict, errors: list, warnings: list) -> None:
     for e in holding.get("inflicts", []):
         if (e.get("cond") if isinstance(e, dict) else e) not in CONDITIONS:
             errors.append(f"starting_holding.inflicts: unknown condition '{e}' (allowed: {', '.join(CONDITIONS)})")
-    known = {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds", "inflicts", "use", "uses"}
+    known = {
+        "name",
+        "tags",
+        "requires",
+        "damage",
+        "damage_stat",
+        "range_mod",
+        "bleeds",
+        "inflicts",
+        "use",
+        "uses",
+        "wear",
+    }
     errors += _weight_errors(holding)
     for k in set(holding) - known - {"weight"}:
         errors.append(f"starting_holding: unknown field '{k}'")

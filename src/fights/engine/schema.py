@@ -53,9 +53,13 @@ from fights.engine.vocab import (
     CONDITIONS,
     CREATURE_TYPES,
     EFFECT_WHEN,
+    GEAR_MOD_KEYS,
+    GEAR_UNSTOPPABLE,
     LETHALITY,
     RANGES,
     SIZES,
+    SLOTS,
+    SOAK_KINDS,
     STATS,
     STAT_MAX,
     STAT_MIN,
@@ -511,6 +515,18 @@ class DrawStep(StepParams):
     step: Literal["draw"]
 
 
+class WearStep(StepParams):
+    """A self action: the pack item the command names, a piece of equipment, is put on (its slot must be free)."""
+
+    step: Literal["wear"]
+
+
+class TakeOffStep(StepParams):
+    """A self action: the worn piece the command names goes into the pack."""
+
+    step: Literal["take_off"]
+
+
 class ThrowHeldStep(StepParams):
     """What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."""
 
@@ -634,6 +650,8 @@ STEP_MODELS: dict[str, type[StepParams]] = {
         PickUpStep,
         StowStep,
         DrawStep,
+        WearStep,
+        TakeOffStep,
         ThrowHeldStep,
         BreakHeldStep,
         UseHeldStep,
@@ -879,13 +897,98 @@ class UseEffect(Strict):
         return self
 
 
+EQUIPMENT = "equipment"  # the tag of an object with a `wear`
+GEAR_STAT_MAX = 3  # a piece's stat bonus or penalty, and a roll mod: -3..+3, not 0
+SOAK_MIN, SOAK_MAX = 1, 5  # what a piece soaks of one kind of damage
+
+
+def _gear_cond(v: object) -> str:
+    """A condition gear can stop: one an action, an object or a cell gives (not a state or a relation)."""
+    _cond(v)
+    if v in GEAR_UNSTOPPABLE:
+        fail(f"{v} is a condition gear can't stop (not {', '.join(GEAR_UNSTOPPABLE)})")
+    return v
+
+
+GearCond = Annotated[str, PlainValidator(_gear_cond)]
+
+
+def _gear_bonus(v: object) -> bool:
+    return type(v) is int and v != 0 and -GEAR_STAT_MAX <= v <= GEAR_STAT_MAX
+
+
+def _gear_stats(v: object) -> object:
+    """`wear.stats`: {STAT: n}, n from -3 to +3, not 0."""
+    if not isinstance(v, dict) or any(k not in STATS or not _gear_bonus(n) for k, n in v.items()):
+        fail(f"must map stats ({', '.join(STATS)}) to a bonus -3..3, not 0")
+    return v
+
+
+def _gear_soak(v: object) -> object:
+    """`wear.soak`: {kind: n}, kinds blunt, sharp, shot, fall, n from 1 to 5."""
+    if not isinstance(v, dict) or any(
+        k not in SOAK_KINDS or type(n) is not int or not SOAK_MIN <= n <= SOAK_MAX for k, n in v.items()
+    ):
+        fail(f"must map {'/'.join(SOAK_KINDS)} to the damage it takes off, {SOAK_MIN}..{SOAK_MAX}")
+    return v
+
+
+def _gear_mods(v: object) -> object:
+    """`wear.mods`: {attack?: {key: n}, defense?: {key: n}}, keys a category, shot or all, n from -3 to +3."""
+    keys = (*CATEGORIES, *GEAR_MOD_KEYS)
+    if not isinstance(v, dict) or set(v) - {"attack", "defense"}:
+        fail("must have attack and/or defense")
+    for side, terms in v.items():
+        if not isinstance(terms, dict) or any(k not in keys or not _gear_bonus(n) for k, n in terms.items()):
+            fail(f"{side} must map a category, shot or all to a modifier -3..3, not 0")
+    return v
+
+
+class GearResist(Strict):
+    """A condition a piece lets its wearer resist: {cond, check}."""
+
+    cond: GearCond = Field(description="The condition resisted (dazed, slowed, poisoned, ...).")
+    check: UseCheck = Field(description="The check (the roll gear_check: d10 + stat) that keeps it off.")
+
+
+class Wear(Strict):
+    """What wearing a piece of equipment does: its slot and at least one effect."""
+
+    slot: Literal[SLOTS] = Field(  # type: ignore[valid-type]
+        description="Where it is worn: head, body, hands, feet (one piece each) or accessory (two)."
+    )
+    stats: Annotated[dict, PlainValidator(_gear_stats)] = Field(
+        {}, description='Bonuses or penalties to the wearer\'s stats ({"AGI": -1}), -3 to +3.'
+    )
+    soak: Annotated[dict, PlainValidator(_gear_soak)] = Field(
+        {},
+        description="Damage taken off a hit by kind (blunt, sharp, shot, fall), 1 to 5, after soft ground; never "
+        "below 0.",
+    )
+    mods: Annotated[dict, PlainValidator(_gear_mods)] = Field(
+        {},
+        description="To-hit (attack) and defense terms by action category, shot (from 2 or more cells) or all, -3 "
+        "to +3, named after the piece in the roll.",
+    )
+    immune: list[GearCond] = Field([], description="Conditions it stops outright (Resisted).")
+    resist: list[GearResist] = Field(
+        [], description="Conditions it lets the wearer resist with a check {stat, dc} (the roll gear_check)."
+    )
+
+    @model_validator(mode="after")
+    def _does_something(self) -> Self:
+        if not (self.stats or self.soak or self.mods or self.immune or self.resist):
+            fail("a wear needs at least one of stats, soak, mods, immune or resist", whole=True)
+        return self
+
+
 class GameObject(Strict):
     """An object: {name, tags} plus optional requires, damage, damage_stat, bleeds, inflicts, range_mod, use, uses.
 
     An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds,
     inflicts (the conditions a hit with it gives: a name or {cond, min_margin, turns} each), range_mod (to-hit by
-    distance, for ranged objects), use (what using it does: a consumable, tagged so), uses (how many times) and
-    weight (in a pack).
+    distance, for ranged objects), use (what using it does: a consumable, tagged so), uses (how many times),
+    weight (in a pack) and wear (what wearing it does: equipment, tagged so).
     """
 
     name: Text
@@ -907,6 +1010,9 @@ class GameObject(Strict):
         description="How much it weighs in a pack (absent: 1 if light, 8 if heavy, else 1 + its STR requirement, at "
         "least 2).",
     )
+    wear: Wear | None = Field(
+        None, description="What wearing it does (wear, take_off): its slot and effects; needs the tag equipment."
+    )
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 
     @model_validator(mode="after")
@@ -918,6 +1024,16 @@ class GameObject(Strict):
             fail("the tag consumable needs a use", whole=True)
         if self.uses is not None and self.use is None:
             fail("uses needs a use", whole=True)
+        return self
+
+    @model_validator(mode="after")
+    def _equipment(self) -> Self:
+        if self.wear is not None and EQUIPMENT not in self.tags:
+            fail("a wear needs the tag equipment", whole=True)
+        if EQUIPMENT in self.tags and self.wear is None:
+            fail("the tag equipment needs a wear", whole=True)
+        if self.wear is not None and self.use is not None:
+            fail("an object has a use or a wear, not both (a consumable is not worn)", whole=True)
         return self
 
 
@@ -1040,6 +1156,7 @@ class Status(BaseModel):
     holding: GameObject | None
     low_hp_checked: bool
     pack: list[GameObject] = []  # carried, not held (absent: empty)
+    worn: list[GameObject] = []  # equipment worn (absent: none); it weighs in the pack's load
     position: Annotated[list, PlainValidator(_position)] = None  # [x, y] on the map; absent = not placed
 
     @model_validator(mode="after")
@@ -1988,7 +2105,7 @@ HOLD_FIELDS = frozenset(Hold.model_fields)
 PASS_OUT_FIELDS = frozenset(PassOut.model_fields)
 RESIST_FIELDS = frozenset(Resist.model_fields)
 CREATURE_FIELDS = frozenset(CreatureTemplate.model_fields)
-STATUS_FIELDS = frozenset(Status.model_fields) - {"position", "pack"}  # the keys every status has
+STATUS_FIELDS = frozenset(Status.model_fields) - {"position", "pack", "worn"}  # the keys every status has
 MAP_FIELDS = frozenset(Map.model_fields)
 LEGEND_FIELDS = frozenset(LegendEntry.model_fields)
 EFFECT_FIELDS = frozenset(CellEffect.model_fields)

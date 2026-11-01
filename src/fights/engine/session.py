@@ -6,7 +6,7 @@ which computes the new state with the engine's pure functions and commits it: on
 with the dice an `act` or `upkeep` rolled, so a fight can be replayed (`replay()`) and its last change taken back
 (`Session.undo()`).
 
-`fight.state` (version 6): `{"version": 6, "seq", "fighters": {id: status}, "present", "ground", "grapples",
+`fight.state` (version 7): `{"version": 7, "seq", "fighters": {id: status}, "present", "ground", "grapples",
 "terrain", "sides", "env", "turns"?, "scenario"?, "map"?}`. `grapples` are the clinch, pin and hold relations by
 fighter id; nothing stores a range. Older files (by name, by id, with the grapples in the statuses, none at all) are
 migrated on read. `turns` and `scenario` are the fight screen's (whose turn it is; the scenario's progress, the round
@@ -141,6 +141,7 @@ class LiveFighter(Fighter):
         self.session = session
         self.fid = sheet["_id"]
         self.sheet = sheet
+        self._gear = None
 
     def __setitem__(self, key: str, value: object) -> None:
         """Set a key of the fighter's own sheet (arranging a fighter before the fight, e.g. its side in a test)."""
@@ -161,7 +162,7 @@ class LiveFighter(Fighter):
 
 
 def state_record(state: FightState, seq: int = 0) -> dict:
-    """The state as `fight.state` keeps it (version 6), cells as files write them."""
+    """The state as `fight.state` keeps it (version 7), cells as files write them."""
     grid = state.defs.grid
     out = {
         "version": R.STATE_VERSION,
@@ -300,15 +301,15 @@ def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[di
     """The record a fight folder holds, and whether it came from an older form (None: nothing there).
 
     A record of a version before 5 still has the grapples in its statuses (state_from_record() moves them); one before
-    6 gets an empty pack for everyone (_with_packs()). A version-3 to version-5 file keeps its command log (the
-    entries replay the same): only a form older than that starts a new one.
+    6 gets an empty pack for everyone (_with_packs()), one before 7 an empty `worn` (_with_worn()). A version-3 to
+    version-6 file keeps its command log (the entries replay the same): only a form older than that starts a new one.
 
     `fight.state` of a newer version stops with a message; an invalid one names the file.
     """
     path = folder / R.STATE
     if not path.exists():
         if (folder / R.SETTINGS_FILE).exists():
-            return _with_packs(_migrated_record(folder, None, sheet_paths)), True
+            return _with_worn(_with_packs(_migrated_record(folder, None, sheet_paths))), True
         return None, False
     data = _read_json(path)
     if not isinstance(data, dict) or not (
@@ -322,12 +323,19 @@ def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[di
         msg = f"fight.state: version {version} is newer than this program"
         raise SystemExit(msg)
     if version == V3:
-        return _with_packs(_v3_record(folder, data, sheet_paths)), False
-    if version in (V3 + 1, V3 + 2):
-        return _with_packs(data), False  # 4: the grapples in the statuses (state_from_record() moves them)
+        return _with_worn(_with_packs(_v3_record(folder, data, sheet_paths))), False
+    if V3 < version < R.STATE_VERSION:  # 4: the grapples in the statuses (state_from_record() moves them)
+        return _with_worn(_with_packs(data)), False
     if version < R.STATE_VERSION:
-        return _with_packs(_migrated_record(folder, data, sheet_paths)), True
+        return _with_worn(_with_packs(_migrated_record(folder, data, sheet_paths))), True
     return data, False
+
+
+def _with_worn(rec: Mapping) -> dict:
+    """A record from before version 7 with an empty `worn` for every fighter (nobody wore anything then)."""
+    out = dict(rec)
+    out["fighters"] = {i: {**s, "worn": s.get("worn", [])} for i, s in rec["fighters"].items()}
+    return out
 
 
 def _with_packs(rec: Mapping) -> dict:

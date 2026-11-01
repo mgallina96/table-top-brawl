@@ -1,4 +1,4 @@
-"""Steps about objects in hand and in the pack: disarm, pick_up, stow, draw, throw_held, break_held, use_held."""
+"""Steps about objects in hand, in the pack and worn: disarm, pick_up, stow, draw, wear, take_off, throw, use."""
 
 from __future__ import annotations
 
@@ -190,6 +190,116 @@ class Draw(Step):
         _pack_something(sc, None)
 
 
+MADE_UP_GEAR = {  # balance.scenario()'s piece of equipment when the pool has none
+    "name": "made-up cap",
+    "tags": ["light", "equipment"],
+    "wear": {"slot": "head", "soak": {"blunt": 1}},
+}
+EQUIPMENT = "equipment"
+
+
+def _worn_slot(actor: dict, obj: dict | None) -> int | None:
+    """The index in `actor`'s worn gear of the piece a command names (`obj`): itself, else the first equal one."""
+    if obj is None:
+        return None
+    worn = R.worn_of(actor)
+    same = next((i for i, x in enumerate(worn) if x is obj), None)
+    return same if same is not None else next((i for i, x in enumerate(worn) if x == obj), None)
+
+
+def _gear_something(sc: dict, where: str) -> None:
+    """balance.scenario(): the attacker carries (`where` "pack") or wears ("worn") a piece, and the command names it."""
+    s = R.st(sc["actor"])
+    items = s.setdefault(where, [])
+    slot = next((i for i, o in enumerate(items) if R.wear_of(o)), None)
+    if slot is None:
+        o = _b().object_with(EQUIPMENT)
+        if not R.wear_of(o):
+            o = copy.deepcopy(MADE_UP_GEAR)
+        items.append(o)
+        slot = len(items) - 1
+        sc["notes"].append(f"attacker {'carries' if where == 'pack' else 'wears'} {o['name']}")
+    sc["item"] = slot
+
+
+class Wear(Step):
+    """A self action: the pack item the command names is put on, into its slot (the load doesn't change)."""
+
+    kind = "wear"
+    targets = ("self",)
+    uses = ("item",)
+    stage = "own"
+    SLOT = 14.7
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """An item of the pack, a piece of equipment whose slot is free."""
+        if why := item_problem(c.actor, c.obj):
+            return why
+        return R.slot_problem(c.actor, c.obj)
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """Out of the pack onto the wearer (`ItemWorn`)."""
+        slot = _packed(ctx.actor, ctx.obj)
+        if slot is None:
+            return
+        piece = ctx.sa.setdefault("pack", []).pop(slot)
+        ctx.sa.setdefault("worn", []).append(piece)
+        ctx.ev.emit(EV.ItemWorn(who=R.fid(ctx.actor), item=piece["name"]))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Puts on the chosen piece of equipment from the pack (i), if its slot is free"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`ItemWorn` of the chosen piece (what it is worth is the AI's: ai.gear_worth())."""
+        if _packed(ctx.actor, ctx.obj) is None or R.slot_problem(ctx.actor, ctx.obj):
+            return []
+        return [Expect(EV.ItemWorn, 1.0, on="self", what=ctx.obj["name"])]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The attacker's pack has a piece of equipment, and the command names it."""
+        _gear_something(sc, "pack")
+
+
+class TakeOff(Step):
+    """A self action: the worn piece the command names goes into the pack (it always fits: the load doesn't change)."""
+
+    kind = "take_off"
+    targets = ("self",)
+    uses = ("item",)
+    stage = "own"
+    SLOT = 14.7
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """A piece the actor wears (the command's `item` indexes the worn gear)."""
+        if c.obj is None:
+            return "needs --item"
+        return "not wearing that" if _worn_slot(c.actor, c.obj) is None else None
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """Off the wearer into the pack (`ItemTakenOff`)."""
+        slot = _worn_slot(ctx.actor, ctx.obj)
+        if slot is None:
+            return
+        piece = ctx.sa["worn"].pop(slot)
+        ctx.sa.setdefault("pack", []).append(piece)
+        ctx.ev.emit(EV.ItemTakenOff(who=R.fid(ctx.actor), item=piece["name"]))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Takes off the chosen worn piece (i) and puts it in the pack"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`ItemTakenOff` (worth nothing to the AI)."""
+        if _worn_slot(ctx.actor, ctx.obj) is None:
+            return []
+        return [Expect(EV.ItemTakenOff, 1.0, on="self", what=ctx.obj["name"])]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The attacker wears a piece of equipment, and the command names it."""
+        _gear_something(sc, "worn")
+
+
 class ThrowHeld(Step):
     """What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."""
 
@@ -376,10 +486,10 @@ class UseHeld(Step):
         if use.get("stamina"):
             ps["stamina"] = max(0, min(ps["max_stamina"], before + use["stamina"]))
         for cond in sorted(use.get("remove") or (), key=lambda c: c != "unconscious"):  # woken first: then undazed
-            _take_off(person, cond, ev)
+            _take_off(person, cond, ev, ctx.dice)
         given = [(cond, turns) for cond, turns, chk in _entries(use) if not _resisted(person, chk, ctx)]
         if given:
-            R.given(ev, person, R.apply_all(person, given, ev))
+            R.given(ev, person, R.apply_all(person, given, ev, dice=ctx.dice))
         hp, chk = _hurt(use)
         if hp and not _resisted(person, chk, ctx) and (lost := min(hp, ps["hp"] - 1)) > 0:
             ps["hp"] -= lost
