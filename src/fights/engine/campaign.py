@@ -199,8 +199,8 @@ def carry(status: dict) -> dict:
     """A fighter's status going into the next step: tournament.recover() with what they hold and carry kept.
 
     Half their max HP back on top of what they ended with (at least 1, at most the max), one knockdown healed
-    (`wounded` kept while any is left), full stamina, no conditions and no position; the held object and the pack
-    as the step ended (consumables with the uses they have left).
+    (`wounded` kept while any is left), full stamina, no conditions and no position; the held object, the pack and
+    the worn gear as the step ended (consumables with the uses they have left).
     """
     out = T.recover(status)
     out["holding"] = copy.deepcopy(status.get("holding"))

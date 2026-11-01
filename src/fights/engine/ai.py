@@ -67,7 +67,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine.steps.base import Expect
 from fights.engine.steps.base import mean as dist_mean
-from fights.engine.steps.objects import use_facts
+from fights.engine.steps.objects import fail_chance, use_facts
 
 if TYPE_CHECKING:
     import random
@@ -153,6 +153,10 @@ EXIT_WORTH = 2.0  # per speed's worth of ground gained towards an exit, for some
 OBJECT_DISCOUNT = 0.5  # an object that is a turn or more away is worth this share of its weapon_worth() per turn
 SWAP_PRICE = 0.5  # a draw is worth what the drawn object adds over the held one, less this: no swapping back and forth
 STASH_SHARE = 0.5  # a stash is worth this share of what the object would be worth in hand (it may be drawn later)
+# gear_worth(): what wearing a piece is worth, per point of soak, of a roll mod and of a stat bonus, and an immunity's
+# share of the harm of the condition it stops (a resistance: that times its pass chance). Worn for the rest of the
+# fight: twice the design's first figures, so a helmet beats a turn's walk towards a distant enemy
+GEAR_SOAK, GEAR_MOD, GEAR_STAT, GEAR_IMMUNE = 1.0, 0.8, 0.6, 0.4
 RESCUE_DISCOUNT = 0.5  # getting next to whoever holds an ally down: this share of RESCUE
 DRAG_DISCOUNT = 0.7  # a drag to a wall: this share of what the slam it sets up is worth
 NEXT_TURN = 0.8  # what a blow that a move makes possible next turn counts, against one this turn
@@ -366,7 +370,7 @@ def idle(
             return False
         to = (m.get("then") if isinstance(m, dict) else m.then) or to
     # walking up to an enemy (marches()) is progress, even one beyond the scene this move was scored in
-    if Q.move(a) or Q.flee(a) or Q.picks_up(a) or Q.heal(a) or Q.uses_held(a) or Q.draws(a) or marches(m):
+    if marches(m) or any(f(a) for f in (Q.move, Q.flee, Q.picks_up, Q.heal, Q.uses_held, Q.draws, Q.wears)):
         return False
     if any(harm_of(c) > 0 for c in Q.removes(a, "self")):
         return False
@@ -571,6 +575,8 @@ def _worth_self(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911, PLR0912 
         if (e.data or {}).get("into") == "pack":
             return [Part(f"stashes {e.what}", e.p * stash_worth(c, look.obj, look))] if e.what else []
         return [Part(f"picks up {e.what}", e.p * weapon_worth(c, look.obj))]
+    if ev is EV.ItemWorn:
+        return [Part(f"puts on {e.what}", e.p * gear_worth(c, look.obj))]
     if ev is EV.ItemDrawn:
         held = R.st(c).get("holding")
         gain = weapon_worth(c, look.obj) - (weapon_worth(c, held) if held else 0.0)
@@ -1201,6 +1207,38 @@ def stash_worth(c: dict, obj: dict, look: Look) -> float:
     return STASH_SHARE * weapon_worth(c, obj)
 
 
+def gear_worth(c: dict, piece: dict | None) -> float:
+    """What wearing `piece` is worth to `c`, a static estimate.
+
+    Its soak, roll mods and stat bonuses by the point, an immunity a share of the harm it stops, a resistance that
+    share times its pass chance.
+    """
+    w = R.wear_of(piece)
+    if not w:
+        return 0.0
+    mods = w.get("mods") or {}
+    v = GEAR_SOAK * sum((w.get("soak") or {}).values())
+    v += GEAR_MOD * sum(n for side in mods.values() for n in side.values())
+    v += GEAR_STAT * sum((w.get("stats") or {}).values())
+    v += sum(GEAR_IMMUNE * HARM.get(cond, 0.0) for cond in w.get("immune") or ())
+    for r in w.get("resist") or ():
+        v += GEAR_IMMUNE * HARM.get(r["cond"], 0.0) * (1.0 - fail_chance(c, r["check"]))
+    return v
+
+
+def wear_choices(c: dict, sides: dict | None) -> list[dict]:
+    """The pieces of `c`'s pack the AI may put on: equipment whose slot is free, and only with no foe within reach."""
+    if any(not allied(c, o, sides) for o in reach_others(c)):
+        return []
+    return [o for o in pack_choices(c) if R.wear_of(o) and R.slot_problem(c, o) is None]
+
+
+def reach_others(c: dict) -> list[dict]:
+    """The fighters of `c`'s scene within reach of them (R.reach_of()), as fighters."""
+    near = R.reach_of(c)
+    return [o for i in near if (o := c.scene.by_id.get(i)) is not None]
+
+
 def pack_choices(c: dict) -> list[dict]:
     """The items of `c`'s pack a command may name: the first of each kind (name), in pack order."""
     seen, out = set(), []
@@ -1291,8 +1329,10 @@ def _self_options(
     """options() of a self action: once, or once per kind of object on the ground (a pick-up) or in the pack."""
     if Q.picks_up(a):
         objs = R.ground_of(actor)
+    elif Q.wears(a):
+        objs = wear_choices(actor, sides)
     elif Q.takes_item(a):
-        objs = pack_choices(actor)
+        objs = list(R.worn_of(actor)) if Q.item_list(a) == "worn" else pack_choices(actor)
     else:
         objs = [None]
     out, seen = [], set()

@@ -760,6 +760,7 @@ def _r_checked(e: EV.Checked, _out: Outcome, ev: dict) -> None:
         "steady": "resist_check",
         "spread": "spread_check",
         "use_check": "use_check",
+        "gear_check": "gear_check",
     }[e.check]
     ev[key] = {"roll": e.roll.total, "needed": e.needed, "passed": e.passed, "parts": _rolled(e.roll)}
     if e.check == "steady":
@@ -806,6 +807,34 @@ def _stowed_beat(e: EV.ItemStowed, out: Outcome) -> str:
     if e.source == "ground":
         return f"{_n(out, e.who)} grabs the {e.item} and stashes it"
     return f"{_n(out, e.who)} puts the {e.item} away"
+
+
+GEAR_NOUN = {"dazed": "daze", "poisoned": "poison", "blinded": "blindness", "slowed": "limp", "burning": "flames"}
+
+
+def _resisted_beat(e: EV.Resisted, out: Outcome) -> str:
+    """Gear that kept a condition off: "the gas mask keeps Bruno from being poisoned", "Aida shrugs off the daze"."""
+    if e.check:
+        return f"{_n(out, e.who)} shrugs off the {GEAR_NOUN.get(e.condition, e.condition.replace('_', ' '))}"
+    return f"the {e.item} keeps {_n(out, e.who)} from being {e.condition.replace('_', ' ')}"
+
+
+def _r_soaked(e: EV.Soaked, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("soaked", []).append({"who": e.who, "item": e.item, "amount": e.amount, "kind": e.damage_kind})
+
+
+def _r_resisted(e: EV.Resisted, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("resisted", []).append(
+        {"who": e.who, "condition": e.condition, "item": e.item, **({"check": e.check} if e.check else {})}
+    )
+
+
+def _r_worn(e: EV.ItemWorn, _out: Outcome, ev: dict) -> None:
+    ev["put_on"] = {"who": e.who, "item": e.item}
+
+
+def _r_taken_off(e: EV.ItemTakenOff, _out: Outcome, ev: dict) -> None:
+    ev["taken_off"] = {"who": e.who, "item": e.item}
 
 
 def _r_drawn(e: EV.ItemDrawn, _out: Outcome, ev: dict) -> None:
@@ -993,6 +1022,10 @@ TELL: dict[type[Event], Tell] = {
     EV.ItemDrawn: Tell(beat=_drawn_beat, record=_r_drawn),
     EV.ItemStowed: Tell(beat=_stowed_beat, record=_r_stowed),
     EV.PackDropped: Tell(beat=lambda e, out: f"{_n(out, e.who)}'s things spill on the floor", record=_r_pack_dropped),
+    EV.ItemWorn: Tell(beat=lambda e, out: f"{_n(out, e.who)} puts on the {e.item}", record=_r_worn),
+    EV.ItemTakenOff: Tell(beat=lambda e, out: f"{_n(out, e.who)} takes off the {e.item}", record=_r_taken_off),
+    EV.Soaked: Tell(beat=lambda e, _out: f"the {e.item} takes some of it", record=_r_soaked),
+    EV.Resisted: Tell(beat=_resisted_beat, record=_r_resisted),
     EV.BackUp: _tagged("back_up", "is back in the fight, weakened"),
     EV.CaughtBreath: Tell(
         flag=lambda e, out: f"{_n(out, e.who)} drops their guard to breathe" if e.exposed else None,

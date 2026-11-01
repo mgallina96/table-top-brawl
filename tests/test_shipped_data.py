@@ -389,6 +389,23 @@ def test_the_fire_water_and_poison_content_is_shipped():
     assert all(R.check_object(o, template=True) is None for o in objects.values())
 
 
+def test_the_common_pieces():
+    """The worn-equipment change's eight common pieces, each tagged equipment with its slot, all passing the lint;
+    the two common actions that put them on and take them off."""
+    objects = {o["name"]: o for o in R.common_objects()}
+    slots = {
+        "leather jacket": "body", "kevlar vest": "body", "motorcycle helmet": "head", "gas mask": "head",
+        "work gloves": "hands", "brass knuckles": "hands", "steel-toe boots": "feet", "lucky charm": "accessory",
+    }  # fmt: skip
+    for name, slot in slots.items():
+        o = objects[name]
+        assert "equipment" in o["tags"] and o["wear"]["slot"] == slot, name
+        assert B.lint_object(o, [n for n in objects if n != name])[0] == [], name
+    assert objects["kevlar vest"]["wear"] == {"slot": "body", "stats": {"AGI": -1}, "soak": {"shot": 3, "sharp": 1}}
+    assert objects["gas mask"]["wear"]["immune"] == ["poisoned", "blinded"]
+    assert {"wear", "take_off"} <= {a["id"] for a in R.common_actions()}
+
+
 def cond_names(steps: list) -> list[str]:
     return [s["cond"] for s in steps if s["step"] == "condition"]
 

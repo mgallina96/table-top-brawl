@@ -24,8 +24,13 @@ def condition_facts(c: dict | None, cond: str, on: str = "target", p: float = 1.
     """The facts of giving `cond` to `c` (`on`: "target" or "self"), by the cancel rule of R.apply().
 
     A `ConditionApplied`; when `c` has the condition `cond` cancels, its `ConditionRemoved` too (for `burning` on a wet
-    fighter, instead of the `ConditionApplied`). `p` is the chance the fact happens (a cell effect's failed check).
+    fighter, instead of the `ConditionApplied`). `p` is the chance the fact happens (a cell effect's failed check),
+    times the chance it gets past `c`'s worn gear (R.gear_through(): none for an immune piece).
     """
+    if c is not None and R.worn_of(c):
+        p *= R.gear_through(c, cond)
+        if not p:
+            return []
     other = R.CANCELS.get(cond)
     if c is not None and other and R.has(c, other):
         gone = [Expect(EV.ConditionRemoved, p, on=on, what=other)]
@@ -101,7 +106,7 @@ class Remove(Step):
         """
         if _who(p) == "target":
             for c in p["conds"]:
-                _take_off(ctx.target, c, ctx.ev)
+                _take_off(ctx.target, c, ctx.ev, ctx.dice)
         elif ctx.a.get("target") == "self":
             for c in p["conds"]:
                 if R.remove_condition(ctx.actor, c):
@@ -126,10 +131,10 @@ class Remove(Step):
         return [Expect(EV.ConditionRemoved, 1.0, on=_who(p), what=c) for c in p["conds"] if R.has(who, c)]
 
 
-def _take_off(target: dict, cond: str, ev: R.Events) -> None:
+def _take_off(target: dict, cond: str, ev: R.Events, dice: R.D.Dice | None = None) -> None:
     """One condition off the defender, in words the log tells (the wake-up, the end of a compulsion)."""
     if cond == "unconscious":
-        R.wake(target, ev)
+        R.wake(target, ev, dice)
     elif R.remove_condition(target, cond):
         if cond == "compelled":
             R.end_compulsion(target)

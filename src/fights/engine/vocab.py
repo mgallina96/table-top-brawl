@@ -81,6 +81,13 @@ EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (g
 SIZES = ("small", "medium", "large", "huge")  # a sheet's `size`, smallest first (absent: medium)
 FOOTPRINT = {"small": 1, "medium": 1, "large": 2, "huge": 3}  # the side of the square of cells a size takes
 TARGET_VS_SELF = ("smaller", "not_larger", "same", "not_smaller", "larger")  # requires.target_vs_self
+# equipment (an object's `wear`): the slots and how many pieces each takes (absent: 1), the kinds of damage gear soaks,
+# what its roll mods may key on besides the categories, and the conditions it can never stop (states and relations)
+SLOTS = ("head", "body", "hands", "feet", "accessory")
+SLOT_PIECES = {"accessory": 2}
+SOAK_KINDS = ("blunt", "sharp", "shot", "fall")
+GEAR_MOD_KEYS = ("shot", "all")
+GEAR_UNSTOPPABLE = ("down", "wounded", "pinned", "compelled")
 
 
 SEVERITY = (  # damage as a share of the target's max HP -> how the narrator should hear it

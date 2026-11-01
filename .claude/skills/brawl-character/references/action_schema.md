@@ -238,6 +238,26 @@ Goes in `on_hit`, `on_crit`; self actions only; at most once.
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
+### `wear`
+
+A self action: the pack item the command names, a piece of equipment, is put on (its slot must be free).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `take_off`
+
+A self action: the worn piece the command names goes into the pack.
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
 ### `throw_held`
 
 What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell.

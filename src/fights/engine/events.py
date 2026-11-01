@@ -313,10 +313,46 @@ class ItemStowed(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PackDropped(Event):
-    """`who` died and everything in their pack, `items` by name, fell on their cell."""
+    """`who` died and everything in their pack, then what they wore, `items` by name, fell on their cell."""
 
     who: FighterId
     items: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ItemWorn(Event):
+    """`who` put on `item`, a piece of equipment from their pack."""
+
+    who: FighterId
+    item: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ItemTakenOff(Event):
+    """`who` took off `item`, a worn piece, into their pack."""
+
+    who: FighterId
+    item: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Soaked(Event):
+    """`who`'s worn `item` took `amount` off a hit's damage of `damage_kind` (blunt, sharp, shot, fall)."""
+
+    who: FighterId
+    item: str
+    amount: int
+    damage_kind: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Resisted(Event):
+    """`who`'s worn `item` kept `condition` off them: an immunity, or (`check` "gear_check") a check they passed."""
+
+    who: FighterId
+    condition: str
+    item: str
+    check: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -439,7 +475,7 @@ class WokeUp(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Checked(Event):
-    """A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread or use_check."""
+    """A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread, use_check or gear_check."""
 
     who: FighterId
     check: str

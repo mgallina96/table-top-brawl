@@ -19,7 +19,7 @@ from fights.engine.steps.conditions import Condition, Remove
 from fights.engine.steps.harm import CatchBreath, Damage, Heal, SelfDamage
 from fights.engine.steps.holds import BreakHolds, Submission
 from fights.engine.steps.mind import Compel
-from fights.engine.steps.objects import BreakHeld, Disarm, Draw, PickUp, Stow, ThrowHeld, UseHeld
+from fights.engine.steps.objects import BreakHeld, Disarm, Draw, PickUp, Stow, TakeOff, ThrowHeld, UseHeld, Wear
 from fights.engine.steps.place import Clinch, CloseIn, Dash, Disengage, Drag, Flee, Push, SlipAway, Throw, Unclinch
 from fights.engine.steps.requires import (
     Clinched,
@@ -76,6 +76,8 @@ STEP_CLASSES: tuple[type[Step], ...] = (
     PickUp,
     Stow,
     Draw,
+    Wear,
+    TakeOff,
     ThrowHeld,
     BreakHeld,
     UseHeld,
@@ -135,7 +137,7 @@ CHECKS: dict[str, tuple] = {
         PackTag,
         PackNotEmpty,
     ),
-    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, Stow, Draw, UseHeld),
+    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, Stow, Draw, Wear, TakeOff, UseHeld),
     "range_first": (ThrowHeld,),
     "range_apart": (CloseIn,),
     "kind": (TargetType, FIXTURE, TargetTags, TargetSize, TargetVsSelf, TargetNear),
@@ -246,7 +248,7 @@ ARRANGE: dict[str, tuple] = {
     "near": (SelfNear, TargetNear),
     "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf),
     "hands": (EnvTag, HoldingTag, NotHolding, TargetHolding, PackTag, PackNotEmpty, Stow),
-    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel, UseHeld, Draw),
+    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel, UseHeld, Draw, Wear, TakeOff),
 }
 
 

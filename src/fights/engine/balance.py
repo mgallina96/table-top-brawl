@@ -1330,16 +1330,31 @@ def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str]
 
 
 def pack_errors(c: dict) -> list[str]:
-    """A starting pack the rules would refuse: a bulky item, more than 2 x STR + 2, a pack on a non-humanoid."""
+    """A starting pack and worn gear the rules would refuse.
+
+    A bulky item, more than 2 x STR + 2 (the pack and what is worn), a pack on a non-humanoid, and worn_errors().
+    """
     pack = c["starting_status"].get("pack") or []
-    if not pack:
+    worn = c["starting_status"].get("worn") or []
+    if not pack and not worn:
         return []
     e = [f"starting pack: {o['name']} is too bulky to carry" for o in pack if R.BULKY in o.get("tags", [])]
-    load, cap = sum(R.weight(o) for o in pack), R.capacity(c)
+    load, cap = sum(R.weight(o) for o in (*pack, *worn)), R.capacity(c)
     if load > cap:
-        e.append(f"starting pack: load {load} of {cap} (2 x STR + 2)")
+        e.append(f"starting {'pack' if pack else 'worn'}: load {load} of {cap} (2 x STR + 2)")
     if R.creature_type(c) != "humanoid":
-        e.append("starting pack: only humanoids carry one")
+        e.append(f"starting {'pack' if pack else 'worn'}: only humanoids carry one")
+    return e + worn_errors(worn)
+
+
+def worn_errors(worn: list) -> list[str]:
+    """A starting `worn` the rules would refuse: not equipment, two pieces in a slot, three accessories."""
+    e = [f"starting worn: {o['name']} isn't equipment" for o in worn if not R.wear_of(o)]
+    for slot in R.SLOTS:
+        on = [o["name"] for o in worn if R.wear_of(o).get("slot") == slot]
+        if len(on) > R.SLOT_PIECES.get(slot, 1):
+            what = f"{len(on)} accessories" if slot == "accessory" else f"two pieces for the {slot}"
+            e.append(f"starting worn: {what} ({', '.join(on)})")
     return e
 
 
@@ -1390,7 +1405,18 @@ def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str
 
 
 # the tags the engine reads
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged", "consumable", "bulky")
+OBJECT_TAGS = (
+    "light",
+    "heavy",
+    "swingable",
+    "throwable",
+    "breakable",
+    "sharp",
+    "ranged",
+    "consumable",
+    "bulky",
+    "equipment",
+)
 
 
 def lint_object(o: object, other_names: Iterable[object] = ()) -> tuple[list[str], list[str]]:

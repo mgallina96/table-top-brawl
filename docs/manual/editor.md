@@ -167,7 +167,9 @@ builder's formula. [Characters](characters.md) and [Creatures](creatures.md) lis
 Under equipment, **pack** is what the fighter carries besides what they hold: common objects by name, comma separated
 ("bandage, pocket knife"); a personal object the sheet already carries is kept by its name. Its help line under the
 form says the load against the capacity ("Now: load 2 of 20"); a pack past 2 × STR + 2 or with something bulky is an
-error, and the sheet isn't saved until it is fixed. Emptied, the field leaves no `pack` in the file.
+error, and the sheet isn't saved until it is fixed. Emptied, the field leaves no `pack` in the file. **worn** beside it
+is the equipment they have on, the same way ("motorcycle helmet, leather jacket"); two pieces for one slot, three
+accessories, something that isn't equipment or a load past the capacity is an error.
 
 The right panel rates the character a moment after your last change: the **strength** level, how they do against
 each reference fighter, how they win and lose, what they use most. It takes a few seconds; while it runs the panel
@@ -191,8 +193,12 @@ it up), `damage`, `damage_stat`, `bleeds`, `inflicts` (the conditions a hit give
 `weight` (what it weighs in a pack: empty is the derived weight, which the empty box shows);
 for a consumable, the **Use** section's rows say what using it does: `heal` (dice), `stamina` (negative takes),
 `remove` (the conditions it ends), `gives` (condition rows with turns and an optional check: a stat and a dc) and
-`hurt` (HP, with an optional check), and together write its `use` (all empty: no `use`). [Objects](objects.md)
-explains each one; a `use` without the tag `consumable`, or the tag without a `use`, is an error. The right panel shows its checks (a name another object has, in any case, is an error; an unknown
+`hurt` (HP, with an optional check), and together write its `use` (all empty: no `use`). For a piece of equipment,
+the **Wear** section: `slot` (empty removes the whole `wear`), `stats` (a bonus per stat), `soak` (per kind: blunt,
+sharp, shot, fall), `attack` and `defense` (a term per category, `shot` or `all`), `immune` (ticks) and `resist`
+(condition rows with a stat and a dc); only the boxes you fill are written. [Objects](objects.md)
+explains each one; a `use` without the tag `consumable`, or the tag without a `use`, is an error, and the same for a
+`wear` and the tag `equipment`. The right panel shows its checks (a name another object has, in any case, is an error; an unknown
 tag, damage on something you can neither swing, throw nor shoot, or a `range_mod` on something that isn't ranged are
 warnings), what it does in a fight, and the scenarios that use it.
 

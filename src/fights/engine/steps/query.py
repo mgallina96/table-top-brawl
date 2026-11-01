@@ -126,6 +126,36 @@ def use_words(o: dict) -> list[str]:
     return out
 
 
+def _signed(terms: object) -> str:
+    """{key: n} as "key +n, key -n" (anything else as it is)."""
+    if not isinstance(terms, dict):
+        return str(terms)
+    return ", ".join(f"{k} {n:+d}" if isinstance(n, int) else f"{k} {n}" for k, n in terms.items())
+
+
+def wear_words(o: dict) -> list[str]:
+    """What wearing a piece does, one phrase each: "worn on the head", "soaks blunt 2", "resists dazed, END 8"."""
+    w = o.get("wear") if isinstance(o.get("wear"), dict) else {}
+    if not w:
+        return []
+    out = [f"worn on the {w.get('slot', '?')}" if w.get("slot") != "accessory" else "worn as an accessory"]
+    if w.get("stats"):
+        out.append(_signed(w["stats"]))
+    if isinstance(w.get("soak"), dict) and w["soak"]:
+        out.append("soaks " + ", ".join(f"{k} {n}" for k, n in w["soak"].items()))
+    mods = w.get("mods") if isinstance(w.get("mods"), dict) else {}
+    for side in ("attack", "defense"):
+        if mods.get(side):
+            out.append(f"{side} {_signed(mods[side])}")
+    if w.get("immune"):
+        out.append("stops " + ", ".join(str(c) for c in w["immune"]))
+    for r in w.get("resist") or []:
+        if isinstance(r, dict):
+            chk = r.get("check") if isinstance(r.get("check"), dict) else {}
+            out.append(f"resists {r.get('cond', '?')}, {chk.get('stat', '?')} {chk.get('dc', '?')}")
+    return out
+
+
 def uses_left(o: dict) -> int:
     """How many uses a consumable has left (absent: 1)."""
     n = o.get("uses", 1)
@@ -497,3 +527,13 @@ def takes_item(a: dict) -> bool:
 def draws(a: dict) -> bool:
     """Whether the action takes a pack item into the hand (a `draw` step)."""
     return has(a, "draw")
+
+
+def item_list(a: dict) -> str:
+    """Which of the actor's lists the command's `item` indexes for this action: "pack", or "worn" (a `take_off`)."""
+    return "worn" if has(a, "take_off") else "pack"
+
+
+def wears(a: dict) -> bool:
+    """Whether the action puts on a piece of equipment from the pack (a `wear` step)."""
+    return has(a, "wear")

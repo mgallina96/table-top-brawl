@@ -174,7 +174,7 @@ class TestFile:
         session, (marco, dario) = fight_of(tmp_path, "marco", "dario", folder="logs/x")
         session.set_range(marco, dario, "striking")
         data = state_of(tmp_path / "logs" / "x")
-        assert data["version"] == 6 and data["ground"] == [] and data["terrain"] == {"spent": [], "revealed": []}
+        assert data["version"] == 7 and data["ground"] == [] and data["terrain"] == {"spent": [], "revealed": []}
         assert set(data["fighters"]) == {"marco", "dario"} and data["present"] == ["marco", "dario"]  # by id
         assert "range" not in data["fighters"]["marco"] and data["grapples"] == []  # nothing stores a range
         assert data["sides"] == {} and data["env"] == [] and data["seq"] == len(entries(tmp_path / "logs" / "x"))
@@ -241,8 +241,8 @@ class TestFile:
     def test_a_newer_version_stops(self, tmp_path):
         folder = tmp_path / "x"
         folder.mkdir()
-        (folder / R.STATE).write_text(json.dumps({"version": 7, "fighters": {}, "ground": []}))
-        with pytest.raises(SystemExit, match="fight.state: version 7 is newer than this program"):
+        (folder / R.STATE).write_text(json.dumps({"version": 8, "fighters": {}, "ground": []}))
+        with pytest.raises(SystemExit, match="fight.state: version 8 is newer than this program"):
             R.open_fight(folder)
 
 
@@ -291,7 +291,7 @@ class TestOlderFolders:
         dario = session.join(R.load(str(write_sheet(tmp_path, "Dario"))))  # no leftover: fresh
         assert R.st(marco)["hp"] == 6 and R.st(dario)["hp"] == 20
         data = state_of(folder)
-        assert data["version"] == 6 and data["fighters"]["marco"]["hp"] == 6
+        assert data["version"] == 7 and data["fighters"]["marco"]["hp"] == 6
         assert (folder / SE.COMMANDS).exists()
 
     def test_a_state_from_before_version_3_takes_sides_and_tags_from_the_settings(self, tmp_path):
@@ -308,7 +308,7 @@ class TestOlderFolders:
         assert dict(session.state.sides) == {"marco": "red"} and set(session.state.env) == {"wall"}
         assert session.state.ids() == ["marco"]
         session.set_env(["wall"])  # the next write is version 6
-        assert state_of(folder)["version"] == 6 and state_of(folder)["sides"] == {"marco": "red"}
+        assert state_of(folder)["version"] == 7 and state_of(folder)["sides"] == {"marco": "red"}
 
     def test_an_old_state_without_settings_has_everyone_present(self, tmp_path):
         folder = tmp_path / "x"
@@ -331,7 +331,7 @@ class TestOlderFolders:
         session = R.open_fight(folder, sheets=[str(write_sheet(tmp_path, "Marco"))])
         assert session.state.scenario == {"round": 5, "waves_done": [0]} and session.state.turns is None
         session.set_env(["wall"])
-        assert state_of(folder)["version"] == 6 and state_of(folder)["scenario"]["waves_done"] == [0]
+        assert state_of(folder)["version"] == 7 and state_of(folder)["scenario"]["waves_done"] == [0]
 
     def test_a_version_3_state_without_a_scenario_state_takes_the_round(self, tmp_path):
         folder = tmp_path / "x"
@@ -373,7 +373,7 @@ class TestTurns:
         keys = {"a": (14, 6, 0.31), "b": (9, 4, 0.72)}
         session.turn(order=["a", "b"], keys=keys, at=0, no=12, scenario={"round": 3})
         data = state_of(tmp_path / "x")
-        assert data["version"] == 6 and data["scenario"] == {"round": 3}
+        assert data["version"] == 7 and data["scenario"] == {"round": 3}
         assert data["turns"] == {
             "order": ["a", "b"],
             "keys": {"a": [14, 6, 0.31], "b": [9, 4, 0.72]},

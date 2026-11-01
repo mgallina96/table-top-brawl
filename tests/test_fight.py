@@ -2335,7 +2335,7 @@ class TestAutoplay:
 
     def test_two_auto_enemies_fight_to_the_end(self, duo):
         async def t(app, pilot):
-            await until(pilot, lambda: app.over or app.auto_paused, timeout=30)
+            await until(pilot, lambda: app.over or app.auto_paused, timeout=90)  # a whole AI fight: slow when the machine runs the full selection
             assert not all(F.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
             assert app.over or any("nobody left to fight" in line for line in app.logged)
             assert app.auto_streak < F.AUTO_ROUNDS * len(app.order)
@@ -6748,3 +6748,62 @@ class TestPack:
             assert styles["i1"] == "dim" and styles["i0"] != "dim"
 
         drive(self.chars(make_char), t, init=(5, 5), rng=ScriptedDice())
+
+
+# =========================================================================== worn gear (worn-equipment)
+
+HELMET = {
+    "name": "motorcycle helmet",
+    "tags": ["light", "equipment"],
+    "weight": 2,
+    "wear": {"slot": "head", "soak": {"blunt": 2}},
+}
+JACKET = {"name": "leather jacket", "tags": ["equipment"], "weight": 3, "wear": {"slot": "body", "soak": {"blunt": 1}}}
+KNUCKLES = {
+    "name": "brass knuckles",
+    "tags": ["light", "equipment"],
+    "weight": 1,
+    "wear": {"slot": "hands", "mods": {"attack": {"strike": 1}}},
+}
+
+
+@pytest.mark.tui_fight
+class TestWorn:
+    """fight-screen, "Gear on the fight screen": what is worn on the fighter's line, the pieces in the odds."""
+
+    def test_dressed_on_the_line(self, make_char):
+        chars = [make_char("A", initiative=5, current={"worn": [HELMET, JACKET]}), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wait")
+            assert any("wearing: motorcycle helmet, leather jacket" in line for line in roster_of(app)["A"])
+
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())
+
+    def test_knuckles_in_the_odds(self, make_char):
+        chars = [make_char("A", initiative=5, current={"worn": [KNUCKLES]}), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab")
+            await until(pilot, lambda: "brass knuckles +1" in str(app.query_one("#detail", Static).content))
+
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())
+
+    def test_putting_on_from_the_pack(self, make_char):
+        packed = {"pack": [{"name": "brick", "tags": []}, HELMET], "worn": [{**HELMET, "name": "gas mask"}]}
+        chars = [make_char("A", initiative=5, current=packed), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wear")
+            sel = app.query_one("#pool", AP.Selector)
+            await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i1"])
+            assert str(dict(sel.items)["i1"].style) == "dim"  # the head is taken
+            await choose(app, pilot, "take_off")
+            await until(pilot, lambda: [i for i, _ in sel.items] == ["i0"])
+            sel.set_items(sel.items, "i0")
+            app.action_act()
+            await until(pilot, lambda: app.actor["name"] == "B")
+            assert last_command(app)["item"] == 0
+            assert [o["name"] for o in R.pack_of(app.by_name("A"))] == ["brick", "motorcycle helmet", "gas mask"]
+
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())

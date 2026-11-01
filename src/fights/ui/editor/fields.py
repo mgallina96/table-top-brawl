@@ -23,7 +23,9 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
 
-OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged, consumable
+OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged, consumable, ...
+GEAR_CONDS = tuple(c for c in R.CONDITIONS if c not in R.GEAR_UNSTOPPABLE)  # what gear may stop
+GEAR_MOD_KEYS = (*R.CATEGORIES, *R.GEAR_MOD_KEYS)  # what a piece's roll mod keys on
 
 RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
 
@@ -36,6 +38,7 @@ class Field:
 
     path: str  # dotted path in the record ("requires.min_stat", "stats.STR")
     # text id enum bool flag int dice stat multi conds gives hurt minstat csv anygroups toggle holding size span
+    # keyed (a small box per choice: a number each) pack
     kind: str
     label: str
     help: str
@@ -486,6 +489,15 @@ SHEET_SECTIONS = [
                 "+ 2 of weight (a light object 1, a heavy one 8, else 1 + its STR requirement, at least 2); nothing "
                 "bulky. Empty: nothing.",
             ),
+            Field(
+                "starting_status.worn",
+                "pack",
+                "worn",
+                "The equipment they wear when the fight starts: common objects tagged equipment by name, comma "
+                "separated (motorcycle helmet, leather jacket); a personal piece already there is kept by its name. "
+                "One piece per slot (head, body, hands, feet), two accessories; worn pieces weigh in the pack's load. "
+                "Empty: nothing.",
+            ),
         ],
     ),
 ]
@@ -588,7 +600,8 @@ OBJECT_SECTIONS = [
                 "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
                 "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
                 "bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put "
-                "in a pack: a chair, a pool cue). Actions ask for them (requires.holding_tag).",
+                "in a pack: a chair, a pool cue), equipment (worn: needs a Wear). Actions ask for them "
+                "(requires.holding_tag).",
             ),
             Field(
                 "requires",
@@ -681,6 +694,65 @@ OBJECT_SECTIONS = [
             ),
         ],
     ),
+    (
+        "Wear",
+        [
+            Field(
+                "wear.slot",
+                "enum",
+                "slot",
+                "A piece of equipment (tag equipment): where it is worn, head, body, hands, feet (one piece each) or "
+                "accessory (two). Empty removes the whole Wear. The other rows are what wearing it does (one at "
+                "least).",
+                R.SLOTS,
+            ),
+            Field(
+                "wear.stats",
+                "keyed",
+                "stats",
+                "Bonuses or penalties to the wearer's stats, -3 to +3 (a kevlar vest: AGI -1); every rule reads them.",
+                R.STATS,
+            ),
+            Field(
+                "wear.soak",
+                "keyed",
+                "soak",
+                "Damage it takes off a hit, 1 to 5, by kind: blunt, sharp (a sharp or bleeding weapon), shot (a ranged "
+                "one), fall; after soft ground, never below 0. Bleeding, burning and poison aren't soaked.",
+                R.SOAK_KINDS,
+            ),
+            Field(
+                "wear.mods.attack",
+                "keyed",
+                "attack",
+                "To-hit terms by the action's category, shot (from 2 or more cells) or all, -3 to +3, named after the "
+                "piece in the roll (brass knuckles: strike +1).",
+                GEAR_MOD_KEYS,
+            ),
+            Field(
+                "wear.mods.defense",
+                "keyed",
+                "defense",
+                "Defense terms against an action of the category, shot or all, -3 to +3, named after the piece.",
+                GEAR_MOD_KEYS,
+            ),
+            Field(
+                "wear.immune",
+                "multi",
+                "immune",
+                "Conditions it stops outright (a gas mask: poisoned, blinded): the log says the piece kept them off.",
+                GEAR_CONDS,
+            ),
+            Field(
+                "wear.resist",
+                "gives",
+                "resist",
+                "Conditions it lets the wearer resist: a stat and a dc each (the roll gear_check, d10 + the stat "
+                "meeting the dc keeps it off); leave turns empty.",
+                GEAR_CONDS,
+            ),
+        ],
+    ),
 ]
 
 OBJECT_FIELDS = [f for _, fs in OBJECT_SECTIONS for f in fs]
@@ -734,7 +806,7 @@ class FieldRow(Vertical):
                     yield Select(
                         [(c, c) for c in f.choices], compact=True, prompt=f"any {end}", name=end, tooltip=f"{end} size"
                     )
-            elif f.kind in ("minstat", "rangemod", "hurt"):
+            elif f.kind in ("minstat", "rangemod", "hurt", "keyed"):
                 yield from self._small_inputs(f)
             elif f.kind == "multi":
                 with Grid(classes="ticks"):
@@ -751,6 +823,12 @@ class FieldRow(Vertical):
             yield Input(placeholder="HP", type="integer", compact=True, classes="small", name="hp", tooltip=f.help)
             yield Select([(c, c) for c in STAT_SPECS], compact=True, prompt="no check", tooltip="check: the stat")
             yield Input(placeholder="dc", type="integer", compact=True, classes="small", name="dc", tooltip="dc")
+            return
+        if f.kind == "keyed":
+            for key in f.choices:
+                yield Input(
+                    placeholder=key, type="integer", compact=True, classes="small range", name=key, tooltip=f"{key}"
+                )
             return
         stat = f.kind == "minstat"
         for key in R.STATS if stat else RANGE_KEYS:
@@ -778,7 +856,7 @@ class FieldRow(Vertical):
             return self._read_hurt()
         if k in ("enum", "stat", "size", "span"):
             return self._read_select(k)
-        if k in ("minstat", "rangemod"):
+        if k in ("minstat", "rangemod", "keyed"):
             out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
             return out or None
         raw = self.query_one(Input).value
@@ -902,7 +980,7 @@ class FieldRow(Vertical):
             self.query_one(CondList).set_value(v)
         elif k in ("enum", "stat"):
             self._write_choice(f, v)
-        elif k in ("minstat", "rangemod"):
+        elif k in ("minstat", "rangemod", "keyed"):
             for i in self.query(Input):
                 i.value = str((v or {}).get(i.name, ""))
         elif k == "csv":
@@ -947,7 +1025,7 @@ class FieldRow(Vertical):
             return None
         if k == "size":
             return None if v == "medium" else v
-        if k in ("minstat", "rangemod", "span"):
+        if k in ("minstat", "rangemod", "span", "keyed"):
             return dict(v) or None if isinstance(v, dict) else v
         if k in ("bool", "toggle"):
             return True if v else None

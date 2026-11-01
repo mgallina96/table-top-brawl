@@ -103,8 +103,9 @@ Options of `act`:
 - `--env wall,blinding`: scene tags this action may need (the map's own tags count too).
 - `--object NAME` or `--object JSON`: what a pick-up takes, from the ground or new
   (`'{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'`).
-- `--item N` or `--item NAME`: the pack item a draw or a use from the pack takes: its index in the actor's pack, or
-  the first one of that name (any case). A name not in the pack stops with what is in it.
+- `--item N` or `--item NAME`: the pack item a draw, a use from the pack or `wear` takes: its index in the actor's
+  pack, or the first one of that name (any case); for `take_off`, the worn piece (its index among what they wear). A
+  name not there stops with what is.
 - `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
 - `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.
 
@@ -200,7 +201,7 @@ Fields: `who` (fighter id), `target` (fighter id).
 
 ### `Checked`
 
-A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread or use_check.
+A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread, use_check or gear_check.
 
 Fields: `who` (fighter id), `check` (text), `roll` (roll total), `needed` (number), `passed` (yes / no).
 
@@ -324,11 +325,23 @@ Fields: `who` (fighter id), `item` (text), `stowed` (text, or none).
 
 Fields: `who` (fighter id), `item` (text), `source` (text).
 
+### `ItemTakenOff`
+
+`who` took off `item`, a worn piece, into their pack.
+
+Fields: `who` (fighter id), `item` (text).
+
 ### `ItemUsed`
 
 `by` used the consumable `item` on `on` (themselves or someone else), `left` uses remaining (0: it is gone).
 
 Fields: `by` (fighter id), `on` (fighter id), `item` (text), `left` (number), `stamina` (number).
+
+### `ItemWorn`
+
+`who` put on `item`, a piece of equipment from their pack.
+
+Fields: `who` (fighter id), `item` (text).
 
 ### `KeptDown`
 
@@ -386,7 +399,7 @@ Fields: `by` (fighter id), `item` (text), `to` (cell, or none).
 
 ### `PackDropped`
 
-`who` died and everything in their pack, `items` by name, fell on their cell.
+`who` died and everything in their pack, then what they wore, `items` by name, fell on their cell.
 
 Fields: `who` (fighter id), `items` (list of text).
 
@@ -408,6 +421,12 @@ Fields: `who` (fighter id), `by` (fighter id), `cells` (number), `blocked` (numb
 
 Fields: `who` (fighter id), `by` (fighter id).
 
+### `Resisted`
+
+`who`'s worn `item` kept `condition` off them: an immunity, or (`check` "gear_check") a check they passed.
+
+Fields: `who` (fighter id), `condition` (text), `item` (text), `check` (text, or none).
+
 ### `ShookOff`
 
 `who` shook off a compulsion: a `resist` check passed, or `damage` snapped them out of it.
@@ -425,6 +444,12 @@ Fields: `who` (fighter id), `why` (text).
 `who` skidded on across these cells of sliding ground (`on`).
 
 Fields: `who` (fighter id), `cells` (list of cell), `on` (text).
+
+### `Soaked`
+
+`who`'s worn `item` took `amount` off a hit's damage of `damage_kind` (blunt, sharp, shot, fall).
+
+Fields: `who` (fighter id), `item` (text), `amount` (number), `damage_kind` (text).
 
 ### `StanceAbsorbed`
 

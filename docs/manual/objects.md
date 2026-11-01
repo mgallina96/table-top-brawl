@@ -119,6 +119,59 @@ ground (`o` steps through it; what the action can't take is dimmed). The AI draw
 the pack (not a worse one), stashes what is worth keeping, and uses a bandage from the belt while keeping its bat in
 hand. On the command line `--item N` or `--item NAME` names the pack item ([The command line](command-line.md)).
 
+## Equipment
+
+Some things work by being worn: a helmet, a leather jacket, a gas mask, brass knuckles. An object tagged
+`equipment` has a **`wear`**: where it goes and what it does while worn. A sheet can start a fight wearing some
+(`starting_status.worn`), and a fighter puts a piece on from the pack during the fight.
+
+- **The slot** (`slot`): `head`, `body`, `hands` and `feet` take one piece each, `accessory` two.
+- **Stats** (`stats`, -3 to +3): every rule reads the stats with the bonuses: the rolls, the damage bonus, the checks,
+  the speed and the pack's capacity. A kevlar vest's AGI -1 makes its wearer slower to dodge. Max HP and stamina
+  don't change.
+- **Soak** (`soak`, 1 to 5 by kind): what comes off a hit's damage, after soft ground, never below 0. A hit is
+  **shot** with a ranged weapon in hand, **sharp** with a sharp or bleeding one (or when the action makes them
+  bleed), else **blunt**; a fall's damage is **fall**. Bleeding, burning and poison, a hold's squeeze and a cell's
+  damage are never soaked.
+- **Roll mods** (`mods.attack`, `mods.defense`, -3 to +3): a term by the action's category, `shot` (an action from 2
+  or more cells away) or `all`, named after the piece in the roll ("brass knuckles +1"), like cover or a stance.
+- **Immunity** (`immune`): conditions it stops outright ("the gas mask keeps Bruno from being poisoned"), whatever
+  gives them: a hit, a held weapon, a drink, a hold, a cell, a fire spreading. Down, wounded, pinned and compelled
+  are never stopped.
+- **Resistance** (`resist`): conditions the wearer rolls against, d10 + the stat meeting the dc
+  (`{"cond": "dazed", "check": {"stat": "END", "dc": 8}}`); passed, the condition is shrugged off.
+
+An object has a `use` or a `wear`, never both. Worn pieces weigh in the pack's load with the pack (a leather jacket
+and a helmet: 5 of the 2 × STR + 2), so putting one on or taking it off never changes the load.
+
+| Action | Cost | What it does |
+| --- | --- | --- |
+| **put it on** (`wear`) | 2 | a piece from the pack goes on, into its slot ("take off the gas mask first" when it is taken) |
+| **take it off** (`take_off`) | 2 | a worn piece goes into the pack |
+
+Both are for people, not in a clinch and not while prone. Going down, passing out, going prone or being disarmed
+keeps what is worn; dying drops it on the cell with the pack ("Aida's things spill on the floor"). In a campaign the
+worn gear goes on to the next step with the pack.
+
+The common pieces:
+
+| Piece | Slot | Weight | While worn |
+| --- | --- | --- | --- |
+| leather jacket | body | 3 | soaks blunt 1, sharp 1 |
+| kevlar vest | body | 5 | soaks shot 3, sharp 1; AGI -1 |
+| motorcycle helmet | head | 2 | soaks blunt 2; resists dazed (END, dc 8) |
+| gas mask | head | 1 | stops poisoned and blinded; WIT -1 |
+| work gloves | hands | 1 | attack +1 for grapples |
+| brass knuckles | hands | 1 | attack +1 for strikes |
+| steel-toe boots | feet | 3 | soaks fall 2; resists slowed (STR, dc 7) |
+| lucky charm | accessory | 1 | NRV +1 |
+
+The fight screen shows what someone wears after their pack ("wearing: motorcycle helmet, leather jacket"); for
+**put it on** the object line lists the equipment in the pack (a piece whose slot is taken dimmed), for **take it
+off** what they wear. The AI reckons with gear through the rules it already asks (the roll terms, the soaked damage,
+the conditions that get through), puts on a piece from its pack when no enemy is within reach, and never takes one
+off. On the command line `--item` names the piece, in the pack for `wear` and among the worn gear for `take_off`.
+
 ## Adding objects
 
 To add or change objects for every scene, use the editor: the **Objects** group lists them, highlighting one opens
@@ -169,7 +222,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `name` | text | What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name. |
-| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue). Actions ask for them (requires.holding_tag). |
+| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear). Actions ask for them (requires.holding_tag). |
 | `requires` | stat minimums | Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing. |
 | `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
@@ -186,7 +239,19 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `use.heal` | dice (NdS) | A consumable (tag consumable): dice of HP back for whoever it is used on, capped at max HP; it lifts a downed fighter back up. The rows of Use together are what using it does; all empty = no use. |
 | `use.stamina` | number | Stamina back (capped at the maximum); a negative number takes stamina (to 0 at the least). |
 | `use.remove` | any of the conditions | Conditions it ends (bleeding, poisoned, dazed, unconscious wakes them, ...). |
-| `use.gives` | gives | Conditions it gives, good or bad (hastened, slowed, poisoned): 'turns' overrides how long it lasts; a check (a stat and a dc: d10 + the stat meeting the dc) avoids that one. |
+| `use.gives` | condition rows with a check | Conditions it gives, good or bad (hastened, slowed, poisoned): 'turns' overrides how long it lasts; a check (a stat and a dc: d10 + the stat meeting the dc) avoids that one. |
 | `use.hurt` | hurt | HP it costs whoever it is used on (never below 1); with a stat and a dc, a check that avoids it. |
+
+### Wear
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `wear.slot` | one of: head, body, hands, feet, accessory | A piece of equipment (tag equipment): where it is worn, head, body, hands, feet (one piece each) or accessory (two). Empty removes the whole Wear. The other rows are what wearing it does (one at least). |
+| `wear.stats` | a number per: STR, AGI, END, TEC, WIT, NRV | Bonuses or penalties to the wearer's stats, -3 to +3 (a kevlar vest: AGI -1); every rule reads them. |
+| `wear.soak` | a number per: blunt, sharp, shot, fall | Damage it takes off a hit, 1 to 5, by kind: blunt, sharp (a sharp or bleeding weapon), shot (a ranged one), fall; after soft ground, never below 0. Bleeding, burning and poison aren't soaked. |
+| `wear.mods.attack` | a number per: strike, grapple, movement, defense, dirty, improvised, recovery, shot, all | To-hit terms by the action's category, shot (from 2 or more cells) or all, -3 to +3, named after the piece in the roll (brass knuckles: strike +1). |
+| `wear.mods.defense` | a number per: strike, grapple, movement, defense, dirty, improvised, recovery, shot, all | Defense terms against an action of the category, shot or all, -3 to +3, named after the piece. |
+| `wear.immune` | any of the conditions | Conditions it stops outright (a gas mask: poisoned, blinded): the log says the piece kept them off. |
+| `wear.resist` | condition rows with a check | Conditions it lets the wearer resist: a stat and a dc each (the roll gear_check, d10 + the stat meeting the dc keeps it off); leave turns empty. |
 
 <!-- end generated -->

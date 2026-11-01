@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from dataclasses import replace as dataclass_replace
 from typing import TYPE_CHECKING, NamedTuple
 
+from fights.engine.vocab import STAT_MAX, STAT_MIN
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
     from pathlib import Path
@@ -137,15 +139,45 @@ class Fighter:
     (`R.st(c)`) and the scene it belongs to (`.scene`: the ground, the traps and the rest of the working copy). The
     sheet is shared with every other view of the fighter and never changed; the status is the one the rules change. A
     view is made for a stretch of play (a working copy, a read-only view of a state) and compares by identity.
+
+    `c["stats"]` is the sheet's stats with the worn pieces' `stats` added (each within the stat range): every rule
+    reads gear through it. With nothing worn it is the sheet's own dict; `R.base_stats()` is always the sheet's.
     """
 
-    __slots__ = ("_status", "scene", "sheet")
+    __slots__ = ("_gear", "_status", "scene", "sheet")
 
     def __init__(self, sheet: Mapping, status: dict, scene: Scene | None = None) -> None:
         """A view of `sheet` with `status`, in `scene` (a private empty one when None)."""
         self.sheet = sheet
         self._status = status
         self.scene = scene if scene is not None else Scene()
+        self._gear: tuple | None = None  # (the worn pieces, the sheet's stats, the stats with them): geared_stats()
+
+    def geared_stats(self) -> Mapping:
+        """The sheet's stats with every worn piece's `stats` added, each kept within STAT_MIN and STAT_MAX.
+
+        Computed again only when the worn pieces (by identity) or the sheet's stats change.
+        """
+        base = self.sheet["stats"]
+        worn = self.status.get("worn")
+        if not worn:
+            return base
+        cached = self._gear
+        if (
+            cached is not None
+            and cached[1] is base
+            and len(cached[0]) == len(worn)
+            and all(x is y for x, y in zip(cached[0], worn, strict=True))
+        ):
+            return cached[2]
+        out = dict(base)
+        for piece in worn:
+            for k, n in ((piece.get("wear") or {}).get("stats") or {}).items():
+                if k in out:
+                    out[k] = out[k] + n
+        out = {k: max(STAT_MIN, min(STAT_MAX, v)) if isinstance(v, int) else v for k, v in out.items()}
+        self._gear = (tuple(worn), base, out)
+        return out
 
     @classmethod
     def stub(cls, sheet: Mapping, status: dict) -> Fighter:
@@ -163,11 +195,15 @@ class Fighter:
         return self.sheet["_id"]
 
     def __getitem__(self, key: str) -> object:
-        """The sheet's `key`."""
+        """The sheet's `key` (`stats` with the worn gear: geared_stats())."""
+        if key == "stats" and self.status.get("worn"):
+            return self.geared_stats()
         return self.sheet[key]
 
     def get(self, key: str, default: object = None) -> object:
-        """The sheet's `key`, else `default`."""
+        """The sheet's `key`, else `default` (`stats` with the worn gear: geared_stats())."""
+        if key == "stats" and "stats" in self.sheet and self.status.get("worn"):
+            return self.geared_stats()
         return self.sheet.get(key, default)
 
     def __contains__(self, key: object) -> bool:

@@ -2058,6 +2058,51 @@
           "from": "pack"
         }
       ]
+    },
+    {
+      "id": "wear",
+      "name": "put it on",
+      "description": "puts on a piece of gear from the pack: a helmet, a jacket, gloves",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "pack_tag": "equipment",
+        "not_clinched": true,
+        "self_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "wear"
+        }
+      ]
+    },
+    {
+      "id": "take_off",
+      "name": "take it off",
+      "description": "takes off a piece of gear and puts it in the pack",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "not_clinched": true,
+        "self_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "take_off"
+        }
+      ]
     }
   ]
 }

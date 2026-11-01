@@ -249,6 +249,7 @@ KINDS = {
     "holding": "an object",
     "pack": "object names",
     "rangemod": "to-hit per distance",
+    "gives": "condition rows with a check",
     "size": "one of: small, medium (the default), large, huge",
     "span": "a smallest and a largest size (either may be empty)",
 }
@@ -269,6 +270,8 @@ def kind_of(f: E.Field) -> str:
         if len(choices) > MANY_CHOICES:
             return f"{lead} the conditions"
         return f"{lead}: " + ", ".join(choices) if choices else lead
+    if f.kind == "keyed":
+        return "a number per: " + ", ".join(choices) if len(choices) <= MANY_CHOICES else "a number per key"
     return KINDS.get(f.kind, f.kind)
 
 

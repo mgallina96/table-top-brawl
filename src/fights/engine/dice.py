@@ -31,6 +31,7 @@ ROLLS: dict[str, str] = {
     "heal": "a healing action's dice, on the one healed",
     "use": "a consumable's healing dice (use.heal), on the one it is used on",
     "use_check": "a consumable's check against one of its downsides, on the one it is used on",
+    "gear_check": "a worn piece's check against a condition it resists (d10 + its stat), on the wearer",
     "nerve": "the low-HP NRV check after damage, on the one hurt",
     "pass_out": "a submission's pass-out check, on the one held",
     "yield": "a submission's yield check, on the one held",

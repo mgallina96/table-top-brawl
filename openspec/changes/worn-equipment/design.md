@@ -137,3 +137,50 @@ resist); the sheet form a `worn` list beside `pack`.
 ## Open Questions
 
 None blocking. Campaigns carry `worn` between scenarios with the pack.
+
+## What changed in practice
+
+- **A status without `worn` wears nothing; `fresh_status()` adds none** (as `character-inventory` did for `pack`):
+  every reader goes through `R.worn_of()`, so a fight where nobody wears anything keeps the statuses and the seeded
+  results it had. The version-6 → 7 migration (`_with_worn()` in `session.read_state()`) gives everyone in an older
+  `fight.state` an empty `worn`, so "A version-6 fight resumed" holds as written; versions 4 to 6 keep their command
+  log (the read_state() branch is now `V3 < version < STATE_VERSION`).
+- **Immunity needs no dice; only a resistance does.** `R.apply(..., dice=None)` refuses an immune condition whatever
+  the caller passes, and rolls `gear_check` only with dice. Every rule call passes its dice (the sweep test), and the
+  three callers that report the condition themselves (a fall's prone, a push's cornered, catching breath's off
+  balance) now report it only when `apply()` gave it. `wake()` takes the dice too, so the daze of waking up can be
+  resisted.
+- **`take_off`'s `item` indexes the worn gear, not the pack.** `Q.item_list(a)` says which list an action's `item`
+  indexes ("worn" for an action with a `take_off` step), `R.item_entries()` / `R.item_slot()` read it for the
+  command's object, the fight screen's object line, the autoplay and `fights-resolve --item` (a name for `take_off`
+  is looked up among the worn pieces). Decision 7's "the step says which list it reads" became this query.
+- **`Soaked` carries `damage_kind`**, not `kind`: `Outcome.has()` takes the event type as its parameter `kind`, so an
+  event field of that name couldn't be asked for.
+- **The AI's gear weights are twice Decision 9's figures** (`GEAR_SOAK` 1.0, `GEAR_MOD` 0.8, `GEAR_STAT` 0.6,
+  `GEAR_IMMUNE` 0.4). With the first figures a helmet was worth 1.4 less its 0.4 stamina, below the 1.2 a `wait`
+  that walks towards a distant enemy scores, so "Gearing up" failed: a self action is scored where the actor stands,
+  and a piece is worn for the rest of the fight while the walk is one turn's progress. The frozen snapshots did not
+  move (nobody in their fixtures carries gear).
+- **The common `wear` requires `pack_tag: equipment`**, so it is offered only with a piece in the pack; both actions
+  are `self_not: ["prone"]`, `not_clinched` and humanoid. The fight screen's object line lists only the pack's
+  equipment for `wear` (a piece whose slot is taken dimmed) and the worn pieces for `take_off`.
+- **The leather jacket is not tagged `light`**: Decision 10's table said all but the vest and the boots, the objects
+  spec lists `light` only on the helmet, the mask, the gloves, the knuckles and the charm; the spec won (its weight is
+  explicit anyway).
+- **The details pane names the pieces on its Attack and Defense lines** (", brass knuckles +1"): the pane writes its
+  own summary of the roll rather than calling the roll builders, so it asks `R.worn_parts()` directly; the log and
+  the AI's odds get the parts from `_attack_side()` / `_defense_roll()` as planned.
+- **The editor's Wear rows**: a new field kind `keyed` (a number box per choice) for `stats`, `soak`,
+  `mods.attack` and `mods.defense`; `immune` is a row of ticks; `resist` reuses the consumable's `gives` rows
+  (condition, turns left empty, a stat and a dc). Emptying the slot removes the whole `wear` and clears the rows.
+  The object summary line says what a piece does (`Q.wear_words()`).
+- **Campaigns carry the worn gear with no code of their own**: `tournament.recover()` deep-copies the status and
+  resets only listed keys, so `campaign.carry()` keeps `worn` as it keeps `pack`; a test pins it, and the campaign
+  page of the manual says it.
+- **Two delta specs were added to the change**: the objects capability's Object record as a MODIFIED requirement
+  (the `wear` field, the tag rule, no `use` with `wear`, a scenario "Worn and used"), and the inventory capability's
+  "Weight and capacity" as a MODIFIED requirement (the load counts the worn gear, the capacity reads STR with the
+  gear, a scenario "The jacket weighs too"), since the proposal predates the archived inventory specs.
+- **The skill's builder** learned a draft's `starting_worn` (common equipment by name or objects, slots, the load
+  with the pack) and the `equipment` tag; `SKILL.md` says how to use it.
+- The steps golden snapshot gained the two new actions' entries only; the narrator's golden fights did not change.
