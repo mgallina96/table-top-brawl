@@ -102,6 +102,7 @@ ACTION_KEYS = {
     "narration",
     "category",
     "target",
+    "area",
     "range",
     "cost",
     "roll",
@@ -112,15 +113,35 @@ ACTION_KEYS = {
 }
 HIT = ("on_hit", "on_crit")
 OPP, SELF, BOTH = ("opponent",), ("self",), ("opponent", "self")
+AREA = ("opponent", "area")  # an area action (target: area) carries only the steps on whoever it catches
+AREA_SHAPES = ("burst", "around", "line", "cone")
+# what an area action can't ask of one defender
+AREA_REFUSED_REQUIRES = (
+    "target_has",
+    "target_has_any",
+    "target_not",
+    "target_pinned_by_self",
+    "target_holding",
+    "target_pins_someone",
+    "not_in_reach",
+    "clinched",
+    "target_type",
+    "target_tags",
+    "target_tags_any",
+    "target_tags_not",
+    "target_near",
+    "target_size",
+    "target_vs_self",
+)
 # effect step types: kind -> (params besides `step` and `min_margin`, the lists it goes in, the targets that may carry
 # it, at most once). `min_margin` goes in on_hit and on_crit only. Mirrors src/fights/engine/steps/.
 STEPS = {
-    "damage": ({"dice", "stat", "held"}, HIT, OPP, True),
-    "heal": ({"dice"}, HIT, OPP, True),
-    "self_damage": ({"hp"}, HIT, OPP, True),
+    "damage": ({"dice", "stat", "held"}, HIT, AREA, True),
+    "heal": ({"dice"}, HIT, AREA, True),
+    "self_damage": ({"hp"}, HIT, AREA, True),
     "catch_breath": ({"stamina"}, HIT, SELF, True),
-    "condition": ({"cond", "on", "turns"}, (*HIT, "on_miss"), BOTH, False),
-    "remove": ({"conds", "on"}, HIT, BOTH, False),
+    "condition": ({"cond", "on", "turns"}, (*HIT, "on_miss"), (*BOTH, "area"), False),
+    "remove": ({"conds", "on"}, HIT, (*BOTH, "area"), False),
     "clinch": (set(), HIT, OPP, True),
     "unclinch": (set(), HIT, OPP, True),
     "slip_away": (set(), HIT, OPP, True),
@@ -128,15 +149,15 @@ STEPS = {
     "close_in": (set(), ("before",), OPP, True),
     "dash": (set(), ("before",), OPP, True),
     "disengage": (set(), HIT, OPP, True),
-    "push": ({"cells"}, HIT, OPP, True),
+    "push": ({"cells"}, HIT, AREA, True),
     "drag": ({"cells"}, HIT, OPP, True),
     "flee": (set(), HIT, OPP, True),
     "disarm": (set(), HIT, OPP, True),
     "pick_up": ({"into"}, HIT, SELF, True),
     "stow": (set(), HIT, SELF, True),
     "draw": (set(), HIT, SELF, True),
-    "throw_held": (set(), ("always",), OPP, True),
-    "break_held": (set(), HIT, OPP, True),
+    "throw_held": (set(), ("always",), AREA, True),
+    "break_held": (set(), HIT, AREA, True),
     "use_held": ({"from"}, HIT, BOTH, True),
     "submission": (SUBMISSION_KEYS, HIT, OPP, True),
     "break_holds": ({"range"}, HIT, OPP, True),
@@ -227,8 +248,9 @@ def check_action(a: dict, errors: list, warnings: list) -> None:
     p = f"action '{aid}'"
     _check_fields(a, p, errors)
     tgt = a.get("target", "opponent")
-    if tgt not in ("opponent", "self"):
-        errors.append(f"{p}: target must be 'opponent' or 'self'")
+    if tgt not in ("opponent", "self", "area"):
+        errors.append(f"{p}: target must be 'opponent', 'self' or 'area'")
+    _check_area(a, p, tgt, errors)
     if not isinstance(a.get("cost", 0), int) or not 0 <= a.get("cost", 0) <= MAX_COST:
         errors.append(f"{p}: cost must be an int 0-6")
     if tgt == "opponent":
@@ -242,6 +264,34 @@ def check_action(a: dict, errors: list, warnings: list) -> None:
     _check_req_values(p, req, errors, warnings)
     _check_held(a, p, req, errors)
     _check_strength(a, p, tgt, warnings)
+
+
+def _check_area(a: dict, p: str, tgt: str, errors: list) -> None:
+    """check_action(): an area action's `area` (shape, size, a burst's aim_range), its roll, no range, no defender."""
+    if tgt != "area":
+        if "area" in a:
+            errors.append(f"{p}: area is for an action with target: area")
+        return
+    area = a.get("area")
+    if not isinstance(area, dict):
+        errors.append(f"{p}: an area action needs an area {{shape, size}}")
+        return
+    errors += [f"{p}: unknown area key '{k}'" for k in set(area) - {"shape", "size", "aim_range"}]
+    if area.get("shape") not in AREA_SHAPES:
+        errors.append(f"{p}: area.shape must be one of {AREA_SHAPES}")
+    if not isinstance(area.get("size"), int) or area["size"] < 1:
+        errors.append(f"{p}: area.size must be an int >= 1")
+    burst = area.get("shape") == "burst"
+    if burst and not (isinstance(area.get("aim_range"), int) and area["aim_range"] >= 1):
+        errors.append(f"{p}: a burst needs aim_range (an int >= 1)")
+    if not burst and "aim_range" in area:
+        errors.append(f"{p}: aim_range is for a burst")
+    if "roll" not in a:
+        errors.append(f"{p}: an area action needs a roll")
+    if a.get("range"):
+        errors.append(f"{p}: an area action has no range (its area says where it reaches)")
+    req = a.get("requires", {})
+    errors += [f"{p}: requires.{k}: an area action has no one defender" for k in AREA_REFUSED_REQUIRES if k in req]
 
 
 def _check_fields(a: dict, p: str, errors: list) -> None:
@@ -313,7 +363,10 @@ def _check_placement(name: str, kind: str, s: dict, w: str, errors: list, *, tgt
     if name not in lists:
         errors.append(f"{w}: can't go in {name}")
     if tgt not in targets:
-        errors.append(f"{w}: only on {'a self' if targets == ('self',) else 'an opponent'} action")
+        if tgt == "area":
+            errors.append(f"{w}: can't be in an area action (it needs one defender)")
+        else:
+            errors.append(f"{w}: only on {'a self' if targets == ('self',) else 'an opponent'} action")
     errors += [f"{w}: unknown key '{k}'" for k in set(s) - params - {"step", "min_margin"}]
     if s.get("min_margin") and name not in HIT:
         errors.append(f"{w}: min_margin has no effect in {name}")
