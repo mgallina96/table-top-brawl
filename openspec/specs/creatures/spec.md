@@ -179,8 +179,8 @@ on a margin of 2 or more, after `slowed`.
 
 ### Requirement: Shipped creature sizes
 
-The shipped creatures SHALL carry `size`: the rat, the plague rat and the swarm bot `small`; the cyclops and the devil
-`large`; every other creature medium (no `size`). An instance sheet spawned from a template SHALL take its size.
+The shipped creatures SHALL carry `size`: the rat, the plague rat and the swarm bot `small`; the cyclops, the devil and the
+drake `large`; the dragon `huge`; every other creature medium (no `size`). An instance sheet spawned from a template SHALL take its size.
 
 #### Scenario: Spawning the devil
 
@@ -191,6 +191,18 @@ The shipped creatures SHALL carry `size`: the rat, the plague rat and the swarm 
 
 - **WHEN** the devil is spawned on a map where no 2×2 square is free
 - **THEN** it is refused with the reason that there is no room for a large creature
+
+### Requirement: The dragon
+
+The common creatures SHALL include the `dragon`, a huge beast that never yields, with its own bite, claw rake, a stomp
+only the huge can use (`self_size: {"min": "huge"}`), a tail sweep (an area around it of 2 that pushes), a dreadful
+roar that compels humanoids to back off or flee, and `dragonfire` (an area cone of 5, cost 6, burning on a hit,
+refused while winded and winding the dragon after).
+
+#### Scenario: Too big for the tunnel
+
+- **WHEN** the dragon is placed on the Dragon's Lair map
+- **THEN** it fits on its hoard, and no cell of the 2-wide tunnel or the cave's narrow end takes its 3×3 square
 
 ### Requirement: The drake
 

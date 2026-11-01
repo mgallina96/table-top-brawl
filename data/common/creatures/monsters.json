@@ -486,6 +486,269 @@
                     ]
                 }
             ]
+        },
+        {
+            "id": "dragon",
+            "name": "Dragon",
+            "creature_type": "beast",
+            "description": "an ancient dragon the size of a barn, armoured in scales like hammered bronze, a furnace glow behind its teeth and eyes that have watched cities burn",
+            "stats": {
+                "STR": 13,
+                "AGI": 6,
+                "END": 13,
+                "TEC": 4,
+                "WIT": 7,
+                "NRV": 11
+            },
+            "hp": 120,
+            "stamina": 28,
+            "size": "huge",
+            "willing_to_yield": false,
+            "actions": [
+                {
+                    "id": "dragon_bite",
+                    "name": "bite",
+                    "description": "lunges with jaws as long as a man and bites down, teeth grinding on bone",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "2d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding",
+                            "min_margin": 2
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "dazed"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "dragon_claw",
+                    "name": "claw rake",
+                    "description": "rakes its foreclaws across them like a plough through soil",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI",
+                        "to_hit": 1
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d10",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "off_balance",
+                            "min_margin": 3
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        }
+                    ]
+                },
+                {
+                    "id": "dragon_stomp",
+                    "name": "stomp",
+                    "description": "rears up and brings a foot the size of a cart down on them",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 5,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI",
+                        "to_hit": -1
+                    },
+                    "requires": {
+                        "self_size": {
+                            "min": "huge"
+                        },
+                        "target_vs_self": "smaller"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "2d10",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "unconscious",
+                            "turns": 2
+                        }
+                    ]
+                },
+                {
+                    "id": "tail_sweep",
+                    "name": "tail sweep",
+                    "description": "whips its great tail round in a circle, scything the legs from under everyone near it",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "around",
+                        "size": 2
+                    },
+                    "cost": 4,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI",
+                        "to_hit": -1
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "push",
+                            "cells": 1
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 3
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "dazed"
+                        }
+                    ]
+                },
+                {
+                    "id": "dragonfire",
+                    "name": "dragonfire",
+                    "description": "draws a breath that roars like a bellows, then pours a river of fire over everything in front of it",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "cone",
+                        "size": 5
+                    },
+                    "cost": 6,
+                    "roll": {
+                        "attack": "END",
+                        "defense": "AGI"
+                    },
+                    "requires": {
+                        "self_not": [
+                            "winded"
+                        ]
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "3d6"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "burning"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "winded",
+                            "on": "self"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "burning"
+                        }
+                    ],
+                    "on_miss": [
+                        {
+                            "step": "condition",
+                            "cond": "winded",
+                            "on": "self"
+                        }
+                    ]
+                },
+                {
+                    "id": "dragon_dread",
+                    "name": "dreadful roar",
+                    "description": "roars, and the sound of it shakes dust from the ceiling and the courage out of their legs",
+                    "category": "dirty",
+                    "target": "opponent",
+                    "range": [
+                        "apart",
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "roll": {
+                        "attack": "WIT",
+                        "defense": "NRV"
+                    },
+                    "requires": {
+                        "target_type": [
+                            "humanoid"
+                        ],
+                        "target_not": [
+                            "compelled"
+                        ]
+                    },
+                    "on_hit": [
+                        {
+                            "step": "compel",
+                            "actions": [
+                                "back_off",
+                                "flee"
+                            ],
+                            "target": "actor",
+                            "turns": 2,
+                            "fallback": "free",
+                            "resist": {
+                                "stat": "NRV",
+                                "dc": 12
+                            }
+                        }
+                    ]
+                }
+            ]
         }
     ]
 }

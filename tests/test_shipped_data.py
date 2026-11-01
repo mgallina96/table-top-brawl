@@ -422,6 +422,31 @@ def test_the_creatures_that_burn_and_poison():
     assert [s["min_margin"] for s in needle if s["step"] == "condition" and s["cond"] == "poisoned"] == [2]
 
 
+def test_the_dragon():
+    dragon = R.creature_template("dragon")
+    assert (dragon["size"], dragon["creature_type"], dragon["willing_to_yield"]) == ("huge", "beast", False)
+    acts = {a["id"]: a for a in dragon["actions"]}
+    assert acts["dragon_stomp"]["requires"]["self_size"] == {"min": "huge"}
+    assert acts["dragonfire"]["area"] == {"shape": "cone", "size": 5}
+    assert acts["dragonfire"]["requires"]["self_not"] == ["winded"]
+    assert acts["tail_sweep"]["area"]["shape"] == "around"
+
+
+TUNNEL_TOP = 17  # the Dragon's Lair rows from here down: the cave's narrow end and the 2-wide tunnel
+
+
+def test_the_dragon_fits_its_lair_but_not_the_tunnel():
+    lair = next(
+        f for f in files(paths.SHIPPED, "maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Dragon's Lair"
+    )
+    grid = R.load_map(lair)
+    dragon = start([R.creature_sheet(R.creature_template("dragon"), "Dragon 1")], grid).view().fighters[0]
+    assert R.place_problem(dragon, (28, 3), [], grid) is None  # on the hoard
+    below_the_cave = [x for x in grid["cells"] if x[1] >= TUNNEL_TOP]
+    assert all(R.place_problem(dragon, x, [], grid) for x in below_the_cave)
+    assert grid["dark"]
+
+
 @pytest.mark.parametrize("tileset", ["dark", "light"])
 def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
     ts = next(

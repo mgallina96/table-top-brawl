@@ -12,6 +12,7 @@ Maps are JSON files in `data/maps/` (subfolders too), each named by a uuid (`9b2
 | Night Alley | 32×12 | dumpsters, trash bags, puddles (that soak you), a chain-link fence, lamps and neon, a loose manhole cover |
 | City Park | 40×24 | paths, trees, bushes, hedges, a fountain, a pond (wet), four gates |
 | The Pit | 30×20 | sand, spiked pits, braziers (shoved into one, you burn), loose flagstones, two gates |
+| Dragon's Lair | 36×24 | a dark cavern lit by lava fissures, a hoard of coins (you skid on it), heaps of bones, rubble for cover, a black pool, thin crusts over the magma, and a tunnel too narrow for a dragon |
 
 The fight screen's map picker lists them; `--map NAME` picks one (`--map "The Bar"`, any case; a file works too). The
 editor's Export writes a copy with a readable file name ([The editor](editor.md#file-names-and-export)).
@@ -147,8 +148,9 @@ and the light's cell sees it (a wall or a chimney in the way leaves it dark). A 
 map, a throw or a shot from 2 or more cells away (the actions cover counts against) at someone standing on an unlit
 cell gives them **+2 on the defense** ("in the dark" in the log), on top of any cover; in melee the dark changes
 nothing, and it never hides anyone. The fight screen draws the unlit cells dimmer, and the legend shows an "unlit"
-sample. The AI keeps to the dark against a thrower and would rather throw at someone under a light. Club Nocturne and
-Old Attic are dark: the strobes, the DJ booth, the neon signs, the chimney's lamp and the dormer windows light them.
+sample. The AI keeps to the dark against a thrower and would rather throw at someone under a light. Club Nocturne,
+Old Attic and Dragon's Lair are dark: the strobes, the DJ booth, the neon signs, the chimney's lamp, the dormer windows
+and the lava light them.
 A dark map with no light gets a warning in the editor's checks.
 
 ## Levels

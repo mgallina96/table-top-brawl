@@ -1,0 +1,192 @@
+{
+  "name": "Dragon's Lair",
+  "dark": true,
+  "rows": [
+    "####################################",
+    "###########........#################",
+    "########..............######gggg####",
+    "######.......I..........ggggggggg###",
+    "#####.....................gggggggg##",
+    "####....LLL......b........ggggggggg#",
+    "###....LLLLL..............ggggggggg#",
+    "###.....LLL.........I.....ggggggg..#",
+    "##..b..........x...................#",
+    "##.......I...rrr...............b...#",
+    "##...........rrr........LLL........#",
+    "###...................LLLLL........#",
+    "###..ww..b.............LLL....I....#",
+    "###.wwww...........b...............#",
+    "####.ww.....I..............x.......#",
+    "####.............rr.......b.......##",
+    "#####............rr...............##",
+    "######...b..............I........###",
+    "#######..........x.............#####",
+    "#########..#########################",
+    "#########..#########################",
+    "#########..#########################",
+    "#########..#########################",
+    "#########EE#########################"
+  ],
+  "legend": {
+    "#": {
+      "name": "the cave wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "stone_wall"
+    },
+    ".": {
+      "name": "the scorched rock",
+      "tags": [],
+      "tile": "gravel"
+    },
+    "I": {
+      "name": "a stalagmite",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "pillar"
+    },
+    "g": {
+      "name": "the dragon's hoard",
+      "tags": [],
+      "cost": 2,
+      "slide": true,
+      "tile": "sand"
+    },
+    "L": {
+      "name": "a lava fissure",
+      "tags": [],
+      "cost": 3,
+      "tile": "fire",
+      "light": 4,
+      "light_color": "#ff5a1f",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "damage": "1d6",
+          "conditions": [
+            {
+              "cond": "burning",
+              "turns": 2
+            }
+          ],
+          "text": "steps too close to the molten rock",
+          "avoid_text": "hops across the glowing crust"
+        },
+        {
+          "when": "stay",
+          "damage": "1d6",
+          "conditions": [
+            {
+              "cond": "burning",
+              "turns": 2
+            }
+          ],
+          "text": "is scorched by the lava"
+        },
+        {
+          "when": "shoved",
+          "damage": "2d6",
+          "conditions": [
+            "prone",
+            {
+              "cond": "burning",
+              "turns": 3
+            }
+          ],
+          "text": "is thrown into the lava"
+        }
+      ]
+    },
+    "b": {
+      "name": "a heap of bones",
+      "tags": [],
+      "cost": 2,
+      "tile": "broken_glass",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 6
+          },
+          "conditions": [
+            "off_balance"
+          ],
+          "text": "slips on the bones of the dragon's last visitors",
+          "avoid_text": "picks a way through the bones"
+        }
+      ]
+    },
+    "r": {
+      "name": "a rubble heap",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "obstacle"
+    },
+    "w": {
+      "name": "a black pool",
+      "tags": [],
+      "cost": 2,
+      "tile": "water",
+      "light": 2,
+      "light_color": "#3fa7ff",
+      "effects": [
+        {
+          "when": "enter",
+          "conditions": [
+            "wet"
+          ]
+        },
+        {
+          "when": "stay",
+          "conditions": [
+            "wet"
+          ]
+        }
+      ]
+    },
+    "x": {
+      "name": "a thin crust",
+      "tags": [],
+      "hidden": true,
+      "spent_name": "a cracked crust over the magma",
+      "effects": [
+        {
+          "when": "enter",
+          "once": true,
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "damage": "1d8",
+          "conditions": [
+            {
+              "cond": "burning",
+              "turns": 2
+            }
+          ],
+          "text": "breaks through a thin crust into the magma beneath",
+          "avoid_text": "feels the crust crack and leaps clear"
+        }
+      ]
+    },
+    "E": {
+      "name": "the tunnel mouth",
+      "tags": [
+        "exit"
+      ],
+      "tile": "doorway"
+    }
+  }
+}
