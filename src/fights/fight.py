@@ -27,10 +27,11 @@ there gives a side a deploy zone). A fresh fight started without --map, --place 
 picked; cells given with --place / --zone are cells of the default arena unless --map is given. A recorded cell
 that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that fighter placed again.
 A scenario (data/scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
---scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest). fight.py with nothing to
-play (no sheets, --creature, --resume, --scenario or --tournament) opens the start menu: go on with a saved fight or
-tournament of --logs DIR, or a new fight (sheets of --fighters DIR, common creatures), scenario (a picker of
---scenarios DIR) or tournament (--tournaments DIR); the menu comes back when it ends.
+--scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest). A campaign (--campaign
+PATH|NAME, of --campaigns DIR) is a party through a branching line of scenarios. fight.py with nothing to play (no
+sheets, --creature, --resume, --scenario, --tournament or --campaign) opens the start menu: go on with a saved fight,
+tournament or campaign of --logs DIR, or a new fight (sheets of --fighters DIR, common creatures), scenario (a picker
+of --scenarios DIR), tournament (--tournaments DIR) or campaign (--campaigns DIR); the menu comes back when it ends.
 """  # noqa: E501  --help prints this docstring as written
 
 from __future__ import annotations
@@ -78,6 +79,7 @@ from textual.widgets.option_list import Option
 
 from fights.engine import ai as AI
 from fights.engine import balance as B
+from fights.engine import campaign as C
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import filenames as FN
@@ -4431,6 +4433,18 @@ def parser() -> argparse.ArgumentParser:
         help="the folder of tournaments (default: data/tournaments/)",
     )
     p.add_argument(
+        "--campaign",
+        metavar="PATH|NAME",
+        help="play a campaign: a file, or the file stem or name of one in --campaigns DIR. The party screen comes "
+        "first, then the campaign screen; --auto NAME starts a party fighter on the AI",
+    )
+    p.add_argument(
+        "--campaigns",
+        metavar="DIR",
+        default=str(R.CAMPAIGNS_PATH),
+        help="the folder of campaigns (default: data/campaigns/); the start menu's New campaign lists them",
+    )
+    p.add_argument(
         "--fighters",
         metavar="DIR",
         default=str(FIGHTERS_PATH),
@@ -4684,8 +4698,8 @@ def _main_place(p: argparse.ArgumentParser, args: argparse.Namespace, chars: lis
 
 
 def has_target(args: argparse.Namespace) -> bool:
-    """The command line says what to play: sheets, a creature, --resume, --scenario or --tournament."""
-    return bool(args.files or args.creature or args.resume or args.scenario or args.tournament)
+    """The command line says what to play: sheets, a creature, --resume, --scenario, --tournament or --campaign."""
+    return bool(args.files or args.creature or args.resume or args.scenario or args.tournament or args.campaign)
 
 
 def main() -> int:
@@ -4701,10 +4715,14 @@ def main() -> int:
 
 
 def run_target(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """A tournament (--tournament, or --resume on a tournament's folder), a scenario, or a fight of the sheets.
+    """A campaign or a tournament (or --resume on one's folder), a scenario, or a fight of the sheets.
 
     What the command line says to play, and what the start menu chose (its Choice made into these arguments).
     """
+    if args.campaign or (args.resume and (Path(args.resume) / C.STATE_FILE).is_file()):
+        from fights.ui.fight import campaign as FC  # noqa: PLC0415  it builds on this module (FightApp)
+
+        return FC.run_campaign(p, args) if args.campaign else FC.resume_campaign(p, args)
     if args.tournament or (args.resume and (Path(args.resume) / T.STATE_FILE).is_file()):
         from fights.ui.fight import tournament as FT  # noqa: PLC0415  it builds on this module (FightApp)
 

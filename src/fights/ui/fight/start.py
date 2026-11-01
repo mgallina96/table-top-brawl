@@ -1,8 +1,8 @@
-"""The start menu: what bare `fight` opens (the home: New, a fight, scenario or tournament; Resume, a saved run).
+"""The start menu: what bare `fight` opens (the home: New, a fight, scenario, tournament or campaign; Resume, a saved run).
 
 `fight.main()` with nothing on the command line saying what to play runs `menu()`: the `StartApp` runs and returns
 a `Choice` (or None: quit), the choice is turned into the command line's arguments (`--resume`, sheets and
-`--creature`, the scenario picker, `--tournament`) and run through `fight.run_target()` (the same paths the command
+`--creature`, the scenario picker, `--tournament`, `--campaign`) and run through `fight.run_target()` (the same paths the command
 line takes), then the menu runs again with its lists read again, one app at a time. An error of the path that ran
 (a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
 """
@@ -29,6 +29,7 @@ from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
 from fights import fight as F
+from fights.engine import campaign as C
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
@@ -38,7 +39,7 @@ from fights.ui.ticks import TickList
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-RESUME, FIGHT, SCENARIO, TOURNAMENT = "resume", "fight", "scenario", "tournament"  # a Choice's kinds
+RESUME, FIGHT, SCENARIO, TOURNAMENT, CAMPAIGN = "resume", "fight", "scenario", "tournament", "campaign"  # Choices
 NEW_MENU, RESUME_MENU = "new", "resume"  # the home's two lists (MenuScreen)
 TITLE_ART = "\n".join(  # the home's title, "TTBrawl"
     (
@@ -71,14 +72,19 @@ NEW = {  # the menu's first entries: id -> (label, the line under it, what the d
         "a cup of the tournaments folder",
         "Pick a tournament of the tournaments folder: its bracket opens, auto-play paused.",
     ),
+    "new_campaign": (
+        "New campaign",
+        "a party through a string of scenarios",
+        "Pick a campaign of the campaigns folder, then its party: the campaign screen opens on its first step.",
+    ),
 }
 
 
 @dataclass
 class Choice:
-    """What the start menu hands main(): `kind` (RESUME, FIGHT, SCENARIO or TOURNAMENT).
+    """What the start menu hands main(): `kind` (RESUME, FIGHT, SCENARIO, TOURNAMENT or CAMPAIGN).
 
-    `path`: the folder to resume or the tournament file; `sheets` and `creatures` (ids, one per creature): a fight's.
+    `path`: the folder to resume, or the tournament or campaign file; `sheets` and `creatures` (ids, one per creature): a fight's.
     """
 
     kind: str
@@ -122,6 +128,22 @@ def tournament_run(folder: Path) -> dict:
         return _run(folder, TOURNAMENT, folder.name, error=str(e) or type(e).__name__)
 
 
+def campaign_run(folder: Path) -> dict:
+    """The campaign saved in `folder` as a saved run (progress: its next step's scenario, or how it ended)."""
+    try:
+        state = C.CampaignState.load(folder)
+        if state.over:
+            won = state.ending_record(state.ending)["result"] == "win"
+            progress = "the end: " + ("a win" if won else "a loss")
+        else:
+            progress = f"next: {state.step(state.next)['scenario_name']}"
+        return _run(folder, CAMPAIGN, state.record["name"], progress=progress, fighters=[
+            state.name_of(n) + (" (dead)" if n in state.dead else "") for n in state.party
+        ])
+    except (SystemExit, KeyError, TypeError, ValueError, AttributeError, IndexError, StopIteration) as e:
+        return _run(folder, CAMPAIGN, folder.name, error=str(e) or type(e).__name__)
+
+
 def fight_run(folder: Path) -> dict:
     """The fight saved in `folder` as a saved run (a scenario's, or one of sheets; progress: its round)."""
     try:
@@ -140,8 +162,8 @@ def fight_run(folder: Path) -> dict:
 def saved_runs(logs: str | Path) -> list[dict]:
     """The runs of the logs folder that can be resumed, newest first (by folder name).
 
-    Each top-level folder holding a tournament (T.STATE_FILE) or a fight (F.SETTINGS), the CLI's `cli` folder left
-    out: {path, kind (TOURNAMENT, SCENARIO or FIGHT), name, started, progress, fighters, map, error (why it can't be
+    Each top-level folder holding a campaign (C.STATE_FILE), a tournament (T.STATE_FILE) or a fight (F.SETTINGS),
+    the CLI's `cli` folder left out: {path, kind (CAMPAIGN, TOURNAMENT, SCENARIO or FIGHT), name, started, progress, fighters, map, error (why it can't be
     read, else None)}. Only the small settings and state files are read.
     """
     root = Path(logs)
@@ -149,7 +171,9 @@ def saved_runs(logs: str | Path) -> list[dict]:
         return []
     out = []
     for folder in sorted((d for d in root.iterdir() if d.is_dir() and d.name != CLI_FOLDER), reverse=True):
-        if (folder / T.STATE_FILE).is_file():
+        if (folder / C.STATE_FILE).is_file():
+            out.append(campaign_run(folder))
+        elif (folder / T.STATE_FILE).is_file():
             out.append(tournament_run(folder))
         elif (folder / F.SETTINGS).is_file():
             out.append(fight_run(folder))
@@ -172,7 +196,7 @@ def run_detail(run: dict) -> Text:
         out.append(f"\n\ncan't read {Path(run['path']).name}\n{run['error']}")
         return out
     out.append(f"\n{run['kind']}, started {run['started'] or '(unknown)'}\n{run['progress']}\n\n")
-    out.append(("Entrants" if run["kind"] == TOURNAMENT else "Fighters") + ": ", "bold")
+    out.append({TOURNAMENT: "Entrants", CAMPAIGN: "Party"}.get(run["kind"], "Fighters") + ": ", "bold")
     out.append(", ".join(run["fighters"]) or "(none)")
     if run["map"]:
         out.append("\nMap: ", "bold")
@@ -411,6 +435,7 @@ class TournamentPickScreen(PanelKeys, PickFrame, Screen):
         *panel_bindings(PANELS),
     ]
     MSG = "tourmsg"
+    KEY = "tournament"  # the catalog entries' record key
     CSS = """
     #tourpanes { height: 1fr; }
     #tourlist { width: 2fr; height: 1fr; }
@@ -430,7 +455,7 @@ class TournamentPickScreen(PanelKeys, PickFrame, Screen):
         """The header, the list beside the summary, the message line, the footer."""
         yield Header()
         with Horizontal(id="tourpanes"):
-            ol = OptionList(*(tournament_label(e, self.folder) for e in self.entries), id="tourlist", classes="pane")
+            ol = OptionList(*(self.entry_label(e) for e in self.entries), id="tourlist", classes="pane")
             ol.border_title = title_with_key(self.PANELS[0])
             yield ol
             with VerticalScroll(id="toursum", classes="pane") as pane:
@@ -442,7 +467,7 @@ class TournamentPickScreen(PanelKeys, PickFrame, Screen):
     def on_mount(self) -> None:
         """The first usable tournament highlighted, the list focused."""
         ol = self.query_one("#tourlist", OptionList)
-        usable = [i for i, e in enumerate(self.entries) if e["tournament"] is not None]
+        usable = [i for i, e in enumerate(self.entries) if e[self.KEY] is not None]
         if self.entries:
             ol.highlighted = usable[0] if usable else 0
         ol.focus()
@@ -454,15 +479,27 @@ class TournamentPickScreen(PanelKeys, PickFrame, Screen):
         i = self.query_one("#tourlist", OptionList).highlighted
         return self.entries[i] if i is not None and 0 <= i < len(self.entries) else None
 
+    def entry_label(self, e: dict) -> Text:
+        """A tournament's lines in the list."""
+        return tournament_label(e, self.folder)
+
+    def entry_summary(self, rec: dict) -> Text:
+        """A tournament's summary."""
+        return tournament_summary(rec)
+
+    def choice(self, e: dict) -> Choice:
+        """The Choice that starts tournament `e`."""
+        return Choice(TOURNAMENT, path=e["path"])
+
     def show(self) -> None:
-        """The highlighted tournament's summary (an unusable one: why)."""
+        """The highlighted entry's summary (an unusable one: why)."""
         e = self.current
         if e is None:
-            self.summary = Text("(no tournament)")
-        elif e["tournament"] is None:
-            self.summary = Text(f"{F.map_file(e['path'], self.folder)}: can't use this tournament\n{e['error']}")
+            self.summary = Text(f"(no {self.KEY})")
+        elif e[self.KEY] is None:
+            self.summary = Text(f"{F.map_file(e['path'], self.folder)}: can't use this {self.KEY}\n{e['error']}")
         else:
-            self.summary = tournament_summary(e["tournament"])
+            self.summary = self.entry_summary(e[self.KEY])
         self.query_one("#toursumtext", Static).update(self.summary)
 
     def on_option_list_option_highlighted(self, _ev: OptionList.OptionHighlighted) -> None:
@@ -475,10 +512,84 @@ class TournamentPickScreen(PanelKeys, PickFrame, Screen):
         e = self.current
         if e is None:
             return
-        if e["tournament"] is None:
+        if e[self.KEY] is None:
             self.say(f"can't use {F.map_file(e['path'], self.folder)}: {e['error']}")
             return
-        self.app.exit(Choice(TOURNAMENT, path=e["path"]))
+        self.app.exit(self.choice(e))
+
+
+def campaign_summary(rec: dict) -> Text:
+    """The summary of a loaded campaign: its briefing, the party and its roster, how many steps and endings."""
+    out = Text(rec["name"], style="bold")
+    if rec.get("briefing"):
+        out.append(f"\n\n{rec['briefing']}")
+    party = rec["party"]
+    out.append("\n\nParty: ", "bold")
+    out.append(f"{party['size']} fighter{'' if party['size'] == 1 else 's'}")
+    roster = party["roster"]
+    out.append("\nFrom: ", "bold")
+    out.append(", ".join(r["name"] for r in roster) if roster is not None else "any fighter or creature")
+    steps, endings = len(rec["steps"]), len(rec["endings"])
+    out.append("\nSteps: ", "bold")
+    out.append(f"{steps}, with {endings} ending{'' if endings == 1 else 's'}")
+    out.append("\nFirst: ", "bold")
+    out.append(next(st["scenario_name"] for st in rec["steps"] if st["id"] == rec["start"]))
+    return out
+
+
+def campaign_label(entry: dict, folder: str | Path | None) -> Text:
+    """A campaign's two lines in the list: its name, then party size and steps (an unusable one: its first error)."""
+    rec = entry["campaign"]
+    if rec is None:
+        return Text(f"{F.map_file(entry['path'], folder)}\nunusable: {entry['error']}", style="dim")
+    out = Text(rec["name"], style="bold")
+    out.append(f"\nparty of {rec['party']['size']} · {len(rec['steps'])} steps", style="dim")
+    return out
+
+
+def campaign_entries(folder: str | Path, scenarios: str | Path) -> list[dict]:
+    """C.campaign_catalog() of `folder`, each error without the file's path in front."""
+    out = []
+    for e in C.campaign_catalog(folder, scenarios):
+        error = e["error"]
+        if error:
+            error = error.removeprefix(f"{Path(e['path']).resolve()}: ")
+        out.append({**e, "error": error})
+    return out
+
+
+class CampaignPickScreen(TournamentPickScreen):
+    """New campaign: the campaigns folder's campaigns beside a summary of the highlighted one.
+
+    An unusable one is dimmed with its first lint error, and Enter on it says why; Enter on a usable one exits the
+    app with a CAMPAIGN Choice (its file).
+    """
+
+    HELP_GROUP = "New campaign"
+    PANELS = (Panel("tourlist", "Campaigns", "c"), Panel("toursum", "Summary", "s"))
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "start", "Start the campaign", priority=True),
+        Binding("escape", "back", "Back"),
+        *panel_bindings(PANELS),
+    ]
+    KEY = "campaign"
+
+    def __init__(self, entries: list[dict], folder: str | Path | None = None) -> None:
+        """The catalog `entries` (campaign_entries()), files shown relative to `folder`."""
+        super().__init__(entries, folder)
+        self.sub_title = "new campaign"
+
+    def entry_label(self, e: dict) -> Text:
+        """A campaign's lines in the list."""
+        return campaign_label(e, self.folder)
+
+    def entry_summary(self, rec: dict) -> Text:
+        """A campaign's summary."""
+        return campaign_summary(rec)
+
+    def choice(self, e: dict) -> Choice:
+        """The Choice that starts campaign `e`."""
+        return Choice(CAMPAIGN, path=e["path"])
 
 
 class HomeScreen(PickFrame, Screen):
@@ -553,8 +664,8 @@ class HomeScreen(PickFrame, Screen):
 class MenuScreen(PanelKeys, PickFrame, Screen):
     """New's or Resume's list beside a pane that says what the highlighted entry is; Esc back to the home.
 
-    New lists New fight, New scenario and New tournament; Resume the logs folder's runs (saved_runs()). Enter (or a
-    click) opens the highlighted entry: New fight and New tournament push their screens, New scenario and a saved
+    New lists New fight, New scenario, New tournament and New campaign; Resume the logs folder's runs (saved_runs()).
+    Enter (or a click) opens the highlighted entry: New fight, New tournament and New campaign push their screens, New scenario and a saved
     run end the app with their Choice (a run that can't be read says why and stays).
     """
 
@@ -651,6 +762,8 @@ class MenuScreen(PanelKeys, PickFrame, Screen):
             app.open_scenario()
         elif key == "new_tournament":
             app.open_tournament()
+        elif key == "new_campaign":
+            app.open_campaign()
         elif (run := self.current_run()) is not None:
             if run["error"]:
                 self.say(f"can't read {Path(run['path']).name}: {run['error']}")
@@ -677,11 +790,24 @@ class StartApp(App):
     """
 
     def __init__(
-        self, *, logs: str | Path, fighters: str | Path, scenarios: str | Path, tournaments: str | Path, note: str = ""
+        self,
+        *,
+        logs: str | Path,
+        fighters: str | Path,
+        scenarios: str | Path,
+        tournaments: str | Path,
+        campaigns: str | Path | None = None,
+        note: str = "",
     ) -> None:
-        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments), `note` shown."""
+        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments, --campaigns), `note` shown."""
         super().__init__()
-        self.folders = {"logs": logs, "fighters": fighters, "scenarios": scenarios, "tournaments": tournaments}
+        self.folders = {
+            "logs": logs,
+            "fighters": fighters,
+            "scenarios": scenarios,
+            "tournaments": tournaments,
+            "campaigns": R.CAMPAIGNS_PATH if campaigns is None else campaigns,
+        }
         self.runs = saved_runs(logs)
         self.note = note
         self.ready = False  # True once the home is up (for tests; the app never reads it)
@@ -726,6 +852,19 @@ class StartApp(App):
             return
         self.push_screen(TournamentPickScreen(entries, folder))
 
+    def open_campaign(self) -> None:
+        """New campaign: the campaigns folder's list (a missing folder says so)."""
+        folder = self.folders["campaigns"]
+        try:
+            entries = campaign_entries(folder, self.folders["scenarios"])
+        except SystemExit as e:
+            self.say(str(e))
+            return
+        if not entries:
+            self.say(f"no campaign in {folder}")
+            return
+        self.push_screen(CampaignPickScreen(entries, folder))
+
     def action_keys(self) -> None:
         """`?`: the keys screen, the current screen's keys first."""
         if isinstance(self.screen, F.KeysScreen):
@@ -742,7 +881,7 @@ class StartApp(App):
 def choice_args(args: argparse.Namespace, choice: Choice) -> argparse.Namespace:
     """The command line's arguments for `choice`.
 
-    A copy of `args` with --resume, the sheets and --creature, or --tournament set (the paths change what they get,
+    A copy of `args` with --resume, the sheets and --creature, --tournament or --campaign set (the paths change what they get,
     so the menu's own are never touched).
     """
     run = argparse.Namespace(**{k: copy.copy(v) for k, v in vars(args).items()})
@@ -753,6 +892,8 @@ def choice_args(args: argparse.Namespace, choice: Choice) -> argparse.Namespace:
         run.creature = [*run.creature, *choice.creatures]
     elif choice.kind == TOURNAMENT:
         run.tournament = choice.path
+    elif choice.kind == CAMPAIGN:
+        run.campaign = choice.path
     return run
 
 
@@ -790,7 +931,12 @@ def menu(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     note = ""
     while True:
         choice = StartApp(
-            logs=args.logs, fighters=args.fighters, scenarios=args.scenarios, tournaments=args.tournaments, note=note
+            logs=args.logs,
+            fighters=args.fighters,
+            scenarios=args.scenarios,
+            tournaments=args.tournaments,
+            campaigns=args.campaigns,
+            note=note,
         ).run()
         if choice is None:
             return 0
