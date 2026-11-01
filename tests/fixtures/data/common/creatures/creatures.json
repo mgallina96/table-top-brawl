@@ -137,9 +137,6 @@
             }
           ]
         }
-      ],
-      "tags": [
-        "medium"
       ]
     },
     {
@@ -314,10 +311,7 @@
           ]
         }
       ],
-      "willing_to_yield": false,
-      "tags": [
-        "medium"
-      ]
+      "willing_to_yield": false
     },
     {
       "id": "bear",
@@ -432,9 +426,6 @@
             }
           ]
         }
-      ],
-      "tags": [
-        "medium"
       ]
     },
     {
@@ -540,9 +531,6 @@
             }
           ]
         }
-      ],
-      "tags": [
-        "medium"
       ]
     },
     {
@@ -594,9 +582,7 @@
           ]
         }
       ],
-      "tags": [
-        "small"
-      ]
+      "size": "small"
     },
     {
       "id": "rat",
@@ -661,9 +647,7 @@
           ]
         }
       ],
-      "tags": [
-        "small"
-      ]
+      "size": "small"
     }
   ]
 }
