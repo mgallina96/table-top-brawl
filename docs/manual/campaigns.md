@@ -68,8 +68,8 @@ After each step, every fighter of the party who played it and is still alive goe
 - half their max HP back on top of what they ended with (at least 1, never above the max);
 - one knockdown healed (a fighter who still has some keeps their wound);
 - full stamina, no conditions;
-- what they hold and what they carry in their pack, as the step ended: anything picked up is kept, a consumable keeps
-  the uses it has left. What lies on the ground stays behind.
+- what they hold, what they carry in their pack and what they wear, as the step ended: anything picked up or put on
+  is kept, a consumable keeps the uses it has left. What lies on the ground stays behind.
 
 A fighter who **dies** is out of the campaign for good: struck through on the campaign screen and never offered for a
 slot again. A fighter who **fled** is alive and carries on. When nobody of the party is left alive, the campaign ends

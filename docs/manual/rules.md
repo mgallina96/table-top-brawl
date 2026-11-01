@@ -63,7 +63,9 @@ next line:
 
 The stat reads name first ("AGI 5"), every other term number first: "+ 1 to hit", "- 2 dazed" (each condition by
 name), "- 1 knocked down x1", "- 2 out of stamina" (beside "- 1 winded" when you are winded too), "+ 1 flanked by NAME", "+ 1 charge", "- 1 range", "+ 1 from above",
-"- 2 cornered", "- 3 escape penalty", "+ 3 guarding". A term of 0 isn't shown. Checks read the same way:
+"- 2 cornered", "- 3 escape penalty", "+ 3 guarding", and a worn piece by its name ("+ 1 brass knuckles"). A term
+of 0 isn't shown. Worn gear's stat bonuses are already in the stat ("AGI 4" in a kevlar vest). Checks read the same
+way:
 "nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED".
 
 **Cover**: a defender next to a table, a bench or a bar counter (whatever the map gives `cover`) adds it to their
@@ -81,7 +83,9 @@ more cells in a straight line that ends next to the defender.
 ## Damage
 
 On a hit the action's dice are rolled (1d4 to 1d12), plus (damage stat − 4) / 2, rounded down (+1 at 6-7, +2 at 8-9,
-−1 at 2-3), plus 2 on a crit; at least 1. A held weapon brings its own dice ([Objects](objects.md)).
+−1 at 2-3), plus 2 on a crit; at least 1. A held weapon brings its own dice ([Objects](objects.md)). Soft ground
+under someone thrown or knocked down takes its share, then their worn gear soaks its own for the kind of hit (shot,
+sharp, blunt, a fall), never below 0 ("the leather jacket takes some of it"; [Equipment](objects.md#equipment)).
 
 HP can go below 0 (see [Down and dead](#down-and-dead)).
 
@@ -114,7 +118,9 @@ HP can go below 0 (see [Down and dead](#down-and-dead)).
 Modifiers add up, and speed factors multiply: slowed and hastened together are ×0.75. Speed is rounded half up and
 never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in the roster is
 what is left. An action can give a condition only on a good enough roll ("dazed, margin ≥ 2") or for longer than
-usual. Bleeding, burning and poison stack: each cut, flame or dose runs on its own timer.
+usual. Bleeding, burning and poison stack: each cut, flame or dose runs on its own timer. Worn gear can stop a
+condition outright (a gas mask against poison) or give a check against it (a motorcycle helmet against a daze: d10 +
+END against 8), whatever gives it ([Equipment](objects.md#equipment)).
 
 **Fire and water.** Getting wet puts out every flame on you, and catching fire while wet only dries you off. A
 burning fighter can **stop, drop and roll** (cost 2 stamina, no roll: every flame goes out and you end up on the

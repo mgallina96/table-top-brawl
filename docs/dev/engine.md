@@ -69,8 +69,8 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   same way. A mechanic that needs setup is taught to `balance.scenario()` through `arrange()`.
 - **The order is decimal slots, owned by the core** (`_resolve()`): dash 2, the free move, close-in 4, the cost, the
   roll, throw-held 7, miss 8, damage 9, the moves 11.x, a fall, the defender's conditions together 12 (`_flush()`), 13
-  break-holds, the actor's conditions 14.x (pick-up 14.4, stow 14.5, draw 14.6), heal 16, use-held 16.5, submission,
-  compel, flee 18. A self action runs
+  break-holds, the actor's conditions 14.x (pick-up 14.4, stow 14.5, draw 14.6, wear and take-off 14.7), heal 16,
+  use-held 16.5, submission, compel, flee 18. A self action runs
   14 to 15 and then 16 to 17, so `use_held` plays there too. The conditions of a side are
   queued by the step and applied together; the held object's extra conditions go after the action's own, and the
   flush runs even with no condition step. List order in the JSON means nothing
@@ -114,6 +114,11 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   `Damaged(cause=kind)`) and `_tick_instances()` read the table: a new kind is a table entry.
 - **`wet` and `burning` cancel in `apply()`** (`vocab.CANCELS`): every source of a condition calls it (hit steps, a
   held object's `inflicts`, a hold, a cell effect, a spread), so a new source must too, never write `conditions[...]`.
+  It is also where worn gear stops a condition (`_gear_stop()`): an immunity needs nothing, a resistance rolls
+  `gear_check` with the `dice=` the caller passes, and without dice it is silently not rolled. So every rule call
+  passes its dice (`test_every_rule_passes_its_dice_to_apply` sweeps `resolve.py` and `steps/`), and a caller that
+  reports the condition itself (`given()` after a fall's prone, a push's cornered) reports it only when `apply()`
+  returned True.
   It returns False when nothing was given (a wet fighter is dried instead of burning) and `apply_all()` reports only
   what was given. `_spread()` runs in `end_turn()` after the damage and before the timers.
 - `slippery_term()` and `wet_term()` are all of `wet`'s footing and grip (the AI's `fail_chance()` reads them).
@@ -172,6 +177,23 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   chain. `pack_tag` sees only "something in the pack has the tag": the predicates' stage runs before the command's
   item is known (`base_problem()`), so which item is the step's check ("nothing to use in the pack").
 - Death drops the pack after the hand (`drop_pack()`, one `PackDropped`); going down or prone drops only the hand.
+- **Worn gear is a list beside the pack** (`worn`, `R.worn_of()`), not a flag on pack items: commands index the pack
+  (`item`), and a draw or a stash would shift a flagged piece's index; the pack keeps meaning "what you could draw".
+  `Command.item` indexes `worn` for an action with a `take_off` step (`Q.item_list()`, `R.item_entries()`), the pack
+  otherwise. `pack_load()` adds what is worn, so putting a piece on or off never changes the load; `drop_pack()`
+  spills it after the pack in the same `PackDropped`. A status without `worn` wears nothing (as for `pack`); the
+  version-6 to 7 migration (`_with_worn()`) fills it for older records only.
+- **Gear's stats are the `Fighter` view's `stats`** (`Fighter.geared_stats()`): one source every rule already reads
+  (`R.stat()`, `Roll.stat()`, damage stats, checks, `speed()`, `capacity()`). With nothing worn it is the sheet's own
+  dict, so nothing changes and nothing is copied; else it is computed again only when the worn pieces change (by
+  identity). `R.base_stats()` is the sheet's own (the editor, the rating's sheet figures). A rule never writes
+  `c["stats"]`: with gear on it is a copy. Max HP and stamina are in the status and stay what they were.
+- **Soak is by the hit's kind** (`R.hit_kind()`: shot, sharp, blunt; a fall is `fall`), after `_cushion()` and in
+  `fall()` after the soft landing (`R.soak()`, one `Soaked` per piece that took some). Damage over time, a hold's
+  squeeze and cell damage are not soaked on purpose: immunity is how gear covers those. The AI sees the soak in
+  `Damage.expected()` (the distribution shifted down, floor 0), the conditions through `R.gear_through()` in
+  `condition_facts()`; a piece's roll terms come from `R.worn_parts()` inside `_attack_side()` and `_defense_roll()`,
+  so the log, `opposed()` and the odds carry them with no code of their own.
 - The seeded random fights of `tests/invariants.py` choose among every legal action, and a pick-up draws a random
   object of its own, so a new common action moves every later choice of a seed: the narrator's frozen fights play
   from the pool they were frozen with (`frozen_pool()`), while the other random fights play the new actions.

@@ -68,8 +68,10 @@ The **style** (brawler, grappler, dodger, trickster, tank) is a note for you and
 HP is 18 + 2 × END and stamina 10 + END; `starting_status` records them, and what the character holds when a fight
 starts (`holding`: an object from `data/common/objects/`, or one of their own, or `null`). `pack` is what they carry
 but don't hold: a list of objects (a bandage, a spare knife), at most 2 × STR + 2 of weight and nothing bulky, which
-the sheet's checks say ([Inventory](objects.md#inventory)); without it they carry nothing. Every fight starts each
-fighter from here.
+the sheet's checks say ([Inventory](objects.md#inventory)); without it they carry nothing. `worn` is the equipment
+they have on (a helmet, a leather jacket): one piece per slot and two accessories, weighing in the pack's load with
+the pack ([Equipment](objects.md#equipment)); without it they wear nothing. Every fight starts each fighter from
+here.
 
 ### Their own actions
 
@@ -184,5 +186,6 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | --- | --- | --- |
 | starting with (`starting_status.holding`) | an object | An object in hand when the fight starts (from data/common/objects/), or nothing. A personal object written by the builder is kept as is. |
 | `starting_status.pack` | object names | What they carry but don't hold when the fight starts: common objects by name, comma separated (bandage, pocket knife); a personal object already there is kept by its name. The pack holds 2 x STR + 2 of weight (a light object 1, a heavy one 8, else 1 + its STR requirement, at least 2); nothing bulky. Empty: nothing. |
+| `starting_status.worn` | object names | The equipment they wear when the fight starts: common objects tagged equipment by name, comma separated (motorcycle helmet, leather jacket); a personal piece already there is kept by its name. One piece per slot (head, body, hands, feet), two accessories; worn pieces weigh in the pack's load. Empty: nothing. |
 
 <!-- end generated -->

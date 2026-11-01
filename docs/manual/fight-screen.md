@@ -40,7 +40,8 @@ One block per fighter, in initiative order:
 - Under the name: the creature type (when not a person), the side, the level they stand on (on a map with
   [levels](maps.md#levels): "the mezzanine"), "fixed" for a trap, every condition with the turns it has left
   (`prone (1) · bleeding ×2 (2, 3)`, `burning ×2 (2, 3)`), a hold or a compulsion, what they hold, and what they
-  carry with its load against their capacity ("pack: bandage ×2, kitchen knife · 3/10", [Inventory](objects.md#inventory)).
+  carry with its load against their capacity ("pack: bandage ×2, kitchen knife · 3/10", [Inventory](objects.md#inventory)),
+  and what they wear ("wearing: motorcycle helmet, leather jacket", [Equipment](objects.md#equipment)).
 
 A click on an opponent's lines makes them the target. With more than 12 fighters the roster puts the fighter whose
 turn it is first, then the others ordered by distance (or initiative, or side: `v` changes it), the dead last.
@@ -78,7 +79,8 @@ Big maps scroll; [The map in play](map.md) explains moving around, the levels, t
 
 What the highlighted action is and does: its name, category, cost and whether it is common or the fighter's own; "Usable
 now" or why it is blocked; its range, attack and defense ("Attack: STR 5 +0 to-hit -1 conditions"), damage, what it
-does on a hit and on a crit, what it needs in words ("Needs: defender: prone; defender not: pinned"). With a destination
+does on a hit and on a crit (a worn piece that changes a roll is named on its line: "Attack: TEC 5 +1 to-hit +0
+conditions, brass knuckles +1"), what it needs in words ("Needs: defender: prone; defender not: pinned"). With a destination
 set it starts with "Moves to X,Y" and what the way there may do ("through the chairs: AGI 6 or prone"). After `i` it
 lists the AI's four best moves with their reasons.
 
