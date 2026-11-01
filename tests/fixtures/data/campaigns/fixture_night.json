@@ -1,0 +1,28 @@
+{
+  "name": "Fixture Night",
+  "briefing": "The campaign tests' night out: the alley, then the park.",
+  "party": {"size": 2},
+  "start": "alley",
+  "steps": [
+    {
+      "id": "alley",
+      "scenario": "Dogs in the Alley",
+      "briefing": "Three dogs between you and the avenue.",
+      "win_text": "The dogs are done with you.",
+      "lose_text": "The dogs had the alley.",
+      "joins": [{"sheet": "fighters/zoie_ross.json"}],
+      "next": [{"result": "win", "go": "park"}, {"go": "home"}]
+    },
+    {
+      "id": "park",
+      "scenario": "Wolves in the Park",
+      "briefing": "The park, and its wolves.",
+      "win_text": "The wardens came in time.",
+      "next": [{"result": "win", "go": "dawn"}, {"go": "home"}]
+    }
+  ],
+  "endings": [
+    {"id": "dawn", "result": "win", "text": "You see the dawn from the north gate."},
+    {"id": "home", "result": "lose", "text": "You limp home."}
+  ]
+}

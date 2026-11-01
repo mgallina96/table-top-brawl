@@ -1,0 +1,44 @@
+{
+  "name": "Night Shift",
+  "briefing": "One long night across the east side: the back alley, the park, and maybe the bar on Ninth. What you pick up, you keep; whoever falls stays fallen.",
+  "party": {"size": 2},
+  "start": "alley",
+  "steps": [
+    {
+      "id": "alley",
+      "scenario": "Dogs in the Alley",
+      "briefing": "The shortcut to the avenue runs behind the butcher's, and the butcher's dogs are off the chain.",
+      "win_text": "The dogs scatter. Zoie Ross, who watched it all from a fire escape, climbs down and falls in with you.",
+      "lose_text": "The dogs keep the alley, and you take the long way home.",
+      "joins": [{"sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json"}],
+      "next": [{"result": "win", "go": "park"}, {"go": "turned_back"}]
+    },
+    {
+      "id": "park",
+      "scenario": "Wolves in the Park",
+      "briefing": "Across the park to the north gate. Something big is moving by the pond.",
+      "sets": [{"flag": "alpha_alive", "when": {"alive": "alpha"}}],
+      "win_text": "The wardens' lights come through the trees and the pack melts away.",
+      "lose_text": "The pack drives you out of the park.",
+      "next": [
+        {"result": "win", "flags": ["alpha_alive"], "go": "mezzanine"},
+        {"result": "win", "go": "dawn"},
+        {"go": "mauled"}
+      ]
+    },
+    {
+      "id": "mezzanine",
+      "scenario": "Up on the Mezzanine",
+      "briefing": "The alpha got away, and the wardens close the park. The only place open on Ninth is a bar, and the crew upstairs doesn't like strangers.",
+      "win_text": "The bar is quiet again, and the bartender pours for whoever is still standing.",
+      "lose_text": "You're thrown down the stairs and out into the rain.",
+      "next": [{"result": "win", "go": "dawn"}, {"go": "thrown_out"}]
+    }
+  ],
+  "endings": [
+    {"id": "dawn", "result": "win", "text": "The sky goes grey over the east side. You made it through the night."},
+    {"id": "turned_back", "result": "lose", "text": "You never got past the alley. Maybe tomorrow."},
+    {"id": "mauled", "result": "lose", "text": "Bitten, bleeding and lost in the dark, the night is over for you."},
+    {"id": "thrown_out", "result": "lose", "text": "Soaked on the curb outside the bar, you wait for a cab that never comes."}
+  ]
+}

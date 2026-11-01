@@ -4,7 +4,7 @@
   "map": "8259d53d-52f9-4491-ab91-9f914a95aa5d.json",
   "tags": [],
   "fighters": [
-    {"creature": "wolf_alpha", "at": [15, 18], "side": "pack"},
+    {"id": "alpha", "creature": "wolf_alpha", "at": [15, 18], "side": "pack"},
     {"creature": "wolf", "at": [14, 19], "side": "pack"},
     {"creature": "wolf", "at": [16, 19], "side": "pack"},
     {"creature": "wolf", "at": [15, 20], "side": "pack"}

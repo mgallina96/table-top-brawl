@@ -386,7 +386,77 @@ def coin_order(pair: Sequence[str], rng: random.Random) -> list[str]:
     return list(pair) if rng.random() < COIN else [pair[1], pair[0]]
 
 
-class TournamentState:
+class RunState:
+    """What a tournament's and a campaign's state share: fighter records, their sheets, who controls them, the file.
+
+    A subclass keeps `folder`, `control` ({fighter id: "ai" | "player"}), names its file (`STATE_FILE`) and says
+    where its fighter records are (fighter_records(): each {id, name, sheet, creature}) and what it saves
+    (to_json()).
+    """
+
+    STATE_FILE = STATE_FILE
+    folder: Path
+    control: dict[str, str]
+
+    def fighter_records(self) -> list[dict]:
+        """Every fighter record of the run ({id, name, sheet, creature, ...})."""
+        raise NotImplementedError
+
+    def to_json(self) -> dict:
+        """The state as plain JSON values."""
+        raise NotImplementedError
+
+    def save(self) -> None:
+        """Write the state file atomically (a temporary file in the folder, then replace)."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(self.to_json(), fh, indent=2, ensure_ascii=False)
+        Path(tmp).replace(self.folder / self.STATE_FILE)
+
+    def set_control(self, fid: str, who: str) -> bool:
+        """Fighter `fid` is played by `who` ("ai" or "player") from now on, saved at once; True when it changed."""
+        if self.control.get(fid) == who:
+            return False
+        self.control[fid] = who
+        self.save()
+        return True
+
+    def fighter(self, fid: str) -> dict:
+        """The fighter record with id `fid`."""
+        return next(f for f in self.fighter_records() if f["id"] == fid)
+
+    def name_of(self, fid: str) -> str:
+        """The run's name of fighter `fid`."""
+        return self.fighter(fid)["name"]
+
+    def find(self, arg: str) -> str | None:
+        """The id of the fighter a command line names (a name or an id, any case), or None."""
+        return find_fighter({"fighters": self.fighter_records()}, arg)
+
+    def sheet_for(self, fid: str) -> str:
+        """The sheet file a fight loads for fighter `fid` (its stem is `fid`: fighter_id()).
+
+        Their own sheet, unless they are a creature or a numbered copy of a sheet: then a sheet written once into
+        the run's `participants/` folder under their run name (their source is never written).
+        """
+        p = self.fighter(fid)
+        name = p["name"]
+        if p["sheet"] and json.loads(Path(p["sheet"]).read_text(encoding="utf-8"))["name"] == name:
+            return p["sheet"]
+        out = self.folder / "participants" / f"{R.file_slug(name)}.json"
+        if not out.exists():
+            if p["creature"]:
+                sheet = R.creature_sheet(R.creature_template(p["creature"]), name)
+            else:
+                sheet = json.loads(Path(p["sheet"]).read_text(encoding="utf-8")) | {"name": name}
+            sheet.pop("current_status", None)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(sheet, indent=2, ensure_ascii=False), encoding="utf-8")
+        return str(out)
+
+
+class TournamentState(RunState):
     """A tournament in progress: its folder's `tournament.json`.
 
     `record` (load_tournament()'s), `seed`, `draws` (how many draws the generator made), `schedule` (a round robin's
@@ -505,13 +575,9 @@ class TournamentState:
             "killed": self.killed,
         }
 
-    def save(self) -> None:
-        """Write `tournament.json` atomically (a temporary file in the folder, then replace)."""
-        self.folder.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(self.to_json(), fh, indent=2, ensure_ascii=False)
-        Path(tmp).replace(self.folder / STATE_FILE)
+    def fighter_records(self) -> list[dict]:
+        """The tournament's fighters (participants and team members)."""
+        return self.record["fighters"]
 
     # ------------------------------------------------------------------ entrants and fighters
     @property
@@ -817,47 +883,6 @@ class TournamentState:
                 if s is None or is_dead(s):
                     continue
                 self.status[n] = recover(s, start=start.get(n))
-
-    def set_control(self, fid: str, who: str) -> bool:
-        """Fighter `fid` is played by `who` ("ai" or "player") from now on, saved at once; True when it changed."""
-        if self.control.get(fid) == who:
-            return False
-        self.control[fid] = who
-        self.save()
-        return True
-
-    def fighter(self, fid: str) -> dict:
-        """The fighter record with id `fid` (a participant or a team member)."""
-        return next(f for f in self.record["fighters"] if f["id"] == fid)
-
-    def name_of(self, fid: str) -> str:
-        """The tournament name of fighter `fid`."""
-        return self.fighter(fid)["name"]
-
-    def find(self, arg: str) -> str | None:
-        """The id of the fighter a command line names (a name or an id, any case), or None."""
-        return find_fighter(self.record, arg)
-
-    def sheet_for(self, fid: str) -> str:
-        """The sheet file a match loads for fighter `fid` (its stem is `fid`: fighter_id()).
-
-        Their own sheet, unless they are a creature or a numbered copy of a sheet: then a sheet written once into
-        the tournament's `participants/` folder under their tournament name (their source is never written).
-        """
-        p = self.fighter(fid)
-        name = p["name"]
-        if p["sheet"] and json.loads(Path(p["sheet"]).read_text(encoding="utf-8"))["name"] == name:
-            return p["sheet"]
-        out = self.folder / "participants" / f"{R.file_slug(name)}.json"
-        if not out.exists():
-            if p["creature"]:
-                sheet = R.creature_sheet(R.creature_template(p["creature"]), name)
-            else:
-                sheet = json.loads(Path(p["sheet"]).read_text(encoding="utf-8")) | {"name": name}
-            sheet.pop("current_status", None)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(sheet, indent=2, ensure_ascii=False), encoding="utf-8")
-        return str(out)
 
     def stage_kind(self, si: int) -> str:
         """The kind of stage `si`, drawn or not."""
