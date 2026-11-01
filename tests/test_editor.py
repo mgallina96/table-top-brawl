@@ -128,7 +128,8 @@ def common_file(d: Path) -> Path:
 
 def test_form_covers_every_field():
     paths = {f.path for f in E.FIELDS}
-    assert B.ACTION_FIELDS - {"requires", *ES.S.STEP_LISTS} <= paths
+    assert B.ACTION_FIELDS - {"requires", "area", *ES.S.STEP_LISTS} <= paths
+    assert {f"area.{k}" for k in ES.S.Area.model_fields} <= paths
     assert {f"roll.{k}" for k in B.ROLL_FIELDS} <= paths
     assert {f"requires.{k}" for k in B.REQUIRES_FIELDS} <= paths
     assert all(f.help for f in E.FIELDS)

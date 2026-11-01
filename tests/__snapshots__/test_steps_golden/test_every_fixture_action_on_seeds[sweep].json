@@ -2186,6 +2186,36 @@
       "5b82abc95747"
     ]
   },
+  "common: lob_firebomb": {
+    "events of seed 0": [
+      "AreaStruck",
+      "Attacked",
+      "Flew",
+      "ObjectThrown"
+    ],
+    "seeds": [
+      "d0ee22be1cd5",
+      "634f5929ae7e",
+      "e21cd26ef711",
+      "3947a3fbc01e",
+      "f68a4ae52f97",
+      "b638d6242577",
+      "67b412d8a182",
+      "2f0b025f6ddb",
+      "3e66a0f3eec7",
+      "ff5954636802",
+      "d79fc59a7acf",
+      "dcc8b7ffdb50",
+      "a91ea6db183a",
+      "3cb0b18e16c6",
+      "74bd2fba8d5b",
+      "bd547721da25",
+      "136a41529bb4",
+      "927c8dae6be1",
+      "4641d019b54c",
+      "c2d5dbb925b0"
+    ]
+  },
   "common: low_blow": {
     "events of seed 0": [
       "Attacked"
@@ -2682,6 +2712,34 @@
       "184898d149c3",
       "184898d149c3",
       "184898d149c3"
+    ]
+  },
+  "common: sweep": {
+    "events of seed 0": [
+      "AreaStruck",
+      "Attacked"
+    ],
+    "seeds": [
+      "179f2131e5bd",
+      "00ce6c5a88de",
+      "20c4aeef73a8",
+      "159c88b0c5e6",
+      "7d1047fbc720",
+      "91c4cd68c2e1",
+      "6ad5efe47ce2",
+      "040bb17c8971",
+      "6eec33060c70",
+      "f9efabc6a912",
+      "21779bb081b8",
+      "9a2af4e895cc",
+      "1f92478aa8a2",
+      "d47758b8d633",
+      "7055f8a58dcd",
+      "71c5f6cb1c4f",
+      "c153fb7341cc",
+      "2f79bb3621f8",
+      "4f06f353f5fd",
+      "44889b4054d7"
     ]
   },
   "common: swing_object": {
@@ -3392,6 +3450,62 @@
       "e04af40663a8",
       "4a255d0ddd7b",
       "5f2c02eea15e"
+    ]
+  },
+  "creature drake: drake_bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "da05fa7936be",
+      "0840a96efe2a",
+      "1d166a1ed99a",
+      "41c3d4324249",
+      "52d0543907ba",
+      "11a8dba4c74b",
+      "28cb67999075",
+      "b6d94333a985",
+      "16fd336428b2",
+      "c29867e435d3",
+      "fa4c502881fb",
+      "2124dfa95e26",
+      "c72174fb1e51",
+      "6fbb995a7077",
+      "96f7cef03c95",
+      "bb9d41d2543b",
+      "86ada38dc413",
+      "8530a458b738",
+      "1e5037e3c7d6",
+      "990ed726e37f"
+    ]
+  },
+  "creature drake: fire_breath": {
+    "events of seed 0": [
+      "AreaStruck",
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "b4b065feceda",
+      "287a17f54409",
+      "e538e4e91306",
+      "7681b8992e28",
+      "82c4295fa4e4",
+      "c230298ba2c3",
+      "36007ec85726",
+      "5f9c808f0128",
+      "2513d9eccc27",
+      "147044ff470e",
+      "24dfb6a898db",
+      "b4ac8d554c19",
+      "1395c987a608",
+      "c52947168b74",
+      "8bbf0795934c",
+      "981a1a809c31",
+      "5654c00f5f82",
+      "dba2123fabfc",
+      "d3f3a9d472b2",
+      "4c816f8970b0"
     ]
   },
   "creature ghoul: dirty_claw": {
