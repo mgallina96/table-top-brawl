@@ -6303,6 +6303,27 @@ class TestScenarioObjectives:
 
         run_app(app, t)
 
+    def test_a_repeating_wave_comes_again(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+        waves = [{"when": {"round": 2}, "message": "A thug walks in.", "times": 2, "every": 1,
+                  "fighters": [{"creature": "guard_dog", "at": [4, 8], "side": "dogs", "auto": False}]}]
+        app = self.app(chars, tmp_path, [{"type": "survive", "side": "players", "rounds": 8}], waves,
+                       init=(1, 1, 1, 1))
+
+        async def t(app, pilot):
+            for _ in range(2):  # round 1: A, B
+                await self.wait(app, pilot)
+            await until(pilot, lambda: any(c["name"] == "Guard dog 1" for c in app.chars), what="the first")
+            assert app.sc.repeats == {0: [1, 3]} and app.sc.waves_done == []
+            for _ in range(3):  # round 2: A, B, the dog
+                await self.wait(app, pilot)
+            await until(pilot, lambda: any(c["name"] == "Guard dog 2" for c in app.chars), what="the second")
+            assert app.round_no == 3 and app.sc.waves_done == [0] and app.sc.repeats == {}
+            assert app.logged.count("[A thug walks in.]") == 2
+            assert app.session.state.scenario["waves_done"] == [0]
+
+        run_app(app, t)
+
     def test_an_entered_wave_arrives_once(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 7))
         waves = [{"when": {"entered": [3, 1, 5, 3], "side": "players"}, "message": "Two dogs hear the noise.",

@@ -190,6 +190,27 @@ def test_a_wave_at_round_three(data):
     assert after == before
 
 
+def test_a_repeating_wave(data):
+    before = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
+
+    async def test(app, pilot):
+        doc = await open_scenario(app, pilot, "Death Match")
+        await select_entry(app, pilot, "waves", 0)
+        assert field(app, "wv-times").value == "" and field(app, "wv-every").value == ""
+        field(app, "wv-times").value = "4"
+        await until(pilot, lambda: doc.data["waves"][0].get("times") == 4)
+        await until(pilot, lambda: "'times' goes with an 'every'" in problems_text(app))
+        field(app, "wv-every").value = "2"
+        await until(pilot, lambda: doc.data["waves"][0].get("every") == 2)
+        await until(pilot, lambda: "no problems" in problems_text(app))
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    after = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
+    before["waves"][0] |= {"times": 4, "every": 2}
+    assert after == before
+
+
 def test_adding_a_reinforcement(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")

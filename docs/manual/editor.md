@@ -279,7 +279,8 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's
 side, lethality, AI and `id` (what objectives call it; renaming it renames it in the objectives); an objective's type,
-side, text and the fields its type takes; a wave's trigger, message and fighters. `+ objective` and `+ wave` add
+side, text and the fields its type takes; a wave's trigger, message, how often it comes (`times`, `every`) and
+fighters. `+ objective` and `+ wave` add
 them, the arrows move the selected objective or wave, `x` removes the selected entry. [Scenarios](scenarios.md) walks
 through making one.
 

@@ -1349,11 +1349,25 @@ class Trigger(Strict):
 
 
 class Wave(Strict):
-    """Reinforcements: `fighters` arriving once when `when` holds, with a `message` for the narrator."""
+    """Reinforcements: `fighters` arriving when `when` holds, with a `message` for the narrator.
+
+    Reinforcements: `fighters` arriving when `when` holds, with a `message` for the narrator; with `times` (more than 1)
+    they come again every `every` rounds after that, at the start of the round, until they have come `times` times.
+    """
 
     when: Trigger
     message: Text
     fighters: Annotated[list[WaveFighter], AfterValidator(_not_empty)]
+    times: Annotated[int, _at_least(1)] | None = None
+    every: Annotated[int, _at_least(1)] | None = None
+
+    @model_validator(mode="after")
+    def _repeat(self) -> Self:
+        if (self.times or 1) > 1 and self.every is None:
+            fail("waves: 'times' goes with an 'every' (the rounds between arrivals)", whole=True)
+        if self.every is not None and (self.times or 1) == 1:
+            fail("waves: 'every' goes with a 'times' of at least 2", whole=True)
+        return self
 
 
 class ScenarioObject(Strict):

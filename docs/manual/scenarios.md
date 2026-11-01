@@ -140,12 +140,18 @@ A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither 
 Its `message` is logged as a narrator line when it arrives, so it has no digits ("A fourth dog slips out of the back
 door.").
 
+A wave can come again: `"times": 10, "every": 2` brings the same fighters ten times in all, the first when `when`
+holds and then at the start of every second round after that ("every two rounds a new thug arrives, ten times"). Its
+fighters are creatures (a sheet is one person, who comes in once), each arrival spawning new ones, and every arrival
+says the same message. In the editor, a wave's `times` and `every` fields set them.
+
 ## Checks
 
 The editor checks a scenario as you build it, and the fight screen refuses to start one with errors (the picker dims
 it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall, two entries on one cell, a zone
 too small for its slots, two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
-an objective or wave that names something that isn't there, a digit in a wave's message. Warnings: no slots, an
+an objective or wave that names something that isn't there, a digit in a wave's message, a `times` without an
+`every` (or the other way round), a sheet in a wave that comes more than once. Warnings: no slots, an
 objective for a side with nobody able to fight, and the map's own warnings.
 
 The three shipped scenarios are worth reading: **Dogs in the Alley** (escape or defeat, a fourth dog in round 4),

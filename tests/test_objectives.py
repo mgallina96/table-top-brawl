@@ -225,11 +225,47 @@ class TestWaves:
         s.waves_done += [0, 1]
         assert OB.due_waves(waves, chars, SIDES, s, ended_turn=a, round_started=True) == []
 
+    @staticmethod
+    def rounds(waves, chars, s, last, ended=None):
+        """The rounds wave 0 comes in at, rounds 1 to `last` (`ended` ends a turn in each round, after its start)."""
+        out = []
+        for r in range(1, last + 1):
+            s.round = r
+            for kw in ({"round_started": True}, {"ended_turn": ended}):
+                if OB.due_waves(waves, chars, SIDES, s, **kw):
+                    OB.wave_came(waves, 0, s)
+                    out.append(r)
+        return out
+
+    def test_a_thug_every_two_rounds(self):
+        chars = scene()
+        s = state(chars)
+        waves = [{"when": {"round": 2}, "times": 3, "every": 2}]
+        assert self.rounds(waves, chars, s, 9) == [2, 4, 6]  # none at round 8
+        assert s.waves_done == [0] and s.repeats == {}
+
+    def test_a_repeat_after_a_trigger(self):
+        chars = scene()
+        s = state(chars)
+        waves = [{"when": {"entered": [0, 0, 2, 2], "side": "players"}, "times": 2, "every": 3}]
+        a = by(chars, "A")
+        s.round = 2
+        assert OB.due_waves(waves, chars, SIDES, s, ended_turn=a) == [0]
+        OB.wave_came(waves, 0, s)
+        assert s.repeats == {0: [1, 5]}
+        for r in (3, 4):  # entering again brings nobody
+            s.round = r
+            assert OB.due_waves(waves, chars, SIDES, s, ended_turn=a, round_started=True) == []
+        s.round = 5
+        assert OB.due_waves(waves, chars, SIDES, s, round_started=True) == [0]
+        OB.wave_came(waves, 0, s)
+        assert s.waves_done == [0] and s.repeats == {}
+
 
 class TestState:
     def test_round_trip(self):
         chars = scene()
-        s = state(chars, round=5, refs={"boss": "X"}, waves_done=[0])
+        s = state(chars, round=5, refs={"boss": "X"}, waves_done=[0], repeats={1: [2, 7]})
         s.flee(by(chars, "A"), SIDES)
         s.outcome = {"side": "players", "result": "win", "type": "escape", "text": "Players win: they got away"}
         s.done = True
@@ -240,6 +276,7 @@ class TestState:
         back = OB.ScenarioState.from_json(data)
         assert back == s and back.to_json() == data
         assert data["started"] == {"players": ["A", "B"], "dogs": ["X", "Y"]}
+        assert data["repeats"] == {"1": [2, 7]}
 
     def test_fresh_from_nothing(self):
         assert OB.ScenarioState.from_json(None) == OB.ScenarioState()

@@ -798,6 +798,7 @@ The scenario form SHALL edit `waves` as an ordered list:
 - each wave's trigger: `round`; or `entered` with a zone marked on the placer and a `side`; or `down` with a side and a
   `count`;
 - its `message`;
+- how often it comes: `times` (empty: once) and `every` (the rounds between arrivals);
 - its fighters.
 
 Wave fighters SHALL appear in the placer's entry list ("Wave 1: Wolf (pack) 38,11"), and the placer SHALL draw the
@@ -820,6 +821,11 @@ Each edit SHALL be one undo step, and the scenario lint SHALL show the wave erro
 
 - **WHEN** a wave is selected, the cursor is on 38,13 of the park and `f` picks the creature `wolf`
 - **THEN** the wave's fighters gain `{"creature": "wolf", "at": [38, 13]}` and the placer draws it there
+
+#### Scenario: A repeating wave
+
+- **WHEN** on Death Match the wave's `times` is set to 4 and `every` to 2 and saved
+- **THEN** the file's wave has `"times": 4, "every": 2` and the rest of the wave is unchanged
 
 #### Scenario: A digit in the message
 

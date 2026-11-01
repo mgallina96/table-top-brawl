@@ -2536,10 +2536,11 @@ class FightApp(App):
 
         Wave `i` arrives: each fighter (a sheet joins reset to its start, a creature is spawned into the fight's
         folder) with its side, AI (default on) and lethality, on its cell, in its zone or by an exit, never through
-        the placement screen; the message logged as a narrator line and notified. Marked done and saved.
+        the placement screen; the message logged as a narrator line and notified. Marked done (a repeating wave
+        with arrivals left: due again, OB.wave_came()) and saved.
         """
         w = self.waves[i]
-        self.sc.waves_done.append(i)
+        OB.wave_came(self.waves, i, self.sc)
 
         def placer(entry: dict) -> Callable[[dict], tuple | None]:
             def place(c: dict) -> tuple | None:
@@ -3576,6 +3577,15 @@ def wave_when(when: dict) -> str:
     return f"when {when['count']} of {when['down']} {'is' if when['count'] == 1 else 'are'} down"
 
 
+def wave_repeat(w: dict) -> str:
+    """How often a repeating wave comes, after its trigger ("then every 2 rounds, 10 times in all"), or ""."""
+    times = w.get("times") or 1
+    if times <= 1:
+        return ""
+    every = w["every"]
+    return f"then every {'round' if every == 1 else f'{every} rounds'}, {times} times in all"
+
+
 def wave_arrivals(fighters: list[dict], creatures: list[dict] | None = None) -> str:
     """What a wave brings, counted by name in order of appearance ("Wolf ×2"), with the side(s) they join."""
     by_id = {t["id"]: t for t in (R.common_creatures() if creatures is None else creatures)}
@@ -3595,8 +3605,9 @@ def scenario_briefing(sc: dict, colors: dict | None = None, creatures: list[dict
     """The picker's Briefing pane.
 
     The picker's Briefing pane: the briefing, then Goals (each objective (OB.defaults()): its side, in the side's
-    colour, what it asks (goal_text()) and its `text`), Waves (when (wave_when()) and what arrives
-    (wave_arrivals())), In the scene (the presets by side: names, AI or player) and Slots (label, side, place).
+    colour, what it asks (goal_text()) and its `text`), Waves (when (wave_when()), what arrives (wave_arrivals())
+    and how often (wave_repeat())), In the scene (the presets by side: names, AI or player) and Slots (label, side,
+    place).
     """
     colors = scenario_colors(sc) if colors is None else colors
     stubs = scenario_stubs(sc, creatures)
@@ -3629,6 +3640,8 @@ def scenario_briefing(sc: dict, colors: dict | None = None, creatures: list[dict
         for w in sc["waves"]:
             out.append(f"\n  {wave_when(w['when'])}: ", style="bold")
             out.append(wave_arrivals(w["fighters"], creatures))
+            if again := wave_repeat(w):
+                out.append(f" · {again}", style="dim")
     if sc["fighters"]:
         head("In the scene")
         groups: dict = {}

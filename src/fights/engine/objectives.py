@@ -44,7 +44,8 @@ class ScenarioState:
     Where a scenario fight stands, every fighter in it by id: the round (from 1), preset ids -> fighter ids
     (`refs`), who fled, who each side had at the start (`started`), everyone who was ever in the fight (`seen`: id ->
     side, fixtures left out; `names`: id -> name, so an outcome can name someone no longer in the scene),
-    the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
+    the waves already in (indexes; `repeats`: a repeating wave still to come again, its index -> [arrivals so far,
+    the round it comes next]), the outcome ({side, result: win|lose, text}) and whether play went on after
     it (`done`: no objective is checked again); `aftermath`: a tournament's high-risk match's extra round after its
     outcome, the fighters still to take their turn in it (None: no extra round, or none yet); `aftermath_cycle`: the
     full turn order of an extra round, set at the outcome (each further extra round starts from it again);
@@ -58,6 +59,7 @@ class ScenarioState:
     seen: dict = field(default_factory=dict)
     names: dict = field(default_factory=dict)
     waves_done: list = field(default_factory=list)
+    repeats: dict = field(default_factory=dict)
     outcome: dict | None = None
     done: bool = False
     aftermath: list | None = None
@@ -74,6 +76,7 @@ class ScenarioState:
             "seen": dict(self.seen),
             "names": dict(self.names),
             "waves_done": list(self.waves_done),
+            "repeats": {str(i): list(r) for i, r in self.repeats.items()},
             "outcome": dict(self.outcome) if self.outcome else None,
             "done": self.done,
             "aftermath": list(self.aftermath) if self.aftermath is not None else None,
@@ -102,6 +105,11 @@ class ScenarioState:
         out.seen = {str(k): v for k, v in dict(data.get("seen") or {}).items()}
         out.names = {str(k): str(v) for k, v in dict(data.get("names") or {}).items()}
         out.waves_done = [i for i in data.get("waves_done") or [] if isinstance(i, int)]
+        out.repeats = {
+            int(i): [int(n) for n in r]
+            for i, r in dict(data.get("repeats") or {}).items()
+            if str(i).isdigit() and isinstance(r, list) and len(r) == 2  # noqa: PLR2004 - [arrivals, next round]
+        }
         out.outcome = dict(data["outcome"]) if isinstance(data.get("outcome"), dict) else None
         out.done = bool(data.get("done"))
         if isinstance(data.get("aftermath"), list):
@@ -312,14 +320,18 @@ def due_waves(
 
     The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
     later one: a resumed fight), `entered` when `ended_turn` is of the side and ends in the zone, `down` when at
-    least `count` of the side are not able.
+    least `count` of the side are not able; a repeating wave that came already, when the round it comes next has
+    started (wave_came()).
     """
     out = []
     for i, w in enumerate(waves):
         if i in state.waves_done:
             continue
         when = w["when"]
-        if when.get("round") is not None:
+        if i in state.repeats:
+            if round_started and state.round >= state.repeats[i][1]:
+                out.append(i)
+        elif when.get("round") is not None:
             if round_started and state.round >= when["round"]:
                 out.append(i)
         elif when.get("entered") is not None:
@@ -337,6 +349,17 @@ def due_waves(
             if sum(not able(c) for c in side) >= when["count"]:
                 out.append(i)
     return out
+
+
+def wave_came(waves: list[dict], i: int, state: ScenarioState) -> None:
+    """Wave `i` came in: done, or (a repeating wave with arrivals left) due again `every` rounds from this one."""
+    w = waves[i]
+    came = state.repeats.get(i, [0, 0])[0] + 1
+    if came >= (w.get("times") or 1):
+        state.repeats.pop(i, None)
+        state.waves_done.append(i)
+    else:
+        state.repeats[i] = [came, state.round + w["every"]]
 
 
 def hint(objectives: list[dict], _chars: Sequence[dict], _sides: dict | None, state: ScenarioState) -> str:

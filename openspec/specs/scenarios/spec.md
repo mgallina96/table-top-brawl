@@ -223,7 +223,9 @@ A scenario SHALL accept `waves`, each with a trigger (`round`; `entered` with a 
 count), a `message` with no digits and fighter entries (a sheet or a creature, with an optional `at` or `zone`). Each
 wave SHALL arrive once when its trigger holds: its fighters join the turn order with rolled initiative, are placed on
 their cell (a taken one: the nearest free cell), in their zone, or by an exit, take their side, AI and lethality, and the
-message is logged as a narrator line and notified.
+message is logged as a narrator line and notified. A wave with `times` (more than 1) and `every` SHALL come again at the
+start of the round `every` rounds after each arrival, until it has come `times` times in all, each arrival spawning
+its fighters anew; `times` above 1 SHALL need `every`, and `every` a `times` above 1.
 
 #### Scenario: A fourth dog
 
@@ -235,10 +237,20 @@ message is logged as a narrator line and notified.
 - **WHEN** the `entered` zone of a wave is entered a second time
 - **THEN** no second wave arrives
 
+#### Scenario: A thug every two rounds
+
+- **WHEN** a wave has `"when": {"round": 2}`, `"times": 3` and `"every": 2`
+- **THEN** a thug arrives at the start of rounds 2, 4 and 6, and none at round 8
+
+#### Scenario: A repeat after a trigger
+
+- **WHEN** a wave with `"times": 2, "every": 3` arrives when the players enter its zone in round 2
+- **THEN** it arrives again at the start of round 5, and entering the zone again in round 3 brings nobody
+
 ### Requirement: Scenario state survives a resume
 
 `fight.state` SHALL keep a scenario fight's progress as its `scenario` object (round, preset refs, fled fighters, waves
-arrived, the outcome, whether play went on after it, a tournament match's extra round), and `fight.settings` SHALL keep
+arrived, a repeating wave's arrivals so far and the round it comes next, the outcome, whether play went on after it, a tournament match's extra round), and `fight.settings` SHALL keep
 its objectives and waves; `--resume` SHALL restore them without reading the scenario file. Every fighter in the state
 SHALL be an id (fight-state, Fighter ids): `refs` maps each preset id to a fighter id, and `fled`, `started`, `seen`,
 `aftermath` and `aftermath_cycle` hold fighter ids; `names` SHALL map each fighter id the state has seen to their name,
@@ -272,7 +284,8 @@ so an objective's text can name a fighter no longer in the scene. A scenario sta
 ### Requirement: Objective and wave checks
 
 `balance.lint_scenario()` SHALL report errors for an unknown `who` id, a `rounds` or `count` below 1, a zone or wave cell
-off the map or blocking, an unknown object in `take`, a wave fighter that doesn't resolve, a digit in a wave's message,
+off the map or blocking, an unknown object in `take`, a wave fighter that doesn't resolve, a sheet in a wave with `times`
+above 1, a digit in a wave's message,
 duplicate preset ids, and a side no preset, slot or wave has; and a warning for an objective whose side has no slot and
 no preset able to act.
 

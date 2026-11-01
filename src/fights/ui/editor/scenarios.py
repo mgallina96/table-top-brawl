@@ -129,6 +129,8 @@ def wave_lines(data: dict) -> list[str]:
             trig = f"{when.get('count')} of {when['down']} down"
         else:
             trig = "?"
+        if isinstance(w.get("times"), int) and w["times"] > 1:
+            trig += f", then every {w.get('every')} rounds, {w['times']} times"
         who = [f.get("sheet") or f.get("creature") or "?" for f in (w.get("fighters") or []) if isinstance(f, dict)]
         out.append(f'{trig}: {", ".join(who) or "nobody"}  "{w.get("message", "")}"')
     return out
@@ -464,6 +466,28 @@ def rule_fields() -> ComposeResult:
     )
     yield from line("wv-zone", "zone", Static(id="wv-zone"))
     yield from line(
+        "wv-times",
+        "times",
+        Input(
+            placeholder="once",
+            type="integer",
+            id="wv-times",
+            compact=True,
+            tooltip="how many times it comes in all (empty: once); more than once needs an 'every'",
+        ),
+    )
+    yield from line(
+        "wv-every",
+        "every",
+        Input(
+            placeholder="rounds",
+            type="integer",
+            id="wv-every",
+            compact=True,
+            tooltip="the rounds between arrivals, at the start of the round (with 'times')",
+        ),
+    )
+    yield from line(
         "wv-message",
         "message",
         Input(
@@ -586,6 +610,8 @@ def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dic
         {
             "wv-when-line": kind == "waves",
             "wv-message-line": kind == "waves",
+            "wv-times-line": kind == "waves",
+            "wv-every-line": kind == "waves",
             "wv-round-line": wkind == "round",
             "wv-side-line": wkind == "entered",
             "wv-zone-line": wkind == "entered",
@@ -632,6 +658,8 @@ def _show_wave_fields(main: Screen, e: dict, when: dict, wkind: str) -> None:
     _put_entry(main, "wv-down", when.get("down") if isinstance(when.get("down"), str) else "")
     _put_entry(main, "wv-count", when.get("count"))
     _put_entry(main, "wv-message", e.get("message") if isinstance(e.get("message"), str) else "")
+    _put_entry(main, "wv-times", e.get("times"))
+    _put_entry(main, "wv-every", e.get("every"))
     z = zone_of({"zone": when.get("entered")})
     main.query_one("#wv-zone", Static).update(
         where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
@@ -1495,6 +1523,8 @@ class ScenarioForm(Vertical):
         wid = w.id
         if kind == "objectives" and wid.startswith("ob-"):
             return self.objective_changed(doc, e, wid, w)
+        if kind == "waves" and wid in ("wv-times", "wv-every"):
+            return self._wave_repeat_changed(doc, e, wid[3:], w)
         if kind == "waves" and wid.startswith("wv-"):
             return self.wave_changed(doc, e, wid, w)
         return None
@@ -1576,6 +1606,21 @@ class ScenarioForm(Vertical):
         e["when"] = when
         self.scenario_edited()
         return None
+
+    def _wave_repeat_changed(self, doc: ScenarioDoc, e: dict, key: str, w: Input) -> None:
+        """A wave's `times` or `every` changed (one undo step; empty: the key goes)."""
+        try:
+            new = self.int_of(w)
+        except ValueError:
+            return None
+        if new == e.get(key):
+            return None
+        doc.snapshot()
+        if new is None:
+            e.pop(key, None)
+        else:
+            e[key] = new
+        return self.scenario_edited()
 
     def _wave_when_changed(self, doc: ScenarioDoc, e: dict, when: dict, w: Select) -> None:
         """A wave's trigger kind changed: a fresh trigger of that kind (round 1, the cursor's cell, or a side down)."""

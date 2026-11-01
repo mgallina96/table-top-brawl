@@ -640,8 +640,8 @@ def objective_errors(data: dict, grid: dict | None, who_is: WhoIs, known_objects
     """lint_scenario()'s checks of objectives and waves (and the presets' ids).
 
     Duplicate preset ids, an unknown `who` id, an unknown object in `take`, a zone off the map or with no cell to stand
-    on, a side nobody is on, a wave fighter that doesn't resolve or whose cell is off the map or blocks, a digit in a
-    wave's message.
+    on, a side nobody is on, a wave fighter that doesn't resolve or whose cell is off the map or blocks, a sheet in a
+    repeating wave, a digit in a wave's message.
     """
     errors = []
     ids: dict = {}
@@ -684,8 +684,11 @@ def _wave_errors(label: str, w: dict, sides: set[str], grid: dict | None, who_is
         errors += zone_errors(label, when["entered"], grid)
     if any(ch.isdigit() for ch in w["message"]):
         errors.append(f"{label}: the message has a digit (the narrator's words have no numbers)")
+    repeats = (w.get("times") or 1) > 1
     for f in w["fighters"]:
         name, _, _ = who_is(f, label)
+        if repeats and f.get("sheet"):
+            errors.append(f"{label}: {name} is a sheet, who comes in once: a repeating wave brings creatures")
         if f.get("zone") is not None:
             errors += zone_errors(f"{label}: {name}", f["zone"], grid)
         if f.get("at") is not None and grid is not None:

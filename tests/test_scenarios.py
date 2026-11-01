@@ -351,6 +351,28 @@ class TestObjectiveLint:
                                       "fighters": [{"creature": "guard_dog"}]}]))
         assert errors == ["wave 1: the message has a digit (the narrator's words have no numbers)"]
 
+    def test_a_sheet_in_a_repeating_wave(self, tmp_path):
+        ann = sheet_file(tmp_path / "f", "Ann")
+        data = dogs(waves=[{"when": {"round": 2}, "message": "m", "times": 3, "every": 2,
+                            "fighters": [{"creature": "guard_dog"}, {"sheet": str(ann)}]}])
+        errors, _ = lint(data, tmp_path / "s.json")
+        assert errors == ["wave 1: Ann is a sheet, who comes in once: a repeating wave brings creatures"]
+
+    @pytest.mark.parametrize("repeat, message", [
+        ({"times": 3}, "waves: 'times' goes with an 'every' (the rounds between arrivals)"),
+        ({"every": 2}, "waves: 'every' goes with a 'times' of at least 2"),
+        ({"times": 1, "every": 2}, "waves: 'every' goes with a 'times' of at least 2"),
+    ], ids=["times-alone", "every-alone", "every-once"])
+    def test_times_and_every_go_together(self, repeat, message):
+        data = dogs(waves=[{"when": {"round": 2}, "message": "m", "fighters": [{"creature": "guard_dog"}],
+                            **repeat}])
+        assert any(message in e for e in S.scenario_errors(data))
+
+    def test_times_with_every_is_fine(self):
+        data = dogs(waves=[{"when": {"round": 2}, "message": "m", "fighters": [{"creature": "guard_dog"}],
+                            "times": 10, "every": 2}])
+        assert S.scenario_errors(data) == [] and lint(data)[0] == []
+
     def test_a_side_nobody_is_on(self):
         data = dogs(objectives=[{"type": "last_side", "side": "cops"}],
                     waves=[{"when": {"down": "cats", "count": 1}, "message": "m",
@@ -526,6 +548,15 @@ class TestHelpers:
     ], ids=["round", "entered", "down", "down-one"])
     def test_wave_when(self, when, words):
         assert F.wave_when(when) == words
+
+    @pytest.mark.parametrize("wave, words", [
+        ({}, ""),
+        ({"times": 1}, ""),
+        ({"times": 10, "every": 2}, "then every 2 rounds, 10 times in all"),
+        ({"times": 3, "every": 1}, "then every round, 3 times in all"),
+    ], ids=["once", "times-one", "every-two", "every-round"])
+    def test_wave_repeat(self, wave, words):
+        assert F.wave_repeat(wave) == words
 
     def test_wave_arrivals(self, tmp_path):
         ann = sheet_file(tmp_path / "f", "Ann")
