@@ -124,6 +124,7 @@ class PickSuggest:
             r.get("away"),
             r.get("land"),
             then=r.get("then"),
+            aim=r.get("aim"),
         )
 
 

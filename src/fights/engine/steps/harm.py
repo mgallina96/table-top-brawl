@@ -14,6 +14,7 @@ class Damage(Step):
 
     kind = "damage"
     arranged = False  # the baseline defender can be hurt
+    targets = ("opponent", "area")
     SLOT = 9.0
 
     def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
@@ -33,7 +34,11 @@ class Damage(Step):
             spec, stat, extra = _held_hit(ctx.a, held, p, ctx.margin)
         dmg = 0
         if spec:
-            dmg = ctx.dice.roll("damage", ctx.target, spec)
+            dmg = ctx.extras.get("area_damage")  # an area's dice are rolled once, on the first one hit
+            if dmg is None:
+                dmg = ctx.dice.roll("damage", ctx.target, spec)
+                if ctx.a.get("target") == "area":
+                    ctx.extras["area_damage"] = dmg
             if stat:
                 dmg += (R.stat(ctx.actor, stat) - 4) // 2
             dmg = max(1, dmg + (2 if ctx.crit else 0)) + (1 if ctx.charged else 0)
@@ -117,6 +122,7 @@ class Heal(Step):
 
     kind = "heal"
     arranged = False  # the baseline defender can be healed
+    targets = ("opponent", "area")
     SLOT = 16.0
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
@@ -149,6 +155,7 @@ class SelfDamage(Step):
 
     kind = "self_damage"
     arranged = False  # nothing to arrange
+    targets = ("opponent", "area")
     SLOT = 14.2
 
     def apply(self, p: dict, ctx: StepCtx) -> None:

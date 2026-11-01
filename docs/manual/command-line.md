@@ -69,6 +69,17 @@ uv run fights-resolve act "Aida Grassi" back_off "Zoie Ross" --away 6,5   # wher
 uv run fights-resolve act "Aida Grassi" throw "Zoie Ross" --land 2,4      # where a thrown defender lands
 ```
 
+An area action ([Actions](actions.md#area-actions)) takes `--aim X,Y` (`X,Y,LEVEL` above the ground level): the
+burst's centre, or the cell a line or a cone points at; an `around` takes none, and `--aim` with an action that isn't
+an area is refused ("jab takes no aim"). The area catches whoever is in the scene the command is given, so name
+everyone it may catch with `--with` (or as the defender). The outcome's `area` lists everyone caught with their
+result, margin, damage and the conditions they got:
+
+```bash
+uv run fights-resolve act "Aida Grassi" lob_firebomb --aim 5,5 --with "Zoie Ross" --with "Marco Bianchi"
+uv run fights-resolve act "Aida Grassi" sweep --with "Zoie Ross"
+```
+
 `options` lists the cells the actor can reach. `status --prose` says where everyone is, in words; `--actor NAME`
 keeps it to those within 6 cells of that fighter:
 
@@ -174,6 +185,12 @@ Ending the fight, or letting someone yield, is up to you.
 `events` is the turn's record, one entry per fact, each with a `type` and its fields (fighters by id, cells as `[x, y]`). Every event the program can write:
 
 <!-- generated: event-types -->
+
+### `AreaStruck`
+
+An area action came down: its shape, where it came from, its cells and whom it caught, in catch order.
+
+Fields: `actor` (fighter id), `shape` (text), `origin` (cell), `cells` (list of cell), `caught` (list of fighter id).
 
 ### `Attacked`
 

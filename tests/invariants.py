@@ -414,11 +414,13 @@ def command_object(state: R.FightState, obj):
 # the common actions inventory added (character-inventory): fights frozen before them leave them out (FROZEN_POOL), as
 # a pick-up among them draws a random choice of its own and every later choice of the seed would move
 PACK_ACTIONS = frozenset({"stow", "draw", "stash", "use_packed", "use_packed_on"})
+# ... and so do the area actions (area-actions): a sweep in the pool moves every later choice of a seed
+AREA_ACTIONS = frozenset({"sweep", "lob_firebomb"})
 WITHOUT: set[str] = set()  # action ids the random fights don't play (frozen_pool())
 
 
 @contextlib.contextmanager
-def frozen_pool(without=PACK_ACTIONS):
+def frozen_pool(without=PACK_ACTIONS | AREA_ACTIONS):
     """The random fights inside play from the pool they were frozen with: the actions `without` are left out."""
     WITHOUT.update(without)
     try:
@@ -428,7 +430,7 @@ def frozen_pool(without=PACK_ACTIONS):
 
 
 def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, choose, to) -> list:
-    """Every (action, target id, object, compel target id) legal for the actor, after moving to `to` first (judged
+    """Every (action, target id, object, compel target id, aim) legal for the actor, after moving to `to` first (judged
     from there by the engine). `choose` picks the object a pick-up takes and the target a "choose" compulsion forces
     (a RandomChooser, or a hypothesis draw)."""
     moved = to is not None
@@ -446,12 +448,18 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
                 continue
             obj = choose.choice([*OBJECTS, *state.ground], f"{a['id']} picks up") if Q.picks_up(a) else None
 
-            def ok(t, ct, a=a, obj=obj):
-                return R.why_not_scene(a, actor, t, set(env), obj, chars, ct, sides=state.sides, grid=grid) is None
+            def ok(t, ct, a=a, obj=obj, aim=None):
+                return (
+                    R.why_not_scene(a, actor, t, set(env), obj, chars, ct, sides=state.sides, grid=grid, aim=aim)
+                    is None
+                )
 
-            if a.get("target", "opponent") == "self":
+            if Q.area(a):  # aimed at everyone's cell in turn (an around once)
+                aims = sorted({R.position(c) for c in chars if c is not actor and R.on_grid(c)}) if Q.aims(a) else [None]
+                options += [(a, None, obj, None, aim) for aim in aims if ok(None, None, aim=aim)]
+            elif a.get("target", "opponent") == "self":
                 if ok(None, None):
-                    options.append((a, None, obj, None))
+                    options.append((a, None, obj, None, None))
             else:
                 compels_choice = (Q.compel(a) or {}).get("target") == "choose"
                 for t in chars:
@@ -459,7 +467,7 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
                     if compels_choice and t is not actor:
                         ct = choose.choice([c for c in chars if c is not t and not R.dead(c)], f"{a['id']} forces onto")
                     if t is not actor and ok(t, ct):
-                        options.append((a, R.fid(t), obj, R.fid(ct) if ct else None))
+                        options.append((a, R.fid(t), obj, R.fid(ct) if ct else None, None))
     return options
 
 
@@ -531,7 +539,7 @@ def pick_option(state: R.FightState, actor_id: str, ids: Sequence[str], env: set
     if not options and to is not None:
         to, options = None, legal_options(state, actor_id, ids, env, choose, None)
     assert options, f"{name} has no legal action (wait should always be legal)"
-    hostile = [o for o in options if o[1] is not None and o[0]["id"] != "help"]
+    hostile = [o for o in options if (o[1] is not None or Q.area(o[0])) and o[0]["id"] != "help"]
     pool = hostile if hostile and choose.chance(0.8, f"{name} goes for someone") else options
     for tier in prefer or ():
         wanted = [o for o in options if o[0]["id"] in tier]
@@ -547,7 +555,7 @@ def play_turn(
     """One real turn: pick a legal option (the engine agrees), maybe a dash to a cell of its own and a move after
     the action, resolve it, and check the trap and move records. Returns the action, its outcome and the state it
     leaves (before cleanup)."""
-    to, (a, tid, obj, ctid) = pick_option(state, actor_id, ids, env, choose, grid, prefer)
+    to, (a, tid, obj, ctid, aim) = pick_option(state, actor_id, ids, env, choose, grid, prefer)
     chars = views(state, ids)
     actor = next(c for c in chars if R.fid(c) == actor_id)
     t = next((c for c in chars if R.fid(c) == tid), None)
@@ -561,12 +569,12 @@ def play_turn(
 
     def cmd(**kw):
         return R.Command(
-            actor=actor_id, action=a, target=tid, object=spec, others=ids, compel_target=ctid, env=env, **kw
+            actor=actor_id, action=a, target=tid, object=spec, others=ids, compel_target=ctid, env=env, aim=aim, **kw
         )
 
     assert R.why_not(state, cmd(to=to)) is None, (a["id"], to)  # the engine agrees
     then = None
-    if Q.splits(a) and choose.chance(0.3, "a move after the action"):  # to a cell the engine accepts before the roll
+    if Q.splits(a) and not Q.area(a) and choose.chance(0.3, "a move after the action"):  # to a cell the engine accepts before the roll
         after = sorted(R.then_reach(a, actor, t, to, chars, sides=state.sides, grid=grid))
         then = choose.choice(after, "then to") if after else None
         assert R.why_not(state, cmd(to=to, then=then)) is None, (a["id"], then)

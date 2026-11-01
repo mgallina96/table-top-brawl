@@ -133,7 +133,7 @@ class AutoPlay:
             ref(r.get("target")),
             ref(r.get("compel_target")),
             obj.get("name") if obj is not None else None,
-            *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then")),
+            *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then", "aim")),
         )
 
     def vary_pick(self, ranked: list[dict]) -> list[dict]:
@@ -180,6 +180,7 @@ class AutoPlay:
         self.fight.away_mode = False
         self.fight.then = tuple(best["then"]) if best.get("then") else None
         self.fight.then_mode = False
+        self.fight.aim = tuple(best["aim"]) if best.get("aim") else None
         self.fight.last_action[R.fid(self.fight.actor)] = self.fight.action_id
         if best["compel_target"] is not None:
             self.fight.compel_id = R.fid(best["compel_target"])

@@ -30,7 +30,7 @@ A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may c
 
 Damage to the defender: the action's dice, or the held object's, plus a stat bonus (+2 on a crit).
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 Hit points back for the targeted character (an ally), up to their maximum.
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 The actor loses hit points (never below 1).
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 The defender is pushed straight away from the actor, stopping before a wall or someone else.
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ Goes in `on_hit`, `on_crit`; self actions only; at most once.
 
 What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell.
 
-Goes in `always`; opponent actions only; at most once.
+Goes in `always`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ Goes in `always`; opponent actions only; at most once.
 
 What the actor holds breaks on a hit when it is breakable.
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise.
 
-Goes in `on_hit`, `on_crit`; any action; at most once.
+Goes in `on_hit`, `on_crit`; opponent and self actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |

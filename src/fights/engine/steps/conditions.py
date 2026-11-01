@@ -44,7 +44,7 @@ class Condition(Step):
     kind = "condition"
     arranged = False  # the baseline fighters can take any condition
     lists = ("on_hit", "on_crit", "on_miss")
-    targets = ("opponent", "self")
+    targets = ("opponent", "self", "area")
     once = False
 
     def slot(self, p: dict, where: str) -> float:
@@ -84,7 +84,7 @@ class Remove(Step):
 
     kind = "remove"
     arranged = False  # nothing to arrange (the conditions come with the requirements, if the action needs them)
-    targets = ("opponent", "self")
+    targets = ("opponent", "self", "area")
     once = False
 
     def slot(self, p: dict, where: str) -> float:  # noqa: ARG002

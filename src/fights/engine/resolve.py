@@ -3942,18 +3942,21 @@ def push(
     *,
     info: dict | None = None,
     trail: dict | None = None,
+    frm: Sequence[tuple] | None = None,
 ) -> int:
     """Push `target` up to n cells straight away from `actor`, stopping before a blocking cell or anyone else.
 
     Returns the cells not covered (0 = all of them; a slide beyond them counts nothing). When a wall stops it,
     `info["against"]` gets the feature's name (a blocking cell tagged `wall`), and `info["slid"]` the cells skidded
     across past the push's own (sliding ground). `trail` (new_trail()) gets the cells they were pushed onto, and the
-    blocking cell that stopped them (shoved effects).
+    blocking cell that stopped them (shoved effects). `frm`: the cells the push comes from instead of the actor's
+    (an area's burst: its aimed cell).
     """
     grid = grid or default_grid()
     if position(target) is None or fixed(target):  # a fixture doesn't budge (and isn't driven back)
         return n
-    way = push_way(position(actor), target, n, chars, grid, actor_cells=cells_of(actor))
+    src = tuple(frm) if frm else cells_of(actor)
+    way = push_way(src[0] if src else None, target, n, chars, grid, actor_cells=src)
     shoved_onto(trail, target, covered(target, way.cells))
     if way.slam is not None:
         shoved_onto(trail, target, [way.slam])  # slammed into it
@@ -4040,7 +4043,7 @@ def push_way(
     k = foot(target)
     if len(ac) > 1 or k > 1:
         return _big_push_way(ac, target, n, chars, grid)
-    if link_adjacent(actor_cell, t, grid):
+    if link_adjacent(actor_cell, t, grid) or tuple(actor_cell) == t:  # a stair's other end, or the burst's own cell
         return PushWay([], None)
     dx, dy = snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
     slides = grid.get("slide_cells") or ()
@@ -4070,6 +4073,8 @@ def _big_push_way(ac: tuple, target: dict, n: int, chars: Sequence[dict], grid: 
         return PushWay([], None)  # from the other end of a stair: they brace
     (ax, ay), (tx, ty) = _middle(ac), _middle(tc)
     dx, dy = snap(tx - ax, ty - ay)
+    if not dx and not dy:  # pushed from their own middle (a burst on them): nowhere to go
+        return PushWay([], None)
     k = foot(target)
     slides = grid.get("slide_cells") or ()
     air = grid.get("open_cells") or ()
@@ -4786,6 +4791,7 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     sides: dict | None = None,
     grid: dict | None = None,
     skip_base: bool = False,
+    aim: tuple[int, int] | None = None,
 ) -> str | None:
     """Why `actor` can't use `a` on `target` now (None = legal).
 
@@ -4794,7 +4800,8 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     first (the action is then judged from there, on copies), or the destination of a movement action (`move`); `then`
     the cell they move to after the action (then_problem(): only what the action can't change; the rest is judged after
     the roll); `sides` the fight's sides (zone of control), `grid` the map (default arena). `skip_base`: the checks that
-    don't depend on where anyone stands were made already (base_problem()).
+    don't depend on where anyone stands were made already (base_problem()). `aim` is the cell an area action is aimed
+    at (area_problem()); any other action refuses one.
     """
     moving = to is not None and not Q.move(a) and not Q.drag(a) and tuple(to) != position(actor)
     if moving and (why := reach_problem(actor, to, full_scene(actor, target, others), grid, sides)):
@@ -4818,9 +4825,10 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
             sides=sides,
             grid=grid,
             skip_base=skip_base,
+            aim=aim,
         )
     return (
-        why_not_free(a, actor, target, env, obj, others=others, grid=grid, skip_base=skip_base)
+        why_not_free(a, actor, target, env, obj, others=others, grid=grid, skip_base=skip_base, aim=aim)
         or _late_problem(a, actor, target, others, to=to, compel_target=compel_target, sides=sides, grid=grid)
         or compelled_block(a, actor, target, env, others, grid=grid)
     )
@@ -4899,20 +4907,26 @@ def why_not_free(
     others: Sequence[dict] = (),
     grid: dict | None = None,
     skip_base: bool = False,
+    aim: tuple[int, int] | None = None,
 ) -> str | None:
     """Legality ignoring any compulsion the actor is under (from where the actor stands).
 
     `skip_base` leaves out base_problem(), for a caller that has checked it already (it doesn't depend on the cell).
+    `aim`: the cell an area action is aimed at (area_problem()); any other action refuses one.
     """
     grid = grid or default_grid()
+    if aim is not None and not Q.area(a):
+        return f"{a['id']} takes no aim"
     env = set(env) | set(grid.get("tags", ()))  # the scene's tags: --env and the map's own
     if not skip_base and (why := base_problem(a, actor, st(actor), env)):
         return why
-    c = S.Check(a, actor, target, others, grid, env, obj)
+    c = S.Check(a, actor, target, others, grid, env, obj, aim=aim)
     if why := S.problem("own", c):
         return why
     if a.get("target", "opponent") == "self":
         return None
+    if Q.area(a):
+        return area_problem(c)
     return _target_problem(c)
 
 
@@ -4978,6 +4992,219 @@ def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
     return None if sees(*sight_pair(actor, target, grid), grid) else f"can't see {target['name']}"
 
 
+# --------------------------------------------------------------------------- areas (area-actions)
+
+CONE_SPREAD = 45.0  # degrees: a cone keeps the cells this close to the aimed direction, either side
+ANGLE_SLACK = 1e-9  # a cell exactly on the cone's edge is in it
+
+
+def area_origin(actor: dict, a: dict, aim: Sequence[int] | None) -> tuple | None:
+    """Where an area action's area comes from: the aimed cell for a burst, else the actor's cell nearest the aim.
+
+    For `around` (no aim) the actor's own cell (its top-left for a big one); None when the actor isn't placed.
+    """
+    spec = Q.area(a)
+    mine = cells_of(actor)
+    if spec is None or not mine:
+        return None
+    if spec["shape"] == "burst":
+        return tuple(aim) if aim is not None else None
+    if aim is None or len(mine) == 1:
+        return mine[0]
+    return min(mine, key=lambda c: (cell_dist(c, tuple(aim)), c[1], c[0]))
+
+
+def area_cells(actor: dict, a: dict, aim: Sequence[int] | None, grid: dict | None = None) -> tuple:
+    """The cells an area action of `actor` aimed at `aim` covers, in reading order (() when it can't be made).
+
+    Chebyshev distance on the origin's level; a cell is kept only when the area's origin sees it (line of effect:
+    walls stop an area, fighters and objects don't), and never a blocking cell (nobody stands there) or one of the
+    actor's own. See the `area-actions` spec for the four shapes.
+    """
+    grid = grid or default_grid()
+    spec = Q.area(a)
+    origin = area_origin(actor, a, aim)
+    if spec is None or origin is None:
+        return ()
+    shape, n = spec["shape"], spec["size"]
+    mine = set(cells_of(actor))
+    if shape == "line":
+        got = _line_area(origin, tuple(aim), n, mine, grid)
+    else:
+        centres = sorted(mine) if shape == "around" else [origin]  # around: within size of any of the actor's cells
+        z = level_of(origin, grid)
+        got = {
+            c
+            for cx, cy in centres
+            for y in range(cy - n, cy + n + 1)
+            for x in range(cx - n, cx + n + 1)
+            if _area_cell(c := (x, y), mine, z, grid)
+            and (shape != "cone" or _in_cone(origin, tuple(aim), c))
+            and any(sees(o, c, grid) for o in centres)
+        }
+    return tuple(sorted(got, key=lambda c: (c[1], c[0])))
+
+
+def _area_cell(c: tuple[int, int], mine: Collection, z: int, grid: dict) -> bool:
+    """`c` may be in an area: on the map and the origin's level `z`, not blocking, not one of the actor's cells."""
+    return c not in mine and c in grid["cells"] and not blocking(grid, c) and level_of(c, grid) == z
+
+
+def _in_cone(origin: tuple[int, int], aim: tuple[int, int], c: tuple[int, int]) -> bool:
+    """`c` lies within CONE_SPREAD degrees of the direction from `origin` to `aim` (not on the origin itself)."""
+    ax, ay = aim[0] - origin[0], aim[1] - origin[1]
+    cx, cy = c[0] - origin[0], c[1] - origin[1]
+    if (not ax and not ay) or (not cx and not cy):
+        return False
+    cos = (ax * cx + ay * cy) / (math.hypot(ax, ay) * math.hypot(cx, cy))
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos)))) <= CONE_SPREAD + ANGLE_SLACK
+
+
+def _line_area(origin: tuple[int, int], aim: tuple[int, int], n: int, mine: set, grid: dict) -> set:
+    """A line's cells: the first `n` of the walk from `origin` toward `aim` (and on past it), the actor's skipped.
+
+    The walk is the one sees() uses (line_cells()), carried on beyond the aimed cell when it is nearer than `n`; it
+    stops before the first blocking or opaque cell, or the edge of the map, or the origin's level.
+    """
+    dx, dy = aim[0] - origin[0], aim[1] - origin[1]
+    if not dx and not dy:
+        return set()
+    k = max(1, -(-(n + len(mine)) // max(abs(dx), abs(dy))))  # far enough along to cover n cells
+    far = (origin[0] + dx * k, origin[1] + dy * k)
+    z = level_of(origin, grid)
+    out: set = set()
+    count = 0
+    for c in [*line_cells(origin, far), far]:
+        if c in mine:
+            continue
+        if c not in grid["cells"] or blocking(grid, c) or opaque(grid, c) or level_of(c, grid) != z:
+            break
+        out.add(c)
+        count += 1
+        if count >= n:
+            break
+    return out
+
+
+def caught_in(actor: dict, cells: Iterable[tuple[int, int]], origin: tuple | None, scene: Sequence[dict]) -> list:
+    """Who an area over `cells` catches: everyone in `scene` but the actor whose footprint meets them, once each.
+
+    The living and placed only (the down too: they lie there; fixtures too); nearest `origin` first, then by
+    top-left cell (row, then column): the order of the defense rolls, the steps and the events.
+    """
+    cells = set(cells)
+    out = [c for c in scene if c is not actor and not dead(c) and cells.intersection(cells_of(c))]
+    o = tuple(origin) if origin is not None else None
+
+    def key(c: dict) -> tuple:
+        p = position(c)
+        near = min(cell_dist(o, x) for x in cells_of(c)) if o is not None else 0
+        return near, p[1], p[0]
+
+    return sorted(out, key=key)
+
+
+def caught(state: FightState, command: Command) -> list[str]:
+    """The ids of whom `command`'s area action would catch on `state` as everyone stands now ([] for no area)."""
+    scene, actor, _ = _command_scene(state, command, copy_it=False)
+    a = _command_action(actor, command)
+    if not Q.area(a):
+        return []
+    cells = area_cells(actor, a, command.aim, scene.grid)
+    return [fid(c) for c in caught_in(actor, cells, area_origin(actor, a, command.aim), scene.fighters)]
+
+
+def area_problem(c: S.Check) -> str | None:
+    """why_not_free() of an area action: its aim (or none for `around`), then whether anyone is in the area."""
+    actor, aim, grid = c.actor, c.aim, c.grid
+    if not cells_of(actor):
+        return "actor is not on the map"
+    if why := _aim_problem(c.a, actor, aim, grid):
+        return why
+    cells = area_cells(actor, c.a, aim, grid)
+    if not caught_in(actor, cells, area_origin(actor, c.a, aim), full_scene(actor, None, c.others)):
+        return "nobody in the area"
+    return None
+
+
+def _aim_problem(a: dict, actor: dict, aim: Sequence[int] | None, grid: dict) -> str | None:
+    """area_problem()'s aim: none for an around; else one on the map, a burst's within reach and sight, not on you."""
+    spec, mine = Q.area(a), cells_of(actor)
+    if spec["shape"] == "around":
+        return f"{a['id']} takes no aim" if aim is not None else None
+    if aim is None:
+        return "needs a cell to aim at"
+    aim = tuple(aim)
+    reason = None
+    if aim not in grid["cells"]:
+        reason = "can't aim off the map"
+    elif spec["shape"] != "burst":
+        reason = "aim away from yourself" if aim in mine else None
+    elif min(cell_dist(x, aim) for x in mine) > spec["aim_range"]:
+        reason = "too far to aim"
+    elif not any(sees(x, aim, grid) for x in mine):
+        reason = "can't see where to aim"
+    return reason
+
+
+_ONE_TARGET: dict[int, tuple[dict, dict]] = {}  # id(area action) -> (it, its one-target copy): one_target()'s cache
+_BARE: dict[int, tuple[dict, dict]] = {}  # id(area action) -> (it, its copy with nothing of the actor's): bare_target()
+ACTOR_STEPS = ("self_damage", "throw_held", "break_held")  # what an area does to its actor (and conditions on self)
+
+
+def one_target(a: dict) -> dict:
+    """An area action as the same action on one defender (no area, any range): what it does to each one caught.
+
+    The AI's and the expectations' view of an area: its worth is the sum of this action's on each one caught. Cached
+    by identity (Q.plan() caches the copy's steps the same way); an action that isn't an area is itself.
+    """
+    if not Q.area(a):
+        return a
+    hit = _ONE_TARGET.get(id(a))
+    if hit is None or hit[0] is not a:
+        one = {k: v for k, v in a.items() if k != "area"} | {"target": "opponent"}
+        hit = _ONE_TARGET[id(a)] = (a, one)
+    return hit[1]
+
+
+def bare_target(a: dict) -> dict:
+    """one_target() without what the action costs or does to its actor.
+
+    An area's share for each one caught after the first: the cost, the actor's own steps and the thrown object count
+    once.
+    """
+    if not Q.area(a):
+        return a
+    hit = _BARE.get(id(a))
+    if hit is None or hit[0] is not a:
+        one = dict(one_target(a), cost=0)
+        for name in Q.LISTS:
+            if name in one:
+                one[name] = [p for p in one[name] if p["step"] not in ACTOR_STEPS and p.get("on", "target") != "self"]
+        hit = _BARE[id(a)] = (a, one)
+    return hit[1]
+
+
+def area_cover(origin: tuple[int, int], target: dict, grid: dict) -> tuple:
+    """The cover `target` has against an area from `origin` (cover_at() from their nearest cell), as for a shot."""
+    cell = min(cells_of(target), key=lambda x: (cell_dist(origin, x), x[1], x[0]))
+    if cell_dist(origin, cell) < APART:
+        return 0, None
+    return cover_at(origin, cell, grid)
+
+
+def area_dark(origin: tuple[int, int], target: dict, grid: dict) -> int:
+    """The darkness `target` has against an area from `origin`: dark_at() of their cell when 2+ cells away."""
+    cell = min(cells_of(target), key=lambda x: (cell_dist(origin, x), x[1], x[0]))
+    return dark_at(cell, grid) if cell_dist(origin, cell) >= APART else 0
+
+
+def area_height(origin: tuple[int, int], target: dict, grid: dict) -> int:
+    """high_ground_at() from `origin` to `target`'s nearest cell: + when the area comes from above."""
+    cell = min(cells_of(target), key=lambda x: (cell_dist(origin, x), x[1], x[0]))
+    return high_ground_at(origin, cell, grid)
+
+
 # --------------------------------------------------------------------------- compulsion
 
 # a character who wants to yield is compelled (by nobody) to get away: out of the clinch, out of reach, gone
@@ -5014,7 +5241,7 @@ def obeys(comp: dict, a: dict, target: dict | None) -> bool:
         return False
     if a.get("target", "opponent") == "self" or not comp.get("target"):
         return True
-    return target is not None and fid(target) == comp["target"]
+    return target is not None and fid(target) == comp["target"]  # an area has no target: never the forced one
 
 
 def can_comply(actor: dict, env: set, scene: Sequence[dict], grid: dict | None = None) -> bool:
@@ -5025,7 +5252,7 @@ def can_comply(actor: dict, env: set, scene: Sequence[dict], grid: dict | None =
     """
     comp = compulsion(actor)
     for a in all_actions(actor):
-        if a.get("target", "opponent") == "self":
+        if a.get("target", "opponent") in ("self", "area"):  # an area names nobody (an aimed one: not without an aim)
             ok = obeys(comp, a, None) and not why_not_free(
                 a, actor, None, env, PLACEHOLDER_OBJ, others=scene, grid=grid
             )
@@ -5891,6 +6118,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     sides: dict | None = None,
     grid: dict | None = None,
     land: tuple[int, int] | None = None,
+    aim: tuple[int, int] | None = None,
 ) -> EV.Outcome:
     """Resolve one action, with the move before it and the move after it.
 
@@ -5899,9 +6127,10 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     sends the defender after. `to` is the cell the actor moves to before the action (free; for a dash or a disengage,
     where the action takes them), `then` the cell they move to after it (free, within what the first move left of their
     speed; played from the scene the action left, or dropped with a `ThenBlocked`), `away` where an action that slips
-    out of reach ends (`land`: the cell a thrown defender lands on, `to` the cell a drag goes to); `sides` the fight's
-    sides, `grid` the map. Legality is why_not()'s business (called with the same arguments). Movement draws no dice; a
-    cell's `enter` effects apply as it is entered, and one that leaves the actor unable to go on ends the turn there
+    out of reach ends (`land`: the cell a thrown defender lands on, `to` the cell a drag goes to); `aim` the cell an
+    area action is aimed at (`target` is None for one); `sides` the fight's sides, `grid` the map. Legality is
+    why_not()'s business (called with the same arguments). Movement draws no dice; a cell's `enter` effects apply
+    as it is entered, and one that leaves the actor unable to go on ends the turn there
     (before the action: `result` "interrupted"). Callers save every sheet they passed. Returns the `Outcome`: no
     prose in it (narration.py says it).
     """
@@ -5930,6 +6159,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
         grid=grid,
         land=land,
         then=then,
+        aim=aim,
     )
     path = ev.scratch.pop("path", [])
     mid = ev.scratch.pop("mid", None)
@@ -6232,23 +6462,30 @@ def slippery_term(target: dict, a: dict) -> list[list]:
     return [["slippery", value]] if value else []
 
 
-def _defense_roll(actor: dict, a: dict, target: dict, *, grid: dict, die: int, ctx: dict) -> tuple[Roll, list[str]]:
+def _defense_roll(
+    actor: dict, a: dict, target: dict, *, grid: dict, die: int, ctx: dict, origin: tuple | None = None
+) -> tuple[Roll, list[str]]:
     """The defender's roll without its side effects: the die, the stat, cornered, cover, the dark, the stances.
 
-    Also the stances that counted (the ones a roll spends): see _defense_side().
+    Also the stances that counted (the ones a roll spends): see _defense_side(). `origin`: an area's, from where
+    the cover, the dark and the height of the defender are judged (area_cover(), area_dark(), area_height()).
     """
     dr = Roll().die(die).stat(target, Q.defense(a)).extend(mod_parts(target, "defense"))
     dr.extend(slippery_term(target, a))
     if has(target, "cornered") and "AGI" in Q.defense(a).split("|"):
         dr.add("cornered", -2)
-    value, cell = shot_cover(a, actor, target, grid)
+    value, cell = shot_cover(a, actor, target, grid) if origin is None else area_cover(origin, target, grid)
     if value:  # behind a table, the bar: harder to hit from afar
         name = shown_entry(grid, cell, traps_of(target))["name"]
         dr.add(f"behind {name}", value)
         ctx["cover"] = {"cell": list(cell), "name": name, "value": value}
-    if dark := shot_dark(a, actor, target, grid):  # an unlit cell of a dark map: hard to make out from afar
+    dark = shot_dark(a, actor, target, grid) if origin is None else area_dark(origin, target, grid)
+    if dark:  # an unlit cell of a dark map: hard to make out from afar
         dr.add("in the dark", dark)
         ctx["dark"] = True
+    if origin is not None and (hg := area_height(origin, target, grid)):  # the area comes down on them, or up
+        dr.add("from above" if hg > 0 else "from below", -hg)
+        ctx["high_ground"] = "above" if hg > 0 else "below"
     spent = []
     for stance, cats in STANCES.items():
         if has(target, stance) and a["category"] in cats:
@@ -6290,6 +6527,8 @@ def opposed_scene(
     (None: look at the scene).
     """
     grid = grid or default_grid()
+    if Q.area(a):  # an area's attack against this one defender: no flank, no charge (area_opposed() for the origin)
+        a, flanked, charged = one_target(a), False, False
     s = st(actor)
     left = min(s["max_stamina"], s["stamina"] + (0 if "winded" in s["conditions"] else 1)) - a.get("cost", 0)
     ctx: dict = {}
@@ -6377,6 +6616,7 @@ def _resolve(
     grid: dict,
     land: tuple[int, int] | None = None,
     then: tuple[int, int] | None = None,
+    aim: tuple[int, int] | None = None,
 ) -> Events:
     """One action and what it did, as the events in the order they happened (resolve_scene() adds the moves' words).
 
@@ -6406,6 +6646,7 @@ def _resolve(
         away=away,
         land=land,
         compel_target=compel_target,
+        aim=tuple(aim) if aim is not None else None,
         sa=st(actor),
     )
     _approach(ctx)
@@ -6437,6 +6678,8 @@ def _resolve(
 
     if a.get("target", "opponent") == "self":
         return _resolve_self(ctx, close)
+    if Q.area(a):
+        return _resolve_area(ctx, close)
 
     ctx.hit, ctx.crit, ctx.margin = _contest(
         actor, a, target, sa=ctx.sa, charged=ctx.charged, scene=scene, sides=sides, grid=grid, dice=dice, ev=ev
@@ -6457,8 +6700,29 @@ def _resolve(
 
 def _resolve_hit(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     """What a hit does, slot by slot: the damage rolled, the moves, the conditions, the heal and what follows."""
+    _hit_lands(ctx, own=lambda: _own_steps(ctx))
+    close()
+    ctx.ev.scratch["actor_state"], ctx.ev.scratch["target_state"] = band(ctx.actor), band(ctx.target)
+    return ctx.ev
+
+
+def _own_steps(ctx: S.StepCtx) -> None:
+    """The actor's own steps of a hit (slots 14 to 15): their conditions together, a removal, the price in HP."""
+    S.run(ctx, 14, 14.05)
+    _flush(ctx, "self")
+    S.run(ctx, 14.05, 15)
+
+
+def _hit_lands(ctx: S.StepCtx, *, own: Callable[[], None] | None, damage_to: float = 10) -> None:
+    """A hit on `ctx.target`, slot by slot: the damage rolled, the moves, the conditions, the heal and what follows.
+
+    The one walk of the slots a hit plays on its defender, shared by an action on one defender (_resolve_hit()) and
+    an area's each one hit (_resolve_area()). `own` plays the actor's own steps between the defender's conditions
+    and the damage dealt (None: the caller plays them, once, elsewhere); `damage_to` ends the damage slots (an area
+    breaks the held object once, after everyone: 9.5).
+    """
     actor, target, ev, grid, dice = ctx.actor, ctx.target, ctx.ev, ctx.grid, ctx.dice
-    S.run(ctx, 9, 10)  # the damage is rolled here (and dealt after the moves: soft ground and falls change it)
+    S.run(ctx, 9, damage_to)  # the damage is rolled here (and dealt after the moves: soft ground and falls change it)
     was_out = "unconscious" in st(target)["conditions"]  # damage from the action that knocked them out must not wake
     ctx.while_out = unable(actor, target)  # who can't act before this hit: a clinch it makes keeps them in
     S.run(ctx, 11, 12)  # where a hit moves people
@@ -6467,18 +6731,142 @@ def _resolve_hit(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
     S.run(ctx, 12, 12.5)
     _flush(ctx, "target")
     S.run(ctx, 12.5, 14)  # the disarm, what is taken off the defender, the hold broken
-    S.run(ctx, 14, 14.05)
-    _flush(ctx, "self")
-    S.run(ctx, 14.05, 15)
+    if own is not None:
+        own()
     if ev.has(EV.ConditionApplied, who=fid(target), condition="prone", cause="action"):
         ev.emit(EV.Knockdown(who=fid(target)))
     ctx.dmg = _cushion(target, ctx.dmg, grid=grid, ev=ev)
     if ctx.dmg:
         ctx.dmg = soak(target, ctx.dmg, hit_kind(ctx.a, ctx.held), ev)  # the jacket, the vest: after soft ground
     _blow_lands(ctx, was_out=was_out)
+
+
+def _area_attack_side(actor: dict, a: dict, *, grid: dict, ctx: dict, ahead: dict | None = None) -> Roll:
+    """An area action's one attack roll: the die, the stat, `to_hit`, the actor's conditions, gear and lock penalty.
+
+    Nothing that needs one defender (a flank, a charge, a ranged weapon's range, high ground: that is judged per
+    defender, from the area's origin, in _defense_roll()). `ahead`: as for _attack_side() (area_opposed()).
+    """
+    ar = (
+        Roll()
+        .die(0)
+        .stat(actor, Q.attack(a))
+        .add("to hit", Q.to_hit(a))
+        .extend(mod_parts(actor, "attack", **(ahead or {})))
+        .extend(worn_parts(actor, "attack", a, actor, None, grid))
+    )
+    if escape_penalty(actor, a):
+        ctx["escape_penalty"] = escape_penalty(actor, a)
+        ar.add("escape penalty", -ctx["escape_penalty"])
+    return ar
+
+
+def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
+    """An area action: one attack, a defense for each one caught, then a hit's slots for each one hit.
+
+    The order of the dice: the attack, then each defense in the catch order (caught_in()), then the damage on the
+    first one hit (rolled once, dealt to each). The actor's own steps play once, after everyone hit; `on_miss` once
+    when nobody was.
+    """
+    actor, a, ev, grid, dice = ctx.actor, ctx.a, ctx.ev, ctx.grid, ctx.dice
+    spec = Q.area(a)
+    origin = area_origin(actor, a, ctx.aim)
+    cells = area_cells(actor, a, ctx.aim, grid)
+    victims = caught_in(actor, cells, origin, ctx.scene)
+    ctx.held = ctx.sa.get("holding")
+    push_from = (origin,) if spec["shape"] == "burst" else cells_of(actor)
+    ctx.extras["area"] = {"origin": origin, "aim": ctx.aim, "push_from": push_from}
+    actx: dict = {}
+    ar = _area_attack_side(actor, a, grid=grid, ctx=actx)
+    ar.set_die(dice.roll("attack", actor))
+    ev.emit(
+        EV.AreaStruck(
+            actor=fid(actor),
+            shape=spec["shape"],
+            origin=tuple(origin),
+            cells=tuple(tuple(c) for c in cells),
+            caught=tuple(fid(t) for t in victims),
+        )
+    )
+    rolled = []
+    for t in victims:
+        tctx: dict = {}
+        dr, spent = _defense_roll(actor, a, t, grid=grid, die=0, ctx=tctx, origin=origin)
+        dr.set_die(dice.roll("defense", t))
+        for stance in spent:
+            st(t)["conditions"].pop(stance, None)
+            ev.emit(EV.StanceAbsorbed(who=fid(t), stance=stance))
+        margin = ar.total - dr.total
+        hit, crit = margin > 0, margin >= CRIT_MARGIN
+        result = "crit" if crit else "hit" if hit else "miss"
+        ev.emit(
+            EV.Attacked(
+                actor=fid(actor),
+                target=fid(t),
+                attack=EV.RollTotal.of(ar),
+                defense=EV.RollTotal.of(dr),
+                margin=margin,
+                result=result,
+                **actx,
+                **tctx,
+            )
+        )
+        rolled.append((t, hit, crit, margin))
+    hits = [r for r in rolled if r[1]]
+    ctx.hit = bool(hits)
+    ctx.crit = any(r[2] for r in hits)
+    ctx.margin = max((r[3] for r in rolled), default=None)
+    ev.result = "crit" if ctx.crit else "hit" if ctx.hit else "miss"
+    if Q.flies(a, ctx.held) and spec["shape"] == "burst" and origin != position(actor):
+        cells_flown = flight_line(nearest_cell(actor, origin), origin, grid)
+        ev.emit(EV.Flew(by=fid(actor), cells=tuple(tuple(x) for x in cells_flown)))
+    S.run(ctx, 7, 8)  # what is thrown leaves the hand, hit or miss
+    if not hits:
+        S.run(ctx, 8, 9)  # the price of a miss
+        _flush(ctx, "self")
+        close()
+        ev.scratch["actor_state"] = band(actor)
+        return ev
+    for t, _, crit, margin in hits:
+        one = dataclasses.replace(
+            ctx,
+            target=t,
+            hit=True,
+            crit=crit,
+            margin=margin,
+            dmg=0,
+            extra=[],
+            conds={"target": [], "self": []},
+            while_out=[],
+            out_before=False,
+        )
+        _hit_lands(one, own=None, damage_to=9.5)
+    S.run(ctx, 9.5, 10)  # the bottle breaks once, on whoever it hit
+    _own_steps(ctx)
     close()
-    ev.scratch["actor_state"], ev.scratch["target_state"] = band(actor), band(target)
+    ev.scratch["actor_state"] = band(actor)
     return ev
+
+
+def area_opposed(actor: dict, a: dict, target: dict, aim: Sequence[int] | None, grid: dict | None = None) -> Opposed:
+    """What an area action will roll against `target`, one of those it catches: the one attack against their defense.
+
+    The terms _resolve_area() adds (the attack once, the defense with the cover, the dark and the height from the
+    area's origin), the actor's at the roll of the turn as opposed_scene() takes them (the turn's start, the cost).
+    """
+    grid = grid or default_grid()
+    s = st(actor)
+    left = min(s["max_stamina"], s["stamina"] + (0 if "winded" in s["conditions"] else 1)) - a.get("cost", 0)
+    ctx: dict = {}
+    ar = _area_attack_side(actor, a, grid=grid, ctx=ctx, ahead={"stamina": left, "skip": ("guarding", "bracing")})
+    origin = area_origin(actor, a, aim)
+    dr, _ = _defense_roll(actor, a, target, grid=grid, die=0, ctx=ctx, origin=origin)
+    return Opposed(ar.total, dr.total, margin_thresholds(a, held=s.get("holding")))
+
+
+def nearest_cell(c: dict, cell: Sequence[int]) -> tuple:
+    """The cell of `c`'s footprint nearest `cell` (the first in reading order on a tie)."""
+    return min(cells_of(c), key=lambda x: (cell_dist(x, tuple(cell)), x[1], x[0]))
 
 
 def _cushion(target: dict, dmg: int, *, grid: dict, ev: Events) -> int:
@@ -7014,6 +7402,7 @@ def _command_args(scene: Scene, command: Command) -> dict:
         "then": command.then,
         "sides": scene.sides,
         "grid": scene.grid,
+        "aim": command.aim,
     }
 
 
@@ -7076,6 +7465,7 @@ def why_not(state: FightState, command: Command, *, skip_base: bool = False) -> 
             sides=scene.sides,
             grid=scene.grid,
             skip_base=skip_base,
+            aim=command.aim,
         )
 
 
@@ -7337,11 +7727,15 @@ def cmd_act(args: argparse.Namespace) -> int:
         out(err)
         return 1
     land = parse_cell(args.land, grid) if args.land else None
+    aim = parse_cell(args.aim, grid) if args.aim else None
+    if aim is not None and not Q.area(a):
+        msg = f"--aim: {a['id']} takes no aim (only an area action is aimed)"
+        raise SystemExit(msg)
     command = Command(
         actor=actor,
         action=a["id"],
-        target=target if a.get("target", "opponent") != "self" else None,
-        others=tuple(fid(c) for c in scene),
+        target=target if a.get("target", "opponent") == "opponent" else None,
+        others=None if Q.area(a) else tuple(fid(c) for c in scene),  # an area catches whoever is in the fight
         object=obj,
         compel_target=compel_t,
         to=to,
@@ -7350,6 +7744,7 @@ def cmd_act(args: argparse.Namespace) -> int:
         land=land,
         env=env,
         item=item,
+        aim=aim,
     )
     reason = why_not(state, command)
     if reason and not args.force:
@@ -7699,6 +8094,12 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
     s.add_argument("--then", metavar="X,Y", help="the cell to move to after the action (within the speed left)")
     s.add_argument("--away", metavar="X,Y", help="where an action that gets out of reach (set_range apart) ends")
     s.add_argument("--land", metavar="X,Y", help="where a thrown defender lands (a free cell next to the thrower)")
+    s.add_argument(
+        "--aim",
+        metavar="X,Y",
+        help="the cell an area action is aimed at (a burst's centre, a line's or a cone's direction; X,Y,LEVEL above "
+        "the ground level); not for an around",
+    )
     s.set_defaults(fn=cmd_act)
 
 

@@ -16,6 +16,8 @@ from textual.css.query import NoMatches
 from textual.widgets import Button, OptionList, Static
 from textual.widgets.option_list import Option
 
+from fights.engine import ai as AI
+from fights.engine import dice as D
 from fights.engine import resolve as R
 from fights.engine import steps as ST
 from fights.engine.steps import query as Q
@@ -114,7 +116,7 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
     """FightApp.update_detail(): the target or range, and the roll: attack against defense."""
     if is_self(a):
         out.append("Target: self\n")
-    else:
+    elif not Q.area(a):  # an area says its reach in its own lines
         out.append("Range: " + " / ".join(a.get("range", R.RANGES)) + "\n")
     if Q.vs_clinchers(a):
         out.append(
@@ -143,6 +145,9 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
         else:
             out.append(f"Defense: {Q.defense(a)}\n")
         out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
+
+
+AREA_AIM_REASONS = ("too far to aim", "can't see where to aim", "can't aim off the map", "aim away from yourself")
 
 
 class TurnPanel(Vertical):
@@ -285,8 +290,14 @@ class TurnPanel(Vertical):
             if real and item is None and R.item_entries(self.fight.actor, a):
                 where = "what they wear" if Q.item_list(a) == "worn" else "the pack"
                 return f"needs an item: pick one from {where} (o)"
-        t = None if is_self(a) else self.fight.selected_target()
-        if not is_self(a) and t is None:
+        aim = None
+        if Q.area(a):  # an area names nobody: its aim (or none, around) says where
+            t, aim = None, self.aim_for(a, real=real)
+            if Q.aims(a) and aim is None:
+                return "needs a cell to aim at: pick one on the map (m, then Enter)"
+        else:
+            t = None if is_self(a) else self.fight.selected_target()
+        if not is_self(a) and not Q.area(a) and t is None:
             return "needs a defender: select a target"
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
@@ -303,8 +314,25 @@ class TurnPanel(Vertical):
                 then=self.fight.board.then_for(a),
                 env=self.fight.env,
                 item=item,
+                aim=aim,
             ),
         )
+
+    def aim_for(self, a: dict, *, real: bool) -> tuple | None:
+        """The aim of area action `a`: the one picked on the map.
+
+        For the list (not `real`) with none picked, the aim the AI would take first, so a lob that could be aimed
+        isn't listed as blocked.
+        """
+        if not Q.aims(a):
+            return None
+        if self.fight.aim is not None or real:
+            return self.fight.aim
+        actor = self.fight.actor
+        moves = AI.area_moves(
+            actor, [a], self.fight.env, self.fight.chars, sides=self.fight.sides, grid=self.fight.grid
+        )
+        return moves[0].aim if moves else None
 
     def target_order(self) -> list[dict]:
         """The actor's opponents nearest first.
@@ -460,12 +488,43 @@ class TurnPanel(Vertical):
         _detail_head(out, a)
         self._detail_moves(out, a, actor)
         out.append("\n")
-        _detail_contest(out, a, actor, t)
+        if Q.area(a):
+            self._detail_area(out, a, actor)
+        _detail_contest(out, a, actor, None if Q.area(a) else t)
         for line in ST.describe(a, actor, t):
             out.append(line + "\n")
         self._detail_tail(out, a, actor)
         d.update(out)
         return None
+
+    def _detail_area(self, out: Text, a: dict, actor: dict) -> None:
+        """update_detail() of an area action: its shape, the aim (and why it can't be), whom it catches, the odds."""
+        spec = Q.area(a)
+        far = f", aimed within {spec['aim_range']} cells" if spec["shape"] == "burst" else ""
+        out.append(f"Area: {spec['shape']} of {spec['size']}{far}\n")
+        if Q.aims(a):
+            if self.fight.aim is None:
+                out.append("Aim: pick a cell on the map (m, then Enter)\n", "yellow")
+                return
+            out.append(f"Aim: {R.fmt_cell(self.fight.aim)}\n")
+            if (why := self.check(a, real=True)) and why in AREA_AIM_REASONS:
+                out.append(f"  {why}\n", "red")
+                return
+        prev = self.fight.board.area_preview()
+        if prev is None:
+            return
+        _, caught = prev
+        if not caught:
+            out.append("  nobody in the area\n", "red")
+            return
+        out.append("Catches:\n")
+        grid = self.fight.grid
+        for c in caught:
+            op = R.area_opposed(actor, a, c, self.fight.aim if Q.aims(a) else None, grid)
+            chance = sum(n for low, n, _ in D.margin_classes(op.atk - op.dfn, ()) if low > 0) / D.PAIRS
+            friend = R.fixed(c) or R.allied(actor, c, self.fight.sides)
+            who = "fixture" if R.fixed(c) else "ally" if friend else "foe"
+            out.append(f"  {c['name']} ({who}): {chance:.0%} to be hit\n", "yellow" if friend else "")
 
     def _detail_moves(self, out: Text, a: dict, actor: dict) -> None:
         """update_detail(): whether the action is usable, and the cells it moves to (before, after, slips, lands)."""

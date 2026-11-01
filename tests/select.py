@@ -73,6 +73,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_creatures.py", frozenset({FIGHT})),
     ("tests/test_fight.py", frozenset({FIGHT})),
     ("tests/test_fight_undo.py", frozenset({FIGHT})),
+    ("tests/test_fight_area.py", frozenset({FIGHT})),
     ("tests/test_levels.py", frozenset({FIGHT})),
     ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
     ("tests/test_motion.py", frozenset({FIGHT})),

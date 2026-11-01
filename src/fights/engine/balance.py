@@ -1638,7 +1638,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "sheets": sheets,
         "env": set(),
         "near": {},
-        "range": (a.get("range") or list(R.RANGES))[0],
+        "range": "striking" if Q.area(a) else (a.get("range") or list(R.RANGES))[0],  # an area: next to them
         "closing": False,
         "bystander_pinned": False,
         "pick_up": False,
@@ -1668,6 +1668,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         give(third, "pinned", target)
         notes.append("defender is pinning a bystander")
     obj = _object_to_pick_up(actor, grid, notes) if sc["pick_up"] else None
+    aim = R.position(target) if Q.aims(a) else None  # an area aimed at the defender's cell (an around needs none)
+    if Q.area(a):
+        notes.append("the defender alone in the area")
     compel_target = third if sc["choose"] else None
     env = sc["env"]
     state = work.freeze().replace(
@@ -1675,7 +1678,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     )
     return {
         "actor": actor,
-        "target": None if self_target else target,
+        "target": None if self_target or Q.area(a) else target,  # an area names nobody: it catches the defender
         "defender": target,
         "others": [third],
         "env": env,
@@ -1686,6 +1689,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "to": to,
         "state": state,
         "item": sc["item"],
+        "aim": aim,
     }
 
 
@@ -1700,6 +1704,7 @@ def scenario_command(a: dict, sc: dict) -> R.Command:
         compel_target=sc["compel_target"],
         to=sc.get("to"),
         item=sc.get("item"),
+        aim=sc.get("aim"),
     )
 
 
@@ -1826,12 +1831,13 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
     command = scenario_command(a, sc)
     for _ in range(n):
         _, out = R.resolve(sc["state"], command, dice)  # the scenario's state is never changed: nothing to restore
+        who = out.target or R.fid(sc["defender"])  # an area names nobody: the defender it caught
         t["hits"] += out.result in ("hit", "crit", "auto")
         t["crits"] += out.result == "crit"
-        t["damage"].append(sum(e.amount for e in out.of(EV.Damaged, cause="hit", who=out.target)))
+        t["damage"].append(sum(e.amount for e in out.of(EV.Damaged, cause="hit", who=who)))
         t["healed"] += sum(e.amount for e in out.of(EV.Healed))
         t["stamina"] += sum(e.stamina for e in out.of(EV.CaughtBreath))
-        for e in out.of(EV.ConditionApplied, who=out.target, cause="action"):
+        for e in out.of(EV.ConditionApplied, who=who, cause="action"):
             t["target_conds"][e.condition] = t["target_conds"].get(e.condition, 0) + 1
         for e in out.of(EV.ConditionApplied, who=out.actor, cause="action"):
             t["self_conds"][e.condition] = t["self_conds"].get(e.condition, 0) + 1

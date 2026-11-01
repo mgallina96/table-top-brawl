@@ -37,7 +37,8 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
   with a common action's id replaces that common action for that character.
 - `category`: strike, grapple, movement, defense, dirty, improvised or recovery. Stances react to it (covering up
   absorbs strikes, improvised and dirty moves; bracing absorbs grapples and movement), and compulsions can ask for one.
-- `target`: `opponent` (aimed at someone) or `self` (no defender).
+- `target`: `opponent` (aimed at someone), `self` (no defender) or `area` (everyone in an area: see
+  [Area actions](#area-actions)).
 - `description`: how this character does it, in the narrator's words; required for a character's own actions.
   `narration` replaces it in the narrator's line only. Neither may contain numbers or game words like "turn".
   The narrator's line shows that text in parentheses after the action's name, so keep it to 100 characters: a longer
@@ -127,6 +128,52 @@ Three steps switch on bigger mechanics:
   high WIT (`min_stat`).
 - `break_holds`: usable only on someone holding another fighter; a hit frees whoever they hold.
 
+### Area actions
+
+An action with `"target": "area"` hits everyone in a shape on the map, friends included (never the actor). Its `area`
+says the shape and how big it is:
+
+| `shape` | The cells | Aimed |
+| --- | --- | --- |
+| `burst` | every cell within `size` of the aimed cell, which must be within `aim_range` cells of you and in your sight | yes |
+| `around` | every cell within `size` of you (your own cells left out) | no |
+| `line` | `size` cells in a straight line from you toward the aimed cell, stopping before a wall | yes |
+| `cone` | the cells within `size` of you in a quarter turn centred on the aimed cell's direction | yes |
+
+The common sweep and a firebomb lob:
+
+```json
+{"id": "sweep", "name": "sweep the crowd", "category": "strike", "target": "area",
+ "area": {"shape": "around", "size": 1}, "cost": 3, "roll": {"attack": "STR", "defense": "AGI", "to_hit": -1},
+ "on_hit": [{"step": "damage", "dice": "1d6", "stat": "STR"}], "on_crit": [{"step": "condition", "cond": "prone"}]}
+
+{"id": "lob_firebomb", "name": "lob a firebomb", "category": "improvised", "target": "area",
+ "area": {"shape": "burst", "size": 1, "aim_range": 6}, "cost": 2, "roll": {"attack": "AGI", "defense": "AGI"},
+ "requires": {"holding_tag": "molotov"}, "always": [{"step": "throw_held"}],
+ "on_hit": [{"step": "damage", "held": true}, {"step": "break_held"}]}
+```
+
+- **Walls stop an area.** A cell is in it only when the area's origin (the aimed cell for a burst, else you) can see
+  it; a line stops at the first wall. People and objects don't stop it. A big fighter is caught once when any of their
+  cells is in the area. An area with nobody in it is refused ("nobody in the area"); nothing stays on the cells.
+- **One attack, a defense each.** You roll one attack (your own modifiers once, no flanking or charge); everyone caught
+  rolls their own defense against it, nearest the origin first, with their own conditions, stance, and the cover, the
+  dark and the height between them and where the area comes from. Each one's margin decides whether they are hit, crit
+  and which `min_margin` tiers they get. The damage is rolled once and dealt to everyone hit (soft ground and worn gear
+  each their own).
+- **The steps.** `damage`, `heal`, `condition` and `remove` on the defender, and `push` (away from where the area comes
+  from) apply to each one hit; steps on you (`"on": "self"`, `self_damage`) apply once; `on_miss` once when nobody was
+  hit. `throw_held` works in a burst: the object lands on the aimed cell, hit or miss, and `break_held` breaks it when
+  anyone was hit.
+- **What an area refuses.** The steps that need one partner (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`,
+  `submission`, `break_holds`, `compel`, `disarm`, `flee`, `close_in`, `dash`, `disengage`, `pick_up`, `use_held`,
+  `catch_breath`), a `range` (the area says where it reaches), and every requirement about one defender (`target_*`,
+  `not_in_reach`, `clinched`). Requirements about you stay. An area action always rolls.
+
+On the fight screen you aim it with the map ([The fight screen](fight-screen.md#aiming-an-area)); on the command line
+with `--aim X,Y` ([Command line](command-line.md)). The AI weighs it as the sum of what the blow would do to each one
+caught, so it throws a firebomb into a crowd only when the foes outweigh the friends.
+
 ### Older files
 
 Actions written before steps (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`, `push: 1`, `submission: true`...)
@@ -178,9 +225,17 @@ with its help text.
 | `id` | snake_case id | Unique snake_case id. On a sheet, an id equal to a common action replaces that common action for this character. |
 | `name` | text | Short label, used in beats and in the turn summary ("tries: rugby tackle"). |
 | `category` | one of: strike, grapple, movement, defense, dirty, improvised, recovery | strike, grapple, movement, defense, dirty, improvised or recovery. Stances react to it: guarding absorbs strike/improvised/dirty, bracing absorbs grapple/movement (+3 defense, then consumed). Compulsions can ask for a category. |
-| `target` | one of: opponent, self | opponent: aimed at someone (rolls attack vs defense unless auto). self: never rolls (except vs_clinchers) and needs no defender. |
+| `target` | one of: opponent, self, area | opponent: aimed at someone (rolls attack vs defense unless auto). self: never rolls (except vs_clinchers) and needs no defender. area: one attack against everyone in an area (the Area section), allies included, each defending on their own; no range. |
 | `description` | text | How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. Over 100 characters without a narration: a warning (the narrator line shows it in parentheses). |
 | `narration` | text | Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. Keep it to 100 characters. |
+
+### Area
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `area.shape` | one of: burst, around, line, cone | burst: every cell within size of an aimed cell (thrown). around: every cell within size of the actor (no aim). line: size cells straight from the actor toward the aimed cell, stopped by a wall. cone: the cells within size of the actor in a quarter turn toward the aimed cell. |
+| `area.size` | number | How far the area reaches, in cells: the burst's radius, the ring around the actor, the line's length, the cone's depth. |
+| `area.aim_range` | number | A burst only (and needed there): how many cells from the actor the aimed cell may be. |
 
 ### Roll
 
@@ -250,7 +305,7 @@ the lists it goes in and its fields (every step in `on_hit` or `on_crit` also ta
 
 Damage to the defender: the action's dice, or the held object's, plus a stat bonus (+2 on a crit).
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -263,7 +318,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 Hit points back for the targeted character (an ally), up to their maximum.
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -274,7 +329,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 The actor loses hit points (never below 1).
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -389,7 +444,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 The defender is pushed straight away from the actor, stopping before a wall or someone else.
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -482,7 +537,7 @@ Goes in `on_hit`, `on_crit`; self actions only; at most once.
 
 What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell.
 
-Goes in `always`; opponent actions only; at most once.
+Goes in `always`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -491,7 +546,7 @@ Goes in `always`; opponent actions only; at most once.
 
 What the actor holds breaks on a hit when it is breakable.
 
-Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
+Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |
@@ -501,7 +556,7 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 
 The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise.
 
-Goes in `on_hit`, `on_crit`; any action; at most once.
+Goes in `on_hit`, `on_crit`; opponent and self actions; at most once.
 
 | Field | Kind | What it does |
 | --- | --- | --- |

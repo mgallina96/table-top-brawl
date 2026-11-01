@@ -21,6 +21,19 @@ scoring guide; this file holds the reasons and the traps. Players' view: `docs/m
 One scale: `trouble()` of a fighter, roughly HP. If a score looks off, find which part (`explain()`) and fix the
 part, never add a bonus on top.
 
+## Area actions
+
+`area_moves()` lists an area action's Moves (`target` None, `aim` the cell) from where the actor stands only: the
+aims that catch a foe, one per set of fighters caught, the `AREA_AIMS` catching the most foes first. `options()` and the
+rest of `moves()` never see an area action (they would treat it as one aimed at someone). `area_parts()` values a move
+as the sum of the one-target worths on each one caught (`R.one_target()` for the first, `R.bare_target()` after, so
+the cost and the thrown object count once), each through `_rules_parts()` as for an opponent action, allies counting
+against the actor as they do there. Summing is exact for the expected worth even though the damage is rolled once:
+the mean of a sum is the sum of the means, and every worth here is linear in the damage's distribution per fighter.
+What it misses: the cover and the dark are judged from the actor, not the area's origin (the odds the fight screen
+shows use `R.area_opposed()`, which is exact); the playouts resolve the area for real. A move that walks first and
+then sweeps is not offered (the destinations of `moves()` are for one-defender actions).
+
 ## Budgets and the work limit
 
 `DUEL` looks at the whole scene (the CLI, small scenes, the rating). `FIGHT` looks at the fighters within the

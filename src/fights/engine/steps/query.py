@@ -242,6 +242,17 @@ def all_steps(a: dict) -> Iterator[tuple[str, dict]]:
 # --------------------------------------------------------------------------- the roll
 
 
+def area(a: dict) -> dict | None:
+    """An area action's `area` ({shape, size, aim_range}), None for an action on one defender or on oneself."""
+    return a.get("area") if a.get("target") == "area" else None
+
+
+def aims(a: dict) -> bool:
+    """Whether the action is aimed at a cell (an area action other than `around`): its command carries `aim`."""
+    spec = area(a)
+    return spec is not None and spec["shape"] != "around"
+
+
 def roll(a: dict) -> dict | None:
     """The action's `roll` ({attack, defense, to_hit, charge, against} with its defaults), None when it never rolls."""
     r = a.get("roll")

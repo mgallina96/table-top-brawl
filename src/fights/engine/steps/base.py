@@ -85,6 +85,7 @@ class Check:
     sides: dict | None = None
     to: tuple[int, int] | None = None
     compel_target: dict | None = None
+    aim: tuple[int, int] | None = None  # the cell an area action is aimed at
 
     @property
     def req(self) -> dict:
@@ -117,6 +118,7 @@ class StepCtx:
     away: tuple[int, int] | None = None
     land: tuple[int, int] | None = None
     compel_target: dict | None = None
+    aim: tuple[int, int] | None = None  # the cell an area action is aimed at
     sa: dict = field(default_factory=dict)  # the actor's status
     hit: bool = True
     crit: bool = False

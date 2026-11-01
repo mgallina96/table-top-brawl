@@ -783,6 +783,11 @@ THREAT_BG = "#e03a3a"  # the threat tint: mixed into the cell's background by TH
 THREAT_SHARES = (0.25, 0.45)
 THREAT_MANY = 2  # this many enemies threaten a cell: THREAT_SHARES[1]
 DIM_SHARE = 0.6  # a cell the actor can't see: its colours this much darker
+AREA_BG = "#e07a2a"  # an area action's preview: its cells tinted by AREA_SHARE ...
+AREA_SHARE = 0.35
+AREA_FOE = "#e03a3a"  # ... a foe it would catch in the threat red ...
+AREA_WARN = "#e0c020"  # ... and an ally or a fixture it would catch in the warning yellow
+AREA_CAUGHT_SHARE = 0.6
 UNLIT_SHARE = 0.35  # a cell of a dark map no light reaches: its colours this much darker
 LIGHT_COLOR = "#ffcc66"  # a light's colour when its entry or tile names none
 LIGHT_SHARE = 0.35  # the most a light brightens a background (on its own cell), fading to nothing past its reach
@@ -915,6 +920,33 @@ def overlay_for(
         if not n:
             return Look(None, 0.0, dim)
         return Look(THREAT_BG, THREAT_SHARES[1] if n >= THREAT_MANY else THREAT_SHARES[0], dim)
+
+    return look
+
+
+def area_overlay(
+    base: Callable[[tuple[int, int]], Look | None] | None,
+    cells: Collection[tuple[int, int]],
+    foes: Collection[tuple[int, int]] = (),
+    warn: Collection[tuple[int, int]] = (),
+) -> Callable[[tuple[int, int]], Look | None]:
+    """The overlay hook with an area action's preview on top of `base` (the O overlays, or None).
+
+    The area's `cells` tinted AREA_BG, the cells of the foes it would catch AREA_FOE and of the allies and fixtures
+    AREA_WARN (by AREA_CAUGHT_SHARE); what `base` dims stays dimmed.
+    """
+    cells, foes, warn = set(cells), set(foes), set(warn)
+
+    def look(cell: tuple[int, int]) -> Look | None:
+        under = base(cell) if base is not None else None
+        dim = under.dim if isinstance(under, Look) else 0.0
+        if cell in warn:
+            return Look(AREA_WARN, AREA_CAUGHT_SHARE, dim)
+        if cell in foes:
+            return Look(AREA_FOE, AREA_CAUGHT_SHARE, dim)
+        if cell in cells:
+            return Look(AREA_BG, AREA_SHARE, dim)
+        return under
 
     return look
 

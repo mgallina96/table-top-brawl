@@ -1687,6 +1687,7 @@ class FightApp(App):
         self.ready = False  # True once start() has run, with its map and log fit (for tests; the app never reads it)
         self.dest: tuple | None = None  # this turn's destination (None = stay; a movement action's engine pick)
         self.away: tuple | None = None  # where a slipping-away action ends (None = the engine's pick)
+        self.aim: tuple | None = None  # where an area action is aimed (picked on the map while it is highlighted)
         self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
         self.then: tuple | None = None  # where the actor moves after the action (W; None = no move after it)
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
@@ -2398,7 +2399,7 @@ class FightApp(App):
         self.turn_no += 1
         self.log_strip.undo.sync_turns(begin=True)  # where taking this turn back goes to
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
-        self.then, self.then_mode = None, False
+        self.then, self.then_mode, self.aim = None, False, None
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self.show_turn_start()
@@ -3056,7 +3057,7 @@ class FightApp(App):
         a = self.prepare()
         if not a:
             return None
-        actor, target = self.actor, None if is_self(a) else self.selected_target()
+        actor, target = self.actor, None if is_self(a) or Q.area(a) else self.selected_target()
         obj, item = self.actions.chosen_object(), self.actions.chosen_item()
         compel_t = self.actions.chosen_compel_target()
         if self.actions.needs_compel_target(a) and compel_t is None:
@@ -3078,6 +3079,7 @@ class FightApp(App):
             away=away,
             land=land,
             item=item,
+            aim=self.aim if Q.aims(a) else None,
         )
         if dry:  # a plain step on the state: its result is shown and dropped, nothing to put back
             after, ev = R.step(state, command, self.dice)
@@ -3138,7 +3140,7 @@ class FightApp(App):
             return self.after_turn(ev, actor)
         callout_frames(anim, calls)
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
-        self.then, self.then_mode = None, False
+        self.then, self.then_mode, self.aim = None, False, None
         self.refresh_status()
         view = self.board.map_view()
 

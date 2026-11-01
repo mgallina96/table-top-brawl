@@ -1,6 +1,6 @@
 # Creatures
 
-Wolves, guard dogs, rats, a bear, a cyclops, a devil, a succubus, an android, a thug, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
+Wolves, guard dogs, rats, a bear, a cyclops, a drake, a devil, a succubus, an android, a thug, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
 `data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
 "Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
@@ -43,8 +43,8 @@ A template needs an `id` (what `--creature` uses), a `name` and the six `stats`;
 
 The **size** (`size`: `small`, `medium` when left out, `large` or `huge`) is the room it takes on the map: large is a
 2×2 square, huge 3×3 ([The map](map.md#big-fighters)), and nobody smaller can throw, drag, push, pin or hold it.
-Every spawned instance has its template's size. The shipped rats and the swarm bot are small, the cyclops and the
-devil large; a big one is spawned only where its whole square is free ("no room for a large creature"). Older
+Every spawned instance has its template's size. The shipped rats and the swarm bot are small, the cyclops, the
+devil and the drake large; a big one is spawned only where its whole square is free ("no room for a large creature"). Older
 templates that said `small`, `medium` or `large` in `tags` are read with that as their size.
 
 The **creature type** decides which common actions it gets: a `beast` has no hand, object or speech moves (no
@@ -53,7 +53,9 @@ common moves open to every type. A creature's own action can't reuse the id of a
 needs a description.
 
 Every `.json` file in `data/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
-split into `creatures.json` (wolves, dogs, rats; the **plague rat**'s dirty bite poisons), `monsters.json` (the ghoul, the cyclops, the **devil**, a horned brute with hellfire claws that set people alight, a goring charge up close and an infernal dread that sends people backing away or running, and the **succubus**, quick talons, a beckon that draws someone in from a distance and an enthrall that turns her victim on someone of her choosing until a solid hit snaps them out of it), `machines.json`, `people.json` (generic human enemies: the **thug**, a
+split into `creatures.json` (wolves, dogs, rats; the **plague rat**'s dirty bite poisons), `monsters.json` (the ghoul, the cyclops, the **drake**, a small dragon whose bite draws blood and whose fire breath
+sweeps a cone three cells deep, setting everyone it hits alight, then leaves it winded and unable to breathe fire again
+until it recovers, the **devil**, a horned brute with hellfire claws that set people alight, a goring charge up close and an infernal dread that sends people backing away or running, and the **succubus**, quick talons, a beckon that draws someone in from a distance and an enthrall that turns her victim on someone of her choosing until a solid hit snaps them out of it), `machines.json`, `people.json` (generic human enemies: the **thug**, a
 heavy bruiser with a sucker punch who looms over people to rattle them, and the **vixen**, quick and dirty, raking
 nails and sweet talk that throws you off balance, and the **hooker**, who fights with her wits: low blows, calling
 people out, a sweet promise that freezes them for a turn and a pickpocket's disarm, and two ninja who fight best with

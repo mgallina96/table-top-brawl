@@ -75,6 +75,16 @@ Big maps scroll; [The map in play](map.md) explains moving around, the levels, t
   For **draw from the pack** and **use from the pack** the line says "Item" and lists the fighter's pack: `o` steps
   through it, and what the action can't take (a draw whose swap wouldn't fit, something with no use) is dimmed.
 
+### Aiming an area
+
+When the highlighted action is an area action ([Actions](actions.md#area-actions)), the map aims it instead of
+picking a destination: the cells it may be aimed at are shaded, Enter or a click on one sets the aim ("aim at 5,5"
+under the map), Esc clears it. The area's cells are tinted orange, a foe it would catch red and an ally or a trap it
+would catch yellow, and the details list everyone caught with their chance to be hit ("Zoie Ross (foe): 55% to be
+hit"). An aim the rules refuse says why ("too far to aim", "nobody in the area") and Act does nothing. A sweep (an
+`around`) needs no aim: its area shows as soon as it is highlighted. To move before an area action, pick the
+destination with another action highlighted first. The AI's pick (`i`) sets the aim it chose.
+
 ## The details
 
 What the highlighted action is and does: its name, category, cost and whether it is common or the fighter's own; "Usable

@@ -437,6 +437,8 @@ def said(e: dict) -> dict:
             out[key] = {**mv, **{k: n(mv[k]) for k in MOVED_FIGHTERS if mv.get(k)}}
     if cp := e.get("compelled"):
         out["compelled"] = {**cp, "target": n(cp.get("target"))}
+    if ar := e.get("area"):
+        out["area"] = {**ar, "caught": [{**r, "name": n(r["id"])} for r in ar["caught"]]}
     for key in ("actor_state", "target_state"):
         if s := e.get(key):
             out[key] = {**s, "range": {n(k): v for k, v in (s.get("range") or {}).items()}}
@@ -505,7 +507,50 @@ def _turn_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> 
         return [f"{a} {e.get('why', 'does nothing')}"]  # no "turn": the narrator doesn't know the game has them
     if e.get("result") == "interrupted":
         return [f"The {e['action_name']} never comes"]  # stopped on the way: the action was never taken
+    if e.get("area"):
+        return _area_sentences(e, a)
     return _action_sentences(e, a, t, say)
+
+
+def _area_split(e: dict) -> tuple[list[dict], list[dict]]:
+    """An area's caught as (the ones hit, the ones who got clear), in catch order."""
+    rows = e["area"]["caught"]
+    return [r for r in rows if r["result"] != "miss"], [r for r in rows if r["result"] == "miss"]
+
+
+def _area_line(e: dict, a: str) -> str:
+    """An area in one line: "Aida's sweep catches Bruno and Zoie; Marco gets clear", or "... hits nobody"."""
+    hit, clear = _area_split(e)
+    name = e["action_name"]
+    if not hit:
+        return f"{a}'s {name} hits nobody"
+    line = f"{a}'s {name} catches {names_list(r['name'] for r in hit)}"
+    if clear:
+        line += f"; {names_list(r['name'] for r in clear)} {'gets' if len(clear) == 1 else 'get'} clear"
+    if burst := e["area"].get("burst"):
+        line += f", and the {burst} bursts"
+    return line
+
+
+def _area_sentences(e: dict, a: str) -> list:
+    """summary() of an area action: what it was, whom it caught and who got clear, then each one hit (no digits)."""
+    what = e["action_name"] + (f" ({desc})" if (desc := e.get("narration") or e.get("description")) else "")
+    out = [f"{a}: {what}", _area_line(e, a)]
+    for r in _area_split(e)[0]:
+        if r["damage"]:
+            out.append(f"{r['name']} takes {severity(r['damage'], r['max_hp'] or 1)}")
+        out += [f"{r['name']} {R.BEAT_COND[c]}" for c in r["conditions"] if c in R.BEAT_COND]
+    return out
+
+
+def _beat_area(e: dict, a: str) -> list:
+    """beat() of an area action: the area's line, then each one hit's damage and conditions in catch order."""
+    parts = [_area_line(e, a)]
+    for r in _area_split(e)[0]:
+        if r["damage"]:
+            parts.append(f"{r['name']} {r['damage']} damage")
+        parts += [f"{r['name']} {R.BEAT_COND[c]}" for c in r["conditions"] if c in R.BEAT_COND]
+    return parts
 
 
 def _beat_action(e: dict, a: str, t: str | None, stop: dict | None) -> list:
@@ -597,8 +642,11 @@ def beat(out: Outcome, grid: dict | None = None) -> str:
         if mv := e.get("moved"):
             parts.append(f"{a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         stop = e.get("interrupted")
-        parts += _beat_action(e, a, t, stop)
-        parts += _beat_effects(e, a, t)
+        if e.get("area") and e["result"] != "interrupted":
+            parts += _beat_area(e, a)
+        else:
+            parts += _beat_action(e, a, t, stop)
+            parts += _beat_effects(e, a, t)
         if mv := e.get("moved_after"):
             parts.append(f"then {a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         if stop and e["result"] != "interrupted":
@@ -607,7 +655,8 @@ def beat(out: Outcome, grid: dict | None = None) -> str:
         for event in out.events:
             if (tell := TELL[type(event)].beat) and (text := tell(event, out)) is not None:
                 parts.append(text)
-        parts += _beat_state(e, a, t)
+        if not e.get("area"):
+            parts += _beat_state(e, a, t)
         if e.get("then_blocked"):
             return "; ".join(parts) + f" (no move after: {e['then_blocked']})."
         return "; ".join(parts) + "."
@@ -1007,6 +1056,7 @@ TELL: dict[type[Event], Tell] = {
     EV.Charged: Tell(record=_set("charged", lambda _e: True)),
     EV.NowhereToGo: _prose(lambda e, out: f"{_n(out, e.who)} has nowhere to go"),
     EV.Attacked: Tell(record=_r_attacked),
+    EV.AreaStruck: Tell(),  # said by the area's own line (_area_line()), from the record _area_record() fills
     EV.StanceAbsorbed: _prose(lambda e, out: f"{_n(out, e.who)}'s {e.stance} absorbs part of it"),
     EV.Contested: Tell(record=_r_contested),
     EV.KeptDown: _prose(_kept_down, record=_set("kept_down_by", lambda e: list(e.by))),
@@ -1141,10 +1191,45 @@ def _core(out: Outcome) -> dict:
             hook(event, out, ev)
     if out.result in ("hit", "miss") and not out.has(EV.Attacked):  # a self action's contests: none to beat
         ev.setdefault("contests", [])
+    _area_record(out, ev)
     for key, state in (("actor_state", out.actor_state), ("target_state", out.target_state)):
         if state is not None:
             ev[key] = state
     return ev
+
+
+def _area_record(out: Outcome, ev: dict) -> None:
+    """An area action's record: `area` with its shape, origin, cells and each one caught's result, in catch order.
+
+    Each caught is `{id, result, margin, damage, max_hp, conditions}`; the conditions they got are theirs, not the
+    one defender's (`target_conditions` is left empty).
+    """
+    struck = out.first(EV.AreaStruck)
+    if struck is None:
+        return
+    rows = []
+    for i in struck.caught:
+        att = out.first(EV.Attacked, target=i)
+        hurt = out.of(EV.Damaged, who=i, cause="hit")
+        rows.append(
+            {
+                "id": i,
+                "result": att.result if att else "miss",
+                "margin": att.margin if att else None,
+                "damage": sum(d.amount for d in hurt),
+                "max_hp": hurt[0].max_hp if hurt else None,
+                "conditions": [c.condition for c in out.of(EV.ConditionApplied, who=i, cause="action")],
+            }
+        )
+    broke = out.first(EV.ObjectBroke)
+    ev["area"] = {
+        "shape": struck.shape,
+        "origin": list(struck.origin),
+        "cells": _cells(struck.cells),
+        "caught": rows,
+        "burst": broke.item if broke and out.has(EV.ObjectThrown) else None,
+    }
+    ev["target_conditions"] = []
 
 
 def record(out: Outcome, grid: dict | None = None) -> dict:
