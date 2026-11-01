@@ -380,7 +380,7 @@ creature type SHALL not be in their pool at all.
 The system SHALL draw every die of the rules through one dice object (`fights.engine.dice.Dice`), asking for each
 roll by name and by the fighter it is about: `roll(name, who, spec)` for a die or a sum of dice (`"1d10"`, `"2d6"`)
 and `tiebreak(name, who)` for initiative's tie-break. The names SHALL be those of `dice.ROLLS`: `attack`, `defense`,
-`damage`, `heal`, `use`, `use_check`, `nerve`, `pass_out`, `yield`, `hold_damage`, `resist`, `cell_check`,
+`damage`, `heal`, `use`, `use_check`, `nerve`, `pass_out`, `yield`, `hold_damage`, `resist`, `gear_check`, `cell_check`,
 `cell_damage`, `fall_check`, `spread`, `fall_damage` and `initiative`; a name outside them SHALL be refused. `resolve()`, `upkeep()`, the CLI, the fight
 screen, the rating's duels, `balance.simulate()` and the AI's playouts SHALL all roll through it, and no rule SHALL
 call `randint()` or `random()` itself. A `Dice` built on a seed SHALL draw, for each roll, one `randint(1, S)` per
