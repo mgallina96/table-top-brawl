@@ -83,7 +83,7 @@ class TestVersion4:
         session = reopen(folder)
         session.save()
         data = state_of(folder)
-        assert data["version"] == 5
+        assert data["version"] == 6
         assert [g["kind"] for g in data["grapples"]] == ["clinch", "pin"]
         assert not any(set(s) & set(R.LEGACY_GRAPPLE_KEYS) for s in data["fighters"].values())
 

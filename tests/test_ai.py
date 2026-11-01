@@ -181,7 +181,7 @@ def ground(fight):
 def test_picks_the_best_object_it_can_lift(make_char, ground, strength, pick):
     a, b = make_char("A", stats={"STR": strength}), make_char("B")
     ground[:] = [copy.deepcopy(o) for o in R.common_objects() if o["name"] in ("small stone", "big stone")]
-    ups = [r for r in AI.suggest(a, [a, b], set(), deep=False) if Q.picks_up(r["action"])]
+    ups = [r for r in AI.suggest(a, [a, b], set(), deep=False) if r["action"]["id"] == "pick_up"]  # not the stash
     assert ups[0]["object"]["name"] == pick
     assert len({r["object"]["name"] for r in ups}) == len(ups)  # one option per kind of object
 

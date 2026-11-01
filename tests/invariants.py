@@ -5,6 +5,7 @@ random decision, so the same loop plays from a seed or from hypothesis draws."""
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import glob
 import json
@@ -407,6 +408,22 @@ def command_object(state: R.FightState, obj):
     return next((i for i, o in enumerate(state.ground) if o is obj), obj)
 
 
+# the common actions inventory added (character-inventory): fights frozen before them leave them out (FROZEN_POOL), as
+# a pick-up among them draws a random choice of its own and every later choice of the seed would move
+PACK_ACTIONS = frozenset({"stow", "draw", "stash", "use_packed", "use_packed_on"})
+WITHOUT: set[str] = set()  # action ids the random fights don't play (frozen_pool())
+
+
+@contextlib.contextmanager
+def frozen_pool(without=PACK_ACTIONS):
+    """The random fights inside play from the pool they were frozen with: the actions `without` are left out."""
+    WITHOUT.update(without)
+    try:
+        yield
+    finally:
+        WITHOUT.difference_update(without)
+
+
 def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, choose, to) -> list:
     """Every (action, target id, object, compel target id) legal for the actor, after moving to `to` first (judged
     from there by the engine). `choose` picks the object a pick-up takes and the target a "choose" compulsion forces
@@ -422,7 +439,7 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
     options = []
     with R.seen_traps(look.traps):
         for a in R.all_actions(actor):
-            if moved and Q.move(a):
+            if (moved and Q.move(a)) or a["id"] in WITHOUT:
                 continue
             obj = choose.choice([*OBJECTS, *state.ground], f"{a['id']} picks up") if Q.picks_up(a) else None
 

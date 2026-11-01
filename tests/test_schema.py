@@ -36,7 +36,7 @@ def test_field_sets_come_from_the_models():
     assert S.ROLL_FIELDS == {"attack", "defense", "to_hit", "charge", "against"}
     assert "target_tags_any" in S.REQUIRES_FIELDS
     assert S.STEP_FIELDS["push"] == {"cells", "min_margin"}
-    assert len(S.STEP_KINDS) == 24 and set(S.STEP_KINDS) == set(S.STEP_MODELS)
+    assert len(S.STEP_KINDS) == 26 and set(S.STEP_KINDS) == set(S.STEP_MODELS)
     assert R.CREATURE_KEYS == S.CREATURE_FIELDS
     assert {"hp", "conditions", "holding"} <= S.STATUS_FIELDS
 
@@ -95,7 +95,8 @@ def test_loose_check_ignores_what_only_the_editor_rejects():
         ({"requires": {"STR": 11}}, "requires must map stats"),
         ({"range_mod": {"clinch": -11}}, "range_mod must map"),
         ({"bleeds": "yes"}, "bleeds must be true or false"),
-        ({"weight": 3}, "unknown fields ['weight']"),
+        ({"heft": 3}, "unknown fields ['heft']"),
+        ({"weight": 0}, "weight must be an integer >= 1"),
     ],
 )
 def test_object_messages(patch, msg):

@@ -13,7 +13,7 @@ from syrupy.extensions.json import JSONSnapshotExtension
 from conftest import only, put, use_grid
 from fights.engine import paths
 from fights.engine import resolve as R
-from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight
+from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight, frozen_pool
 
 from fights.engine import narration as N
 
@@ -23,6 +23,13 @@ NEW_KEYS = ("events", "names")  # the JSON keys the typed events added: not part
 @pytest.fixture
 def snapshot_json(snapshot):
     return snapshot.use_extension(JSONSnapshotExtension)
+
+
+@pytest.fixture(autouse=True)
+def _frozen_pool():
+    """The seeded fights play from the common pool they were frozen with (the pack actions came later)."""
+    with frozen_pool():
+        yield
 
 
 def words(out) -> dict:
