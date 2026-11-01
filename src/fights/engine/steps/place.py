@@ -129,6 +129,7 @@ class Throw(Step):
     arranged = False  # a clinch (range) and room next to the thrower come with the placement
     uses = ("land",)
     against_fixed = "moved"
+    against_bigger = "throw"
     SLOT = 11.1
 
     def validate(self, p: dict, a: dict) -> str | None:
@@ -334,6 +335,7 @@ class Push(Step):
     kind = "push"
     arranged = False  # the arena is open
     against_fixed = "moved"
+    against_bigger = "move"
     conflicts = ("dash", "disengage", "drag")
     SLOT = 11.4
 
@@ -377,6 +379,7 @@ class Drag(Step):
     arranged = False  # a clinch (range) and room come with the placement
     uses = ("to",)
     against_fixed = "moved"
+    against_bigger = "move"
     carries_movement = True
     stage = "late"
     conflicts = ("dash", "disengage", "push", "clinch", "unclinch", "slip_away", "throw", "close_in")
@@ -416,7 +419,9 @@ class Drag(Step):
         way = R.path_to(
             prev, dest
         )  # the cells the actor enters; the defender: the actor's start, then each but the last
-        if not grid.get("hazards"):
+        if R.foot(actor) > 1 or R.foot(target) > 1:
+            _drag_big(actor, target, way, ctx)
+        elif not grid.get("hazards"):
             R.entered(trail, way)
             R.shoved_onto(trail, target, [R.position(actor), *way[:-1]])
             R.st(target)["position"] = list(prev[dest])
@@ -446,6 +451,29 @@ class Drag(Step):
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
         """`Dragged`."""
         return [Expect(EV.Dragged, 1.0)]
+
+
+def _drag_big(actor: dict, target: dict, way: list, ctx: StepCtx) -> None:
+    """Drag.apply() when a footprint is bigger than a cell: both squares step together along the actor's way.
+
+    Cell by cell on a map with hazards (a cell that stops the actor ends the drag there), else straight to the end.
+    """
+    grid, trail, ev = ctx.grid, ctx.trail, ctx.ev
+    start = R.position(actor)
+    if not grid.get("hazards"):
+        R.entered(trail, way)
+        R.shoved_onto(trail, target, R.covered(target, [R.drag_shift(start, x, target) for x in way]))
+        R.st(target)["position"] = list(R.drag_shift(start, way[-1], target))
+        R.st(actor)["position"] = list(way[-1])
+        return
+    for cell in way:
+        here = R.position(actor)
+        to = R.drag_shift(here, cell, target)
+        R.shoved_onto(trail, target, R.covered(target, [to]))
+        R.st(target)["position"] = list(to)
+        if stop := R.enter_cell(actor, cell, grid, trail, dice=ctx.dice, ev=ev, during="action"):
+            R.interrupt(ev, actor, stop)
+            break
 
 
 def _drag_miss(

@@ -61,7 +61,50 @@ WORDS_BY_KEY = {
     "env_tag": lambda _k, v: [f"scene: {v}"],
     "holding_tag": lambda _k, v: [f"holding something {v}"],
     "pack_tag": lambda _k, v: [f"something {v} in the pack"],
+    "self_size": lambda _k, v: [f"you: {span_words(v)}"],
+    "target_size": lambda _k, v: [f"defender: {span_words(v)}"],
+    "target_vs_self": lambda _k, v: [f"defender: {VS_WORDS.get(v, v)}"],
 }
+VS_WORDS = {  # requires.target_vs_self in words
+    "smaller": "smaller than you",
+    "not_larger": "not larger than you",
+    "same": "your size",
+    "not_smaller": "not smaller than you",
+    "larger": "larger than you",
+}
+
+
+def span_words(v: dict) -> str:
+    """A size span ({min, max}) in words: "large", "large or bigger", "medium or smaller", "small to large"."""
+    lo, hi = v.get("min"), v.get("max")
+    if lo == hi or (lo == R.SIZES[-1] and hi is None) or (hi == R.SIZES[0] and lo is None):
+        return lo or hi
+    if hi is None:
+        return f"{lo} or bigger"
+    if lo is None:
+        return f"{hi} or smaller"
+    return f"{lo} to {hi}"
+
+
+def in_span(size: str, v: dict) -> bool:
+    """Whether `size` is within the span {min, max} (both inclusive, either optional)."""
+    k = R.SIZES.index(size)
+    lo, hi = v.get("min"), v.get("max")
+    return (lo is None or k >= R.SIZES.index(lo)) and (hi is None or k <= R.SIZES.index(hi))
+
+
+def vs_ok(rel: str, target_rank: int, actor_rank: int) -> bool:
+    """Whether the target's size rank stands in relation `rel` (target_vs_self) to the actor's."""
+    d = target_rank - actor_rank
+    return {"smaller": d < 0, "not_larger": d <= 0, "same": d == 0, "not_smaller": d >= 0, "larger": d > 0}[rel]
+
+
+def _in_span_rank(v: dict) -> int:
+    """The size rank nearest medium within a span (what balance.scenario() gives a fighter it must fit)."""
+    ranks = [k for k, size in enumerate(R.SIZES) if in_span(size, v)]
+    return min(ranks, key=lambda k: abs(k - R.SIZES.index("medium")))
+
+
 WORDS_BY_SUFFIX = (  # longest first: `_tags_any` and `_tags_not` before `_tags`
     ("_tags_any", lambda k, v: [f"{_who(k)} tagged {groups_text(v)}"]),
     ("_tags_not", lambda k, v: [f"{_who(k)} not tagged {', '.join(v)}"]),
@@ -121,6 +164,33 @@ class SelfTags(Predicate):
         if barred := sorted(R.tags(c) & set(req.get("self_tags_not", []))):  # a real sheet given as the matchup
             c["tags"] = sorted(R.tags(c) - set(barred))
             sc["notes"].append(f"attacker untagged {', '.join(barred)}")
+
+
+class SelfSize(Predicate):
+    """The actor's size is within a span."""
+
+    keys = ("self_size",)
+    stage = "actor"
+
+    def check(self, req: dict, c: Check) -> str | None:
+        """The actor's size."""
+        if (v := req.get("self_size")) and not in_span(R.size(c.actor), v):
+            return f"needs you {span_words(v)} (you are {R.size(c.actor)})"
+        return None
+
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker gets the size within the span nearest medium."""
+        actor = sc["sheets"][0]
+        if (v := req.get("self_size")) and not in_span(R.size(actor), v):
+            _resize(actor, _in_span_rank(v))
+            sc["notes"].append(f"attacker is {R.size(actor)}")
+
+
+def _resize(sheet: dict, rank: int) -> None:
+    """Give a scenario's sheet the size of this rank (medium: no `size`)."""
+    sheet.pop("size", None)
+    if R.SIZES[rank] != "medium":
+        sheet["size"] = R.SIZES[rank]
 
 
 class MinStat(Predicate):
@@ -378,6 +448,58 @@ class TargetTags(Predicate):
         if barred := sorted(R.tags(c) & set(req.get("target_tags_not", []))):  # a real sheet given as the matchup
             c["tags"] = sorted(R.tags(c) - set(barred))
             sc["notes"].append(f"defender untagged {', '.join(barred)}")
+
+
+class TargetSize(Predicate):
+    """The defender's size is within a span."""
+
+    keys = ("target_size",)
+    stage = "kind"
+
+    def check(self, req: dict, c: Check) -> str | None:
+        """The defender's size."""
+        if (v := req.get("target_size")) and not in_span(R.size(c.target), v):
+            return f"needs a target {span_words(v)} ({c.target['name']} is {R.size(c.target)})"
+        return None
+
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender gets the size within the span nearest medium."""
+        target = sc["sheets"][1]
+        if (v := req.get("target_size")) and not in_span(R.size(target), v):
+            _resize(target, _in_span_rank(v))
+            sc["notes"].append(f"defender is {R.size(target)}")
+
+
+class TargetVsSelf(Predicate):
+    """The defender's size against the actor's: smaller, not larger, the same, not smaller or larger."""
+
+    keys = ("target_vs_self",)
+    stage = "kind"
+
+    def check(self, req: dict, c: Check) -> str | None:
+        """The two sizes."""
+        if (rel := req.get("target_vs_self")) and not vs_ok(rel, R.size_rank(c.target), R.size_rank(c.actor)):
+            return f"needs a target {VS_WORDS[rel]} ({c.target['name']} is {R.size(c.target)})"
+        return None
+
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The defender's size set against the attacker's (the attacker one size up or down when there is no room)."""
+        actor, target = sc["sheets"][0], sc["sheets"][1]
+        rel = req.get("target_vs_self")
+        if not rel or vs_ok(rel, R.size_rank(target), R.size_rank(actor)):
+            return
+        top = len(R.SIZES) - 1
+        a = R.size_rank(actor)
+        if rel == "smaller" and a == 0:
+            a = 1
+        elif rel == "larger" and a == top:
+            a = top - 1
+        t = a - 1 if rel == "smaller" else a + 1 if rel == "larger" else a
+        if a != R.size_rank(actor):
+            _resize(actor, a)
+            sc["notes"].append(f"attacker is {R.size(actor)}")
+        _resize(target, t)
+        sc["notes"].append(f"defender is {R.size(target)}")
 
 
 class TargetNear(Predicate):

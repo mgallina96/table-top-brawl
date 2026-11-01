@@ -13,6 +13,7 @@ import json
 from typing import TYPE_CHECKING
 
 from fights.engine.steps import query
+from fights.engine.vocab import SIZES
 from fights.engine.steps.base import Check, Expect, Predicate, Step, StepCtx, View
 from fights.engine.steps.conditions import Condition, Remove
 from fights.engine.steps.harm import CatchBreath, Damage, Heal, SelfDamage
@@ -33,6 +34,7 @@ from fights.engine.steps.requires import (
     SelfHas,
     SelfNear,
     SelfNot,
+    SelfSize,
     SelfTags,
     SelfType,
     TargetHas,
@@ -42,8 +44,10 @@ from fights.engine.steps.requires import (
     TargetNot,
     TargetPinnedBySelf,
     TargetPinsSomeone,
+    TargetSize,
     TargetTags,
     TargetType,
+    TargetVsSelf,
 )
 
 if TYPE_CHECKING:
@@ -84,6 +88,7 @@ STEPS: dict[str, Step] = {c.kind: c() for c in STEP_CLASSES}
 PREDICATE_CLASSES: tuple[type[Predicate], ...] = (
     SelfType,
     SelfTags,
+    SelfSize,
     MinStat,
     SelfHas,
     SelfNot,
@@ -98,6 +103,8 @@ PREDICATE_CLASSES: tuple[type[Predicate], ...] = (
     SelfNear,
     TargetType,
     TargetTags,
+    TargetSize,
+    TargetVsSelf,
     TargetNear,
     TargetHas,
     TargetNot,
@@ -115,11 +122,23 @@ FIXTURE = "fixture"  # the place in the "kind" stage where a fixed defender's re
 # The legality checks of each stage, in the order why_not() asks them (so every reason and its precedence is today's).
 # A step or predicate class stands for its checks; "fixture" for a fixed defender's refusals.
 CHECKS: dict[str, tuple] = {
-    "actor": (SelfType, SelfTags, MinStat, SelfHas, SelfNot, EnvTag, HoldingTag, NotHolding, PackTag, PackNotEmpty),
+    "actor": (
+        SelfType,
+        SelfTags,
+        SelfSize,
+        MinStat,
+        SelfHas,
+        SelfNot,
+        EnvTag,
+        HoldingTag,
+        NotHolding,
+        PackTag,
+        PackNotEmpty,
+    ),
     "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, Stow, Draw, UseHeld),
     "range_first": (ThrowHeld,),
     "range_apart": (CloseIn,),
-    "kind": (TargetType, FIXTURE, TargetTags, TargetNear),
+    "kind": (TargetType, FIXTURE, TargetTags, TargetSize, TargetVsSelf, TargetNear),
     "conditions": (TargetHas, TargetNot, TargetHasAny),
     "hold": (TargetPinnedBySelf, TargetHolding, TargetPinsSomeone, BreakHolds),
     "late": (Dash, Disengage, Drag, Compel),
@@ -149,6 +168,8 @@ def problem(stage: str, c: Check, only: tuple[str, ...] | None = None) -> str | 
                     return why
         elif item == FIXTURE:
             if c.target is not None and _fixed(c.target) and (why := fixture_problem(c.a, c.target)):
+                return why
+            if c.target is not None and (why := bigger_problem(c.a, c.actor, c.target)):
                 return why
         elif why := item.check(c.a.get("requires"), c):
             return why
@@ -192,11 +213,35 @@ def fixture_problem(a: dict, target: dict) -> str | None:
     return None
 
 
+BIGGER = ("throw", "move", "pin", "hold")  # what a defender bigger than the actor refuses, in the order said
+
+
+def bigger_problem(a: dict, actor: dict, target: dict) -> str | None:
+    """What a defender bigger than the actor refuses: being thrown, moved (a push, a drag), pinned or held.
+
+    The engine's floor beside fixture_problem(): "cyclops is too big to throw", whatever the action's requirements
+    say; nothing against a defender of the actor's size or smaller, and a clinch is always allowed.
+    """
+    if target is actor or _rank(target) <= _rank(actor):
+        return None
+    kinds = {STEPS[s["step"]].against_bigger for _, s in query.all_steps(a)}
+    if any(c.cond == "pinned" for slot in query.HIT_LISTS for c in query.conditions(a, slot)):
+        kinds.add("pin")
+    verb = next((v for v in BIGGER if v in kinds), None)
+    return f"{target['name']} is too big to {verb}" if verb else None
+
+
+def _rank(c: dict) -> int:
+    """The place of a fighter's size on the scale (resolve.size_rank(); vocab, since the rules import this package)."""
+    got = c.get("size")
+    return SIZES.index(got) if got in SIZES else SIZES.index("medium")
+
+
 # What balance.scenario() asks to be arranged, phase by phase, in this order: the sheets (stats, types, tags), where
 # the pair stands (range, a step in first), the features beside them, their conditions, what they hold and the scene's
 # tags, and the rest of the scene (a bystander, an object, a chosen target).
 ARRANGE: dict[str, tuple] = {
-    "sheets": (MinStat, SelfType, SelfTags, TargetTags, TargetType),
+    "sheets": (MinStat, SelfType, SelfTags, TargetTags, TargetType, SelfSize, TargetSize, TargetVsSelf),
     "range": (NotInReach, Clinched, TargetPinnedBySelf, CloseIn),
     "near": (SelfNear, TargetNear),
     "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf),

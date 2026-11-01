@@ -389,6 +389,7 @@ def lint_scenario(
     slots = data.get("slots", [])
     # who stands where, in file order: (label, cell, fixed); the presets get the names they will have
     spawned: dict[str, int] = {}
+    sizes: dict[str, int] = {}  # label -> the side of its footprint, for the presets and wave fighters bigger than 1
     standing = []  # (label, cell) of presets and slots with a cell
     s_bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
     s_root = R.FIGHTERS_PATH if sheet_root is None else sheet_root
@@ -404,16 +405,20 @@ def lint_scenario(
             by_id=by_id,
             spawned=spawned,
             errors=errors,
+            sizes=sizes,
         )
 
+    who_is.sizes = sizes  # type: ignore[attr-defined]  the wave checks read the footprints from it
     movable, acting_sides = _stand_presets(fighters, who_is, standing, errors)
     for s in slots:
         movable += 1
         if s.get("at") is not None:
             standing.append((f"slot {s['label']!r}", tuple(s["at"])))
     if grid is not None:
-        _standing_cell_errors(standing + [(o["name"], tuple(o["at"])) for o in data.get("objects", [])], grid, errors)
-    held = _held_cells(standing, errors)
+        _standing_cell_errors(
+            standing + [(o["name"], tuple(o["at"])) for o in data.get("objects", [])], grid, errors, sizes
+        )
+    held = _held_cells(standing, errors, sizes, grid)
     for o in data.get("objects", []):
         if o["name"].lower() not in known_objects:
             errors.append(f"objects: unknown object {o['name']!r}")
@@ -423,6 +428,8 @@ def lint_scenario(
     if not slots:
         warnings.append(NO_SLOTS)
     errors += objective_errors(data, grid, who_is, known_objects)
+    if grid is not None and not errors:
+        warnings += stuck_warnings(standing, data, grid, sizes)
     acting_sides |= {s["side"] for s in slots if s.get("side")}
     for o in data.get("objectives", []):
         if o["side"] in known_sides(data) and o["side"] not in acting_sides:
@@ -470,11 +477,12 @@ def _who_is(
     by_id: dict[str, dict],
     spawned: dict[str, int],
     errors: list[str],
+    sizes: dict[str, int] | None = None,
 ) -> tuple[str, bool, str | None]:
     """lint_scenario()'s who_is(): (label, fixed, sheet name or None).
 
-    Errors added to `errors`, `spawned` counting each creature's copies; `s_bases` is (the sheet bases, the
-    fighters folder a moved sheet is looked for in).
+    Errors added to `errors`, `spawned` counting each creature's copies, `sizes` the footprint of a fighter bigger
+    than a cell (by label); `s_bases` is (the sheet bases, the fighters folder a moved sheet is looked for in).
     """
     if f.get("sheet"):
         spath, sheet = _found(f["sheet"], folder, s_bases[0], sheet_for, s_bases[1])
@@ -483,6 +491,8 @@ def _who_is(
         elif isinstance(sheet, str):
             errors.append(f"{where}: {f['sheet']!r}: {sheet}")
         else:
+            if sizes is not None and R.foot(sheet) > 1:
+                sizes[sheet["name"]] = R.foot(sheet)
             return sheet["name"], R.fixed(sheet), sheet["name"]
         return f["sheet"], False, None
     tpl = by_id.get(f["creature"])
@@ -490,6 +500,8 @@ def _who_is(
         errors.append(f"{where}: unknown creature {f['creature']!r}")
         return f["creature"], False, None
     n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
+    if sizes is not None and R.foot(tpl) > 1:
+        sizes[f"{tpl['name']} {n}"] = R.foot(tpl)
     return f"{tpl['name']} {n}", R.fixed(tpl), None
 
 
@@ -542,25 +554,70 @@ def lint_zone(zone: Sequence[int], grid: dict) -> tuple | None:
     return rect if (rect[0], rect[1]) in grid["cells"] and (rect[2], rect[3]) in grid["cells"] else None
 
 
-def _standing_cell_errors(placed: list[tuple[str, tuple]], grid: dict, errors: list[str]) -> None:
-    """lint_scenario()'s cells off the map or blocking, for each (label, cell) of `placed`."""
+def _standing_cell_errors(
+    placed: list[tuple[str, tuple]], grid: dict, errors: list[str], sizes: dict[str, int] | None = None
+) -> None:
+    """lint_scenario()'s cells off the map or blocking, for each (label, cell) of `placed`.
+
+    A fighter bigger than a cell (`sizes`, by label) has every cell of its footprint checked: the first bad one.
+    """
     for label, written in placed:
-        cell = lint_cell(written, grid)
-        if cell not in grid["cells"]:
-            errors.append(f"{label}: cell {R.fmt_cell(cell, grid)} is off the map ({grid['w']}x{grid['h']})")
-        elif grid["cells"][cell]["blocks"]:
-            errors.append(f"{label}: cell {R.fmt_cell(cell, grid)} blocks ({grid['cells'][cell]['name']})")
+        top = lint_cell(written, grid)
+        for cell in R.square(top, (sizes or {}).get(label, 1)) if len(top) == R.XY_LEN else (top,):
+            if cell not in grid["cells"]:
+                errors.append(f"{label}: cell {R.fmt_cell(cell, grid)} is off the map ({grid['w']}x{grid['h']})")
+                break
+            if grid["cells"][cell]["blocks"]:
+                errors.append(f"{label}: cell {R.fmt_cell(cell, grid)} blocks ({grid['cells'][cell]['name']})")
+                break
 
 
-def _held_cells(standing: list[tuple[str, tuple]], errors: list[str]) -> dict[tuple, str]:
-    """The label standing on each cell (the first one); two on one cell added to `errors`."""
+def _held_cells(
+    standing: list[tuple[str, tuple]], errors: list[str], sizes: dict[str, int] | None = None, grid: dict | None = None
+) -> dict[tuple, str]:
+    """The label standing on each cell (the first one), a footprint's every cell; two on one cell added to `errors`.
+
+    Cells as written; a footprint bigger than a cell (`sizes`) is laid out on `grid`'s cells (R.to_cell()).
+    """
     held: dict[tuple, str] = {}
     for label, cell in standing:
-        if cell in held:
-            errors.append(f"{held[cell]} and {label} share cell {R.fmt_cell(cell)}")
-        else:
-            held[cell] = label
+        n = (sizes or {}).get(label, 1)
+        cells = [cell]
+        if n > 1 and grid is not None:
+            top = lint_cell(cell, grid)
+            cells = [tuple(R.from_cell(x, grid)) if R.leveled(grid) else x for x in R.square(top, n)]
+        for x in cells:
+            if x in held and held[x] != label:
+                errors.append(f"{held[x]} and {label} share cell {R.fmt_cell(x)}")
+                break
+            held.setdefault(x, label)
     return held
+
+
+def stuck_warnings(standing: list[tuple[str, tuple]], data: dict, grid: dict, sizes: dict[str, int]) -> list[str]:
+    """A large or huge preset or wave fighter whose footprint can walk to nobody else's cell from where it starts.
+
+    R.path_steps() for its footprint (walls only: fighters move) to each other preset's, slot's and wave fighter's
+    cell; "<label> can't reach anyone from where it starts" when none is in its field.
+    """
+    entries = list(standing)
+    for i, w in enumerate(data.get("waves", [])):
+        spawned: dict[str, int] = {}
+        for f in w.get("fighters", []):
+            if f.get("at") is not None:
+                key = f.get("creature") or f.get("sheet")
+                spawned[key] = spawned.get(key, 0) + 1
+                entries.append((f"waves[{i}] {key}", tuple(f["at"])))
+    out = []
+    for label, written in standing:
+        n = sizes.get(label, 1)
+        if n == 1:
+            continue
+        top = lint_cell(written, grid)
+        others = [lint_cell(c, grid) for lab, c in entries if lab != label]
+        if others and not any(top in R.path_steps(grid, o, n) for o in others if o in grid["cells"]):
+            out.append(f"{label} can't reach anyone from where it starts")
+    return out
 
 
 def _slot_zones(slots: list[dict], errors: list[str]) -> dict[str, list]:
@@ -692,7 +749,8 @@ def _wave_errors(label: str, w: dict, sides: set[str], grid: dict | None, who_is
         if f.get("zone") is not None:
             errors += zone_errors(f"{label}: {name}", f["zone"], grid)
         if f.get("at") is not None and grid is not None:
-            _standing_cell_errors([(f"{label}: {name}", tuple(f["at"]))], grid, errors)
+            n = getattr(who_is, "sizes", {}).get(name, 1)
+            _standing_cell_errors([(f"{label}: {name}", tuple(f["at"]))], grid, errors, {f"{label}: {name}": n})
     return errors
 
 

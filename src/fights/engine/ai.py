@@ -379,7 +379,7 @@ def idle(
     grid = grid or R.default_grid()
     best_from = best_to = R.UNREACHABLE
     for o in live_foes(actor, scene, sides, lethal):
-        field = R.path_steps(grid, R.position(o))
+        field = R.path_steps(grid, R.position(o), R.foot(actor))
         best_from = min(best_from, field.get(tuple(start), R.UNREACHABLE))
         best_to = min(best_to, field.get(tuple(to), R.UNREACHABLE))
     return not best_to < best_from
@@ -1057,7 +1057,7 @@ def menace(
         if not allied(actor, c, sides) or R.dead(c) or not R.on_grid(c):
             continue
         pos = tuple(cell) if c is actor and cell is not None else R.position(c)
-        d = R.cell_dist(here, pos)
+        d = foot_gap(pos, R.foot(c), R.cells_of(fx))
         if d <= 1:
             total += max(threat(fx), shot)
         elif shot and R.shot_dist(here, pos, grid) <= R.THROW_RANGE and R.sees(here, pos, grid):
@@ -1152,15 +1152,9 @@ def _in_the_way(
     big = 10**6
 
     def next_to(spent: dict[tuple[int, int], int]) -> list[tuple[int, tuple[int, int]]]:
-        return [
-            (spent[d], d)
-            for o in foes
-            if R.position(o) is not None
-            for d in spent
-            if R.cell_dist(d, R.position(o)) <= 1
-        ]
+        return [(spent[d], d) for o in foes if R.position(o) is not None for d in spent if mover_gap(actor, d, o) <= 1]
 
-    if any(R.cell_dist(start, R.position(o)) <= 1 for o in foes if R.position(o) is not None):
+    if any(mover_gap(actor, start, o) <= 1 for o in foes if R.position(o) is not None):
         return None
     if next_to(R.reachable(actor, chars, grid, sides, budget=big, zoc=False)):
         return None
@@ -1172,10 +1166,10 @@ def _in_the_way(
     if not ends:
         return None  # walls, or other fighters: not a trap's doing
     _, end = min(ends, key=lambda e: (e[0], e[1][1], e[1][0]))
-    at_cell = {tuple(R.position(o)): o for o in fixtures}
+    at_cell = {x: o for o in fixtures for x in R.cells_of(o)}
     for cell in R.path_to(prev, end):
-        if cell in at_cell:
-            return at_cell[cell]
+        if hit := next((at_cell[x] for x in R.square(cell, R.foot(actor)) if x in at_cell), None):
+            return hit
     return None
 
 
@@ -1463,7 +1457,10 @@ def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, s
         if o is actor or not R.on_grid(o) or not R.can_act(o) or R.allied(actor, o, sides):
             continue
         here = R.position(o)
+        k = R.foot(o)
         starts = set(R.reachable(o, chars, grid, sides)) if enemy_reach(o, chars) else {here}
+        if k > 1:  # every cell of a big one's footprint reaches the ring round it
+            starts = {x for p in starts for x in R.square(p, k)}
         hit = set()
         for x, y in starts:
             for dx in (-1, 0, 1):
@@ -1476,7 +1473,7 @@ def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, s
             for n in R.shot_window(here, R.THROW_RANGE, grid):
                 if not cells[n]["blocks"] and n not in hit and R.sees(here, n, grid):
                     hit.add(n)
-        hit.discard(here)
+        hit.difference_update(R.cells_of(o))
         for n in hit:
             out[n] = out.get(n, 0) + 1
     return out
@@ -1494,7 +1491,8 @@ def foe_rows(foes: list, threats: dict, engaged: Collection[int] = ()) -> list:
     for o in foes:
         if R.can_act(o):
             x, y = R.position(o)
-            rows.append((x, y, enemy_reach(o), threats[id(o)], id(o) in engaged, shot_threat(o)))
+            k = R.foot(o) - 1  # a footprint bigger than a cell: its square's far corner is k cells on
+            rows.append((x, y, enemy_reach(o), threats[id(o)], id(o) in engaged, shot_threat(o), k))
     return rows
 
 
@@ -1554,8 +1552,8 @@ def exposure(
     cx, cy = cell
     total = 0.0
     lv = R.leveled(grid)
-    for x, y, reach, t, eng, shot in rows:
-        d = max(abs(x - cx), abs(y - cy))
+    for x, y, reach, t, eng, shot, k in rows:
+        d = max(abs(x - cx), abs(y - cy)) if not k else max(x - cx, cx - x - k, y - cy, cy - y - k, 0)
         if d <= 1 or (d <= reach and eng):
             total += t
         elif d <= reach:
@@ -1798,14 +1796,14 @@ def progress(grid: dict, start: Sequence[int], cell: Sequence[int], goal: Sequen
 
 
 def nearest_by_path(
-    grid: dict, cells: Collection[tuple[int, int]], goal: Sequence[int], steps: dict
+    grid: dict, cells: Collection[tuple[int, int]], goal: Sequence[int], steps: dict, *, n: int = 1
 ) -> tuple[int, int]:
     """The cell of `cells` with the fewest path steps to `goal`.
 
     The cell of `cells` with the fewest path steps to `goal`: ties on the straight line to it, then the fewest
-    steps taken to get there (`steps`, cell -> steps), then row and column.
+    steps taken to get there (`steps`, cell -> steps), then row and column. `n`: the walker's footprint.
     """
-    field = R.path_steps(grid, goal)
+    field = R.path_steps(grid, goal, n)
     return min(
         cells,
         key=lambda d: (
@@ -1843,7 +1841,7 @@ def usable(a: dict, actor: dict, env: set, scene: Sequence[dict], grid: dict | N
     return why is None or why.startswith(CELL_BOUND)
 
 
-def moves(
+def moves(  # noqa: PLR0915  one walk through the candidate cells; the footprints added two lines
     actor: dict,
     targets: dict | Sequence[dict],
     acts: list,
@@ -1889,6 +1887,8 @@ def moves(
     foes, level, alive = _moves_foes(actor, scene, grid, sides, lethal=lethal, march=march)
     threats, engaged, rows, e_here = _foe_view(foes, start, grid)
     live, tcells, loose, exits = _moves_goals(actor, targets, grid)
+    tfeet = [R.cells_of(t) for t in live]
+    na = R.foot(actor)
     shoves = ShoveView(actor, acts, foes, scene, grid)
 
     def rough(d: tuple[int, int]) -> float:
@@ -1898,8 +1898,8 @@ def moves(
             - hazard(actor, d, grid, entering=d != start)
             - STEP_TIE * reach.get(d, R.cell_dist(start, d))
         )
-        for t, tp in zip(live, tcells, strict=True):
-            if R.cell_dist(d, tp) == 1:
+        for t, tp, tf in zip(live, tcells, tfeet, strict=True):
+            if foot_gap(d, na, tf) == 1:
                 with placed(actor, d):
                     if R.flank_ally(actor, t, scene, sides):
                         score += FLANK_WORTH
@@ -1911,7 +1911,7 @@ def moves(
                 score += shoves.harm(d, t) / 2
         return score - shoves.risk(d)[0]
 
-    near = _near_cells(reach, start, tcells, loose, exits, grid=grid, rough=rough)[:cells]
+    near = _near_cells(reach, start, tfeet, loose, exits, grid=grid, rough=rough, n=na)[:cells]
     near += [d for d in _shooting_cells(actor, reach, start, tcells, grid=grid, rough=rough) if d not in near]
     idx = {id(c): i for i, c in enumerate(scene)}
     plain = _plain_acts(acts)
@@ -2130,7 +2130,7 @@ def _foe_view(
     foes: list[dict], start: tuple[int, int], grid: dict
 ) -> tuple[dict[int, float], set[int], list[tuple], float]:
     threats = {id(o): threat(o) for o in foes}
-    engaged = {id(o) for o in foes if R.reach_dist(R.position(o), start, grid) <= 1}
+    engaged = {id(o) for o in foes if R.reach_dist(R.position(o), start, grid) <= 1 or R.dist_to_cell(o, start) <= 1}
     rows = foe_rows(foes, threats, engaged)
     e_here = exposure(start, foes, threats, engaged, rows, grid=grid)
     return threats, engaged, rows, e_here
@@ -2149,19 +2149,20 @@ def _moves_goals(
 def _near_cells(
     reach: dict[tuple[int, int], int],
     start: tuple[int, int],
-    tcells: list[tuple[int, int]],
+    tfeet: list[tuple],
     loose: list[tuple[int, int]],
     exits: list[tuple[int, int]],
     *,
     grid: dict,
     rough: Callable[[tuple[int, int]], float],
+    n: int = 1,
 ) -> list[tuple[int, int]]:
     near = [
         d
         for d in reach
         if d != start
         and (
-            any(R.reach_dist(d, tp, grid) <= NEAR_TARGET for tp in tcells)
+            any(foot_gap(d, n, tf, grid) <= NEAR_TARGET for tf in tfeet)
             or any(R.cell_dist(d, o) <= 1 for o in loose)
             or (exits and R.near_cell(d, "exit", grid))
         )
@@ -2171,7 +2172,7 @@ def _near_cells(
     def kind_of(d: tuple[int, int]) -> tuple:
         return (
             round(rough(d), 6),
-            tuple(min(R.reach_dist(d, tp, grid), 3) for tp in tcells),
+            tuple(min(foot_gap(d, n, tf, grid), 3) for tf in tfeet),
             tuple(R.cell_dist(d, o) <= 1 for o in loose),
             R.near_cell(d, "exit", grid),
         )
@@ -2182,6 +2183,22 @@ def _near_cells(
             kinds.add(kind)
             picked.append(d)
     return picked
+
+
+def foot_gap(d: tuple[int, int], n: int, cells: Sequence[tuple], grid: dict | None = None) -> int:
+    """How far an n x n footprint on top-left `d` is from a footprint `cells` (their nearest cells).
+
+    R.reach_dist() on `grid` (the ends of a stair are next to each other), R.cell_dist() without one; one pair for
+    two 1-cell fighters.
+    """
+    if n == 1 and len(cells) == 1:
+        return R.reach_dist(d, cells[0], grid) if grid is not None else R.cell_dist(d, cells[0])
+    return R.foot_dist(R.square(tuple(d), n), cells, grid, stairs=grid is not None)
+
+
+def mover_gap(mover: dict, cell: tuple[int, int], other: dict) -> int:
+    """foot_gap() (cell_dist()) from `mover` standing with its top-left on `cell` to where `other` stands."""
+    return foot_gap(cell, R.foot(mover), R.cells_of(other))
 
 
 def _shooting_cells(
@@ -2814,16 +2831,26 @@ def advance(
     """
     if (fx := in_the_way(actor, foes, scene, grid, sides)) is not None:
         foes = [fx]
-    mine = R.path_steps(grid, start)
-    seen = [
-        (mine[R.position(o)], R.cell_dist(R.position(o), start), o["name"], o) for o in foes if R.position(o) in mine
-    ]
+    n = R.foot(actor)
+    if n > 1:  # a big one: the way its footprint fits, to cover each foe's cell
+        seen = [
+            (f[start], R.dist_to_cell(o, start), o["name"], o)
+            for o in foes
+            if R.position(o) is not None and start in (f := R.path_steps(grid, R.position(o), n))
+        ]
+    else:
+        mine = R.path_steps(grid, start)
+        seen = [
+            (mine[R.position(o)], R.cell_dist(R.position(o), start), o["name"], o)
+            for o in foes
+            if R.position(o) in mine
+        ]
     if not seen:
         return None
     before, _, name, e = min(seen, key=lambda s: s[:3])
     ep = R.position(e)
-    d = nearest_by_path(grid, reach, ep, reach)
-    field = R.path_steps(grid, ep)
+    d = nearest_by_path(grid, reach, ep, reach, n=n)
+    field = R.path_steps(grid, ep, n)
     after = field.get(d, R.UNREACHABLE)
     if after >= before:
         return None
@@ -2858,7 +2885,7 @@ def where_to(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = N
     if Q.drag(m.action) and t is not None:
         return f"drags {t['name']} to {R.fmt_cell(cell)}"
     text = f"moves to {R.fmt_cell(cell)}"
-    if t is not None and R.position(t) is not None and R.cell_dist(cell, R.position(t)) == 1:
+    if t is not None and R.position(t) is not None and mover_gap(actor, cell, t) == 1:
         text = f"moves next to {t['name']}"
         if not Q.move(m.action):
             with placed(actor, cell):

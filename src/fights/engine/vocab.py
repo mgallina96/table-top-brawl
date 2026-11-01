@@ -78,6 +78,9 @@ DIRECTIONS = {
 }
 COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
 EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (grid-movement: cell effects)
+SIZES = ("small", "medium", "large", "huge")  # a sheet's `size`, smallest first (absent: medium)
+FOOTPRINT = {"small": 1, "medium": 1, "large": 2, "huge": 3}  # the side of the square of cells a size takes
+TARGET_VS_SELF = ("smaller", "not_larger", "same", "not_smaller", "larger")  # requires.target_vs_self
 
 
 SEVERITY = (  # damage as a share of the target's max HP -> how the narrator should hear it

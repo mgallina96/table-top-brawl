@@ -145,6 +145,7 @@ class Step:
     targets: tuple[str, ...] = ("opponent",)  # which actions may carry it
     once: bool = True  # at most one per action
     against_fixed: str | None = None  # a fixed defender refuses it: "moved" | "grappled" | "compelled" | None
+    against_bigger: str | None = None  # a defender bigger than the actor refuses it: "throw" | "move" | "hold" | None
     uses: tuple[str, ...] = ()  # command fields it reads: "to", "away", "land", "object", "item", "compel_target"
     carries_movement: bool = False  # splits(): the turn's movement can't be split around the action
     conflicts: tuple[str, ...] = ()  # kinds it can't share an action with

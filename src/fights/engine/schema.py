@@ -55,10 +55,12 @@ from fights.engine.vocab import (
     EFFECT_WHEN,
     LETHALITY,
     RANGES,
+    SIZES,
+    STATS,
     STAT_MAX,
     STAT_MIN,
-    STATS,
     STYLES,
+    TARGET_VS_SELF,
 )
 
 COND_HELP = (
@@ -226,6 +228,7 @@ MinStat = Annotated[dict, PlainValidator(_min_stat)]
 Range = Literal[RANGES]
 CreatureType = Literal[CREATURE_TYPES]
 Category = Literal[CATEGORIES]
+Size = Literal[SIZES]
 
 
 class Strict(BaseModel):
@@ -241,6 +244,21 @@ class Loose(BaseModel):
 
 
 # --------------------------------------------------------------------------- actions
+
+
+class SizeSpan(Strict):
+    """`requires.self_size` / `target_size`: the smallest and largest size allowed, both inclusive, either optional."""
+
+    min: Size | None = None
+    max: Size | None = None
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.min is None and self.max is None:
+            fail("needs min or max", whole=True)
+        if self.min is not None and self.max is not None and SIZES.index(self.min) > SIZES.index(self.max):
+            fail("min is larger than max", whole=True)
+        return self
 
 
 class Requires(Strict):
@@ -273,6 +291,9 @@ class Requires(Strict):
     target_tags_not: Tags = []
     self_near: Annotated[list, PlainValidator(_near)] = None  # map features: tags of the cell or its neighbours
     target_near: Annotated[list, PlainValidator(_near)] = None
+    self_size: SizeSpan = None  # {min, max} on the size scale (fighter-size)
+    target_size: SizeSpan = None
+    target_vs_self: Literal[TARGET_VS_SELF] | None = None  # the defender's size against the actor's
 
 
 class Hold(Strict):
@@ -982,6 +1003,7 @@ class CreatureTemplate(Strict):
     stamina: Annotated[int, _at_least(1)] = None
     speed: Annotated[int, _at_least(1)] = None
     notes: str | None = None
+    size: Size = "medium"  # the room it takes on the map (vocab.FOOTPRINT); absent: medium
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
@@ -1040,6 +1062,7 @@ class LoadSheet(BaseModel):
     starting_status: Any
     current_status: Any = None  # optional: a leftover from before fight states (the state lives in fight.state)
     creature_type: CreatureType = "humanoid"
+    size: Size = "medium"  # the room it takes on the map (vocab.FOOTPRINT); absent: medium
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
