@@ -863,3 +863,98 @@ def test_a_personal_pack_object_round_trips(data):
 
     drive(make_app(data), test)
     assert path.read_bytes() == before
+
+
+# --------------------------------------------------------------------------- equipment (worn-equipment)
+
+
+@pytest.mark.tui_editor
+def test_a_new_vest(data, monkeypatch):
+    """editor, "A new vest": the Wear rows write `wear`, only what was touched; an empty slot removes it."""
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    R.reload_library()
+
+    async def test(app, pilot):
+        doc = await new_object(app, pilot, "riot vest", "equipment")
+        slot = obj_row(app, "wear.slot")
+        assert slot.f.kind == "enum" and slot.f.choices == R.SLOTS
+        slot.write("body")
+        await settled(pilot)
+        app.field_changed(slot)
+        await until(pilot, lambda: doc.obj.get("wear") == {"slot": "body"})
+        soak = obj_row(app, "wear.soak")
+        next(i for i in soak.query(Input) if i.name == "blunt").value = "2"
+        await until(pilot, lambda: doc.obj["wear"].get("soak") == {"blunt": 2})
+        stats = obj_row(app, "wear.stats")
+        next(i for i in stats.query(Input) if i.name == "AGI").value = "-1"
+        await until(pilot, lambda: doc.obj["wear"].get("stats") == {"AGI": -1})
+        assert "no problems" in problems_text(app)
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
+    assert saved[-1] == {
+        "name": "riot vest",
+        "tags": ["equipment"],
+        "wear": {"slot": "body", "soak": {"blunt": 2}, "stats": {"AGI": -1}},
+    }
+
+
+@pytest.mark.tui_editor
+def test_no_slot_no_wear(data, monkeypatch):
+    """Emptying the slot removes the whole `wear` (and the lint says the tag needs one)."""
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    R.reload_library()
+
+    async def test(app, pilot):
+        doc = await open_object(app, pilot, "gas mask")
+        assert obj_row(app, "wear.immune").read() == ["blinded", "poisoned"]  # in the form's order
+        slot = obj_row(app, "wear.slot")
+        slot.write(None)
+        await settled(pilot)
+        app.field_changed(slot)
+        await until(pilot, lambda: "wear" not in doc.obj)
+        assert obj_row(app, "wear.immune").read() is None
+        assert "the tag equipment needs a wear" in problems_text(app)
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
+def test_two_hats_on_a_sheet(data):
+    """editor, "Two hats on a sheet": a helmet and a gas mask in the starting `worn` is a lint error; ctrl+s refuses."""
+    from test_editor import fresh_sheet  # noqa: PLC0415
+
+    path = fresh_sheet(data)
+    before = path.read_bytes()
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await settled(pilot)
+        row = app.char_rows["sheet"]["starting_status.worn"]
+        assert row.f.kind == "pack"
+        row.query_one(Input).value = "motorcycle helmet, gas mask"
+        await until(pilot, lambda: len(o.record()["starting_status"].get("worn") or []) == 2)
+        await until(pilot, lambda: "two pieces for the head" in problems_text(app))
+        await press(pilot, "ctrl+s")
+        assert o.source.dirty
+
+    drive(make_app(data), test)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.tui_editor
+def test_the_common_gear_round_trips(data):
+    """The fixtures' equipment opened in the object form and saved without edits: the file is the same."""
+    before = objects_file(data).read_bytes()
+
+    async def test(app, pilot):
+        for name in ("leather jacket", "motorcycle helmet", "gas mask"):
+            doc = await open_object(app, pilot, name)
+            assert not doc.source.dirty, name
+        assert not app.unsaved()
+
+    drive(make_app(data), test)
+    assert objects_file(data).read_bytes() == before

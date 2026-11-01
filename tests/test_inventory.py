@@ -295,7 +295,7 @@ class TestFightState:
         st = session.state.fighters["marco"]
         assert st["hp"] == 6 and st["pack"] == []
         session.set_env(["wall"])
-        assert state_of(folder)["version"] == 6
+        assert state_of(folder)["version"] == 7
 
     def test_a_draw_replayed(self, make_char, fight):
         a = make_char("A")

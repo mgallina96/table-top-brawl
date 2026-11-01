@@ -2741,6 +2741,33 @@
       "20745931b9ae"
     ]
   },
+  "common: take_off": {
+    "events of seed 0": [
+      "ItemTakenOff"
+    ],
+    "seeds": [
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8",
+      "bd1aea4923f8"
+    ]
+  },
   "common: taunt": {
     "events of seed 0": [
       "Attacked"
@@ -3093,6 +3120,33 @@
       "06a436a5981d",
       "80893e519e10",
       "1ed202d74ab4"
+    ]
+  },
+  "common: wear": {
+    "events of seed 0": [
+      "ItemWorn"
+    ],
+    "seeds": [
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3",
+      "d232562e79b3"
     ]
   },
   "creature android: hydraulic_grip": {

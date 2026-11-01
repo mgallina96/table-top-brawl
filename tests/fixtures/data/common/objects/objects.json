@@ -297,6 +297,61 @@
           }
         ]
       }
+    },
+    {
+      "name": "leather jacket",
+      "tags": [
+        "equipment"
+      ],
+      "weight": 3,
+      "wear": {
+        "slot": "body",
+        "soak": {
+          "blunt": 1,
+          "sharp": 1
+        }
+      }
+    },
+    {
+      "name": "motorcycle helmet",
+      "tags": [
+        "light",
+        "equipment"
+      ],
+      "weight": 2,
+      "wear": {
+        "slot": "head",
+        "soak": {
+          "blunt": 2
+        },
+        "resist": [
+          {
+            "cond": "dazed",
+            "check": {
+              "stat": "END",
+              "dc": 8
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "gas mask",
+      "tags": [
+        "light",
+        "equipment"
+      ],
+      "weight": 1,
+      "wear": {
+        "slot": "head",
+        "stats": {
+          "WIT": -1
+        },
+        "immune": [
+          "poisoned",
+          "blinded"
+        ]
+      }
     }
   ]
 }
