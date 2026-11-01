@@ -348,7 +348,7 @@ class TurnPanel(Vertical):
 
     def map_target(self, cell: tuple[int, int]) -> None:
         """A click on an opponent on the map: they become the target."""
-        c = next((o for o in self.fight.opponents() if R.position(o) == tuple(cell)), None)
+        c = next((o for o in self.fight.opponents() if tuple(cell) in R.cells_of(o)), None)
         if c is not None and not self.fight.over:
             self.set_target(R.fid(c))
 

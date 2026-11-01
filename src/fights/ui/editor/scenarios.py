@@ -1059,18 +1059,37 @@ class ScenarioForm(Vertical):
             return "the map can't be drawn: fix it first"
         names = self.entry_names(doc, data)
         label = self.lint_label(names, data, sel)
-        where = R.fmt_cell(cell, grid)
-        if cell not in grid["cells"]:
-            return f"{label}: cell {where} is off the map ({grid['w']}x{grid['h']})"
-        if grid["cells"][cell]["blocks"]:
-            return f"{label}: cell {where} blocks ({grid['cells'][cell]['name']})"
+        me = doc.entry(sel) if sel[0] != "objects" else None
+        mine = R.square(tuple(cell), self.entry_foot(me) if me else 1)  # a big fighter: every cell of its footprint
+        for x in mine:
+            where = R.fmt_cell(x, grid)
+            if x not in grid["cells"]:
+                return f"{label}: cell {where} is off the map ({grid['w']}x{grid['h']})"
+            if grid["cells"][x]["blocks"]:
+                return f"{label}: cell {where} blocks ({grid['cells'][x]['name']})"
         if sel[0] in ("objects", "wave_fighters"):
             return None
         for kind in ("fighters", "slots"):
             for i, e in enumerate(data.get(kind) or []):
-                if (kind, i) != sel and cell_of(e, grid) == cell:
+                if (kind, i) == sel or (at := cell_of(e, grid)) is None:
+                    continue
+                if both := set(mine) & set(R.square(at, self.entry_foot(e))):
+                    where = R.fmt_cell(min(both, key=lambda c: (c[1], c[0])), grid)
                     return f"{self.lint_label(names, data, (kind, i))} and {label} share cell {where}"
         return None
+
+    def entry_foot(self, e: dict) -> int:
+        """The side of a preset's or wave fighter's footprint (its creature's or sheet's size); 1 for anything else."""
+        if not isinstance(e, dict):
+            return 1
+        if e.get("creature"):
+            tpl = next((t for t in self.creature_templates() if t.get("id") == e["creature"]), None)
+            return R.foot(tpl)
+        if isinstance(e.get("sheet"), str):
+            name = Path(e["sheet"]).name
+            o = next((o for o in self.editor.owners if o.scope == "sheet" and o.source.path.name == name), None)
+            return R.foot(o.source.data) if o is not None and isinstance(o.source.data, dict) else 1
+        return 1
 
     def select_scenario(self, doc: ScenarioDoc) -> None:
         """Edit a scenario in the middle panel: name, tags, map, briefing, the placer and the entry list."""
@@ -1205,12 +1224,14 @@ class ScenarioForm(Vertical):
             if cell is None or cell not in grid["cells"]:
                 continue
             side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
+            n = self.entry_foot(e) if sel[0] != "slots" else 1
             stubs.append(
                 R.Fighter.stub(
                     {
                         "_id": f"stub{len(stubs)}",  # a stand-in's id: the map tells them apart by it
                         "name": names.get(sel, "?"),
                         "side": side,
+                        **({"size": next(k for k, v in R.FOOTPRINT.items() if v == n)} if n > 1 else {}),
                     },
                     {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)},
                 )

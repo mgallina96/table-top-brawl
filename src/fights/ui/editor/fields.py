@@ -35,7 +35,8 @@ class Field:
     """One field of a form: its dotted path, kind, label, help and choices."""
 
     path: str  # dotted path in the record ("requires.min_stat", "stats.STR")
-    kind: str  # text id enum bool flag int dice stat multi conds gives hurt minstat csv anygroups toggle holding
+    # text id enum bool flag int dice stat multi conds gives hurt minstat csv anygroups toggle holding size span
+    kind: str
     label: str
     help: str
     choices: tuple = ()
@@ -157,6 +158,29 @@ SECTIONS = [
                 "target_type",
                 "The defender must be one of these creature types.",
                 R.CREATURE_TYPES,
+            ),
+            Field(
+                "requires.self_size",
+                "span",
+                "self_size",
+                "The attacker's size must be within these (min and max both inclusive, either may be left empty): "
+                "a stomp only the large can make, min large.",
+                R.SIZES,
+            ),
+            Field(
+                "requires.target_size",
+                "span",
+                "target_size",
+                "The defender's size must be within these (min and max both inclusive, either may be left empty).",
+                R.SIZES,
+            ),
+            Field(
+                "requires.target_vs_self",
+                "enum",
+                "target_vs_self",
+                "The defender's size against the attacker's: smaller, not_larger, same, not_smaller or larger (empty = "
+                "any). Throws, drags, pushes, pins and holds already refuse anyone bigger than the attacker.",
+                R.TARGET_VS_SELF,
             ),
             Field(
                 "requires.self_has",
@@ -355,6 +379,14 @@ SHEET_SECTIONS = [
                 R.CREATURE_TYPES,
             ),
             Field(
+                "size",
+                "size",
+                "size",
+                "small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, "
+                "drag, push, pin or hold someone bigger than themselves; size changes no roll.",
+                R.SIZES,
+            ),
+            Field(
                 "willing_to_yield",
                 "flag",
                 "willing to yield",
@@ -472,6 +504,14 @@ CREATURE_SECTIONS = [
                 "creature_type",
                 "humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves.",
                 R.CREATURE_TYPES,
+            ),
+            Field(
+                "size",
+                "size",
+                "size",
+                "small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, "
+                "drag, push, pin or hold someone bigger than themselves; size changes no roll.",
+                R.SIZES,
             ),
             Field("description", "text", "description", "What it is, for the narrator."),
             Field(
@@ -687,6 +727,13 @@ class FieldRow(Vertical):
                 yield Select(
                     [(c, c) for c in f.choices], allow_blank=f.blank, compact=True, tooltip=f.help, prompt="none"
                 )
+            elif f.kind == "size":
+                yield Select([(c, c) for c in f.choices], allow_blank=False, compact=True, tooltip=f.help)
+            elif f.kind == "span":
+                for end in ("min", "max"):
+                    yield Select(
+                        [(c, c) for c in f.choices], compact=True, prompt=f"any {end}", name=end, tooltip=f"{end} size"
+                    )
             elif f.kind in ("minstat", "rangemod", "hurt"):
                 yield from self._small_inputs(f)
             elif f.kind == "multi":
@@ -729,9 +776,8 @@ class FieldRow(Vertical):
             return self._read_choice(f, k)
         if k == "hurt":
             return self._read_hurt()
-        if k in ("enum", "stat"):
-            s = self.query_one(Select)
-            return None if s.is_blank() else s.value
+        if k in ("enum", "stat", "size", "span"):
+            return self._read_select(k)
         if k in ("minstat", "rangemod"):
             out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
             return out or None
@@ -739,6 +785,28 @@ class FieldRow(Vertical):
         if k == "pack":
             return self._read_pack(raw)
         return self._read_text(k, raw)
+
+    def _read_select(self, k: str) -> object:
+        """read() of a kind picked from a list: enum, stat, size (medium: absent), span ({min, max})."""
+        if k == "span":
+            out = {s.name: s.value for s in self.query(Select) if not s.is_blank()}
+            return out or None
+        s = self.query_one(Select)
+        if s.is_blank() or (k == "size" and s.value == "medium"):
+            return None
+        return s.value
+
+    def _write_select(self, f: Field, k: str, v: object) -> None:
+        """write() of a size or a span."""
+        if k == "size":
+            self.query_one(Select).value = v if v in f.choices else "medium"
+            return
+        for sel in self.query(Select):
+            end = (v or {}).get(sel.name)
+            if end in f.choices:
+                sel.value = end
+            else:
+                sel.clear()
 
     def _read_pack(self, raw: str) -> list | None:
         """read() of a pack field: each name a personal object of the pack or a common one (ValueError: unknown yet)."""
@@ -823,8 +891,9 @@ class FieldRow(Vertical):
             self.query_one(Checkbox).value = bool(v)
         elif k == "flag":
             self.query_one(Checkbox).value = bool(f.default if v is None else v)
-        elif k in ("holding", "hurt", "pack"):
-            {"holding": self._write_holding, "hurt": self._write_hurt, "pack": self._write_pack}[k](v)
+        elif k in ("holding", "hurt", "pack", "size", "span"):
+            writers = {"holding": self._write_holding, "hurt": self._write_hurt, "pack": self._write_pack}
+            writers.get(k, lambda x: self._write_select(f, k, x))(v)
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
             for t in self.query(Tick):
@@ -876,7 +945,9 @@ class FieldRow(Vertical):
             return bool(self.f.default if v is None else v)
         if v is None:
             return None
-        if k in ("minstat", "rangemod"):
+        if k == "size":
+            return None if v == "medium" else v
+        if k in ("minstat", "rangemod", "span"):
             return dict(v) or None if isinstance(v, dict) else v
         if k in ("bool", "toggle"):
             return True if v else None

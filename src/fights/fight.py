@@ -245,6 +245,7 @@ if TYPE_CHECKING:
 LOG_DIR = paths.LOGS
 DELAY = 0.8  # default seconds between an auto fighter's pick showing and it being played, so the log can be followed
 MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
+FOOT_MARK = "▒▒"  # the placement screen: a big fighter's footprint under the cursor (its cells but the cursor's)
 MIN_FIGHTERS = 2  # a fight needs at least this many fighters who can fight (a trap doesn't count)
 ZONE_NUMS = 4  # a deploy zone's numbers: X1,Y1,X2,Y2 (two opposite corners)
 MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hidden (m shows it)
@@ -346,14 +347,14 @@ def zone_cells(rect: tuple, grid: dict) -> list:
     ]
 
 
-def nearest_zone_cell(rect: tuple, free: Iterable[tuple[int, int]]) -> tuple | None:
+def nearest_zone_cell(rect: tuple, free: Iterable[tuple[int, int]], n: int = 1) -> tuple | None:
     """The cell of `free` inside the zone nearest its centre, or None.
 
     The cell of `free` inside the zone nearest its centre (a side fills its zone outward from the middle,
-    compactly), or None.
+    compactly), or None. `n`: the cells are the top-left of an n x n footprint, all of which must be in the zone.
     """
     cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
-    inside = [x for x in free if in_zone(x, rect)]
+    inside = [x for x in free if all(in_zone(y, rect) for y in R.square(tuple(x), n))]
     return min(
         inside,
         key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy), x[1], x[0]),
@@ -560,8 +561,24 @@ class PlacementScreen(ModalScreen):
         self.redraw()
 
     def free(self, c: dict) -> set:
-        """The cells `c` can be placed on."""
+        """The cells `c` can be placed on (the top-left of their footprint)."""
         return {x for x in self.app.grid["cells"] if not R.place_problem(c, x, self.app.chars, self.app.grid)}
+
+    def reachable_cells(self, c: dict) -> set:
+        """The cells the cursor may go to: where `c` fits; for a big fighter every free cell (a refusal is said)."""
+        if R.foot(c) == 1:
+            return self.free(c)
+        grid = self.app.grid
+        return {x for x, e in grid["cells"].items() if not e["blocks"] and not R.occupant(x, self.app.chars, c)}
+
+    def footprint(self, c: dict) -> dict:
+        """The marks of a big fighter's footprint under the cursor: green where it fits, red where it is refused."""
+        view = self.query_one("#placemap", MapView)
+        if R.foot(c) == 1 or view.cursor is None or self.zone_mode:
+            return {}
+        ok = not R.place_problem(c, view.cursor, self.app.chars, self.app.grid)
+        style = "bold green" if ok else "bold red"
+        return {x: (FOOT_MARK, style) for x in R.square(tuple(view.cursor), R.foot(c)) if x != tuple(view.cursor)}
 
     def start(self) -> None:
         """Set up the map for the next fighter to place; everyone placed: done."""
@@ -570,8 +587,9 @@ class PlacementScreen(ModalScreen):
             return self.dismiss(sorted(self.placed(), key=self.names.index))
         view = self.query_one("#placemap", MapView)
         self.zone_mode, self.corner = False, None
-        view.shade = self.free(c)
-        view.cursor = view.home = self.app.entry_cell(c, view.shade) if self.entry else self.app.suggest_cell(c)
+        view.shade = self.reachable_cells(c)
+        fits = self.free(c)
+        view.cursor = view.home = self.app.entry_cell(c, fits) if self.entry else self.app.suggest_cell(c)
         view.reveal(view.cursor)
         self.redraw()
         return None
@@ -635,6 +653,7 @@ class PlacementScreen(ModalScreen):
             window=win,
             zone=self.zone_shown(c),
             tileset=app.tileset,
+            marks=self.footprint(c),
         )
         text.append("\n")
         text.append_text(
@@ -1983,7 +2002,7 @@ class FightApp(App):
         rect = self.zones.get(side) if side is not None else None
         if rect is None:
             return None
-        return nearest_zone_cell(rect, free)
+        return nearest_zone_cell(rect, free, R.foot(c))
 
     def roll_initiative(self, c: dict) -> tuple[int, tuple]:
         """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
@@ -2530,7 +2549,7 @@ class FightApp(App):
                 ),
             )
         if entry.get("zone") is not None and (
-            cell := nearest_zone_cell(zone_rect(*pairs(R.zone_to_cells(entry["zone"], self.grid))), free)
+            cell := nearest_zone_cell(zone_rect(*pairs(R.zone_to_cells(entry["zone"], self.grid))), free, R.foot(c))
         ):
             return cell
         return self.entry_cell(c, free)
@@ -2934,6 +2953,12 @@ class FightApp(App):
         """
         if not self.creature_dir:
             return "no creature folder for this fight", None
+        tpl = R.creature_template(cid)
+        if R.foot(tpl) > 1:  # a big creature: refused when no square is free for it
+            sheet = R.creature_sheet(tpl, tpl["name"])
+            probe = R.Fighter.stub(sheet, R.fresh_status(sheet))
+            if why := R.room_problem(probe, [x for x in self.chars if R.on_grid(x)], self.grid):
+                return why, None
         (c,) = R.spawn_creature(cid, self.creature_dir, [x["name"] for x in self.chars])
         self.log_line(f"+ spawned {c['name']} ({R.creature_type(c)})", "bold magenta")
         return self.join(c["_path"], reset=False, place=place), c["name"]

@@ -428,7 +428,7 @@ class Board:
             ]
             bits.append(name + (f" — {'; '.join(effects)}" if effects and not short else ""))
         for c in self.fight.chars:
-            if R.position(c) == tuple(cell):
+            if tuple(cell) in R.cells_of(c):
                 bits.append(c["name"] + out_label(c) + f" ({self.fight.side_label(c)})")
             elif R.dead(c) and R.st(c).get("died_at") and tuple(R.st(c)["died_at"]) == tuple(cell):
                 bits.append(f"{c['name']}'s body")
