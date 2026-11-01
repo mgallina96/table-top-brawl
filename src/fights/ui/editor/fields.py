@@ -94,8 +94,9 @@ SECTIONS = [
                 "enum",
                 "target",
                 "opponent: aimed at someone (rolls attack vs defense unless auto). self: "
-                "never rolls (except vs_clinchers) and needs no defender.",
-                ("opponent", "self"),
+                "never rolls (except vs_clinchers) and needs no defender. area: one attack against everyone in an "
+                "area (the Area section), allies included, each defending on their own; no range.",
+                ("opponent", "self", "area"),
                 blank=False,
             ),
             Field(
@@ -112,6 +113,20 @@ SECTIONS = [
                 "Optional: what the turn summary says about the move instead of "
                 "description. No numbers, no game words like 'turn'. Keep it to 100 characters.",
             ),
+        ],
+    ),
+    (
+        "Area",
+        [
+            Field(
+                "area.shape",
+                "enum",
+                "shape",
+                S.Area.model_fields["shape"].description,
+                S.AREA_SHAPES,  # may be blank: an action that isn't an area has none (choosing area gives one)
+            ),
+            Field("area.size", "int", "size", S.Area.model_fields["size"].description),
+            Field("area.aim_range", "int", "aim_range", S.Area.model_fields["aim_range"].description),
         ],
     ),
     (

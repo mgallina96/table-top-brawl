@@ -30,6 +30,7 @@ from fights.ui.mapview import (
     map_text,
     offscreen,
     offscreen_text,
+    area_overlay,
     overlay_for,
     overview_text,
     palette_of,
@@ -67,6 +68,7 @@ class Board:
     def __init__(self, fight: FightApp) -> None:
         """Set up the map pane's logic for `fight` (the app holds the fight and the selection)."""
         self.fight = fight
+        self.dest_only = False  # shade_cells_for_dest(): the free move's reach, not an aim
 
     def setup_view(self) -> None:
         """The map pane on the fight's map, its window whole (fit_window() sizes it), its hooks wired."""
@@ -151,11 +153,9 @@ class Board:
         """
         if self.fight.over or not self.fight.order or not self.fight.turn_no or not R.on_grid(self.fight.actor):
             return set()
-        if self.fight.away_mode:
-            return set(self.away_cells())
-        if self.fight.then_mode:
-            return self.then_cells()
         a = self.fight.selected_action()
+        if (picking := self._picking_cells(a)) is not None:
+            return picking
         if a and Q.move(a):
             return set(R.move_cells(a, self.fight.actor, self.fight.chars, self.fight.grid, self.fight.sides))
         if a and Q.drag(a):  # a drag: where the actor can haul the clinched defender to
@@ -163,6 +163,66 @@ class Board:
             if t is not None and R.on_grid(t):
                 return set(R.drag_paths(self.fight.actor, t, self.fight.chars, self.fight.grid, Q.drag(a)))
         return set(R.reachable(self.fight.actor, self.fight.chars, self.fight.grid, self.fight.sides))
+
+    def _picking_cells(self, a: dict | None) -> set | None:
+        """shade_cells() while a cell other than the destination is picked; None otherwise.
+
+        The away cell, the second destination, an area's aim (never the aim when the free move's reach is asked for:
+        shade_cells_for_dest()).
+        """
+        if self.fight.away_mode:
+            return set(self.away_cells())
+        if self.fight.then_mode:
+            return self.then_cells()
+        if a and Q.aims(a) and not self.dest_only:  # aiming an area: where the aim may go
+            return self.aim_cells(a)
+        return None
+
+    def aim_cells(self, a: dict) -> set:
+        """Where the cursor may aim area action `a`, from the action's cell (the actor's own cells left out).
+
+        A burst within its aim_range and a size beyond (so "too far to aim" can be seen), a line or a cone the cells
+        within its size, on the actor's level.
+        """
+        spec = Q.area(a)
+        actor, grid = self.fight.actor, self.fight.grid
+        me = R.ghost(actor, self.to_for(a)) if self.to_for(a) else actor
+        mine = set(R.cells_of(me))
+        if not mine:
+            return set()
+        reach = spec["aim_range"] + spec["size"] if spec["shape"] == "burst" else spec["size"]
+        z = R.level_of(next(iter(mine)), grid)
+        return {
+            c
+            for c, e in grid["cells"].items()
+            if c not in mine
+            and not e["blocks"]
+            and R.level_of(c, grid) == z
+            and min(R.cell_dist(m, c) for m in mine) <= reach
+        }
+
+    def area_preview(self) -> tuple[tuple, list] | None:
+        """The highlighted area action as it would come down now: (its cells, whom it catches), None for no area.
+
+        From the action's cell (the destination, else where the actor stands); an aimed one at the fight's aim (None
+        until one is picked); an around at once.
+        """
+        a = self.fight.selected_action()
+        if self.fight.over or not a or not Q.area(a) or not self.fight.order or not R.on_grid(self.fight.actor):
+            return None
+        aim = self.fight.aim if Q.aims(a) else None
+        if Q.aims(a) and aim is None:
+            return None
+        actor, chars = self.fight.actor, self.fight.chars
+        if (to := self.to_for(a)) is not None:
+            copies = R.copy_fighters(chars)
+            actor = next(c for c in copies if R.fid(c) == R.fid(actor))
+            R.move_to(actor, to)
+            chars = copies
+        cells = R.area_cells(actor, a, aim, self.fight.grid)
+        caught = R.caught_in(actor, cells, R.area_origin(actor, a, aim), chars)
+        by = {R.fid(c): c for c in self.fight.chars}
+        return cells, [by.get(R.fid(c), c) for c in caught]
 
     def away_cells(self) -> list:
         """The cells the selected slipping-away action can end on.
@@ -208,13 +268,15 @@ class Board:
         return changed
 
     def shade_cells_for_dest(self) -> set:
-        """The free move's reach, whatever is being picked (the away cell or the second destination)."""
+        """The free move's reach, whatever is being picked (the away cell, the second destination, an aim)."""
         mode, self.fight.away_mode = self.fight.away_mode, False
         then_mode, self.fight.then_mode = self.fight.then_mode, False
+        self.dest_only = True
         try:
             return self.shade_cells()
         finally:
             self.fight.away_mode, self.fight.then_mode = mode, then_mode
+            self.dest_only = False
 
     def map_view(self) -> MapView | None:
         """The map pane, or None when the panes are not up."""
@@ -270,6 +332,10 @@ class Board:
         view.home = (
             self.fight.away if self.fight.away_mode else self.fight.dest or (R.position(actor) if actor else None)
         )
+        if self.aiming() and actor is not None:  # aiming: the aim, else the nearest cell it may go
+            view.home = self.fight.aim or min(
+                view.shade, key=lambda c: (R.dist_to_cell(actor, c), c[1], c[0]), default=None
+            )
         if self.fight.away_mode and view.home is None and view.shade:
             view.home = self.away_cells()[0]
         if self.fight.then_mode and actor is not None:
@@ -390,7 +456,13 @@ class Board:
             sub = note
         elif self.fight.focused is view and view.cursor is not None:
             sub = (
-                "slip away to " if self.fight.away_mode else "then to " if self.fight.then_mode else "go to "
+                "slip away to "
+                if self.fight.away_mode
+                else "then to "
+                if self.fight.then_mode
+                else "aim at "
+                if self.aiming()
+                else "go to "
             ) + R.fmt_cell(view.cursor)
             if what := self.describe_cell(view.cursor, short=True):
                 sub += f" · {what}"
@@ -445,6 +517,18 @@ class Board:
         the sides) and the dimming of what the actor can't see (mapview.seen_cells(), kept per actor cell). None
         when no overlay is on or nobody's turn.
         """
+        base = self._o_overlay(actor, chars)
+        prev = self.area_preview() if actor is not None else None
+        if prev is None:
+            return base
+        cells, caught = prev
+        sides = self.fight.sides
+        foes = [x for c in caught if not R.fixed(c) and not R.allied(actor, c, sides) for x in R.cells_of(c)]
+        warn = [x for c in caught if R.fixed(c) or R.allied(actor, c, sides) for x in R.cells_of(c)]
+        return area_overlay(base, cells, foes, warn)
+
+    def _o_overlay(self, actor: dict | None, chars: list) -> Callable[[tuple[int, int]], Look | None] | None:
+        """map_overlay() of the O overlays alone (threat, sight)."""
         if not self.fight.overlays or actor is None or not R.on_grid(actor):
             return None
         threat = seen = None
@@ -514,6 +598,11 @@ class Board:
             then_path = R.move_path(me, then, copies, self.fight.grid, self.fight.sides, budget=left) or []
         return preview_marks(path, line, arrow, then=then_path)
 
+    def aiming(self) -> bool:
+        """The map picks an aim: an aimed area action is highlighted (no away cell or second destination picked)."""
+        a = self.fight.selected_action() if self.fight.order else None
+        return bool(a and Q.aims(a) and not self.fight.away_mode and not self.fight.then_mode and not self.fight.over)
+
     def ruler_room(self) -> bool:
         """The map pane has room for the rulers: the big map, or the pane at a window bigger than the smallest."""
         cols, rows = self.window_size()
@@ -535,6 +624,12 @@ class Board:
             if self.fight.expanded:
                 self.set_expanded(on=False)
             return None
+        if self.aiming():  # an area action highlighted: the cell is its aim
+            self.fight.aim = tuple(cell)
+            self.fight.actions.rebuild_actions()
+            if self.fight.expanded:
+                self.set_expanded(on=False)
+            return None
         self.fight.dest = None if tuple(cell) == R.position(self.fight.actor) else tuple(cell)
         self.fight.away = None
         self.fight.actions.rebuild_actions()  # every action judged from there
@@ -551,6 +646,8 @@ class Board:
             self.fight.away_mode, self.fight.away = False, None
         elif self.fight.then_mode:
             self.fight.then_mode, self.fight.then = False, None
+        elif self.aiming():
+            self.fight.aim = None
         else:
             self.fight.dest, self.fight.away = None, None
         view.cursor = R.position(self.fight.actor)

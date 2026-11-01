@@ -59,6 +59,8 @@ NEW_ACTION = {
 TOGGLE_DEFAULTS = {  # what switching a section on writes
     "roll": {"attack": "STR", "defense": "AGI"}
 }
+NEW_AREA = {"shape": "around", "size": 1}  # what turning an action's target to area gives it first
+AIM_RANGE = R.THROW_RANGE  # a burst's aim_range when its shape is picked
 
 
 def new_sheet_data(name: str, tier: str, style: str) -> dict:
@@ -294,7 +296,9 @@ class RecordForm(VerticalScroll):
         """A row per field, by section (an action's first sections open; a character's info line first)."""
         if self.kind == "action":
             for title, fs in SECTIONS:
-                with Collapsible(title=title, collapsed=title not in ("Basics", "Roll")):
+                with Collapsible(
+                    title=title, collapsed=title not in ("Basics", "Roll", "Area"), id=f"sec-{title.lower()}"
+                ):
                     for f in fs:
                         row = FieldRow(f)
                         self.editor.rows[f.path] = row
@@ -411,10 +415,17 @@ class Records:
     def refresh_visibility(self) -> None:
         """Show the roll's fields only while the action rolls; the step lists follow the target and the roll."""
         a = self.editor.action or {}
+        area = a.get("target") == "area"
         for path, row in self.editor.rows.items():
             root = path.split(".")[0]
             if root in TOGGLE_DEFAULTS and "." in path:
                 row.display = root in a
+            elif path == "range":  # an area reaches where its area says
+                row.display = not area
+            elif path == "area.aim_range":
+                row.display = area and get_path(a, "area.shape") == "burst"
+        for sec in self.editor.main.query("#sec-area"):
+            sec.display = area
         bare = a.get("target", "opponent") == "self" and "roll" not in a  # a self action with no roll: only on success
         for name, lst in self.editor.step_lists.items():
             next(w for w in lst.ancestors if isinstance(w, Collapsible)).display = (
@@ -462,14 +473,41 @@ class Records:
             if new == row.canon(old):
                 return
             set_path(a, path, new)
+            if path in ("target", "area.shape"):
+                self._area_follows(a, path)
         self.editor.mark_dirty()
         if path in ("id", "category") and self.editor.owner:
             self.editor.tree_pane.fill_owner(self.editor.owner, a)  # re-sort, or move it to its new category
-        if path in ("target", "roll", "roll.against"):
+        if path in ("target", "roll", "roll.against", "area.shape"):
             self.refresh_visibility()
         self.editor.show_json()
         self.editor.changed(recompute=True)
         return
+
+    def _area_follows(self, a: dict, path: str) -> None:
+        """The target turned to area (or away from it), or the shape changed: what goes with it.
+
+        An area action gets an area (NEW_AREA, or the one stashed), a roll and no range (stashed); leaving area puts
+        the range back and stashes the area. A burst gets an aim_range (AIM_RANGE), any other shape loses it.
+        """
+        stash = self.editor.stash
+        if path == "target":
+            if a.get("target") == "area":
+                if "range" in a:
+                    stash["range"] = a.pop("range")
+                a.setdefault("area", stash.pop("area", copy.deepcopy(NEW_AREA)))
+                a.setdefault("roll", stash.pop("roll", copy.deepcopy(TOGGLE_DEFAULTS["roll"])))
+            elif "area" in a:
+                stash["area"] = a.pop("area")
+                if "range" in stash:
+                    a["range"] = stash.pop("range")
+        elif get_path(a, "area.shape") == "burst":
+            a["area"].setdefault("aim_range", AIM_RANGE)
+        elif isinstance(a.get("area"), dict):
+            a["area"].pop("aim_range", None)
+        for p, r in self.editor.rows.items():  # show what changed with it
+            if p == "range" or p.startswith(("area.", "roll")):
+                r.write(get_path(a, p))
 
     def _toggle_section(self, a: dict, path: str, new: object) -> bool:
         """A section's toggle: switched on from the stash (or its defaults), off into the stash. False: no change."""
