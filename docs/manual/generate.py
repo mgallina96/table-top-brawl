@@ -18,7 +18,9 @@ is rewritten. NAME is one of:
   in the outcome's `events`, when it comes (its docstring's first paragraph) and its fields;
 - `tournament-fields` (tournaments.md): a tournament file's fields (schema.Tournament, TournamentParticipant,
   TournamentTeam) with
-  tournament.FIELD_HELP.
+  tournament.FIELD_HELP;
+- `campaign-fields` (campaigns.md): a campaign file's fields (schema.Campaign, Party, Step, Ending) with
+  campaign.FIELD_HELP.
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
 """
@@ -50,9 +52,11 @@ from fights.engine import schema as S
 from fights.engine import steps as ST
 from fights.ui.editor import steps as ES
 from fights.engine import tournament as T
+from fights.engine import campaign as C
 from fights.ui.fight import actions as FA
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
+from fights.ui.fight import campaign as FC
 from fights.ui import mapview as MV
 
 if TYPE_CHECKING:
@@ -72,6 +76,7 @@ PAGES = {
     "creature-fields": "creatures.md",
     "object-fields": "objects.md",
     "tournament-fields": "tournaments.md",
+    "campaign-fields": "campaigns.md",
 }
 SKILL_SCHEMA = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "action_schema.md"
 ALSO_IN = {"action-steps": (SKILL_SCHEMA,)}  # sections that a page outside the manual carries too
@@ -130,13 +135,20 @@ def defined(module: ModuleType, test: Callable[[type], object]) -> list:
 
 
 FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
-FIGHT_MODULES = (F, FA, FT, FS)  # fight.py and the fight screen's widget modules with keys (the bracket, the menu)
+FIGHT_MODULES = (
+    F,
+    FA,
+    FT,
+    FC,
+    FS,
+)  # fight.py and the fight screen's widget modules with keys (bracket, campaign, menu)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "StartApp",
     "HomeScreen",
     "MenuScreen",
     "FighterPickScreen",
     "TournamentPickScreen",
+    "CampaignPickScreen",
     "PlacementScreen",
     "SpawnScreen",
     "Selector",
@@ -149,6 +161,9 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "SlotScreen",
     "ScenarioApp",
     "TournamentApp",
+    "PartyScreen",
+    "PartyApp",
+    "CampaignApp",
 ]
 EDITOR_MODULES = (
     E,
@@ -368,6 +383,21 @@ def tournament_fields_section() -> list[str]:
     return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in T.FIELD_HELP.items() if n in names]
 
 
+def campaign_fields_section() -> list[str]:
+    """The `campaign-fields` section: the fields of a campaign file, its party, a step and an ending."""
+    names = [
+        *S.CAMPAIGN_FIELDS,
+        *(f"party.{k}" for k in S.PARTY_FIELDS),
+        *(f"steps.{k}" for k in S.STEP_FIELDS_CAMPAIGN),
+        *(f"endings.{k}" for k in S.ENDING_FIELDS),
+    ]
+    if missing := sorted(n for n in names if n not in C.FIELD_HELP):
+        msg = f"generate.py: campaign fields with no help in campaign.FIELD_HELP: {missing}"
+        raise SystemExit(msg)
+    out = ["| Field | What it does |", "| --- | --- |"]
+    return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in C.FIELD_HELP.items() if n in names]
+
+
 SECTIONS = {
     "keys": keys_section,
     "action-fields": lambda: fields_section(E.SECTIONS),
@@ -377,6 +407,7 @@ SECTIONS = {
     "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
     "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
     "tournament-fields": tournament_fields_section,
+    "campaign-fields": campaign_fields_section,
 }
 
 

@@ -470,9 +470,20 @@ Fields: `who` (fighter id).
 
 <!-- end generated -->
 
+## Campaigns from the command line
+
+The fight screen plays campaigns ([Campaigns](campaigns.md)), not `fights-resolve`: `--campaign NAME` starts one (its
+party screen, then its campaign screen), `--campaigns DIR` says where to find them, and `--resume` on a campaign's
+folder goes on with it.
+
+```bash
+uv run fight --campaign "Night Shift" --campaigns data/campaigns
+uv run fight --resume data/logs/2026-11-01_201500_campaign
+```
+
 ## File names
 
-Sheets, maps, scenarios, tournaments and tilesets live in files named by a random id (a uuid, such as
+Sheets, maps, scenarios, tournaments, campaigns and tilesets live in files named by a random id (a uuid, such as
 `9b2c4e1a-7f3d-4c8e-a1b2-3c4d5e6f7a8b.json`), so renaming one never moves its file or breaks a scenario that links to
 it. Use the names on the command line. To get a copy with a readable file name, use the editor's Export (ctrl+e; see
 [The editor](editor.md#file-names-and-export)).

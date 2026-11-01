@@ -13,8 +13,8 @@ actions and a strength rating for characters. It never touches a running fight's
 ## The layout
 
 - **The tree** (left): Common actions (each file, its actions by category), Creatures, Fighters (each with their own
-  actions under them), Objects, Maps, Scenarios, Tournaments, Tilesets. Fighters, maps, scenarios, tournaments and
-  tilesets can be grouped in folders (see [Folders](#folders)). Highlighting a node opens it in the middle.
+  actions under them), Objects, Maps, Scenarios, Tournaments, Campaigns, Tilesets. Fighters, maps, scenarios,
+  tournaments, campaigns and tilesets can be grouped in folders (see [Folders](#folders)). Highlighting a node opens it in the middle.
 - **The form** (middle): a row per field, grouped in sections. Hover or focus a field and the help line under the form
   says what it does. The **JSON** tab shows the same record as JSON; edit it there and apply to change several things
   at once (or the fields the form doesn't have).
@@ -62,6 +62,7 @@ The three buttons (and ctrl+n for New) act on what is highlighted in the tree, e
 | a map, Maps, or one of its folders | a map: a name, a size, walls or not | "<name> copy" | the map's file |
 | a scenario, Scenarios, or one of its folders | a scenario: a name and a map | "<name> copy" | the scenario's file |
 | a tournament, Tournaments, or one of its folders | a tournament: a name | "<name> copy" | the tournament's file |
+| a campaign, Campaigns, or one of its folders | a campaign: a name (a party of two, no steps yet) | "<name> copy" | the campaign's file |
 | a tileset, Tilesets, or one of its folders | a tileset: a copy of the open one, renamed | "<name> copy" | the tileset's file |
 | a folder (any of the above) | a record of its kind, in that folder | | the folder: its records move up |
 | a tile, in the tileset form's list | a tile | `<name>_copy` | the tile |
@@ -299,6 +300,17 @@ The right panel shows the checks and a summary: who is in it by side, each zone'
 objects, the objectives and waves. Unsaved changes to a map count: paint a wall under a preset and the scenario's
 check says so at once.
 
+## Campaigns
+
+Select a campaign under Campaigns (`--campaigns DIR`, default `data/campaigns/`): its name, briefing, party size and
+roster, its start step, then one step at a time (picked in the step list, added, removed or moved) with its id,
+scenario, side, briefing, texts and its rows of flags it sets, fighters who join and ways on, then the endings.
+[Campaigns](campaigns.md#in-the-editor) walks through the form and its checks. Saving refuses a campaign with errors
+(a step with no way on after a loss, say) and shows its warnings in the right panel, beside a summary of every step
+and where it can go.
+
+![The campaign form](images/editor-campaign.svg)
+
 ## Tilesets
 
 Select a tileset under Tilesets (dark, light, ascii, and any you make). The form has its name, the floor tile, how
@@ -326,6 +338,7 @@ by the theme), the map painter, the placer and the tile pickers show your unsave
 uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles light
 ```
 
-`--common`, `--creatures`, `--objects`, `--fighters`, `--maps`, `--scenarios` and `--tilesets` choose the folders
+`--common`, `--creatures`, `--objects`, `--fighters`, `--maps`, `--scenarios`, `--tournaments`, `--campaigns` and
+`--tilesets` choose the folders
 (or, for the first three, a single file); `--tiles` the tileset the painter draws with
 ([Maps](maps.md#tiles-and-tilesets)).

@@ -82,7 +82,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `engine/dice.py`, `events.py`, `narration.py` | named dice; typed events and the outcome; words |
 | `engine/expect.py`, `ai.py` | expectations from the steps; the AI |
 | `engine/rating.py`, `balance.py` | the strength rating (duels between AIs); the lint and action analysis |
-| `engine/objectives.py`, `tournament.py`, `tilesets.py`, `filenames.py` | scenario objectives; tournaments; tilesets; `<uuid4>.json` names and `fights-uuid-names` |
+| `engine/objectives.py`, `tournament.py`, `campaign.py`, `tilesets.py`, `filenames.py` | scenario objectives; tournaments; campaigns; tilesets; `<uuid4>.json` names and `fights-uuid-names` |
 | `ui/mapview.py`, `ui/ticks.py` | the map widget and the shared timers |
 | `ui/fight/`, `ui/editor/` | the areas of the fight screen and of the editor |
 | `fight.py`, `editor.py` | the two Textual apps |
@@ -117,7 +117,8 @@ balance and the editor never open a fight on disk.
 A fight folder (`data/logs/<date>_<time>/`, the CLI's is `data/logs/cli/`) holds: `fight.commands` (a header with
 the seed and the opening state, then JSON lines `{op, ...}`), `fight.state` (the current state, `STATE_VERSION`,
 written atomically), `fight.settings` (the fight screen's own settings: sheets, zones, the map), the narrator's
-`narration.txt`, and for a tournament `tournament.json`. Replaying the commands on the opening state with the
+`narration.txt`, and for a tournament `tournament.json` (a campaign's folder holds `campaign.json` beside a fight
+folder per step). Replaying the commands on the opening state with the
 recorded dice reproduces the fight (`R.replay(folder)` names the entry where it stops being reproducible, for
 example an edited sheet). Undo is "take the last entry (or the last turn) off the log and go back to the state
 before it". Older files load through one migration chain on read (`read_state()`, `state_from_record()`:
