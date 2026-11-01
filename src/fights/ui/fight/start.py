@@ -1,10 +1,10 @@
-"""The start menu: what bare `fight` opens (the home: New, a fight, scenario, tournament or campaign; Resume, a saved run).
+"""The start menu: what bare `fight` opens (the home: New, a fight, scenario, tournament or campaign; Resume, a run).
 
 `fight.main()` with nothing on the command line saying what to play runs `menu()`: the `StartApp` runs and returns
 a `Choice` (or None: quit), the choice is turned into the command line's arguments (`--resume`, sheets and
-`--creature`, the scenario picker, `--tournament`, `--campaign`) and run through `fight.run_target()` (the same paths the command
-line takes), then the menu runs again with its lists read again, one app at a time. An error of the path that ran
-(a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
+`--creature`, the scenario picker, `--tournament`, `--campaign`) and run through `fight.run_target()` (the same paths
+the command line takes), then the menu runs again with its lists read again, one app at a time. An error of the path
+that ran (a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
 """
 
 from __future__ import annotations
@@ -84,7 +84,8 @@ NEW = {  # the menu's first entries: id -> (label, the line under it, what the d
 class Choice:
     """What the start menu hands main(): `kind` (RESUME, FIGHT, SCENARIO, TOURNAMENT or CAMPAIGN).
 
-    `path`: the folder to resume, or the tournament or campaign file; `sheets` and `creatures` (ids, one per creature): a fight's.
+    `path`: the folder to resume, or the tournament or campaign file; `sheets` and `creatures` (ids, one per
+    creature): a fight's.
     """
 
     kind: str
@@ -137,9 +138,13 @@ def campaign_run(folder: Path) -> dict:
             progress = "the end: " + ("a win" if won else "a loss")
         else:
             progress = f"next: {state.step(state.next)['scenario_name']}"
-        return _run(folder, CAMPAIGN, state.record["name"], progress=progress, fighters=[
-            state.name_of(n) + (" (dead)" if n in state.dead else "") for n in state.party
-        ])
+        return _run(
+            folder,
+            CAMPAIGN,
+            state.record["name"],
+            progress=progress,
+            fighters=[state.name_of(n) + (" (dead)" if n in state.dead else "") for n in state.party],
+        )
     except (SystemExit, KeyError, TypeError, ValueError, AttributeError, IndexError, StopIteration) as e:
         return _run(folder, CAMPAIGN, folder.name, error=str(e) or type(e).__name__)
 
@@ -163,8 +168,8 @@ def saved_runs(logs: str | Path) -> list[dict]:
     """The runs of the logs folder that can be resumed, newest first (by folder name).
 
     Each top-level folder holding a campaign (C.STATE_FILE), a tournament (T.STATE_FILE) or a fight (F.SETTINGS),
-    the CLI's `cli` folder left out: {path, kind (CAMPAIGN, TOURNAMENT, SCENARIO or FIGHT), name, started, progress, fighters, map, error (why it can't be
-    read, else None)}. Only the small settings and state files are read.
+    the CLI's `cli` folder left out: {path, kind (CAMPAIGN, TOURNAMENT, SCENARIO or FIGHT), name, started,
+    progress, fighters, map, error (why it can't be read, else None)}. Only the small settings and state files are read.
     """
     root = Path(logs)
     if not root.is_dir():
@@ -665,8 +670,8 @@ class MenuScreen(PanelKeys, PickFrame, Screen):
     """New's or Resume's list beside a pane that says what the highlighted entry is; Esc back to the home.
 
     New lists New fight, New scenario, New tournament and New campaign; Resume the logs folder's runs (saved_runs()).
-    Enter (or a click) opens the highlighted entry: New fight, New tournament and New campaign push their screens, New scenario and a saved
-    run end the app with their Choice (a run that can't be read says why and stays).
+    Enter (or a click) opens the highlighted entry: New fight, New tournament and New campaign push their screens, New
+    scenario and a saved run end the app with their Choice (a run that can't be read says why and stays).
     """
 
     HELP_GROUP = "New and Resume"
@@ -799,7 +804,7 @@ class StartApp(App):
         campaigns: str | Path | None = None,
         note: str = "",
     ) -> None:
-        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments, --campaigns), `note` shown."""
+        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments, --campaigns); `note`."""
         super().__init__()
         self.folders = {
             "logs": logs,
@@ -881,8 +886,8 @@ class StartApp(App):
 def choice_args(args: argparse.Namespace, choice: Choice) -> argparse.Namespace:
     """The command line's arguments for `choice`.
 
-    A copy of `args` with --resume, the sheets and --creature, --tournament or --campaign set (the paths change what they get,
-    so the menu's own are never touched).
+    A copy of `args` with --resume, the sheets and --creature, --tournament or --campaign set (the paths change what
+    they get, so the menu's own are never touched).
     """
     run = argparse.Namespace(**{k: copy.copy(v) for k, v in vars(args).items()})
     if choice.kind == RESUME:

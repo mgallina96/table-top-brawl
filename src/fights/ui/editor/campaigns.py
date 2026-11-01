@@ -243,6 +243,7 @@ class CampaignForm(VerticalScroll):
             ol.highlighted = min(max(at or 0, 0), ol.option_count - 1)
         anyone = "" if roster else "(no roster: any fighter of the fighters folder or common creature can come)"
         self.query_one("#cp-anyone", Static).update(Text(anyone, "dim"))
+        ol.display = bool(roster)
 
     def person_label(self, i: int, p: dict) -> Text:
         """A roster or join entry: number, who (sheet name, or creature)."""
@@ -320,9 +321,8 @@ class CampaignForm(VerticalScroll):
         """A `next` row: the result, the flags, the not_flags, the go, an up and an x."""
         result = o.get("result") if o.get("result") in ("win", "lose") else ANY
         go = o.get("go")
-        go_sel = Select(self.go_options(go), name=f"nextgo:{i}", prompt="(go)", compact=True)
-        if isinstance(go, str) and go:
-            go_sel.value = go
+        value = go if isinstance(go, str) and go else Select.BLANK
+        go_sel = Select(self.go_options(go), value=value, name=f"nextgo:{i}", prompt="(go)", compact=True)
         return Horizontal(
             Select(RESULT_OPTIONS, value=result, allow_blank=False, name=f"nextresult:{i}", compact=True),
             Input(flags_text(o.get("flags")), name=f"nextflags:{i}", compact=True, tooltip="Flags all set"),
@@ -407,7 +407,9 @@ class CampaignForm(VerticalScroll):
         what, _, i = (ev.input.name or "").partition(":")
         if wid in TEXT_FIELDS:
             key = TEXT_FIELDS[wid]
-            self.edit(lambda d: d.__setitem__(key, value) if value or key in KEEP_BLANK else d.pop(key, None), rows=False)
+            self.edit(
+                lambda d: d.__setitem__(key, value) if value or key in KEEP_BLANK else d.pop(key, None), rows=False
+            )
         elif wid == "cp-size":
             text = value.strip()
             size: object = int(text) if text.isdigit() else text

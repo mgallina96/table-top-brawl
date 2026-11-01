@@ -1,9 +1,9 @@
-"""A campaign on the fight screen: the party picker (PartyApp), the campaign screen (CampaignApp), a step's fight
-(StepApp) and the loop between them.
+"""A campaign on the fight screen: the party picker, the campaign screen, a step's fight and the loop between them.
 
-`fight.py --campaign NAME|PATH` (and the start menu's New campaign) calls `run_campaign()`: the party is picked, the
-campaign's state starts in a new folder, then `play()` runs the campaign screen, which hands over the next step with
-the fighters picked for its slots (the slot screen, restricted to the living party), the step runs as a `StepApp`
+The party picker is `PartyApp`, the campaign screen `CampaignApp`, a step's fight `StepApp`. `fight.py --campaign
+NAME|PATH` (and the start menu's New campaign) calls `run_campaign()`: the party is picked, the campaign's state starts
+in a new folder, then `play()` runs the campaign screen, which hands over the next step with the fighters picked for
+its slots (the slot screen, restricted to the living party), the step runs as a `StepApp`
 (the fight screen on the step's scenario, ending at its outcome), then the campaign screen again, one app at a time.
 `--resume` on a campaign's folder calls `resume_campaign()`: the campaign screen, or the step in progress. The
 campaign's state is the engine's `CampaignState` (src/fights/engine/campaign.py), saved in the campaign's folder.
@@ -582,8 +582,10 @@ def resumed_step_app(state: C.CampaignState, args: argparse.Namespace) -> StepAp
 
 
 def unfinished(state: C.CampaignState) -> bool:
-    """A step begun and not recorded whose fight folder holds a fight to go on with (a step begun with no fight
-    saved yet is dropped: the campaign screen comes back)."""
+    """A step begun and not recorded whose fight folder holds a fight to go on with.
+
+    A step begun with no fight saved yet is dropped (saved): the campaign screen comes back.
+    """
     folder = state.step_folder()
     if folder is None:
         return False

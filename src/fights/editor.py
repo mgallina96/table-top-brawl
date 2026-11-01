@@ -418,6 +418,7 @@ class EditorApp(App):
     .cpend { grid-size: 4; grid-columns: 1fr 10 2fr 3; }
     .cprow Button { min-width: 3; }
     .cprow Input, .cprow Select { width: 100%; }
+    #cp-scenario { width: 1fr; content-align: left middle; text-align: left; }
     .tnline { height: 1; margin-bottom: 1; }
     .tnline Label { width: 14; }
     .tnline Input { width: 1fr; }

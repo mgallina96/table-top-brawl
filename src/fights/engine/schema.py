@@ -1869,7 +1869,7 @@ def _fate(v: object) -> object:
     if v in (*RESULTS, ALWAYS):
         return v
     if isinstance(v, dict) and len(v) == 1:
-        (k, pid), = v.items()
+        ((k, pid),) = v.items()
         if k in FATES and isinstance(pid, str) and SNAKE.fullmatch(pid):
             return v
     fail('must be "win", "lose", "always", or one of {"alive" | "dead" | "fled": a preset id}')

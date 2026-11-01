@@ -945,7 +945,10 @@ def campaign_lint(
     }
     steps, endings = data["steps"], data.get("endings", [])
     ids = [x["id"] for x in [*steps, *endings]]
-    errors += [f"id {i!r} is used twice (steps and endings share their ids)" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    errors += [
+        f"id {i!r} is used twice (steps and endings share their ids)"
+        for i in sorted({i for i in ids if ids.count(i) > 1})
+    ]
     if data["start"] not in {st["id"] for st in steps}:
         errors.append(f"start: unknown step {data['start']!r}")
     errors += _party_errors(data["party"], hooks)
@@ -1024,7 +1027,9 @@ def _campaign_warnings(data: dict) -> list[str]:
     """campaign_lint()'s warnings: a step or an ending nothing goes to, a flag tested and never set."""
     steps, endings = data["steps"], data.get("endings", [])
     gone_to = {o["go"] for st in steps for o in st["next"]}
-    out = [f"steps: {st['id']}: no step goes here" for st in steps if st["id"] != data["start"] and st["id"] not in gone_to]
+    out = [
+        f"steps: {st['id']}: no step goes here" for st in steps if st["id"] != data["start"] and st["id"] not in gone_to
+    ]
     out += [f"endings: {e['id']}: no step goes here" for e in endings if e["id"] not in gone_to]
     set_flags = {r["flag"] for st in steps for r in st.get("sets", [])}
     tested = [f for st in steps for o in st["next"] for f in [*o.get("flags", []), *o.get("not_flags", [])]]

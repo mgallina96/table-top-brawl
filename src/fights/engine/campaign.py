@@ -393,16 +393,7 @@ class CampaignState(T.RunState):
         cur = self.current
         st = self.step(cur["step"])
         result = step_result(outcome, st["side"])
-        for fid in cur["fighters"]:
-            s = statuses.get(fid)
-            if s is None:
-                continue
-            if R.dead_status(s):
-                self.status[fid] = copy.deepcopy(s)
-                if fid not in self.dead:
-                    self.dead.append(fid)
-            else:
-                self.status[fid] = carry(s)
+        self.carry_party(cur["fighters"], statuses)
         text = st.get("win_text" if result == WIN else "lose_text") or outcome.get("text") or ""
         self.history.append(
             {
@@ -415,22 +406,39 @@ class CampaignState(T.RunState):
             }
         )
         self.current = None
-        if not self.living():
-            self.end(S.PARTY_LOST)
+        if self.living():
+            self.go_on(st, result, fates)
         else:
-            for rule in st["sets"]:
-                if rule["flag"] not in self.flags and rule_holds(rule["when"], result, fates):
-                    self.flags.append(rule["flag"])
-            for j in st["joins"]:
-                if join_holds(j["when"], result, self.flags):
-                    self.add_fighter(j)
-            go = next_go(st["next"], result, self.flags)
-            if go is None or self.ending_record(go) is not None:
-                self.end(go or S.PARTY_LOST)
-            else:
-                self.next = go
+            self.end(S.PARTY_LOST)
         self.save()
         return result
+
+    def carry_party(self, fighters: Iterable[str], statuses: dict[str, dict]) -> None:
+        """The step's `fighters` out of it: the dead out for good, the others carry() on (no status: unchanged)."""
+        for fid in fighters:
+            s = statuses.get(fid)
+            if s is None:
+                continue
+            if R.dead_status(s):
+                self.status[fid] = copy.deepcopy(s)
+                if fid not in self.dead:
+                    self.dead.append(fid)
+            else:
+                self.status[fid] = carry(s)
+
+    def go_on(self, st: dict, result: str, fates: dict[str, str]) -> None:
+        """After step `st`: its flags whose `when` holds set, its joins whose `when` holds in, the way on taken."""
+        for rule in st["sets"]:
+            if rule["flag"] not in self.flags and rule_holds(rule["when"], result, fates):
+                self.flags.append(rule["flag"])
+        for j in st["joins"]:
+            if join_holds(j["when"], result, self.flags):
+                self.add_fighter(j)
+        go = next_go(st["next"], result, self.flags)
+        if go is None or self.ending_record(go) is not None:
+            self.end(go or S.PARTY_LOST)
+        else:
+            self.next = go
 
     def end(self, eid: str) -> None:
         """The campaign ends at the ending `eid`: nothing more to play."""
