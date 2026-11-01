@@ -113,7 +113,7 @@ class Stow(Step):
     stage = "own"
     SLOT = 14.5
 
-    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
         """Something in hand that fits in the pack."""
         held = R.st(c.actor).get("holding")
         return R.pack_problem(c.actor, held) if held else "nothing in hand to stow"
@@ -126,7 +126,7 @@ class Stow(Step):
             ctx.sa["holding"] = None
             ctx.ev.emit(EV.ItemStowed(who=R.fid(ctx.actor), item=held["name"], source="hand"))
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
         return ["Puts what they hold into the pack"]
 
@@ -135,7 +135,7 @@ class Stow(Step):
         held = R.st(ctx.actor).get("holding")
         return [Expect(EV.ItemStowed, 1.0 if held else 0.0, on="self", what=held["name"] if held else "")]
 
-    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
         """The attacker holds a light object."""
         if not R.st(sc["actor"]).get("holding"):
             held = _b().object_with(SPARE_TAG)
@@ -152,7 +152,7 @@ class Draw(Step):
     stage = "own"
     SLOT = 14.6
 
-    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
         """An item of the pack; what is held must fit in the pack with that item out of it."""
         if why := item_problem(c.actor, c.obj):
             return why
@@ -173,7 +173,7 @@ class Draw(Step):
         ctx.sa["holding"] = drawn
         ctx.ev.emit(EV.ItemDrawn(who=R.fid(ctx.actor), item=drawn["name"], stowed=held["name"] if held else None))
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
         return ["Takes the chosen pack item into the hand (i), putting what they hold away"]
 
@@ -185,7 +185,7 @@ class Draw(Step):
         stowed = held["name"] if held else None
         return [Expect(EV.ItemDrawn, 1.0, on="self", what=ctx.obj["name"], data={"stowed": stowed})]
 
-    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
         """The attacker's pack has a light object, and the command names its first item."""
         _pack_something(sc, None)
 
@@ -199,7 +199,7 @@ class ThrowHeld(Step):
     stage = "range_first"
     SLOT = 7.0
 
-    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
         """Within throwing range."""
         d = R.throw_dist(c.actor, c.target, c.grid)
         return "too far to throw" if d is not None and d > R.THROW_RANGE else None
@@ -211,11 +211,11 @@ class ThrowHeld(Step):
             R.drop_held(ctx.actor, at=R.position(ctx.target))
             ctx.ev.emit(EV.ObjectThrown(by=R.fid(ctx.actor), item=held["name"], to=R.position(ctx.target)))
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
         return ["Thrown: leaves the hand, hit or miss"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
         """`ObjectThrown`, when the actor holds something."""
         return [Expect(EV.ObjectThrown, 1.0 if R.st(ctx.actor).get("holding") else 0.0, on="self")]
 
@@ -236,7 +236,7 @@ class BreakHeld(Step):
     arranged = False  # the held object comes with requires.holding_tag
     SLOT = 9.5
 
-    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002
+    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
         """It follows the damage of a held object."""
         if not any(s.get("held") for s in Q.steps(a, "damage")):
             return "needs a damage step with held: true"
@@ -251,11 +251,11 @@ class BreakHeld(Step):
                 _sweep(ctx, held["name"], R.position(ctx.target))
             ctx.ev.emit(EV.ObjectBroke(by=R.fid(ctx.actor), item=held["name"]))
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
         return ["A breakable object breaks on a hit"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
         """`ObjectBroke`, when what the actor holds is breakable (a thrown one is already lost: no chance)."""
         held = R.st(ctx.actor).get("holding") or {}
         if Q.thrown(ctx.a):  # the throw already loses it (ObjectThrown); a hit only breaks it where it landed

@@ -16,7 +16,7 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights import editor as E
-from test_editor import data, drive, fewer_sims, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
+from test_editor import data, drive, fewer_sims, fresh_sheet, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
 
 
@@ -773,8 +773,6 @@ def test_a_creature_does_not_export(data, monkeypatch):
 @pytest.mark.tui_editor
 def test_packing_a_sheet(data):
     """editor, "Packing a sheet": the pack row writes the common records into the starting status, nothing else."""
-    from test_editor import fresh_sheet  # noqa: PLC0415
-
     path = fresh_sheet(data)
     before = json.loads(path.read_text(encoding="utf-8"))
 
@@ -826,8 +824,6 @@ def test_a_weight_of_its_own(data):
 @pytest.mark.tui_editor
 def test_too_much_to_carry(data):
     """editor, "Too much to carry": a pack past 2 x STR + 2 is a lint error and ctrl+s refuses."""
-    from test_editor import fresh_sheet  # noqa: PLC0415
-
     path = fresh_sheet(data)
     before = path.read_bytes()
 
@@ -849,8 +845,6 @@ def test_too_much_to_carry(data):
 @pytest.mark.tui_editor
 def test_a_personal_pack_object_round_trips(data):
     """A pack with a personal object: opened and saved without edits, the sheet is the same."""
-    from test_editor import fresh_sheet  # noqa: PLC0415
-
     path = fresh_sheet(data)
     d = json.loads(path.read_text(encoding="utf-8"))
     d["starting_status"]["pack"] = [{"name": "lucky coin", "tags": ["light"]}]

@@ -16,7 +16,7 @@ import json
 
 import pytest
 
-from conftest import ScriptedDice, common, put, rec, state_of, status
+from conftest import ScriptedDice, clinch, common, put, rec, state_of, status
 from fights.engine import ai as AI
 from fights.engine import balance as B
 from fights.engine import dice as D
@@ -159,8 +159,6 @@ class TestDrawAndStow:
         assert refused(a, "draw", item=0) == "nothing in the pack"
 
     def test_stow_and_draw_in_a_clinch_but_not_prone(self, pair):
-        from conftest import clinch  # noqa: PLC0415
-
         a, b = pair
         put(a, holding=obj("pocket knife"), pack=items(["kitchen knife"]))
         clinch(a, b)
