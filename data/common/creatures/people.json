@@ -15,8 +15,7 @@
         "NRV": 5
       },
       "tags": [
-        "male",
-        "medium"
+        "male"
       ],
       "actions": [
         {
@@ -98,8 +97,7 @@
         "NRV": 5
       },
       "tags": [
-        "female",
-        "medium"
+        "female"
       ],
       "actions": [
         {
@@ -181,8 +179,7 @@
         "NRV": 5
       },
       "tags": [
-        "female",
-        "medium"
+        "female"
       ],
       "actions": [
         {
@@ -265,8 +262,7 @@
       },
       "speed": 5,
       "tags": [
-        "male",
-        "medium"
+        "male"
       ],
       "actions": [
         {
@@ -451,8 +447,7 @@
       },
       "speed": 5,
       "tags": [
-        "female",
-        "medium"
+        "female"
       ],
       "actions": [
         {

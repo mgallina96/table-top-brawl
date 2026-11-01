@@ -93,7 +93,6 @@
       ],
       "tags": [
         "machine",
-        "medium",
         "male"
       ]
     },
@@ -231,9 +230,9 @@
           ]
         }
       ],
+      "size": "small",
       "tags": [
         "machine",
-        "small",
         "swarm"
       ]
     }

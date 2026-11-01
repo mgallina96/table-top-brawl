@@ -52,6 +52,8 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **tags** (optional): a list of snake_case words for what the character *is* that some actions care about, e.g. `["cop", "armored"]` or `["priest"]`. Actions ask for them with `requires.self_tags` / `target_tags` (all of them) or `self_tags_any` / `target_tags_any` (one of them). Add a tag only when an action, theirs or someone else's, uses it, and reuse the words already used by other sheets and creatures.
 
+**size** (optional): `small`, `medium` (the default: leave it out), `large` or `huge`. It is the room they take on the map (large 2×2 cells, huge 3×3), and nobody smaller can throw, drag, push, pin or hold them. Almost every person is medium: give `small` to a child-sized character or an animal, `large` only to someone truly giant. Never put a size in `tags`. Actions can ask for sizes with `requires.self_size` / `target_size` (`{"min": "large"}`) and `target_vs_self` (`smaller`, `not_larger`, `same`, `not_smaller`, `larger`).
+
 **creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in the repo's `data/common/creatures/` folder, spawned per fight.
 
 ## Actions

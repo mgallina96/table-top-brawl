@@ -139,9 +139,9 @@
                     ]
                 }
             ],
+            "size": "large",
             "tags": [
-                "male",
-                "large"
+                "male"
             ]
         },
         {
@@ -157,9 +157,9 @@
                 "WIT": 6,
                 "NRV": 9
             },
+            "size": "large",
             "tags": [
-                "male",
-                "large"
+                "male"
             ],
             "actions": [
                 {
@@ -285,8 +285,7 @@
                 "NRV": 7
             },
             "tags": [
-                "female",
-                "medium"
+                "female"
             ],
             "actions": [
                 {
