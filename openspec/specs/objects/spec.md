@@ -13,7 +13,8 @@ from d4 to d12), `damage_stat` (a stat or "A|B"), `bleeds` (true/false), `inflic
 −10 to +3), `use` (what using it does, at least one of: `heal` dice; `stamina` a non-zero number, negative taking
 stamina; `remove` a list of conditions; `gives` a list of conditions, each a name or `{cond, turns, check}`; `hurt`
 the HP it costs, a number of at least 1 or `{hp, check}`; a `check` is `{stat, dc}`) and `uses` (how many times it can
-be used, at least 1, absent meaning 1). An object with `use` SHALL carry the tag `consumable`, and the tag
+be used, at least 1, absent meaning 1) and `weight` (at least 1; absent, it is derived: inventory, Weight and
+capacity). An object with `use` SHALL carry the tag `consumable`, and the tag
 `consumable` or a `uses` SHALL need a `use`. The same record SHALL be used on the ground, in a character's hands and in common templates, and copying an
 object SHALL copy the whole record, its `uses` left included.
 
@@ -51,6 +52,11 @@ object SHALL copy the whole record, its `uses` left included.
 - **WHEN** an object is `{"name": "pills", "tags": ["consumable"], "use": {}}`, and another has `"use": {"stamina": 0}`
 - **THEN** both are rejected, the first saying a `use` needs at least one of heal, stamina, remove, gives or hurt
 
+#### Scenario: A heavy sack
+
+- **WHEN** an object is `{"name": "sack of coins", "tags": ["throwable"], "weight": 6}`, and another has `"weight": 0`
+- **THEN** the first is accepted and the second rejected
+
 ### Requirement: The ground pool
 
 Objects on the ground SHALL be the fight state's `ground` (a tuple of entries in each state), saved as the `ground`
@@ -76,7 +82,9 @@ A pick-up action SHALL take an object: it is held by the actor (a copy), and if 
 the ground (not a new object, not just the same name) it SHALL be removed from the ground. A ground entry SHALL be on
 the actor's cell or next to it after the turn's move, or the pick-up SHALL be refused ("bottle is out of reach"). A
 new scene object SHALL leave the ground alone. Every stat in the object's `requires` SHALL be met, or the pick-up
-SHALL be refused, naming the missing stats. The common `pick_up` SHALL need empty hands and no clinch.
+SHALL be refused, naming the missing stats. The common `pick_up` SHALL need empty hands and no clinch. A pick-up with
+`into: "pack"` SHALL put the object into the actor's pack instead of the hand, whatever they hold, refused when it
+doesn't fit (inventory, Weight and capacity).
 
 #### Scenario: Too heavy
 
@@ -92,6 +100,11 @@ SHALL be refused, naming the missing stats. The common `pick_up` SHALL need empt
 
 - **WHEN** a bottle lies 3 cells away and the actor moves next to it and picks it up
 - **THEN** they hold the bottle
+
+#### Scenario: Into the pack
+
+- **WHEN** A holding a bat picks up a stone by its ground index with `into: "pack"`
+- **THEN** A holds the bat, the stone is in A's pack, and the ground has no stone
 
 ### Requirement: Damage of a held object
 
@@ -311,4 +324,14 @@ a downed or unconscious person.
 
 - **WHEN** A holds a bandage and B is 3 cells away
 - **THEN** `use_item_on` B is refused for range
+
+### Requirement: Bulky common objects
+
+The common objects `chair`, `bar stool`, `water bucket`, `big stone`, `pool cue` and `basketball` SHALL carry the tag
+`bulky`.
+
+#### Scenario: A bulky chair
+
+- **WHEN** the common chair is spawned
+- **THEN** its tags include `bulky`
 
