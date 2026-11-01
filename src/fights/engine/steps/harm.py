@@ -117,14 +117,7 @@ class Heal(Step):
         target = ctx.target
         if R.dead(target):
             return
-        ts = R.st(target)
-        was_down = ts["hp"] <= 0
-        healed = ctx.dice.roll("heal", target, p["dice"])
-        ts["hp"] = min(ts["max_hp"], ts["hp"] + healed)
-        ctx.ev.emit(EV.Healed(who=R.fid(target), amount=healed))
-        if was_down and ts["hp"] > 0:
-            ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
-            ctx.ev.emit(EV.BackUp(who=R.fid(target)))
+        R.restore_hp(target, ctx.dice.roll("heal", target, p["dice"]), ctx.ev)
 
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """The dice."""

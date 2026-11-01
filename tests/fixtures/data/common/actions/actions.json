@@ -1832,6 +1832,48 @@
           "step": "break_held"
         }
       ]
+    },
+    {
+      "id": "use_item",
+      "name": "use what's in hand",
+      "description": "uses up what they hold on themselves: a bandage, pills, a swig from a flask",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "holding_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held"
+        }
+      ]
+    },
+    {
+      "id": "use_item_on",
+      "name": "use it on them",
+      "description": "uses what they hold on someone next to them: binds a wound, waves salts under a nose",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "requires": {
+        "holding_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held"
+        }
+      ]
     }
   ]
 }

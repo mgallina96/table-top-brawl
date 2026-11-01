@@ -280,6 +280,20 @@ class Disarmed(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ItemUsed(Event):
+    """`by` used the consumable `item` on `on` (themselves or someone else), `left` uses remaining (0: it is gone).
+
+    `stamina` is the stamina it gave (negative: took), as it changed.
+    """
+
+    by: FighterId
+    on: FighterId
+    item: str
+    left: int
+    stamina: int = 0
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Dropped(Event):
     """`who` dropped `item` (down, out cold, prone, dead)."""
 
@@ -292,7 +306,7 @@ class Dropped(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Damaged(Event):
-    """`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall).
+    """`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use).
 
     `max_hp` sets how it reads.
     """
@@ -399,7 +413,7 @@ class WokeUp(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Checked(Event):
-    """A check of `who`: `check` is nerve, pass_out, yield, resist, steady or spread."""
+    """A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread or use_check."""
 
     who: FighterId
     check: str

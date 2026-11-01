@@ -363,7 +363,7 @@ def idle(
             return False
         to = (m.get("then") if isinstance(m, dict) else m.then) or to
     # walking up to an enemy (marches()) is progress, even one beyond the scene this move was scored in
-    if Q.move(a) or Q.flee(a) or Q.picks_up(a) or Q.heal(a) or marches(m):
+    if Q.move(a) or Q.flee(a) or Q.picks_up(a) or Q.heal(a) or Q.uses_held(a) or marches(m):
         return False
     if any(harm_of(c) > 0 for c in Q.removes(a, "self")):
         return False
@@ -476,6 +476,7 @@ FINISH_WORTH = 6.0  # "can finish them": the damage brings the enemy to the goal
 GETTING_UP = 8.0  # a prone actor getting up (tempo, not a snapshot of trouble)
 LOW_BREATH = 5.0  # catching breath when low on stamina ...
 SPARE_BREATH = 0.3  # ... else
+BREATH = 4  # the stamina the common catch_breath gives before END: LOW_BREATH is the worth of that much when low
 FLEE_AGAINST = -20.0  # fleeing from a fight one doesn't want out of
 
 # a Part: its label, its amount for the actor, its style knob, and what it adds to the harm done to an enemy
@@ -549,12 +550,16 @@ def worth(e: Expect, look: Look) -> list[Part]:
     return _worth_self(e, look) if e.on == "self" else _worth_target(e, look)
 
 
-def _worth_self(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911  one answer per kind of event
+def _worth_self(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911, PLR0912  one answer per kind of event
     """worth() of a fact about the actor: their costs and gains, whoever the target is."""
     c, ev, own = look.actor, e.event, look.a.get("target", "opponent") == "self"
     mean = dist_mean(e.dist) if e.dist else 1.0
     if ev == "stamina":
+        if mean < 0:  # a gain (a consumable's): worth as much as catching breath when low
+            return [Part("stamina back", e.p * stamina_gain_worth(c, -mean), "stamina")]
         return [Part("stamina", -stamina_cost(c, mean), "stamina")]
+    if ev in (EV.Healed, EV.BackUp):
+        return [Part("healing" if ev is EV.Healed else "back on their feet", -trouble_of(e, c))]
     if ev is EV.CaughtBreath:
         s = R.st(c)
         low = s["stamina"] <= LOW_STAMINA or s["stamina"] < s["max_stamina"] / 3
@@ -582,7 +587,7 @@ def _worth_self(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911  one answ
     return []
 
 
-def _worth_target(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911  one answer per kind of event
+def _worth_target(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911, PLR0912  one answer per kind of event
     """worth() of a fact about the defender: signed by side, a buff on an ally by how ready they are for it."""
     actor, t, ev = look.actor, look.target, e.event
     friend = allied(actor, t, look.sides)
@@ -603,6 +608,9 @@ def _worth_target(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911  one an
             sure = FINISH_WORTH * e.p * sum(q for v, q in e.dist if s["hp"] - v <= goal)
             out.append(Part("can finish them", sure, "damage", sure))
         return out
+    if ev == "stamina":  # what a consumable gives or takes
+        x = trouble_of(e, t)
+        return [Part("stamina", _signed(x, friend=friend), None, _h(x, friend=friend))]
     if ev in (EV.Healed, EV.BackUp, EV.Disarmed):
         x = trouble_of(e, t)
         label = {EV.Healed: "healing", EV.BackUp: "back on their feet", EV.Disarmed: "disarm"}[ev]
@@ -1170,6 +1178,16 @@ def held(c: dict) -> bool:
 def spare(c: dict, stamina: int) -> bool:
     """Someone held down with `stamina` left still has plenty: all they can do with it is struggle."""
     return held(c) and stamina >= R.st(c)["max_stamina"] / 2
+
+
+def stamina_gain_worth(c: dict, gain: float) -> float:
+    """What `gain` stamina back is worth to `c`: catching breath's worth per point of BREATH when low, else its points.
+
+    Low is catching breath's low (LOW_STAMINA or less, or under a third of the maximum).
+    """
+    s = R.st(c)
+    low = s["stamina"] <= LOW_STAMINA or s["stamina"] < s["max_stamina"] / 3
+    return LOW_BREATH * gain / BREATH if low else STAMINA_WEIGHT * gain
 
 
 def stamina_cost(c: dict, cost: int) -> float:

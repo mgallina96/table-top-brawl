@@ -22,7 +22,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | on_crit | list of steps | also, on a crit (margin ≥ 5) |
 | on_miss | list of steps | on a miss: the price of a wild swing |
 
-A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
+A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `use_held`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
 
 <!-- generated: action-steps -->
 
@@ -236,6 +236,16 @@ Goes in `on_hit`, `on_crit`; opponent actions only; at most once.
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
+### `use_held`
+
+The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise.
+
+Goes in `on_hit`, `on_crit`; any action; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
 ### `submission`
 
 A hold: each hit adds 1 to the defender's progress; at lock_at they are locked.
@@ -347,4 +357,4 @@ A holder who can't act (down, unconscious) lets go: whoever they pinned is relea
 Score = (average damage + 1.5 × number of on_hit `condition` steps on the defender + roll.to_hit) / cost. Common strikes score 1.3–3.5; the builder warns above 4.5. Ways to pay for a strong effect: higher cost, negative to_hit, a `min_margin` on the condition, a requirement (range, holding, condition on the target), `on_miss_self`, or `self_damage`. Grapples without damage are balanced by what they set up (prone, pinned, clinch), so keep them at cost 2–4.
 
 ## Common pool
-`common_actions/` (every `.json` file in it and its subfolders, each with an `actions` list) is the pool every character can always use, minus the actions whose `requires.self_type` excludes their creature type (hand, object and speech moves are humanoid only; a beast keeps movement, `break_free`, `guard`, `brace`, `catch_breath`, `get_up`, `scramble_up`, `wait`, `tackle`, `pin`, `press`, `fear`) (copy of the repo's `data/common/actions/`; includes `help`, which heals a downed target for 1d4). The resolver checks legality: range, stamina, conditions, scene tags and `min_stat` gates (tackle STR 5, kick AGI 4, throw TEC 5, choke TEC 5, arm_bar TEC 5, compel_duel WIT 7). The pool also has `compel_duel` (from apart, WIT vs NRV: on a hit the defender's next turn must be `close_in` towards the caller), `get_up` (automatic, only when nobody is clinched with them) and `scramble_up` (getting up in a clinch: must beat every clinching opponent, so a takedown in a clinch gives the holder a chance to `pin`), `pull_off` (interrupt a hold), `shake_awake` (wake someone unconscious) and the two submissions `choke` (locks after 2 hits, can knock out) and `arm_bar` (hurts every turn, no knockout). Peculiar actions must not reuse a common id.
+`common_actions/` (every `.json` file in it and its subfolders, each with an `actions` list) is the pool every character can always use, minus the actions whose `requires.self_type` excludes their creature type (hand, object and speech moves are humanoid only; a beast keeps movement, `break_free`, `guard`, `brace`, `catch_breath`, `get_up`, `scramble_up`, `wait`, `tackle`, `pin`, `press`, `fear`) (copy of the repo's `data/common/actions/`; includes `help`, which heals a downed target for 1d4). The resolver checks legality: range, stamina, conditions, scene tags and `min_stat` gates (tackle STR 5, kick AGI 4, throw TEC 5, choke TEC 5, arm_bar TEC 5, compel_duel WIT 7). The pool also has `compel_duel` (from apart, WIT vs NRV: on a hit the defender's next turn must be `close_in` towards the caller), `get_up` (automatic, only when nobody is clinched with them) and `scramble_up` (getting up in a clinch: must beat every clinching opponent, so a takedown in a clinch gives the holder a chance to `pin`), `pull_off` (interrupt a hold), `shake_awake` (wake someone unconscious), `use_item` / `use_item_on` (use the held consumable on yourself, or on someone next to you, downed or out cold included: a bandage, painkillers, smelling salts...) and the two submissions `choke` (locks after 2 hits, can knock out) and `arm_bar` (hurts every turn, no knockout). Peculiar actions must not reuse a common id.
