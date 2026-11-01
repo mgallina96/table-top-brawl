@@ -1107,6 +1107,7 @@ def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str]
         return e, w
     w += fixed_warnings(c)
     stats, start = c["stats"], c["starting_status"]
+    e += pack_errors(c)
     if c.get("name") in other_names:
         w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
     if "current_status" in c:
@@ -1129,6 +1130,20 @@ def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str]
     if not n and not R.fixed(c):
         w.append("no own actions: only the common pool")
     return e, w
+
+
+def pack_errors(c: dict) -> list[str]:
+    """A starting pack the rules would refuse: a bulky item, more than 2 x STR + 2, a pack on a non-humanoid."""
+    pack = c["starting_status"].get("pack") or []
+    if not pack:
+        return []
+    e = [f"starting pack: {o['name']} is too bulky to carry" for o in pack if R.BULKY in o.get("tags", [])]
+    load, cap = sum(R.weight(o) for o in pack), R.capacity(c)
+    if load > cap:
+        e.append(f"starting pack: load {load} of {cap} (2 x STR + 2)")
+    if R.creature_type(c) != "humanoid":
+        e.append("starting pack: only humanoids carry one")
+    return e
 
 
 def _derived_warnings(c: dict, stats: dict, start: dict) -> list[str]:
@@ -1177,7 +1192,8 @@ def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str
     return e, w
 
 
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged", "consumable")  # engine reads
+# the tags the engine reads
+OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged", "consumable", "bulky")
 
 
 def lint_object(o: object, other_names: Iterable[object] = ()) -> tuple[list[str], list[str]]:
@@ -1404,6 +1420,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "bystander_pinned": False,
         "pick_up": False,
         "choose": False,
+        "item": None,
     }
     notes = sc["notes"]
     ST.arrange(a, sc, "sheets")
@@ -1445,6 +1462,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "grid": grid,
         "to": to,
         "state": state,
+        "item": sc["item"],
     }
 
 
@@ -1458,6 +1476,7 @@ def scenario_command(a: dict, sc: dict) -> R.Command:
         object=0 if sc["obj"] is not None else None,
         compel_target=sc["compel_target"],
         to=sc.get("to"),
+        item=sc.get("item"),
     )
 
 

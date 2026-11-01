@@ -294,6 +294,32 @@ class ItemUsed(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ItemDrawn(Event):
+    """`who` took `item` out of their pack into the hand, putting `stowed` away in the same step (None: hands empty)."""
+
+    who: FighterId
+    item: str
+    stowed: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ItemStowed(Event):
+    """`who` put `item` into their pack, from the hand or (a stash) from the ground: `source` "hand" or "ground"."""
+
+    who: FighterId
+    item: str
+    source: str = "hand"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PackDropped(Event):
+    """`who` died and everything in their pack, `items` by name, fell on their cell."""
+
+    who: FighterId
+    items: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Dropped(Event):
     """`who` dropped `item` (down, out cold, prone, dead)."""
 

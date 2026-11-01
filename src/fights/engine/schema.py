@@ -37,6 +37,7 @@ from pydantic import (
     Field,
     PlainValidator,
     ValidationError,
+    create_model,
     model_validator,
 )
 from pydantic_core import PydanticCustomError
@@ -254,6 +255,8 @@ class Requires(Strict):
     env_tag: str | None = None
     holding_tag: str | None = None
     not_holding: bool = False
+    pack_tag: str | None = None
+    pack_not_empty: bool = False
     not_clinched: bool = False
     target_pinned_by_self: bool = False
     target_holding: bool = False
@@ -468,6 +471,23 @@ class PickUpStep(StepParams):
     """A self action: the actor picks up an object from the ground pool (or a new scene object)."""
 
     step: Literal["pick_up"]
+    into: Literal["hand", "pack"] = Field(
+        "hand",
+        description="hand: the hands must be free (the default). pack: it goes into the pack whatever they hold, if "
+        "it fits (not bulky, within 2 x STR + 2).",
+    )
+
+
+class StowStep(StepParams):
+    """A self action: what the actor holds goes into their pack, if it fits."""
+
+    step: Literal["stow"]
+
+
+class DrawStep(StepParams):
+    """A self action: the pack item the command names goes into the hand; what was held goes into the pack first."""
+
+    step: Literal["draw"]
 
 
 class ThrowHeldStep(StepParams):
@@ -482,10 +502,22 @@ class BreakHeldStep(StepParams):
     step: Literal["break_held"]
 
 
-class UseHeldStep(StepParams):
-    """The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise."""
-
-    step: Literal["use_held"]
+UseHeldStep = create_model(  # a model built by hand: its field `from` is a Python keyword
+    "UseHeldStep",
+    __base__=StepParams,
+    __doc__="The held consumable is used (its `use`): on the actor in a self action, on the defender otherwise.",
+    step=(Literal["use_held"], ...),
+    **{
+        "from": (
+            Literal["hand", "pack"],
+            Field(
+                "hand",
+                description="hand: the held object (the default). pack: the pack item the command names (`item`), "
+                "the hand untouched.",
+            ),
+        )
+    },
+)
 
 
 class SubmissionStep(StepParams):
@@ -579,6 +611,8 @@ STEP_MODELS: dict[str, type[StepParams]] = {
         FleeStep,
         DisarmStep,
         PickUpStep,
+        StowStep,
+        DrawStep,
         ThrowHeldStep,
         BreakHeldStep,
         UseHeldStep,
@@ -829,7 +863,8 @@ class GameObject(Strict):
 
     An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds,
     inflicts (the conditions a hit with it gives: a name or {cond, min_margin, turns} each), range_mod (to-hit by
-    distance, for ranged objects), use (what using it does: a consumable, tagged so) and uses (how many times).
+    distance, for ranged objects), use (what using it does: a consumable, tagged so), uses (how many times) and
+    weight (in a pack).
     """
 
     name: Text
@@ -845,6 +880,11 @@ class GameObject(Strict):
     )
     uses: Annotated[int, _at_least(1)] | None = Field(
         None, description="How many times it can be used (absent: once); the last use leaves the hand empty."
+    )
+    weight: Annotated[int, _at_least(1)] | None = Field(
+        None,
+        description="How much it weighs in a pack (absent: 1 if light, 8 if heavy, else 1 + its STR requirement, at "
+        "least 2).",
     )
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 
@@ -977,6 +1017,7 @@ class Status(BaseModel):
     conditions: Annotated[dict, PlainValidator(_conditions)]
     holding: GameObject | None
     low_hp_checked: bool
+    pack: list[GameObject] = []  # carried, not held (absent: empty)
     position: Annotated[list, PlainValidator(_position)] = None  # [x, y] on the map; absent = not placed
 
     @model_validator(mode="after")
@@ -1794,7 +1835,7 @@ HOLD_FIELDS = frozenset(Hold.model_fields)
 PASS_OUT_FIELDS = frozenset(PassOut.model_fields)
 RESIST_FIELDS = frozenset(Resist.model_fields)
 CREATURE_FIELDS = frozenset(CreatureTemplate.model_fields)
-STATUS_FIELDS = frozenset(Status.model_fields) - {"position"}  # the keys every status has
+STATUS_FIELDS = frozenset(Status.model_fields) - {"position", "pack"}  # the keys every status has
 MAP_FIELDS = frozenset(Map.model_fields)
 LEGEND_FIELDS = frozenset(LegendEntry.model_fields)
 EFFECT_FIELDS = frozenset(CellEffect.model_fields)

@@ -67,6 +67,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine.steps.base import Expect
 from fights.engine.steps.base import mean as dist_mean
+from fights.engine.steps.objects import use_facts
 
 if TYPE_CHECKING:
     import random
@@ -150,6 +151,8 @@ THROWN = frozenset(("throwable", "ranged"))  # an object with one of these tags 
 HAZARD_WEIGHT = 1.0  # place_score(): times the expected cost of the destination's cell effects (0 = ignore terrain)
 EXIT_WORTH = 2.0  # per speed's worth of ground gained towards an exit, for someone who wants to yield
 OBJECT_DISCOUNT = 0.5  # an object that is a turn or more away is worth this share of its weapon_worth() per turn
+SWAP_PRICE = 0.5  # a draw is worth what the drawn object adds over the held one, less this: no swapping back and forth
+STASH_SHARE = 0.5  # a stash is worth this share of what the object would be worth in hand (it may be drawn later)
 RESCUE_DISCOUNT = 0.5  # getting next to whoever holds an ally down: this share of RESCUE
 DRAG_DISCOUNT = 0.7  # a drag to a wall: this share of what the slam it sets up is worth
 NEXT_TURN = 0.8  # what a blow that a move makes possible next turn counts, against one this turn
@@ -363,7 +366,7 @@ def idle(
             return False
         to = (m.get("then") if isinstance(m, dict) else m.then) or to
     # walking up to an enemy (marches()) is progress, even one beyond the scene this move was scored in
-    if Q.move(a) or Q.flee(a) or Q.picks_up(a) or Q.heal(a) or Q.uses_held(a) or marches(m):
+    if Q.move(a) or Q.flee(a) or Q.picks_up(a) or Q.heal(a) or Q.uses_held(a) or Q.draws(a) or marches(m):
         return False
     if any(harm_of(c) > 0 for c in Q.removes(a, "self")):
         return False
@@ -565,7 +568,13 @@ def _worth_self(e: Expect, look: Look) -> list[Part]:  # noqa: PLR0911, PLR0912 
         low = s["stamina"] <= LOW_STAMINA or s["stamina"] < s["max_stamina"] / 3
         return [Part("catching breath" if low else "not winded", LOW_BREATH if low else SPARE_BREATH)]
     if ev == "picked":
+        if (e.data or {}).get("into") == "pack":
+            return [Part(f"stashes {e.what}", e.p * stash_worth(c, look.obj, look))] if e.what else []
         return [Part(f"picks up {e.what}", e.p * weapon_worth(c, look.obj))]
+    if ev is EV.ItemDrawn:
+        held = R.st(c).get("holding")
+        gain = weapon_worth(c, look.obj) - (weapon_worth(c, held) if held else 0.0)
+        return [Part(f"draws {e.what}", e.p * (gain - SWAP_PRICE))]
     if ev is EV.Damaged:
         return [Part("self damage", -trouble_of(e, c), "risk")]
     if ev in (EV.ObjectThrown, EV.ObjectBroke):
@@ -1190,6 +1199,24 @@ def stamina_gain_worth(c: dict, gain: float) -> float:
     return LOW_BREATH * gain / BREATH if low else STAMINA_WEIGHT * gain
 
 
+def stash_worth(c: dict, obj: dict, look: Look) -> float:
+    """What stashing `obj` is worth to `c`: STASH_SHARE of it in hand, or of a consumable's worth used now."""
+    if obj.get("use"):
+        now = sum(p.amount for e in use_facts(obj, c, "self") for p in _worth_self(e, look))
+        return STASH_SHARE * max(0.0, now)
+    return STASH_SHARE * weapon_worth(c, obj)
+
+
+def pack_choices(c: dict) -> list[dict]:
+    """The items of `c`'s pack a command may name: the first of each kind (name), in pack order."""
+    seen, out = set(), []
+    for o in R.pack_of(c):
+        if (key := obj_key(o)) not in seen:
+            seen.add(key)
+            out.append(o)
+    return out
+
+
 def stamina_cost(c: dict, cost: int) -> float:
     """What spending `cost` stamina is worth to `c`: nothing for someone held down with stamina to spare."""
     return 0.0 if spare(c, R.st(c)["stamina"] - cost) else STAMINA_WEIGHT * cost
@@ -1235,42 +1262,54 @@ def options(
     out = []
     for a in acts:
         if a.get("target", "opponent") == "self":
-            if Q.picks_up(a):
-                seen = set()
-                for obj in R.ground_of(actor):
-                    key = obj["name"].lower()
-                    if key not in seen and legal(
-                        a,
-                        actor,
-                        None,
-                        env,
-                        obj,
-                        scene=scene,
-                        ct=None,
-                        free=free,
-                        sides=sides,
-                        grid=grid,
-                        skip_base=skip_base,
-                    ):
-                        out.append((a, None, obj, None))
-                        seen.add(key)  # one of each kind in reach (not the first of the name anywhere)
-            elif legal(
-                a, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, skip_base=skip_base
-            ):
-                out.append((a, None, None, None))
+            out += _self_options(a, actor, env, scene, free=free, sides=sides, grid=grid, skip_base=skip_base)
             continue
         spec = Q.compel(a)
         named = [None]
         if spec and spec["target"] == "choose":
             named = [actor] + [c for c in scene if c is not actor and not R.dead(c)]
+        objs = pack_choices(actor) if Q.takes_item(a) else [None]
         for t in targets:
             if t is actor or R.dead(t):
                 continue
             for ct in named:
-                if legal(
-                    a, actor, t, env, None, scene=scene, ct=ct, free=free, sides=sides, grid=grid, skip_base=skip_base
-                ):
-                    out.append((a, t, None, ct))
+                for obj in objs:
+                    if legal(
+                        a,
+                        actor,
+                        t,
+                        env,
+                        obj,
+                        scene=scene,
+                        ct=ct,
+                        free=free,
+                        sides=sides,
+                        grid=grid,
+                        skip_base=skip_base,
+                    ):
+                        out.append((a, t, obj, ct))
+    return out
+
+
+def _self_options(
+    a: dict, actor: dict, env: set, scene: list, *, free: bool, sides: dict | None, grid: dict | None, skip_base: bool
+) -> list:
+    """options() of a self action: once, or once per kind of object on the ground (a pick-up) or in the pack."""
+    if Q.picks_up(a):
+        objs = R.ground_of(actor)
+    elif Q.takes_item(a):
+        objs = pack_choices(actor)
+    else:
+        objs = [None]
+    out, seen = [], set()
+    for obj in objs:
+        key = obj_key(obj)
+        if key not in seen and legal(
+            a, actor, None, env, obj, scene=scene, ct=None, free=free, sides=sides, grid=grid, skip_base=skip_base
+        ):
+            out.append((a, None, obj, None))
+            if key is not None:
+                seen.add(key)  # one of each kind in reach (not the first of the name anywhere)
     return out
 
 
@@ -1791,7 +1830,7 @@ def obj_key(obj: dict | None) -> str | None:
 
 # what why_not_free() says of an action that is out of the question for the actor wherever they stand: anything but
 # these (no defender given, a feature or an enemy that depends on the cell, an object to pick up)
-CELL_BOUND = ("needs a defender", "not next to", "actor is within reach", "needs --object")
+CELL_BOUND = ("needs a defender", "not next to", "actor is within reach", "needs --object", "needs --item")
 
 
 def usable(a: dict, actor: dict, env: set, scene: Sequence[dict], grid: dict | None) -> bool:

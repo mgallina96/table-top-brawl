@@ -7,7 +7,7 @@ and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
 Commands (uv run fights-resolve COMMAND ...)
-  act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
+  act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--item N|NAME] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
   objects                                                  list the common objects (data/common/objects/)
   spawn    NAME [-n COUNT]                                 add instance(s) of a common object to the pool
@@ -29,7 +29,8 @@ Object pool: whatever a character drops (knocked down, disarmed, thrown, falls p
 a shared pool kept in the fight's state (the "ground" of fight.state), available to anyone.
 Items are {"name", "tags"}; equal items may repeat. A pick-up action takes `--object NAME` to
 grab one from the pool, or `--object '{"name": ..., "tags": [...]}'` for a new scene object.
-Held objects are never in the pool; broken ones are gone.
+Held objects are never in the pool; broken ones are gone. A fighter's pack (carried, not held) is
+named by `--item N|NAME` for a draw or a use from the pack.
 
 One `act` call = the attacker's whole turn: stances cleared and +1 stamina at the start, then the
 move (`--to X,Y`, free, up to the fighter's speed), then the action; condition timers and bleeding
@@ -113,7 +114,7 @@ COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subf
 COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
 COMMON_CREATURES_PATH = paths.COMMON_CREATURES
 STATE = "fight.state"  # in a fight's folder: {"version": 3, "seq", "fighters": {id: status}, "present", "ground", ...}
-STATE_VERSION = 5  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
+STATE_VERSION = 6  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
 CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
 # traps (cell effects with `once`, legend entries with `hidden`) are the fight state's (`Traps`): `spent` holds
 # (x, y, i) for the i-th effect of the cell's entry once it fired there, `revealed` the hidden cells set off
@@ -702,6 +703,22 @@ def drop_held(c: dict, at: tuple[int, int] | None = None) -> None:
         s["holding"] = None
 
 
+def drop_pack(c: dict, ev: Events) -> None:
+    """Every pack item falls on `c`'s cell and joins the pool (`PackDropped`): what dying does to the pack."""
+    s = st(c)
+    pack = s.get("pack") or []
+    if not pack:
+        return
+    cell = position(c)
+    for o in pack:
+        o2 = copy.deepcopy(o)
+        if cell is not None:
+            o2["at"] = list(cell)
+        ground_of(c).append(o2)
+    s["pack"] = []
+    ev.emit(EV.PackDropped(who=fid(c), items=tuple(o["name"] for o in pack)))
+
+
 def pool_object(name: str, ground: Iterable[dict]) -> dict | None:
     """The first object of `ground` named `name` (any case), or None."""
     return next((o for o in ground if o["name"].lower() == name.lower()), None)
@@ -744,6 +761,73 @@ def held_label(o: dict | None) -> str | None:
         return None
     n = o.get("uses", 1)
     return o["name"] + (f" ×{n}" if o.get("use") and isinstance(n, int) and n > 1 else "")
+
+
+LIGHT_WEIGHT = 1  # a light object's weight in a pack
+HEAVY_WEIGHT = 8  # a heavy one's
+MIN_WEIGHT = 2  # anything else: 1 + its STR requirement, at least this
+BULKY = "bulky"  # the tag of an object that can be held but never packed
+
+
+def weight(o: dict) -> int:
+    """What `o` weighs in a pack: its `weight`, else 1 light, 8 heavy, else 1 + its STR requirement (at least 2)."""
+    if isinstance(o.get("weight"), int):
+        return o["weight"]
+    tags = o.get("tags", [])
+    if "light" in tags:
+        return LIGHT_WEIGHT
+    if "heavy" in tags:
+        return HEAVY_WEIGHT
+    return max(MIN_WEIGHT, 1 + (o.get("requires") or {}).get("STR", 0))
+
+
+def capacity(c: dict) -> int:
+    """How much `c`'s pack holds: 2 x STR + 2, from the sheet's STR (conditions don't change it)."""
+    return 2 * c["stats"]["STR"] + 2
+
+
+def pack_of(c: dict) -> list:
+    """`c`'s pack: the objects carried but not held (the status's own list; a status without one carries nothing).
+
+    A status gets `pack` from a sheet's starting pack or from the first thing put away: a fight where nobody carries
+    anything keeps the statuses it had before packs (same seed, same state).
+    """
+    return st(c).get("pack") or []
+
+
+def pack_load(c: dict, without: dict | None = None) -> int:
+    """The weight of `c`'s pack (the hand doesn't count), less the entry `without` (by identity) if given."""
+    return sum(weight(o) for o in pack_of(c) if o is not without)
+
+
+def pack_problem(c: dict, o: dict, without: dict | None = None) -> str | None:
+    """Why `o` can't go into `c`'s pack ("chair is too bulky to stow", "no room for ...: pack 7/10"), or None.
+
+    `without`: a pack entry counted as gone (a draw takes it out in the same step).
+    """
+    if BULKY in o.get("tags", []):
+        return f"{o['name']} is too bulky to stow"
+    load, cap = pack_load(c, without), capacity(c)
+    if load + weight(o) > cap:
+        return f"no room for {o['name']} ({weight(o)}): pack {load}/{cap}"
+    return None
+
+
+def pack_slot(c: dict, o: dict | None) -> int | None:
+    """The index of `o` in `c`'s pack: the entry itself, else the first equal one (a copy of the fighter's), or None."""
+    if o is None:
+        return None
+    pack = pack_of(c)
+    same = next((i for i, x in enumerate(pack) if x is o), None)
+    return same if same is not None else next((i for i, x in enumerate(pack) if x == o), None)
+
+
+def pack_label(c: dict) -> str | None:
+    """The pack on the screens: "pack: bandage ×2, kitchen knife · 3/10" (None when it is empty)."""
+    pack = pack_of(c)
+    if not pack:
+        return None
+    return f"pack: {', '.join(held_label(o) for o in pack)} · {pack_load(c)}/{capacity(c)}"
 
 
 def is_heavy(o: dict) -> bool:
@@ -919,6 +1003,7 @@ def settle(c: dict, ev: Events, *, was_down: bool, was_dead: bool) -> None:
             if st(c).get("holding"):
                 ev.emit(EV.Dropped(who=fid(c), item=st(c)["holding"]["name"]))
                 drop_held(c)
+            drop_pack(c, ev)
     elif st(c)["hp"] <= 0 and not was_down:
         knock_down(c, ev)
 
@@ -6173,11 +6258,18 @@ def ground_slot(state: FightState, obj: object) -> object:
     return obj
 
 
+NO_ITEM = {"name": "no such item", "tags": []}  # what an item index outside the actor's pack names: in no pack
+
+
 def _command_object(state: FightState, scene: Scene, command: Command) -> dict | None:
     """The object a command carries.
 
-    The scene's own ground entry for an index (or for the state's own entry), else the new object.
+    The actor's own pack entry for an `item` (NO_ITEM for an index outside the pack); else the scene's own ground
+    entry for an index (or for the state's own entry), else the new object.
     """
+    if command.item is not None:
+        pack = pack_of(scene.by_id[command.actor])
+        return pack[command.item] if 0 <= command.item < len(pack) else NO_ITEM
     slot = ground_slot(state, command.object)
     if isinstance(slot, int):
         return scene.ground[slot]
@@ -6500,6 +6592,7 @@ def cmd_act(args: argparse.Namespace) -> int:
     a = find_action(actor, args.action)
     env = frozenset(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object, state.ground)
+    item = parse_item_arg(args.item, actor)
     grid = session.grid
     if _report_unplaced(scene):
         return 1
@@ -6526,6 +6619,7 @@ def cmd_act(args: argparse.Namespace) -> int:
         away=away,
         land=land,
         env=env,
+        item=item,
     )
     reason = why_not(state, command)
     if reason and not args.force:
@@ -6559,6 +6653,20 @@ def parse_object_arg(raw: str | None, ground: Sequence[dict] = ()) -> int | dict
     found = next((i for i, o in enumerate(ground) if o["name"].lower() == raw.lower()), None)
     if found is None:
         msg = f"no '{raw}' in the pool (on the ground: {[o['name'] for o in ground] or 'nothing'})"
+        raise SystemExit(msg)
+    return found
+
+
+def parse_item_arg(raw: str | None, actor: dict) -> int | None:
+    """A number -> that index of the actor's pack; a name -> the first pack item of that name (any case)."""
+    if raw is None or not raw.strip():
+        return None
+    if raw.strip().lstrip("-").isdigit():
+        return int(raw)
+    pack = pack_of(actor)
+    found = next((i for i, o in enumerate(pack) if o["name"].lower() == raw.strip().lower()), None)
+    if found is None:
+        msg = f"no '{raw}' in {actor['name']}'s pack (in it: {[o['name'] for o in pack] or 'nothing'})"
         raise SystemExit(msg)
     return found
 
@@ -6768,13 +6876,18 @@ def cmd_status(args: argparse.Namespace) -> int:
 
         print(N.positions_prose(chars, session.grid, actor))
         return 0
-    res = {fid(c): {**band(c), "hold": hold_view(c)} for c in chars}
+    res = {fid(c): {**band(c), "hold": hold_view(c), **pack_view(c)} for c in chars}
     res["names"] = {fid(c): c["name"] for c in chars}
     if state.ground:
         res["_ground"] = list(state.ground)  # what lies on the floor, each with its cell
     res["fight"] = str(session.folder)  # whose state this is
     out(res)
     return 0
+
+
+def pack_view(c: dict) -> dict:
+    """The status command's pack of `c`: the items by name and the load against the capacity ("3/10")."""
+    return {"pack": [held_label(o) for o in pack_of(c)], "load": f"{pack_load(c)}/{capacity(c)}"}
 
 
 def cmd_undo(args: argparse.Namespace) -> int:
@@ -6819,6 +6932,12 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
     s.add_argument(
         "--object",
         help='object to pick up: a name from the pool, or new JSON {"name": "chair", "tags": ["heavy","swingable"]}',
+    )
+    s.add_argument(
+        "--item",
+        metavar="N|NAME",
+        help="pack item to draw or use (draw, use_packed, use_packed_on): its index in the actor's pack, or a name "
+        "(the first of that name)",
     )
     s.add_argument(
         "--with",

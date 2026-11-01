@@ -483,7 +483,17 @@ def thresholds(a: dict) -> list[int]:
 
 
 def uses(a: dict) -> frozenset[str]:
-    """Which choices the command may carry for this action: to, away, land, object, compel_target."""
+    """Which choices the command may carry for this action: to, away, land, object, item, compel_target."""
     from fights.engine import steps as S  # noqa: PLC0415  the step classes import this module
 
-    return frozenset(u for _, s in all_steps(a) for u in S.STEPS[s["step"]].uses)
+    return frozenset(u for _, s in all_steps(a) for u in S.STEPS[s["step"]].uses_of(s))
+
+
+def takes_item(a: dict) -> bool:
+    """Whether the command names a pack item for this action (a draw, a use from the pack)."""
+    return "item" in uses(a)
+
+
+def draws(a: dict) -> bool:
+    """Whether the action takes a pack item into the hand (a `draw` step)."""
+    return has(a, "draw")
