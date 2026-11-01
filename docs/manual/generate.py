@@ -309,7 +309,12 @@ def steps_section() -> list[str]:
     out = []
     for kind, model in S.STEP_MODELS.items():
         step = ST.STEPS[kind]
-        who = {("opponent",): "opponent actions only", ("self",): "self actions only"}.get(step.targets, "any action")
+        who = {
+            ("opponent",): "opponent actions only",
+            ("self",): "self actions only",
+            ("opponent", "area"): "opponent and area actions",
+            ("self", "opponent"): "opponent and self actions",
+        }.get(step.targets, "any action")
         lists = ", ".join(f"`{name}`" for name in step.lists)
         out += [
             f"### `{kind}`",

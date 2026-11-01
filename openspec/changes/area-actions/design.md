@@ -126,3 +126,41 @@ None: `target: area`, `area` and `Command.aim` are new; old actions, sheets, log
 
 None blocking. Later: lingering areas (temporary cell effects), automatic areas (no roll: a check each), foes-only
 areas.
+
+## What changed in practice
+
+- **No state version bump.** `Command.aim` lives in the command log (`fight.commands`), not in `fight.state`, and is
+  written only when set, so older logs read unchanged and the state stays at version 7.
+- **No new roll name.** Each one caught rolls `defense` as themselves, so a test scripts `"defense:B"` with the keys
+  `Scripted` already had; `dice.ROLLS` only says what `attack`, `defense` and `damage` mean in an area.
+- **The slots per one hit.** `_resolve_hit()` and `_resolve_area()` share `_hit_lands()` (slots 9 to 19 on one
+  defender). In an area the actor's own steps (`_own_steps()`, 14 to 15) and `break_held` (9.5) run once after
+  everyone hit, so the actor's conditions come after the defenders' damage there; "The same as one target" is tested
+  with an action that has no step on the actor.
+- **More refusals than Decision 6 lists.** Every requirement about one defender is refused (`target_type`,
+  `target_tags*`, `target_near`, `target_size`, `target_vs_self` too), as are `roll.charge` (no charge in an area)
+  and `throw_held` in anything but a burst. The refusal of a step comes from the step's own `targets` (`area` added to
+  damage, heal, self_damage, condition, remove, push, throw_held, break_held).
+- **Cover from the burst.** The scenario's "low wall between 5,5 and 6,5" can't stand between two neighbours, and
+  cover next to where a shot comes from never counts (`cover_at()`); the test bursts a size 3 at 5,5 with B two cells
+  behind a table.
+- **"Some hit, some clear"** with the spec's dice (B's defense 3) is a crit for B (margin 5); the test uses 4.
+- **The beat names the action by its `name`**: "Aida's sweep catches ..." for an action named sweep; the common one
+  reads "Aida's sweep the crowd catches ...". The summary says each one hit by severity ("Bruno takes a solid hit").
+  The record carries `area` (shape, origin, cells, and each one caught's id, result, margin, damage, conditions).
+- **The command line's scene is the sheets it is given**: an area catches whoever is in the CLI fight, which holds only
+  the sheets named on the command line, so the others come in with `--with` (or as the defender).
+- **The AI** lists area moves from where the actor stands only (`area_moves()`: no walk-then-sweep), at most
+  `AREA_AIMS` aims per action, one per set of fighters caught. Its one-target worths judge cover and dark from the
+  actor, not the origin (the fight screen's odds use `R.area_opposed()`, which is exact). `options()` and the
+  one-defender machinery never see an area action. The frozen AI snapshots didn't move.
+- **The fight screen** aims with a map pick (Enter or a click) while an aimed area action is highlighted, so a
+  destination for it is picked with another action highlighted first; the area's cells are tinted, foes red, allies
+  and fixtures yellow (`MV.area_overlay()`). "Out of reach on the map" uses 7 cells (the test arena is 10 wide).
+- **The editor** turns `target: area` into an area (around 1 first), stashes the range and gives a burst
+  `aim_range` 6; the step picker offers only what an area may carry, so the refused step reaches the lint by turning
+  an action with one (a grab) into an area.
+- **The skill's builder** (`build_character.py`) learned `target: area` and its checks, and the random fights of
+  `tests/invariants.py` aim area actions at everyone's cell; the narrator's frozen fights leave the two new common
+  actions out (`AREA_ACTIONS`, as for the pack actions).
+- **Not done**: the drake has no shipped scenario; `uv run fights-rating` was not rerun (no gate).

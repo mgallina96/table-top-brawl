@@ -75,6 +75,22 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   queued by the step and applied together; the held object's extra conditions go after the action's own, and the
   flush runs even with no condition step. List order in the JSON means nothing
   (`test_the_steps_play_in_the_engines_slots_not_the_lists_order`).
+- **An area action is the one-defender slots run per one hit.** `_resolve_area()` replaces `_contest()` and
+  `_resolve_hit()` for `target: area`: one `attack` die with `_area_attack_side()` (no flank, charge, range or
+  height: those need one defender; height and cover are judged per defender from the area's origin in
+  `_defense_roll(origin=)`), then a `defense` die per one caught in `caught_in()` order, an `Attacked` each. Every one
+  hit then runs `_hit_lands()`, the walk of slots 9 to 19 `_resolve_hit()` uses too, on a `dataclasses.replace()`
+  copy of the `StepCtx` (fresh `conds`, `extra`, `dmg`; the same `extras`, `trail`, `ev`). Slot 9.5 (`break_held`) and
+  the actor's own slots (`_own_steps()`, 14 to 15) run once after everyone, so in an area the actor's conditions come
+  after the defenders' damage, not between their conditions and their damage as for one defender. The dice order is
+  attack, the defenses in catch order, then `damage` on the first one hit: `Damage.apply()` keeps the roll in
+  `ctx.extras["area_damage"]` and the others reuse it. A `push` reads `extras["area"]["push_from"]` (the burst's cell,
+  else the actor's footprint); a burst on someone's own cell pushes them nowhere (`push_way()` returns no cells).
+- **What an area may carry is the steps' own `targets`.** A step whose `targets` has `area` may sit in an area action;
+  any other is refused by `_place_problem()` naming it. The requirements on one defender and `range` are refused in
+  `schema.Action._area_problem()` (`AREA_REFUSED_REQUIRES`). `R.one_target()` (the same action on one defender) and
+  `R.bare_target()` (that, without the cost and the actor's own steps) are what the AI, `expect()` and `opposed_scene()`
+  read an area through; both are cached by identity, as `Q.plan()` caches their steps.
 - **Two `remove` semantics, on purpose:** on the actor in an opponent action it frees a pin or drops the condition
   silently; in a self action it reports `ConditionRemoved`.
 - **Legality is `steps.problem(stage, check)`** over `CHECKS` (stages `actor`, `own`, `range_first`, `range_apart`,
