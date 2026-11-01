@@ -25,7 +25,7 @@ def tagged(make_char, name, *tags):
 
 @pytest.fixture
 def duo(make_char):
-    a, b = tagged(make_char, "A", "cop", "armored"), tagged(make_char, "B", "undead", "large")
+    a, b = tagged(make_char, "A", "cop", "armored"), tagged(make_char, "B", "undead", "giant")
     R.set_range_scene(a, b, "striking")
     return a, b
 
@@ -43,14 +43,14 @@ class TestRequires:
 
     def test_target_tags_needs_all(self, duo):
         a, b = duo
-        assert why(a, b, {"target_tags": ["undead", "large"]}) is None
-        assert why(a, b, {"target_tags": ["undead", "small"]}) == "defender is not tagged small"
+        assert why(a, b, {"target_tags": ["undead", "giant"]}) is None
+        assert why(a, b, {"target_tags": ["undead", "tiny"]}) == "defender is not tagged tiny"
 
     def test_any_is_or_of_and_groups(self, duo):
         a, b = duo
         assert why(a, b, {"target_tags_any": ["boss", "undead"]}) is None  # one of them is enough
-        assert why(a, b, {"target_tags_any": [["undead", "large"], "boss"]}) is None  # the group matches
-        assert why(a, b, {"target_tags_any": [["undead", "small"], "boss"]}) == "defender needs a tag: undead+small / boss"
+        assert why(a, b, {"target_tags_any": [["undead", "giant"], "boss"]}) is None  # the group matches
+        assert why(a, b, {"target_tags_any": [["undead", "tiny"], "boss"]}) == "defender needs a tag: undead+tiny / boss"
         assert why(a, b, {"self_tags_any": [["cop", "armored"]]}) is None
         assert why(a, b, {"self_tags_any": ["priest", "medic"]}) == "actor needs a tag: priest / medic"
 
@@ -59,9 +59,9 @@ class TestRequires:
         assert why(a, b, {"target_tags_not": ["boss", "child"]}) is None
         assert why(a, b, {"target_tags_not": ["boss", "undead"]}) == "defender is tagged undead"
         assert why(a, b, {"self_tags_not": ["armored", "cop"]}) == "actor is tagged armored, cop"
-        assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["small"]}) is None
-        assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["large"]}) == (
-            "defender is tagged large")
+        assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["tiny"]}) is None
+        assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["giant"]}) == (
+            "defender is tagged giant")
 
     def test_both_kinds_together(self, duo):
         a, b = duo
@@ -117,10 +117,10 @@ class TestValidation:
 class TestTools:
     def test_balance_sets_the_tags_up(self):
         smite = action(id="smite", damage="1d8", damage_stat="STR",
-                       requires={"self_tags": ["priest"], "target_tags_any": [["undead", "large"], "demon"]})
+                       requires={"self_tags": ["priest"], "target_tags_any": [["undead", "giant"], "demon"]})
         rep = B.analyze(smite, n=50)
         assert rep["blocked"] is None
-        assert "attacker tagged priest" in rep["notes"] and "defender tagged undead, large" in rep["notes"]
+        assert "attacker tagged priest" in rep["notes"] and "defender tagged undead, giant" in rep["notes"]
 
     def test_balance_takes_excluded_tags_off(self, make_char):
         """A real sheet as the matchup may carry a tag the action rules out: the scenario drops it."""
