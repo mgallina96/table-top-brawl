@@ -69,7 +69,8 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   same way. A mechanic that needs setup is taught to `balance.scenario()` through `arrange()`.
 - **The order is decimal slots, owned by the core** (`_resolve()`): dash 2, the free move, close-in 4, the cost, the
   roll, throw-held 7, miss 8, damage 9, the moves 11.x, a fall, the defender's conditions together 12 (`_flush()`), 13
-  break-holds, the actor's conditions 14.x, heal 16, submission, compel, flee 18. The conditions of a side are
+  break-holds, the actor's conditions 14.x, heal 16, use-held 16.5, submission, compel, flee 18. A self action runs
+  14 to 15 and then 16 to 17, so `use_held` plays there too. The conditions of a side are
   queued by the step and applied together; the held object's extra conditions go after the action's own, and the
   flush runs even with no condition step. List order in the JSON means nothing
   (`test_the_steps_play_in_the_engines_slots_not_the_lists_order`).
@@ -138,6 +139,26 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   pick-up) copy the whole dict. A template never carries `at`. `inflicts` reaches `_held_hit()` as (condition, turns)
   pairs filtered by the margin; `margin_thresholds()` adds their `min_margin`s so the AI sees the bands. Every place a character loses a held object calls
   `drop_held()`; breaking destroys it. A pick-up command carries an index into the ground or a new object.
+- **A consumable's effect lives in the object** (`use`), read by one step (`use_held`) through two common actions,
+  like `inflicts` on a hit: a new consumable is data, never a new action, and the AI sees one move, not a dozen
+  near-copies. `use` is a record, not a list of steps, because steps have slots and margins that mean nothing here and
+  `Q.plan()` caches an action's steps by identity. The schema keeps the tag `consumable` and `use` together, so the
+  actions find a consumable through `holding_tag` and nothing else learns a new predicate.
+- `use_held` plays benefits before downsides (heal, stamina, remove, then gives, hurt), so an item that ends and gives
+  one condition ends up giving it; `unconscious` is taken off first whatever the list order, so the daze waking up
+  brings is cleared by a `dazed` in the same list. Its rolls are named `use` (the healing, apart from a `heal` step's
+  `heal`) and `use_check` (each downside's check, in list order, `hurt` last); a check is d10 + the stat + the wet
+  term like a cell effect's, and `fail_chance()` in `steps/objects.py` is the AI's copy of it (expect imports the
+  steps, so it can't be shared from there).
+- `use_held` changes only the actor's own held copy, and writes a new dict (`{**held, "uses": left}`), so a sheet's
+  starting hands or the ground are never touched; `uses` is written even where it was absent (3 becomes 2), and the
+  last use leaves `holding` None: gone, never dropped. `hurt` lowers HP directly (no `hurt()`, so no nerve roll) and
+  never below 1.
+- `balance.scenario()` gives the actor a made-up `consumable object` (`MADE_UP_CONSUMABLE`) when the pool has no
+  consumable: `object_with()`'s made-up one has the tag but no `use`, which the step refuses. It is never saved.
+- The AI prices a stamina gain as `"stamina"` with a negative value (`what="use"`, kept apart from the action's cost
+  by `facts()`'s grouping); on the actor `stamina_gain_worth()` gives catching breath's worth per `BREATH` points when
+  they are low, so a big swig beats a breather and a small sip doesn't.
 - `creature_type()` filters the pool (`self_type`, `target_type`); `construct` is what traps are. Spawned creatures
   are numbered from 1 even when alone; when the bare name is taken the numbers start at 2.
 - **A fixed creature** (`fixed: true`) takes turns and never walks, and its special cases are spread out:

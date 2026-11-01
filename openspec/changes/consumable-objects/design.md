@@ -143,3 +143,30 @@ No migration: `use` and `uses` are new optional fields; old objects, sheets and 
 
 None blocking. Later: an inventory (next change) lets `use_item` take from the bag; equipment reuses `use`'s effect
 vocabulary for passive effects where it fits.
+
+## What changed in practice
+
+- **Stamina gained on yourself is priced like catching breath.** The AI had no gain term for stamina on the actor:
+  `"stamina"` meant the action's cost, and catching breath is a flat `LOW_BREATH` when low. Priced at `STAMINA_WEIGHT`
+  a point, moonshine (6) was worth 1.2 and lost to a free catch breath (5.0), so "Moonshine for the sturdy" could not
+  hold. `use_held` reports a gain as `"stamina"` with a negative value and `what="use"` (so `facts()` keeps it apart
+  from the cost), and `ai.stamina_gain_worth()` makes it worth `LOW_BREATH` per `BREATH` (4, the common catch's base)
+  points when the person is low on stamina, `STAMINA_WEIGHT` a point otherwise. On a target it is the plain trouble
+  (`_worth_target` gained a `"stamina"` branch); `_worth_self` gained `Healed` and `BackUp` (it ignored them on
+  oneself). `idle()` doesn't count a `use_held` move as idle.
+- **Smelling salts wake and clear.** Waking (`R.wake()`) dazes; with the removals in list order, salts on someone out
+  cold left them dazed. `use_held` takes `unconscious` off first, whatever the order, so the `dazed` of the same list
+  clears the grogginess (the data keeps the spec's order, which the editor's tick list also writes).
+- **Words.** `Healed` on the actor in a self action fills `healed_self` (the summary says "A recovers a little"; the
+  beat leaves the number out, so "The last painkillers" has no digit), and a turn's heals add up in `healed`. The beat
+  of `ItemUsed` on someone else also says what it ended ("Bruno is no longer bleeding"): the beat lists no removed
+  condition otherwise, and changing that would move the golden beats. `hurt` is `Damaged(cause="use")`, told as
+  "<name> is hurt by it". `ItemUsed` carries `stamina`, the change it made (the design said stamina is reported there).
+  The CLI record lists the uses under `used`.
+- **`hurt` lowers HP directly**, not through `R.hurt()`: that would roll a nerve check at low HP, which no consumable
+  should bring.
+- **The editor** shows `use.remove` as a tick list (kind `multi`), `use.gives` as condition rows with a stat and a dc
+  (kind `gives`, `CondRow` with `stats`), `use.hurt` as HP, a stat and a dc (kind `hurt`); `use` is pruned when its
+  last row is emptied. The object's summary line says what using it does.
+- `dice.ROLLS` gains `use` and `use_check`; `tests/test_dice.py`'s list of names changed with it. The main
+  action-resolution spec's list of roll names (already missing `spread`) is left to the archive.

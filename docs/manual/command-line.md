@@ -198,7 +198,7 @@ Fields: `who` (fighter id), `target` (fighter id).
 
 ### `Checked`
 
-A check of `who`: `check` is nerve, pass_out, yield, resist, steady or spread.
+A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread or use_check.
 
 Fields: `who` (fighter id), `check` (text), `roll` (roll total), `needed` (number), `passed` (yes / no).
 
@@ -240,7 +240,7 @@ Fields: `who` (fighter id), `feature` (text).
 
 ### `Damaged`
 
-`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall).
+`who` lost `amount` HP, from a `cause` (hit, bleeding, burning, poisoned, hold, terrain, fall, use).
 
 Fields: `who` (fighter id), `amount` (number), `cause` (text), `max_hp` (number).
 
@@ -309,6 +309,12 @@ Fields: `who` (fighter id), `by` (fighter id, or none), `hold` (text).
 A cell on the way left `who` unable to go on: where, which feature, what it did, in which part of the turn.
 
 Fields: `who` (fighter id), `at` (cell), `feature` (text), `text` (text), `during` (text).
+
+### `ItemUsed`
+
+`by` used the consumable `item` on `on` (themselves or someone else), `left` uses remaining (0: it is gone).
+
+Fields: `by` (fighter id), `on` (fighter id), `item` (text), `left` (number), `stamina` (number).
 
 ### `KeptDown`
 

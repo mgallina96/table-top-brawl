@@ -197,7 +197,9 @@ Below minus half their max HP (−15 for someone with 30 HP) they are **dead**: 
 they fell), untargetable, beyond help.
 
 **Help them up** heals a downed ally 1d4 from next to them. Healed above 0, they are back on their feet, wounds and
-all.
+all. A consumable in hand does more: **use what's in hand** on yourself, **use it on them** on someone next to you
+(down or out cold too), a bandage for bleeding, painkillers for HP, smelling salts to wake someone
+([Objects](objects.md#consumables)).
 
 **Unconscious** (choked out, knocked out by a huge blow) is like down with HP above 0: they wake by themselves after a
 few turns, dazed, or sooner when hit hard or shaken awake.
