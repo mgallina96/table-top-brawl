@@ -444,6 +444,102 @@ def test_a_torch_inflicts_burning(data, monkeypatch):
     assert saved[-1]["inflicts"] == [{"cond": "burning", "min_margin": 2}] and saved[-1]["name"] == "lantern"
 
 
+async def new_object(app, pilot, name, tags):
+    """A new object called `name` with these tags (comma separated), open in the form."""
+    await tree_to(app, pilot, app.groups["object"])
+    await until(pilot, lambda: app.target_kind() == "object")
+    await press(pilot, "ctrl+n")
+    await ask(app, pilot, name=name)
+    doc = app.object
+    obj_row(app, "tags").query_one(Input).value = tags
+    await until(pilot, lambda: doc.obj.get("tags") == [t.strip() for t in tags.split(",")])
+    return doc
+
+
+@pytest.mark.tui_editor
+def test_a_first_aid_kit(data, monkeypatch):
+    """editor, "A first-aid kit": uses and the use rows write `uses` and `use`, only what was touched."""
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    R.reload_library()
+
+    async def test(app, pilot):
+        doc = await new_object(app, pilot, "first-aid kit", "consumable")
+        obj_row(app, "uses").query_one(Input).value = "3"
+        obj_row(app, "use.heal").query_one(Input).value = "1d6"
+        remove = obj_row(app, "use.remove")
+        assert remove.f.kind == "multi"
+        remove.write(["bleeding"])
+        await settled(pilot)
+        app.field_changed(remove)
+        await until(pilot, lambda: doc.obj.get("use") == {"heal": "1d6", "remove": ["bleeding"]})
+        await until(pilot, lambda: doc.obj.get("uses") == 3)
+        assert "no problems" in problems_text(app)
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
+    assert saved[-1] == {
+        "name": "first-aid kit",
+        "tags": ["consumable"],
+        "uses": 3,
+        "use": {"heal": "1d6", "remove": ["bleeding"]},
+    }
+
+
+@pytest.mark.tui_editor
+def test_a_downside_with_a_check(data, monkeypatch):
+    """editor, "A downside with a check": a gives row with a stat and a dc writes {cond, check}."""
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    R.reload_library()
+
+    async def test(app, pilot):
+        doc = await new_object(app, pilot, "rotgut", "consumable")  # moonshine is a fixture object
+        obj_row(app, "use.stamina").query_one(Input).value = "6"
+        gives = obj_row(app, "use.gives")
+        assert gives.f.kind == "gives"
+        gives.write([{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}])
+        await settled(pilot)
+        app.field_changed(gives)
+        want = {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}]}
+        await until(pilot, lambda: doc.obj.get("use") == want)
+        hurt = obj_row(app, "use.hurt")
+        hurt.write({"hp": 2, "check": {"stat": "END", "dc": 7}})
+        await settled(pilot)
+        assert hurt.read() == {"hp": 2, "check": {"stat": "END", "dc": 7}}
+        hurt.write(None)
+        await settled(pilot)
+        assert hurt.read() is None
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
+    assert saved[-1]["use"] == {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}]}
+
+
+@pytest.mark.tui_editor
+def test_a_use_without_the_tag(data, monkeypatch):
+    """editor, "A use without the tag": the lint says so and ctrl+s refuses."""
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    R.reload_library()
+    before = objects_file(data).read_bytes()
+
+    async def test(app, pilot):
+        seen = notes(app)
+        doc = await new_object(app, pilot, "pills", "light")
+        obj_row(app, "use.stamina").query_one(Input).value = "2"
+        await until(pilot, lambda: doc.obj.get("use") == {"stamina": 2})
+        await until(pilot, lambda: "a use needs the tag consumable" in problems_text(app))
+        await press(pilot, "ctrl+s")
+        assert doc.source.dirty and any("a use needs the tag consumable" in m for m in seen)
+        obj_row(app, "use.stamina").query_one(Input).value = ""
+        await until(pilot, lambda: "use" not in doc.obj)  # all rows empty: no use left behind
+
+    drive(make_app(data), test)
+    assert objects_file(data).read_bytes() == before
+
+
 @pytest.mark.tui_editor
 def test_objects_round_trip(data):
     """Every object opened in turn without edits: nothing unsaved; saved anyway, the file is byte for byte."""

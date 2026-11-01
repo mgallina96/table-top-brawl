@@ -2854,6 +2854,60 @@
       "1be87d13cb1f"
     ]
   },
+  "common: use_item": {
+    "events of seed 0": [
+      "ItemUsed"
+    ],
+    "seeds": [
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee",
+      "50ac9ab735ee"
+    ]
+  },
+  "common: use_item_on": {
+    "events of seed 0": [
+      "ItemUsed"
+    ],
+    "seeds": [
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747",
+      "cc0fbe33f747"
+    ]
+  },
   "common: wait": {
     "events of seed 0": [],
     "seeds": [

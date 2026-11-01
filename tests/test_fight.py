@@ -6631,3 +6631,64 @@ class TestScenarioApp:
 
     def test_screens_have_help_groups(self):
         assert F.ScenarioPickScreen.HELP_GROUP == "Scenario pick" and F.SlotScreen.HELP_GROUP == "Slots"
+
+
+# =========================================================================== consumables (consumable-objects)
+
+BANDAGE = {"name": "bandage", "tags": ["light", "consumable"], "uses": 2, "use": {"remove": ["bleeding"]}}
+MOONSHINE = {
+    "name": "moonshine",
+    "tags": ["light", "throwable", "breakable", "consumable"],
+    "use": {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}]},
+}
+
+
+def detail_text(app) -> str:
+    return str(app.query_one("#detail", Static).content)
+
+
+@pytest.mark.tui_fight
+class TestConsumables:
+    """fight-screen, "Consumables on the fight screen": the uses left beside a held consumable, and its details."""
+
+    def test_a_bandage_in_hand(self, make_char):
+        chars = [make_char("A", initiative=5, current={"holding": BANDAGE}), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "use_item")
+            assert any("holding bandage ×2" in line for line in roster_of(app)["A"])
+            await until(pilot, lambda: "ends bleeding" in detail_text(app))
+            assert "2 uses left" in detail_text(app)
+
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())
+
+    def test_moonshines_details(self, make_char):
+        chars = [make_char("A", initiative=5, current={"holding": MOONSHINE}), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "use_item")
+            await until(pilot, lambda: "6 stamina" in detail_text(app))
+            assert "poisons, END 9 avoids" in detail_text(app)
+            assert any(line.endswith("holding moonshine") for line in roster_of(app)["A"])
+
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())
+
+    def test_the_last_one(self, make_char):
+        chars = [make_char("A", initiative=5, current={"holding": BANDAGE}), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "use_item")
+            app.action_act()
+            await until(pilot, lambda: app.actor["name"] == "B")
+            line = " ".join(roster_of(app)["A"])
+            assert "holding bandage" in line and "×" not in line
+            await choose(app, pilot, "wait")
+            app.action_act()
+            await until(pilot, lambda: app.actor["name"] == "A")
+            await choose(app, pilot, "use_item")
+            app.action_act()
+            await until(pilot, lambda: app.actor["name"] == "B")
+            assert R.st(app.by_name("A"))["holding"] is None
+            assert not any("holding" in line for line in roster_of(app)["A"])
+
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())
