@@ -18,7 +18,7 @@ from fights.engine.steps.conditions import Condition, Remove
 from fights.engine.steps.harm import CatchBreath, Damage, Heal, SelfDamage
 from fights.engine.steps.holds import BreakHolds, Submission
 from fights.engine.steps.mind import Compel
-from fights.engine.steps.objects import BreakHeld, Disarm, PickUp, ThrowHeld, UseHeld
+from fights.engine.steps.objects import BreakHeld, Disarm, Draw, PickUp, Stow, ThrowHeld, UseHeld
 from fights.engine.steps.place import Clinch, CloseIn, Dash, Disengage, Drag, Flee, Push, SlipAway, Throw, Unclinch
 from fights.engine.steps.requires import (
     Clinched,
@@ -28,6 +28,8 @@ from fights.engine.steps.requires import (
     NotClinched,
     NotHolding,
     NotInReach,
+    PackNotEmpty,
+    PackTag,
     SelfHas,
     SelfNear,
     SelfNot,
@@ -68,6 +70,8 @@ STEP_CLASSES: tuple[type[Step], ...] = (
     Flee,
     Disarm,
     PickUp,
+    Stow,
+    Draw,
     ThrowHeld,
     BreakHeld,
     UseHeld,
@@ -86,6 +90,8 @@ PREDICATE_CLASSES: tuple[type[Predicate], ...] = (
     EnvTag,
     HoldingTag,
     NotHolding,
+    PackTag,
+    PackNotEmpty,
     NotClinched,
     Clinched,
     NotInReach,
@@ -109,8 +115,8 @@ FIXTURE = "fixture"  # the place in the "kind" stage where a fixed defender's re
 # The legality checks of each stage, in the order why_not() asks them (so every reason and its precedence is today's).
 # A step or predicate class stands for its checks; "fixture" for a fixed defender's refusals.
 CHECKS: dict[str, tuple] = {
-    "actor": (SelfType, SelfTags, MinStat, SelfHas, SelfNot, EnvTag, HoldingTag, NotHolding),
-    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, UseHeld),
+    "actor": (SelfType, SelfTags, MinStat, SelfHas, SelfNot, EnvTag, HoldingTag, NotHolding, PackTag, PackNotEmpty),
+    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, Stow, Draw, UseHeld),
     "range_first": (ThrowHeld,),
     "range_apart": (CloseIn,),
     "kind": (TargetType, FIXTURE, TargetTags, TargetNear),
@@ -194,8 +200,8 @@ ARRANGE: dict[str, tuple] = {
     "range": (NotInReach, Clinched, TargetPinnedBySelf, CloseIn),
     "near": (SelfNear, TargetNear),
     "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf),
-    "hands": (EnvTag, HoldingTag, NotHolding, TargetHolding),
-    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel, UseHeld),
+    "hands": (EnvTag, HoldingTag, NotHolding, TargetHolding, PackTag, PackNotEmpty, Stow),
+    "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel, UseHeld, Draw),
 }
 
 

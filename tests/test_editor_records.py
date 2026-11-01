@@ -16,7 +16,7 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights import editor as E
-from test_editor import data, drive, fewer_sims, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
+from test_editor import data, drive, fewer_sims, fresh_sheet, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
 
 
@@ -765,3 +765,101 @@ def test_a_creature_does_not_export(data, monkeypatch):
 
     drive(make_app(data), test)
     assert not (data / "exports").exists()
+
+
+# --------------------------------------------------------------------------- the pack and weight (character-inventory)
+
+
+@pytest.mark.tui_editor
+def test_packing_a_sheet(data):
+    """editor, "Packing a sheet": the pack row writes the common records into the starting status, nothing else."""
+    path = fresh_sheet(data)
+    before = json.loads(path.read_text(encoding="utf-8"))
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await settled(pilot)
+        row = app.char_rows["sheet"]["starting_status.pack"]
+        assert row.f.kind == "pack"
+        row.query_one(Input).value = "bandage, pocket knife"
+        await until(pilot, lambda: len(o.record()["starting_status"].get("pack") or []) == 2)
+        row.query_one(Input).focus()
+        await until(pilot, lambda: "Now: load 2 of 20" in str(app.main.query_one("#help", Static).render()))
+        await press(pilot, "ctrl+s")
+        await until(pilot, lambda: not o.source.dirty)
+
+    drive(make_app(data), test)
+    after = json.loads(path.read_text(encoding="utf-8"))
+    common = {o["name"]: o for o in R.common_objects()}
+    assert after["starting_status"]["pack"] == [common["bandage"], common["pocket knife"]]
+    del after["starting_status"]["pack"]
+    assert after == before
+
+
+@pytest.mark.tui_editor
+def test_a_weight_of_its_own(data):
+    """editor, "A weight of its own": the weight row writes `weight`; emptied, it is gone and the hint is derived."""
+
+    async def test(app, pilot):
+        doc = await open_object(app, pilot, "iron pipe")
+        row = obj_row(app, "weight")
+        assert row.query_one(Input).placeholder == "5"
+        row.query_one(Input).value = "4"
+        await until(pilot, lambda: doc.obj.get("weight") == 4)
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+        assert next(o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "iron pipe")["weight"] == 4
+        row.query_one(Input).value = ""
+        await until(pilot, lambda: "weight" not in doc.obj)
+        assert row.query_one(Input).placeholder == "5"
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    pipe = next(o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "iron pipe")
+    assert "weight" not in pipe
+
+
+@pytest.mark.tui_editor
+def test_too_much_to_carry(data):
+    """editor, "Too much to carry": a pack past 2 x STR + 2 is a lint error and ctrl+s refuses."""
+    path = fresh_sheet(data)
+    before = path.read_bytes()
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await settled(pilot)
+        app.char_rows["sheet"]["stats.STR"].query_one(Input).value = "2"
+        await until(pilot, lambda: o.record()["stats"]["STR"] == 2)
+        app.char_rows["sheet"]["starting_status.pack"].query_one(Input).value = "greatsword"  # weight 8
+        await until(pilot, lambda: "starting pack: load 8 of 6" in problems_text(app))
+        await press(pilot, "ctrl+s")
+        assert o.source.dirty
+
+    drive(make_app(data), test)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.tui_editor
+def test_a_personal_pack_object_round_trips(data):
+    """A pack with a personal object: opened and saved without edits, the sheet is the same."""
+    path = fresh_sheet(data)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d["starting_status"]["pack"] = [{"name": "lucky coin", "tags": ["light"]}]
+    path.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+    before = path.read_bytes()
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await settled(pilot)
+        row = app.char_rows["sheet"]["starting_status.pack"]
+        assert row.query_one(Input).value == "lucky coin" and row.read() == [{"name": "lucky coin", "tags": ["light"]}]
+        assert not app.unsaved()
+        o.source.dirty = True
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    assert path.read_bytes() == before

@@ -15,6 +15,7 @@ from textual.widgets import Button
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
+from fights.engine.steps import query as Q
 from fights.ui.fight.actions import Selector
 from fights.ui.fight.text import SELF
 from fights.ui.mapview import standing
@@ -184,7 +185,12 @@ class AutoPlay:
             self.fight.compel_id = R.fid(best["compel_target"])
         self.fight.actions.rebuild_targets()
         self.fight.actions.rebuild_actions()
-        if best["object"] is not None:  # pick-ups: the object it had in mind
+        if best["object"] is not None and Q.takes_item(best["action"]):  # a draw, a use from the pack: that item
+            idx = R.pack_slot(self.fight.actor, best["object"])
+            if idx is not None:
+                sel = self.fight.query_one("#pool", Selector)
+                sel.set_items(sel.items, f"i{idx}")
+        elif best["object"] is not None:  # pick-ups: the object it had in mind
             idx = next((i for i, o in enumerate(self.fight.session.state.ground) if o is best["object"]), None)
             if idx is not None:
                 sel = self.fight.query_one("#pool", Selector)

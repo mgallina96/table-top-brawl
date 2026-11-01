@@ -125,3 +125,44 @@ migration (`pack` and `weight` are optional).
 ## Open Questions
 
 None blocking. Equipment (next) decides whether worn items are a separate list or pack items with a `worn` flag.
+
+## What changed in practice
+
+- **A status without `pack` carries nothing; `fresh_status()` adds none.** Decision 1 had every status hold a pack.
+  Giving every fresh status `pack: []` changed the statuses of every fight (the steps golden snapshot, the
+  creature and CLI status tests compare statuses to the sheet's starting one) although nobody carried anything, which
+  the Risks section rules out ("same seed, same outcome", "the golden snapshot gains entries for the new fixture
+  actions only"). So a status gets `pack` from a sheet's starting pack or the first thing put away, and every reader
+  goes through `R.pack_of()`. The version-5 → 6 migration (`_with_packs()` in `session.read_state()`) still gives
+  everyone in an older `fight.state` an empty pack, so the spec's "A version-5 fight resumed" holds as written; it
+  runs only on records older than version 6, never on a current one (reloading a v6 state would otherwise add keys
+  the in-memory state hasn't).
+- **A pack item travels as the command's object, not as a new field through the engine.** `Command.item` is the
+  index the log keeps; `_command_object()` turns it into the actor's own pack entry, which the steps read as
+  `ctx.obj` / `Check.obj` (the field a pick-up's ground object uses). The AI's moves, the playouts and the screens
+  carry it as they carry a pick-up's object; `R.pack_slot()` finds it in the pack by identity, else by equality (the
+  AI scores on copies of the scene). An index outside the pack is `NO_ITEM`, so the step says "no such item in the
+  pack"; no item at all is "needs --item", which the AI treats like "needs --object" (`CELL_BOUND`).
+- **`pack_tag` checks only that something in the pack has the tag.** Requirement predicates run in the "actor" stage
+  (`base_problem()`), before the command's item is known, so "that one must" is the step's check: `use_held` with
+  `from: "pack"` refuses an item without a `use` ("nothing to use in the pack"), as the spec's "Not a consumable"
+  says. A pack with nothing consumable is refused earlier ("nothing consumable in the pack").
+- **`from` is a keyword**, so `UseHeldStep` is built with `pydantic.create_model()`; the editor's step rows, the
+  manual and the skill's schema read it as any other field. `Step.uses_of(p)` (default: the class's `uses`) lets
+  `use_held` say it reads `item` only when it reads the pack.
+- **The narrator's frozen fights play from the pool they were frozen with.** The seeded random fights of
+  `tests/invariants.py` pick among every legal action, and a pick-up action (`stash` is one) draws a random object of
+  its own, so the new common actions moved every later choice of every seed: the words changed although no word
+  did (checked by running the golden tests with the old pool: byte-identical), and the grapple pool's six seeds no
+  longer reached a knockdown. `invariants.frozen_pool()` leaves the five pack actions out for
+  `tests/test_narration_golden.py`; the other random fights play them. The steps golden snapshot gained the five
+  new actions' entries only.
+- **The fight screen dims, not hides**, the items an action can't take (a draw whose swap wouldn't fit, an item with
+  no `use`), as the fight-screen spec says (Decision 11 said "left out" for `use_packed`).
+- **The skill's builder** (`build_character.py`) learned the new steps and predicates, the `consumable` and `bulky`
+  tags, an object's `use`, `uses` and `weight`, and a draft's `starting_pack` (names or objects, checked against
+  2 × STR + 2 and `bulky`). It hadn't learned `use_held` or consumables in the previous change either.
+- `MANY_CHOICES` in `docs/manual/generate.py` went from 8 to 10: with `bulky` the object tags are nine, and the field
+  reference would have called them "the conditions".
+- The frozen AI snapshots did not move. The editor and fight-screen screenshots whose action lists or tree counts show
+  the new actions were rerun.

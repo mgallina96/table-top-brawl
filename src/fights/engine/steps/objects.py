@@ -1,4 +1,4 @@
-"""Steps about what people hold: `disarm`, `pick_up`, `throw_held`, `break_held`, `use_held`."""
+"""Steps about objects in hand and in the pack: disarm, pick_up, stow, draw, throw_held, break_held, use_held."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine.steps.base import Check, Step, StepCtx, View, Expect, dice_dist
 from fights.engine.steps.conditions import _take_off, condition_facts
+from fights.engine.steps.requires import _b
 
 
 class Disarm(Step):
@@ -44,36 +45,149 @@ class PickUp(Step):
     stage = "own"
     SLOT = 14.4
 
-    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002
-        """An object within reach that the actor can handle."""
+    def check(self, p: dict, c: Check) -> str | None:
+        """An object within reach that the actor can handle (and, into the pack, that fits)."""
         if not c.obj:
             return "needs --object"
         if why := R.out_of_reach(c.actor, c.obj):
             return why
         if R.obj_unmet(c.actor, c.obj):
             return f"can't handle {c.obj['name']}: needs " + ", ".join(R.obj_unmet(c.actor, c.obj))
+        if p.get("into") == "pack":
+            return R.pack_problem(c.actor, c.obj)
         return None
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
-        """Take it into the hand and off the ground."""
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """Take it into the hand (or the pack, `ItemStowed`) and off the ground."""
         obj, sa = ctx.obj, ctx.sa
-        sa["holding"] = copy.deepcopy(obj)
-        sa["holding"].pop("at", None)  # in the hand, not on the ground
-        sa["holding"].setdefault("tags", [])
+        taken = copy.deepcopy(obj)
+        taken.pop("at", None)  # in the hand or the pack, not on the ground
+        taken.setdefault("tags", [])
+        if p.get("into") == "pack":
+            sa.setdefault("pack", []).append(taken)
+            ctx.ev.emit(EV.ItemStowed(who=R.fid(ctx.actor), item=taken["name"], source="ground"))
+        else:
+            sa["holding"] = taken
         R.ground_of(ctx.actor)[:] = [o for o in R.ground_of(ctx.actor) if o is not obj]  # no-op if new
 
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
         """Words."""
-        return ["Needs an object from the ground (o); add one with n"]
+        where = ", into the pack" if p.get("into") == "pack" else ""
+        return [f"Needs an object from the ground (o){where}; add one with n"]
 
     def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
         """A light object lies next to the attacker."""
         sc["pick_up"] = True
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
-        """The object picked up (`"picked"`), when the actor has a hand free."""
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """The object picked up (`"picked"`), when the actor has a hand free (into the pack: when it fits)."""
+        if p.get("into") == "pack":
+            fits = ctx.obj is not None and R.pack_problem(ctx.actor, ctx.obj) is None
+            what = ctx.obj["name"] if fits else ""
+            return [Expect("picked", 1.0 if fits else 0.0, on="self", what=what, data={"into": "pack"})]
         free = ctx.obj is not None and not R.st(ctx.actor).get("holding")
         return [Expect("picked", 1.0 if free else 0.0, on="self", what=ctx.obj["name"] if free else "")]
+
+
+# balance.scenario()'s held or packed object when it needs one of any kind
+SPARE_TAG = "light"
+
+
+def _packed(actor: dict, obj: dict | None) -> int | None:
+    """The index in `actor`'s pack of the item a command names (`obj`), or None."""
+    return R.pack_slot(actor, obj)
+
+
+def item_problem(actor: dict, obj: dict | None) -> str | None:
+    """Why a command's pack item is no item of `actor`'s pack ("needs --item", "no such item in the pack"), or None."""
+    if obj is None:
+        return "needs --item"
+    return "no such item in the pack" if _packed(actor, obj) is None else None
+
+
+class Stow(Step):
+    """A self action: what the actor holds goes into their pack, when it fits."""
+
+    kind = "stow"
+    targets = ("self",)
+    stage = "own"
+    SLOT = 14.5
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """Something in hand that fits in the pack."""
+        held = R.st(c.actor).get("holding")
+        return R.pack_problem(c.actor, held) if held else "nothing in hand to stow"
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """Out of the hand into the pack (`ItemStowed`)."""
+        held = ctx.sa.get("holding")
+        if held:
+            ctx.sa.setdefault("pack", []).append(copy.deepcopy(held))
+            ctx.sa["holding"] = None
+            ctx.ev.emit(EV.ItemStowed(who=R.fid(ctx.actor), item=held["name"], source="hand"))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Puts what they hold into the pack"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`ItemStowed`, when something is in hand (worth nothing of its own to the AI: only what it unlocks)."""
+        held = R.st(ctx.actor).get("holding")
+        return [Expect(EV.ItemStowed, 1.0 if held else 0.0, on="self", what=held["name"] if held else "")]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The attacker holds a light object."""
+        if not R.st(sc["actor"]).get("holding"):
+            held = _b().object_with(SPARE_TAG)
+            R.st(sc["actor"])["holding"] = held
+            sc["notes"].append(f"attacker holds {held['name']}")
+
+
+class Draw(Step):
+    """A self action: the pack item the command names goes into the hand; what was held goes into the pack."""
+
+    kind = "draw"
+    targets = ("self",)
+    uses = ("item",)
+    stage = "own"
+    SLOT = 14.6
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """An item of the pack; what is held must fit in the pack with that item out of it."""
+        if why := item_problem(c.actor, c.obj):
+            return why
+        held = R.st(c.actor).get("holding")
+        if held:
+            return R.pack_problem(c.actor, held, without=R.pack_of(c.actor)[_packed(c.actor, c.obj)])
+        return None
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """The item into the hand, what was held into the pack (`ItemDrawn`)."""
+        slot = _packed(ctx.actor, ctx.obj)
+        if slot is None:
+            return
+        pack = ctx.sa.setdefault("pack", [])
+        drawn, held = pack.pop(slot), ctx.sa.get("holding")
+        if held:
+            pack.append(held)
+        ctx.sa["holding"] = drawn
+        ctx.ev.emit(EV.ItemDrawn(who=R.fid(ctx.actor), item=drawn["name"], stowed=held["name"] if held else None))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Takes the chosen pack item into the hand (i), putting what they hold away"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """`ItemDrawn` of the chosen item (`data`: what is put away for it)."""
+        if _packed(ctx.actor, ctx.obj) is None:
+            return []
+        held = R.st(ctx.actor).get("holding")
+        stowed = held["name"] if held else None
+        return [Expect(EV.ItemDrawn, 1.0, on="self", what=ctx.obj["name"], data={"stowed": stowed})]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The attacker's pack has a light object, and the command names its first item."""
+        _pack_something(sc, None)
 
 
 class ThrowHeld(Step):
@@ -85,7 +199,7 @@ class ThrowHeld(Step):
     stage = "range_first"
     SLOT = 7.0
 
-    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
         """Within throwing range."""
         d = R.throw_dist(c.actor, c.target, c.grid)
         return "too far to throw" if d is not None and d > R.THROW_RANGE else None
@@ -97,11 +211,11 @@ class ThrowHeld(Step):
             R.drop_held(ctx.actor, at=R.position(ctx.target))
             ctx.ev.emit(EV.ObjectThrown(by=R.fid(ctx.actor), item=held["name"], to=R.position(ctx.target)))
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
         return ["Thrown: leaves the hand, hit or miss"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
         """`ObjectThrown`, when the actor holds something."""
         return [Expect(EV.ObjectThrown, 1.0 if R.st(ctx.actor).get("holding") else 0.0, on="self")]
 
@@ -122,7 +236,7 @@ class BreakHeld(Step):
     arranged = False  # the held object comes with requires.holding_tag
     SLOT = 9.5
 
-    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002
+    def validate(self, p: dict, a: dict) -> str | None:  # noqa: ARG002  the Step interface
         """It follows the damage of a held object."""
         if not any(s.get("held") for s in Q.steps(a, "damage")):
             return "needs a damage step with held: true"
@@ -137,11 +251,11 @@ class BreakHeld(Step):
                 _sweep(ctx, held["name"], R.position(ctx.target))
             ctx.ev.emit(EV.ObjectBroke(by=R.fid(ctx.actor), item=held["name"]))
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
         return ["A breakable object breaks on a hit"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
         """`ObjectBroke`, when what the actor holds is breakable (a thrown one is already lost: no chance)."""
         held = R.st(ctx.actor).get("holding") or {}
         if Q.thrown(ctx.a):  # the throw already loses it (ObjectThrown); a hit only breaks it where it landed
@@ -201,22 +315,57 @@ def _resisted(person: dict, chk: dict | None, ctx: StepCtx) -> bool:
     return ok
 
 
+def _pack_something(sc: dict, tag: str | None) -> None:
+    """balance.scenario(): the attacker carries an object (tagged `tag`; any for None), and the command names it."""
+    pack = R.st(sc["actor"]).setdefault("pack", [])
+    slot = next((i for i, o in enumerate(pack) if tag is None or tag in o.get("tags", [])), None)
+    if slot is None:
+        o = _b().object_with(tag or SPARE_TAG)
+        if tag == CONSUMABLE and not o.get("use"):
+            o = copy.deepcopy(MADE_UP_CONSUMABLE)
+        pack.append(o)
+        slot = len(pack) - 1
+        sc["notes"].append(f"attacker carries {o['name']}")
+    sc["item"] = slot
+
+
+CONSUMABLE = "consumable"
+
+
+def _source(p: dict, actor: dict | None, obj: dict | None) -> dict | None:
+    """What `use_held` uses: the held object, or (`from: "pack"`) the pack item the command names."""
+    if actor is None:
+        return None
+    if p.get("from") == "pack":
+        slot = _packed(actor, obj)
+        return R.pack_of(actor)[slot] if slot is not None else None
+    return R.st(actor).get("holding")
+
+
 class UseHeld(Step):
-    """The held consumable is used on the actor (a self action) or the defender, and one of its uses is spent."""
+    """The held consumable (or the pack's, `from: "pack"`) is used on the actor or the defender; a use is spent."""
 
     kind = "use_held"
     targets = ("self", "opponent")
     stage = "own"
     SLOT = 16.5
 
-    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002
-        """Something with a `use` in hand."""
+    def uses_of(self, p: dict) -> tuple[str, ...]:
+        """From the pack it reads the command's `item`."""
+        return ("item",) if p.get("from") == "pack" else ()
+
+    def check(self, p: dict, c: Check) -> str | None:
+        """Something with a `use` in hand (or, from the pack, the named item has one)."""
+        if p.get("from") == "pack":
+            if why := item_problem(c.actor, c.obj):
+                return why
+            return None if (_source(p, c.actor, c.obj) or {}).get("use") else "nothing to use in the pack"
         held = R.st(c.actor).get("holding")
         return None if held and held.get("use") else "nothing to use in hand"
 
-    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+    def apply(self, p: dict, ctx: StepCtx) -> None:
         """Benefits (heal, stamina, remove), then downsides (gives, hurt), each with its check; then a use is spent."""
-        held = ctx.sa.get("holding")
+        held = _source(p, ctx.actor, ctx.obj)
         person, _ = _person(ctx)
         if not held or not held.get("use") or person is None or R.dead(person):
             return
@@ -236,7 +385,12 @@ class UseHeld(Step):
             ps["hp"] -= lost
             ev.emit(EV.Damaged(who=R.fid(person), amount=lost, cause="use", max_hp=ps["max_hp"]))
         left = Q.uses_left(held) - 1
-        ctx.sa["holding"] = {**held, "uses": left} if left > 0 else None  # a new dict: the old one may be shared
+        after = {**held, "uses": left} if left > 0 else None  # a new dict: the old one may be shared
+        if p.get("from") == "pack":
+            pack, slot = ctx.sa["pack"], _packed(ctx.actor, held)
+            pack[slot : slot + 1] = [after] if after else []  # used up: it leaves the pack
+        else:
+            ctx.sa["holding"] = after
         ev.emit(
             EV.ItemUsed(
                 by=R.fid(ctx.actor),
@@ -247,42 +401,51 @@ class UseHeld(Step):
             )
         )
 
-    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+    def describe(self, p: dict, view: View) -> list[str]:
         """What the held object does, and its uses left."""
+        if p.get("from") == "pack":
+            return ["Uses the chosen pack item (i): what it does depends on it"]
         held = R.st(view.actor).get("holding") if view.actor is not None else None
         if not held or not held.get("use"):
             return ["Uses the held object (what it does depends on it)"]
         n = Q.uses_left(held)
         return [f"Uses the held {held['name']}: {', '.join(Q.use_words(held))} ({n} use{'s' if n != 1 else ''} left)"]
 
-    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
         """Healing, getting up, stamina, the conditions ended and given, the HP lost; a downside by its fail chance."""
-        held = R.st(ctx.actor).get("holding")
         person, on = _person(ctx)
-        if not held or not held.get("use") or person is None or R.dead(person):
-            return []
-        use, ps = held["use"], R.st(person)
-        out = []
-        if use.get("heal"):
-            dist = dice_dist(use["heal"])
-            out.append(Expect(EV.Healed, 1.0, dist, on=on))
-            if ps["hp"] <= 0:
-                out.append(Expect(EV.BackUp, sum(q for v, q in dist if ps["hp"] + v > 0), on=on))
-        if st := use.get("stamina"):  # what "stamina" stands for: points lost (a gain is negative)
-            change = max(-ps["stamina"], min(ps["max_stamina"] - ps["stamina"], st))
-            if change:
-                out.append(Expect("stamina", 1.0, ((-change, 1.0),), on=on, what="use"))
-        out += [Expect(EV.ConditionRemoved, 1.0, on=on, what=c) for c in use.get("remove") or () if R.has(person, c)]
-        for cond, _, chk in _entries(use):
-            if q := fail_chance(person, chk):
-                out += condition_facts(person, cond, on, p=q)
-        hp, chk = _hurt(use)
-        if hp and (lost := min(hp, ps["hp"] - 1)) > 0 and (q := fail_chance(person, chk)):
-            out.append(Expect(EV.Damaged, q, ((lost, 1.0),), on=on))
-        return out
+        return use_facts(_source(p, ctx.actor, ctx.obj), person, on)
 
-    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002
-        """The attacker holds something with a `use` (a made-up one when the pool has no consumable)."""
+    def arrange(self, p: dict, sc: dict) -> None:
+        """The attacker holds (or carries) something with a `use` (a made-up one when the pool has no consumable)."""
+        if p.get("from") == "pack":
+            _pack_something(sc, CONSUMABLE)
+            return
         if not (R.st(sc["actor"]).get("holding") or {}).get("use"):
             R.st(sc["actor"])["holding"] = copy.deepcopy(MADE_UP_CONSUMABLE)
             sc["notes"].append(f"attacker holds {MADE_UP_CONSUMABLE['name']}")
+
+
+def use_facts(held: dict | None, person: dict | None, on: str) -> list[Expect]:
+    """What using the consumable `held` on `person` would do (`on`: "self" or "target"), as UseHeld expects it."""
+    if not held or not held.get("use") or person is None or R.dead(person):
+        return []
+    use, ps = held["use"], R.st(person)
+    out = []
+    if use.get("heal"):
+        dist = dice_dist(use["heal"])
+        out.append(Expect(EV.Healed, 1.0, dist, on=on))
+        if ps["hp"] <= 0:
+            out.append(Expect(EV.BackUp, sum(q for v, q in dist if ps["hp"] + v > 0), on=on))
+    if st := use.get("stamina"):  # what "stamina" stands for: points lost (a gain is negative)
+        change = max(-ps["stamina"], min(ps["max_stamina"] - ps["stamina"], st))
+        if change:
+            out.append(Expect("stamina", 1.0, ((-change, 1.0),), on=on, what="use"))
+    out += [Expect(EV.ConditionRemoved, 1.0, on=on, what=c) for c in use.get("remove") or () if R.has(person, c)]
+    for cond, _, chk in _entries(use):
+        if q := fail_chance(person, chk):
+            out += condition_facts(person, cond, on, p=q)
+    hp, chk = _hurt(use)
+    if hp and (lost := min(hp, ps["hp"] - 1)) > 0 and (q := fail_chance(person, chk)):
+        out.append(Expect(EV.Damaged, q, ((lost, 1.0),), on=on))
+    return out

@@ -59,6 +59,12 @@ moves any pick moves `tests/test_frozen_ai.py`.
   from `QUIET_ROUNDS`, `stall_pressure()` taxes idle moves. Duels and ratings use no clock.
 - **Repeats.** `Repeats` penalises doing the same thing again; when every played-out move is penalised and the
   heuristic's best is clearly better, `promoted()` brings it back. Without it a sunk repeat loop persists.
+- **The pack.** A pack item a command names travels as the move's `object`, the pack's own dict (`pack_choices()`:
+  one per name); the rules find it in the actor's pack by identity, else by equality (`R.pack_slot()`), so a copied
+  scene still finds it. A draw is worth what the drawn object adds over the held one less `SWAP_PRICE`: without the
+  price the AI swaps between two equal weapons every turn. `stow` has no worth of its own on purpose: it is worth only
+  what it unlocks, which the playouts see; a worth would make it a move the AI likes for itself and the dithering the
+  price prevents comes back. A stash is `STASH_SHARE` of the object in hand (or of a consumable used now).
 - **Styles** (`style_of()`, brawler, grappler, dodger, trickster, tank) multiply gains, divide costs. The rating plays
   everyone neutral (`neutral_styles()`).
 

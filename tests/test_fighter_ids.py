@@ -294,7 +294,7 @@ class TestMigration:
         code, ev = run(capsys, "act", "Aida Grassi", "jab", "Zoie Ross", "--seed", 1)
         assert code == 0 and ev["actor_state"]["hp"] == 6
         data = state_of(R.CLI_FIGHT)
-        assert data["version"] == 5 and set(data["fighters"]) == {AIDA, ZOIE}
+        assert data["version"] == 6 and set(data["fighters"]) == {AIDA, ZOIE}
         assert [(g["kind"], {g["holder"], g["held"]}) for g in data["grapples"]] == [("clinch", {AIDA, ZOIE})]
         assert "range" not in data["fighters"][AIDA]
 
@@ -319,7 +319,7 @@ class TestMigration:
         session = R.open_fight(folder, sheets=[str(luz), str(aida)])
         session.join(R.load(str(aida)))
         session.save()
-        assert state_of(folder, "lucia")["hp"] == 5 and state_of(folder)["version"] == 5
+        assert state_of(folder, "lucia")["hp"] == 5 and state_of(folder)["version"] == 6
 
     def test_nobody_by_that_name(self, tmp_path, capsys):
         """fight-state, "Nobody by that name"."""

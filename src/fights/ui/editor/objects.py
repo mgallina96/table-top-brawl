@@ -7,14 +7,17 @@ a fight and which scenarios and sheets use it. New, Copy and Delete of an object
 
 from __future__ import annotations
 
+import contextlib
 import copy
 from typing import TYPE_CHECKING
 
 from rich.text import Text
 from textual.containers import VerticalScroll
-from textual.widgets import Collapsible, ContentSwitcher, Static, Tree
+from textual.css.query import NoMatches
+from textual.widgets import Collapsible, ContentSwitcher, Input, Static, Tree
 
 from fights.engine import balance as B
+from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.ui.editor.dialogs import Ask, NewObjectScreen
 from fights.ui.editor.docs import ObjectDoc, Source, _new_file_problem, get_path, numbered, set_path
@@ -153,6 +156,9 @@ class ObjectForm(VerticalScroll):
             t.append("no problems\n", "green")
         self.editor.main.query_one("#problems", Static).update(t)
         self.editor.main.query_one("#info-object", Static).update(Text(object_words(doc.obj), "dim"))
+        if (row := self.editor.char_rows["object"].get("weight")) is not None:  # the derived weight, as a hint
+            with contextlib.suppress(TypeError, AttributeError, NoMatches):
+                row.query_one(Input).placeholder = str(R.weight({**doc.obj, "weight": None}))
         if (box := self.editor.stats_box()) is not None:
             box.update(self.object_summary(doc))
 

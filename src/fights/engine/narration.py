@@ -796,6 +796,30 @@ def _shrugged(e: EV.Checked, out: Outcome) -> str | None:
     return f"{_n(out, e.who)} shrugs off the {item}"
 
 
+def _drawn_beat(e: EV.ItemDrawn, out: Outcome) -> str:
+    """The beat of a draw: "Aida draws the kitchen knife, putting the baseball bat away"."""
+    return f"{_n(out, e.who)} draws the {e.item}" + (f", putting the {e.stowed} away" if e.stowed else "")
+
+
+def _stowed_beat(e: EV.ItemStowed, out: Outcome) -> str:
+    """The beat of a stow ("Aida puts the bandage away") or a stash ("Aida grabs the brick and stashes it")."""
+    if e.source == "ground":
+        return f"{_n(out, e.who)} grabs the {e.item} and stashes it"
+    return f"{_n(out, e.who)} puts the {e.item} away"
+
+
+def _r_drawn(e: EV.ItemDrawn, _out: Outcome, ev: dict) -> None:
+    ev["drawn"] = {"who": e.who, "item": e.item, "stowed": e.stowed}
+
+
+def _r_stowed(e: EV.ItemStowed, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("stowed", []).append({"who": e.who, "item": e.item, "source": e.source})
+
+
+def _r_pack_dropped(e: EV.PackDropped, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("pack_dropped", {})[e.who] = list(e.items)
+
+
 def _r_compelled(e: EV.Compelled, _out: Outcome, ev: dict) -> None:
     ev["compelled"] = {"what": e.what, "target": e.target, "turns": e.turns}
 
@@ -966,6 +990,9 @@ TELL: dict[type[Event], Tell] = {
     EV.Cushioned: Tell(record=_set("cushioned", lambda e: e.feature)),
     EV.Healed: Tell(record=_r_healed),
     EV.ItemUsed: Tell(beat=_item_used_beat, record=_r_item_used),
+    EV.ItemDrawn: Tell(beat=_drawn_beat, record=_r_drawn),
+    EV.ItemStowed: Tell(beat=_stowed_beat, record=_r_stowed),
+    EV.PackDropped: Tell(beat=lambda e, out: f"{_n(out, e.who)}'s things spill on the floor", record=_r_pack_dropped),
     EV.BackUp: _tagged("back_up", "is back in the fight, weakened"),
     EV.CaughtBreath: Tell(
         flag=lambda e, out: f"{_n(out, e.who)} drops their guard to breathe" if e.exposed else None,

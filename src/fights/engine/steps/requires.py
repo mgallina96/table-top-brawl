@@ -24,6 +24,7 @@ FLAGS = {
     "target_holding": "the defender holds something",
     "target_pins_someone": "the defender holds someone down",
     "not_in_reach": "nobody in reach",
+    "pack_not_empty": "something in the pack",
 }
 
 
@@ -59,6 +60,7 @@ WORDS_BY_KEY = {
     "target_has_any": lambda _k, v: [f"defender: {groups_text(v)}"],
     "env_tag": lambda _k, v: [f"scene: {v}"],
     "holding_tag": lambda _k, v: [f"holding something {v}"],
+    "pack_tag": lambda _k, v: [f"something {v} in the pack"],
 }
 WORDS_BY_SUFFIX = (  # longest first: `_tags_any` and `_tags_not` before `_tags`
     ("_tags_any", lambda k, v: [f"{_who(k)} tagged {groups_text(v)}"]),
@@ -235,6 +237,43 @@ class NotHolding(Predicate):
         """The attacker's hands are empty (unless a held object is wanted too)."""
         if not req.get("holding_tag"):
             R.st(sc["actor"])["holding"] = None
+
+
+class PackTag(Predicate):
+    """An item in the actor's pack has this tag (which one the command names is the step's check)."""
+
+    keys = ("pack_tag",)
+    stage = "actor"
+
+    def check(self, req: dict, c: Check) -> str | None:
+        """The pack."""
+        if (tag := req.get("pack_tag")) and not any(tag in o.get("tags", []) for o in R.pack_of(c.actor)):
+            return f"nothing {tag} in the pack"
+        return None
+
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker carries an object with the tag (the command names it)."""
+        from fights.engine.steps.objects import _pack_something  # noqa: PLC0415  that module imports this one
+
+        _pack_something(sc, req["pack_tag"])
+
+
+class PackNotEmpty(Predicate):
+    """The actor carries something."""
+
+    keys = ("pack_not_empty",)
+    stage = "actor"
+
+    def check(self, req: dict, c: Check) -> str | None:
+        """The pack."""
+        return "nothing in the pack" if req.get("pack_not_empty") and not R.pack_of(c.actor) else None
+
+    def arrange(self, req: dict, sc: dict) -> None:
+        """The attacker carries a light object (the command names it)."""
+        from fights.engine.steps.objects import _pack_something  # noqa: PLC0415  that module imports this one
+
+        if req.get("pack_not_empty"):
+            _pack_something(sc, None)
 
 
 class NotClinched(Predicate):

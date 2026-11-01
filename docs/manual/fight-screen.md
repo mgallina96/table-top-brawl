@@ -39,7 +39,8 @@ One block per fighter, in initiative order:
 - The distance to the fighter whose turn it is, in steps ("—" for them, "off" for someone with no cell).
 - Under the name: the creature type (when not a person), the side, the level they stand on (on a map with
   [levels](maps.md#levels): "the mezzanine"), "fixed" for a trap, every condition with the turns it has left
-  (`prone (1) · bleeding ×2 (2, 3)`, `burning ×2 (2, 3)`), a hold or a compulsion, and what they hold.
+  (`prone (1) · bleeding ×2 (2, 3)`, `burning ×2 (2, 3)`), a hold or a compulsion, what they hold, and what they
+  carry with its load against their capacity ("pack: bandage ×2, kitchen knife · 3/10", [Inventory](objects.md#inventory)).
 
 A click on an opponent's lines makes them the target. With more than 12 fighters the roster puts the fighter whose
 turn it is first, then the others ordered by distance (or initiative, or side: `v` changes it), the dead last.
@@ -70,6 +71,8 @@ Big maps scroll; [The map in play](map.md) explains moving around, the levels, t
   each with its stamina cost in brackets, a `★` for the fighter's own (personal) actions. Blocked ones fold into
   "+ N blocked (h)"; `h` lists them too, marked `✗`.
 - **The object line** and **the compel line** appear under the actions only while the highlighted action needs them.
+  For **draw from the pack** and **use from the pack** the line says "Item" and lists the fighter's pack: `o` steps
+  through it, and what the action can't take (a draw whose swap wouldn't fit, something with no use) is dimmed.
 
 ## The details
 

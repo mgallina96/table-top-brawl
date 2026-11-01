@@ -439,7 +439,7 @@ class TestObjects:
         assert R.check_object({"name": "x", "tags": [], "inflicts": ["wet", {"cond": "poisoned", "turns": 2}]}) is None
         assert "singed" in R.check_object({"name": "x", "tags": [], "inflicts": ["singed"]})
         assert R.check_object({"name": "x", "tags": [], "inflicts": [{"cond": "burning", "min_margin": "2"}]})
-        assert "unknown fields" in R.check_object({"name": "x", "tags": [], "weight": 3})
+        assert "unknown fields" in R.check_object({"name": "x", "tags": [], "heft": 3})
 
     def test_a_torch_needs_a_good_hit(self, pair):
         a, b = pair

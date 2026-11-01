@@ -69,7 +69,8 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
   same way. A mechanic that needs setup is taught to `balance.scenario()` through `arrange()`.
 - **The order is decimal slots, owned by the core** (`_resolve()`): dash 2, the free move, close-in 4, the cost, the
   roll, throw-held 7, miss 8, damage 9, the moves 11.x, a fall, the defender's conditions together 12 (`_flush()`), 13
-  break-holds, the actor's conditions 14.x, heal 16, use-held 16.5, submission, compel, flee 18. A self action runs
+  break-holds, the actor's conditions 14.x (pick-up 14.4, stow 14.5, draw 14.6), heal 16, use-held 16.5, submission,
+  compel, flee 18. A self action runs
   14 to 15 and then 16 to 17, so `use_held` plays there too. The conditions of a side are
   queued by the step and applied together; the held object's extra conditions go after the action's own, and the
   flush runs even with no condition step. List order in the JSON means nothing
@@ -159,6 +160,21 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
 - The AI prices a stamina gain as `"stamina"` with a negative value (`what="use"`, kept apart from the action's cost
   by `facts()`'s grouping); on the actor `stamina_gain_worth()` gives catching breath's worth per `BREATH` points when
   they are low, so a big swig beats a breather and a small sip doesn't.
+- **The pack is the same record as the hand and the ground** (`pack` in the status, a list): moving an object between
+  them copies the whole dict (`uses` left included) and drops `at`. Every fit check is one function,
+  `R.pack_problem()` (bulky first, then the weight against `R.capacity()`); `draw` asks it with the drawn item counted
+  as gone. A command names a pack item by its index (`Command.item`); `_command_object()` turns it into the actor's
+  own entry, and the steps read it as `ctx.obj` / `Check.obj`, the field a pick-up's ground object uses, so the AI
+  and the screens carry it like a pick-up's object. An index outside the pack is `NO_ITEM`, which no pack holds.
+- **A status without `pack` carries nothing** (`R.pack_of()`): `fresh_status()` keeps a sheet's starting pack and adds
+  none, so a fight where nobody carries anything has the statuses (and the seeded results) it had before packs. A
+  `fight.state` from before version 6 gets `pack: []` for everyone in `read_state()` (`_with_packs()`), the migration
+  chain. `pack_tag` sees only "something in the pack has the tag": the predicates' stage runs before the command's
+  item is known (`base_problem()`), so which item is the step's check ("nothing to use in the pack").
+- Death drops the pack after the hand (`drop_pack()`, one `PackDropped`); going down or prone drops only the hand.
+- The seeded random fights of `tests/invariants.py` choose among every legal action, and a pick-up draws a random
+  object of its own, so a new common action moves every later choice of a seed: the narrator's frozen fights play
+  from the pool they were frozen with (`frozen_pool()`), while the other random fights play the new actions.
 - `creature_type()` filters the pool (`self_type`, `target_type`); `construct` is what traps are. Spawned creatures
   are numbered from 1 even when alone; when the bare name is taken the numbers start at 2.
 - **A fixed creature** (`fixed: true`) takes turns and never walks, and its special cases are spread out:

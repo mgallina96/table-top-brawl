@@ -797,11 +797,19 @@ class EditorApp(App):
         out |= self.folders.unsaved()  # moved files, folders made or removed
         return out | {r.source.rel for r in self.pending_deletes()}
 
+    def show_help(self, row: FieldRow) -> None:
+        """A field's help under the form; a sheet's pack adds its load against the capacity."""
+        f, extra = row.f, ""
+        if f.kind == "pack" and isinstance(self.char, dict):
+            with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
+                pack = (self.char.get("starting_status") or {}).get("pack") or []
+                extra = f"  Now: load {sum(R.weight(o) for o in pack)} of {R.capacity(self.char)}."
+        self.main.query_one("#help", Static).update(Text.assemble((f"{f.path}", "bold"), "  ", f.help + extra))
+
     def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
         """A field took the focus: its help shows under the form."""
         if row := self.row_of(ev.control):
-            f = row.f
-            self.main.query_one("#help", Static).update(Text.assemble((f"{f.path}", "bold"), "  ", f.help))
+            self.show_help(row)
         elif isinstance(ev.control, MapPainter):
             self.main.query_one("#help", Static).update(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
         elif isinstance(ev.control, ScenarioPlacer):

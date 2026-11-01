@@ -1688,6 +1688,33 @@
       "6b6f1f13986c"
     ]
   },
+  "common: draw": {
+    "events of seed 0": [
+      "ItemDrawn"
+    ],
+    "seeds": [
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef",
+      "05f23f0571ef"
+    ]
+  },
   "common: elbow": {
     "events of seed 0": [
       "Attacked"
@@ -2575,6 +2602,33 @@
       "021cf5ece300"
     ]
   },
+  "common: stash": {
+    "events of seed 0": [
+      "ItemStowed"
+    ],
+    "seeds": [
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f",
+      "cb69cf19346f"
+    ]
+  },
   "common: stomp": {
     "events of seed 0": [
       "Attacked",
@@ -2601,6 +2655,33 @@
       "99676da4eed2",
       "941020258a7b",
       "32bc1f3cdb4f"
+    ]
+  },
+  "common: stow": {
+    "events of seed 0": [
+      "ItemStowed"
+    ],
+    "seeds": [
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3",
+      "184898d149c3"
     ]
   },
   "common: swing_object": {
@@ -2906,6 +2987,60 @@
       "cc0fbe33f747",
       "cc0fbe33f747",
       "cc0fbe33f747"
+    ]
+  },
+  "common: use_packed": {
+    "events of seed 0": [
+      "ItemUsed"
+    ],
+    "seeds": [
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18",
+      "e7ae39d7cf18"
+    ]
+  },
+  "common: use_packed_on": {
+    "events of seed 0": [
+      "ItemUsed"
+    ],
+    "seeds": [
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29",
+      "f8afa7476e29"
     ]
   },
   "common: wait": {

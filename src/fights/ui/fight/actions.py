@@ -159,6 +159,29 @@ class TurnPanel(Vertical):
         v = self.fight.query_one("#pool", Selector).value
         return self.fight.session.state.ground[int(v[1:])] if v else None
 
+    def chosen_item(self) -> int | None:
+        """The pack item an action that takes one names: the highlighted entry's index in the actor's pack."""
+        a = self.fight.selected_action()
+        if not a or not Q.takes_item(a):
+            return None
+        v = self.fight.query_one("#pool", Selector).value
+        return int(v[1:]) if v and v.startswith("i") else None
+
+    def item_problem(self, a: dict, item: int) -> str | None:
+        """Why the action can't take pack item `item` now (None: it can), against the selected target."""
+        t = None if is_self(a) else self.fight.selected_target()
+        if not is_self(a) and t is None:
+            return "needs a defender"
+        return R.why_not(
+            self.fight.session.state,
+            R.Command(actor=self.fight.actor, action=a, target=t, item=item, to=self.fight.board.to_for(a)),
+        )
+
+    def any_item(self, a: dict) -> int | None:
+        """A pack item the action can take (the first), else the first item, else None: to judge the action by."""
+        n = len(R.pack_of(self.fight.actor))
+        return next((i for i in range(n) if self.item_problem(a, i) is None), 0 if n else None)
+
     def in_reach(self, o: dict) -> bool:
         """The object lies on or next to the cell the actor will pick it up from.
 
@@ -171,9 +194,23 @@ class TurnPanel(Vertical):
         return at is None or p is None or R.cell_dist(p, at) <= 1
 
     def rebuild_pool(self) -> None:
-        """The objects selector again: the ground objects in the actor's reach, dimmed when they can't handle them."""
+        """The objects selector again: the ground objects in the actor's reach, dimmed when they can't handle them.
+
+        For an action that takes a pack item (draw, use from the pack), the pack instead, dimmed where it can't.
+        """
         sel = self.fight.query_one("#pool", Selector)
         a = self.fight.selected_action()
+        if a and Q.takes_item(a):
+            sel.title = "Item"
+            pack = [
+                (f"i{i}", Text(R.held_label(o), style="dim" if self.item_problem(a, i) else ""))
+                for i, o in enumerate(R.pack_of(self.fight.actor))
+            ]
+            sel.set_items(pack, sel.value)
+            sel.display = True
+            self.fight.update_subtitle()
+            return
+        sel.title = "Object"
         near = [
             (
                 f"p{i}",
@@ -228,6 +265,11 @@ class TurnPanel(Vertical):
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
         if Q.picks_up(a) and real and not obj:
             return "needs an object: pick one from the ground (o), or add one with n"
+        item = None
+        if Q.takes_item(a):
+            obj, item = None, self.chosen_item() if real else self.any_item(a)
+            if real and item is None and R.pack_of(self.fight.actor):
+                return "needs an item: pick one from the pack (o)"
         t = None if is_self(a) else self.fight.selected_target()
         if not is_self(a) and t is None:
             return "needs a defender: select a target"
@@ -245,6 +287,7 @@ class TurnPanel(Vertical):
                 to=self.fight.board.to_for(a),
                 then=self.fight.board.then_for(a),
                 env=self.fight.env,
+                item=item,
             ),
         )
 

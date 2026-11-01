@@ -145,11 +145,15 @@ class Step:
     targets: tuple[str, ...] = ("opponent",)  # which actions may carry it
     once: bool = True  # at most one per action
     against_fixed: str | None = None  # a fixed defender refuses it: "moved" | "grappled" | "compelled" | None
-    uses: tuple[str, ...] = ()  # command fields it reads: "to", "away", "land", "object", "compel_target"
+    uses: tuple[str, ...] = ()  # command fields it reads: "to", "away", "land", "object", "item", "compel_target"
     carries_movement: bool = False  # splits(): the turn's movement can't be split around the action
     conflicts: tuple[str, ...] = ()  # kinds it can't share an action with
     stage: str = ""  # the legality stage its `check` runs in ("own", "range", "hold", "late"; "" = none)
     arranged: bool = True  # False: balance.scenario() needs nothing for it (say why in the class docstring)
+
+    def uses_of(self, p: dict) -> tuple[str, ...]:  # noqa: ARG002  the choices may depend on the params
+        """The command fields this step reads with these params (`uses` by default)."""
+        return self.uses
 
     def slot(self, p: dict, where: str) -> float:  # noqa: ARG002  the slot may depend on the params and the list
         """Where it runs in a resolution (the order table of docs/dev/engine.md)."""

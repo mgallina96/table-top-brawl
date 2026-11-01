@@ -1874,6 +1874,107 @@
           "step": "use_held"
         }
       ]
+    },
+    {
+      "id": "stow",
+      "name": "put it away",
+      "description": "puts what they hold into their pack or belt, freeing the hands",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "stow"
+        }
+      ]
+    },
+    {
+      "id": "draw",
+      "name": "draw from the pack",
+      "description": "takes something out of the pack, putting away what they hold",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "pack_not_empty": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "draw"
+        }
+      ]
+    },
+    {
+      "id": "stash",
+      "name": "grab and stash",
+      "description": "grabs an object and stuffs it into the pack, whatever is in hand",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "pick_up",
+          "into": "pack"
+        }
+      ]
+    },
+    {
+      "id": "use_packed",
+      "name": "use from the pack",
+      "description": "digs a consumable out of the pack and uses it on themselves, the hands kept busy",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "pack_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held",
+          "from": "pack"
+        }
+      ]
+    },
+    {
+      "id": "use_packed_on",
+      "name": "use it on them, from the pack",
+      "description": "digs a consumable out of the pack and uses it on someone next to them",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 3,
+      "requires": {
+        "pack_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held",
+          "from": "pack"
+        }
+      ]
     }
   ]
 }

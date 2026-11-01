@@ -6692,3 +6692,59 @@ class TestConsumables:
             assert not any("holding" in line for line in roster_of(app)["A"])
 
         drive(chars, t, init=(5, 5), rng=ScriptedDice())
+
+
+# =========================================================================== the pack (character-inventory)
+
+BAT = {"name": "baseball bat", "tags": ["swingable"], "requires": {"STR": 4}}
+KNIFE = {"name": "kitchen knife", "tags": ["sharp", "swingable"]}
+
+
+def last_command(app) -> dict:
+    """The command of the fight log's last `act` entry."""
+    lines = (app.session.folder / "fight.commands").read_text(encoding="utf-8").splitlines()
+    return next(e["command"] for e in map(json.loads, reversed(lines)) if e.get("op") == "act")
+
+
+@pytest.mark.tui_fight
+class TestPack:
+    """fight-screen, "The pack on the fight screen": the pack and its load on the fighter's line, the item picker."""
+
+    def chars(self, make_char):
+        packed = {"holding": BAT, "pack": [BANDAGE, KNIFE]}
+        return [make_char("A", initiative=5, stats={"STR": 4}, current=packed), make_char("B", initiative=1)]
+
+    def test_supplies_on_the_line(self, make_char):
+        async def t(app, pilot):
+            await choose(app, pilot, "wait")
+            line = " ".join(roster_of(app)["A"])
+            assert "holding baseball bat" in line and "pack: bandage ×2, kitchen knife · 3/10" in line
+
+        drive(self.chars(make_char), t, init=(5, 5), rng=ScriptedDice())
+
+    def test_choosing_what_to_draw(self, make_char):
+        async def t(app, pilot):
+            await choose(app, pilot, "draw")
+            sel = app.query_one("#pool", AP.Selector)
+            await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i0", "i1"])
+            assert sel.title == "Item"
+            sel.set_items(sel.items, "i1")
+            app.action_act()
+            await until(pilot, lambda: app.actor["name"] == "B")
+            assert last_command(app)["item"] == 1
+            a = app.by_name("A")
+            assert R.st(a)["holding"]["name"] == "kitchen knife"
+            assert [o["name"] for o in R.pack_of(a)] == ["bandage", "baseball bat"]
+            assert any("holding kitchen knife" in line for line in roster_of(app)["A"])
+
+        drive(self.chars(make_char), t, init=(5, 5), rng=ScriptedDice())
+
+    def test_an_item_without_a_use_is_dimmed(self, make_char):
+        async def t(app, pilot):
+            await choose(app, pilot, "use_packed")
+            sel = app.query_one("#pool", AP.Selector)
+            await until(pilot, lambda: sel.display and len(sel.items) == 2)
+            styles = {i: str(label.style) for i, label in sel.items}
+            assert styles["i1"] == "dim" and styles["i0"] != "dim"
+
+        drive(self.chars(make_char), t, init=(5, 5), rng=ScriptedDice())

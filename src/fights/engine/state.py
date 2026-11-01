@@ -445,7 +445,8 @@ class Command:
     """One action: who does what to whom, with the move around it. Fighters by id; a `Fighter` is turned into its id.
 
     `action` is an id in the actor's pool or an inline action (tests, balance, the editor); `object` an index into the
-    state's ground (a pick-up from the ground) or a new object; `others` the scene beside the actor and target (None:
+    state's ground (a pick-up from the ground) or a new object; `item` an index into the actor's pack (a draw, a use
+    from the pack); `others` the scene beside the actor and target (None:
     everyone present); `to`, `then`, `away` and `land` are engine cells; `env` the scene tags for this command (None:
     the state's).
     """
@@ -461,6 +462,7 @@ class Command:
     away: tuple | None = None
     land: tuple | None = None
     env: frozenset[str] | None = None
+    item: int | None = None
 
     def __post_init__(self) -> None:
         """Turn fighters into ids, cells into tuples, `others` into a tuple and `env` into a frozenset."""
@@ -489,6 +491,8 @@ class Command:
             out["others"] = list(self.others)
         if self.object is not None:
             out["object"] = self.object
+        if self.item is not None:
+            out["item"] = self.item
         for k in ("to", "then", "away", "land"):
             if getattr(self, k) is not None:
                 out[k] = R.from_cell(getattr(self, k), grid)
@@ -501,7 +505,7 @@ class Command:
         """The command a log entry wrote (`record()` read back)."""
         from fights.engine import resolve as R  # noqa: PLC0415  resolve imports this module
 
-        kw: dict = {k: rec[k] for k in ("actor", "action", "target", "compel_target", "object") if k in rec}
+        kw: dict = {k: rec[k] for k in ("actor", "action", "target", "compel_target", "object", "item") if k in rec}
         if "others" in rec:
             kw["others"] = tuple(rec["others"])
         for k in ("to", "then", "away", "land"):

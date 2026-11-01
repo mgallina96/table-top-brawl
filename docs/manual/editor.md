@@ -163,6 +163,11 @@ Select a fighter or a creature (the name itself, not one of its actions) and the
 identity, stats, reasons, initiative, movement, equipment. A sheet's HP and stamina follow END while they are the
 builder's formula. [Characters](characters.md) and [Creatures](creatures.md) list the fields.
 
+Under equipment, **pack** is what the fighter carries besides what they hold: common objects by name, comma separated
+("bandage, pocket knife"); a personal object the sheet already carries is kept by its name. Its help line under the
+form says the load against the capacity ("Now: load 2 of 20"); a pack past 2 × STR + 2 or with something bulky is an
+error, and the sheet isn't saved until it is fixed. Emptied, the field leaves no `pack` in the file.
+
 The right panel rates the character a moment after your last change: the **strength** level, how they do against
 each reference fighter, how they win and lose, what they use most. It takes a few seconds; while it runs the panel
 says "fighting the ladder...". A character with errors isn't rated; a fixed creature isn't either.
@@ -181,7 +186,8 @@ with every stat at 5 and no actions.
 ## Objects
 
 Select an object under Objects. The form has its name, tags (comma separated), `requires` (the stats needed to pick
-it up), `damage`, `damage_stat`, `bleeds`, `inflicts` (the conditions a hit gives, with a margin and turns), `range_mod` (the to-hit change at each distance) and `uses`;
+it up), `damage`, `damage_stat`, `bleeds`, `inflicts` (the conditions a hit gives, with a margin and turns), `range_mod` (the to-hit change at each distance), `uses` and
+`weight` (what it weighs in a pack: empty is the derived weight, which the empty box shows);
 for a consumable, the **Use** section's rows say what using it does: `heal` (dice), `stamina` (negative takes),
 `remove` (the conditions it ends), `gives` (condition rows with turns and an optional check: a stat and a dc) and
 `hurt` (HP, with an optional check), and together write its `use` (all empty: no `use`). [Objects](objects.md)
