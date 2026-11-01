@@ -23,8 +23,8 @@ MANUAL = ROOT / "docs" / "manual"
 IMAGES = MANUAL / "images"
 README = ROOT / "README.md"
 PAGES = sorted(MANUAL.glob("*.md"))
-PLAYERS = ["getting-started.md", "playing.md", "fight-screen.md", "map.md", "ai.md", "tournaments.md", "rules.md",
-           "keys.md"]
+PLAYERS = ["getting-started.md", "playing.md", "fight-screen.md", "map.md", "ai.md", "tournaments.md", "campaigns.md",
+           "rules.md", "keys.md"]
 CREATORS = ["characters.md", "actions.md", "objects.md", "creatures.md", "maps.md", "scenarios.md", "editor.md",
             "command-line.md"]
 INTERNAL = ("why_not", "R.", "FightApp", "MapView")

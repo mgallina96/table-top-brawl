@@ -12,6 +12,7 @@ as plain dicts.
   the side at the start, of the side have fled), `reach` (the fighter whose turn just ended is of the side, able,
   in `zone`), `take` (that fighter is of the side and holds an object named `object`), `protect` (the side
   **loses** when one of `who` is not able).
+- `preset_fates(state, statuses)`: what became of each preset at the outcome (a campaign's flags read it).
 - Triggers: `round` (at the start of that round), `entered` + `side` (one of the side ends a turn in the zone),
   `down` + `count` (that many of the side are not able).
 """
@@ -173,6 +174,20 @@ def defaults(scenario: dict) -> list[dict]:
         return [dict(o) for o in scenario["objectives"]]
     sides = [e["side"] for k in ("fighters", "slots") for e in scenario.get(k) or [] if e.get("side")]
     return [{"type": "last_side", "side": s} for s in dict.fromkeys(sides)]
+
+
+def preset_fates(state: ScenarioState, statuses: dict[str, dict]) -> dict[str, str]:
+    """What became of each preset with an id at the outcome: {preset id: "fled" | "dead" | "alive"}.
+
+    `fled` when its fighter is in the state's `fled`, `dead` when its status (`statuses`, by fighter id: the fight
+    state's, which keeps the fled) is dead, else `alive` (down and out cold count as alive). A preset whose fighter
+    has no status is alive.
+    """
+    out = {}
+    for pid, fid in state.refs.items():
+        s = statuses.get(fid)
+        out[pid] = "fled" if fid in state.fled else ("dead" if s is not None and R.dead_status(s) else "alive")
+    return out
 
 
 def able(c: dict) -> bool:

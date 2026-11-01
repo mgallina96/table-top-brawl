@@ -165,6 +165,11 @@ class Source:
         return cls.read_scenario(path, rel, "tournament")
 
     @classmethod
+    def read_campaign(cls, path: Path, rel: str = "") -> Source:
+        """A campaign file, with the layout it was written in (indented JSON)."""
+        return cls.read("campaign", path, rel)
+
+    @classmethod
     def read_tileset(cls, path: Path, rel: str = "") -> Source:
         """A tileset file, with the layout it was written in.
 
@@ -769,6 +774,57 @@ class TournamentDoc(_WholeDocUndo):
 def load_tournaments(root: Path | None) -> tuple[list[TournamentDoc], list[str]]:
     """Every tournament file under `root`, read raw (like load_scenarios()); files that aren't an object skipped."""
     return _load_docs(root, R.data_files, Source.read_tournament, TournamentDoc)
+
+
+@dataclass
+class CampaignDoc(_WholeDocUndo):
+    """A campaign file being edited: its Source and undo stacks of whole-campaign snapshots (like TournamentDoc)."""
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False  # not written yet (New / Copy): saved on ctrl+s
+    node: object = None
+    saved: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
+
+    def __post_init__(self) -> None:
+        """Remember the record as on disk (a new campaign has none)."""
+        if self.saved is None and not self.new:
+            self.saved = copy.deepcopy(self.data)
+
+    @property
+    def label(self) -> str:
+        """What the tree shows: the name (a campaign in a subfolder is under its folder's node)."""
+        return self.name
+
+    def steps(self) -> list:
+        """The step entries that are objects."""
+        v = self.data.get("steps")
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def endings(self) -> list:
+        """The ending entries that are objects."""
+        v = self.data.get("endings")
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def roster(self) -> list | None:
+        """The party's roster entries that are objects, or None when the party has no roster."""
+        party = self.data.get("party")
+        v = party.get("roster") if isinstance(party, dict) else None
+        if v is None:
+            return None
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def people(self) -> list:
+        """Every entry that names a sheet or a creature: the roster's and every step's `joins`."""
+        joins = [j for st in self.steps() for j in st.get("joins") or [] if isinstance(j, dict)]
+        return [*(self.roster() or []), *joins]
+
+
+def load_campaigns(root: Path | None) -> tuple[list[CampaignDoc], list[str]]:
+    """Every campaign file under `root`, read raw (like load_tournaments()); files that aren't an object skipped."""
+    return _load_docs(root, R.data_files, Source.read_campaign, CampaignDoc)
 
 
 @dataclass

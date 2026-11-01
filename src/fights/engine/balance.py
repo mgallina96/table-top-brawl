@@ -899,6 +899,145 @@ def tournament_errors(
     return errors
 
 
+def read_scenario_file(path: str | Path) -> tuple[dict | None, list[str]]:
+    """campaign_lint()'s default scenario hook: (the scenario file's record, lint_scenario() errors)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return None, [f"can't read the scenario ({e})"]
+    return data, lint_scenario(data, path)[0]
+
+
+def campaign_lint(
+    data: object,
+    path: str | Path | None = None,
+    *,
+    sheet_for: Callable[[Path], dict | None] | None = None,
+    creatures: Iterable[object] | None = None,
+    scenarios: str | Path | None = None,
+    scenario_for: Callable[[str], tuple[dict | None, list[str]]] | None = None,
+    sheet_bases: Iterable[Path | str | None] | None = None,
+    sheet_root: Path | str | None = None,
+) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of a campaign record (schema.Campaign) as written; `path`: its file.
+
+    Errors: the schema's messages; an id two steps or endings share; an unknown `start` or `go`; a roster smaller
+    than the party, a roster or `joins` entry that doesn't resolve (like a tournament's participants); per step, a
+    scenario not found (R.find_scenario() in `scenarios`, default R.SCENARIOS_PATH, then the campaign's folder), with
+    lint errors (`scenario_for(path)`: (record, errors), default read_scenario_file()), with no slot on the party's
+    side or one on another side, a `sets` preset the scenario hasn't; no option without flags for a win, or for a
+    loss. Warnings: a step or an ending nothing goes to, a flag tested that no step sets.
+    """
+    errors = S.campaign_errors(data)
+    if errors:
+        return errors, []
+    folder = Path(path).resolve().parent if path is not None else None
+    hooks = {
+        "folder": folder,
+        "sheet_for": sheet_for or read_sheet_file,
+        "creatures": {
+            t.get("id"): t for t in (R.common_creatures() if creatures is None else creatures) if isinstance(t, dict)
+        },
+        "bases": R.scenario_sheet_bases() if sheet_bases is None else sheet_bases,
+        "search": R.FIGHTERS_PATH if sheet_root is None else sheet_root,
+        "scenarios": R.SCENARIOS_PATH if scenarios is None else scenarios,
+        "scenario_for": scenario_for or read_scenario_file,
+    }
+    steps, endings = data["steps"], data.get("endings", [])
+    ids = [x["id"] for x in [*steps, *endings]]
+    errors += [
+        f"id {i!r} is used twice (steps and endings share their ids)"
+        for i in sorted({i for i in ids if ids.count(i) > 1})
+    ]
+    if data["start"] not in {st["id"] for st in steps}:
+        errors.append(f"start: unknown step {data['start']!r}")
+    errors += _party_errors(data["party"], hooks)
+    known = {*ids, S.PARTY_LOST}
+    for st in steps:
+        errors += _step_errors(st, known, hooks)
+    return errors, _campaign_warnings(data)
+
+
+def campaign_errors(data: object, path: str | Path | None = None, **hooks: object) -> list[str]:
+    """campaign_lint()'s errors alone (the loader's and the editor's refusals)."""
+    return campaign_lint(data, path, **hooks)[0]
+
+
+def _party_errors(party: dict, hooks: dict) -> list[str]:
+    """campaign_lint(): the roster's entries that don't resolve, and a roster smaller than the party."""
+    roster = party.get("roster")
+    if roster is None:
+        return []
+    out = []
+    for i, p in enumerate(roster, 1):
+        out += _entrant_errors(p, f"party: roster {i}", hooks, [])
+    if len(roster) < party["size"]:
+        out.append(f"party: the roster has {len(roster)}, fewer than the party's {party['size']}")
+    return out
+
+
+def _step_errors(st: dict, known: set[str], hooks: dict) -> list[str]:
+    """campaign_lint(): one step's scenario, presets, joins and ways on."""
+    label = f"steps: {st['id']}"
+    out = _step_scenario_errors(st, label, hooks)
+    for j, p in enumerate(st.get("joins", []), 1):
+        out += _entrant_errors(p, f"{label}: joins {j}", hooks, [])
+    out += [f"{label}: next goes to unknown step {o['go']!r}" for o in st["next"] if o["go"] not in known]
+    for result, word in (("win", "win"), ("lose", "loss")):
+        if not any(fallback(o, result) for o in st["next"]):
+            out.append(f"{label}: nothing to go to after a {word}")
+    return out
+
+
+def fallback(option: dict, result: str) -> bool:
+    """A `next` option taken after `result` whatever the flags: no `flags`, no `not_flags`, its result or none."""
+    return not option.get("flags") and not option.get("not_flags") and option.get("result") in (None, result)
+
+
+def _step_scenario_errors(st: dict, label: str, hooks: dict) -> list[str]:
+    """campaign_lint(): a step's scenario found and linted, its slots all on the party's side, its preset ids."""
+    raw = st["scenario"]
+    found = R.find_scenario(raw, hooks["scenarios"], hooks["folder"])
+    if found is None:
+        return [f"{label}: no scenario {raw!r}"]
+    sc, errs = hooks["scenario_for"](found)
+    if errs or sc is None:
+        return [f"{label}: {raw}: {errs[0] if errs else 'not a scenario'}"]
+    sides = [s.get("side") for s in sc.get("slots", [])]
+    if not sides:
+        return [f"{label}: {raw} has no slot for the party"]
+    side = st.get("side") or sides[0]
+    out = []
+    if side not in sides:
+        out.append(f"{label}: {raw} has no slot on side {side!r}")
+    out += [
+        f"{label}: {raw} has a slot on side {other!r}: only the party's side {side!r} is filled"
+        for other in dict.fromkeys(x for x in sides if x != side)
+    ]
+    presets = {f.get("id") for f in sc.get("fighters", []) if f.get("id")}
+    for rule in st.get("sets", []):
+        when = rule["when"]
+        pid = next(iter(when.values())) if isinstance(when, dict) else None
+        if pid is not None and pid not in presets:
+            out.append(f"{label}: unknown preset {pid!r}")
+    return out
+
+
+def _campaign_warnings(data: dict) -> list[str]:
+    """campaign_lint()'s warnings: a step or an ending nothing goes to, a flag tested and never set."""
+    steps, endings = data["steps"], data.get("endings", [])
+    gone_to = {o["go"] for st in steps for o in st["next"]}
+    out = [
+        f"steps: {st['id']}: no step goes here" for st in steps if st["id"] != data["start"] and st["id"] not in gone_to
+    ]
+    out += [f"endings: {e['id']}: no step goes here" for e in endings if e["id"] not in gone_to]
+    set_flags = {r["flag"] for st in steps for r in st.get("sets", [])}
+    tested = [f for st in steps for o in st["next"] for f in [*o.get("flags", []), *o.get("not_flags", [])]]
+    tested += [j["when"]["flag"] for st in steps for j in st.get("joins", []) if isinstance(j.get("when"), dict)]
+    out += [f"flag {f!r} is tested but never set" for f in dict.fromkeys(tested) if f not in set_flags]
+    return out
+
+
 def numbered(names: Iterable[str]) -> list[str]:
     """`names` with the second and later copies of a name numbered ("Wolf", "Wolf 2", "Wolf 3")."""
     out: list[str] = []

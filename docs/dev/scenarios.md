@@ -1,8 +1,9 @@
-# Scenarios, objectives, waves and tournaments
+# Scenarios, objectives, waves, tournaments and campaigns
 
-Behaviour: the `scenarios` and `tournaments` specs (the editor's forms: `editor`). Files and fields:
-`docs/manual/scenarios.md`, `docs/manual/tournaments.md`. Code: `src/fights/engine/objectives.py` and
-`src/fights/engine/tournament.py` (engine, no Textual), `src/fights/ui/fight/tournament.py` (the screens). The
+Behaviour: the `scenarios`, `tournaments` and `campaigns` specs (the editor's forms: `editor`). Files and fields:
+`docs/manual/scenarios.md`, `docs/manual/tournaments.md`, `docs/manual/campaigns.md`. Code:
+`src/fights/engine/objectives.py`, `src/fights/engine/tournament.py` and `src/fights/engine/campaign.py` (engine, no
+Textual), `src/fights/ui/fight/tournament.py` and `src/fights/ui/fight/campaign.py` (the screens). The
 module docstrings say what each function does; this file keeps the reasons and traps.
 
 ## Scenarios
@@ -67,7 +68,28 @@ module docstrings say what each function does; this file keeps the reasons and t
   from the bracket into each match and back, so a test that sets it never needs the clock (`ManualTimers`,
   `docs/dev/testing.md`).
 
+## Campaigns
+
+- **One state base for two kinds of run.** `RunState` (in `src/fights/engine/tournament.py`) holds what a tournament
+  and a campaign share: fighter records, `sheet_for()` (a creature or a renamed copy written once into the run's
+  `participants/`), `control`, `set_control()` and the atomic `save()`. `CampaignState` names its own `STATE_FILE`
+  and its records (`people`); a change to the base must keep the tournament tests green unchanged.
+- **Flags only accumulate**, so the order steps are played in can't unset what an earlier one decided, and the lint
+  can reason about a step without simulating the campaign. Branching that needs "unless" is `not_flags`.
+- **Preset fates are read at the outcome**, from the step's `ScenarioState` (`refs`, `fled`) and the fight state's
+  statuses (which keep a fled fighter's): `objectives.preset_fates()`. A fight that was resumed reads the same saved
+  records, so a fate never depends on the screen having stayed open. Fates count only presets with an `id`.
+- **The fallback-per-result rule** (`balance.fallback()`): every step needs a `next` option without flags for a win
+  and one for a loss, so `next_go()` always finds a way on; a cycle is allowed, and a party with nobody alive ends at
+  `party_lost` whatever the options say. The engine still ends at `party_lost` if no option matches (an old file).
+- **The step is recorded at its outcome**, inside the fight (`StepApp.record_step()`): quitting after the outcome
+  loses nothing, and undo is refused from then on. A step begun whose fight folder has no settings yet (the app never
+  started) is dropped back to the campaign screen by `unfinished()`.
+- **Who sits out keeps their status untouched**: only the fighters of the step are carried (`carry()`), so a fighter
+  left out heals nothing either.
+
 ## Tests
 
+`tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

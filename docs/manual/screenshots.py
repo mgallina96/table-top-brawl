@@ -31,11 +31,13 @@ sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
 
 from fights import editor as E  # noqa: E402
 from fights import fight as F  # noqa: E402
+from fights.engine import campaign as C  # noqa: E402  after tests/ is on the path, like the others
 from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
+from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
@@ -255,6 +257,19 @@ def bracket_round_robin(work: Path) -> FT.TournamentApp:
     return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
 
 
+def campaign_screen(work: Path) -> FC.CampaignApp:
+    """Night Shift's campaign screen after its first step, won: Aida Grassi hurt, Zoie Ross joined."""
+    record = C.load_campaign(by_name("Night Shift", R.CAMPAIGNS_PATH))
+    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
+    state = C.CampaignState.start(work / "campaign", record, picks)
+    state.open_step(state.living())
+    end = {n: state.fresh(n) for n in state.current["fighters"]}
+    aida = state.find("Aida Grassi")
+    end[aida] = end[aida] | {"hp": 3, "knockdowns": 1}
+    state.record_step({"side": "players", "result": "win", "text": "the dogs are done"}, end, {})
+    return FC.CampaignApp(state, tiles="dark")
+
+
 def start_menu(work: Path) -> FS.StartApp:
     """The start menu over a logs folder built for the shot: a tournament, a scenario fight and a free fight."""
     logs = work / "logs"
@@ -299,6 +314,7 @@ def editor(_work: Path) -> E.EditorApp:
         tiles="dark",
         scenarios=R.SCENARIOS_PATH,
         tournaments=R.TOURNAMENTS_PATH,
+        campaigns=R.CAMPAIGNS_PATH,
     )
     return instrumented(app)
 
@@ -460,6 +476,11 @@ def scenario_node(name: str) -> Callable[[dict], bool]:
 def tournament_node(name: str) -> Callable[[dict], bool]:
     """A tree test: the tournament named `name`."""
     return lambda d: d.get("tournament") is not None and d["tournament"].data.get("name") == name
+
+
+def campaign_node(name: str) -> Callable[[dict], bool]:
+    """A tree test: the campaign named `name`."""
+    return lambda d: d.get("campaign") is not None and d["campaign"].data.get("name") == name
 
 
 def object_node(name: str) -> Callable[[dict], bool]:
@@ -821,6 +842,22 @@ RECIPES += [
         steps=[
             Do(open_node(tournament_node("Back Alley Cup"))),
             Wait(lambda app: app.mode == "tournament" and app.tournament.name == "Back Alley Cup", "the cup"),
+        ],
+    ),
+]
+RECIPES += [
+    Recipe("campaign-screen", "Night Shift's campaign screen after its first step, won", campaign_screen),
+    Recipe(
+        "editor-campaign",
+        "the editor's campaign form on Night Shift, its park step shown",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(campaign_node("Night Shift"))),
+            Wait(lambda app: app.mode == "campaign" and app.campaign.name == "Night Shift", "the campaign"),
+            Do(lambda app: setattr(app.main.query_one("#cp-step", Select), "value", "1")),
+            Wait(lambda app: app.campaign_form.at == 1, "the park step"),
         ],
     ),
 ]

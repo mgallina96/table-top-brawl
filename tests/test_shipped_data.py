@@ -23,6 +23,7 @@ import pytest
 from invariants import RandomChooser, fresh, play, start
 
 from fights.engine import balance as B
+from fights.engine import campaign as C
 from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -152,6 +153,23 @@ def tournament_errors(root: Path) -> list[str]:
     return out
 
 
+def campaign_errors(root: Path) -> list[str]:
+    """Every shipped campaign lints clean (warnings too), its steps' scenarios and sheets read from `root`."""
+    out = []
+    bases = dict(map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
+
+    def scenario_for(path):
+        data = read(Path(path))
+        return data, B.lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), **bases)[0]
+
+    for f in files(root, "campaigns"):
+        errors, warnings = B.campaign_lint(read(f), f, creatures=R.common_creatures(), scenarios=root / "scenarios",
+                                           scenario_for=scenario_for, sheet_bases=bases["sheet_bases"],
+                                           sheet_root=root / "fighters")
+        out += [f"{f.name}: {m}" for m in errors + warnings]
+    return out
+
+
 def tileset_errors(root: Path) -> list[str]:
     out = []
     sets = {f: read(f) for f in files(root, "tiles")}
@@ -171,7 +189,7 @@ def data_errors(root: Path) -> list[str]:
         return out
     pool = R.common_actions()
     out += sheet_errors(root, pool) + map_errors(root, pool) + scenario_errors(root) + tileset_errors(root)
-    return out or tournament_errors(root)  # a tournament is checked once the files it names are clean
+    return out or tournament_errors(root) + campaign_errors(root)  # checked once the files they name are clean
 
 
 def tree(root: Path) -> dict:
@@ -206,6 +224,15 @@ def test_every_shipped_file_loads_and_lints_without_errors():
     """Errors fail, naming the file and the message; warnings pass."""
     errors = data_errors(paths.SHIPPED)
     assert not errors, "\n".join(errors)
+
+
+@pytest.mark.parametrize("path", files(paths.SHIPPED, "campaigns"), ids=lambda p: p.stem)
+def test_every_shipped_campaign_loads(path, monkeypatch):
+    """A shipped campaign loads as the fight screen loads it (its steps' scenarios and sheets the shipped ones)."""
+    monkeypatch.setattr(R, "FIGHTERS_PATH", paths.SHIPPED / "fighters")
+    monkeypatch.setattr(R, "scenario_sheet_bases", lambda: [paths.SHIPPED, paths.ROOT])
+    record = C.load_campaign(path, paths.SHIPPED / "scenarios")
+    assert record["steps"] and all(st["scenario_name"] for st in record["steps"])
 
 
 @pytest.mark.parametrize("folder", ["actions", "objects"])

@@ -5,7 +5,7 @@ and [Keys](keys.md) lists every key.
 
 ## The start menu
 
-`uv run fight` with nothing else (no sheets, `--creature`, `--resume`, `--scenario` or `--tournament`) opens the
+`uv run fight` with nothing else (no sheets, `--creature`, `--resume`, `--scenario`, `--tournament` or `--campaign`) opens the
 **start menu**, in the fight screen's frame: the header, rounded panes with a title, and the footer with the keys (`?`
 lists them all).
 
@@ -14,10 +14,12 @@ lists them all).
 It opens on its home: the **TTBrawl** title over two buttons, **New** and **Resume** (Enter presses the focused one,
 the arrow keys move between them, `n` and `r` press them from anywhere on the home).
 
-- **New** lists **New fight**, **New scenario** and **New tournament**.
-- **Resume** lists every fight and tournament saved in `data/logs/` (or `--logs DIR`) that can be resumed, newest
-  first: its name (the scenario's or tournament's, else the fighters'), whether it is a fight, a scenario or a
-  tournament, when it started and how far it got (the round; a tournament's next match, or its winner). A folder that
+- **New** lists **New fight**, **New scenario**, **New tournament** and **New campaign** (see
+  [Campaigns](campaigns.md)).
+- **Resume** lists every fight, tournament and campaign saved in `data/logs/` (or `--logs DIR`) that can be resumed,
+  newest first: its name (the scenario's, tournament's or campaign's, else the fighters'), whether it is a fight, a
+  scenario, a tournament or a campaign, when it started and how far it got (the round; a tournament's next match, or
+  its winner; a campaign's next step, or how it ended). A folder that
   can't be read is marked "unusable", and Enter on it says why. With nothing saved yet, Resume says so.
 - Beside either list, the **Details** pane says what the highlighted entry is: who is in a saved fight, on which map,
   how far it got.
@@ -25,7 +27,7 @@ the arrow keys move between them, `n` and `r` press them from anywhere on the ho
 ![The start menu's Resume list](images/start-resume.svg)
 
 Enter opens the highlighted entry: a saved one goes on exactly as `--resume` on its folder would. Esc goes back to the
-home; ctrl+q quits. When a fight, a scenario or a tournament started from the menu ends or is quit, the menu comes back, its list
+home; ctrl+q quits. When a fight, a scenario, a tournament or a campaign started from the menu ends or is quit, the menu comes back, its list
 read again (the fight you just left is at the top). Something that can't start (a fight already over, a sheet gone)
 says why on the menu's last line.
 

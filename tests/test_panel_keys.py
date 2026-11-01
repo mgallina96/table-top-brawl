@@ -53,6 +53,7 @@ ONE_PANEL = {
     "ScenarioApp": "its screens carry the keys (ScenarioPickScreen); the slot screen has the slots only",
     "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
     "StartApp": "a frame for the home, menu and picker screens, which carry the keys",
+    "PartyApp": "a frame for the party screen, which carries the keys",
     "HomeScreen": "two buttons, no panel",
     "PlacementScreen": "one panel, the map",
     "MapPickScreen": "one panel, the list",
@@ -61,6 +62,7 @@ ONE_PANEL = {
     "SpawnScreen": "one panel, the object list",
     "SidesScreen": "one scroll area around its controls",
     "MatchSidesScreen": "the sides screen of a tournament match",
+    "StepSidesScreen": "the sides screen of a campaign's step",
     "KeysScreen": "one scroll area",
     "AskScreen": "a dialog of controls",
     "NewCreatureScreen": "a dialog of controls",
@@ -80,6 +82,7 @@ ONE_PANEL = {
     "PresetPickScreen": "one list",
     "ParticipantPickScreen": "one list",
     "RoundPickScreen": "one list",
+    "StepScenarioPickScreen": "one list",
 }
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
@@ -90,10 +93,13 @@ TABLES = {
     "TournamentPickScreen": {"tourlist": "t", "toursum": "s"},
     "MenuScreen": {"menu": "m", "detail": "d"},
     "TournamentApp": {"stages": "b", "people": "s"},
+    "CampaignApp": {"story": "s", "party": "p", "nextpane": "n"},
+    "CampaignPickScreen": {"tourlist": "c", "toursum": "s"},
+    "PartyScreen": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
     "EditorApp": {
         "tree": "t",
-        "form|form-sheet|form-creature|form-object|form-tournament": "F",
+        "form|form-sheet|form-creature|form-object|form-tournament|form-campaign": "F",
         "json": "n",
         "right": "i",
         "painter|placer": "M",

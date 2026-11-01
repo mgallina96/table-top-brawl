@@ -1826,6 +1826,136 @@ def tournament_error(data: object) -> str | None:
     return found[0] if found else None
 
 
+# --------------------------------------------------------------------------- campaigns
+
+PARTY_MIN, PARTY_MAX = 1, 6  # a campaign's party size
+RESULTS = ("win", "lose")  # a step's result for the party, an ending's result
+ALWAYS = "always"  # a `sets` or `joins` rule that holds whatever the result
+FATES = ("alive", "dead", "fled")  # what became of a step's preset, tested by a `sets` rule
+PARTY_LOST = "party_lost"  # the built-in ending when nobody of the party is left alive
+
+
+class CampaignEntry(Strict):
+    """A fighter a campaign names (its roster, a step's `joins`): a sheet (a path) or a common creature (an id)."""
+
+    sheet: Text | None = None
+    creature: Snake | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Self:
+        if self.sheet and self.creature:
+            fail("give a sheet or a creature, not both", whole=True)
+        if not self.sheet and not self.creature:
+            fail("give a sheet or a creature", whole=True)
+        return self
+
+
+def _party_size(v: object) -> object:
+    """A party's `size`: a whole number from PARTY_MIN to PARTY_MAX."""
+    if type(v) is int and PARTY_MIN <= v <= PARTY_MAX:
+        return v
+    fail(f"must be a whole number from {PARTY_MIN} to {PARTY_MAX}")
+
+
+class Party(Strict):
+    """A campaign's party: how many fighters the player brings, and optionally the roster they are chosen from."""
+
+    size: Annotated[int, BeforeValidator(_party_size)]
+    roster: list[CampaignEntry] | None = None
+
+
+def _fate(v: object) -> object:
+    """A `sets` rule's `when`: "win", "lose", "always", or exactly one of {alive|dead|fled: preset id}."""
+    if v in (*RESULTS, ALWAYS):
+        return v
+    if isinstance(v, dict) and len(v) == 1:
+        ((k, pid),) = v.items()
+        if k in FATES and isinstance(pid, str) and SNAKE.fullmatch(pid):
+            return v
+    fail('must be "win", "lose", "always", or one of {"alive" | "dead" | "fled": a preset id}')
+
+
+def _join_when(v: object) -> object:
+    """A `joins` entry's `when`: "win", "lose", "always", or {"flag": a flag}."""
+    if v in (*RESULTS, ALWAYS):
+        return v
+    if isinstance(v, dict) and set(v) == {"flag"} and isinstance(v["flag"], str) and SNAKE.fullmatch(v["flag"]):
+        return v
+    fail('must be "win", "lose", "always", or {"flag": a flag}')
+
+
+class FlagRule(Strict):
+    """A flag a step sets at its end, when `when` holds (the step's result, always, or a preset's fate)."""
+
+    flag: Snake
+    when: Annotated[object, PlainValidator(_fate)]
+
+
+class Join(Strict):
+    """A fighter who joins the party at a step's end, when `when` holds (default: a win)."""
+
+    sheet: Text | None = None
+    creature: Snake | None = None
+    when: Annotated[object, PlainValidator(_join_when)] = "win"
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Self:
+        if self.sheet and self.creature:
+            fail("give a sheet or a creature, not both", whole=True)
+        if not self.sheet and not self.creature:
+            fail("give a sheet or a creature", whole=True)
+        return self
+
+
+class NextOption(Strict):
+    """A way on from a step: taken when its `result` (absent: either) matches, all `flags` are set, no `not_flags`."""
+
+    result: Literal[RESULTS] | None = None
+    flags: list[Snake] = []
+    not_flags: list[Snake] = []
+    go: Snake
+
+
+class Step(Strict):
+    """A step of a campaign: a scenario fight, its texts, the flags it sets, who joins, and where it goes next."""
+
+    id: Snake
+    scenario: Text
+    side: Side = None
+    briefing: str | None = None
+    win_text: str | None = None
+    lose_text: str | None = None
+    sets: list[FlagRule] = []
+    joins: list[Join] = []
+    next: Annotated[list[NextOption], AfterValidator(_not_empty)]
+
+
+class Ending(Strict):
+    """How a campaign ends: its id, whether it is a win or a loss for the party, and its text."""
+
+    id: Snake
+    result: Literal[RESULTS]
+    text: str
+
+
+class Campaign(Strict):
+    """A campaign (data/campaigns/*.json; `_`-prefixed keys are notes): a party through branching scenario steps."""
+
+    name: Text
+    briefing: str | None = None
+    party: Party
+    start: Snake
+    steps: Annotated[list[Step], AfterValidator(_not_empty)]
+    endings: list[Ending] = []
+
+
+def campaign_errors(data: object) -> list[str]:
+    """Every schema message for a campaign record (notes, `_`-prefixed keys, aside)."""
+    if not isinstance(data, dict):
+        return ["a campaign must be a JSON object"]
+    return errors(Campaign, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+
+
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
 ROLL_FIELDS = frozenset(RollParams.model_fields)
@@ -1852,6 +1982,14 @@ TOURNAMENT_FIELDS = frozenset(Tournament.model_fields)
 PARTICIPANT_FIELDS = frozenset(TournamentParticipant.model_fields)
 TEAM_FIELDS = frozenset(TournamentTeam.model_fields)
 ROUND_FIELDS = frozenset(TournamentRound.model_fields)
+CAMPAIGN_FIELDS = frozenset(Campaign.model_fields)
+PARTY_FIELDS = frozenset(Party.model_fields)
+CAMPAIGN_ENTRY_FIELDS = frozenset(CampaignEntry.model_fields)
+STEP_FIELDS_CAMPAIGN = frozenset(Step.model_fields)
+FLAG_RULE_FIELDS = frozenset(FlagRule.model_fields)
+JOIN_FIELDS = frozenset(Join.model_fields)
+NEXT_FIELDS = frozenset(NextOption.model_fields)
+ENDING_FIELDS = frozenset(Ending.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

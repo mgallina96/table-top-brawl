@@ -147,6 +147,15 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `t` | Focus Tournaments |
 | `s` | Focus Summary |
 
+### New campaign
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Start the campaign |
+| `esc` | Back |
+| `c` | Focus Campaigns |
+| `s` | Focus Summary |
+
 ### Placing
 
 | Keys | What they do |
@@ -238,6 +247,36 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `?` | Keys |
 | `b` | Focus Bracket |
 | `s` | Focus Still in |
+
+### Party
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Start the campaign |
+| `space` | Add to the party |
+| `-` | Take the last one off |
+| `esc` | Quit |
+| `f` | Focus Fighters |
+| `p` | Focus Party |
+
+### Party picker
+
+| Keys | What they do |
+| --- | --- |
+| `^q` | Quit |
+| `?` | Keys |
+
+### Campaign
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Play the next step |
+| `a` | AI or you |
+| `^q` | Quit |
+| `?` | Keys |
+| `s` | Focus Story |
+| `p` | Focus Party |
+| `n` | Focus Next |
 
 ## The editor
 

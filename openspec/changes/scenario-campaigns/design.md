@@ -138,3 +138,35 @@ New files and folders only; `campaign.json` starts at version 1. Tournaments' st
 ## Open Questions
 
 None blocking. Later: flags that switch a scenario's presets or waves on and off; a campaign seed for unattended runs.
+
+## What changed in practice
+
+- **The shared base is `RunState` in `tournament.py`** (fighter records through `fighter_records()`, `sheet_for()`,
+  `set_control()`, `find()`, the atomic `save()` writing the subclass's `STATE_FILE`). `TournamentState` moved onto it
+  unchanged; the tournament tests didn't move.
+- **The lint is `balance.campaign_lint()`** returning (errors, warnings); `campaign_errors()` is its errors, for the
+  loader. Its hooks are the tournament lint's plus `scenario_for(path) -> (record, errors)`, so the editor lints the
+  scenarios it holds in memory. A duplicate id says "id 'x' is used twice (steps and endings share their ids)".
+- **`party_lost`** is built in unless the campaign has its own ending of that id; a `go` may name it. A step whose
+  `next` matches nothing (only an old or hand-broken file can have one) also ends there.
+- **A step's fight that stops with no outcome** (the fight screen's own "fight over") and with nobody of the party
+  able to act again is recorded as a loss for the party ("the party is out of the fight"), instead of staying the step
+  in progress: otherwise a campaign could be stuck on a finished fight with nothing to do (Up on the Mezzanine, for
+  one, has no objective for the thugs). With someone of the party still able, it stays as the design says.
+- **The slot screen is the scenario's own `SlotScreen`**, pushed on the campaign screen with the living party as its
+  sheets and the party side's slots cut to the living party's size, the first ones filled in party order. Its Enter
+  hands back sheet paths, mapped to fighter ids by `sheet_for()`.
+- **The party picker is its own app** (`PartyApp`, run before the state exists): nothing is written until the party
+  is full, and Esc leaves no folder behind. Space adds, minus takes the last one off, Enter starts.
+- **`--auto NAME`** works for campaigns too (a party fighter on the AI), as for tournaments.
+- **Shipped data**: Night Shift is the alley (Dogs in the Alley, Zoie Ross joins on a win), the park (Wolves in the
+  Park, whose alpha preset got the id `alpha`; `alpha_alive` set when it lives) and, when the alpha got away, the
+  mezzanine (Up on the Mezzanine); four endings. The fixture campaign (`Fixture Night`) names the fixtures' scenarios
+  by name (a renamed file in the shipped-data checks would break a stem).
+- **Tests**: the fixtures have no thug creature, so the spec's "a thug" is a wolf in the tests ("Wolf", "Wolf 2"),
+  and "Hurt and loaded" gives Aida Grassi a 28 max HP status directly (the fixture sheet has 30). The editor tests
+  copy the fixtures' campaigns like the other folders (`test_editor.data`, `make_app(campaigns=)`).
+- **The editor form** shows one step at a time (a step list and its buttons) with its rows rebuilt on structural
+  edits; a `when` is typed as text ("alive: boss", "flag: name"), a join's default `win` is left unwritten. Changing
+  a step's id renames the `start` and every `go` that named it (when the new id is free). Scenarios are written by
+  file stem, as a tournament's rounds are.

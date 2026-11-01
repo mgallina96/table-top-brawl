@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 DOC_NODES = {
     "scenario": "scenario",
     "tournament": "tournament",
+    "campaign": "campaign",
     "map": "map",
     "object": "object",
     "tileset": "tileset_doc",
@@ -40,6 +41,7 @@ GROUP_KIND = {
     "object": "object",
     "tileset": "tileset",
     "tournament": "tournament",
+    "campaign": "campaign",
 }  # a tree group node -> what New / Copy / Delete act on
 
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
