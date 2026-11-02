@@ -15,7 +15,7 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 4    | `peace-mode`                             | done (2026-11-02)             | world-and-chronicle                     |
 | 5    | `money-and-loot`                         | full artifacts                | world-and-chronicle, peace-mode         |
 | 6    | `trade`                                  | full artifacts                | money-and-loot, peace-mode              |
-| 7    | `npcs-and-shops`                         | proposal only                 | peace-mode, money-and-loot, trade       |
+| 7    | `npcs-and-shops`                         | full artifacts                | peace-mode, money-and-loot, trade       |
 | 8    | `arcs`                                   | proposal only                 | world-and-chronicle, npcs-and-shops     |
 | 9    | `dm-tools`                               | proposal only                 | rest-and-risk, party-and-scenario-rating|
 
