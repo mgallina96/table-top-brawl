@@ -133,7 +133,7 @@ def test_a_loop_below_the_start(tmp_path):
                          "entries": [{"id": "up_again", "name": "Up", "zone": [5, 5, 5, 5], "to": {"map": "town"}}]})
     data["maps"][1]["entries"].append({"id": "down", "name": "Down", "zone": [5, 6, 5, 6], "to": {"map": "cellar"}})
     errors, _ = lint(tmp_path, data)
-    assert "maps: cellar: entry up_again leads to town, which is above it" in errors
+    assert "maps: town: reached by two entries (to_town, up_again)" in errors
 
 
 def test_no_way_out(tmp_path):
@@ -276,6 +276,7 @@ def test_an_enter_into_a_begun_fight_cant_be_undone(tmp_path):
     to_town(chron)
     to_the_bar(chron)
     enter_bar(chron)
+    chron.place_folder().mkdir(parents=True, exist_ok=True)
     (chron.place_folder() / "fight.settings").write_text("{}", encoding="utf-8")
     assert chron.undo() == W.BEGUN
 

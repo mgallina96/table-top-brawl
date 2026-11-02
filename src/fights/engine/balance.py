@@ -1192,6 +1192,9 @@ def _world_grids(
     for m in wmaps:
         label = f"maps: {m['id']}"
         found = R.find_scenario(m["map"], root, folder)
+        if found is None and m["map"].lower().endswith(".json"):  # a file name of the maps folder
+            hits = FN.files_named(Path(m["map"]).name, root)
+            found = str(Path(hits[0]).resolve()) if len(hits) == 1 else None
         if found is None:
             errors.append(f"{label}: no map {m['map']!r}")
             continue

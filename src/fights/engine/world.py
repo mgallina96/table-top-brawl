@@ -122,7 +122,12 @@ def _read(path: Path, what: str = "world") -> object:
 
 def find_map(raw: str, base: str | Path | None, maps: str | Path | None = None) -> str | None:
     """An overworld map a world names, like --map: a file (relative to the world's folder), else by stem or name."""
-    return R.find_scenario(raw, R.MAPS_PATH if maps is None else maps, base)
+    root = R.MAPS_PATH if maps is None else maps
+    found = R.find_scenario(raw, root, base)
+    if found is None and raw.lower().endswith(".json"):  # a file name of the maps folder ("alley.json")
+        hits = FN.files_named(Path(raw).name, root)
+        found = str(Path(hits[0]).resolve()) if len(hits) == 1 else None
+    return found
 
 
 def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: str | Path | None = None) -> dict:
@@ -817,7 +822,15 @@ class Chronicle(T.RunState):
         header, entries = read_log(folder)
         if world is None:
             world = load_world(world_file(header))
-        chron = cls(folder, world, header, entries)
+        saved = _saved_state(folder, entries)
+        if saved is None:
+            chron = cls(folder, world, header, entries)
+        else:  # the facts as written: only the entries past them are applied (a world edit can't rewrite the past)
+            chron = cls(folder, world, header, [])
+            chron.entries, chron.state = list(entries[: saved["seq"]]), saved
+            for e in entries[saved["seq"] :]:
+                chron.entries.append(e)
+                chron.state = apply(chron.state, world, e)
         chron.control |= chron.saved_control()
         for f in chron.state["fighters"]:
             if f.get("sheet") and not Path(f["sheet"]).is_file():  # moved since: found again by its uuid name
@@ -1041,6 +1054,21 @@ class Chronicle(T.RunState):
                 if self.state["current"] is None:
                     break
         return C.step_result(outcome, side)
+
+
+def _saved_state(folder: Path, entries: list[dict]) -> dict | None:
+    """The state file's facts when they match the log (its `seq` one of the log's), else None: replay them all."""
+    try:
+        data = json.loads((folder / STATE_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("version") != STATE_VERSION or not isinstance(data.get("seq"), int):
+        return None
+    seq = data["seq"]
+    if seq > len(entries) or (seq and entries[seq - 1].get("seq") != seq):
+        return None
+    data.pop("control", None)
+    return data
 
 
 def world_file(header: dict) -> Path:
