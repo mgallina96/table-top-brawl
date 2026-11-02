@@ -50,7 +50,8 @@ class ScenarioState:
     it (`done`: no objective is checked again); `aftermath`: a tournament's high-risk match's extra round after its
     outcome, the fighters still to take their turn in it (None: no extra round, or none yet); `aftermath_cycle`: the
     full turn order of an extra round, set at the outcome (each further extra round starts from it again);
-    `aftermath_left`: the extra rounds still to start after the current one.
+    `aftermath_left`: the extra rounds still to start after the current one. `peace`: a peaceful place's fight is in
+    its peace state (peace-mode: no turn order, nobody fights).
     """
 
     round: int = 1
@@ -66,6 +67,7 @@ class ScenarioState:
     aftermath: list | None = None
     aftermath_cycle: list | None = None
     aftermath_left: int = 0
+    peace: bool = False
 
     def to_json(self) -> dict:
         """The state as plain JSON values (from_json() reads it back)."""
@@ -83,6 +85,7 @@ class ScenarioState:
             "aftermath": list(self.aftermath) if self.aftermath is not None else None,
             "aftermath_cycle": list(self.aftermath_cycle) if self.aftermath_cycle is not None else None,
             "aftermath_left": self.aftermath_left,
+            **({"peace": True} if self.peace else {}),
         }
 
     @classmethod
@@ -119,6 +122,7 @@ class ScenarioState:
             out.aftermath_cycle = [str(n) for n in data["aftermath_cycle"]]
         left = data.get("aftermath_left")
         out.aftermath_left = left if isinstance(left, int) and not isinstance(left, bool) and left > 0 else 0
+        out.peace = data.get("peace") is True
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:

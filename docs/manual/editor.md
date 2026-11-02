@@ -329,12 +329,14 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | `z` | mark the zone of the selected slot (every slot of its side), reach objective, wave trigger or wave fighter: Enter on two corners |
 | `c` | clear a slot's or a wave fighter's cell and zone |
 | `y`, `Y` | mark the party zone (where a world's random encounter places the party: Enter on two corners), clear it |
+| `x`, `X` | mark a trigger zone (a peaceful place's fight starts when the party walks in: Enter on two corners), clear them all |
 | Delete | remove the selected entry |
 | `<`, `>` | the level on the left, on the right (a map with levels) |
 | `v` | the overview |
 
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's
-side, lethality, attitude, AI and `id` (what objectives call it; renaming it renames it in the objectives); an objective's type,
+side, lethality, attitude, AI, `id` (what objectives call it; renaming it renames it in the objectives), greeting and
+answers (what they say in a peaceful place, and the answers: `Two beers.; Or what? > fight`); an objective's type,
 side, text and the fields its type takes; a wave's trigger, message, how often it comes (`times`, `every`) and
 fighters. `+ objective` and `+ wave` add
 them, the arrows move the selected objective or wave, `x` removes the selected entry. [Scenarios](scenarios.md) walks
@@ -373,7 +375,7 @@ size and roster, its start (a map among its maps and a cell typed `x,y`), then i
 map list, added or removed) with the id, a map file picked from the maps folder (one with errors or levels is dimmed),
 `turn`, `sight` and a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
 arrival cell `x,y`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
-win, lose and done texts, `once`). Saving refuses a world with errors (a map reached by two entries, say) and shows
+win, lose and done texts, `once`, `peace`: the place opens in peace). Saving refuses a world with errors (a map reached by two entries, say) and shows
 its warnings beside a summary of its maps and where each entry leads. [Worlds](worlds.md#making-one) says what the
 checks are.
 

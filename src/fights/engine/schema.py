@@ -1703,14 +1703,33 @@ class _ScenarioEntry(Strict):
         return self
 
 
+GREETING_THENS = ("end", "leave", "fight")  # what a greeting's choice does (peace-mode): close, leave, start a fight
+
+
+class GreetingChoice(Strict):
+    """One answer to a preset's greeting: its `text` and what it does (`then`: end, leave or fight; the lint checks)."""
+
+    text: str = ""
+    then: str = "end"
+
+
+class Greeting(Strict):
+    """What a preset says when a party fighter talks to them in a peaceful place, and the answers (none: just end)."""
+
+    text: str = ""
+    choices: list[GreetingChoice] = []
+
+
 class ScenarioFighter(_ScenarioEntry):
     """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell.
 
     `auto` (default true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by.
+    `greeting`: what they say when talked to in a peaceful place (ignored anywhere else).
     """
 
     id: Snake | None = None
     at: Position
+    greeting: Greeting | None = None
 
 
 class WaveFighter(_ScenarioEntry):
@@ -1819,6 +1838,18 @@ class Wave(Strict):
         return self
 
 
+def _peace_trigger(v: object) -> object:
+    """A scenario's trigger zone (peace-mode): a zone, or {zone, text}."""
+    if isinstance(v, dict):
+        if set(v) - {"zone", "text"} or "zone" not in v:
+            fail("must be a zone or {zone, text}")
+        _zone(v["zone"])
+        if v.get("text") is not None and not isinstance(v["text"], str):
+            fail("a trigger's text must be a string")
+        return v
+    return _zone(v)
+
+
 class ScenarioObject(Strict):
     """A common object (by name, any case) lying on a cell."""
 
@@ -1863,6 +1894,7 @@ class Scenario(Strict):
     objectives: list[Objective] = []
     waves: list[Wave] = []
     party_zone: Zone = None  # where a random encounter places the party (worlds), [x1, y1, x2, y2(, level)]
+    triggers: list[Annotated[object, PlainValidator(_peace_trigger)]] = []  # peace-mode: zones that start the fight
 
 
 def scenario_errors(data: object) -> list[str]:
@@ -2340,6 +2372,7 @@ class Place(Strict):
     lose_text: str | None = None
     once: bool = True
     done_text: str | None = None
+    peace: bool = False
 
 
 class WorldStart(Strict):

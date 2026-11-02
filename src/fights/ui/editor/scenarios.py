@@ -185,6 +185,8 @@ class ScenarioPlacer(FittedMap):
         Binding("z", "zone", "Zone"),
         Binding("y", "party_zone", "Party zone"),
         Binding("Y", "clear_party_zone", "Clear party zone", show=False),
+        Binding("x", "trigger_zone", "Trigger zone", show=False),
+        Binding("X", "clear_triggers", "Clear trigger zones", show=False),
         Binding("c", "clear_slot", "Clear slot"),
         Binding("delete", "remove", "Remove"),
         Binding("v", "overview", "Overview", show=False),
@@ -202,6 +204,7 @@ class ScenarioPlacer(FittedMap):
         self.anchor: tuple | None = None  # the zone's first corner
         self.zoning = False  # z was pressed: Enter takes the corners
         self.party = False  # the zone being marked is the scenario's party_zone (p)
+        self.trigger = False  # the zone being marked is a new trigger zone (x; peace-mode)
         self.side_colors: dict = {}
         self.empty = "No map to draw."
         self.moved = lambda: None
@@ -283,6 +286,15 @@ class ScenarioPlacer(FittedMap):
     def action_clear_party_zone(self) -> None:
         """`Y`: the scenario loses its party zone."""
         self.app.scenario_form.scenario_clear_party_zone()
+
+    def action_trigger_zone(self) -> None:
+        """`x`: mark a new trigger zone (a party fighter walking into it in a peaceful place starts the fight)."""
+        if self.grid is not None and not self.overview:
+            self.app.scenario_form.scenario_trigger_zone()
+
+    def action_clear_triggers(self) -> None:
+        """`X`: the scenario loses its trigger zones."""
+        self.app.scenario_form.scenario_clear_triggers()
 
     def action_clear_slot(self) -> None:
         """`c`: clear the selected slot's cell and zone."""
@@ -612,6 +624,8 @@ def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dic
         "ent-auto": people,
         "ent-label-line": kind == "slots",
         "ent-id-line": kind == "fighters",
+        "ent-greet-line": kind == "fighters",
+        "ent-answers-line": kind == "fighters",
     }
     otype = e.get("type") if kind == "objectives" else None
     takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
@@ -657,6 +671,9 @@ def _show_people_fields(main: Screen, e: dict, kind: str) -> None:
     _put_entry(main, "ent-side", e.get("side") if isinstance(e.get("side"), str) else "")
     _put_entry(main, "ent-label", str(e.get("label", "")) if kind == "slots" else "")
     _put_entry(main, "ent-id", e.get("id") if kind == "fighters" and isinstance(e.get("id"), str) else "")
+    g = e.get("greeting") if kind == "fighters" and isinstance(e.get("greeting"), dict) else {}
+    _put_entry(main, "ent-greet", g.get("text") if isinstance(g.get("text"), str) else "")
+    _put_entry(main, "ent-answers", answers_text(g.get("choices")))
     sel = main.query_one("#ent-lethal", Select)
     if e.get("lethality") in R.LETHALITY:
         sel.value = e["lethality"]
@@ -696,6 +713,28 @@ def _people_label(e: dict, kind: str, names: dict, sel: tuple) -> str:
         return f"Wave {sel[1] + 1}: {names.get(sel, '?')}{paren} {where}"
     pid = f" [{e['id']}]" if isinstance(e.get("id"), str) and e.get("id") else ""
     return f"Preset: {names[sel]}{pid}{paren} {where_text(e)}"
+
+
+def answers_text(choices: object) -> str:
+    """A greeting's choices as the editor's line: "Just a beer; Make me > fight" (`end` is not written)."""
+    if not isinstance(choices, list):
+        return ""
+    out = []
+    for c in choices:
+        if isinstance(c, dict):
+            then = c.get("then", "end")
+            out.append(str(c.get("text", "")) + ("" if then == "end" else f" > {then}"))
+    return "; ".join(out)
+
+
+def parse_answers(text: str) -> list[dict]:
+    """The editor's answers line as a greeting's choices: `;` between them, `> then` after one (default end)."""
+    out = []
+    for part in text.split(";"):
+        words, _, then = part.partition(">")
+        if words.strip():
+            out.append({"text": words.strip(), "then": then.strip() or "end"})
+    return out
 
 
 def _entry_field(w: Input | Select | Tick, kind: str) -> tuple | None:
@@ -809,6 +848,8 @@ class ScenarioForm(Vertical):
             self.rating.schedule()
         elif ev.input.id in ("ent-side", "ent-label", "ent-id"):
             self.entry_field_changed(ev.input)
+        elif ev.input.id in ("ent-greet", "ent-answers"):
+            self.greeting_changed()
         elif ev.input.id and ev.input.id[:3] in ("ob-", "wv-"):
             self.rule_field_changed(ev.input)
 
@@ -942,6 +983,24 @@ class ScenarioForm(Vertical):
                     tooltip="what objectives call this preset by (defeat, "
                     "protect): snake_case, unique in the scenario; empty: "
                     "none. Renaming it renames it in the objectives",
+                )
+            with Horizontal(classes="mapline", id="ent-greet-line"):
+                yield Label("greeting")
+                yield Input(
+                    placeholder="none",
+                    id="ent-greet",
+                    compact=True,
+                    tooltip="what they say when a party fighter talks to them in a peaceful place (empty: they "
+                    "have nothing to say)",
+                )
+            with Horizontal(classes="mapline", id="ent-answers-line"):
+                yield Label("answers")
+                yield Input(
+                    placeholder="just goodbye",
+                    id="ent-answers",
+                    compact=True,
+                    tooltip="the answers, `;` between them, `> leave` or `> fight` after one that leaves the place "
+                    "or starts a fight (default: the talk ends)",
                 )
             with Horizontal(classes="mapline", id="ent-side-line"):
                 yield Label("side")
@@ -1306,6 +1365,8 @@ class ScenarioForm(Vertical):
         for e in doc.entries("slots"):
             zones |= cells(zone_of(e, grid))
         zones |= cells(zone_of({"zone": doc.data.get("party_zone")}, grid))
+        for t in doc.data.get("triggers") or []:
+            zones |= cells(zone_of({"zone": t.get("zone") if isinstance(t, dict) else t}, grid))
         sel = self.editor.entry
         if sel is not None and sel[0] in ("objectives", "waves"):
             zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
@@ -1581,6 +1642,25 @@ class ScenarioForm(Vertical):
                 if isinstance(o.get("who"), list):
                     o["who"] = [new if i == old else i for i in o["who"]]
         self.scenario_edited(entries=key in ("side", "auto", "lethality", "attitude", "id", "label"))
+
+    def greeting_changed(self) -> None:
+        """The selected preset's greeting and answers typed: its `greeting` (both empty: none; one undo step)."""
+        doc = self.editor.scenario if self.editor.mode == "scenario" else None
+        e = doc.entry(self.editor.entry) if doc is not None else None
+        if e is None or self.editor.entry[0] != "fighters":
+            return
+        main = self.editor.main
+        text = main.query_one("#ent-greet", Input).value
+        choices = parse_answers(main.query_one("#ent-answers", Input).value)
+        new = ({"text": text} | ({"choices": choices} if choices else {})) if text.strip() or choices else None
+        if new == e.get("greeting"):
+            return
+        doc.snapshot()
+        if new is None:
+            e.pop("greeting", None)
+        else:
+            e["greeting"] = new
+        self.scenario_edited(entries=False)
 
     def rule_field_changed(self, w: Input | Select) -> None:
         """An objective's or a wave's field (one undo step per change).
@@ -1921,6 +2001,23 @@ class ScenarioForm(Vertical):
         placer.zoning, placer.anchor, placer.party = True, None, True
         placer.draw()
 
+    def scenario_trigger_zone(self) -> None:
+        """`x`: mark a new trigger zone (Enter on two opposite corners)."""
+        if self.editor.scenario is None:
+            return
+        placer = self.placer()
+        placer.zoning, placer.anchor, placer.trigger = True, None, True
+        placer.draw()
+
+    def scenario_clear_triggers(self) -> None:
+        """`X`: the trigger zones removed."""
+        doc = self.editor.scenario
+        if doc is None or "triggers" not in doc.data:
+            return
+        doc.snapshot()
+        doc.data.pop("triggers")
+        self.scenario_edited()
+
     def scenario_clear_party_zone(self) -> None:
         """`Y`: the party_zone key removed."""
         doc = self.editor.scenario
@@ -1937,6 +2034,13 @@ class ScenarioForm(Vertical):
         """
         placer, doc, sel = self.placer(), self.editor.scenario, self.editor.entry
         placer.zoning, placer.anchor = False, None
+        if placer.trigger:
+            placer.trigger = False
+            if doc is not None:
+                doc.snapshot()
+                doc.data.setdefault("triggers", []).append(list(placer.written_zone(a, b)))
+                self.scenario_edited()
+            return placer.draw()
         if placer.party:
             placer.party = False
             if doc is not None:
@@ -2109,6 +2213,11 @@ class ScenarioForm(Vertical):
             where_text({"zone": pz})[5:] if isinstance(pz, list) else "none", "" if pz else "dim"
         )
         t.append("  (random encounters place the party here: y marks it, Y clears it)\n", "dim")
+        trig = [x.get("zone") if isinstance(x, dict) else x for x in doc.data.get("triggers") or []]
+        t.append("Trigger zones ", "bold").append(
+            ", ".join(where_text({"zone": z})[5:] for z in trig if isinstance(z, list)) or "none", "" if trig else "dim"
+        )
+        t.append("  (a peaceful place's fight starts there: x marks one, X clears them)\n", "dim")
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
         t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")

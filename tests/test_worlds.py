@@ -205,9 +205,10 @@ def test_a_fresh_chronicle(tmp_path):
     assert [p["name"] for p in header["party"]] == ["Aida Grassi", "Rat"]
     state = json.loads((chron.folder / W.STATE_FILE).read_text(encoding="utf-8"))
     assert state["seq"] == 0 and state["at"] == {"map": "region", "cell": [4, 6]} and state["clock"] == 0
-    assert not {"maps", "places", "entries", "start", "briefing", "turn", "zone"} & set(state)
+    assert not {"maps", "entries", "start", "briefing", "turn", "zone"} & set(state)
+    assert state["places"] == {}  # the peaceful places' facts (peace-mode), not the world's places
     assert set(state) == {"version", "seq", "world", "setting", "fighters", "party", "status", "dead", "at", "clock",
-                          "seen", "done", "history", "current", "over", "control", "short_rest", "pending"}
+                          "seen", "done", "history", "current", "over", "control", "short_rest", "pending", "places"}
 
 
 def test_the_world_is_read_fresh(tmp_path):

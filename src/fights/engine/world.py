@@ -14,6 +14,9 @@ scenario fight; this module decides everything that isn't a turn.
   (`Chronicle.plan()`): the entry carries the facts that came of it (the statuses, the encounter), never a reroll.
 - Rest and encounters (`rest-and-risk`): the short rest (`short_rest` in the state), the encounter a sleep or a long
   turn met (the place in progress, `current`, of kind `encounter`, and the rest it owes, `pending`), `narration()`.
+- Peaceful places (`peace-mode`): a place with `peace` opens in peace (engine/peace.py has its rules); its visit
+  writes `talk`, `take`, `brawl`, `calm` and `leave_place` entries, and the state keeps each peaceful place's facts
+  (`places`: its dead, gone and hostile presets and its ground), the next visit's setup.
 - `Chronicle`: a chronicle's folder (`chronicle.commands`, `chronicle.state`, a fight folder per place): start, load
   (replay, then the load check), refresh (entries another process appended), do (check, append under the lock),
   undo, the place in progress.
@@ -36,6 +39,7 @@ from fights.engine import balance as B
 from fights.engine import campaign as C
 from fights.engine import dice as D
 from fights.engine import filenames as FN
+from fights.engine import peace as PC
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import rest as RS
@@ -85,6 +89,10 @@ FIELD_HELP = {
     "places.lose_text": "What the history says when the party loses (default: the outcome's own text).",
     "places.once": "Done after a win (default true): entering it again is refused. False: it can be played again.",
     "places.done_text": "What entering a done place says (default: nothing more happens here).",
+    "places.peace": "The place opens in peace (default false): no initiative, the party walks, talks, picks things up "
+    "and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party "
+    "leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its "
+    "dead, its gone, who holds a grudge and what lies on its floor.",
 }
 STATE_FILE = SET.CHRONICLE_STATE  # in a chronicle's folder: the state after the last entry
 LOG_FILE = "chronicle.commands"  # the header line, then one JSON line per entry
@@ -98,7 +106,9 @@ SEED_MAX = 2**31
 PLAYER, DM = "player", "dm"  # who gave a command (an entry's `by`)
 MOVE, ENTER, LEAVE, PLACE_RESULT, RECONCILE = "move", "enter", "leave", "place_result", "reconcile"
 WAIT, SLEEP, USE = "wait", "sleep", "use"
-UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE)
+TALK, TAKE, BRAWL, CALM, LEAVE_PLACE = "talk", "take", "brawl", "calm", "leave_place"  # a peaceful place's visit
+PEACE_OPS = (TALK, TAKE, BRAWL, CALM, LEAVE_PLACE)
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE)
 ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
 LONG_SLEEP = "a long turn sleeps already"
 ENCOUNTERED = "an encounter came of it: it can't be taken back"
@@ -124,17 +134,7 @@ class Refused(Exception):  # noqa: N818  a command the rules refuse while it is 
     """A command refused while it is planned (Chronicle.plan()): the reason is the message."""
 
 
-def limited(a: dict) -> bool:
-    """An action limited outside a fight: `charges`, a consumable (`use_held`), only for the downed, or a mend alone.
-
-    An unlimited heal (a heal step with none of these) is never offered on the map.
-    """
-    steps = [s.get("step") for _, s in Q.all_steps(a)]
-    if a.get("charges") or "use_held" in steps:
-        return True
-    if "down" in ((a.get("requires") or {}).get("target_has") or []):
-        return True
-    return "mend" in steps and "heal" not in steps
+limited = PC.limited  # an action limited outside a fight (the world map's `use` and peace offer only these)
 
 
 def find_encounter(raw: str, grid: dict) -> str | None:
@@ -220,6 +220,7 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
             "lose_text": pl.get("lose_text"),
             "once": pl.get("once", True),
             "done_text": pl.get("done_text"),
+            "peace": bool(pl.get("peace", False)),
             "map": mid,
             "entry": e["id"],
         }
@@ -457,6 +458,7 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
         "over": False,
         "short_rest": True,
         "pending": None,
+        "places": {},
     }
 
 
@@ -487,7 +489,7 @@ def seen_of(state: dict, mid: str) -> set[tuple[int, int]]:
 
 def place_done(state: dict, place: dict) -> str | None:
     """Why a place can't be entered again (its done text), or None."""
-    if place["id"] in state["done"]:
+    if place["id"] in state["done"] and not place.get("peace"):
         return place.get("done_text") or DONE_TEXT
     return None
 
@@ -501,8 +503,8 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     op = command.get("op")
     if op == RECONCILE:
         return None
-    if op == PLACE_RESULT:
-        return None if state["current"] is not None else "no place is in progress"
+    if op == PLACE_RESULT or op in PEACE_OPS:
+        return _place_op_problem(state, op)
     if state["over"]:
         return OVER_TEXT
     if state["current"] is not None:
@@ -520,6 +522,14 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     }
     check = checks.get(op)
     return check() if check is not None else f"unknown command {op!r}"
+
+
+def _place_op_problem(state: dict, op: str) -> str | None:
+    """why_not() for a place's result and a peaceful visit's entries: a place (a peaceful one) in progress."""
+    cur = state["current"]
+    if op == PLACE_RESULT:
+        return None if cur is not None else "no place is in progress"
+    return None if cur is not None and cur.get("peace") else "no peaceful place is in progress"
 
 
 def _use_problem(state: dict, command: dict) -> str | None:
@@ -602,6 +612,10 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
             s["at"] = {"map": found[0], "cell": list(found[1])}
     elif op == PLACE_RESULT:
         _apply_result(s, world, entry)
+    elif op == CALM:
+        _keep_facts(s, entry)
+    elif op == LEAVE_PLACE:
+        _apply_leave_place(s, entry)
     elif op == RECONCILE:
         for key, value in entry.get("changes", {}).items():
             s[key] = copy.deepcopy(value)
@@ -692,6 +706,7 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
         "side": place["side"],
         "folder": f"place{len(s['history']) + 1}_{place['id']}",
         "fighters": list(entry.get("fighters", [])),
+        **({"peace": True} if entry.get("peace", place.get("peace")) else {}),
     }
 
 
@@ -701,17 +716,8 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
     if cur is None:
         return
     result = C.step_result(entry["outcome"], cur["side"])
-    statuses = entry.get("statuses", {})
-    for fid in cur["fighters"]:
-        st = statuses.get(fid)
-        if st is None:
-            continue
-        if R.dead_status(st):
-            s["status"][fid] = copy.deepcopy(st)
-            if fid not in s["dead"]:
-                s["dead"].append(fid)
-        else:
-            s["status"][fid] = settle(st)
+    _settle_party(s, cur["fighters"], entry.get("statuses", {}))
+    _keep_facts(s, entry)
     place = world["places"].get(cur["place"], {}) if cur["place"] is not None else {}
     text = place.get("win_text" if result == WIN else "lose_text") or entry["outcome"].get("text") or ""
     s["history"].append(
@@ -726,11 +732,51 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
             **({"kind": ENCOUNTER} if cur.get("kind") == ENCOUNTER else {}),
         }
     )
-    if cur["place"] is not None and result == WIN and place.get("once", True) and cur["place"] not in s["done"]:
+    never = cur.get("peace") or place.get("peace")  # a peaceful place is never done
+    if (
+        cur["place"] is not None
+        and result == WIN
+        and place.get("once", True)
+        and not never
+        and cur["place"] not in s["done"]
+    ):
         s["done"].append(cur["place"])
     s["current"] = None
     if cur.get("kind") == ENCOUNTER:
         _owed_rest(s, result)
+    if not living(s):
+        s["over"] = True
+
+
+def _settle_party(s: dict, fighters: Iterable[str], statuses: dict) -> None:
+    """The party's statuses from a place: the dead marked dead, the others settled (settle())."""
+    for fid in fighters:
+        st = statuses.get(fid)
+        if st is None:
+            continue
+        if R.dead_status(st):
+            s["status"][fid] = copy.deepcopy(st)
+            if fid not in s["dead"]:
+                s["dead"].append(fid)
+        else:
+            s["status"][fid] = settle(st)
+
+
+def _keep_facts(s: dict, entry: dict) -> None:
+    """A peaceful place's facts (an entry's `facts`) kept in the state's `places`, under the place in progress."""
+    cur = s["current"]
+    if entry.get("facts") is not None and cur is not None and cur.get("place") is not None:
+        s.setdefault("places", {})[cur["place"]] = copy.deepcopy(entry["facts"])
+
+
+def _apply_leave_place(s: dict, entry: dict) -> None:
+    """apply() of a leave_place: the party settled, the facts kept, the place over (never done)."""
+    cur = s["current"]
+    if cur is None:
+        return
+    _settle_party(s, cur["fighters"], entry.get("statuses", {}))
+    _keep_facts(s, entry)
+    s["current"] = None
     if not living(s):
         s["over"] = True
 
@@ -804,9 +850,46 @@ def reconcile(state: dict, world: dict, sheet_ok: dict[str, bool] | None = None)
         seen[mid] = [c for c in cells if 0 <= c[0] < grid["w"] and 0 <= c[1] < grid["h"]]
     if seen != state["seen"]:
         changes["seen"] = seen
+    places, notes = _reconcile_places(state.get("places") or {}, world)
+    if notes:
+        changes["places"] = places
+        warnings += notes
     names = {f["id"]: f["name"] for f in state["fighters"]}
     warnings += [f"{names.get(fid, fid)}'s sheet is missing" for fid, ok in (sheet_ok or {}).items() if not ok]
     return changes, warnings
+
+
+def _reconcile_places(places: dict, world: dict) -> tuple[dict, list[str]]:
+    """The load check of the peaceful places' facts: (the facts kept, the warnings).
+
+    The facts of a place the world no longer has are dropped; preset ids its scenario no longer has are dropped; a
+    ground saved on another map than the scenario's is dropped (the scenario's own objects come back).
+    """
+    out: dict = {}
+    notes: list[str] = []
+    for pid, facts in places.items():
+        place = world["places"].get(pid)
+        if place is None:
+            notes.append(f"the place {pid!r} is gone: what it remembered is dropped")
+            continue
+        try:
+            sc = R.load_scenario(place["scenario"])
+        except SystemExit, OSError, ValueError:
+            out[pid] = facts
+            continue
+        ids = set(PC.presets(sc))
+        kept = copy.deepcopy(facts)
+        for key in ("dead", "gone", "hostile"):
+            unknown = [p for p in kept.get(key) or [] if p not in ids]
+            if unknown:
+                kept[key] = [p for p in kept[key] if p in ids]
+                notes += [f"{pid}: no preset {p!r} in its scenario any more: forgotten" for p in unknown]
+        saved = kept.get("map")
+        if kept.get("ground") is not None and saved and Path(saved).resolve() != Path(sc["map_path"]).resolve():
+            kept["ground"], kept["map"] = None, None
+            notes.append(f"{pid}: its scenario is on another map now: the floor it remembered is dropped")
+        out[pid] = kept
+    return out, notes
 
 
 # ---------------------------------------------------------------------------- pace
@@ -1249,7 +1332,8 @@ class Chronicle(T.RunState):
             return NOTHING
         last = self.entries[-1]
         refusals = (
-            (last["op"] == PLACE_RESULT, RECORDED),
+            (last["op"] in (PLACE_RESULT, CALM, LEAVE_PLACE), RECORDED),
+            (last["op"] == BRAWL, PC.BEGUN),
             (bool(last.get("encounter")), ENCOUNTERED),
             (last["op"] not in UNDOABLE, FIXED),
             (last["op"] == ENTER and self.state["current"] is not None and self.place_begun(), BEGUN),
@@ -1325,6 +1409,9 @@ class Chronicle(T.RunState):
         cur = self.state["current"]
         place = self.place()
         sc = R.load_scenario(place["scenario"])
+        facts = self.place_facts(place["id"]) if cur.get("peace") else None
+        if cur.get("peace"):
+            sc = PC.setup(sc, facts)
         slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == place["side"]]
         names = list(cur["fighters"])
         folder = self.folder / cur["folder"]
@@ -1333,21 +1420,63 @@ class Chronicle(T.RunState):
         for n, path in zip(names, files, strict=True):
             if n in self.state["status"] and n not in fight.state.fighters:
                 fight.join(R.load(path), self.state["status"][n])
+        mine = [sc["slots"][k] for k in slots[: len(names)]]
+        if cur.get("peace"):  # the whole party: the extra fighters placed by their side's zone at the start
+            mine += [{"label": self.name_of(n), "side": place["side"]} for n in names[len(mine) :]]
         return {
             "folder": folder,
             "session": fight,
-            "scenario": sc | {"slots": [sc["slots"][k] for k in slots[: len(names)]]},
+            "scenario": sc | {"slots": mine},
             "names": names,
             "files": files,
             "auto": {n for n in names if self.control.get(n) == T.AI},
+            "peace": bool(cur.get("peace")),
+            "facts": facts,
+            "ground": PC.ground_objects(facts, R.load_map(sc["map_path"])) if cur.get("peace") else None,
+            "grudge": PC.grudge(sc, facts) if cur.get("peace") else None,
         }
 
-    def record_place(self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str]) -> str:
-        """The place in progress reached `outcome`: one `place_result` entry; the party's result ("win" or "lose")."""
+    def place_facts(self, pid: str) -> dict | None:
+        """What the peaceful place `pid` remembers (its facts), or None before its first visit."""
+        return (self.state.get("places") or {}).get(pid)
+
+    def peace_do(self, op: str, **fields: object) -> dict:
+        """A peaceful visit's entry (`talk`, `take`, `brawl`, `calm`, `leave_place`) for the place in progress.
+
+        The entry carries the place's id and name (the words read them), then `fields`. Returns the entry written; a
+        lost race refreshes and writes it again.
+        """
+        while True:
+            cur = self.state["current"]
+            if (why := why_not(self.state, self.world, {"op": op})) is not None:
+                raise Refused(why)
+            row = {"op": op, "by": PLAYER, "place": cur["place"], "name": cur["name"], **fields}
+            try:
+                return self.write(row)
+            except Race:
+                self.refresh()
+
+    def take_back(self, ops: Iterable[str]) -> bool:
+        """The chronicle's last entry taken back when it is one of `ops` (the fight screen's undo in peace)."""
+        self.refresh()
+        if not self.entries or self.entries[-1]["op"] not in set(ops):
+            return False
+        return self.undo() is None
+
+    def record_place(
+        self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str], facts: dict | None = None
+    ) -> str:
+        """The place in progress reached `outcome`: one `place_result` entry; the party's result ("win" or "lose").
+
+        `facts`: a peaceful place's facts after its lost fight (kept in `places`).
+        """
         side = self.state["current"]["side"]
+        row = {"op": PLACE_RESULT, "by": PLAYER, "outcome": outcome, "statuses": statuses, "fates": fates}
+        if facts is not None:
+            row["facts"] = facts
         while True:
             try:
-                self.write({"op": PLACE_RESULT, "by": PLAYER, "outcome": outcome, "statuses": statuses, "fates": fates})
+                self.write(row)
                 break
             except Race:
                 self.refresh()
@@ -1365,6 +1494,13 @@ TOLD = {
     "encountered": "Trouble finds the party on the way.",
     "encountered_in": "Trouble finds the party on the way ({area}).",
     "rough_night": "Nobody gets any sleep that night.",
+    "walks_in": "The party walks into {place}.",
+    "talks": "{fighter} talks to {preset}.",
+    "takes": "{fighter} picks up {object}.",
+    "breaks_out": "A fight breaks out in {place}.",
+    "grudge": "{preset} remembers the party: a fight breaks out at once.",
+    "calm": "Things calm down in {place}.",
+    "leaves": "The party leaves {place}.",
 }
 
 
@@ -1374,6 +1510,8 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     `owed`: the encounter an earlier sleep or long turn began ({kind, side}), whose fight's result this entry may be.
     """
     op, enc = row["op"], row.get("encounter")
+    if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
+        return [words], owed
     out = []
     if op == WAIT:
         out.append(TOLD["waited"])
@@ -1393,6 +1531,31 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
         out.append(TOLD["slept"] if won else TOLD["rough_night"])
         return out, None
     return out, owed
+
+
+def _told_peace(row: dict) -> str | None:
+    """The words of a peaceful visit's entry (arriving, talking, taking, a fight, a grudge, the calm, leaving)."""
+    op = row["op"]
+    if op == BRAWL and row.get("how") == PC.GRUDGE:
+        op = PC.GRUDGE
+    key = {
+        ENTER: "walks_in",
+        TALK: "talks",
+        TAKE: "takes",
+        PC.GRUDGE: "grudge",
+        BRAWL: "breaks_out",
+        CALM: "calm",
+        LEAVE_PLACE: "leaves",
+    }.get(op)
+    if key is None:
+        return None
+    words = TOLD[key].format(
+        place=PC.place_words(row.get("name") or row.get("place") or ""),
+        fighter=row.get("who", row.get("fighter")),
+        preset=PC.preset_words(row.get("preset") or "someone"),
+        object=row.get("object"),
+    )
+    return words[:1].upper() + words[1:]
 
 
 def narration(entries: Iterable[dict]) -> list[str]:

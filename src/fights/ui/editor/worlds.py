@@ -165,6 +165,7 @@ class WorldForm(VerticalScroll):
                 yield Label("scenario")
                 yield Button("(pick a scenario)", id="wd-scenario", compact=True, tooltip="Pick the place's scenario")
             yield Tick("once (done after a win)", id="wd-once", compact=True)
+            yield Tick("peace (opens in peace: walk, talk, leave by an exit)", id="wd-peace", compact=True)
 
     # ------------------------------------------------------------------ what the open world is
     @property
@@ -328,6 +329,9 @@ class WorldForm(VerticalScroll):
         once = self.query_one("#wd-once", Tick)
         if once.value != (p.get("once", True) is not False):
             once.value = p.get("once", True) is not False
+        peace = self.query_one("#wd-peace", Tick)
+        if peace.value != bool(p.get("peace")):
+            peace.value = bool(p.get("peace"))
 
     def map_doc(self, raw: object) -> object:
         """The editor's map a world map names: by file stem or name (any case), or by its file name."""
@@ -459,14 +463,21 @@ class WorldForm(VerticalScroll):
             self.set_entry(int(i), "to", {kind: target})
 
     def on_checkbox_changed(self, ev: Tick.Changed) -> None:
-        """`once` ticked or not (ticked: the default, left unwritten)."""
+        """`once` ticked or not (ticked: the default, left unwritten); `peace` (unticked: the default, unwritten)."""
         ev.stop()
         if self.editor.world is None or self.place() is None:
             return
-        on = ev.value
+        on, key = ev.value, "peace" if ev.checkbox.id == "wd-peace" else "once"
+        if bool(self.place().get(key, key == "once")) == on:
+            return
 
         def change(p: dict) -> None:
-            if on:
+            if key == "peace":
+                if on:
+                    p["peace"] = True
+                else:
+                    p.pop("peace", None)
+            elif on:
                 p.pop("once", None)
             else:
                 p["once"] = False

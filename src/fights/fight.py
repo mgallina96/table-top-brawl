@@ -2008,6 +2008,22 @@ class FightApp(App):
             return None
         return self.by_id(self.target_id)
 
+    def listed_actions(self, actor: dict) -> list[dict]:
+        """The actions the turn panel lists for `actor`: their whole pool (a peaceful place lists fewer in peace)."""
+        return R.all_actions(actor)
+
+    def actions_hint(self) -> str:
+        """The action list's bottom line: the keys that play the selected action."""
+        return "x act · d dry run"
+
+    def move_reach(self) -> dict:
+        """The cells the actor's free move reaches, with their cost (a peaceful place: any distance, in peace)."""
+        return R.reachable(self.actor, self.chars, self.grid, self.sides)
+
+    def map_picked(self, cell: tuple[int, int]) -> bool:  # noqa: ARG002  the hook's signature; the base uses no cell
+        """A cell picked on the map, taken by the app itself (True: the map does nothing more with it)."""
+        return False
+
     def selected_action(self) -> dict | None:
         """The selected action of the actor, or None."""
         if not self.action_id:

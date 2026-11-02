@@ -108,6 +108,46 @@ Nothing heals between places. Each fighter comes back as the fight left them: th
 the object they hold and their pack; their stamina is full and their conditions are gone. The dead are gone for good.
 With no one alive the chronicle is over: "No one is left to go on."
 
+### Peaceful places
+
+A place with `peace` is somewhere you walk into, not a fight: a bar, a camp, a shop. `e` takes the whole living party
+in (no slot screen) and the fight screen opens on the place's scenario **in peace**: everyone where the scenario puts
+them, no initiative, no turns. The sub-title says "In peace".
+
+- **Walking.** The highlighted party fighter is the one the turn panel is about; Enter (or a click) on another party
+  fighter on the map highlights them, `Y` goes to the next one. Enter on a free cell walks the highlighted fighter
+  there, any distance, as long as a way leads there: no turn, no roll, as often as you like. The people of the place
+  stay where they are.
+- **What peace offers.** The action list holds only picking things up and the limited recovery actions the world
+  map's tending offers (a kit, patching up, helping someone up): `x` plays one at once, outside any turn.
+- **Talking.** `y` talks to the one next to the highlighted fighter who has something to say (the target, when there
+  are several): their greeting and your answers. An answer closes the talk, takes the party out of the place, or
+  starts a fight with the one you were talking to.
+- **Picking a fight.** `F` shows the highlighted fighter's whole action list. An attack on someone of the place, played
+  from it with `x`, starts the fight: initiative is rolled for everyone, the attack lands first (the opening blow) and
+  the round then starts from the top. Walking into a place's trigger zone (behind the counter) starts it too, and the
+  place says why.
+- **The fight** is an ordinary fight on the same map, everyone where they stood, but the scenario's objectives don't
+  count. It **calms down** when nobody of the place who still wants to fight is up (a passive barman hiding behind the
+  counter doesn't keep a brawl going; the bouncer does until he is down): the screen is back in peace, everything as
+  the fight left it, and a party fighter who ran out comes back in by the door. It is **lost** when nobody of the
+  party is up: the visit ends as a lost place, and Enter goes back to the map.
+- **Leaving.** In peace, with a party fighter on an exit cell (the door), `L` takes the whole party back to the map,
+  where it went in, as after any place (downed fighters are carried). `L` does nothing while a fight is on.
+- **Undo.** In peace `u` takes back the last walk, pick-up, tending or talk. It never takes back a fight that has
+  begun; inside the fight it works as in any fight, back to the fight's first turn.
+
+A peaceful place is never done: go back as often as you like. It remembers a few things between visits: who died
+there (never there again), who ran away (gone for good), who the party attacked and who survived (they hold a grudge:
+the next visit starts in a fight at once, "The bouncer remembers the party"), and what lies on its floor (a bottle
+dropped by the door is there next time, in place of the scenario's objects). Where people stood and how hurt they were
+is not remembered: they are back on their cells, fresh.
+
+The chronicle tells a visit in a few lines: "The party walks into the Lantern.", "Aida Grassi talks to the barman.",
+"A fight breaks out in the Lantern.", "Things calm down in the Lantern.", "The party leaves the Lantern." Walking about
+leaves no line. Harbor County's **The Lantern**, a dive bar in the harbor city, is one: a passive barman with things
+to say, a regular, a defensive bouncer by the door, and staff only behind the bar.
+
 ### The DM view
 
 `D` shows everything: every cell of the map, every entry with its id, where it leads and whether its place is done,
@@ -118,8 +158,8 @@ pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows;
 
 Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
 and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
-the last move, wait, sleep, tending, enter or leave; a place's result can't be taken back, nor going into a place once
-its fight has begun, nor a command that met an encounter. The start menu's Resume lists chronicles with the world's
+the last move, wait, sleep, tending, enter or leave; a place's result can't be taken back (nor a peaceful place's
+calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter. The start menu's Resume lists chronicles with the world's
 name and where and when the party is ("Ashford Town, day 3, night"), and `uv run fight --resume <folder>` goes back to
 the world screen, or into the place in progress.
 
@@ -130,7 +170,8 @@ A chronicle belongs to the setting it was started in, and resumes in it whatever
 A chronicle never copies the world: each time it opens, it checks itself against the world as it is now. When the
 party's map is gone, the party goes back to the start; when its cell became a wall, it moves to the nearest cell to
 stand on; when the place in progress is gone, its fight is dropped; a missing sheet keeps that fighter out of the
-slots. Each fix is written to the log as the DM's, and the world screen says what was fixed. A world with errors
+slots. What a peaceful place remembers is dropped with the place, forgets someone its scenario no longer has, and
+forgets its floor when the scenario moved to another map. Each fix is written to the log as the DM's, and the world screen says what was fixed. A world with errors
 doesn't open at all, and the chronicle is left as it was.
 
 ## Making one
@@ -172,16 +213,18 @@ exist; maps that aren't a tree; a map file that isn't found, has errors or has l
 with no cell to stand on; an `arrive` or a start that isn't a cell to stand on; a place whose scenario isn't found, has
 errors, or has slots off the party's side; a roster smaller than the party; a cell with risk and no encounter table;
 an encounter whose scenario isn't found, has errors, has no slot, or has no party zone or one with fewer than six free
-cells (a party can be six); an area glyph with no legend entry. They warn about a map below the start with no exit
+cells (a party can be six); an area glyph with no legend entry; a peaceful place whose scenario's map has no exit
+("tavern: a peaceful place needs an exit to leave by"). They warn about a map below the start with no exit
 (the party couldn't leave it), two entries whose zones overlap, an area painted on no cell, and, on a short-turn map,
-a table with risk on its cells and nothing for the night.
+a table with risk on its cells and nothing for the night, and about `once` or `done_text` on a peaceful place (it is
+never done).
 
 ### In the editor
 
 The editor's **Worlds** section edits a world in a form: its name, briefing, party size and roster, its start (a map and
 a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `turn`, `sight`, and its entries: id,
 name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`) and its places one at a time (id, name, a scenario, side, the
-texts, `once`). Saving runs the checks; an error blocks the save. See [The editor](editor.md#worlds).
+texts, `once`, `peace`). Saving runs the checks; an error blocks the save. See [The editor](editor.md#worlds).
 
 ### Fields
 
@@ -218,5 +261,6 @@ texts, `once`). Saving runs the checks; an error blocks the save. See [The edito
 | `places.lose_text` | What the history says when the party loses (default: the outcome's own text). |
 | `places.once` | Done after a win (default true): entering it again is refused. False: it can be played again. |
 | `places.done_text` | What entering a done place says (default: nothing more happens here). |
+| `places.peace` | The place opens in peace (default false): no initiative, the party walks, talks, picks things up and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its dead, its gone, who holds a grudge and what lies on its floor. |
 
 <!-- end generated -->

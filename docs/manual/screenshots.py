@@ -286,6 +286,28 @@ def world_screen(work: Path) -> FW.WorldApp:
     return FW.WorldApp(chron, tiles="dark")
 
 
+def peace_place(work: Path) -> F.FightApp:
+    """Harbor County's Lantern in peace: Aida Grassi and Zoie Ross walked in (the party put at the Lantern's door)."""
+    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
+    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Zoie Ross")]
+    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+    chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"at": {"map": "city", "cell": [9, 1]}}, "notes": []})
+    if why := chron.do(FW.enter_command(chron, "lantern_door", ("peace",))):
+        raise SystemExit(why)
+    args = argparse.Namespace(
+        env="", seed=SEED, no_log=False, delay=0, auto_place=True, tiles="dark", motion="off", callouts="off"
+    )
+    return FW.place_app(chron, args)
+
+
+def walk_to_the_bar(app: F.FightApp) -> None:
+    """In peace: Aida Grassi walks up to the barman, Zoie Ross to a booth."""
+    app.select_party(app.by_name("Zoie Ross")["_id"])
+    app.walk((6, 3))
+    app.select_party(app.by_name("Aida Grassi")["_id"])
+    app.walk((12, 3))
+
+
 def start_menu(work: Path) -> FS.StartApp:
     """The start menu over a logs folder built for the shot: a tournament, a scenario fight and a free fight."""
     logs = work / "logs"
@@ -927,6 +949,14 @@ RECIPES += [
     ),
 ]
 RECIPES += [Recipe("world-screen", "Harbor County's world screen after three moves", world_screen)]
+RECIPES += [
+    Recipe(
+        "peace",
+        "a peaceful place: Harbor County's Lantern in peace, Aida Grassi at the bar by the barman",
+        peace_place,
+        steps=[Do(walk_to_the_bar), Wait(lambda app: app.in_peace, "the peace state")],
+    )
+]
 RECIPES += [
     Recipe(
         "editor-folders",

@@ -1,0 +1,558 @@
+"""A peaceful place on the fight screen (peace-mode): the peace state, its keys and the talk screen.
+
+`PeaceApp` is the fight screen for a world's place with `peace` (ui/fight/world.py builds it, fresh or resumed). The
+peace state is the scenario record's `peace` (`objectives.ScenarioState`), saved with the fight: no initiative, the
+roster in party order, the highlighted party fighter (the actor of the turn panel; Enter on a party fighter on the map,
+or `Y`) walks to any free cell it reaches (Enter on the map: the Session's `place`), plays the actions peace offers
+(engine/peace.py's `offered()`: pick-ups and limited recovery), talks (`y`, the `TalkScreen`) or picks a fight (`F`:
+the whole action list, an opponent action is the opening blow). A trigger zone or a greeting's `fight` starts the fight
+too. In the fight the place's own endings replace the objectives: lost, or calm (back to peace). `L` leaves by an exit
+cell. The chronicle's entries go through the place's step (`step.chron`, the world's `PlaceStep`).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from typing import TYPE_CHECKING, ClassVar
+
+from rich.text import Text
+from textual.actions import SkipAction
+from textual.binding import Binding, BindingType
+from textual.containers import Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Button, OptionList, Static
+from textual.widgets.option_list import Option
+
+from fights import fight as F
+from fights.engine import events as EV
+from fights.engine import objectives as OB
+from fights.engine import peace as PC
+from fights.engine import resolve as R
+from fights.engine import world as W
+from fights.ui.fight import campaign as FC
+from fights.ui.fight.text import is_self
+
+if TYPE_CHECKING:
+    from textual.app import ComposeResult
+    from fights.engine.events import Outcome
+
+PEACE_GROUP = "A peaceful place"
+PEACE_ACTIONS = ("pick_fight", "leave_place", "talk", "next_party")
+LOST_TEXT = "the party is thrown out"
+NOT_HOSTILE = "only an action on someone of another side picks a fight (F again: back to peace)"
+NO_EXIT = "stand a party fighter on an exit to leave"
+NOBODY = "nobody to talk to here: stand next to someone with something to say"
+PEACE_HINT = "x act · y talk · F fight · L leave"
+FIGHT_HINT = "x: the opening blow · F: back"
+PEACE_CSS = """
+TalkScreen { align: center middle; }
+#talkbox { width: 70; height: auto; max-height: 24; border: round $warning; background: $surface; padding: 0 1; }
+#talktext { margin-bottom: 1; }
+#talkchoices { height: auto; max-height: 12; }
+"""
+
+
+class TalkScreen(ModalScreen):
+    """A preset's greeting and its choices: Enter takes one, Escape says nothing."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "back", "Say nothing")]
+    HELP_GROUP = "Talk"
+
+    def __init__(self, who: str, greeting: dict) -> None:
+        """The talk with `who` (their name) and their `greeting` ({text, choices})."""
+        super().__init__()
+        self.who = who
+        self.greeting = greeting
+        self.choices = PC.choices(greeting)
+
+    def compose(self) -> ComposeResult:
+        """The greeting's text over its choices."""
+        with Vertical(id="talkbox"):
+            yield Static(Text.assemble((f"{self.who}: ", "bold"), f'"{self.greeting.get("text", "")}"'), id="talktext")
+            yield OptionList(*(Option(c["text"], id=str(k)) for k, c in enumerate(self.choices)), id="talkchoices")
+
+    def on_mount(self) -> None:
+        """The choices focused, the box titled."""
+        self.query_one("#talkbox").border_title = f"Talking to {self.who}"
+        self.query_one("#talkchoices", OptionList).focus()
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        """A choice: its index handed back."""
+        ev.stop()
+        self.dismiss(int(ev.option.id or 0))
+
+    def action_back(self) -> None:
+        """Escape: the talk closes with nothing said."""
+        self.dismiss(None)
+
+
+class PeaceApp(FC.StepApp):
+    """The fight screen for a peaceful place of a world: the peace state, the fight that breaks out, the calm.
+
+    The step (`step`) is the world's `PlaceStep`: its `chron` takes the visit's entries. Enter after a loss goes back
+    to the map, as for any place.
+    """
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding(
+            "F", "pick_fight", "Pick a fight", tooltip="In peace: the whole action list; an attack starts the fight"
+        ),
+        Binding(
+            "L",
+            "leave_place",
+            "Leave",
+            tooltip="In peace, a party fighter on an exit: the party leaves the place",
+            priority=True,
+        ),
+        Binding("y", "talk", "Talk", tooltip="In peace: talk to the one next to the fighter with something to say"),
+        Binding("Y", "next_party", "Next party fighter", show=False),
+        Binding("F", "focus_pane('side')", "Fighters (in a fight)", show=False),  # F's own key outside peace
+        Binding("enter", "campaign", "Back to the map", show=False, priority=True),
+    ]
+    HELP_GROUP = PEACE_GROUP
+    CSS = F.FightApp.CSS + PEACE_CSS
+    OUTCOME_HINT = "Enter: back to the map."
+
+    def __init__(self, *args: object, **kw: object) -> None:
+        """The place's fight of StepApp(*args, **kw), in peace when its scenario state says so."""
+        super().__init__(*args, **kw)
+        self.party: list[str] = list(self.step.names)
+        self.place_sc = R.load_scenario(self.scenario) if self.scenario else {}
+        self.full = False  # F in peace: the whole action list (an opponent action picks a fight)
+        self.opening = False  # the action being played is the opening blow
+        self.kept_turn_no = 0  # the turn count the fight goes on from (peace shows a turn for the panels' sake)
+        self.ground_before: list[str] = []  # the ground's object names before a peace action (what was picked up)
+        self.grudge: str | None = None  # a fresh visit's hostile preset: the fight starts at once (place_app() sets it)
+
+    # ------------------------------------------------------------------ the peace state
+    @property
+    def in_peace(self) -> bool:
+        """The place is in its peace state (no turn order, nobody fights)."""
+        return self.sc.peace
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """The peace keys only in peace (outside it F focuses the fighters and L pans the map)."""
+        if action in PEACE_ACTIONS:
+            return self.sc.peace and not self.over
+        return super().check_action(action, parameters)
+
+    def start(self) -> None:
+        """The fight's start: in peace, everyone placed and no initiative; else the fight's own start."""
+        if not self.sc.peace:
+            if self.grudge is not None:  # a fresh visit someone remembers: its `brawl`, then the fight's start
+                row = self.write_peace(W.BRAWL, how=PC.GRUDGE, preset=self.grudge)
+                self.intro += W.told(row, None)[0]
+                self.grudge = None
+            super().start()
+            return
+        self.log_strip.open_log()
+        for i, line in enumerate(self.intro):
+            self.log_line(line, "" if i == 0 else "dim")
+        for line in self.pending_log:
+            self.log_line(line)
+        self.pending_log = []
+        self.board.setup_view()
+        self.fit_map()
+        self.drop_misfits()
+        unplaced = [c for c in self.chars if R.needs_cell(c)]
+        for c in unplaced:
+            self.place_fighter(c)
+        if unplaced:
+            self.session.save()
+        if self.objectives is not None:
+            self.sc.start(self.chars, self.sides)
+        self.enter_peace()
+        self.ready = True
+
+    def enter_peace(self) -> None:
+        """The peace state: the party first in the roster, the first party fighter up highlighted, saved."""
+        self.sc.peace, self.full, self.opening, self.over = True, False, False, False
+        here = [R.fid(c) for c in self.chars]
+        party = [n for n in self.party if n in here]
+        self.order = party + [n for n in here if n not in party]
+        self.init_keys, self.round_due = {}, False
+        up = [n for n in party if PC.up(self.by_id(n))] or party or self.order
+        self.turn = self.order.index(up[0]) if up else 0
+        self.kept_turn_no = self.turn_no
+        self.turn_no = max(1, self.turn_no)  # the panels and the map show the highlighted fighter as the actor
+        self.dest, self.away, self.away_mode, self.then, self.then_mode, self.aim = None, None, False, None, False, None
+        self.save_settings()
+        self.query_one("#act", Button).disabled = False
+        self.query_one("#dry", Button).disabled = False
+        self.log_line(f"In peace: {', '.join(self.by_id(n)['name'] for n in party)} can walk about.", "bold green")
+        self.show_turn_start()
+        self.update_subtitle()
+        self.refresh_bindings()
+        self.query_one("#actions", OptionList).focus()
+
+    def save_settings(self, *, sync: bool = True) -> None:
+        """In peace only the scenario's state goes to the fight's state (no turn order); else as any fight."""
+        if self.sc.peace:
+            if sync and self.sc.to_json() != self.session.state.scenario:
+                self.session.turn(scenario=self.sc.to_json())
+            sync = False
+        super().save_settings(sync=sync)
+
+    def begin_turn(self) -> None:
+        """No turn in peace; in the fight, the next turn."""
+        if self.sc.peace:
+            return None
+        return super().begin_turn()
+
+    def update_subtitle(self) -> None:
+        """In peace: the place, "In peace" and the ground; in the fight, as any place's."""
+        super().update_subtitle()
+        if self.sc.peace:
+            ground = ", ".join(o["name"] for o in self.session.state.ground) or "nothing"
+            self.sub_title = f"{self.step.title}  |  In peace  |  On the ground: {ground}"
+
+    def listed_actions(self, actor: dict) -> list[dict]:
+        """In peace the actions peace offers (F: all of them); in the fight, all."""
+        if self.sc.peace and not self.full:
+            return PC.offered(actor)
+        return super().listed_actions(actor)
+
+    def actions_hint(self) -> str:
+        """The keys of the peace state under the action list."""
+        if not self.sc.peace:
+            return super().actions_hint()
+        return FIGHT_HINT if self.full else PEACE_HINT
+
+    def move_reach(self) -> dict:
+        """In peace any free cell the highlighted fighter walks to; in the fight, the free move's reach."""
+        if self.sc.peace:
+            return PC.reachable(self.actor, self.chars, self.grid, self.sides)
+        return super().move_reach()
+
+    def map_picked(self, cell: tuple[int, int]) -> bool:
+        """In peace: Enter on a party fighter highlights them, on a free cell walks the highlighted one there."""
+        if not self.sc.peace:
+            return False
+        who = next((c for c in self.chars if R.fid(c) in self.party and tuple(cell) in R.cells_of(c)), None)
+        if who is not None:
+            self.select_party(R.fid(who))
+        else:
+            self.walk(tuple(cell))
+        return True
+
+    def select_party(self, fid: str) -> None:
+        """The party fighter `fid` highlighted: the turn panel shows what they can do."""
+        if fid not in self.order:
+            return
+        self.turn, self.full = self.order.index(fid), False
+        self.show_turn_start()
+        self.board.follow_actor()
+
+    def walk(self, cell: tuple[int, int]) -> str | None:
+        """A peace move of the highlighted fighter to `cell` (a free placement); a trigger zone starts the fight.
+
+        The reason it is refused (notified), or None.
+        """
+        c = self.actor
+        if R.fid(c) not in self.party:
+            why = "only the party moves in peace"
+        else:
+            why = PC.move_problem(c, cell, self.chars, self.grid, self.sides)
+        if why is not None:
+            self.notify(f"{c['name']}: {why}", severity="warning")
+            return why
+        frm = R.position(c)
+        self.session.place(c, cell)
+        self.log_line(f"{c['name']} walks {R.fmt_cell(frm)} -> {R.fmt_cell(cell)}", "dim")
+        trigger = PC.trigger_at(self.place_sc, cell, self.grid)
+        if trigger is not None:
+            self.brawl(PC.TRIGGER, fighter=R.fid(c), text=trigger["text"])
+            return None
+        self.dest = None
+        self.show_turn_start()
+        return None
+
+    def action_next_party(self) -> None:
+        """`Y`: the next party fighter on the map highlighted."""
+        party = [n for n in self.order if n in self.party]
+        if not party:
+            return
+        now = self.order[self.turn]
+        nxt = party[(party.index(now) + 1) % len(party)] if now in party else party[0]
+        self.select_party(nxt)
+
+    # ------------------------------------------------------------------ acting in peace
+    def hostile(self, a: dict, t: dict | None) -> bool:
+        """Action `a` on `t` picks a fight: someone of another side than the party's (not oneself, not an area)."""
+        if t is None or is_self(a) or R.fid(t) in self.party:
+            return False
+        return R.side_of(t, self.sides) != self.step.side
+
+    def do_action(self, *, dry: bool) -> None:
+        """In peace: a peaceful action played outside a turn, or (F) the opening blow; in the fight, as always."""
+        if not self.sc.peace:
+            return super().do_action(dry=dry)
+        if R.fid(self.actor) not in self.party:
+            return self.notify("only the party acts in peace", severity="warning")
+        if self.full and not dry:
+            a = self.prepare()
+            if a is None:
+                return None
+            if not self.hostile(a, None if is_self(a) else self.selected_target()):
+                return self.notify(NOT_HOSTILE, severity="warning")
+            self.brawl(PC.ATTACK, fighter=R.fid(self.actor), opening=True)
+            return super().do_action(dry=False)
+        self.ground_before = [o["name"] for o in self.session.state.ground]
+        return super().do_action(dry=dry)
+
+    def after_turn(self, ev: Outcome, actor: dict) -> None:
+        """After the opening blow the round starts from the top; after a peace action, still peace."""
+        if self.opening:
+            self.opening = False
+            self.stall_before = None
+            if not self.panes_up():
+                return None
+            if ev.has(EV.Fled):
+                self.remove_fighter(actor)
+            self.refresh_status()
+            if self.scenario_tick(ended_turn=actor):
+                return None
+            self.turn, self.round_due = 0, False
+            return self.begin_turn()
+        if self.sc.peace:
+            self.stall_before = None
+            self.after_peace_action(ev, actor)
+            return None
+        return super().after_turn(ev, actor)
+
+    def after_peace_action(self, ev: Outcome, actor: dict) -> None:
+        """A peace action played: a pick-up is a `take` entry; the panels drawn again."""
+        if ev.action and PC.picks_up(next((a for a in R.all_actions(actor) if a["id"] == ev.action), {})):
+            gone = Counter(self.ground_before) - Counter(o["name"] for o in self.session.state.ground)
+            if gone:
+                name = next(iter(gone))
+                self.write_peace(W.TAKE, fighter=R.fid(actor), who=actor["name"], object=name)
+        self.show_turn_start()
+        self.update_subtitle()
+
+    def write_peace(self, op: str, **fields: object) -> dict:
+        """A visit's entry in the chronicle, with the fight's entry it goes with (`fight_seq`: undo reads it)."""
+        return self.step.chron.peace_do(op, fight_seq=self.session.seq, **fields)
+
+    def action_pick_fight(self) -> None:
+        """`F` in peace: the whole action list for the highlighted fighter (again: back to peace's actions)."""
+        if not self.sc.peace:
+            raise SkipAction
+        self.full = not self.full
+        if self.full:
+            self.notify("Pick a fight: an attack played now is the opening blow", severity="warning")
+        self.actions.rebuild_actions()
+
+    def action_talk(self) -> None:
+        """`y` in peace: talk to the one next to the highlighted fighter with a greeting (the target if several)."""
+        if not self.sc.peace:
+            raise SkipAction
+        c = self.actor
+        targets = PC.talk_targets(c, self.chars, self.place_sc, self.sc.refs, self.grid)
+        if R.fid(c) not in self.party or not targets:
+            self.notify(NOBODY, severity="warning")
+            return
+        pid, o = next((t for t in targets if R.fid(t[1]) == self.target_id), targets[0])
+        g = PC.greeting(self.place_sc, pid) or {}
+        self.push_screen(TalkScreen(o["name"], g), lambda k: self.talked(R.fid(c), pid, o, g, k))
+
+    def talked(self, fid: str, pid: str, o: dict, g: dict, k: int | None) -> None:
+        """The talk closed with choice `k` (None: nothing said): a `talk` entry, then what the choice does."""
+        if k is None:
+            return
+        ch = PC.choices(g)[k]
+        who = self.by_id(fid)["name"]
+        self.log_line(f'{o["name"]}: "{g.get("text", "")}"', "italic")
+        self.log_line(f'{who}: "{ch["text"]}"', "italic")
+        self.log_strip.log_news(f"{who} talks to {o['name']}.")
+        self.write_peace(W.TALK, fighter=fid, who=who, preset=pid, choice=k)
+        then = ch.get("then", PC.END)
+        if then == PC.LEAVE:
+            self.leave_place()
+        elif then == PC.FIGHT:
+            self.attitudes[R.fid(o)] = PC.AGGRESSIVE
+            self.brawl(PC.GREETING, fighter=fid, preset=pid)
+        else:
+            self.show_turn_start()
+
+    # ------------------------------------------------------------------ the fight and the calm
+    def brawl(
+        self,
+        how: str,
+        *,
+        fighter: str | None = None,
+        preset: str | None = None,
+        text: str | None = None,
+        opening: bool = False,
+    ) -> None:
+        """A fight breaks out: a `brawl` entry, initiative for everyone present, the peace state left.
+
+        `opening`: the highlighted fighter's action is played next as the opening blow (outside the order, the round
+        then starts from the top); else the first turn begins at once.
+        """
+        fields: dict = {"how": how}
+        if fighter is not None:
+            fields |= {"fighter": fighter, "who": self.by_id(fighter)["name"]}
+        if preset is not None:
+            fields["preset"] = preset
+        if text:
+            fields["text"] = text
+        self.write_peace(W.BRAWL, **fields)
+        if text:
+            self.log_strip.log_news(text)
+        self.log_line("A fight breaks out!", "bold red")
+        self.sc.peace, self.full = False, False
+        self.turn_no = self.kept_turn_no
+        self.order, self.init_keys = [], {}
+        self.roll_order()
+        self.log_line("Order: " + self.order_text())
+        self.round_due = False
+        self.refresh_bindings()
+        if opening and fighter is not None:
+            self.opening = True
+            self.turn = self.order.index(fighter)
+            self.save_settings()
+            self.log_line(f"--- The opening blow: {self.actor['name']} ---", "bold")
+            self.update_subtitle()
+            return
+        self.turn = 0
+        self.save_settings(sync=False)
+        self.update_subtitle()
+        self.begin_turn()
+
+    def scenario_tick(
+        self, ended_turn: dict | None = None, *, round_started: bool = False, next_up: bool = True
+    ) -> bool:
+        """The place's own endings instead of the objectives: lost, or calm (back to peace). True when one came."""
+        del ended_turn, round_started
+        if self.over or self.sc.peace:
+            return False
+        if PC.lost(self.chars, self.party):
+            outcome = {"side": self.step.side, "result": "lose", "type": "last_side", "text": LOST_TEXT}
+            self.finish_scenario(outcome, next_up=next_up)
+            return True
+        if PC.calm(self.chars, self.party, self.step.side, self.sides, self.attitudes):
+            self.calm_down()
+            return True
+        return False
+
+    def place_facts(self) -> dict:
+        """The place's facts as the fight leaves them (what it remembered before included)."""
+        before = self.step.chron.place_facts(self.step.chron.state["current"]["place"])
+        return PC.facts(self.session.state, self.sc.refs, self.sc.fled, self.party, before)
+
+    def calm_down(self) -> None:
+        """The fight calms down: a `calm` entry, the party's fled fighters back by an exit, the peace state."""
+        row = self.step.chron.peace_do(W.CALM, facts=self.place_facts())
+        state = self.session.state
+        for n in self.party:
+            if n in state.present or n not in state.fighters or R.dead_status(state.fighters[n]):
+                continue
+            status = dict(state.fighters[n])
+            status.pop("position", None)
+            c = self.session.join(R.load(self.step.chron.sheet_for(n)), status)
+            free = [x for x, e in self.grid["cells"].items() if not e["blocks"] and R.occupant(x, self.chars) is None]
+            if (cell := self.entry_cell(c, free)) is not None:
+                self.session.place(c, cell)
+            self.log_line(f"{c['name']} comes back in", "bold magenta")
+        self.sc.fled = [n for n in self.sc.fled if n not in self.party]
+        for words in W.told(row, None)[0]:
+            self.log_strip.log_news(words)
+        self.log_strip.narration.write()
+        self.enter_peace()
+
+    def record_step(self) -> None:
+        """A lost fight in the chronicle, with the place's facts (once)."""
+        if self.step.recorded():
+            return
+        statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
+        fates = OB.preset_fates(self.sc, dict(self.session.state.fighters))
+        self.step.chron.record_place(self.sc.outcome, statuses, fates, facts=self.place_facts())
+
+    # ------------------------------------------------------------------ leaving
+    def on_exit_cell(self) -> bool:
+        """A party fighter stands on an exit cell of the place's map."""
+        for c in self.chars:
+            if R.fid(c) in self.party and (p := R.position(c)) is not None:
+                cell = self.grid["cells"].get(tuple(p))
+                if cell is not None and "exit" in cell["tags"]:
+                    return True
+        return False
+
+    def action_leave_place(self) -> None:
+        """`L` in peace: the whole party leaves when one of it stands on an exit."""
+        if not self.sc.peace:
+            raise SkipAction
+        if not self.on_exit_cell():
+            self.notify(NO_EXIT, severity="warning")
+            return
+        self.leave_place()
+
+    def leave_place(self) -> None:
+        """The party leaves the place: a `leave_place` entry (statuses, facts), back to the map."""
+        statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
+        row = self.step.chron.peace_do(W.LEAVE_PLACE, statuses=statuses, facts=self.place_facts())
+        for words in W.told(row, None)[0]:
+            self.log_strip.log_news(words)
+        self.exit("campaign")
+
+    # ------------------------------------------------------------------ undo
+    def peace_mark(self) -> int:
+        """The index of the fight log's last entry that began the peace state (-1: none)."""
+        entries = self.session.entries
+        for i in range(len(entries) - 1, -1, -1):
+            e = entries[i]
+            if e["op"] == "turn" and (e.get("scenario") or {}).get("peace"):
+                return i
+        return -1
+
+    def undo_refusal(self) -> str | None:
+        """Recorded: refused; in the fight, nothing from before it began (the brawl can't be taken back)."""
+        if (why := super().undo_refusal()) is not None:
+            return why
+        if self.sc.peace:
+            return None
+        entries, mark = self.session.entries, self.peace_mark()
+        acts = [i for i, e in enumerate(entries) if e["op"] == "act"]
+        begins = [i for i, e in enumerate(entries[: acts[-1]] if acts else []) if e["op"] == "turn" and e.get("begin")]
+        if mark >= 0 and (not begins or begins[-1] < mark):
+            return PC.BEGUN
+        return None
+
+    def action_undo(self) -> None:
+        """`u` in peace: the last move, pick-up, tend or talk taken back (with its chronicle entry)."""
+        if not self.sc.peace:
+            return super().action_undo()
+        if (why := self.undo_refusal()) is not None:
+            return self.notify(why, severity="warning")
+        entries, mark = self.session.entries, self.peace_mark()
+        talks = [e["fight_seq"] - 1 for e in self.step.chron.entries if e["op"] == W.TALK and e.get("fight_seq")]
+        found = [i for i in range(mark + 1, len(entries)) if entries[i]["op"] in ("place", "act")]
+        found += [i for i in talks if mark < i < len(entries) and entries[i]["op"] == "say"]
+        idx = max(found, default=None)
+        if idx is None:
+            fought = any(e["op"] == "act" for e in entries[: max(mark, 0)])
+            return self.notify(PC.BEGUN if fought else "Nothing to undo", severity="warning")
+        n = entries[idx].get("n", idx + 1)
+        while len(self.session.entries) > idx:
+            self.session.undo()
+        chron = self.step.chron
+        last = chron.entries[-1] if chron.entries else None
+        if last is not None and last["op"] in (W.TAKE, W.TALK) and last.get("fight_seq", 0) >= n:
+            chron.take_back((W.TAKE, W.TALK))
+        self.log_line("# Undone: the last thing done in peace", "dim")
+        self.notify("Undone")
+        self.show_turn_start()
+        self.update_subtitle()
+        return None
+
+    # ------------------------------------------------------------------ keys
+    def action_keys(self) -> None:
+        """`?`: the keys screen, the peaceful place's keys after General."""
+        if isinstance(self.screen, F.KeysScreen):
+            raise SkipAction
+        own = self.screen if isinstance(self.screen, ModalScreen) and getattr(self.screen, "HELP_GROUP", None) else None
+        groups = F.key_rows(self, own)
+        at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
+        groups.insert(at, (PEACE_GROUP, F.binding_rows(self, type(self).BINDINGS[:4])))
+        self.push_screen(F.KeysScreen(groups))

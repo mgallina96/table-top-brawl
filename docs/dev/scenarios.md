@@ -154,9 +154,44 @@ Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` 
   with the run's dice), so a scenario's difficulty is what a world's encounter with it is. The fight screen's
   scenario play ignores it; the world opens an encounter with one slot per fighter at its rolled cell.
 
+## Peaceful places
+
+Code: `src/fights/engine/peace.py` (the rules, no Textual), `src/fights/ui/fight/peace.py` (`PeaceApp`, `TalkScreen`),
+the chronicle's ops in `src/fights/engine/world.py`; behaviour in the `peace-mode` spec.
+
+- **The peace state is the scenario record's `peace`** (`ScenarioState.peace`), so it is saved, resumed and replayed
+  with the fight. In peace there is no turn order: `PeaceApp` keeps `order` as the present fighters (the party
+  first) only so the roster, the map and the turn panel have an actor (the highlighted party fighter), and
+  `turn_no` at least 1 for the panels; neither is written to the state (`save_settings()` writes only the scenario
+  record in peace). A resume in peace never reads the turns; a resume mid-fight reads them as any fight.
+- **The fight screen's hooks** a peaceful place overrides: `listed_actions()` (the action list), `actions_hint()`,
+  `move_reach()` (the shaded cells) and `map_picked()` (Enter on the map). They default to the ordinary fight's.
+- **A peace action is a whole `Session.act()`**: `R.step()` has no "no end of turn" switch, so the actor's end of
+  turn runs (nothing ticks in peace in practice); nobody else gets an upkeep. A walk is the Session's `place`.
+- **The opening blow** is played with the rolled order already in place and `turn` pointing at the attacker; after
+  it `turn` goes back to the top of the order. It comes before any `begin` turn entry, so the fight's undo can never
+  take it back.
+- **Undo across the fight.** The last `turn` entry whose scenario says `peace` marks where the peace state began
+  (`peace_mark()`). In peace, undo takes back to the last `place` or `act` after it, or the `say` a talk wrote (its
+  chronicle entry's `fight_seq` names it); a `take` or `talk` whose `fight_seq` is at or after the cut is taken off
+  the chronicle too. In the fight, undo is refused when the last turn's `begin` is before the mark (an earlier
+  fight's turn).
+- **The endings replace the objectives** (`PeaceApp.scenario_tick()`): lost (`peace.lost()`, a `place_result`), or
+  calm (`peace.calm()`, a `calm` entry and the peace state again). Waves don't come in a peaceful place.
+- **What a place remembers** is written from the fight state at every calm, leave and lost result
+  (`peace.facts()`): presets by id, so an edited scenario keeps working. Cells and HP are not kept on purpose: a DM's
+  world must stay editable, and a moved table or a new preset shows up on the next visit. The saved ground replaces
+  the scenario's objects (`peace.setup()`, `ground_objects()`), and the load check drops it when the scenario moved to
+  another map.
+- **A grudge** writes its `brawl` at the start of the app (`PeaceApp.grudge`, set by `place_app()`), not before it:
+  a quit before the fight's settings exist then leaves only the `enter`, which the loop takes back as any place's.
+- **The chronicle's words** for a visit read the entries only (`told()`): the entries carry the place's name and
+  the fighter's name (`who`) for that; a preset is said by its id ("the barman").
+
 ## Tests
 
-`tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
+`tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
+`tests/tavern.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
 `tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.
