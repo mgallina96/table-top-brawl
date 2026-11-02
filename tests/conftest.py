@@ -187,15 +187,22 @@ def _app_marker_guard(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_globals(monkeypatch):
-    """main(['--common', ...]) and fight.main set the app's library (R.use_library()); what it loads is cached."""
+    """main(['--common', ...]) and fight.main set the app's library (R.use_library()); what it loads is cached.
+
+    Every program activates a setting (settings.activate()): what it changed is put back after the test."""
+    from fights.engine import settings as SET
+
+    saved = SET.snapshot()
     monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", REAL_OBJECTS)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", REAL_CREATURES)
     R.use_library(None)
     R.reload_library()
     yield
+    SET.restore(saved)
     R.use_library(None)
     R.reload_library()
+    R.forget_default_map()
 
 
 @pytest.fixture(autouse=True)

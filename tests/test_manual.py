@@ -25,7 +25,7 @@ README = ROOT / "README.md"
 PAGES = sorted(MANUAL.glob("*.md"))
 PLAYERS = ["getting-started.md", "playing.md", "fight-screen.md", "map.md", "ai.md", "tournaments.md", "campaigns.md",
            "rules.md", "keys.md"]
-CREATORS = ["characters.md", "actions.md", "objects.md", "creatures.md", "maps.md", "scenarios.md", "editor.md",
+CREATORS = ["characters.md", "actions.md", "objects.md", "creatures.md", "maps.md", "scenarios.md", "editor.md", "settings.md",
             "command-line.md"]
 INTERNAL = ("why_not", "R.", "FightApp", "MapView")
 
@@ -326,16 +326,20 @@ def missing_named_files(shipped: Path) -> list[str]:
     """What the manual's commands name that the data folder `shipped` (the real data/) lacks: a scenario, map or
     fighter file, a scenario by name, a creature. Content, so a rename only warns (tests-independent-of-data)."""
     from fights import fight as F
+    from fights.engine import settings as SET
 
-    creatures = {t["id"] for _, t in R.load_entries(shipped / "common" / "creatures", "creatures", lambda t: t["id"])}
+    known = SET.read_settings(shipped)  # the default setting's library (a flat root: itself)
+    setting = SET.choose(None, shipped, env=False)
+    pool = SET.layers(setting, "creatures", known)
+    creatures = {t["id"] for _, t in R.load_entries(pool, "creatures", lambda t: t["id"])}
     missing = []
     for page, _, args in commands():
         for i, a in enumerate(args):
-            if re.fullmatch(r"data/(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
+            if re.fullmatch(r"data/(settings/[^/<>]+/)?(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
                 if not (shipped / Path(a).relative_to("data")).exists():  # one-letter stems are placeholders
                     missing.append(f"{page}: {a}")
             prev = args[i - 1] if i else ""
-            if prev == "--scenario" and F.find_scenario(a, shipped / "scenarios") is None:
+            if prev == "--scenario" and F.find_scenario(a, SET.layers(setting, "scenarios", known)) is None:
                 missing.append(f"{page}: scenario {a}")
             if prev == "--creature" and a not in creatures:
                 missing.append(f"{page}: creature {a}")

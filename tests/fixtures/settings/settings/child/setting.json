@@ -1,0 +1,5 @@
+{
+  "name": "Child",
+  "extends": "base",
+  "_doc": "extends base: a sheet and a scenario"
+}

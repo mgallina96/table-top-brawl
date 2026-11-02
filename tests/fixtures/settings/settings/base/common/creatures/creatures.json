@@ -1,0 +1,653 @@
+{
+  "_doc": "Generic creatures a fight can spawn (python -m engine.resolve spawn-creature, fight.py --creature / the roster). Each spawn is a separate character sheet with a unique name (Wolf, Wolf 2, ...) written into the fight's folder. A template has id, name, creature_type (humanoid|beast), stats, actions (its own; it also gets every common action its type is allowed), and optionally description, initiative, willing_to_yield, hp, stamina (default 18 + 2*END and 10 + END), notes.",
+  "creatures": [
+    {
+      "id": "wolf",
+      "name": "Wolf",
+      "creature_type": "beast",
+      "description": "a lean grey wolf, all teeth and patience, circling for an opening",
+      "stats": {
+        "STR": 5,
+        "AGI": 7,
+        "END": 5,
+        "TEC": 3,
+        "WIT": 4,
+        "NRV": 5
+      },
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "lunge",
+          "name": "lunge",
+          "description": "launches itself at the chest, all its weight behind it",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "charge": true
+          },
+          "before": [
+            {
+              "step": "close_in"
+            }
+          ],
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ]
+        },
+        {
+          "id": "maul",
+          "name": "maul",
+          "description": "pins them under its paws and tears, shaking its head",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR|AGI",
+            "defense": "END"
+          },
+          "requires": {
+            "target_has": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "snarl",
+          "name": "snarl",
+          "description": "lowers its head and shows every tooth",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 0,
+          "roll": {
+            "attack": "NRV",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_not": [
+              "rattled"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wolf_alpha",
+      "name": "Wolf Alpha",
+      "creature_type": "beast",
+      "description": "a large grey wolf, pack leader",
+      "stats": {
+        "STR": 6,
+        "AGI": 8,
+        "END": 6,
+        "TEC": 3,
+        "WIT": 4,
+        "NRV": 6
+      },
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "lunge",
+          "name": "lunge",
+          "description": "launches itself at the chest, all its weight behind it",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI",
+            "charge": true
+          },
+          "before": [
+            {
+              "step": "close_in"
+            }
+          ],
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ]
+        },
+        {
+          "id": "pull_down",
+          "name": "pull down",
+          "description": "claws the victim and pulls it down to the ground",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "requires": {
+            "target_not": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "maul",
+          "name": "maul",
+          "description": "pins them under its paws and tears, shaking its head",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR|AGI",
+            "defense": "END"
+          },
+          "requires": {
+            "target_has": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "snarl",
+          "name": "snarl",
+          "description": "lowers its head and shows every tooth",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 0,
+          "roll": {
+            "attack": "NRV",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_not": [
+              "rattled"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            }
+          ]
+        }
+      ],
+      "willing_to_yield": false
+    },
+    {
+      "id": "bear",
+      "name": "Bear",
+      "creature_type": "beast",
+      "description": "a brown bear",
+      "stats": {
+        "STR": 9,
+        "AGI": 5,
+        "END": 9,
+        "TEC": 2,
+        "WIT": 2,
+        "NRV": 6
+      },
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "stomp",
+          "name": "stomp",
+          "description": "claws the victim and pulls it down to the ground",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch",
+            "striking"
+          ],
+          "cost": 4,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d10"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 2
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "tear",
+          "name": "tear",
+          "description": "a series of vicious bites and scratches, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR|AGI",
+            "defense": "END"
+          },
+          "requires": {
+            "target_has": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "3d6",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guard_dog",
+      "name": "Guard dog",
+      "creature_type": "beast",
+      "description": "a stocky guard dog on a snapped chain, barking itself hoarse",
+      "stats": {
+        "STR": 4,
+        "AGI": 6,
+        "END": 4,
+        "TEC": 2,
+        "WIT": 4,
+        "NRV": 6
+      },
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "goes for the ankles and the hands",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 4
+            }
+          ]
+        },
+        {
+          "id": "latch_on",
+          "name": "latch on",
+          "description": "clamps onto a sleeve or a leg and won't let go, dragging them off their feet",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "AGI",
+            "defense": "STR|AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 4
+            }
+          ]
+        },
+        {
+          "id": "bark",
+          "name": "bark",
+          "description": "barks and lunges on the spot, never quite committing",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 0,
+          "roll": {
+            "attack": "NRV",
+            "defense": "NRV"
+          },
+          "requires": {
+            "target_not": [
+              "rattled"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "rattled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plague_rat",
+      "name": "Plague rat",
+      "creature_type": "beast",
+      "description": "a large rat, its fur matted and its teeth yellow, gnawing at the air",
+      "stats": {
+        "STR": 2,
+        "AGI": 10,
+        "END": 2,
+        "TEC": 2,
+        "WIT": 5,
+        "NRV": 4
+      },
+      "hp": 5,
+      "actions": [
+        {
+          "id": "dirty_bite",
+          "name": "dirty bite",
+          "description": "a quick snap at the hand or the ankle, teeth coated in filth",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        }
+      ],
+      "size": "small"
+    },
+    {
+      "id": "rat",
+      "name": "Rat",
+      "creature_type": "beast",
+      "description": "a small, dirty rat",
+      "stats": {
+        "STR": 2,
+        "AGI": 7,
+        "END": 2,
+        "TEC": 2,
+        "WIT": 5,
+        "NRV": 4
+      },
+      "hp": 5,
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "a quick snap at the hand or the ankle",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "swarm_bolstering",
+          "name": "swarm bolstering",
+          "description": "the rat's squeaks and bites bolster its allies, making them more aggressive",
+          "category": "recovery",
+          "target": "opponent",
+          "cost": 1,
+          "requires": {
+            "target_type": [
+              "beast"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "bolstered",
+              "turns": 2
+            }
+          ]
+        }
+      ],
+      "size": "small"
+    }
+  ]
+}

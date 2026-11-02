@@ -11,8 +11,9 @@ Two strictness levels for actions:
 
 The other records (`check_*` / `*_errors()` at the end):
 - `GameObject`: common objects, the ground pool, `--object` JSON and held objects (resolve.check_object()).
-- `CreatureTemplate`: an entry of data/common/creatures/ (resolve.check_creature()); its actions get the loose check.
-- `Map`: a map file (data/maps/*.json): ASCII rows plus a legend naming each glyph (resolve.load_map()).
+- `CreatureTemplate`: an entry of <setting>/common/creatures/ (resolve.check_creature()); its actions get the loose
+  check.
+- `Map`: a map file (<setting>/maps/*.json): ASCII rows plus a legend naming each glyph (resolve.load_map()).
 - `LoadSheet`: what resolve.load() rejects in a fighter sheet. `Sheet` adds what the editor and the data tests
   require (balance.lint_sheet()): exact stats, the status shape (`Status`), a fresh starting status, unique
   action ids. It doesn't look inside the actions: the editor lints each action on its own.
@@ -1171,7 +1172,7 @@ def _fixed_needs_actions(m: CreatureTemplate | Sheet) -> CreatureTemplate | Shee
 
 
 class CreatureTemplate(Strict):
-    """A generic creature (data/common/creatures/); spawn_creature() turns it into ordinary sheets."""
+    """A generic creature (<setting>/common/creatures/); spawn_creature() turns it into ordinary sheets."""
 
     id: Snake
     name: Text
@@ -1541,7 +1542,7 @@ class OverviewColours(Strict):
 
 
 class Tileset(Strict):
-    """A tileset (data/tiles/*.json; `_`-prefixed keys are notes).
+    """A tileset (<setting>/tiles/*.json; `_`-prefixed keys are notes).
 
     Tiles by name, the default rules from legend tags to a tile, the floor's tile, the rules for ground objects and an
     optional side palette. `side_sample` is how the legend shows a side (a sample label, or the old square); `braille`
@@ -1755,7 +1756,7 @@ class Slot(Strict):
 
 
 class Scenario(Strict):
-    """A scene set up in a file (data/scenarios/*.json; `_`-prefixed keys are notes).
+    """A scene set up in a file (<setting>/scenarios/*.json; `_`-prefixed keys are notes).
 
     A map, scene tags, the fighters already there, objects on the ground and slots for the player's fighters.
     """
@@ -1914,7 +1915,7 @@ def rounds_problem(fmt: str, n: int, have: int, what: str = "participants") -> s
 
 
 class Tournament(Strict):
-    """A tournament (data/tournaments/*.json; `_`-prefixed keys are notes).
+    """A tournament (<setting>/tournaments/*.json; `_`-prefixed keys are notes).
 
     A knockout (a power of 2 from 2 to 32 entrants, log2 of them rounds, the first round first) or a round robin (3
     to 16 entrants, one round per matchday, an optional playoff of 2, 4 or 8 with log2 of it playoff rounds). The
@@ -2148,7 +2149,7 @@ class Ending(Strict):
 
 
 class Campaign(Strict):
-    """A campaign (data/campaigns/*.json; `_`-prefixed keys are notes): a party through branching scenario steps."""
+    """A campaign (<setting>/campaigns/*.json; `_` keys are notes): a party through branching scenario steps."""
 
     name: Text
     briefing: str | None = None
@@ -2346,7 +2347,7 @@ def first(model: type[BaseModel], data: object) -> str | None:
 
 
 def check_object(o: object, *, template: bool = False) -> str | None:
-    """Why object `o` is malformed (resolve.check_object()), or None. A template (data/common/objects/) has no cell."""
+    """Why object `o` is malformed (resolve.check_object()), or None. A template (common/objects/) has no cell."""
     if template and isinstance(o, dict) and "at" in o:
         return "templates can't have 'at'"
     return first(GameObject, o) if isinstance(o, dict) else "object needs a name"
@@ -2379,3 +2380,28 @@ def stats_errors(stats: object) -> list[str]:
     except PydanticCustomError as e:
         return [e.message()]
     return []
+
+
+# --------------------------------------------------------------------------- settings
+
+
+class SettingFile(Strict):
+    """A setting's `setting.json` (data/settings/<id>/; `_`-prefixed keys are notes).
+
+    Its display name, the setting it extends (another setting's id, its folder name) and the inherited items it hides
+    (`<kind>/<key>`, settings.KINDS).
+    """
+
+    name: Text
+    extends: Text | None = None
+    hide: list[Text] = []
+
+
+SETTING_FIELDS = frozenset(SettingFile.model_fields)
+
+
+def setting_errors(data: object) -> list[str]:
+    """Every reason a `setting.json` is malformed (settings.load_settings()), none when it is fine."""
+    if not isinstance(data, dict):
+        return ["a setting file must be a JSON object"]
+    return errors(SettingFile, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})

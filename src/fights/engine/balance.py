@@ -40,6 +40,7 @@ from fights.engine.steps import query as Q
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
 from fights.engine import schema as S
+from fights.engine import settings as SET
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Sequence
@@ -111,7 +112,8 @@ _FEATURE_TAGS: set | None = None
 def feature_tags() -> set:
     """Every feature tag a shipped map gives: what `self_near` / `target_near` can ask for.
 
-    Every tag a shipped map (data/maps/*.json) gives to a legend feature: what `self_near` / `target_near` can ask for.
+    Every tag a map of the setting (<setting>/maps/*.json) gives to a legend feature: what `self_near` / `target_near`
+    can ask for.
     """
     global _FEATURE_TAGS  # noqa: PLW0603  the lazy cache of the maps' feature tags
     if _FEATURE_TAGS is None:
@@ -1420,7 +1422,7 @@ OBJECT_TAGS = (
 
 
 def lint_object(o: object, other_names: Iterable[object] = ()) -> tuple[list[str], list[str]]:
-    """(errors, warnings) for a common object template (data/common/objects/).
+    """(errors, warnings) for a common object template (<setting>/common/objects/).
 
     Errors: what loading the folder rejects (schema.check_object(template=True)) and a name another object has, in any
     case. Warnings (only without errors): a tag the engine doesn't know, damage on an object that is neither swung nor
@@ -1447,7 +1449,7 @@ def lint_object(o: object, other_names: Iterable[object] = ()) -> tuple[list[str
 
 
 def lint_tileset(data: object, others: Iterable[object] = ()) -> tuple[list[str], list[str]]:
-    """(errors, warnings) for a tileset record (data/tiles/*.json; notes, `_`-prefixed keys, aside).
+    """(errors, warnings) for a tileset record (<setting>/tiles/*.json; notes, `_`-prefixed keys, aside).
 
     Errors: every message schema.Tileset gives (what tilesets.load_tileset() refuses). Warnings (only without errors): a
     tile one of `others` (the other tilesets) has and this one lacks, and a default rule an earlier rule always catches
@@ -2039,6 +2041,180 @@ def fmt_pct(x: float | None) -> str:
     return "  -" if x is None else f"{x:4.0%}"
 
 
+# --------------------------------------------------------------------------- the lint of a whole library
+
+
+def _files(root: str | Path) -> list[Path]:
+    """data_files() of a folder or layers, [] when there is none."""
+    try:
+        return R.data_files(root)
+    except SystemExit:
+        return []
+
+
+def _read(path: Path) -> object:
+    """A JSON file's value."""
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _action_errors(where: str, actions: list[dict], **scope: object) -> list[str]:
+    """Each action's lint errors, `where` before each."""
+    out = []
+    for a in actions:
+        errors, _ = lint(a, [x for x in actions if x is not a], **scope)  # type: ignore[arg-type]
+        out += [f"{where}: action {a.get('id')}: {m}" for m in errors]
+    return out
+
+
+def common_library_errors() -> list[str]:
+    """The active library's common actions, objects and creatures: they load, and lint without errors."""
+    try:
+        acts = R.load_entries(R.COMMON_PATH, "actions", lambda a: a.get("id"))
+        objs = R.load_entries(R.COMMON_OBJECTS_PATH, "objects", lambda o: o.get("name"))
+        tpls = R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
+    except SystemExit as e:
+        return [f"common: {e}"]
+    pool = [a for _, a in acts]
+    out = []
+    for f, a in acts:
+        out += [f"{f.name}: action {a.get('id')}: {m}" for m in lint(a, [p for p in pool if p is not a])[0]]
+    for f, o in objs:
+        others = [x for _, x in objs if x is not o]
+        out += [f"{f.name}: object {o.get('name')}: {m}" for m in lint_object(o, others)[0]]
+    for f, t in tpls:
+        others = [x.get("id") for _, x in tpls if x is not t]
+        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in lint_creature(t, others)[0]]
+        out += _action_errors(
+            f"{f.name}: creature {t.get('id')}",
+            t.get("actions", []),
+            common=pool,
+            scope="creature",
+            kind=R.creature_type(t),
+        )
+    return out
+
+
+def _sheet_library_errors(pool: list[dict]) -> list[str]:
+    """library_errors(): every sheet loads and lints."""
+    out = []
+    for f in _files(R.FIGHTERS_PATH):
+        c = _read(f)
+        try:
+            R.load(str(f))
+        except SystemExit as e:
+            out.append(f"{f.name}: {e}")
+            continue
+        out += [f"{f.name}: {m}" for m in lint_sheet(c)[0]]
+        out += _action_errors(f.name, c.get("actions", []), common=pool, scope="sheet", kind=R.creature_type(c))
+    return out
+
+
+def _map_library_errors(pool: list[dict]) -> list[str]:
+    """library_errors(): every map loads and lints."""
+    out = []
+    for f in _files(R.MAPS_PATH):
+        out += [f"{f.name}: {m}" for m in lint_map(_read(f), asked=pool)[0]]
+        try:
+            R.load_map(str(f))
+        except SystemExit as e:
+            out.append(f"{f.name}: {e}")
+    return out
+
+
+def _scenario_library_errors() -> list[str]:
+    """library_errors(): every scenario lints, and loads."""
+    out = []
+    for f in _files(R.SCENARIOS_PATH):
+        errors, _ = lint_scenario(_read(f), f, creatures=R.common_creatures(), objects=R.common_objects())
+        out += [f"{f.name}: {m}" for m in errors]
+        if not errors:
+            try:
+                R.load_scenario(f)
+            except SystemExit as e:
+                out.append(f"{f.name}: {e}")
+    return out
+
+
+def _tileset_library_errors() -> list[str]:
+    """library_errors(): every tileset lints, and loads."""
+    out = []
+    sets = {f: _read(f) for f in _files(_tiles_path())}
+    for f, data in sets.items():
+        out += [f"{f.name}: {m}" for m in lint_tileset(data, [d for g, d in sets.items() if g != f])[0]]
+        try:
+            load_tileset(f)
+        except SystemExit as e:
+            out.append(f"{f.name}: {e}")
+    return out
+
+
+def _tiles_path() -> Path:
+    """The active tilesets folder (tilesets.TILES_PATH, read now: settings.activate() reassigns it)."""
+    from fights.engine import tilesets  # noqa: PLC0415  the module's constant as it is now
+
+    return tilesets.TILES_PATH
+
+
+def _tournament_library_errors() -> list[str]:
+    """library_errors(): every tournament lints, its rounds' scenarios eligible."""
+    out = []
+
+    def problems(path: str, team_size: int = 1) -> list[str]:
+        data = _read(Path(path))
+        errors, _ = lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects())
+        return scenario_tournament_problems(data, path, lint_errors=errors, team_size=team_size)
+
+    for f in _files(R.TOURNAMENTS_PATH):
+        errors = tournament_errors(_read(f), f, creatures=R.common_creatures(), problems=problems)
+        out += [f"{f.name}: {m}" for m in errors]
+    return out
+
+
+def _campaign_library_errors() -> list[str]:
+    """library_errors(): every campaign lints clean, warnings too."""
+    out = []
+
+    def scenario_for(path: str) -> tuple[dict | None, list[str]]:
+        data = _read(Path(path))
+        return data, lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects())[0]
+
+    for f in _files(R.CAMPAIGNS_PATH):
+        errors, warnings = campaign_lint(_read(f), f, creatures=R.common_creatures(), scenario_for=scenario_for)
+        out += [f"{f.name}: {m}" for m in errors + warnings]
+    return out
+
+
+def library_errors() -> list[str]:
+    """Every error the loaders and the lint find in the active library (resolve's folders), each naming its file.
+
+    The common pools first (nothing else is read when they fail); the sheets, maps, scenarios and tilesets; then,
+    once those are clean, the tournaments and campaigns that name them.
+    """
+    out = common_library_errors()
+    if out:
+        return out
+    pool = R.common_actions()
+    out += _sheet_library_errors(pool) + _map_library_errors(pool) + _scenario_library_errors()
+    out += _tileset_library_errors()
+    return out or _tournament_library_errors() + _campaign_library_errors()
+
+
+def setting_errors(data: str | Path | None = None) -> tuple[list[str], list[str]]:
+    """The settings lint: (errors, warnings) of the data root's settings, then each setting's merged library.
+
+    settings.problems() first; when it finds no error, every setting's library is linted as one library
+    (library_errors()), each error after the setting's id.
+    """
+    errors, warnings = SET.problems(data)
+    if errors or not SET.is_tree(data):
+        return errors, warnings
+    known = SET.read_settings(data)
+    for setting in known.values():
+        with SET.using(setting, known):
+            errors += [f"{setting.id}: {e}" for e in library_errors()]
+    return errors, warnings
+
+
 def parser() -> argparse.ArgumentParser:
     """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -2048,6 +2224,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--sheet", action="append", default=[], help="also list this sheet's own actions")
     p.add_argument("--common", help="folder (or one file) of common actions")
     p.add_argument("-n", type=int, default=SIMS, help=f"simulations per action (default {SIMS})")
+    p.add_argument(
+        "--lint",
+        action="store_true",
+        help="lint the settings and every setting's library instead: errors and warnings, exit 1 on an error",
+    )
+    SET.add_argument(p)
     return p
 
 
@@ -2055,6 +2237,12 @@ def main(argv: list[str] | None = None) -> int:
     """The command line: print the table of every action against the matchup."""
     p = parser()
     args = p.parse_args(argv)
+    if args.lint:
+        errors, warnings = setting_errors()
+        lines = [f"error: {e}" for e in errors] + [f"warning: {w}" for w in warnings]
+        print("\n".join(lines) or "no problem found")
+        return 1 if errors else 0
+    SET.activate_from(p, args)
     if args.common:
         R.use_library(R.library(args.common))
     att, dfn = matchup_arg(args.attacker), matchup_arg(args.defender)

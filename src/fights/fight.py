@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Interactive turn loop (Textual) on top of fights.engine.resolve.
 
-    uv run fight data/fighters/a.json data/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
+    uv run fight <setting>/fighters/a.json <setting>/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
     uv run fight --resume data/logs/<date>_<time> [--reset]
-    uv run fight --scenario dogs_in_the_alley [data/fighters/a.json ...]
+    uv run fight --scenario dogs_in_the_alley [<setting>/fighters/a.json ...]
     uv run fight                                  (nothing to play: the start menu)
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
@@ -23,10 +23,10 @@ jump between fighters, z shows the whole map (overview); M gives the map the who
 status table. ? lists every key in groups (the footer shows only those of every turn). Unplaced fighters (and
 joiners) are put on the map on a placement screen (--place NAME=X,Y, --auto-place; --zone SIDE=X1,Y1,X2,Y2 or z
 there gives a side a deploy zone). A fresh fight started without --map, --place or --zone first shows a map picker
-(the maps of --maps DIR, default data/maps/; Enter picks, Esc takes the arena) and everyone is placed fresh on the map
+(the maps of --maps DIR, default <setting>/maps/; Enter picks, Esc takes the arena) and everyone is placed fresh on the map
 picked; cells given with --place / --zone are cells of the default arena unless --map is given. A recorded cell
 that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that fighter placed again.
-A scenario (data/scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
+A scenario (<setting>/scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
 --scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest). A campaign (--campaign
 PATH|NAME, of --campaigns DIR) is a party through a branching line of scenarios. fight.py with nothing to play (no
 sheets, --creature, --resume, --scenario, --tournament or --campaign) opens the start menu: go on with a saved fight,
@@ -86,6 +86,7 @@ from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.engine.steps import query as Q
 from fights.engine import narration as N
 from fights.engine import tournament as T
@@ -1730,6 +1731,7 @@ class FightApp(App):
         """This fight's settings: the sheets in it, lethality and attitude overrides, scene tags, auto fighters."""
         return {
             "version": SETTINGS_VERSION,
+            "setting": SET.active_id(),  # the setting the fight was started in: a resume opens it
             "sheets": [os.path.abspath(c["_path"]) for c in self.chars],  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
             "lethal": dict(self.lethal),
             **({"attitude": dict(self.attitudes)} if self.attitudes else {}),
@@ -3300,7 +3302,7 @@ class FightApp(App):
 # ---------------------------------------------------------------------------- scenarios
 
 SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"
-FIGHTERS_PATH = paths.FIGHTERS  # the sheets the slot screen offers (--fighters DIR)
+FIGHTERS_PATH = R.FIGHTERS_PATH  # the sheets the slot screen offers (--fighters DIR)
 
 
 def scenario_raw(path: str | Path) -> dict:
@@ -4349,6 +4351,11 @@ def sheet_files(folder: str | Path) -> list[Path]:
     The fighters folder (R.FIGHTERS_PATH) and its subfolders are read with their subfolders (R.data_files()), so a
     sheet the editor moved into a folder is still offered; any other folder (a fight's own) only its own files.
     """
+    if isinstance(folder, SET.Layers):  # a setting's fighters: its merged view
+        try:
+            return R.data_files(folder)
+        except SystemExit:
+            return []
     folder = Path(folder)
     if not folder.is_dir():
         return []
@@ -4368,7 +4375,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="ID",
-        help="spawn a common creature (from data/common/creatures/) into the fight; repeat for more (two wolves: "
+        help="spawn a common creature (from <setting>/common/creatures/) into the fight; repeat for more (two wolves: "
         "--creature wolf --creature wolf)",
     )
     p.add_argument("--common-creatures", help="folder (or one file) of common creatures")
@@ -4439,8 +4446,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--maps",
         metavar="DIR",
-        default=str(R.MAPS_PATH),
-        help="the folder the map picker lists (default: data/maps/). The picker is shown for "
+        default=R.MAPS_PATH,  # the object itself: apply_setting() tells it from a folder given
+        help="the folder the map picker lists (default: <setting>/maps/). The picker is shown for "
         "a fresh fight without --map, --place or --zone when it holds two or more usable maps; with "
         "one, that map is used",
     )
@@ -4494,8 +4501,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--scenarios",
         metavar="DIR",
-        default=str(R.SCENARIOS_PATH),
-        help="the folder of scenarios (default: data/scenarios/); the start menu's New scenario lists them",
+        default=R.SCENARIOS_PATH,  # the object itself: apply_setting() tells it from a folder given
+        help="the folder of scenarios (default: <setting>/scenarios/); the start menu's New scenario lists them",
     )
     p.add_argument(
         "--tournament",
@@ -4506,8 +4513,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tournaments",
         metavar="DIR",
-        default=str(R.TOURNAMENTS_PATH),
-        help="the folder of tournaments (default: data/tournaments/)",
+        default=R.TOURNAMENTS_PATH,  # the object itself: apply_setting() tells it from a folder given
+        help="the folder of tournaments (default: <setting>/tournaments/)",
     )
     p.add_argument(
         "--campaign",
@@ -4518,16 +4525,43 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--campaigns",
         metavar="DIR",
-        default=str(R.CAMPAIGNS_PATH),
-        help="the folder of campaigns (default: data/campaigns/); the start menu's New campaign lists them",
+        default=R.CAMPAIGNS_PATH,  # the object itself: apply_setting() tells it from a folder given
+        help="the folder of campaigns (default: <setting>/campaigns/); the start menu's New campaign lists them",
     )
     p.add_argument(
         "--fighters",
         metavar="DIR",
-        default=str(FIGHTERS_PATH),
-        help="the sheets the slot screen offers (default: data/fighters/)",
+        default=FIGHTERS_PATH,  # the object itself: apply_setting() tells it from a folder given
+        help="the sheets the slot screen offers (default: <setting>/fighters/)",
     )
+    SET.add_argument(p)
     return p
+
+
+FOLDER_OPTIONS = {  # the per-folder options and the constant each defaults to (settings.activate() sets them)
+    "maps": ("fights.engine.resolve", "MAPS_PATH"),
+    "scenarios": ("fights.engine.resolve", "SCENARIOS_PATH"),
+    "tournaments": ("fights.engine.resolve", "TOURNAMENTS_PATH"),
+    "campaigns": ("fights.engine.resolve", "CAMPAIGNS_PATH"),
+    "fighters": ("fights.fight", "FIGHTERS_PATH"),
+}
+
+
+def apply_setting(p: argparse.ArgumentParser, args: argparse.Namespace, setting: SET.Setting | None = None) -> None:
+    """main(): the setting made active (`setting`, else --setting, the run's own with --resume, or the default).
+
+    Each per-folder option not given (--maps DIR, ...) is then the setting's layers of that kind; a given one keeps
+    its folder (args.given_folders remembers which, so another setting picked on the start menu keeps them too).
+    """
+    if not hasattr(args, "given_folders"):
+        args.given_folders = {k for k in FOLDER_OPTIONS if getattr(args, k, None) is not p.get_default(k)}
+    if setting is None:
+        SET.activate_from(p, args)
+    else:
+        SET.activate(setting)
+    for k, (module, attr) in FOLDER_OPTIONS.items():
+        if k not in args.given_folders:
+            setattr(args, k, getattr(sys.modules[module], attr))
 
 
 def _apply_paths(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -4602,7 +4636,7 @@ def _resume_settings(args: argparse.Namespace) -> dict:
     found = []
     for f in saved["sheets"]:
         # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
-        # (a fight recorded before the sheets moved to data/fighters/ finds them there), then a uuid-named sheet
+        # (a fight recorded before the sheets moved to a fighters folder finds them there), then a uuid-named sheet
         # anywhere under it (moved into a subfolder)
         alt = next(
             (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
@@ -4790,6 +4824,7 @@ def main() -> int:
     """The fight screen's command line: the start menu, or what the command line says to play (run_target())."""
     p = parser()
     args = p.parse_args()
+    apply_setting(p, args)
     _apply_paths(p, args)
     if not has_target(args):
         from fights.ui.fight import start as FS  # noqa: PLC0415  it builds on this module (the paths below)
