@@ -102,3 +102,46 @@ The user approved choosing what is closest to the existing design. These were de
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+Decided while implementing (autonomous run: the option closest to the design, recorded here).
+
+- **The hooks, matched to the code.** The op is `road {road}` in `engine/world.py`'s `why_not()` / `apply()`; its
+  facts are planned by `Chronicle.plan_road()` (the end left by as `from`, the road's `name` for `told()`, and for a
+  long crossing the `encounter` roll or the slept statuses), so a road entry carries `rolls` like any planned entry
+  (empty for a seam). `apply()` treats `move`, `wait` and `road` alike (the turn, then `_after_turn()`), so a long
+  crossing's encounter or sleep is exactly a long-turn move's. `roll_encounter()` takes the road's `table` (no area).
+- **The long crossing's table**: the road's own, else the default table of the map the party arrives on; the lint
+  asks for a table on *both* ends' maps when the road has none (it can be taken either way).
+- **The time of day** of a long crossing's encounter is the clock when it starts, as a long-turn move's.
+- **`risk` is a whole number 0 to 9** in the JSON (a digit as a map's risk layer has, but not a string); `turn` a whole
+  number from 0. Not exactly two ends is a schema error ("roads.ends: must be exactly two ends").
+- **Messages.** Besides the spec's: "roads: X: both ends are on M", "end K zone ... is outside M", "end K zone has no
+  cell to stand on", "end K overlaps road Y on M", "a long road with risk and no encounter table (its own or both
+  ends' maps')". The duplicate-id message keeps its words ("maps, entries and places share their ids") though roads
+  share the ids too: the worlds spec quotes it. A road whose far end can't be stood on is refused ("X leads nowhere to
+  stand"), which only a broken world reaches.
+- **The DM view's labels are in the Ways in pane**, as entries' are: the world screen never wrote labels on map cells,
+  so a road end is listed under the entries with its name and zone (seen in the player view once a cell of its zone is
+  seen) and, in the DM view, `coast_road → cove` under it. The log says "took <name>" and the chronicle's words "The
+  party takes <name>." (the name as `peace.place_words()` says a place's).
+- **A road is undoable** like a move (it is in `UNDOABLE`), unless it met an encounter.
+- **The map picker** is `MapPickScreen` in a new module `ui/editor/mappick.py` (its map `PickMap`, a `FittedMap`): the
+  entries and road ends on that map are shaded and numbered on their first cell, their labels listed under the map and
+  in the hover tooltip; the cursor starts on the input's current cell (or zone's first corner). It reads the map from
+  the editor's map record, so unsaved edits show; a world map with no file the editor knows is a warning toast.
+  An entry into a place has no `arrive`: its pick button says so.
+- **The drag lives in `FittedMap`** (`drags()`, `on_mouse_down` / `on_mouse_up`): a release on another cell calls
+  `pick()` on both corners, so the placer's `_zone_corner()` and the picker's corners run as for Enter. Textual sends
+  a `Click` after the release; the one after a drag is swallowed. The map painter's `drags()` stays False (a non-goal).
+  `FittedMap.ALLOW_SELECT` is off, so a drag never selects the map's characters as text. The tests drag through
+  `tests/tui.py`'s `drag()` and `cell_offset()` (the pilot's `mouse_down` / `mouse_up`).
+- **The road form**: a road list (`+ road` adds one from the first map to the second, a seam, cells 1,1), its id,
+  name, `turn`, `risk` (blank: the default, unwritten) and its table as a line of text like an area's (written when
+  it parses); each end a row (map select, zone, pick, arrive, pick). An emptied road list is removed from the file.
+- **Content**: Harbor County's second city is **Gull Cove** (`cove`, a 14 by 8 map, turn 1, entered from the county at
+  20,2 to 21,3); Harbor City's east edge got three cells of "the coast road" (`R`, 19,5 to 19,7), and `coast_road`
+  ("The coast road", turn 0) runs from there to the cove's west edge (0,3 to 0,5).
+- **Screenshots**: there is no world-form screenshot recipe, so only `world-screen` was rerun (the briefing changed);
+  the manual's keys reference got "The map picker".
