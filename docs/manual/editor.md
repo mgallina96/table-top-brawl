@@ -275,6 +275,22 @@ Apply is one undo step.
 
 ![The effects dialog](images/legend-effects.svg)
 
+### Overworld layers
+
+Above the painter, three buttons pick what it paints: **cells** (the map's glyphs, as always), **risk** and **areas**,
+beside the map's default **encounters** table.
+
+- On the **risk** layer, the digits `0`-`9` paint that risk on the cursor's cell (the shapes paint the digit last
+  pressed, or the one picked in the palette); the painter tints the cells with risk, warmer for higher digits, and the
+  status line shows the cursor cell's chance.
+- On the **areas** layer, the palette lists the map's areas; type a name and press **+ add area** (its glyph is the
+  first letter of the name's last word: "the docks" is `d`), then paint it. Under the palette, the selected area's
+  name and its encounter table.
+- A table is one line: entries separated by `;`, each a scenario's name, then `xN` for its weight and `day` or `night`
+  for when it comes: `Dogs in the Alley x2 night; Road Ambush`. It is saved by scenario file.
+
+Undo covers both layers, and a layer never painted isn't written to the file.
+
 ### Levels
 
 The **level bar** above the painter has a button per level, the ground first (named by its `ground_name`); the one
@@ -312,6 +328,7 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | Enter, a click | move the selected fighter, slot or object there |
 | `z` | mark the zone of the selected slot (every slot of its side), reach objective, wave trigger or wave fighter: Enter on two corners |
 | `c` | clear a slot's or a wave fighter's cell and zone |
+| `y`, `Y` | mark the party zone (where a world's random encounter places the party: Enter on two corners), clear it |
 | Delete | remove the selected entry |
 | `<`, `>` | the level on the left, on the right (a map with levels) |
 | `v` | the overview |

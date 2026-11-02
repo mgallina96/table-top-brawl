@@ -98,7 +98,7 @@ class TestRecord:
 
     def test_an_empty_use(self):
         empty = S.check_object({"name": "pills", "tags": ["consumable"], "use": {}}, template=True)
-        assert empty == "a use needs at least one of heal, stamina, remove, gives or hurt"
+        assert empty == "a use needs at least one of heal, stamina, remove, gives, hurt or mend"
         assert S.check_object({"name": "pills", "tags": ["consumable"], "use": {"stamina": 0}}, template=True)
 
     def test_bad_entries(self):

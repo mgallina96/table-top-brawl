@@ -177,6 +177,7 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "CampaignApp",
     "MapPane",
     "WorldApp",
+    "TendScreen",
 ]
 EDITOR_MODULES = (
     E,

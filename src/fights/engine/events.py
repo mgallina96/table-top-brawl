@@ -410,6 +410,16 @@ class Healed(Event):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Mended(Event):
+    """`by` tended `who`'s wounds: `wounds` knockdowns taken off, `left` still carried (0: no longer wounded)."""
+
+    by: FighterId
+    who: FighterId
+    wounds: int
+    left: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BackUp(Event):
     """`who` was healed over 0 HP: up again, weakened."""
 

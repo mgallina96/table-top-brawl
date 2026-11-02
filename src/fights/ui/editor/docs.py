@@ -476,7 +476,16 @@ ZONE = 4  # a zone: [x1, y1, x2, y2]
 
 UNDO_MAX = 100  # strokes, resizes and legend changes kept for ctrl+z
 
-UNDO_KEYS = ("rows", "legend", "levels", "ground_name", "dark")  # what a map's undo step keeps (MapDoc.state())
+UNDO_KEYS = (
+    "rows",
+    "legend",
+    "levels",
+    "ground_name",
+    "dark",
+    "risk",
+    "areas",
+    "encounters",
+)  # what a map's undo step keeps (MapDoc.state())
 
 XYZ = 3  # a cell with its level: [x, y, z]
 

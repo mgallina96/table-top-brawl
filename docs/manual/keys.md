@@ -303,6 +303,9 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `⏎` | Move there |
 | `e` | Enter |
 | `x` | Leave |
+| `w` | Wait |
+| `s` | Sleep |
+| `t` | Tend |
 | `u` | Undo |
 | `a` | AI or you |
 | `D` | DM view |
@@ -311,6 +314,12 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `m` | Focus Map |
 | `p` | Focus Party |
 | `l` | Focus Log |
+
+### Tend
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Back |
 
 ## The editor
 
@@ -353,6 +362,16 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `o` | Outline |
 | `-` | Line |
 | `e` | Pick glyph |
+| `0` | Risk 0 |
+| `1` | Risk 1 |
+| `2` | Risk 2 |
+| `3` | Risk 3 |
+| `4` | Risk 4 |
+| `5` | Risk 5 |
+| `6` | Risk 6 |
+| `7` | Risk 7 |
+| `8` | Risk 8 |
+| `9` | Risk 9 |
 | `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
 | `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
 | `pgup` | Page up |
@@ -382,6 +401,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `⏎` | Move here |
 | `esc` | Cancel zone |
 | `z` | Zone |
+| `y` | Party zone |
+| `Y` | Clear party zone |
 | `c` | Clear slot |
 | `del` | Remove |
 | `v` | Overview |

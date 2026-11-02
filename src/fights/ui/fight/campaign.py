@@ -252,7 +252,11 @@ def fighter_line(state: C.CampaignState, fid: str) -> Text:
     text.append((f"{wounds} wound{'s' if wounds != 1 else ''}" if wounds else "").ljust(10), "yellow")
     who = "AI" if state.control.get(fid) == T.AI else "you"
     text.append(who, "magenta" if who == "AI" else "bold")
-    stub = R.Fighter.stub({"_id": fid, "name": name}, s)
+    try:  # the sheet's stats and size weigh the pack (pack_label()'s capacity)
+        sheet = R.load(state.sheet_for(fid)) | {"_id": fid, "name": name}
+    except OSError, ValueError, KeyError, SystemExit:
+        sheet = {"_id": fid, "name": name, "stats": dict.fromkeys(R.STATS, 0)}
+    stub = R.Fighter.stub(sheet, s)
     gear = [f"holding {R.held_label(s['holding'])}" if s.get("holding") else "", R.pack_label(stub) or ""]
     if gear := [g for g in gear if g]:
         text.append("\n    " + " · ".join(gear), "dim")

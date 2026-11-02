@@ -74,6 +74,7 @@ The ready-made consumables:
 | Object | Uses | What it does |
 | --- | --- | --- |
 | bandage | 2 | ends bleeding |
+| first aid kit | 3 | tends one wound (a knockdown; `wounded` goes with the last) and ends bleeding |
 | field dressing | 1 | heals 2d4 and ends bleeding, but slows |
 | painkillers | 1 | heals 2d4 |
 | antidote | 1 | ends poisoned (breakable, throwable) |
@@ -81,6 +82,10 @@ The ready-made consumables:
 | hip flask | 3 | 3 stamina a sip (throwable) |
 | moonshine | 1 | 6 stamina, poisons unless an END check meets 9 (breakable, throwable) |
 | adrenaline shot | 1 | 4 stamina and hastened, costs 2 HP |
+
+A `use` can also `mend`: the wounds (knockdowns) it takes off, as the [`mend` step](actions.md#mend) does, once per
+person between two full sleeps. A mending object with nothing it can do (no wound, or mended already, and nothing else
+in its `use` that helps) is refused, and no use is spent.
 
 ## Inventory
 
@@ -241,6 +246,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `use.remove` | any of the conditions | Conditions it ends (bleeding, poisoned, dazed, unconscious wakes them, ...). |
 | `use.gives` | condition rows with a check | Conditions it gives, good or bad (hastened, slowed, poisoned): 'turns' overrides how long it lasts; a check (a stat and a dc: d10 + the stat meeting the dc) avoids that one. |
 | `use.hurt` | hurt | HP it costs whoever it is used on (never below 1); with a stat and a dc, a check that avoids it. |
+| `use.mend` | number | Wounds (knockdowns) it takes off, `wounded` gone at none: once per person between two full sleeps (mended); with nothing else it can do, it is refused on someone with no wound or mended already. |
 
 ### Wear
 

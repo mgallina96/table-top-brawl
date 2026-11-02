@@ -89,6 +89,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_tournament_screens.py", frozenset({FIGHT})),
     ("tests/test_campaign_screens.py", frozenset({FIGHT})),
     ("tests/test_world_screens.py", frozenset({FIGHT})),
+    ("tests/test_rest_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
     # both: the engine modules both screens read, the shared test machinery, the dependencies
@@ -101,7 +102,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/ui/ticks.py", BOTH),  # the checkboxes and selection lists of both apps
     ("src/fights/engine/tournament.py", BOTH),  # the bracket and the editor's tournament form
     ("src/fights/engine/campaign.py", BOTH),  # the campaign screen and the editor's campaign form
-    ("src/fights/engine/world.py", BOTH),  # the world screen and the editor's world form
+    ("src/fights/engine/world.py", BOTH),
+    ("src/fights/engine/rest.py", BOTH),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
     ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
     ("tests/panel_check.py", BOTH),  # the panel-key tests' helper
     ("tests/conftest.py", BOTH),

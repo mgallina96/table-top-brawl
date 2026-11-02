@@ -1,0 +1,17 @@
+{
+  "name": "Road Ambush",
+  "briefing": "A rat out of the ditch, and the party caught where it stood.",
+  "map": "arena.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "rat", "at": [7, 7], "side": "road"}
+  ],
+  "slots": [
+    {"label": "The party", "side": "players", "zone": [2, 2, 4, 3]}
+  ],
+  "party_zone": [2, 2, 4, 3],
+  "objectives": [
+    {"type": "defeat", "side": "players", "text": "the rat is done"},
+    {"type": "last_side", "side": "road", "text": "the rat keeps the road"}
+  ]
+}

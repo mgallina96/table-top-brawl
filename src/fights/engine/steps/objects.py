@@ -9,6 +9,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.engine.steps.base import Check, Step, StepCtx, View, Expect, dice_dist
 from fights.engine.steps.conditions import _take_off, condition_facts
+from fights.engine.steps.harm import mend, mend_problem
 from fights.engine.steps.requires import _b
 
 
@@ -477,13 +478,18 @@ class UseHeld(Step):
         return ("item",) if p.get("from") == "pack" else ()
 
     def check(self, p: dict, c: Check) -> str | None:
-        """Something with a `use` in hand (or, from the pack, the named item has one)."""
+        """Something with a `use` in hand (or, from the pack, the named item has one); a mender with work to do."""
         if p.get("from") == "pack":
             if why := item_problem(c.actor, c.obj):
                 return why
-            return None if (_source(p, c.actor, c.obj) or {}).get("use") else "nothing to use in the pack"
-        held = R.st(c.actor).get("holding")
-        return None if held and held.get("use") else "nothing to use in hand"
+            if not (_source(p, c.actor, c.obj) or {}).get("use"):
+                return "nothing to use in the pack"
+        else:
+            held = R.st(c.actor).get("holding")
+            if not (held and held.get("use")):
+                return "nothing to use in hand"
+        person = c.actor if c.a.get("target") == "self" else c.target
+        return idle_mender(_source(p, c.actor, c.obj), person)
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
         """Benefits (heal, stamina, remove), then downsides (gives, hurt), each with its check; then a use is spent."""
@@ -494,6 +500,8 @@ class UseHeld(Step):
         use, ps, ev = held["use"], R.st(person), ctx.ev
         if use.get("heal"):
             R.restore_hp(person, ctx.dice.roll("use", person, use["heal"]), ev)
+        if use.get("mend"):
+            mend(ctx.actor, person, use["mend"], ev)
         before = ps["stamina"]
         if use.get("stamina"):
             ps["stamina"] = max(0, min(ps["max_stamina"], before + use["stamina"]))
@@ -548,6 +556,25 @@ class UseHeld(Step):
             sc["notes"].append(f"attacker holds {MADE_UP_CONSUMABLE['name']}")
 
 
+def idle_mender(held: dict | None, person: dict | None) -> str | None:
+    """Why a consumable whose `use` mends can't help `person`: nothing in its `use` would apply (None: it can).
+
+    Only for a mending object (others are used whatever they do): its mend can't apply (no knockdown, or `mended`)
+    and no other benefit applies (HP or stamina to give back, a condition it ends).
+    """
+    use = (held or {}).get("use") or {}
+    if not use.get("mend") or person is None or R.dead(person) or mend_problem(person) is None:
+        return None
+    s = R.st(person)
+    helps = (
+        bool(use.get("heal")) and s["hp"] < s["max_hp"],
+        use.get("stamina", 0) > 0 and s["stamina"] < s["max_stamina"],
+        any(R.has(person, c) for c in use.get("remove") or ()),
+        bool(use.get("gives") or use.get("hurt")),
+    )
+    return None if any(helps) else f"nothing the {held['name']} can do for them"
+
+
 def use_facts(held: dict | None, person: dict | None, on: str) -> list[Expect]:
     """What using the consumable `held` on `person` would do (`on`: "self" or "target"), as UseHeld expects it."""
     if not held or not held.get("use") or person is None or R.dead(person):
@@ -559,6 +586,8 @@ def use_facts(held: dict | None, person: dict | None, on: str) -> list[Expect]:
         out.append(Expect(EV.Healed, 1.0, dist, on=on))
         if ps["hp"] <= 0:
             out.append(Expect(EV.BackUp, sum(q for v, q in dist if ps["hp"] + v > 0), on=on))
+    if use.get("mend") and mend_problem(person) is None:
+        out.append(Expect(EV.Mended, 1.0, ((min(use["mend"], ps.get("knockdowns", 0)), 1.0),), on=on))
     if st := use.get("stamina"):  # what "stamina" stands for: points lost (a gain is negative)
         change = max(-ps["stamina"], min(ps["max_stamina"] - ps["stamina"], st))
         if change:

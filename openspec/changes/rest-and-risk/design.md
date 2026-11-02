@@ -155,3 +155,48 @@ No clock, no encounter roll. Only `recovery` actions are offered: the category a
   standable cells (no preset on them) in a scenario used as an encounter.
 - [A long turn without an encounter table but with risk would roll into nothing] → the lint refuses risk on a cell
   with no table.
+
+## What changed in practice
+
+- **The hooks, renamed to the code that landed (task 0.1).** The chronicle is `engine/world.py`'s `Chronicle`; its
+  commands are entries `{seq, op, by, ..., rolls}` dispatched by `why_not()` and `apply()`, the clock is the state's
+  integer `clock`, a place's fight is `StepRun`'s `PlaceStep` built by `fight_app()` / `resumed_app()` in
+  `ui/fight/campaign.py`, and the DM view is the world screen's `D`. A map's turn length is the world file's `turn`;
+  `world.settle()` already gave no HP back after a fight, so "no healing between fights" needed only a test.
+- **There are no chronicle events.** The chronicle has no event registry (its log is its entries), so `Waited`,
+  `ShortRest`, `Slept`, `Ambushed`, `Encountered` and `RoughNight` became the words of `world.told()` / `narration()`
+  (`world.TOLD`), read from the entries: the world screen's log prints them under each entry.
+- **A rolled command writes its facts.** "The chronicle's seeded `Dice`" didn't exist yet: `Chronicle.next_dice()` is
+  the seed's `Dice` for each entry's number (a test sets `chron.dice`), and `Chronicle.plan()` resolves a `wait`,
+  `sleep`, `use` or long-turn `move` before it is written, so the entry carries the statuses after it and the
+  encounter met (scenario, area, time, side, each fighter's cell), with the rolls. `apply()` copies those facts and
+  never rerolls: a replay against an edited table or a deleted scenario tells the same story.
+- **An encounter is the place in progress.** `current` gets `kind: encounter` (no place id, its own folder
+  `encounter<N>`, the scenario and the rolled cells) and the owed rest is `pending`; the encounter's outcome is the
+  ordinary `place_result`. The load check leaves an encounter alone, undo refuses an entry that met one, and the
+  world screen's loop opens the encounter (`encounter_app()`, the scenario's slots replaced by one per fighter at its
+  cell) or resumes it before anything else. Undo now covers `wait`, `sleep` and `use` too.
+- **Long-turn moves now roll**, so the chronicles spec's "A move is logged" line on the region carries its roll and
+  the nights' sleep: the change adds a chronicles delta (MODIFIED "Commands and the log", "Replay and undo", "The
+  clock"). Moves logged before this change (no `encounter` key) replay as they were, with no sleep.
+- **A `mend` is limited by itself.** The lint warns about an unlimited `heal` only (no charges, no `use_held`, not
+  `target_has: down`), and the map's `use` offers a mend-only action like `patch_up`: its limit is the patient's
+  `mended`, as the design's "charges limit the healer, `mended` the patient" says. Without this the common `patch_up`
+  would be warned about and never usable on the map, against the "Tomorrow, then" scenario.
+- **A rest also clears `mended`** in `tournament.recover()` (and so `campaign.carry()`), beside the charges: otherwise
+  a campaign fighter mended once could never be mended again (campaigns have no sleep).
+- **Party zones in playouts** (the follow-up `party-and-scenario-rating` left): `playout.setup()` places the party in
+  a scenario's `party_zone` with `camp_cell` from the run's dice (`difficulty.run_task()` rolls the placement first),
+  added as an encounter-difficulty requirement. The shipped Dogs in the Alley and Wolves in the Park got party zones
+  (their slots' zones), and Harbor County's maps a risk layer and tables (the city's back streets and park side as
+  areas, the wolves only at night; the county riskier in the woods and hills).
+- **The editor's tables are a line of text** ("Dogs in the Alley x2 night; Road Ambush", `ui/editor/layers.py`), saved
+  by scenario file; an encounter entry's scenario is found by name, stem or file name (`rest.find_scenario()`).
+  A new area takes the first letter of its name's last word as its glyph. The scenario placer's `y` marks the party
+  zone and `Y` clears it (`p` is a panel key).
+- **The world screen's keys** are `w` (wait), `s` (sleep) and `t` (tend: a screen of what the highlighted fighter can
+  do, `TendScreen`); the info pane says when the short rest is ready.
+- **The AI doesn't value a mend** (its `Mended` fact has no worth in `ai.trouble_of()`), so the frozen snapshots
+  didn't move; a fight's AI never patches anyone up.
+- **A fixed bug**: the campaign and world screens' party line weighed a pack against a stub with no stats (a crash as
+  soon as a world fighter carried something); it now reads the fighter's sheet.

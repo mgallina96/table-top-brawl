@@ -285,6 +285,28 @@ def bodies(grid: dict, chars: Iterable[dict]) -> dict:
     return out
 
 
+HEAT = ("", "#3a3320", "#4a3a1c", "#5a4118", "#6a4614", "#7a4810", "#8a460c", "#9a4008", "#aa3604", "#ba2800")
+RISK_STEP = 10  # a risk digit's chance, in percent (rest.RISK_STEP)
+
+
+def heat_overlay(grid: dict, rows: list[str] | None = None) -> Callable[[tuple[int, int]], str | None] | None:
+    """An overworld map's risk as a map_text() overlay: a cell with risk tinted, warmer for a higher digit (none: 0).
+
+    `rows`: the risk rows to draw (the editor's, being painted), else the grid's `risk`; None without any.
+    """
+    risk = rows if rows is not None else grid.get("risk")
+    if not risk:
+        return None
+
+    def tint(cell: tuple[int, int]) -> str | None:
+        x, y = cell
+        if not (0 <= y < len(risk) and 0 <= x < len(risk[y])) or not risk[y][x].isdigit() or risk[y][x] == "0":
+            return None
+        return f"on {HEAT[int(risk[y][x])]}"
+
+    return tint
+
+
 def map_text(
     grid: dict,
     chars: Sequence[dict],

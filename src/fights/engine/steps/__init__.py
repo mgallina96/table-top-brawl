@@ -16,7 +16,7 @@ from fights.engine.steps import query
 from fights.engine.vocab import SIZES
 from fights.engine.steps.base import Check, Expect, Predicate, Step, StepCtx, View
 from fights.engine.steps.conditions import Condition, Remove
-from fights.engine.steps.harm import CatchBreath, Damage, Heal, SelfDamage
+from fights.engine.steps.harm import CatchBreath, Damage, Heal, Mend, SelfDamage
 from fights.engine.steps.holds import BreakHolds, Submission
 from fights.engine.steps.mind import Compel
 from fights.engine.steps.objects import BreakHeld, Disarm, Draw, PickUp, Stow, TakeOff, ThrowHeld, UseHeld, Wear
@@ -58,6 +58,7 @@ __all__ = ["PREDICATES", "STEPS", "Check", "Expect", "Predicate", "Step", "StepC
 STEP_CLASSES: tuple[type[Step], ...] = (
     Damage,
     Heal,
+    Mend,
     SelfDamage,
     CatchBreath,
     Condition,
@@ -137,7 +138,21 @@ CHECKS: dict[str, tuple] = {
         PackTag,
         PackNotEmpty,
     ),
-    "own": (NotClinched, Clinched, NotInReach, SlipAway, Flee, SelfNear, PickUp, Stow, Draw, Wear, TakeOff, UseHeld),
+    "own": (
+        NotClinched,
+        Clinched,
+        NotInReach,
+        SlipAway,
+        Flee,
+        SelfNear,
+        PickUp,
+        Stow,
+        Draw,
+        Wear,
+        TakeOff,
+        UseHeld,
+        Mend,
+    ),
     "range_first": (ThrowHeld,),
     "range_apart": (CloseIn,),
     "kind": (TargetType, FIXTURE, TargetTags, TargetSize, TargetVsSelf, TargetNear),
@@ -246,7 +261,7 @@ ARRANGE: dict[str, tuple] = {
     "sheets": (MinStat, SelfType, SelfTags, TargetTags, TargetType, SelfSize, TargetSize, TargetVsSelf),
     "range": (NotInReach, Clinched, TargetPinnedBySelf, CloseIn),
     "near": (SelfNear, TargetNear),
-    "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf),
+    "conditions": (SelfHas, TargetHas, TargetHasAny, TargetPinnedBySelf, Mend),
     "hands": (EnvTag, HoldingTag, NotHolding, TargetHolding, PackTag, PackNotEmpty, Stow),
     "scene": (TargetPinsSomeone, BreakHolds, PickUp, Compel, UseHeld, Draw, Wear, TakeOff),
 }

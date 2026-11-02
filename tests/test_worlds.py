@@ -207,7 +207,7 @@ def test_a_fresh_chronicle(tmp_path):
     assert state["seq"] == 0 and state["at"] == {"map": "region", "cell": [4, 6]} and state["clock"] == 0
     assert not {"maps", "places", "entries", "start", "briefing", "turn", "zone"} & set(state)
     assert set(state) == {"version", "seq", "world", "setting", "fighters", "party", "status", "dead", "at", "clock",
-                          "seen", "done", "history", "current", "over", "control"}
+                          "seen", "done", "history", "current", "over", "control", "short_rest", "pending"}
 
 
 def test_the_world_is_read_fresh(tmp_path):
@@ -225,11 +225,19 @@ def test_the_world_is_read_fresh(tmp_path):
 
 
 def test_a_move_is_logged(tmp_path):
+    """On the region (a long turn, rest-and-risk) the move also carries its encounter roll and the nights' sleep; on
+    the town (a short turn) the line is the bare command."""
     chron = start(tmp_path)
     assert chron.do({"op": W.MOVE, "to": [6, 6]}) is None
-    assert json.loads(log_lines(chron)[-1]) == {"seq": 1, "op": "move", "by": "player", "to": [6, 6], "rolls": []}
-    assert log_lines(chron)[-1] == '{"seq": 1, "op": "move", "by": "player", "to": [6, 6], "rolls": []}'
+    row = json.loads(log_lines(chron)[-1])
+    assert {k: row[k] for k in ("seq", "op", "by", "to")} == {"seq": 1, "op": "move", "by": "player", "to": [6, 6]}
+    assert [r[:3] for r in row["rolls"]] == [["encounter", None, "1d100"]] and row["encounter"] is None
     assert json.loads((chron.folder / W.STATE_FILE).read_text(encoding="utf-8"))["seq"] == 1
+    walk(chron, (9, 5))
+    assert chron.do({"op": W.MOVE, "to": [10, 4]}) is None
+    assert chron.do({"op": W.ENTER, "entry": "to_town"}) is None
+    assert chron.do({"op": W.MOVE, "to": [2, 7]}) is None
+    assert log_lines(chron)[-1] == '{"seq": 5, "op": "move", "by": "player", "to": [2, 7], "rolls": []}'
 
 
 def test_too_far(tmp_path):

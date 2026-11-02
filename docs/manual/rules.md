@@ -211,6 +211,10 @@ all. A consumable in hand does more: **use what's in hand** on yourself, **use i
 (down or out cold too), a bandage for bleeding, painkillers for HP, smelling salts to wake someone
 ([Objects](objects.md#consumables)).
 
+**Wounds** (knockdowns, and the `wounded` that comes with them) don't heal by themselves, not even in a night's sleep:
+**patch them up** (`patch_up`: cost 2, from next to them, a WIT check against 8) or a first aid kit takes one off,
+once per person between two full sleeps ("already patched up today").
+
 **Unconscious** (choked out, knocked out by a huge blow) is like down with HP above 0: they wake by themselves after a
 few turns, dazed, or sooner when hit hard or shaken awake.
 

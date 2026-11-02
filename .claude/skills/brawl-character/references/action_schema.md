@@ -13,6 +13,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | target | "opponent" (default) or "self" | self actions never roll, except against clinchers (`roll.against`) |
 | range | list of apart, striking, clinch | where an opponent action is usable |
 | cost | int 0–6 | stamina |
+| charges | int ≥ 1, optional | how many times it can be played between two recharges, hit or miss (a spell slot): back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a world. **Give every heal charges** (`field_dressing`: 2, a big patch-up: 1), else the lint warns "heals without limit"; a heal only for the downed (`target_has: ["down"]`) or through a consumable needs none |
 | roll | object `{"attack", "defense", "to_hit", "charge", "against"}` | the contest. `attack` / `defense`: a stat or "A\|B" (better of the two); `to_hit`: int −3..3; `charge`: +1 attack and +1 damage after a straight run of 2+ cells ending next to the defender (common `tackle`, creature `lunge`, `ram`); `against`: "target" (default) or "clinchers" (a self action rolling against every opponent clinched with the actor, who can still act; it works only if it beats them all; needs `requires.clinched`; common `scramble_up`). **No `roll`: the action just works** (no roll, never a crit) |
 | requires | object | see below |
 | allow_prone / allow_pinned | bool | usable while on the ground / pinned |
@@ -22,7 +23,7 @@ An action is action-level fields, an optional `roll`, `requires`, and up to five
 | on_crit | list of steps | also, on a crit (margin ≥ 5) |
 | on_miss | list of steps | on a miss: the price of a wild swing |
 
-A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `use_held`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
+A step is `{"step": TYPE, ...params}`. Every step in `on_hit` or `on_crit` may carry `min_margin` (default 0): it applies only when the roll's margin is at least that (any step gets tiers: `{"step": "push", "cells": 2, "min_margin": 4}`); with no roll it always applies. The engine plays the steps in one fixed order whatever the list order, so write them in the order they play: damage, `break_held`, the moves (`clinch`, `unclinch`, `slip_away`, `throw`, `drag`, `disengage`, `push`), conditions on the defender, `disarm`, `remove` on the defender, `break_holds`, conditions on the actor, `remove` on the actor, `self_damage`, `catch_breath`, `pick_up`, `heal`, `mend`, `use_held`, `submission`, `compel`, `flee`. An action written the old way (`attack`, `damage`, `on_hit: ["prone"]`, `set_range`...) is converted when the builder reads it.
 
 <!-- generated: action-steps -->
 
@@ -49,6 +50,19 @@ Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 | `dice` | dice (NdS) | Restores HP on a hit. Capped at max HP; a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4). |
+
+### `mend`
+
+Wounds (knockdowns) taken off the targeted character, `wounded` dropped at none; once between two sleeps.
+
+Goes in `on_hit`, `on_crit`; any action; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `wounds` | number | Knockdowns taken off (never below 0); `wounded` goes when none is left. Refused on someone with no knockdown, or mended since their last full sleep (the status key `mended`). |
+| `check.stat` | a stat: STR, AGI, END, TEC, WIT, NRV | The actor's stat (d10 + stat, the roll 'mend_check'). |
+| `check.dc` | number | Meeting it mends; below it nothing is mended. |
 
 ### `self_damage`
 

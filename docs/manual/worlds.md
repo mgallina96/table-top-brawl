@@ -28,15 +28,17 @@ First comes the party screen, as for a [campaign](campaigns.md#picking-the-party
 
 - **The map** (`m`): the party's map, the party drawn as `@@`. Cells the party hasn't seen yet are blank. The cells
   the party reaches this turn are shaded; the arrows move the cursor and Enter moves the party there.
-- **The info pane**: the map's name and the party's cell, the clock ("Day 3, night") and the party's pace.
+- **The info pane**: the map's name and the party's cell, the clock ("Day 3, night"), the party's pace and whether
+  the short rest is ready.
 - **The party** (`p`): each fighter with HP of max, wounds, what they hold and carry, and who plays them; the dead are
   struck through. `a` hands the highlighted fighter to the AI or takes them back.
 - **Ways in**: the entries of this map the party has seen; `>` marks the one the party stands in.
-- **The log** (`l`): the briefing, every move, every way in and out, each place's result and, after a load, what the
-  world no longer had.
+- **The log** (`l`): the briefing, every move, every way in and out, each rest, encounter and place's result in a
+  line of words and, after a load, what the world no longer had.
 
-The keys: Enter moves, `e` enters the entry the party stands in, `x` leaves by the exit the party stands on, `u` takes
-back the last move, enter or leave, `D` toggles the **DM view**, and ctrl+q quits (everything is saved as it happens).
+The keys: Enter moves, `e` enters the entry the party stands in, `x` leaves by the exit the party stands on, `w` waits,
+`s` sleeps, `t` tends the party, `u` takes back the last command, `D` toggles the **DM view**, and ctrl+q quits
+(everything is saved as it happens).
 
 ### Moving and the clock
 
@@ -47,6 +49,48 @@ where a turn is a week, 1 in a city.
 
 The clock counts half-days: it starts on the morning of day 1, and every other half-day is a night. Entering and
 leaving take no time, and neither does a fight.
+
+A map whose turn is one half-day (a city) is a **short-turn** map; a map whose turn is longer (a region's week) is a
+**long-turn** map: its turns include the nights, so they include the party's sleep (see below).
+
+### Resting
+
+Nothing heals between fights in a world: only resting does, and actions and consumables for wounds.
+
+- **Wait** (`w`): the party stays where it is for one turn of the map. On a short-turn map, the first wait after a
+  full sleep is the **short rest**: every living fighter gets half their max HP back (never above it); the next waits
+  only pass time, until the party sleeps again.
+- **Sleep** (`s`), anywhere on a short-turn map: every living fighter gets their HP and stamina back in full, loses
+  their conditions (but `wounded`), gets every action charge back and can be patched up again; the short rest is
+  ready, and the clock goes to the next morning, whichever half the party lay down in. Knockdowns (wounds) don't heal
+  in a night: only mending does.
+- **Long turns**: on a long-turn map every move and every wait includes the nights' sleep, after the turn's encounter
+  if any. `s` is refused there ("a long turn sleeps already").
+- **Tend** (`t`): the highlighted fighter plays a recovery action on themselves or another living fighter of the party,
+  outside a fight: patching up (`patch_up`: a WIT check, once per patient between two sleeps), a consumable from their
+  hand or pack (a first aid kit, a bandage), or one of their own actions that has `charges`. An action with no limit
+  (a heal with no charges) is never offered; nor is anything that isn't `recovery`. Tending takes no time and draws no
+  encounter.
+
+### The risk of the road
+
+An overworld map can carry a **risk** layer: a digit per cell, `0` safe to `9`, ten times the digit in percent
+(painted in the map editor). Sleeping rolls the camp cell's chance; on a long-turn map, every move and wait rolls the
+average chance of the cells the party stood on during it (each cell entered, not the one it started from). Walking a
+city by day rolls nothing: choose where to camp, and which way to go.
+
+On a hit, the cell's **encounter table** picks what comes: the table of the area painted on the cell, else the map's
+default table, its entries weighted, those with `when: night` only at night (a sleep's encounter is at night; a long
+turn's at the half the clock showed when it began). The encounter is a scenario fight with the whole living party,
+each fighter placed at random in the scenario's party zone, awake and as hurt as they were. The fight ends at its
+outcome:
+
+- **won**: the party sleeps the night it was about to (or the long turn's nights);
+- **lost or fled**: a rough night: the clock moves on, but nothing heals and the short rest stays as it was;
+- **nobody left**: the chronicle is over.
+
+A quit in the middle of an encounter keeps the rest it owes: resuming reopens the fight, and winning it sleeps the
+night.
 
 ### Ways in and out
 
@@ -67,13 +111,15 @@ With no one alive the chronicle is over: "No one is left to go on."
 ### The DM view
 
 `D` shows everything: every cell of the map, every entry with its id, where it leads and whether its place is done,
-and "DM view" in the title. It only shows; the commands are the same.
+the risk as a heat (no colour for `0`, warmer for higher digits) with the cursor cell's area and chance in the info
+pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows; the commands are the same.
 
 ### Resuming and undo
 
 Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
-and the state after it (`chronicle.state`). `u` takes back the last move, enter or leave; a place's result can't be
-taken back, nor going into a place once its fight has begun. The start menu's Resume lists chronicles with the world's
+and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
+the last move, wait, sleep, tending, enter or leave; a place's result can't be taken back, nor going into a place once
+its fight has begun, nor a command that met an encounter. The start menu's Resume lists chronicles with the world's
 name and where and when the party is ("Ashford Town, day 3, night"), and `uv run fight --resume <folder>` goes back to
 the world screen, or into the place in progress.
 
@@ -114,14 +160,21 @@ A world file names its maps and places by ids:
   up to the start map or above. Each place is reached by exactly one entry.
 - **Ids** are what a chronicle keeps: renaming a map file or a scenario never breaks one; renaming an id does, and the
   load check says so.
+- **Risk and encounters** live in the overworld map file (`risk`, `areas`, `encounters`: see
+  [Maps](maps.md#overworld-layers-risk-and-encounters)); an encounter's scenario needs a `party_zone`
+  ([Scenarios](scenarios.md#the-party-zone)). Harbor County's city has risky back streets and a park side whose wolves
+  come only at night; its county is riskier in the woods and the hills.
 
 ### The checks
 
 The editor and the loader refuse a world with: an id used twice; an entry leading to a map or place that doesn't
 exist; maps that aren't a tree; a map file that isn't found, has errors or has levels; an entry zone off its map or
 with no cell to stand on; an `arrive` or a start that isn't a cell to stand on; a place whose scenario isn't found, has
-errors, or has slots off the party's side; a roster smaller than the party. They warn about a map below the start with
-no exit (the party couldn't leave it) and two entries whose zones overlap.
+errors, or has slots off the party's side; a roster smaller than the party; a cell with risk and no encounter table;
+an encounter whose scenario isn't found, has errors, has no slot, or has no party zone or one with fewer than six free
+cells (a party can be six); an area glyph with no legend entry. They warn about a map below the start with no exit
+(the party couldn't leave it), two entries whose zones overlap, an area painted on no cell, and, on a short-turn map,
+a table with risk on its cells and nothing for the night.
 
 ### In the editor
 

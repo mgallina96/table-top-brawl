@@ -143,6 +143,14 @@ SECTIONS = [
                 "+1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense.",
             ),
             Field(
+                "charges",
+                "int",
+                "charges",
+                "How many times it can be played between two recharges (hit or miss), like a spell slot: they come "
+                "back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a "
+                "world. Empty: no limit. Give a heal charges, or the lint warns.",
+            ),
+            Field(
                 "roll",
                 "toggle",
                 "rolled",
@@ -714,6 +722,13 @@ OBJECT_SECTIONS = [
                 "hurt",
                 "hurt",
                 "HP it costs whoever it is used on (never below 1); with a stat and a dc, a check that avoids it.",
+            ),
+            Field(
+                "use.mend",
+                "int",
+                "mend",
+                "Wounds (knockdowns) it takes off, `wounded` gone at none: once per person between two full sleeps "
+                "(mended); with nothing else it can do, it is refused on someone with no wound or mended already.",
             ),
         ],
     ),

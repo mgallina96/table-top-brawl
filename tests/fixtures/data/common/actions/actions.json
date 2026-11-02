@@ -1632,6 +1632,32 @@
       ]
     },
     {
+      "id": "patch_up",
+      "name": "patch them up",
+      "description": "kneels by someone hurt, cleans and binds the worst of it and talks them through it; fiddly hands-on work",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "mend",
+          "check": {
+            "stat": "WIT",
+            "dc": 8
+          }
+        }
+      ]
+    },
+    {
       "id": "shake_awake",
       "name": "shake them awake",
       "description": "slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy",

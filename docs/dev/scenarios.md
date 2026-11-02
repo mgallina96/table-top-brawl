@@ -125,9 +125,34 @@ Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` 
   `name_of()`, `recorded()`, `record_outcome()`, `set_control()`. A campaign's `Step` and a world's `PlaceStep` are
   the two runs; `fight_app()` and `resumed_app()` build either. A place's picks are part of its `enter` entry
   (`fighters`), so the log alone says who went in.
-- **Where `rest-and-risk` plugs in.** Commands are open-ended (`why_not()` and `apply()` dispatch on `op`; add a
-  branch, and to `UNDOABLE` if it can be taken back); every entry has `rolls` (empty in this change) for the dice a
-  command draws; the clock is a plain integer of half-days in the state, advanced only by `move` here.
+- **Commands are open-ended**: `why_not()` and `apply()` dispatch on `op`; add a branch, and to `UNDOABLE` if it can
+  be taken back.
+- **A rolled command carries its facts, never a reroll.** `Chronicle.do()` plans a `wait`, `sleep`, `use` or a
+  long-turn `move` first (`Chronicle.plan()`, with the sheets and the dice: `RecordingDice` over `next_dice()`, the
+  seed's `Dice` for that entry's number, or `chron.dice` in a test), and the entry it writes holds what came of it:
+  the statuses after a rest or a use, the encounter met (its scenario, area, time, side and each fighter's cell), and
+  the dice in `rolls`. `apply()` only copies those facts, so a replay against an edited world (a table changed, a
+  scenario gone) gives the same story, and `apply()` stays pure without sheets. The dice of entry n are the seed's
+  for n: undoing a move and making it again meets the same roll.
+- **The pending rest's invariant**: a sleep or a long turn that meets an encounter writes `current` (a place in
+  progress of kind `encounter`, with no place id) and `pending` (`{kind: sleep | turn, encounter}`). The rest is owed
+  until the encounter's `place_result`: a win applies `rest.slept()` (and, for a sleep, the clock to the next day
+  half), anything else is a rough night. Nothing else may clear `pending`: the load check leaves an encounter alone
+  (it has no place to lose), undo refuses an entry with an encounter, and the world screen's loop opens (or resumes)
+  the encounter's fight before anything else.
+- **Why the average of the road**: a long turn is a fixed span of time, so the cells stood on are shares of it; the
+  highest risk would let one bad cell decide a week, and one roll per cell would make a faster party meet more
+  trouble. The cell a move starts from is the previous turn's.
+- **Why the encounter roll is drawn even when the table filters to nothing**: the seeded dice of an entry don't shift
+  with the table (a night with only day entries still draws `encounter`), and `entries_for()` is the one place the
+  time filter lives; the lint warns about a short-turn map's table with nothing for the night.
+- **No healing between fights**: `settle()` gives no HP back (a world's places and encounters), unlike a campaign's
+  `carry()`; resting (`rest.slept()`, `rest.short_rest()`) is the world's only healing, and wounds heal only by a
+  `mend` (patch_up, a kit). `slept()` lives beside `tournament.recover()` and shares its key lists, which live in
+  `rest.py` so that `balance` can import it (`tournament` imports `balance`).
+- **Encounters in playouts**: `playout.setup()` honours a scenario's `party_zone` (the party placed by `camp_cell`
+  with the run's dice), so a scenario's difficulty is what a world's encounter with it is. The fight screen's
+  scenario play ignores it; the world opens an encounter with one slot per fighter at its rolled cell.
 
 ## Tests
 
