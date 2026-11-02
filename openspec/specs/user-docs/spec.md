@@ -26,7 +26,7 @@ The manual SHALL live in `docs/manual/` as Markdown pages, one page per topic, w
 - **THEN** each one other than `README.md` is linked from `docs/manual/README.md`
 
 #### Scenario: Plain Markdown
-- **WHEN** a page is opened on GitHub or in the Obsidian vault
+- **WHEN** a page is opened on GitHub or in a Markdown viewer
 - **THEN** it renders with its headings, tables, code blocks and images, with no build step
 
 ### Requirement: Players' pages cover playing a fight end to end

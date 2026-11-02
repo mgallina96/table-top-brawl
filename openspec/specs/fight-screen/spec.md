@@ -1824,7 +1824,8 @@ open on its home: the title "TTBrawl" in ASCII art above two buttons, New and Re
 presses the focused one, left and right move between them, `n` and `r` press them), and under them the active
 setting's name. `s` SHALL open a list of the settings (each with its name and the chain it extends) with the active one
 highlighted; Enter SHALL make the highlighted one active for the rest of the run, so New offers its library, and Esc
-SHALL go back to the home unchanged. New SHALL open a list of "New fight", "New scenario" and "New tournament"; Resume a
+SHALL go back to the home unchanged. New SHALL open a list of "New fight", "New scenario", "New tournament" and "New campaign" (and "New world",
+below); Resume a
 list of every run that can be resumed, or, with none, say "nothing to resume yet" and stay on the home. Beside either
 list a pane SHALL describe the highlighted entry; Enter SHALL open or start the highlighted entry and Esc go back to
 the home. `ctrl+q` SHALL quit (a plain `q` does not), and `?` SHALL list the keys. Any of those command-line arguments

@@ -43,13 +43,19 @@ questions are answered then.
 
 - **LLM-driven NPC dialogue**: on top of `npcs-and-shops`' typed effects; the LLM writes the line and picks among the
   allowed effects.
-- **Roaming encounters** visible on the world map (a patrol token that moves), instead of only rolled ones.
-- **Night that matters** beyond encounter tables: shops closed, harder to see, stealth.
-- **Exits between sibling maps** (a road from one city straight into the next): the map tree is strict for now.
-- **Painting zones on the map** in the editor (entries, areas, party zones are typed as coordinates for now).
 - **Encounter entries as creatures plus a map**, instead of a whole scenario.
 
-## Spec drift to fix in passing
+## The autonomous run (decided 2026-11-02)
 
-- `openspec/specs/fight-screen/spec.md`, "The start menu": doesn't list "New campaign".
-- `openspec/specs/user-docs/spec.md`: still mentions the Obsidian vault.
+Every remaining change is written in full before the run, so it can execute without questions:
+
+- An implementer that hits a design question picks the option closest to the design, records it in the change's
+  design.md ("What changed in practice"), and keeps going; the final report lists every such decision.
+- Changes run one after another, two at a time where they share no dependency and few files.
+- Added to the plan from the parked ideas: `roaming-encounters`, `night-that-matters`,
+  `sibling-exits-and-zone-painting`. LLM dialogue stays parked.
+
+## Spec drift (fixed 2026-11-02)
+
+- `openspec/specs/fight-screen/spec.md`, "The start menu": now lists "New campaign".
+- `openspec/specs/user-docs/spec.md`: no longer mentions the Obsidian vault.
