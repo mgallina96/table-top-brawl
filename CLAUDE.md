@@ -5,8 +5,7 @@ code, then the `docs/dev/` file for the area.
 
 ## What this is
 
-A dice-based brawl resolver for fiction. It lives inside an Obsidian vault (`../People`, `../Scenes`, `../Clubs` are
-sibling note folders). Characters are JSON sheets in `data/fighters/`; a fight is played one action at a time, on a
+A dice-based brawl resolver for fiction. Characters are JSON sheets in `data/fighters/`; a fight is played one action at a time, on a
 grid map, and every turn ends with a narrator's line in plain words. The program never decides when a fight ends; it
 only raises flags. Dependencies are managed with `uv` (add a package when it makes things better).
 
