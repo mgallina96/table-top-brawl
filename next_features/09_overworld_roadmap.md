@@ -14,9 +14,10 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 3    | `rest-and-risk`                          | done (2026-11-02)             | world-and-chronicle                     |
 | 4    | `peace-mode`                             | done (2026-11-02)             | world-and-chronicle                     |
 | 5    | `money-and-loot`                         | full artifacts                | world-and-chronicle, peace-mode         |
-| 6    | `npcs-and-shops`                         | proposal only                 | peace-mode, money-and-loot              |
-| 7    | `arcs`                                   | proposal only                 | world-and-chronicle, npcs-and-shops     |
-| 8    | `dm-tools`                               | proposal only                 | rest-and-risk, party-and-scenario-rating|
+| 6    | `trade`                                  | full artifacts                | money-and-loot, peace-mode              |
+| 7    | `npcs-and-shops`                         | proposal only                 | peace-mode, money-and-loot, trade       |
+| 8    | `arcs`                                   | proposal only                 | world-and-chronicle, npcs-and-shops     |
+| 9    | `dm-tools`                               | proposal only                 | rest-and-risk, party-and-scenario-rating|
 
 A proposal-only change gets its design, specs and tasks (`/opsx:continue <name>`) when its turn comes: its open
 questions are answered then.
