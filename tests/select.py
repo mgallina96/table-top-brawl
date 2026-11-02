@@ -51,6 +51,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/editor.py", frozenset({EDITOR})),
     ("src/fights/ui/editor/*", frozenset({EDITOR})),
     ("src/fights/engine/balance.py", frozenset({EDITOR})),
+    ("src/fights/engine/difficulty.py", frozenset({EDITOR})),  # the scenario form's difficulty panel
+    ("src/fights/engine/playout.py", BOTH),  # the fight screen's placement and turn order; the editor's panel
     ("tests/test_editor*", frozenset({EDITOR})),
     ("tests/test_panel_keys_editor.py", frozenset({EDITOR})),
     # the fight screen and the engine behind it
