@@ -17,6 +17,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -277,8 +278,6 @@ class Inherit:
         known = SET.read_settings()
         old = {attr: getattr(self.editor, attr, None) for attr, _, _ in ROOTS}
         SET.activate(known.get(active.id, active), known)
-        import sys  # noqa: PLC0415  the modules activate() just set
-
         for attr, module, const in ROOTS:
             if isinstance(old[attr], SET.Layers):
                 setattr(self.editor, attr, getattr(sys.modules[module], const))

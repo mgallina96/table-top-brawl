@@ -909,7 +909,7 @@ async def shoot(recipe: Recipe, out: Path, work: Path) -> Path:
 
 def tiles_folder() -> Path:
     """The active tilesets folder (read at call time: settings.activate() sets it)."""
-    from fights.engine import tilesets  # noqa: PLC0415
+    from fights.engine import tilesets  # noqa: PLC0415  its constant as settings.activate() left it
 
     return tilesets.TILES_PATH
 
