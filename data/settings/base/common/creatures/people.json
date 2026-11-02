@@ -81,6 +81,19 @@
             }
           ]
         }
+      ],
+      "pack": [
+        {
+          "name": "money",
+          "tags": [
+            "light",
+            "stackable",
+            "money"
+          ],
+          "weight": 1,
+          "bundle": 100,
+          "count": 15
+        }
       ]
     },
     {
@@ -692,7 +705,20 @@
       ],
       "hp": 24,
       "stamina": 12,
-      "attitude": "passive"
+      "attitude": "passive",
+      "pack": [
+        {
+          "name": "money",
+          "tags": [
+            "light",
+            "stackable",
+            "money"
+          ],
+          "weight": 1,
+          "bundle": 100,
+          "count": 20
+        }
+      ]
     },
     {
       "id": "woman",
@@ -748,7 +774,20 @@
       ],
       "hp": 20,
       "stamina": 10,
-      "attitude": "passive"
+      "attitude": "passive",
+      "pack": [
+        {
+          "name": "money",
+          "tags": [
+            "light",
+            "stackable",
+            "money"
+          ],
+          "weight": 1,
+          "bundle": 100,
+          "count": 20
+        }
+      ]
     }
   ]
 }

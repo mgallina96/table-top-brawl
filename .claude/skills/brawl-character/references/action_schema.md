@@ -272,6 +272,36 @@ Goes in `on_hit`, `on_crit`; self actions only; at most once.
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 
+### `unlock`
+
+A self action: the actor tries the lock of the container the command names (lock_check against its dc).  Met: the lock is gone for good. Missed: the actor can't open that lock (each fighter gets one try).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `loot`
+
+A self action: the content the command names goes from an open container into the pack (as much as fits).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `put_in`
+
+A self action: what the actor holds goes into the open container the command names (no capacity).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
 ### `throw_held`
 
 What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell.

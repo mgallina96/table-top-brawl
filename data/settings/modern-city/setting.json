@@ -1,5 +1,9 @@
 {
   "name": "Modern City",
   "extends": "base",
+  "currency": {
+    "one": "dollar",
+    "many": "dollars"
+  },
   "_doc": "Today's city: its fighters, maps, scenarios, tournaments and campaigns, on the base library."
 }

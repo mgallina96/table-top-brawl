@@ -618,6 +618,40 @@
           "NRV": 1
         }
       }
+    },
+    {
+      "name": "money",
+      "tags": [
+        "light",
+        "stackable",
+        "money"
+      ],
+      "weight": 1,
+      "bundle": 100
+    },
+    {
+      "name": "till",
+      "tags": [
+        "bulky",
+        "container"
+      ],
+      "contents": [],
+      "lock": {
+        "stat": "TEC|STR",
+        "dc": 7
+      }
+    },
+    {
+      "name": "locker",
+      "tags": [
+        "bulky",
+        "container"
+      ],
+      "contents": [],
+      "lock": {
+        "stat": "TEC|STR",
+        "dc": 9
+      }
     }
   ]
 }
