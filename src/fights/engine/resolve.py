@@ -53,6 +53,8 @@ import os
 import re
 import sys
 import tempfile
+import threading
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from fractions import Fraction
@@ -3413,101 +3415,120 @@ def _cheapest_first(
     return spent, parent
 
 
-PATH_FIELDS = 256  # distance fields kept (the oldest goes first); a field is a few kilobytes
+PATH_CELLS = 1_000_000  # cells held by all the distance fields together (about 90 bytes each); oldest dropped first
 UNREACHABLE = 10**6  # steps_to() of a cell with no way to the goal
-_PATHS: dict = {}  # (id(grid), goal) -> (grid, {cell: steps}), in the order they were last asked for
-path_searches = 0  # how many fields were computed (tests read it)
+_PATHS: dict = {}  # (id(grid), goal[, n]) -> (grid, PathField), in the order they were last asked for or grew
+_PATH_LOCK = threading.RLock()  # the fight screen's AI worker and the main thread may grow the same field
+path_searches = 0  # how many fields were started (tests read it)
+path_cells = 0  # the cells the fields in _PATHS hold together
 
 
-def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> dict:
-    """The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross.
+class PathField(Mapping):
+    """{cell: cost} to one goal (path_steps()), searched only as far as the cells asked about need.
 
-    The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross (8 directions, a
-    corner can't be cut between two blocking cells, blocking cells excluded unless crossable, the goal never a
-    blocking cell), each cell entered on the way costing its `cost` (1 for floor, so a map without costs counts
-    steps): {cell: cost}, the goal itself 0, cells with no way there absent. Fighters don't block it (they move).
-    Computed once per map and goal, then reused. `n` > 1: the same for an n x n footprint, over its top-left
-    cells, to any top-left whose square covers `goal` (_big_steps()).
+    A bucketed cheapest-first search from the goal (every entry cost is at least 1), kept between lookups: once the
+    buckets below `k` are processed every cell whose cost is at most `k` is final, so a lookup processes buckets until
+    its cell is final or nothing is left, and the next lookup resumes from there. The distances are those of a search
+    of the whole map. Iterating, len() and so == finish the search first.
     """
-    global path_searches  # noqa: PLW0603  search counter the tests read
-    goal = tuple(goal)
-    key = (id(grid), goal) if n == 1 else (id(grid), goal, n)
-    hit = _PATHS.get(key)
-    if hit is not None and hit[0] is grid:
-        _PATHS[key] = _PATHS.pop(key)  # now the most recently used
-        return hit[1]
-    path_searches += 1
-    seen = _big_steps(grid, goal, n) if n > 1 else _one_steps(grid, goal)
-    _PATHS[key] = (grid, seen)
-    while len(_PATHS) > PATH_FIELDS:
-        del _PATHS[next(iter(_PATHS))]
-    return seen
 
+    def __init__(self, grid: dict, goal: tuple[int, int], n: int = 1, key: tuple | None = None) -> None:
+        """A field to `goal` for an n x n footprint, with only its start cells (cost 0) known.
 
-def _one_steps(grid: dict, goal: tuple[int, int]) -> dict:
-    """path_steps() for one cell: the bucket search from `goal` (uncached)."""
-    cells = grid["cells"]
-    steps = grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links
-    seen: dict = {}
-    if not blocking(grid, goal):
-        seen[goal] = 0
-        buckets, k = [[goal]], 0
-        while k < len(buckets):
-            for cur in buckets[k]:
-                if seen[cur] != k:
-                    continue
-                x, y = cur
-                step = k + cells[cur]["cost"]  # from a neighbour into `cur`
-                for dx, dy in steps.get(cur, _STEPS):
-                    n = (x + dx, y + dy)
-                    c = cells.get(n)
-                    if c is None or (c["blocks"] and not c["cross"]):
-                        continue
-                    if (
-                        dx
-                        and dy
-                        and cells.get((x + dx, y), {"blocks": True})["blocks"]
-                        and cells.get((x, y + dy), {"blocks": True})["blocks"]
-                    ):
-                        continue  # no cutting the corner between two walls
-                    old = seen.get(n)
-                    if old is None or step < old:
-                        seen[n] = step
-                        while len(buckets) <= step:
-                            buckets.append([])
-                        buckets[step].append(n)
-            k += 1
-    return seen
+        Args:
+            grid: The map.
+            goal: The goal cell.
+            n: The footprint's side; > 1 searches top-left cells of squares that cover `goal`.
+            key: The field's key in _PATHS (None: not cached).
+        """
+        self.grid, self.goal, self.n, self.key = grid, goal, n, key
+        if n > 1:
+            seeds = [p for p in square((goal[0] - n + 1, goal[1] - n + 1), n) if self._stands(p)]
+        else:
+            seeds = [] if blocking(grid, goal) else [goal]
+        self.seen: dict = dict.fromkeys(seeds, 0)  # cell -> the cheapest cost found so far (final when <= k)
+        self.buckets: list = [seeds]  # cost -> the cells reached at that cost (processed ones dropped)
+        self.k = 0  # the next bucket to process
+        self.exhausted = False
+        if not seeds:
+            self._done()
 
-
-def _big_steps(grid: dict, goal: tuple[int, int], n: int) -> dict:
-    """path_steps() for an n x n footprint: {top-left: cost} to cover `goal`, the squares that do 0.
-
-    A square stands where none of its cells is off the map or blocking (crossable ones are passed); a step costs the
-    highest `cost` among the cells it newly covers; no corner cut, no stairs.
-    """
-    cells = grid["cells"]
-
-    def passable(x: tuple[int, int]) -> bool:
-        e = cells.get(x)
+    def _passable(self, x: tuple[int, int]) -> bool:
+        """Whether `x` is on the map and walkable or crossable."""
+        e = self.grid["cells"].get(x)
         return e is not None and (not e["blocks"] or e["cross"])
 
-    def stands(p: tuple[int, int]) -> bool:
-        return all(passable(x) for x in square(p, n))
+    def _stands(self, p: tuple[int, int]) -> bool:
+        """Whether an n x n square with top-left `p` stands on the map (every cell passable)."""
+        return all(self._passable(x) for x in square(p, self.n))
 
-    seeds = [p for p in square((goal[0] - n + 1, goal[1] - n + 1), n) if stands(p)]
-    seen = dict.fromkeys(seeds, 0)
-    buckets, k = [list(seeds)], 0
-    while k < len(buckets):
+    def _never(self, cell: tuple[int, int] | None) -> bool:
+        """Whether `cell` can never have a distance (off the map, blocking and not crossable): no search needed."""
+        if cell is None:
+            return True
+        return not (self._passable(cell) if self.n == 1 else self._stands(cell))
+
+    def _done(self) -> None:
+        """Mark the search finished: every cell of `seen` is final (all below k)."""
+        self.exhausted, self.k, self.buckets = True, len(self.buckets), []
+
+    def _step(self) -> None:
+        """Process bucket k (the cells final at cost k), then move to the next."""
+        k = self.k
+        if self.n > 1:
+            self._big_bucket(k)
+        else:
+            self._one_bucket(k)
+        self.buckets[k] = None
+        if k + 1 >= len(self.buckets):
+            self._done()
+        else:
+            self.k = k + 1
+
+    def _one_bucket(self, k: int) -> None:
+        """Expand bucket k of a one-cell field (8 directions and a stair's links, no corner cut between walls)."""
+        cells, seen, buckets = self.grid["cells"], self.seen, self.buckets
+        steps = self.grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links
+        for cur in buckets[k]:
+            if seen[cur] != k:
+                continue
+            x, y = cur
+            step = k + cells[cur]["cost"]  # from a neighbour into `cur`
+            for dx, dy in steps.get(cur, _STEPS):
+                n = (x + dx, y + dy)
+                c = cells.get(n)
+                if c is None or (c["blocks"] and not c["cross"]):
+                    continue
+                if (
+                    dx
+                    and dy
+                    and cells.get((x + dx, y), {"blocks": True})["blocks"]
+                    and cells.get((x, y + dy), {"blocks": True})["blocks"]
+                ):
+                    continue  # no cutting the corner between two walls
+                old = seen.get(n)
+                if old is None or step < old:
+                    seen[n] = step
+                    while len(buckets) <= step:
+                        buckets.append([])
+                    buckets[step].append(n)
+
+    def _big_bucket(self, k: int) -> None:
+        """Expand bucket k of a footprint field.
+
+        A square stands where none of its cells is off the map or blocking (crossable ones are passed); a step costs
+        the highest `cost` among the cells it newly covers; no corner cut, no stairs.
+        """
+        cells, seen, buckets, n = self.grid["cells"], self.seen, self.buckets, self.n
         for cur in buckets[k]:
             if seen[cur] != k:
                 continue
             here = set(square(cur, n))
             for dx, dy in _STEPS:
                 nb = (cur[0] + dx, cur[1] + dy)
-                if not stands(nb):
+                if not self._stands(nb):
                     continue
-                if dx and dy and all(blocking(grid, x) for x in _corners(nb, -dx, -dy, n)):
+                if dx and dy and all(blocking(self.grid, x) for x in _corners(nb, -dx, -dy, n)):
                     continue
                 gone = set(square(nb, n))
                 step = k + max(cells[x]["cost"] for x in here if x not in gone)  # from nb into cur
@@ -3517,8 +3538,109 @@ def _big_steps(grid: dict, goal: tuple[int, int], n: int) -> dict:
                     while len(buckets) <= step:
                         buckets.append([])
                     buckets[step].append(nb)
-        k += 1
-    return seen
+
+    def _run(self, cell: tuple[int, int] | None) -> None:
+        """Process buckets until `cell` is final (None: until nothing is left), then report the growth to the cache."""
+        with _PATH_LOCK:
+            seen, before = self.seen, len(self.seen)
+            while not self.exhausted:
+                v = seen.get(cell)
+                if v is not None and v <= self.k:
+                    break
+                self._step()
+            if len(seen) != before:
+                _path_grew(self, len(seen) - before)
+
+    def get(self, cell: tuple[int, int] | None, default: int | None = None) -> int | None:
+        """The cost from `cell` to the goal, `default` when it has none.
+
+        Args:
+            cell: The cell asked about.
+            default: What a cell with no path gives.
+
+        Returns:
+            The cost, or `default`.
+        """
+        k = self.k  # read before the cost: a cost at most k was final when k was set (another thread may search on)
+        v = self.seen.get(cell)
+        if v is not None and v <= k:
+            return v
+        if self._never(cell):
+            return default
+        self._run(cell)
+        return self.seen.get(cell, default)
+
+    def __getitem__(self, cell: tuple[int, int]) -> int:
+        """The cost from `cell` to the goal; KeyError when it has none."""
+        v = self.get(cell)
+        if v is None:
+            raise KeyError(cell)
+        return v
+
+    def __contains__(self, cell: object) -> bool:
+        """Whether `cell` has a path to the goal."""
+        return self.get(cell) is not None  # type: ignore[arg-type]
+
+    def __iter__(self) -> Iterator:
+        """The cells with a path, once the whole search is done."""
+        self._run(None)
+        return iter(self.seen)
+
+    def __len__(self) -> int:
+        """How many cells have a path, once the whole search is done."""
+        self._run(None)
+        return len(self.seen)
+
+    def __repr__(self) -> str:
+        """The finished field, as a dict."""
+        return f"PathField({dict(self)!r})"
+
+
+def path_steps(grid: dict, goal: tuple[int, int], n: int = 1) -> PathField:
+    """The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross.
+
+    The cheapest cost from every cell to `goal` over the cells a fighter may walk or cross (8 directions, a
+    corner can't be cut between two blocking cells, blocking cells excluded unless crossable, the goal never a
+    blocking cell), each cell entered on the way costing its `cost` (1 for floor, so a map without costs counts
+    steps): {cell: cost}, the goal itself 0, cells with no way there absent. Fighters don't block it (they move).
+    A PathField: searched only as far as it is asked about, kept per map and goal in a cache bounded by PATH_CELLS
+    cells. `n` > 1: the same for an n x n footprint, over its top-left cells, to any top-left whose square covers
+    `goal`.
+    """
+    global path_searches, path_cells  # noqa: PLW0603  the cache's counters (the tests read them)
+    goal = tuple(goal)
+    key = (id(grid), goal) if n == 1 else (id(grid), goal, n)
+    with _PATH_LOCK:
+        hit = _PATHS.pop(key, None)
+        if hit is not None and hit[0] is grid:
+            _PATHS[key] = hit  # now the most recently used
+            return hit[1]
+        if hit is not None:  # another map that got the same id: its field goes
+            path_cells -= len(hit[1].seen)
+        path_searches += 1
+        field = PathField(grid, goal, n, key)
+        _PATHS[key] = (grid, field)
+        path_cells += len(field.seen)
+        _path_trim()
+        return field
+
+
+def _path_grew(field: PathField, grown: int) -> None:
+    """Count `grown` more cells for `field` (if it is still cached), make it the most recent and trim the cache."""
+    global path_cells  # noqa: PLW0603  the cache's cell counter
+    hit = _PATHS.get(field.key)
+    if hit is None or hit[1] is not field:
+        return  # dropped from the cache: no longer counted
+    path_cells += grown
+    _PATHS[field.key] = _PATHS.pop(field.key)
+    _path_trim()
+
+
+def _path_trim() -> None:
+    """Drop the least recently used fields until the cells held are within PATH_CELLS, never the most recent one."""
+    global path_cells  # noqa: PLW0603  the cache's cell counter
+    while path_cells > PATH_CELLS and len(_PATHS) > 1:
+        path_cells -= len(_PATHS.pop(next(iter(_PATHS)))[1].seen)
 
 
 def steps_to(grid: dict, cell: tuple[int, int], goal: tuple[int, int]) -> int:
