@@ -68,6 +68,19 @@
           "to": {
             "place": "the_park"
           }
+        },
+        {
+          "id": "lantern_door",
+          "name": "The Lantern",
+          "zone": [
+            9,
+            1,
+            9,
+            1
+          ],
+          "to": {
+            "place": "the_lantern"
+          }
         }
       ]
     }
@@ -89,6 +102,14 @@
       "win_text": "The wardens came in time.",
       "lose_text": "You left the park to the wolves.",
       "done_text": "The park is calm now."
+    },
+    {
+      "id": "the_lantern",
+      "name": "The Lantern",
+      "scenario": "The Lantern",
+      "peace": true,
+      "briefing": "Low light, a jukebox nobody feeds and a bouncer by the door. Nobody looks up when you come in.",
+      "lose_text": "The bouncer throws you out on the street."
     }
   ]
 }

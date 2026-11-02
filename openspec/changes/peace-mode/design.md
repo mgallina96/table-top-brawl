@@ -148,3 +148,50 @@ migration.
 
 None left from the proposal: the three were decided (the fight screen's peace state; only meaningful entries; light
 memory).
+
+## What changed in practice
+
+- **The hooks, matched to the code.** The peace state is `ScenarioState.peace` (the scenario record of
+  `fight.state`). The fight screen is `PeaceApp` in `ui/fight/peace.py` (a `StepApp`, beside the world's `PlaceApp`,
+  which stays for straight places and encounters); `place_app()` / `resumed_place_app()` pick it for a place in
+  progress with `peace`, and `fight_app()` takes the extra scenario state and the remembered ground. `FightApp` got
+  four small hooks a peaceful place overrides (`listed_actions()`, `actions_hint()`, `move_reach()`,
+  `map_picked()`); everything else of peace lives in `PeaceApp`.
+- **No turn order in peace, but an actor.** The panels, the roster and the map are built around "the actor", so in
+  peace `order` holds the present fighters (party first) and `turn` points at the highlighted party fighter; no
+  initiative is rolled, nothing of it is written to the state, and `turn_no` is kept at least 1 for the panels and
+  given back when a fight starts. Picking the highlighted fighter: Enter on them on the map, or `Y`.
+- **Keys.** `F`, `L`, `y` and `Y` are `PeaceApp`'s own bindings, shown only in peace (`check_action()`); outside it
+  `F` still focuses the fighters and `L` still pans the focused map. Putting them in the fight screen's `KEY_GROUPS`
+  would have bound `F` twice on every fight screen (the panel-key checks refuse it). The keys screen and the
+  manual's key reference list them as "A peaceful place"; the talk is `TalkScreen`.
+- **A peace action is a whole `Session.act()`.** `R.resolve()` always ends with the actor's end of turn (there is no
+  switch), so a pick-up or a kit in peace runs it: in practice nothing ticks in peace. No other fighter gets an upkeep.
+- **The brawl's `by` is `fighter` / `preset`.** An entry's `by` already says who gave the command (the player or the
+  DM), so a `brawl` names who started it in `fighter` (and `who`, their name) or `preset`, with `how`; a trigger's
+  `brawl` carries the trigger's `text`. `talk` and `take` carry `who` too, and every visit entry the place's `name`:
+  `told()` reads entries only, with no world and no names. They also carry `fight_seq`, the fight log's entry they go
+  with, which the fight screen's undo reads.
+- **A grudge's `brawl` is written by the app at its start**, not by the loop before it, so a quit before the fight
+  is saved leaves only the `enter`, which the loop takes back as for any place.
+- **Undo in peace** cuts the fight log back to the last `place` or `act` after the peace state began (a pick-up's
+  narrator `say` goes with its `act`), or to a talk's `say`; it never crosses a `brawl`. Talks undo too, though the
+  spec names only moves, pick-ups and tends.
+- **The fight in a peaceful place** ignores the waves as well as the objectives (they are written for a straight
+  fight). A party fighter who fled is back in by the place's exit at the calm, on the free cell nearest it (the cell
+  they fled from isn't kept once they are off the map).
+- **A place's `places` facts also keep its `map`** (the scenario's map path when they were written), which the load
+  check compares with the scenario's map now to drop a stale ground.
+- **Talking needs a preset `id`**: the place remembers and the chronicle names presets by id. A greeting on a preset
+  without one is still legal, but nobody can talk to them.
+- **Tests.** The scenarios whose flow lives in `PeaceApp` (moving, the kit, the punch, the trigger, the calm, thrown
+  out, leaving, talking, undo, resume, the grudge, a scenario played on its own) are tested on the screen in
+  `tests/test_peace_screens.py`; the lint, the chronicle, the facts and the words in `tests/test_peace.py`; the
+  editor in `tests/test_editor_peace.py`. The shared tavern (`tests/tavern.py`) is written into each test's tmp_path
+  rather than added to the fixtures, so no existing listing of the fixtures moves. `test_a_fresh_chronicle` now
+  expects the state's new `places`.
+- **The editor**: the place form's `peace` tick; a preset's greeting and an answers line (`Two beers.; Or what? >
+  fight`, like the encounter tables' line of text); the placer's `x` marks a trigger zone and `X` clears them (a
+  trigger's text is written in the JSON tab).
+- **Content**: Harbor County's **The Lantern** (the Dive Bar map, entered from the harbor city's cell 9,1): a
+  passive barman and a regular with greetings, a defensive bouncer, the floor behind the bar a trigger zone.

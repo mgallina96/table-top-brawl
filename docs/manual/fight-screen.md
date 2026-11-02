@@ -15,6 +15,18 @@ From the top:
 - **The footer** shows the keys of every turn: `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys,
   ctrl+q Quit. Every other key works too; `?` lists them all ([Keys](keys.md)).
 
+## A peaceful place
+
+In a world's [peaceful place](worlds.md#peaceful-places) the screen opens **in peace**: the sub-title says "In
+peace", the roster lists the party first with no initiative, and the turn panel is about the highlighted party
+fighter. Its action list holds only what peace offers (picking things up, a kit, patching up), played at once with
+`x`; Enter on the map walks the highlighted fighter to any cell a way leads to, or highlights the party fighter who
+stands there. The footer adds `F` Pick a fight (the whole action list: an attack played from it is the opening blow),
+`L` Leave (a party fighter on an exit cell) and `y` Talk; `Y` highlights the next party fighter. When a fight breaks
+out the screen is an ordinary fight on the same map until things calm down, then in peace again.
+
+![A peaceful place: the Lantern in peace](images/peace.svg)
+
 ## From the keyboard
 
 Every pane has a key, written at the end of its border title: `a` the action list, `m` the map, `F` the fighters, `D`

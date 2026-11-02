@@ -1,0 +1,62 @@
+{
+  "name": "The Lantern",
+  "briefing": "A dive bar by the docks: a barman who has seen it all, a bouncer who would rather not see more.",
+  "map": "595d8d6d-0887-4f82-94da-04021c8f849d.json",
+  "tags": [],
+  "fighters": [
+    {
+      "id": "barman",
+      "creature": "man",
+      "at": [12, 4],
+      "side": "bar",
+      "attitude": "passive",
+      "greeting": {
+        "text": "What'll it be? Kitchen's closed, the beer isn't.",
+        "choices": [
+          {"text": "Two beers.", "then": "end"},
+          {"text": "Seen anything odd on the docks?", "then": "end"},
+          {"text": "Nothing. We're leaving.", "then": "leave"}
+        ]
+      }
+    },
+    {
+      "id": "bouncer",
+      "creature": "thug",
+      "at": [9, 12],
+      "side": "bar",
+      "attitude": "defensive",
+      "greeting": {
+        "text": "No trouble in here. Understood?",
+        "choices": [
+          {"text": "Understood.", "then": "end"},
+          {"text": "Or what?", "then": "fight"}
+        ]
+      }
+    },
+    {
+      "id": "regular",
+      "creature": "woman",
+      "at": [21, 2],
+      "side": "bar",
+      "attitude": "passive",
+      "greeting": {
+        "text": "Buy me a drink and I'll tell you about the dogs in the back alley."
+      }
+    }
+  ],
+  "objects": [
+    {"name": "beer bottle", "at": [6, 2]},
+    {"name": "beer bottle", "at": [19, 11]}
+  ],
+  "slots": [
+    {"label": "First in", "side": "players", "zone": [10, 11, 15, 12]},
+    {"label": "Second in", "side": "players", "zone": [10, 11, 15, 12]}
+  ],
+  "objectives": [
+    {"type": "defeat", "side": "players", "text": "the bar is cleared"},
+    {"type": "last_side", "side": "bar", "text": "the regulars throw you out"}
+  ],
+  "triggers": [
+    {"zone": [9, 4, 16, 9], "text": "\"Hey! Behind the bar is staff only.\""}
+  ]
+}

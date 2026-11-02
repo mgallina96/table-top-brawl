@@ -321,6 +321,23 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `esc` | Back |
 
+### A peaceful place
+
+| Keys | What they do |
+| --- | --- |
+| `F` | In peace: the whole action list; an attack starts the fight |
+| `L` | In peace, a party fighter on an exit: the party leaves the place |
+| `y` | In peace: talk to the one next to the fighter with something to say |
+| `Y` | Next party fighter |
+| `F` | Fighters (in a fight) |
+| `⏎` | Back to the map |
+
+### Talk
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Say nothing |
+
 ## The editor
 
 ### Everywhere
@@ -403,6 +420,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `z` | Zone |
 | `y` | Party zone |
 | `Y` | Clear party zone |
+| `x` | Trigger zone |
+| `X` | Clear trigger zones |
 | `c` | Clear slot |
 | `del` | Remove |
 | `v` | Overview |
