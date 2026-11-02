@@ -447,6 +447,19 @@ def test_the_dragon_fits_its_lair_but_not_the_tunnel():
     assert grid["dark"]
 
 
+CIVILIAN_TOP_STAT = 5  # an ordinary person: no stat above this
+
+
+@pytest.mark.parametrize("cid", ["man", "woman"])
+def test_ordinary_people_are_civilians_not_fighters(cid):
+    t = R.creature_template(cid)
+    assert t["creature_type"] == "humanoid"
+    assert "civilian" in t["tags"]
+    assert t.get("willing_to_yield", True)
+    assert max(t["stats"].values()) <= CIVILIAN_TOP_STAT
+    assert len(t["actions"]) == 1
+
+
 def test_the_siege_mech():
     mech = R.creature_template("siege_mech")
     assert (mech["size"], mech["creature_type"], mech["willing_to_yield"]) == ("huge", "construct", False)

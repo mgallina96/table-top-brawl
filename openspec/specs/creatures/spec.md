@@ -204,6 +204,16 @@ refused while winded and winding the dragon after).
 - **WHEN** the dragon is placed on the Dragon's Lair map
 - **THEN** it fits on its hoard, and no cell of the 2-wide tunnel or the cave's narrow end takes its 3×3 square
 
+### Requirement: Ordinary people
+
+The common creatures SHALL include the `man` and the `woman`, humanoid non-fighters (no stat above 5, NRV 3) tagged
+`civilian`, willing to yield, each with one untrained strike of their own on top of the common pool.
+
+#### Scenario: A bystander to protect
+
+- **WHEN** a scenario brings a `woman` as a preset and a `protect` objective names her
+- **THEN** she spawns as "Woman 1" with the `civilian` tag and every common action a person can use
+
 ### Requirement: The siege mech
 
 The common creatures SHALL include the `siege_mech`, a huge construct that never yields, with its own piston fist, a

@@ -1,6 +1,6 @@
 # Creatures
 
-Wolves, guard dogs, rats, a bear, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a thug, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
+Wolves, guard dogs, rats, a bear, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a thug, an ordinary man and woman, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
 `data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
 "Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
@@ -63,7 +63,9 @@ their tools (the ninja objects in `objects.json`, picked up like any other): the
 with any blade and blinds with a smoke bomb, and bare-handed has a knife-hand chop and a shadow step that slips away
 at speed; the **kunoichi** slows and poisons people with a blowgun's needle, stabs with a pair of kunai and chokes someone
 out from a clinch with a garrote wire, and bare-handed has a pressure point that winds and a flying scissors
-takedown; all five use the common actions a person can, too) and `traps.json`.
+takedown; all five use the common actions a person can, too; and two ordinary people, the **man** and the
+**woman**, no fighters, tagged `civilian`, for bystanders and for someone to rescue or protect, with an untrained
+wild swing and a wild slap) and `traps.json`.
 
 In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
 uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template

@@ -1,5 +1,5 @@
 {
-  "_doc": "Generic human enemies: humanoid creatures that get the common actions a person can use, plus their own.",
+  "_doc": "Generic humans, enemies and ordinary people (bystanders, someone to rescue or protect): humanoid creatures that get the common actions a person can use, plus their own.",
   "creatures": [
     {
       "id": "thug",
@@ -639,6 +639,109 @@
             }
           ]
         }
+      ]
+    },
+    {
+      "id": "man",
+      "name": "Man",
+      "creature_type": "humanoid",
+      "description": "an ordinary man in everyday clothes, no fighter, more used to a desk than a brawl",
+      "stats": {
+        "STR": 5,
+        "AGI": 4,
+        "END": 4,
+        "TEC": 2,
+        "WIT": 4,
+        "NRV": 3
+      },
+      "actions": [
+        {
+          "id": "wild_swing",
+          "name": "wild swing",
+          "description": "shuts his eyes and swings a fist round in a wide, untrained arc",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6",
+              "stat": "STR"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "off_balance"
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "male",
+        "civilian"
+      ]
+    },
+    {
+      "id": "woman",
+      "name": "Woman",
+      "creature_type": "humanoid",
+      "description": "an ordinary woman in everyday clothes, no fighter, who would rather be anywhere else",
+      "stats": {
+        "STR": 3,
+        "AGI": 5,
+        "END": 4,
+        "TEC": 2,
+        "WIT": 5,
+        "NRV": 3
+      },
+      "actions": [
+        {
+          "id": "wild_slap",
+          "name": "wild slap",
+          "description": "lashes out with an open hand, more fright than skill behind it",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 1,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "condition",
+              "cond": "rattled",
+              "min_margin": 3
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "off_balance"
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "female",
+        "civilian"
       ]
     }
   ]
