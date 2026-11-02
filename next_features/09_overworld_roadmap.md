@@ -12,7 +12,7 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 2    | `world-and-chronicle`                    | done (2026-11-02)             | settings                                |
 | 2    | `party-and-scenario-rating`              | done (2026-11-02)             | - (uses ai-stances)                     |
 | 3    | `rest-and-risk`                          | done (2026-11-02)             | world-and-chronicle                     |
-| 4    | `peace-mode`                             | proposal only                 | world-and-chronicle                     |
+| 4    | `peace-mode`                             | full artifacts                | world-and-chronicle                     |
 | 5    | `money-and-loot`                         | proposal only                 | world-and-chronicle, peace-mode         |
 | 6    | `npcs-and-shops`                         | proposal only                 | peace-mode, money-and-loot              |
 | 7    | `arcs`                                   | proposal only                 | world-and-chronicle, npcs-and-shops     |
