@@ -158,5 +158,7 @@ objective for a side with nobody able to fight, a large or huge preset whose squ
 starts (a room whose only door is one cell wide), and the map's own warnings. A big wave fighter whose cell is taken
 arrives on the nearest cell where its whole square is free.
 
-The three shipped scenarios are worth reading: **Dogs in the Alley** (escape or defeat, a fourth dog in round 4),
-**Wolves in the Park** (above) and **Death Match** (two slots at opposite gates, blade traps, lethality dead).
+Four shipped scenarios are worth reading: **Dogs in the Alley** (escape or defeat, a fourth dog in round 4),
+**Wolves in the Park** (above), **Death Match** (two slots at opposite gates, blade traps, lethality dead) and
+**Dragon's Lair** (a party of four against a huge dragon on its hoard, two drakes once you are in the cave, and a
+tunnel too narrow for the dragon to follow).

@@ -1,0 +1,28 @@
+{
+  "name": "Dragon's Lair",
+  "briefing": "The tunnel opens on a cavern lit red by the lava. On a slope of gold at the far end something the size of a barn lifts its head.",
+  "map": "6aca36c3-cc95-4636-9f8b-3568591fd236.json",
+  "tags": [],
+  "fighters": [
+    {"id": "dragon", "creature": "dragon", "at": [28, 3], "side": "lair", "lethality": "dead"}
+  ],
+  "objects": [
+    {"name": "greatsword", "at": [5, 8]},
+    {"name": "hunting bow", "at": [7, 17]},
+    {"name": "field dressing", "at": [12, 18]},
+    {"name": "water bucket", "at": [9, 13]}
+  ],
+  "slots": [
+    {"label": "Lead", "side": "players", "zone": [9, 19, 10, 22]},
+    {"label": "Second", "side": "players", "zone": [9, 19, 10, 22]},
+    {"label": "Third", "side": "players", "zone": [9, 19, 10, 22]},
+    {"label": "Fourth", "side": "players", "zone": [9, 19, 10, 22]}
+  ],
+  "objectives": [
+    {"type": "defeat", "side": "players", "who": ["dragon"], "text": "the dragon lies still on its gold"},
+    {"type": "last_side", "side": "lair", "text": "the lair keeps their bones"}
+  ],
+  "waves": [
+    {"when": {"entered": [12, 7, 22, 14], "side": "players"}, "message": "Two drakes crawl out from under the gold, hissing smoke.", "fighters": [{"creature": "drake", "at": [24, 6], "side": "lair"}, {"creature": "drake", "at": [32, 7], "side": "lair"}]}
+  ]
+}
