@@ -17,7 +17,7 @@ from fights.engine import rating as RT
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from conftest import use_grid
+from conftest import action, use_grid
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
@@ -218,3 +218,149 @@ def test_candidate_pickers_play_legal_repeatable_duels():
     one = RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
     assert one == RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
     assert one["own_turns"] and sum(one["used"].values()) == one["own_turns"]
+
+
+# =========================================================================== party-and-scenario-rating: the single
+# rating's refinements (roster, gated actions, the tag-matched ladder, map and scene tags) and the command line
+
+
+def own(c: dict, *acts: dict) -> dict:
+    """`c` with these own actions (source: own)."""
+    return {**c, "actions": [{**a, "source": "own"} for a in acts]}
+
+
+class TestRoster:
+    def test_not_its_own_opponent(self):
+        """A sheet of the fixture fighters folder against that folder: every other sheet, itself left out."""
+        paths_ = sorted(str(p) for p in (paths.DATA / "fighters").glob("*.json"))
+        roster = [R.load(p) for p in paths_]
+        r = RT.roster(R.load(paths_[0]), roster, n=1)
+        assert r["of"] == len(paths_) - 1 and len(r["members"]) == len(paths_) - 1
+        assert 0 <= r["beats"] <= r["of"] and 0 <= r["score"] <= 1
+        unsaved = {k: v for k, v in roster[0].items() if k != "_path"}  # an editor sheet: left out by name
+        assert len(RT.roster_of(unsaved, roster)) == len(paths_) - 1
+        assert RT.roster_text({"beats": 7, "of": 12, "score": 0.61}) == "beats 7 of 12, 61% of duels"
+
+    @pytest.mark.slow
+    def test_strong_beats_more(self):
+        roster = [R.load(str(p)) for p in sorted((paths.DATA / "fighters").glob("*.json"))]
+        strong, weak = RT.roster(B.baseline(9), roster, n=4), RT.roster(B.baseline(2), roster, n=4)
+        assert strong["beats"] > weak["beats"]
+
+    def test_progress_and_stop(self):
+        roster = [B.baseline(3, "Three"), B.baseline(4, "Four")]
+        seen = []
+        r = RT.roster(B.baseline(5), roster, n=1, progress=seen.append)
+        assert [len(p["members"]) for p in seen] == [1, 2] and r["of"] == 2
+        assert RT.roster(B.baseline(5), roster, n=1, stop=lambda: True) is None
+
+
+class TestGated:
+    def test_a_move_for_beasts(self):
+        beastly = action(id="hamstring", requires={"target_type": ["beast"]})
+        c = own(B.baseline(5), beastly, action(id="a"), action(id="b"), action(id="c"))
+        g = RT.gated(c)
+        assert [aid for aid, _ in g["actions"]] == ["hamstring"] and g["share"] == 0.25
+        assert "defender: beast" in g["actions"][0][1]
+        assert "hamstring" in RT.gated_text(g) and "25%" in RT.gated_text(g)
+
+    def test_nothing_gated(self):
+        g = RT.gated(own(B.baseline(5), action(id="a"), action(id="b")))
+        assert g["actions"] == [] and g["share"] == 0 and RT.gated_text(g) == ""
+
+    def test_tags_and_sizes(self):
+        c = own(B.baseline(5), action(id="opener", requires={"target_tags": ["armored"]}),
+                action(id="either", requires={"target_tags_any": ["wolf", "undead"]}),
+                action(id="not_these", requires={"target_tags_not": ["armored"]}),
+                action(id="giant_killer", requires={"target_size": {"min": "large"}}),
+                action(id="bully", requires={"target_vs_self": "smaller"}))
+        got = [aid for aid, _ in RT.gated(c)["actions"]]
+        assert got == ["opener", "either", "giant_killer", "bully"]
+
+
+class TestMatchedTags:
+    def test_gated_moves_get_used(self):
+        opener = action(id="can_opener", requires={"target_tags": ["armored"]}, damage="3d6", cost=0)
+        c = own(B.baseline(5), opener)
+        assert RT.matched_tags(c) == ["armored"]
+        r = RT.rate(c, n=4, tags=RT.matched_tags(c))
+        assert "can_opener" in dict(r["breakdown"]["used"])
+
+    def test_an_excluded_tag_is_never_given(self):
+        c = own(B.baseline(5), action(id="opener", requires={"target_tags": ["armored", "slow"]}),
+                action(id="soft", requires={"target_tags_not": ["armored"]}),
+                action(id="any", requires={"target_tags_any": [["undead", "slow"], "wolf"]}))
+        assert RT.matched_tags(c) == ["slow", "undead"]
+        assert "armored" not in RT.opponent(5, RT.matched_tags(c)).get("tags", [])
+
+
+class TestScene:
+    def test_throwing_dirt(self):
+        """throw_dirt needs the scene tag `blinding`: used when the duels have it, never without."""
+        c = B.baseline(5)
+        with_dirt = RT.rate(c, n=4, env=["blinding"])
+        without = RT.rate(c, n=4)
+        assert "throw_dirt" in dict(with_dirt["breakdown"]["used"])
+        assert "throw_dirt" not in dict(without["breakdown"]["used"])
+
+    def test_default_unchanged(self):
+        """No map and no scene tags: the numbers the rating gave before party-and-scenario-rating."""
+        r = RT.rate(sheet("aida_grassi"), n=4)
+        assert (r["level"], r["low"], r["high"], r["rungs"]) == (5.0, 4.5, 5.5, {5: 0.5, 6: 0.0})
+        assert r["breakdown"]["used"][:2] == [("low_blow", 0.5), ("compel_duel", pytest.approx(0.2571428571428571))]
+        assert r == RT.rate(sheet("aida_grassi"), n=4, grid=R.default_grid(), env=())
+
+    def test_on_a_map(self):
+        """A duel on a given map: the two start on free cells of it."""
+        grid = R.load_map(paths.DATA / "maps" / "alley.json")
+        res = RT.duel(B.baseline(5), B.baseline(5), 0, R.common_actions(), max_turns=4, grid=grid)
+        assert res["turns"] == 4
+
+
+class TestCommandLine:
+    def test_a_party_in_a_scenario(self, capsys):
+        assert RT.main(["--party", "Aida Grassi", "--party", "Zoie Ross", "--scenario", "Dogs in the Alley",
+                        "-n", "2", "-j", "1"]) == 0
+        out = capsys.readouterr().out
+        assert "score" in out and "deaths" in out and any(b in out for b in ("trivial", "easy", "hard", "deadly"))
+        for name in ("Aida Grassi", "Zoie Ross", "Guard dog 1", "Guard dog 2", "Guard dog 3"):
+            assert name in out
+
+    def test_a_scenario_alone(self, capsys):
+        assert RT.main(["--scenario", "Dogs in the Alley", "-n", "1", "-j", "1"]) == 0
+        assert "for 2" in capsys.readouterr().out
+
+    @pytest.mark.slow
+    def test_wolves_alone(self, capsys):
+        assert RT.main(["--scenario", "Wolves in the Park", "-n", "4"]) == 0
+        assert "for 3" in capsys.readouterr().out
+
+    def test_a_pack(self, capsys):
+        assert RT.main(["--creature", "rat", "--pack", "-n", "6", "-j", "1"]) == 0
+        out = capsys.readouterr().out
+        assert "rat" in out and "level" in out and "pack:" in out
+
+    def test_a_party_level(self, capsys):
+        assert RT.main(["--party", "creature:rat", "-n", "2", "-j", "1"]) == 0
+        assert "for 1" in capsys.readouterr().out
+
+    def test_quick(self, capsys):
+        assert RT.main(["--party", "creature:rat", "--scenario", "Dogs in the Alley", "--quick", "-n", "1",
+                        "-j", "1"]) == 0
+        assert "simulate: the party has 1, the scenario rates for 2" not in capsys.readouterr().out
+
+    def test_party_status(self, capsys, tmp_path):
+        """--party-status: a campaign folder's living party, hurt as it is."""
+        from fights.engine import campaign as C
+
+        record = C.load_campaign(paths.DATA / "campaigns" / "fixture_night.json")
+        state = C.CampaignState.start(tmp_path / "camp", record,
+                                      [{"name": "Aida Grassi", "sheet": str(paths.DATA / "fighters" / "aida_grassi.json")}])
+        fid = state.party[0]
+        st = R.fresh_status(R.load(state.sheet_for(fid)))
+        st["hp"] = 5
+        state.status[fid] = st
+        state.save()
+        assert RT.main(["--party-status", str(tmp_path / "camp"), "--scenario", "Dogs in the Alley",
+                        "-n", "1", "-j", "1"]) == 0
+        assert "Aida Grassi" in capsys.readouterr().out
