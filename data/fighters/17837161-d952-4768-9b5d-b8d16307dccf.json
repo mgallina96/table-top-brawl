@@ -156,6 +156,9 @@
         "defense": "AGI",
         "to_hit": 2
       },
+      "requires": {
+        "target_vs_self": "not_larger"
+      },
       "on_hit": [
         {
           "step": "damage",
