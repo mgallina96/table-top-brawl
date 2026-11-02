@@ -1,5 +1,5 @@
 {
-  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (python -m engine.resolve spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do), inflicts (conditions a hit gives: a name, or {cond, min_margin, turns}; a torch burns, a bucket soaks). A consumable (tag consumable) has use (what using it does: heal dice, stamina, remove and gives conditions, hurt HP; a downside may carry a check {stat, dc} that avoids it) and uses (how many times, default 1), used with use_item and use_item_on. A piece of equipment (tag equipment) has wear (its slot head, body, hands, feet or accessory, and any of stats, soak by damage kind, mods to attack and defense, immune and resist conditions), put on with wear and taken off with take_off.",
+  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (python -m engine.resolve spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do), inflicts (conditions a hit gives: a name, or {cond, min_margin, turns}; a torch burns, a bucket soaks). A consumable (tag consumable) has use (what using it does: heal dice, stamina, remove and gives conditions, hurt HP; a downside may carry a check {stat, dc} that avoids it) and uses (how many times, default 1), used with use_item and use_item_on. A piece of equipment (tag equipment) has wear (its slot head, body, hands, feet or accessory, and any of stats, soak by damage kind, mods to attack and defense, immune and resist conditions), put on with wear and taken off with take_off. An object's value is what it is worth in the setting's currency, per unit of a stack (absent: worthless, not for sale on someone else's side in a trade); money has none.",
   "objects": [
     {
       "name": "small stone",
@@ -8,7 +8,8 @@
         "throwable",
         "swingable"
       ],
-      "damage": "1d4"
+      "damage": "1d4",
+      "value": 0
     },
     {
       "name": "big stone",
@@ -19,7 +20,8 @@
       ],
       "requires": {
         "STR": 5
-      }
+      },
+      "value": 0
     },
     {
       "name": "brick",
@@ -31,7 +33,8 @@
       "requires": {
         "STR": 3
       },
-      "damage": "1d6"
+      "damage": "1d6",
+      "value": 1
     },
     {
       "name": "beer bottle",
@@ -40,7 +43,8 @@
         "throwable",
         "swingable",
         "breakable"
-      ]
+      ],
+      "value": 3
     },
     {
       "name": "chair",
@@ -51,7 +55,8 @@
       ],
       "requires": {
         "STR": 3
-      }
+      },
+      "value": 15
     },
     {
       "name": "bar stool",
@@ -62,7 +67,8 @@
       ],
       "requires": {
         "STR": 4
-      }
+      },
+      "value": 20
     },
     {
       "name": "frying pan",
@@ -72,7 +78,8 @@
       "requires": {
         "STR": 3
       },
-      "damage": "1d6"
+      "damage": "1d6",
+      "value": 12
     },
     {
       "name": "wrench",
@@ -82,7 +89,8 @@
       "requires": {
         "STR": 3
       },
-      "damage": "1d6"
+      "damage": "1d6",
+      "value": 10
     },
     {
       "name": "iron pipe",
@@ -92,7 +100,8 @@
       "requires": {
         "STR": 4
       },
-      "damage": "1d8"
+      "damage": "1d8",
+      "value": 5
     },
     {
       "name": "baseball bat",
@@ -102,7 +111,8 @@
       "requires": {
         "STR": 4
       },
-      "damage": "1d8"
+      "damage": "1d8",
+      "value": 25
     },
     {
       "name": "pocket knife",
@@ -111,7 +121,8 @@
         "sharp",
         "swingable"
       ],
-      "damage": "1d4"
+      "damage": "1d4",
+      "value": 10
     },
     {
       "name": "kitchen knife",
@@ -120,7 +131,8 @@
         "swingable"
       ],
       "damage": "1d6",
-      "damage_stat": "STR|TEC"
+      "damage_stat": "STR|TEC",
+      "value": 6
     },
     {
       "name": "katana",
@@ -132,7 +144,8 @@
         "TEC": 6
       },
       "damage": "3d8",
-      "damage_stat": "TEC"
+      "damage_stat": "TEC",
+      "value": 300
     },
     {
       "name": "greatsword",
@@ -145,7 +158,8 @@
         "TEC": 5
       },
       "damage": "1d12",
-      "damage_stat": "STR|TEC"
+      "damage_stat": "STR|TEC",
+      "value": 400
     },
     {
       "name": "pistol",
@@ -153,7 +167,8 @@
         "ranged"
       ],
       "damage": "4d10",
-      "bleeds": true
+      "bleeds": true,
+      "value": 250
     },
     {
       "name": "hunting bow",
@@ -169,7 +184,8 @@
         "striking": -2,
         "clinch": -6
       },
-      "bleeds": true
+      "bleeds": true,
+      "value": 120
     },
     {
       "name": "sling",
@@ -180,7 +196,8 @@
       "range_mod": {
         "striking": -1,
         "clinch": -4
-      }
+      },
+      "value": 5
     },
     {
       "name": "shuriken",
@@ -190,7 +207,8 @@
         "sharp",
         "shuriken"
       ],
-      "damage": "1d4"
+      "damage": "1d4",
+      "value": 4
     },
     {
       "name": "ninjato",
@@ -202,7 +220,8 @@
         "TEC": 5
       },
       "damage": "1d10",
-      "damage_stat": "STR|TEC"
+      "damage_stat": "STR|TEC",
+      "value": 250
     },
     {
       "name": "kunai",
@@ -213,7 +232,8 @@
         "swingable",
         "kunai"
       ],
-      "damage": "1d4"
+      "damage": "1d4",
+      "value": 6
     },
     {
       "name": "smoke bomb",
@@ -222,21 +242,24 @@
         "throwable",
         "breakable",
         "smoke"
-      ]
+      ],
+      "value": 15
     },
     {
       "name": "blowgun",
       "tags": [
         "light",
         "blowgun"
-      ]
+      ],
+      "value": 20
     },
     {
       "name": "garrote wire",
       "tags": [
         "light",
         "cord"
-      ]
+      ],
+      "value": 5
     },
     {
       "name": "pool cue",
@@ -248,7 +271,8 @@
       "requires": {
         "STR": 2
       },
-      "damage": "1d6"
+      "damage": "1d6",
+      "value": 20
     },
     {
       "name": "ashtray",
@@ -258,7 +282,8 @@
         "swingable",
         "breakable"
       ],
-      "damage": "1d4"
+      "damage": "1d4",
+      "value": 2
     },
     {
       "name": "dumbbell",
@@ -270,7 +295,8 @@
       "requires": {
         "STR": 5
       },
-      "damage": "1d8"
+      "damage": "1d8",
+      "value": 30
     },
     {
       "name": "weight plate",
@@ -282,7 +308,8 @@
       "requires": {
         "STR": 4
       },
-      "damage": "1d6"
+      "damage": "1d6",
+      "value": 20
     },
     {
       "name": "basketball",
@@ -291,7 +318,8 @@
         "throwable",
         "bulky"
       ],
-      "damage": "1d8"
+      "damage": "1d8",
+      "value": 15
     },
     {
       "name": "torch",
@@ -305,7 +333,8 @@
           "cond": "burning",
           "min_margin": 2
         }
-      ]
+      ],
+      "value": 3
     },
     {
       "name": "molotov",
@@ -318,7 +347,8 @@
       "damage": "1d4",
       "inflicts": [
         "burning"
-      ]
+      ],
+      "value": 5
     },
     {
       "name": "water bucket",
@@ -333,7 +363,8 @@
       "damage": "1d4",
       "inflicts": [
         "wet"
-      ]
+      ],
+      "value": 4
     },
     {
       "name": "poisoned dagger",
@@ -348,7 +379,8 @@
           "cond": "poisoned",
           "min_margin": 2
         }
-      ]
+      ],
+      "value": 40
     },
     {
       "name": "bandage",
@@ -361,7 +393,8 @@
         "remove": [
           "bleeding"
         ]
-      }
+      },
+      "value": 4
     },
     {
       "name": "first aid kit",
@@ -375,7 +408,8 @@
         "remove": [
           "bleeding"
         ]
-      }
+      },
+      "value": 25
     },
     {
       "name": "field dressing",
@@ -391,7 +425,8 @@
         "gives": [
           "slowed"
         ]
-      }
+      },
+      "value": 6
     },
     {
       "name": "painkillers",
@@ -401,7 +436,8 @@
       ],
       "use": {
         "heal": "2d4"
-      }
+      },
+      "value": 8
     },
     {
       "name": "antidote",
@@ -415,7 +451,8 @@
         "remove": [
           "poisoned"
         ]
-      }
+      },
+      "value": 20
     },
     {
       "name": "smelling salts",
@@ -430,7 +467,8 @@
           "rattled",
           "unconscious"
         ]
-      }
+      },
+      "value": 5
     },
     {
       "name": "hip flask",
@@ -442,7 +480,8 @@
       "uses": 3,
       "use": {
         "stamina": 3
-      }
+      },
+      "value": 10
     },
     {
       "name": "moonshine",
@@ -463,7 +502,8 @@
             }
           }
         ]
-      }
+      },
+      "value": 6
     },
     {
       "name": "adrenaline shot",
@@ -477,7 +517,8 @@
           "hastened"
         ],
         "hurt": 2
-      }
+      },
+      "value": 40
     },
     {
       "name": "leather jacket",
@@ -491,7 +532,8 @@
           "blunt": 1,
           "sharp": 1
         }
-      }
+      },
+      "value": 60
     },
     {
       "name": "kevlar vest",
@@ -508,7 +550,8 @@
           "shot": 3,
           "sharp": 1
         }
-      }
+      },
+      "value": 200
     },
     {
       "name": "motorcycle helmet",
@@ -531,7 +574,8 @@
             }
           }
         ]
-      }
+      },
+      "value": 80
     },
     {
       "name": "gas mask",
@@ -549,7 +593,8 @@
           "poisoned",
           "blinded"
         ]
-      }
+      },
+      "value": 50
     },
     {
       "name": "work gloves",
@@ -565,7 +610,8 @@
             "grapple": 1
           }
         }
-      }
+      },
+      "value": 10
     },
     {
       "name": "brass knuckles",
@@ -581,7 +627,8 @@
             "strike": 1
           }
         }
-      }
+      },
+      "value": 15
     },
     {
       "name": "steel-toe boots",
@@ -603,7 +650,8 @@
             }
           }
         ]
-      }
+      },
+      "value": 50
     },
     {
       "name": "lucky charm",
@@ -617,7 +665,8 @@
         "stats": {
           "NRV": 1
         }
-      }
+      },
+      "value": 5
     },
     {
       "name": "money",

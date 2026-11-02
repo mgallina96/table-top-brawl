@@ -17,7 +17,16 @@
           {"text": "Seen anything odd on the docks?", "then": "end"},
           {"text": "Nothing. We're leaving.", "then": "leave"}
         ]
-      }
+      },
+      "pack": [
+        {"name": "hip flask", "tags": ["light", "throwable", "consumable"], "uses": 3, "use": {"stamina": 3}, "value": 10},
+        {"name": "hip flask", "tags": ["light", "throwable", "consumable"], "uses": 3, "use": {"stamina": 3}, "value": 10},
+        {"name": "moonshine", "tags": ["light", "throwable", "breakable", "consumable"], "use": {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}]}, "value": 6},
+        {"name": "moonshine", "tags": ["light", "throwable", "breakable", "consumable"], "use": {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}]}, "value": 6},
+        {"name": "painkillers", "tags": ["light", "consumable"], "use": {"heal": "2d4"}, "value": 8},
+        {"name": "painkillers", "tags": ["light", "consumable"], "use": {"heal": "2d4"}, "value": 8},
+        {"name": "money", "tags": ["light", "stackable", "money"], "weight": 1, "bundle": 100, "count": 60}
+      ]
     },
     {
       "id": "bouncer",
