@@ -400,5 +400,5 @@ def test_a_campaign_to_resume(tmp_path):
     run = next(r for r in FS.saved_runs(tmp_path / "logs") if Path(r["path"]) == state.folder)
     assert (run["kind"], run["name"], run["progress"]) == ("campaign", "Fixture Night", "next: Warehouse Brawl")
     assert run["started"] == "30 Oct 10:15"
-    assert "campaign · 30 Oct 10:15 · next: Warehouse Brawl" in FS.run_label(run).plain
+    assert "campaign · Default · 30 Oct 10:15 · next: Warehouse Brawl" in FS.run_label(run).plain  # its setting
     assert "Party: Aida Grassi, Wolf, Zoie Ross" in FS.run_detail(run).plain
