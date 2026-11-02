@@ -81,7 +81,8 @@ def band_text(r: dict) -> str:
 def run_task(args: tuple) -> dict:
     """One playout in a worker process: everything comes in the arguments (the scenario as loaded, the party)."""
     sc, party, side, statuses, env, seed, grid = args
-    return PO.play(PO.setup(sc, party, side=side, statuses=statuses, env=env, grid=grid), D.Dice(seed))
+    dice = D.Dice(seed)  # a party_zone's placement rolls first, as a random encounter places the party
+    return PO.play(PO.setup(sc, party, side=side, statuses=statuses, env=env, grid=grid, dice=dice), dice)
 
 
 def _played(

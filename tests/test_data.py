@@ -308,8 +308,8 @@ SCENARIOS = R.data_files(paths.DATA / "scenarios")
 
 
 def test_the_fixture_scenarios():
-    assert [p.stem for p in SCENARIOS] == ["bar_brawl", "death_match", "dogs_in_the_alley", "loft_brawl", "tournament_duel", "tournament_teams",
-                                           "wolves_in_the_park"]
+    assert [p.stem for p in SCENARIOS] == ["bar_brawl", "death_match", "dogs_in_the_alley", "loft_brawl", "road_ambush", "tournament_duel",
+                                           "tournament_teams", "wolves_in_the_park"]
 
 
 TOURNAMENTS = R.data_files(paths.DATA / "tournaments")

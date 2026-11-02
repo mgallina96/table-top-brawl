@@ -94,6 +94,13 @@ class Selector(Static, can_focus=True):
             self.action_step(-1 if off.x < self.size.width // 2 else 1)
 
 
+def charges_text(actor: dict, a: dict) -> str:
+    """The charges left of an action that has them, beside its name: " 1/2" ("" without charges)."""
+    if not a.get("charges"):
+        return ""
+    return f" {max(0, R.charges_left(actor, a))}/{a['charges']}"
+
+
 def _detail_head(out: Text, a: dict) -> None:
     """FightApp.update_detail(): the action's name, category, cost, source, description and narration."""
     out.append(f"{a['name']}  ({a['id']})\n", "bold")
@@ -426,6 +433,7 @@ class TurnPanel(Vertical):
             else:
                 label.append(" " * cwidth)
             tag = "" if not a.get("cost") else f" [{a['cost']}]"
+            tag += charges_text(self.fight.actor, a)
             label.append(f" {'✗ ' if blocked else '  '}{a['name']}{tag}", style="italic #b86a6a" if blocked else "")
             if a["source"] == "character":
                 label.append("  ★", style="yellow")

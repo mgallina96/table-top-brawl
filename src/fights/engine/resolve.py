@@ -1798,6 +1798,9 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         "legend_names": _legend_names(legend),
         "floor_kind": kinds["."],  # what an unrevealed hidden cell looks like (shown_entry())
         "dark": bool(data.get("dark", False)),  # only the legend's lights light it (lit_cells(), in_the_dark())
+        "risk": data.get("risk"),  # an overworld map's layers (rest.py reads them; a fight never does)
+        "areas": data.get("areas"),
+        "encounters": data.get("encounters") or [],
         **(index := _cell_index(cells)),
         **_level_index(data, cells, index),
     }
@@ -5053,7 +5056,28 @@ def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
         return why
     if why := _stance_problem(a, actor, s):
         return why
+    if a.get("charges") and charges_left(actor, a) <= 0:
+        return NO_CHARGES
     return S.problem("actor", S.Check(a, actor, None, (), {}, env))
+
+
+NO_CHARGES = "no charges left until a sleep"
+CHARGES_USED = "charges_used"  # the status key: {action id: charges spent since the last recharge}
+
+
+def charges_left(c: dict, a: dict) -> int:
+    """How many more times `c` can play `a` before a recharge (an action without `charges`: always 1 or more)."""
+    if not a.get("charges"):
+        return 1
+    return a["charges"] - (st(c).get(CHARGES_USED) or {}).get(a["id"], 0)
+
+
+def spend_charge(s: dict, a: dict) -> None:
+    """One charge of `a` spent in the status `s` (an action without `charges`: nothing)."""
+    if a.get("charges"):
+        used = dict(s.get(CHARGES_USED) or {})
+        used[a["id"]] = used.get(a["id"], 0) + 1
+        s[CHARGES_USED] = used
 
 
 def _awake_problem(actor: dict, s: dict) -> str | None:
@@ -6894,6 +6918,7 @@ def _resolve(
         if target is not None:
             ev.scratch["target_state"] = band(target)
         return ev
+    spend_charge(ctx.sa, a)  # played: a charge is spent, hit or miss
 
     if a.get("target", "opponent") == "self":
         return _resolve_self(ctx, close)

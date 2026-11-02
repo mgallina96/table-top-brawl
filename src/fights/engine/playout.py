@@ -29,6 +29,7 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
+from fights.engine import rest as RS
 from fights.engine import session as SS
 from fights.engine import state as ST
 
@@ -384,14 +385,17 @@ def setup(
     statuses: dict[int, dict] | None = None,
     env: str = "",
     grid: dict | None = None,
+    dice: D.Dice | None = None,
 ) -> Playout:
     """Scenario `sc` (R.load_scenario()) set up for `party` (sheets, in party order) on a state value.
 
     The party fills the slots of its side (party_side()) in order: a smaller party leaves the last ones empty, a bigger
-    one leaves its last members out, and other sides' slots stay empty (all said in `notes`). `statuses` (by party
-    index) replace a member's starting status; a member whose status is dead is left out. `env`: scene tags added
-    (comma separated). `grid`: the scenario's map already loaded. ValueError NO_PARTY_SIDE when the party's side has
-    no slot, and for a cell that can't be used.
+    one leaves its last members out, and other sides' slots stay empty (all said in `notes`). A scenario with a
+    `party_zone` places the party as a random encounter does instead: every member on a free cell of the zone, picked
+    by the roll `camp_cell` with `dice` (rest.place_party(); without dice, in row order), the slots only naming the
+    side. `statuses` (by party index) replace a member's starting status; a member whose status is dead is left out.
+    `env`: scene tags added (comma separated). `grid`: the scenario's map already loaded. ValueError NO_PARTY_SIDE
+    when the party's side has no slot, and for a cell that can't be used.
     """
     side = party_side(sc, side)
     slots = [s for s in sc["slots"] if side is not None and s.get("side") == side]
@@ -401,8 +405,15 @@ def setup(
     taken: list[str] = []
     presets = [(entry_sheet(f, taken), f) for f in sc["fighters"]]
     ids = {R.fid(c) for c, _ in presets}
-    members, left_out, notes = _members(party, statuses or {}, len(slots))
-    empty = _empty_slots(sc, side, len(members), len(slots))
+    camp = RS.camp_cells(sc, grid) if sc.get("party_zone") else None
+    room = len(camp) if camp is not None else len(slots)
+    members, left_out, notes = _members(party, statuses or {}, room)
+    if camp is not None:
+        cells = RS.place_party(camp, [c for c, _ in members], dice)
+        slots = [{"label": c["name"], "side": side, "at": list(cell)} for (c, _), cell in zip(members, cells, strict=False)]
+        empty = _empty_slots(sc, side, len(members), len(members))  # the other sides' slots only
+    else:
+        empty = _empty_slots(sc, side, len(members), len(slots))
     notes += [f"{n} slot{'s' if n != 1 else ''} of the side {sd} left empty" for sd, n in empty.items()]
     placed = list(presets)
     party_status = {}

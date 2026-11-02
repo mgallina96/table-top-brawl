@@ -1,11 +1,11 @@
-"""Steps that hurt or help: `damage`, `heal`, `self_damage`, `catch_breath`."""
+"""Steps that hurt or help: `damage`, `heal`, `mend`, `self_damage`, `catch_breath`."""
 
 from __future__ import annotations
 
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.steps.base import Step, StepCtx, View, Expect, dice_dist, shifted
+from fights.engine.steps.base import Check, Step, StepCtx, View, Expect, dice_dist, shifted
 from fights.engine.steps.conditions import condition_facts
 
 
@@ -148,6 +148,105 @@ class Heal(Step):
         ):
             out.append(Expect(EV.BackUp, sum(q for v, q in dist if hp + v > 0)))
         return out
+
+
+MENDED = "mended"  # the status key: mended since the last full sleep (a sleep clears it)
+MENDED_TEXT = "already patched up today"
+NO_WOUNDS = "no wounds to tend"
+KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdowns
+CHECK_DIE = 10  # a mend's check: d10 + the stat
+
+
+def mend_problem(person: dict) -> str | None:
+    """Why `person` can't be mended now: mended since their last sleep, or no knockdown (None on the dead)."""
+    if R.dead(person):
+        return None
+    s = R.st(person)
+    if s.get(MENDED):
+        return MENDED_TEXT
+    if not s.get("knockdowns"):
+        return NO_WOUNDS
+    return None
+
+
+def mend(by: dict, person: dict, wounds: int, ev: EV.Events) -> int:
+    """Take up to `wounds` knockdowns off `person`, `wounded` dropped at none, `mended` set (`Mended`); how many.
+
+    Nothing on the dead, on someone mended since their last sleep or with no knockdown.
+    """
+    if mend_problem(person) is not None or R.dead(person):
+        return 0
+    s = R.st(person)
+    have = s.get("knockdowns", 0)
+    n = min(wounds, have)
+    s["knockdowns"] = have - n
+    if not s["knockdowns"]:
+        s["conditions"].pop(KEPT_WOUND, None)
+    s[MENDED] = True
+    ev.emit(EV.Mended(by=R.fid(by), who=R.fid(person), wounds=n, left=s["knockdowns"]))
+    return n
+
+
+def _mend_person(ctx_a: dict, actor: dict, target: dict | None) -> dict | None:
+    """Whom a mend is for: the actor in a self action, else the defender."""
+    return actor if ctx_a.get("target") == "self" else target
+
+
+class Mend(Step):
+    """Wounds (knockdowns) off the defender, `wounded` dropped at none; once per person between two sleeps."""
+
+    kind = "mend"
+    targets = ("opponent", "self")
+    stage = "own"
+    SLOT = 16.2
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """Refused on someone mended since their last sleep, or with no wound to tend."""
+        person = _mend_person(c.a, c.actor, c.target)
+        return None if person is None else mend_problem(person)
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:
+        """The check (`mend_check`, a `Checked`) when there is one, then the wounds taken off (`Mended`)."""
+        person = _mend_person(ctx.a, ctx.actor, ctx.target)
+        if person is None or R.dead(person) or mend_problem(person) is not None:
+            return
+        if chk := p.get("check"):
+            ck = R.Roll().die(ctx.dice.roll("mend_check", ctx.actor)).stat(ctx.actor, chk["stat"])
+            ok = ck.total >= chk["dc"]
+            ctx.ev.emit(
+                EV.Checked(who=R.fid(ctx.actor), check="mend_check", roll=EV.RollTotal.of(ck), needed=chk["dc"], passed=ok)
+            )
+            if not ok:
+                return
+        mend(ctx.actor, person, p.get("wounds", 1), ctx.ev)
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
+        """The wounds, and the check."""
+        n = p.get("wounds", 1)
+        words = f"Tends {n} wound{'s' if n != 1 else ''} (knockdowns), once a day"
+        if chk := p.get("check"):
+            words += f" (d10 + {chk['stat']} vs {chk['dc']})"
+        return [words]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
+        """`Mended`: the wounds taken off, by the check's chance."""
+        person = _mend_person(ctx.a, ctx.actor, ctx.target)
+        if person is None or mend_problem(person) is not None or R.dead(person):
+            return []
+        chance = 1.0
+        if chk := p.get("check"):
+            chance = min(1.0, max(0.0, (CHECK_DIE + 1 - (chk["dc"] - R.stat(ctx.actor, chk["stat"]))) / CHECK_DIE))
+        n = min(p.get("wounds", 1), R.st(person).get("knockdowns", 0))
+        return [Expect(EV.Mended, chance, ((n, 1.0),), on="self" if person is ctx.actor else "target")]
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The defender (the actor in a self action) carries a knockdown and is `wounded`."""
+        person = sc["actor"] if sc.get("action", {}).get("target") == "self" else sc["target"]
+        s = R.st(person)
+        s["knockdowns"] = max(1, s.get("knockdowns", 0))
+        s["conditions"][KEPT_WOUND] = None
+        s.pop(MENDED, None)
+        sc["notes"].append("defender carries a knockdown")
 
 
 class SelfDamage(Step):

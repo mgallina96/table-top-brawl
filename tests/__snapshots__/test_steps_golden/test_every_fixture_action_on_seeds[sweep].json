@@ -2273,6 +2273,34 @@
       "eaa769732266"
     ]
   },
+  "common: patch_up": {
+    "events of seed 0": [
+      "Checked",
+      "Mended"
+    ],
+    "seeds": [
+      "8894384a0a6d",
+      "6b730c546c1c",
+      "953f585ae632",
+      "18d5b3248e6e",
+      "18d5b3248e6e",
+      "85d52091a4b8",
+      "85d52091a4b8",
+      "14fc6685ab20",
+      "18d5b3248e6e",
+      "d2b0f022b154",
+      "85d52091a4b8",
+      "d2b0f022b154",
+      "d2b0f022b154",
+      "bf89ee95220a",
+      "66e86376914f",
+      "18d5b3248e6e",
+      "14fc6685ab20",
+      "6161cc83aa9e",
+      "6b730c546c1c",
+      "953f585ae632"
+    ]
+  },
   "common: pick_up": {
     "events of seed 0": [],
     "seeds": [

@@ -809,6 +809,7 @@ def _r_checked(e: EV.Checked, _out: Outcome, ev: dict) -> None:
         "steady": "resist_check",
         "spread": "spread_check",
         "use_check": "use_check",
+        "mend_check": "mend_check",
         "gear_check": "gear_check",
     }[e.check]
     ev[key] = {"roll": e.roll.total, "needed": e.needed, "passed": e.passed, "parts": _rolled(e.roll)}
@@ -820,6 +821,16 @@ def _r_healed(e: EV.Healed, out: Outcome, ev: dict) -> None:
     """The HP the defender got back (`healed`, every heal of the turn added up), or the actor's own (`healed_self`)."""
     key = "healed_self" if e.who == out.actor and e.who != out.target else "healed"
     ev[key] = ev.get(key, 0) + e.amount
+
+
+def _r_mended(e: EV.Mended, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("mended", []).append({"by": e.by, "who": e.who, "wounds": e.wounds, "left": e.left})
+
+
+def _mended_beat(e: EV.Mended, out: Outcome) -> str:
+    """The beat of a mend: "Zoie patches Aida up", and whether the wounds are all tended."""
+    who = "themselves" if e.who == e.by else _n(out, e.who)
+    return f"{_n(out, e.by)} patches {who} up" + (", the worst of it tended" if e.left == 0 else "")
 
 
 def _r_item_used(e: EV.ItemUsed, _out: Outcome, ev: dict) -> None:
@@ -1068,6 +1079,7 @@ TELL: dict[type[Event], Tell] = {
     EV.Damaged: Tell(flag=_damaged_flag, notice=_damaged_notice, beat=_damaged_flag, record=_r_damaged),
     EV.Cushioned: Tell(record=_set("cushioned", lambda e: e.feature)),
     EV.Healed: Tell(record=_r_healed),
+    EV.Mended: Tell(beat=_mended_beat, record=_r_mended),
     EV.ItemUsed: Tell(beat=_item_used_beat, record=_r_item_used),
     EV.ItemDrawn: Tell(beat=_drawn_beat, record=_r_drawn),
     EV.ItemStowed: Tell(beat=_stowed_beat, record=_r_stowed),

@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
+from fights.engine import rest as RS
 from fights.engine import settings as SET
 from fights.engine import schema as S
 
@@ -309,8 +310,9 @@ def referee_outcome(side: str) -> dict:
     }
 
 
-RESET_KEYS = ("compelled", "position", "died_at")
-KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdowns (wounds) into a match
+RESET_KEYS = RS.RESET_KEYS
+RECHARGED = RS.RECHARGED  # what a rest gives back: action charges, being mended again
+KEPT_WOUND = RS.KEPT_WOUND  # the condition a fighter keeps while they carry knockdowns (wounds) into a match
 
 
 def is_dead(status: dict | None) -> bool:
@@ -330,7 +332,8 @@ def recover(status: dict, *, start: int | None = None) -> dict:
     the max; all their stamina;
     no condition, held object, position or `died_at` (a status holds no grapple). Their knockdowns are
     wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
-    they played none, a bye or a walkover); `wounded` stays while any is left.
+    they played none, a bye or a walkover); `wounded` stays while any is left. Action charges come back and they can
+    be mended again (RECHARGED).
     """
     s = copy.deepcopy(status)
     s["hp"] = min(s["max_hp"], max(s["hp"] + s["max_hp"] // 2, 1))
@@ -340,7 +343,7 @@ def recover(status: dict, *, start: int | None = None) -> dict:
     kept = {KEPT_WOUND: s.get("conditions", {}).get(KEPT_WOUND)} if knockdowns else {}
     s.update(conditions=kept, knockdowns=knockdowns, holding=None)
     s["low_hp_checked"] = False
-    for key in RESET_KEYS:
+    for key in (*RESET_KEYS, *RECHARGED):
         s.pop(key, None)
     return R.drop_grapple_keys(s)
 

@@ -8,8 +8,12 @@ scenario fight; this module decides everything that isn't a turn.
 - The overworld's geometry: `standable()`, `exit_cell()`, `cheapest()` (a move's path), `reachable()`,
   `seen_around()`, `nearest_standable()`, `arrival()`, `parent_cell()`.
 - The chronicle's state is a plain dict of facts by id (`opening()`); `why_not(state, world, command)` and
-  `apply(state, world, entry)` are one walk of the same checks for `move`, `enter`, `leave`, `place_result` and
-  `reconcile`; `reconcile(state, world)` is the load check; `settle()` is what a fighter keeps from a place.
+  `apply(state, world, entry)` are one walk of the same checks for `move`, `wait`, `sleep`, `use`, `enter`, `leave`,
+  `place_result` and `reconcile`; `reconcile(state, world)` is the load check; `settle()` is what a fighter keeps from
+  a place. A command that rolls (a sleep, a long turn, a use) is planned by the Chronicle with its dice and sheets
+  (`Chronicle.plan()`): the entry carries the facts that came of it (the statuses, the encounter), never a reroll.
+- Rest and encounters (`rest-and-risk`): the short rest (`short_rest` in the state), the encounter a sleep or a long
+  turn met (the place in progress, `current`, of kind `encounter`, and the rest it owes, `pending`), `narration()`.
 - `Chronicle`: a chronicle's folder (`chronicle.commands`, `chronicle.state`, a fight folder per place): start, load
   (replay, then the load check), refresh (entries another process appended), do (check, append under the lock),
   undo, the place in progress.
@@ -30,11 +34,16 @@ from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
 from fights.engine import campaign as C
+from fights.engine import dice as D
 from fights.engine import filenames as FN
+from fights.engine import playout as PO
 from fights.engine import resolve as R
+from fights.engine import rest as RS
 from fights.engine import schema as S
+from fights.engine import session as SS
 from fights.engine import settings as SET
 from fights.engine import tournament as T
+from fights.engine.steps import query as Q
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -88,7 +97,13 @@ LOCK_POLL = 0.02
 SEED_MAX = 2**31
 PLAYER, DM = "player", "dm"  # who gave a command (an entry's `by`)
 MOVE, ENTER, LEAVE, PLACE_RESULT, RECONCILE = "move", "enter", "leave", "place_result", "reconcile"
-UNDOABLE = (MOVE, ENTER, LEAVE)
+WAIT, SLEEP, USE = "wait", "sleep", "use"
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE)
+ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
+LONG_SLEEP = "a long turn sleeps already"
+ENCOUNTERED = "an encounter came of it: it can't be taken back"
+NOT_LIMITED = "only actions with charges, a consumable or a mend can be used outside a fight"
+SEED_STEP = 1_000_003  # a chronicle's dice for entry n: Dice(seed * SEED_STEP + n)
 OVER_TEXT = C.PARTY_LOST_TEXT
 DONE_TEXT = "nothing more happens here"
 RECORDED = "the place is recorded: it can't be taken back"
@@ -103,6 +118,30 @@ HALF_DAYS = 2  # a day is a day and a night
 
 class Race(Exception):  # noqa: N818  a lost race, not an error: the writer refreshes and tries again
     """Another writer appended first: the entry's `seq` isn't the next."""
+
+
+class Refused(Exception):  # noqa: N818  a command the rules refuse while it is planned: its reason, nothing written
+    """A command refused while it is planned (Chronicle.plan()): the reason is the message."""
+
+
+def limited(a: dict) -> bool:
+    """An action limited outside a fight: `charges`, a consumable (`use_held`), only for the downed, or a mend alone.
+
+    An unlimited heal (a heal step with none of these) is never offered on the map.
+    """
+    steps = [s.get("step") for _, s in Q.all_steps(a)]
+    if a.get("charges") or "use_held" in steps:
+        return True
+    if "down" in ((a.get("requires") or {}).get("target_has") or []):
+        return True
+    return "mend" in steps and "heal" not in steps
+
+
+def find_encounter(raw: str, grid: dict) -> str | None:
+    """An encounter entry's scenario, like --scenario (relative to the map's folder first), or None."""
+    base = Path(grid["path"]).parent if grid.get("path") else None
+    found = R.find_scenario(raw, R.SCENARIOS_PATH, base)
+    return None if found is None else str(found)
 
 
 def _read(path: Path, what: str = "world") -> object:
@@ -417,6 +456,8 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
         "history": [],
         "current": None,
         "over": False,
+        "short_rest": True,
+        "pending": None,
     }
 
 
@@ -474,9 +515,24 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
         MOVE: lambda: _move_problem(grid_of(world, mid), state["at"]["cell"], command.get("to"), pace),
         ENTER: lambda: _enter_problem(state, world, command.get("entry")),
         LEAVE: lambda: _leave_problem(state, world),
+        WAIT: lambda: None,
+        SLEEP: lambda: None if RS.short_turn(world["maps"][mid]["turn"]) else LONG_SLEEP,
+        USE: lambda: _use_problem(state, command),
     }
     check = checks.get(op)
     return check() if check is not None else f"unknown command {op!r}"
+
+
+def _use_problem(state: dict, command: dict) -> str | None:
+    """why_not() for a use, as far as the state says (the rules' own refusal comes from Chronicle.plan())."""
+    alive = living(state)
+    if command.get("actor") not in alive:
+        return "only a living party fighter can do that"
+    if command.get("target") not in alive:
+        return "only on a living party fighter"
+    if not isinstance(command.get("action"), str):
+        return "a use needs an action"
+    return None
 
 
 def _leave_problem(state: dict, world: dict) -> str | None:
@@ -531,6 +587,14 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
     op = entry["op"]
     if op == MOVE:
         _apply_move(s, world, entry)
+        _after_turn(s, entry)
+    elif op == WAIT:
+        _apply_wait(s, world, entry)
+        _after_turn(s, entry)
+    elif op == SLEEP:
+        _apply_sleep(s, entry)
+    elif op == USE:
+        s["status"].update(copy.deepcopy(entry.get("statuses") or {}))
     elif op == ENTER:
         _apply_enter(s, world, entry)
     elif op == LEAVE:
@@ -559,6 +623,52 @@ def _apply_move(s: dict, world: dict, entry: dict) -> None:
     s["at"]["cell"] = list(to)
     s["clock"] += m["turn"]
     _see(s, mid, seen_around(grid, path, m["sight"]))
+
+
+def _apply_wait(s: dict, world: dict, entry: dict) -> None:
+    """apply() of a wait: the clock on by the map's turn; the short rest's statuses when it gave one."""
+    m = world["maps"].get(s["at"]["map"])
+    s["clock"] += m["turn"] if m is not None else 1
+    if entry.get("short_rest"):
+        s["status"].update(copy.deepcopy(entry.get("statuses") or {}))
+        s["short_rest"] = False
+
+
+def _after_turn(s: dict, entry: dict) -> None:
+    """A long turn's end (an entry with `encounter`): its encounter begun, else the nights' sleep (its statuses)."""
+    if "encounter" not in entry:  # a short turn (or an entry written before rest-and-risk): nothing more
+        return
+    if entry["encounter"]:
+        _begin_encounter(s, entry["encounter"], "turn")
+        return
+    s["status"].update(copy.deepcopy(entry.get("statuses") or {}))
+    s["short_rest"] = True
+
+
+def _apply_sleep(s: dict, entry: dict) -> None:
+    """apply() of a sleep: the encounter it met begun (the sleep owed), else slept: statuses, short rest, the clock."""
+    if entry.get("encounter"):
+        _begin_encounter(s, entry["encounter"], "sleep")
+        return
+    s["status"].update(copy.deepcopy(entry.get("statuses") or {}))
+    s["short_rest"] = True
+    s["clock"] = RS.next_day_half(s["clock"])
+
+
+def _begin_encounter(s: dict, enc: dict, kind: str) -> None:
+    """An encounter's fight as the place in progress (kind `encounter`), and the rest it owes in `pending`."""
+    s["current"] = {
+        "kind": ENCOUNTER,
+        "place": None,
+        "name": enc.get("scenario_name") or ENCOUNTER,
+        "side": enc["side"],
+        "folder": f"encounter{len(s['history']) + 1}",
+        "fighters": list(enc["cells"]),
+        "scenario": enc["scenario"],
+        "cells": copy.deepcopy(enc["cells"]),
+        "area": enc.get("area"),
+    }
+    s["pending"] = {"kind": kind, "encounter": copy.deepcopy(enc)}
 
 
 def _apply_enter(s: dict, world: dict, entry: dict) -> None:
@@ -603,7 +713,7 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
                 s["dead"].append(fid)
         else:
             s["status"][fid] = settle(st)
-    place = world["places"].get(cur["place"], {})
+    place = world["places"].get(cur["place"], {}) if cur["place"] is not None else {}
     text = place.get("win_text" if result == WIN else "lose_text") or entry["outcome"].get("text") or ""
     s["history"].append(
         {
@@ -614,13 +724,30 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
             "text": text,
             "clock": s["clock"],
             "fighters": list(cur["fighters"]),
+            **({"kind": ENCOUNTER} if cur.get("kind") == ENCOUNTER else {}),
         }
     )
-    if result == WIN and place.get("once", True) and cur["place"] not in s["done"]:
+    if cur["place"] is not None and result == WIN and place.get("once", True) and cur["place"] not in s["done"]:
         s["done"].append(cur["place"])
     s["current"] = None
+    if cur.get("kind") == ENCOUNTER:
+        _owed_rest(s, result)
     if not living(s):
         s["over"] = True
+
+
+def _owed_rest(s: dict, result: str) -> None:
+    """After an encounter's fight: the rest it interrupted (a win), or a rough night; `pending` cleared."""
+    owed = s.get("pending") or {}
+    s["pending"] = None
+    kind = owed.get("kind")
+    if result == WIN:
+        for fid in living(s):
+            if fid in s["status"]:
+                s["status"][fid] = RS.slept(s["status"][fid])
+        s["short_rest"] = True
+    if kind == "sleep":
+        s["clock"] = RS.next_day_half(s["clock"])
 
 
 def settle(status: dict) -> dict:
@@ -663,7 +790,7 @@ def reconcile(state: dict, world: dict, sheet_ok: dict[str, bool] | None = None)
             x, y = at["cell"]
             warnings.append(f"the party's cell {x},{y} on {at['map']!r} is blocked: moved to {cell[0]},{cell[1]}")
     cur = state["current"]
-    if cur is not None and cur["place"] not in world["places"]:
+    if cur is not None and cur.get("kind") != ENCOUNTER and cur["place"] not in world["places"]:
         changes["current"] = None
         warnings.append(f"the place {cur['place']!r} is gone: its fight is dropped")
     gone = [p for p in state["done"] if p not in world["places"]]
@@ -773,6 +900,7 @@ class Chronicle(T.RunState):
         self.state = copy.deepcopy(header["opening"])
         self.control: dict[str, str] = {f["id"]: T.PLAYER for f in self.state["fighters"]}
         self.warnings: list[str] = []
+        self.dice: D.Dice | None = None  # the dice of the next commands (tests script them); None: the seed's
         for e in entries:
             self.entries.append(e)
             self.state = apply(self.state, world, e)
@@ -942,16 +1070,176 @@ class Chronicle(T.RunState):
     def do(self, command: dict, by: str = PLAYER) -> str | None:
         """Check `command` and append it (by `by`); the reason when it is refused (nothing appended).
 
-        A lost race refreshes and checks the command again against the new state.
+        A command that rolls or rests is planned first (plan()): the entry carries what came of it and the rolls
+        drawn. A lost race refreshes and checks the command again against the new state.
         """
         while True:
             if (why := self.why_not(command)) is not None:
                 return why
+            row = {"op": command["op"], "by": by, **{k: v for k, v in command.items() if k != "op"}}
+            rec = SS.RecordingDice(self.next_dice())
             try:
-                self.write({"op": command["op"], "by": by, **{k: v for k, v in command.items() if k != "op"}})
+                facts = self.plan(command, rec)
+            except Refused as e:
+                return str(e)
+            if facts:
+                row |= facts
+                row["rolls"] = rec.rolls
+            try:
+                self.write(row)
             except Race:
                 continue
             return None
+
+    def next_dice(self) -> D.Dice:
+        """The dice of the next entry: the ones set on the chronicle, else the seed's for that entry's number."""
+        if self.dice is not None:
+            return self.dice
+        return D.Dice(int(self.header.get("seed", 0)) * SEED_STEP + self.seq + 1)
+
+    # ------------------------------------------------------------------ rest and encounters
+    def plan(self, command: dict, dice: D.Dice) -> dict:
+        """What a command that rests or rolls brings about, as facts for its entry ({}: nothing to add).
+
+        A wait (the short rest's statuses), a sleep (the encounter roll, then the encounter or the slept statuses), a
+        move or a wait on a long-turn map (the same, against the average risk of the cells stood on), a use (the
+        statuses the rules give). Refused with the rules' reason for a use they refuse.
+        """
+        op = command["op"]
+        if op == USE:
+            return self.plan_use(command, dice)
+        if op not in (WAIT, SLEEP, MOVE):
+            return {}
+        mid = self.state["at"]["map"]
+        m = self.world["maps"][mid]
+        short = RS.short_turn(m["turn"])
+        if op == WAIT and short:
+            if not self.state.get("short_rest", True):
+                return {"short_rest": False}
+            return {"short_rest": True, "statuses": {f: RS.short_rest(self.fresh(f)) for f in self.living()}}
+        if op == MOVE and short:
+            return {}
+        grid = grid_of(self.world, mid)
+        here = self.state["at"]["cell"]
+        if op == SLEEP:
+            cells, end, when = [here], here, RS.NIGHT
+        elif op == WAIT:
+            cells, end, when = [here], here, RS.time_of(self.state["clock"])
+        else:
+            found = cheapest(grid, here, command["to"])
+            cells = found[1][1:] if found is not None else [cell_of(command["to"])]
+            end, when = command["to"], RS.time_of(self.state["clock"])
+        enc = self.roll_encounter(grid, RS.path_risk(grid, cells), end, when, dice)
+        if enc is not None:
+            return {"encounter": enc}
+        return {"encounter": None, "statuses": {f: RS.slept(self.fresh(f)) for f in self.living()}}
+
+    def roll_encounter(self, grid: dict, chance: int, cell: Sequence[int], when: str, dice: D.Dice) -> dict | None:
+        """The roll `encounter` (1d100) against `chance`; on a hit the cell's table for `when`, picked, and placed.
+
+        The pick is `encounter_pick` (1d<total weight>) over the entries left by the time filter (none left: no
+        encounter); then each living party fighter's cell in the scenario's `party_zone` (rest.place_party()).
+        Returns {scenario, scenario_name, area, when, side, cells: {fighter: [x, y]}} or None.
+        """
+        if dice.roll("encounter", None, "1d100") > chance:
+            return None
+        area, table = RS.table_at(grid, cell)
+        entries = RS.entries_for(table, when)
+        if not entries:
+            return None
+        e = RS.pick(entries, dice.roll("encounter_pick", None, f"1d{RS.total_weight(entries)}"))
+        path = find_encounter(e["scenario"], grid)
+        if path is None:
+            return None
+        sc = R.load_scenario(path)
+        free = RS.camp_cells(sc, R.load_map(sc["map_path"]))
+        people = self.living()
+        cells = RS.place_party(free, [{"_id": f, "name": self.name_of(f)} for f in people], dice)
+        return {
+            "scenario": path,
+            "scenario_name": sc["name"],
+            "area": area,
+            "when": when,
+            "side": PO.party_side(sc),
+            "cells": {f: list(c) for f, c in zip(people, cells, strict=False)},
+        }
+
+    def open_encounter(self) -> dict:
+        """The encounter in progress's fight opened in its folder: every fighter it names on their rolled cell.
+
+        As open_place() returns it: the scenario's slots replaced by one per fighter, at their cell, on the party's
+        side (the slot screen isn't shown).
+        """
+        cur = self.state["current"]
+        sc = R.load_scenario(cur["scenario"])
+        names = list(cur["fighters"])
+        folder = self.folder / cur["folder"]
+        files = [self.sheet_for(n) for n in names]
+        fight = R.open_fight(folder, sheets=files)
+        for n, path in zip(names, files, strict=True):
+            if n in self.state["status"] and n not in fight.state.fighters:
+                fight.join(R.load(path), self.state["status"][n])
+        slots = [{"label": self.name_of(n), "side": cur["side"], "at": list(cur["cells"][n])} for n in names]
+        return {
+            "folder": folder,
+            "session": fight,
+            "scenario": sc | {"slots": slots},
+            "names": names,
+            "files": files,
+            "auto": {n for n in names if self.control.get(n) == T.AI},
+        }
+
+    def is_encounter(self) -> bool:
+        """The place in progress is an encounter (a sleep's or a long turn's)."""
+        cur = self.state["current"]
+        return cur is not None and cur.get("kind") == ENCOUNTER
+
+    # ------------------------------------------------------------------ tending the party
+    def sheet(self, fid: str) -> dict:
+        """Fighter `fid`'s sheet, loaded (its `_id` the chronicle's id)."""
+        c = R.load(self.sheet_for(fid))
+        c["_id"] = fid
+        return c
+
+    def use_options(self, fid: str) -> list[dict]:
+        """The actions `fid` can play on the map: their limited `recovery` actions (limited()), in pool order."""
+        if fid not in self.living():
+            return []
+        return [a for a in R.all_actions(self.sheet(fid)) if a.get("category") == "recovery" and limited(a)]
+
+    def plan_use(self, command: dict, dice: D.Dice) -> dict:
+        """A use on the map: the action resolved on a throwaway state of the actor and the target, side by side.
+
+        Range is ignored (they stand together), the cost and stamina aren't spent; a consumable from the pack is used
+        from there (the rules' `use_held` from the pack: back in the pack while uses are left). Returns {statuses} of
+        the two; Refused with the rules' reason.
+        """
+        actor, target = command["actor"], command["target"]
+        a = next((x for x in self.use_options(actor) if x["id"] == command["action"]), None)
+        if a is None:
+            raise Refused(NOT_LIMITED)
+        self_use = a.get("target") == "self"
+        if self_use and target != actor:
+            raise Refused("that one is for oneself")
+        ids = list(dict.fromkeys([actor, target]))
+        sheets = [self.sheet(f) for f in ids]
+        statuses = {f: copy.deepcopy(self.fresh(f)) for f in ids}
+        stamina = {f: s["stamina"] for f, s in statuses.items()}
+        for k, f in enumerate(ids):
+            statuses[f]["position"] = [1 + k, 1]
+            statuses[f]["stamina"] = max(statuses[f]["stamina"], statuses[f].get("max_stamina", 0), a.get("cost", 0))
+        state = R.new_state(R.make_defs(sheets), ids, statuses)
+        cmd = R.Command(actor=actor, action=a["id"], target=None if self_use else target, item=command.get("item"))
+        if why := R.why_not(state, cmd):
+            raise Refused(why)
+        new, _ = R.resolve(state, cmd, dice)
+        out = {}
+        for f in ids:
+            s = copy.deepcopy(dict(new.fighters[f]))
+            s["stamina"] = stamina[f]
+            s.pop("position", None)
+            out[f] = s
+        return {"statuses": out}
 
     def undo(self) -> str | None:
         """Take back the last entry when it is a move, a leave or an enter (not into a begun fight); else why not."""
@@ -961,6 +1249,8 @@ class Chronicle(T.RunState):
         last = self.entries[-1]
         if last["op"] == PLACE_RESULT:
             return RECORDED
+        if last.get("encounter"):
+            return ENCOUNTERED
         if last["op"] not in UNDOABLE:
             return FIXED
         if last["op"] == ENTER and self.state["current"] is not None and self.place_begun():
@@ -1058,6 +1348,55 @@ class Chronicle(T.RunState):
                 if self.state["current"] is None:
                     break
         return C.step_result(outcome, side)
+
+
+# the chronicle's words for rest and encounters (narration(): no digits, never the word for a fight's turn)
+TOLD = {
+    "waited": "The party waits.",
+    "short_rest": "The party catches its breath.",
+    "slept": "The party makes camp and sleeps till morning.",
+    "ambushed": "Shapes close in on the camp in the dark: the party is up and fighting.",
+    "encountered": "Trouble finds the party on the way.",
+    "encountered_in": "Trouble finds the party on the way ({area}).",
+    "rough_night": "Nobody gets any sleep that night.",
+}
+
+
+def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
+    """What the chronicle tells of one entry (rest and encounters only), and the encounter still owed after it.
+
+    `owed`: the encounter an earlier sleep or long turn began ({kind, side}), whose fight's result this entry may be.
+    """
+    op, enc = row["op"], row.get("encounter")
+    out = []
+    if op == WAIT:
+        out.append(TOLD["waited"])
+        if row.get("short_rest"):
+            out.append(TOLD["short_rest"])
+    if op == SLEEP:
+        out.append(TOLD["ambushed"] if enc else TOLD["slept"])
+    elif op in (MOVE, WAIT) and "encounter" in row:
+        if enc:
+            out.append(TOLD["encountered_in"].format(area=enc["area"]) if enc.get("area") else TOLD["encountered"])
+        else:
+            out.append(TOLD["slept"])
+    if enc:
+        return out, {"kind": "sleep" if op == SLEEP else "turn", "side": enc["side"]}
+    if op == PLACE_RESULT and owed is not None:
+        won = C.step_result(row["outcome"], owed["side"]) == WIN
+        out.append(TOLD["slept"] if won else TOLD["rough_night"])
+        return out, None
+    return out, owed
+
+
+def narration(entries: Iterable[dict]) -> list[str]:
+    """The chronicle's words for its rest and encounters, entry by entry (told())."""
+    out: list[str] = []
+    owed = None
+    for row in entries:
+        lines, owed = told(row, owed)
+        out += lines
+    return out
 
 
 def _saved_state(folder: Path, entries: list[dict]) -> dict | None:

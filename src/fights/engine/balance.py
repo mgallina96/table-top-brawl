@@ -35,6 +35,7 @@ from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import narration as N
 from fights.engine import resolve as R
+from fights.engine import rest as RS
 from fights.engine import steps as ST
 from fights.engine.steps import query as Q
 from fights.engine.tilesets import load_tileset
@@ -425,6 +426,8 @@ def lint_scenario(
         if o["name"].lower() not in known_objects:
             errors.append(f"objects: unknown object {o['name']!r}")
     _slot_zone_errors(slots, grid, held, errors)
+    if data.get("party_zone") is not None:
+        errors += zone_errors("party_zone", data["party_zone"], grid)
     if movable < MIN_FIGHTERS:
         errors.append(TOO_FEW)
     if not slots:
@@ -1175,7 +1178,13 @@ def world_lint(
             errors.append(f"places: {p['id']}: reached by two entries ({', '.join(e for _, e in ways)})")
         errors += _step_scenario_errors(p, f"places: {p['id']}", hooks)
     errors += _world_cells(data, grids)
-    return errors, _world_warnings(wmaps, start, grids)
+    warnings = _world_warnings(wmaps, start, grids)
+    for m in wmaps:
+        if (grid := grids.get(m["id"])) is not None:
+            errs, warns = encounter_lint(grid, f"maps: {m['id']}", m["turn"], hooks)
+            errors += errs
+            warnings += warns
+    return errors, warnings
 
 
 def world_errors(data: object, path: str | Path | None = None, **hooks: object) -> list[str]:
@@ -1208,7 +1217,7 @@ def _world_grids(
         elif rec.get("levels"):
             errors.append(f"{label}: an overworld map has no levels")
         else:
-            grids[m["id"]] = R.grid_of(rec)
+            grids[m["id"]] = R.grid_of(rec, found)
     return grids
 
 
@@ -1304,6 +1313,69 @@ def _world_warnings(wmaps: list[dict], start: str, grids: dict[str, dict]) -> li
     return out
 
 
+PARTY_MAX = 6  # the most fighters a party can have: an encounter's party_zone needs this many free cells
+
+
+def encounter_lint(grid: dict, label: str, turn: int, hooks: dict) -> tuple[list[str], list[str]]:
+    """world_lint()'s checks of an overworld map's risk, areas and encounter tables (`label` prefixes each message).
+
+    Errors: an area glyph with no legend entry, a cell with risk whose table is empty (the first such cell), an entry
+    whose scenario doesn't resolve, has lint errors, has no slot or no `party_zone`, or a `party_zone` with fewer than
+    PARTY_MAX free standable cells. Warnings: an area painted on no cell; on a short-turn map, a table with risk on its
+    cells and no entry for the night.
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    areas = grid.get("areas") or {}
+    legend = areas.get("legend") or {}
+    painted = {ch for row in areas.get("rows") or [] for ch in row} - {RS.EMPTY}
+    errors += [f"{label}: areas: {ch!r} has no legend entry" for ch in sorted(painted - set(legend))]
+    warnings += [f"{label}: area {a['name']!r} is painted on no cell" for ch, a in legend.items() if ch not in painted]
+    risky: dict[str | None, bool] = {}  # table (area glyph, None: the default) -> some cell of it has risk
+    for y in range(grid["h"]):
+        for x in range(grid["w"]):
+            if not RS.cell_risk(grid, (x, y)):
+                continue
+            area = RS.area_at(grid, (x, y))
+            risky[area["glyph"] if area else None] = True
+            if not RS.table_at(grid, (x, y))[1] and not any("risk but no encounter table" in e for e in errors):
+                errors.append(f"{label}: cell {x},{y}: risk but no encounter table")
+    tables = [(None, "the default table", grid.get("encounters") or [])]
+    tables += [(ch, a["name"], a.get("encounters") or []) for ch, a in legend.items()]
+    seen: set[str] = set()
+    for ch, name, table in tables:
+        for e in table:
+            if e["scenario"] not in seen:
+                seen.add(e["scenario"])
+                errors += _encounter_errors(e["scenario"], grid, f"{label}: encounters", hooks)
+        if RS.short_turn(turn) and risky.get(ch) and table and not RS.entries_for(table, RS.NIGHT):
+            warnings.append(f"{label}: {name}: no encounter for the night")
+    return errors, warnings
+
+
+def _encounter_errors(raw: str, grid: dict, label: str, hooks: dict) -> list[str]:
+    """encounter_lint(): one entry's scenario found, linted, with a slot and a party_zone a party fits in."""
+    base = Path(grid["path"]).parent if grid.get("path") else None
+    found = R.find_scenario(raw, hooks["scenarios"], base)
+    if found is None:
+        return [f"{label}: no scenario {raw!r}"]
+    sc, errs = hooks["scenario_for"](found)
+    if errs or sc is None:
+        return [f"{label}: {raw}: {errs[0] if errs else 'not a scenario'}"]
+    if not sc.get("slots"):
+        return [f"{label}: {raw} has no slot (its first slot's side is the party's)"]
+    if not sc.get("party_zone"):
+        return [f"{label}: {raw} has no party_zone (where an encounter places the party)"]
+    try:
+        loaded = R.load_scenario(found)
+        free = RS.camp_cells(loaded, R.load_map(loaded["map_path"]))
+    except SystemExit as e:
+        return [f"{label}: {raw}: {e}"]
+    if len(free) < PARTY_MAX:
+        return [f"{label}: {raw}: party_zone has {len(free)} free cells, a party can be six"]
+    return []
+
+
 def _overlap(a: list[int], b: list[int]) -> bool:
     """Two zones share a cell."""
     ax1, ax2, ay1, ay2 = min(a[0], a[2]), max(a[0], a[2]), min(a[1], a[3]), max(a[1], a[3])
@@ -1377,6 +1449,7 @@ def lint(
     req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
     warnings += _unknown_tag_warnings(req, errors, known_tags, features)
     warnings += narration_warnings(a)
+    warnings += healing_warnings(a)
     shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
     if scope != "common" and shadowed is not None:
         usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
@@ -1387,6 +1460,20 @@ def lint(
     if b := builder():
         warnings += _builder_warnings(b, a, errors)
     return errors, warnings
+
+
+def healing_warnings(a: dict) -> list[str]:
+    """lint()'s warning for a `heal` with no limit: no `charges`, no consumable (`use_held`), not only for the downed.
+
+    A `mend` is limited already (once per person between two sleeps: the status key `mended`).
+    """
+    if not any(s.get("step") == "heal" for _, s in Q.all_steps(a)) or a.get("charges"):
+        return []
+    if any(s.get("step") == "use_held" for _, s in Q.all_steps(a)):
+        return []
+    if "down" in ((a.get("requires") or {}).get("target_has") or []):
+        return []
+    return [f"{a.get('id')}: heals without limit: give it charges"]
 
 
 NARRATION_MAX = 100  # characters of the narrator's text in parentheses after an action's name before lint() warns
@@ -1849,6 +1936,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     Q.forget(a)  # an action edited in place is read again
     sheets = [fighter(attacker, "Attacker"), fighter(defender, "Defender"), fighter(defender, "Bystander")]
     sc: dict = {
+        "action": a,
         "notes": [],
         "sheets": sheets,
         "env": set(),

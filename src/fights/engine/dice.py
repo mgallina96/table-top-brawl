@@ -45,6 +45,10 @@ ROLLS: dict[str, str] = {
     "spread": "a clinch partner's AGI check against catching fire from a burning fighter, on the partner",
     "fall_damage": "a fall's d6s, one roll of {levels}d6, on the one falling",
     "initiative": "a fighter's initiative d10 (and its tie-break)",
+    "mend_check": "a mend step's check (d10 + the actor's stat), on the one mending",
+    "encounter": "a chronicle's d100 for an encounter (a sleep, a long turn), about nobody",
+    "encounter_pick": "a chronicle's pick of an encounter table's entry (1d<total weight>), about nobody",
+    "camp_cell": "a chronicle's pick of a party fighter's cell in an encounter's party_zone (1d<free cells>)",
 }
 DEFAULT_TIE = 0.5  # a scripted tie-break nobody scripted
 

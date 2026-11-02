@@ -36,6 +36,7 @@
         "clinch"
       ],
       "cost": 2,
+      "charges": 2,
       "requires": {
         "min_stat": {
           "WIT": 5
@@ -59,6 +60,7 @@
         "clinch"
       ],
       "cost": 4,
+      "charges": 1,
       "requires": {
         "min_stat": {
           "WIT": 6

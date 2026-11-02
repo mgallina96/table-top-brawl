@@ -253,6 +253,20 @@
       }
     },
     {
+      "name": "first aid kit",
+      "tags": [
+        "light",
+        "consumable"
+      ],
+      "uses": 3,
+      "use": {
+        "mend": 1,
+        "remove": [
+          "bleeding"
+        ]
+      }
+    },
+    {
       "name": "painkillers",
       "tags": [
         "light",

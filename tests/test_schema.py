@@ -36,7 +36,7 @@ def test_field_sets_come_from_the_models():
     assert S.ROLL_FIELDS == {"attack", "defense", "to_hit", "charge", "against"}
     assert "target_tags_any" in S.REQUIRES_FIELDS
     assert S.STEP_FIELDS["push"] == {"cells", "min_margin"}
-    assert len(S.STEP_KINDS) == 28 and set(S.STEP_KINDS) == set(S.STEP_MODELS)
+    assert len(S.STEP_KINDS) == 29 and set(S.STEP_KINDS) == set(S.STEP_MODELS)
     assert R.CREATURE_KEYS == S.CREATURE_FIELDS
     assert {"hp", "conditions", "holding"} <= S.STATUS_FIELDS
 

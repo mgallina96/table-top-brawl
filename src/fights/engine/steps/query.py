@@ -108,6 +108,8 @@ def use_words(o: dict) -> list[str]:
     out = []
     if use.get("heal"):
         out.append(f"heals {use['heal']}")
+    if isinstance(use.get("mend"), int):
+        out.append(f"tends {use['mend']} wound" + ("s" if use["mend"] != 1 else ""))
     st = use.get("stamina")
     if isinstance(st, int) and st:
         out.append(f"{st} stamina" if st > 0 else f"takes {-st} stamina")

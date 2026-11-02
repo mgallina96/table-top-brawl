@@ -381,6 +381,27 @@ class HealStep(StepParams):
     )
 
 
+class MendCheck(Strict):
+    """A mend's check: d10 + the actor's `stat` meeting `dc` mends."""
+
+    stat: Stat = Field(description="The actor's stat (d10 + stat, the roll 'mend_check').")
+    dc: int = Field(description="Meeting it mends; below it nothing is mended.")
+
+
+class MendStep(StepParams):
+    """Wounds (knockdowns) taken off the targeted character, `wounded` dropped at none; once between two sleeps."""
+
+    step: Literal["mend"]
+    wounds: Annotated[int, _at_least(1)] = Field(
+        1,
+        description="Knockdowns taken off (never below 0); `wounded` goes when none is left. Refused on someone with "
+        "no knockdown, or mended since their last full sleep (the status key `mended`).",
+    )
+    check: MendCheck | None = Field(
+        None, description="{stat, dc}: the actor rolls d10 + stat ('mend_check'); below the dc nothing is mended."
+    )
+
+
 class SelfDamageStep(StepParams):
     """The actor loses hit points (never below 1)."""
 
@@ -634,6 +655,7 @@ STEP_MODELS: dict[str, type[StepParams]] = {
     for m in (
         DamageStep,
         HealStep,
+        MendStep,
         SelfDamageStep,
         CatchBreathStep,
         ConditionStep,
@@ -751,6 +773,7 @@ class Action(Strict):
     area: Area = None  # target "area" only (and needed there); an explicit null is an error
     range: list[Range] = []
     cost: Annotated[int, _at_least(0)] = 0
+    charges: Annotated[int, _at_least(1)] | None = None  # plays between two recharges (a sleep, a new fight)
     roll: RollParams = None  # absent = automatic; an explicit null is an error
     requires: Requires = Requires()
     allow_prone: bool = False
@@ -955,11 +978,23 @@ class UseEffect(Strict):
     hurt: Annotated[Any, PlainValidator(_use_hurt)] = Field(
         None, description="HP it costs (never below 1): a number, or {hp, check} with a check that avoids it."
     )
+    mend: Annotated[int, _at_least(1)] | None = Field(
+        None,
+        description="Wounds (knockdowns) it takes off, `wounded` dropped at none, as the mend step: once per person "
+        "between two sleeps (`mended`).",
+    )
 
     @model_validator(mode="after")
     def _does_something(self) -> Self:
-        if self.heal is None and self.stamina is None and not self.remove and not self.gives and self.hurt is None:
-            fail("a use needs at least one of heal, stamina, remove, gives or hurt", whole=True)
+        if (
+            self.heal is None
+            and self.stamina is None
+            and not self.remove
+            and not self.gives
+            and self.hurt is None
+            and self.mend is None
+        ):
+            fail("a use needs at least one of heal, stamina, remove, gives, hurt or mend", whole=True)
         return self
 
 
@@ -1432,6 +1467,59 @@ def _level_errors(m: Map) -> None:
                     )
 
 
+WHEN = ("day", "night")  # an encounter entry's `when`
+RISK_EMPTY = "."  # a risk or area cell with nothing (risk 0, no area)
+
+
+class EncounterEntry(Strict):
+    """One entry of an encounter table: a scenario, its weight and an optional time (day or night)."""
+
+    scenario: Text
+    weight: Annotated[int, _at_least(1)] = 1
+    when: Literal["day", "night"] | None = None
+
+
+class MapArea(Strict):
+    """A painted area of an overworld map: its name and its own encounter table."""
+
+    name: Text
+    encounters: list[EncounterEntry] = []
+
+
+class MapAreas(Strict):
+    """An overworld map's areas: `rows` of the map's size (`.` for none) and a `legend` of glyph -> area."""
+
+    rows: Annotated[list[str], AfterValidator(_not_empty)]
+    legend: dict[str, MapArea] = {}
+
+    @model_validator(mode="after")
+    def _glyphs(self) -> Self:
+        if bad := next((k for k in self.legend if len(k) != 1 or k == RISK_EMPTY), None):
+            fail(f"areas.legend: {bad!r} must be one character other than '.'", whole=True)
+        return self
+
+
+def _layer_rows(name: str, rows: list[str], w: int, h: int) -> None:
+    """A painted layer's size: `h` rows of `w` cells (the first wrong row fails, naming it)."""
+    if len(rows) != h:
+        fail(f"{name}: must be {h} rows, like the map", whole=True)
+    for y, r in enumerate(rows):
+        if len(r) != w:
+            fail(f"{name} row {y}: must be {w} cells, like the map", whole=True)
+
+
+def _overworld_layers(m: Map) -> None:
+    """Map._grid()'s rules for `risk` and `areas`: the map's size, digits or `.`, glyphs of the area legend."""
+    h, w = len(m.rows), len(m.rows[0])
+    if m.risk is not None:
+        _layer_rows("risk", m.risk, w, h)
+        for y, r in enumerate(m.risk):
+            if bad := next((g for g in r if g != RISK_EMPTY and not g.isdigit()), None):
+                fail(f"risk row {y}: {bad!r} is not a digit", whole=True)
+    if m.areas is not None:
+        _layer_rows("areas", m.areas.rows, w, h)
+
+
 class Map(Strict):
     """A map: `rows` of ASCII cells, every glyph named in `legend`.
 
@@ -1446,6 +1534,9 @@ class Map(Strict):
     dark: bool = False  # only the legend's lights light it: a shot at someone on an unlit cell is harder (resolve)
     levels: list[Level] = []  # the floors above `rows` (the ground level, 0), level 1 first, each the same size
     ground_name: Text | None = None  # the ground level's name when the map has levels (default "the ground floor")
+    risk: list[str] | None = None  # an overworld map's chance of an encounter per cell: a digit (x 10%) or `.`
+    areas: MapAreas | None = None  # an overworld map's painted areas, each with its encounter table
+    encounters: list[EncounterEntry] = []  # an overworld map's default encounter table
 
     @model_validator(mode="after")
     def _grid(self) -> Self:
@@ -1459,6 +1550,7 @@ class Map(Strict):
         if all(blocks.get(g, False) for row in self.rows for g in row):  # `.` is floor unless the legend says so
             fail("the map has no cell to stand on", whole=True)
         _level_errors(self)
+        _overworld_layers(self)
         floor_tags = set(self.legend.get(".", {}).get("tags", []))
         for g, e in self.legend.items():
             if e.get("hidden") and set(e.get("tags", [])) != floor_tags:  # near() reads tags: others would show
@@ -1770,6 +1862,7 @@ class Scenario(Strict):
     slots: list[Slot] = []
     objectives: list[Objective] = []
     waves: list[Wave] = []
+    party_zone: Zone = None  # where a random encounter places the party (worlds), [x1, y1, x2, y2(, level)]
 
 
 def scenario_errors(data: object) -> list[str]:
