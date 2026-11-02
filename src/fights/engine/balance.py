@@ -40,6 +40,7 @@ from fights.engine import steps as ST
 from fights.engine.steps import query as Q
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
+from fights.engine import peace as PC
 from fights.engine import schema as S
 from fights.engine import settings as SET
 
@@ -428,6 +429,7 @@ def lint_scenario(
     _slot_zone_errors(slots, grid, held, errors)
     if data.get("party_zone") is not None:
         errors += zone_errors("party_zone", data["party_zone"], grid)
+    errors += peace_errors(data, grid)
     if movable < MIN_FIGHTERS:
         errors.append(TOO_FEW)
     if not slots:
@@ -696,6 +698,42 @@ def zone_errors(label: str, zone: list[int], grid: dict | None) -> list[str]:
     if all(grid["cells"].get((x, y), {"blocks": True})["blocks"] for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)):
         return [f"{label}: {words} has no cell to stand on"]
     return []
+
+
+def peace_errors(data: dict, grid: dict | None) -> list[str]:
+    """lint_scenario()'s checks of what only a peaceful place reads: the presets' greetings and the trigger zones.
+
+    A greeting with no text, a choice with no text or another `then` than end, leave or fight; a trigger zone off the
+    map, with no cell to stand on, or over a party slot (the party would start a fight on arrival).
+    """
+    errors = []
+    for k, f in enumerate(data.get("fighters", []), 1):
+        g = f.get("greeting")
+        if g is None:
+            continue
+        label = f"fighters: {f.get('id') or f'preset {k}'}: greeting"
+        if not str(g.get("text") or "").strip():
+            errors.append(f"{label} has no text")
+        for n, ch in enumerate(g.get("choices") or [], 1):
+            words = f"{label}: choice {n} ({ch.get('text') or ''!r})"
+            if not str(ch.get("text") or "").strip():
+                errors.append(f"{label}: choice {n} has no text")
+            if ch.get("then", "end") not in PC.THENS:
+                errors.append(f"{words} has then {ch.get('then')!r}: it must be end, leave or fight")
+    slots = data.get("slots", [])
+    for n, t in enumerate(data.get("triggers") or [], 1):
+        zone = t["zone"] if isinstance(t, dict) else t
+        label = f"triggers: {n}"
+        errs = zone_errors(label, zone, grid)
+        errors += errs
+        if errs:
+            continue
+        for s in slots:
+            rect = [*s["at"][:2], *s["at"][:2]] if s.get("at") is not None else s.get("zone")
+            if rect is not None and _overlap(rect, zone):
+                errors.append(f"{label}: the zone covers the slot {s['label']!r}: the party would start a fight there")
+                break
+    return errors
 
 
 def objective_errors(data: dict, grid: dict | None, who_is: WhoIs, known_objects: set[str]) -> list[str]:
@@ -1086,6 +1124,20 @@ def _step_scenario_errors(st: dict, label: str, hooks: dict) -> list[str]:
     return out
 
 
+def _peace_place_errors(p: dict, hooks: dict) -> list[str]:
+    """world_lint(): a peaceful place's scenario is on a map with an exit cell (the party leaves by one)."""
+    found = R.find_scenario(p["scenario"], hooks["scenarios"], hooks["folder"])
+    if found is None:
+        return []
+    try:
+        grid = R.load_map(R.load_scenario(found)["map_path"])
+    except SystemExit, OSError, ValueError:
+        return []
+    if any("exit" in e["tags"] for e in grid["cells"].values()):
+        return []
+    return [f"places: {p['id']}: a peaceful place needs an exit to leave by"]
+
+
 def _campaign_warnings(data: dict) -> list[str]:
     """campaign_lint()'s warnings: a step or an ending nothing goes to, a flag tested and never set."""
     steps, endings = data["steps"], data.get("endings", [])
@@ -1177,8 +1229,16 @@ def world_lint(
         elif len(ways) > 1:
             errors.append(f"places: {p['id']}: reached by two entries ({', '.join(e for _, e in ways)})")
         errors += _step_scenario_errors(p, f"places: {p['id']}", hooks)
+    errors += [e for p in places if p.get("peace") for e in _peace_place_errors(p, hooks)]
     errors += _world_cells(data, grids)
     warnings = _world_warnings(wmaps, start, grids)
+    warnings += [
+        f"places: {p['id']}: a peaceful place is never done: {key} means nothing here"
+        for p in places
+        if p.get("peace")
+        for key in ("once", "done_text")
+        if key in p
+    ]
     for m in wmaps:
         if (grid := grids.get(m["id"])) is not None:
             errs, warns = encounter_lint(grid, f"maps: {m['id']}", m["turn"], hooks)
