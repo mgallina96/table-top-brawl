@@ -2,7 +2,7 @@
 
 A scenario is a fight set up in a file: a map, the opponents already standing on it (**presets**), objects lying
 around, **slots** for the player's fighters, **objectives** that decide how it ends and **waves** of reinforcements.
-Scenarios are JSON files in `data/scenarios/`; the fight screen's scenario picker (the start menu's New scenario)
+Scenarios are JSON files in `data/settings/modern-city/scenarios/`; the fight screen's scenario picker (the start menu's New scenario)
 lists them, and you play one with
 
 ```bash
@@ -16,7 +16,7 @@ leaves a choice before it goes back. Panel keys are plain letters written on the
 
 ## A worked example: Wolves in the Park
 
-The scenario, in full (its file is a uuid in `data/scenarios/`; the map link below is written with a readable file
+The scenario, in full (its file is a uuid in `data/settings/modern-city/scenarios/`; the map link below is written with a readable file
 name for the example, where the shipped file names the park's uuid file):
 
 ```json
@@ -62,7 +62,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
 2. Write the briefing in the form. Scene tags go in the tags field, comma separated.
 3. In the placer (the map under the form), move the cursor with the arrow keys and:
    - `f` adds a preset on the cursor's cell: pick a creature (`wolf_alpha`, then `wolf` three times) or a sheet from
-     `data/fighters/`;
+     `data/settings/modern-city/fighters/`;
    - `o` adds an object (the baseball bat);
    - `s` adds a slot (Lead, Second, Third);
    - select an entry in the list beside the map, and Enter moves it to the cursor; Delete removes it.
@@ -80,7 +80,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    on 38,11 and 38,12 to add its two wolves. Its fighters show in the list ("Wave 1: Wolf 4 (pack, AI) 38,11") and on
    the placer while the wave is selected; select one to give it a side or a zone (`z`), or `c` to bring it in by an
    exit.
-8. ctrl+s saves it, in a new uuid file of `data/scenarios/`. The right panel's checks must show no errors first.
+8. ctrl+s saves it, in a new uuid file of `data/settings/modern-city/scenarios/`. The right panel's checks must show no errors first.
 
 ![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
 
@@ -90,14 +90,14 @@ take (ctrl+z brings them back).
 ## The fields
 
 - `name` (required), `briefing` (shown in the picker and logged at the start) and `tags` (scene tags).
-- `map` (required): a map's file, found in `data/maps/`, then in `data/` and the project folder (so `"alley.json"`
-  is `data/maps/alley.json`). The shipped and editor-made maps have uuid file names, so the link is one
+- `map` (required): a map's file, found in `data/settings/modern-city/maps/`, then in `data/` and the project folder (so `"alley.json"`
+  is `data/settings/modern-city/maps/alley.json`). The shipped and editor-made maps have uuid file names, so the link is one
   (`"c9bd7732-....json"`); a link you write by hand may name any file, readable or not. The editor's map field picks
   maps by name and writes the file for you.
 - `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`, found next to the scenario,
-  then in `data/` and the project folder, so that one is `data/fighters/pete_rammer.json`; shipped and editor-made
+  then in `data/` and the project folder, so that one is `data/settings/modern-city/fighters/pete_rammer.json`; shipped and editor-made
   sheets are uuid files, `fighters/<uuid>.json`, which the editor writes when you pick a fighter by name) or a `creature` (an id
-  from `data/common/creatures/`), an `at` cell (for a large or huge one, the top-left cell of its square: the checks
+  from `data/settings/base/common/creatures/`), an `at` cell (for a large or huge one, the top-left cell of its square: the checks
   look at every cell of it), and optionally a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
   defensive, passive, avoiding or follow, [The AI](ai.md#attitudes)), `auto` (whether the AI plays them; default
   yes) and an `id` that objectives can refer to.

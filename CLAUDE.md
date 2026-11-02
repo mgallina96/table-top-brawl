@@ -5,7 +5,7 @@ code, then the `docs/dev/` file for the area.
 
 ## What this is
 
-A dice-based brawl resolver for fiction. Characters are JSON sheets in `data/fighters/`; a fight is played one action at a time, on a
+A dice-based brawl resolver for fiction. Characters are JSON sheets in `data/settings/modern-city/fighters/`; a fight is played one action at a time, on a
 grid map, and every turn ends with a narrator's line in plain words. The program never decides when a fight ends; it
 only raises flags. Dependencies are managed with `uv` (add a package when it makes things better).
 
@@ -32,8 +32,11 @@ package-qualified with short aliases (`from fights.engine import resolve as R`).
   `src/fights/ui/editor/`, shared drawing in `src/fights/ui/`.
 - `src/fights/engine/`: the rules and everything else free of Textual; `paths.py` is the single source of every
   default location (never build a path from a module's `__file__`).
-- `data/` (common actions, objects, creatures, fighters, maps, scenarios, tournaments, tiles; `data/logs/` holds fight
-  folders, gitignored), `tests/`, `docs/`, `openspec/`, and the `brawl-character` skill in `.claude/skills/`.
+- `data/settings/<setting>/` (one folder per setting, laid out alike: common actions, objects, creatures, fighters,
+  maps, scenarios, tournaments, campaigns, tiles; `setting.json` names it, the setting it extends and what it hides):
+  `base` holds the common pools and the tilesets, `modern-city` extends it with today's content and is the default
+  (`data/settings.json`). `data/logs/` holds every setting's fight folders (gitignored). Then `tests/`, `docs/`,
+  `openspec/`, and the `brawl-character` skill in `.claude/skills/`.
 - Sheets, maps, scenarios, tournaments and tilesets are `<uuid4>.json` files; the command lines take display names
   (`"Aida Grassi"`, `--map Arena`) or paths.
 
@@ -42,6 +45,7 @@ package-qualified with short aliases (`from fights.engine import resolve as R`).
 ```bash
 uv run fight                                           # the start menu; --scenario NAME, --resume DIR, --tournament NAME
 uv run editor                                          # actions, sheets, creatures, objects, maps, scenarios, tilesets
+uv run fight --setting base                            # every program takes --setting NAME (else $FIGHTS_SETTING, the default)
 uv run fights-resolve act A jab B [--to 4,5] [--seed N]    # one action, outcome as JSON; options, status, undo, reset, ...
 uv run fights-rating "Aida Grassi" -n 30               # strength rating;   fights-balance: lint and action figures
 uv run python tests/select.py --run                    # the tests the branch's changed paths need
@@ -73,8 +77,9 @@ Every flag of every command is in `docs/manual/command-line.md`.
   `docs/dev/narration.md`; the manual's generated lists refuse an undocumented one.
 - A new `requires` key or step that needs setup is taught to `balance.scenario()`.
 - The narrator's `summary` has no digits and never says "turn".
-- Editing `data/common/actions/` or `data/common/objects/`: mirror the folder into the skill's
-  `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks).
+- Editing base's common actions or objects (`data/settings/base/common/actions/`, `objects/`): mirror the folder into
+  the skill's `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks); other
+  settings' common files aren't mirrored.
 - `src/fights/engine/` never imports Textual; `ui/editor/` and `ui/fight/` never import each other or their app
   (`tests/test_layout.py` checks).
 - The frozen AI snapshots are a tripwire: after an intended change to the AI's decisions, refreeze them with one

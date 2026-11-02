@@ -37,6 +37,12 @@ fixture adds it there under a name that says what it is for, or builds a synthet
 stems (`aida_grassi.json` is "Aida Grassi") while shipped files are uuids: tests assert ids (the file stem), and
 spawned creatures have uuid ids.
 
+That root has no `settings/` folder, so it is one implicit setting, `default`, and every program run in a test
+activates it unchanged. Inheritance is tested on `tests/fixtures/settings/` (`base`, a `child` extending it, child the
+default): a test copies it into `tmp_path` and points `paths.DATA` at the copy (the `tree` fixture of
+`tests/test_settings.py`). Every program a test runs activates a setting; `conftest.py` puts the constants back
+afterwards (`settings.snapshot()` / `restore()`). `test_shipped_data.py` checks each shipped setting's merged library.
+
 ## One fight per test, in `tmp_path`
 
 An autouse `_fight` fixture opens a fight in `tmp_path / "fight"`; `R.CLI_FIGHT` and `fight.LOG_DIR` point into

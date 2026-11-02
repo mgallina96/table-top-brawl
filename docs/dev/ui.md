@@ -56,6 +56,13 @@ A **panel** is a focusable widget that is more than one control; the controls (`
 - **Forms are generated** from `SECTIONS` / `FIELDS` (and the sheet and creature sections): a `Field` is a path, a kind, a label, help and choices. A new field needs a row in the form, help text (the manual's reference is generated from it and fails without), and the schema or the engine does nothing with it.
 - **Effect steps.** The action form's five lists (`before`, `always`, `on_hit`, `on_crit`, `on_miss`) are `StepList`s in `ui/editor/steps.py`: a `StepBlock` per step whose rows come from the step's params model, and a picker offering only the step types the list and the action allow. A list is written back whole when a step changes; an emptied list is removed. A new step type needs no form code, only its model's help strings.
 - **Saving.** One writer per file, atomic. A common actions or objects file is also written to the skill's mirror folder (`--mirror DIR`, `--no-mirror`); `tests/test_shipped_data.py` checks the mirror matches, so never edit the mirror by hand. A sheet saves the sheet only (a leftover `current_status` is a lint warning).
+- **Settings.** The roots are the active setting's `Layers`, never `Path(...)`-wrapped (that drops the inherited
+  layers). Each `Source` knows its `origin` (the ancestor it comes from) and `own` (where its override goes); a pool
+  file's entries a nearer setting replaces or hides sit in `shadowed`, out of the lists and the lint's siblings.
+  `Inherit.before_save()` runs before anything is written: an inherited pool file is diffed against the disk (its
+  changed or new entries go to the own `actions.json` / `objects.json` / `creatures.json`, its missing ones into
+  `hide`) and is never written itself; an inherited one-file record just changes its path to `own`. After a hide, the
+  setting is activated again so the engine's layers see it. Only the base setting (or a flat root) mirrors.
 - **Undo in the editor** is per document: maps keep snapshots of the editable keys, scenarios, tournaments and tilesets snapshot the whole record, and `saved` is the record as on disk, so undoing back to it clears the unsaved mark.
 - **New, Copy, Delete** go through one dispatch on the kind of the node last highlighted or the record last opened; names are unique in any case, files are new uuid4 names, and a delete asks first.
 - **The map painter** is a `MapView` subclass that never draws fighters; shapes use Bresenham lines, the first press sets an anchor. A levelled map is painted from the whole levelled grid, and the scenario placer converts cells with the engine's `to_cell` / `zone_to_cells`, so a level the map lacks is None, not an error.

@@ -1,7 +1,7 @@
 # Actions
 
 An action is one move: a jab, a tackle, a taunt, picking up a bottle. Every fighter can use the **common pool** in
-`data/common/actions/` plus the actions in their own sheet; creatures carry theirs in their template. This page explains
+`data/settings/base/common/actions/` plus the actions in their own sheet; creatures carry theirs in their template. This page explains
 how an action is put together; the [field reference](#field-reference) and the [step reference](#step-reference) at
 the end list every field.
 
@@ -183,7 +183,7 @@ old-format file converted and marked unsaved. After merging old action edits int
 
 ## Common actions and a character's own
 
-`data/common/actions/` holds the pool everyone shares. Organise it as you like: every `.json` file in it or its subfolders
+`data/settings/base/common/actions/` holds the pool everyone shares. Organise it as you like: every `.json` file in it or its subfolders
 is read, each with an `actions` list (keys starting with `_` are notes). An id may appear only once across the
 folder. When you change the pool, the editor also copies the files into the `brawl-character` skill's
 `references/common_actions/`, so new sheets don't duplicate the common moves (if you edit by hand, copy them yourself;

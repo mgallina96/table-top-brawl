@@ -113,8 +113,17 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `n` | New |
 | `r` | Resume |
+| `s` | Setting |
 | `←` | Previous button |
 | `→` | Next button |
+
+### Settings
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Use this setting |
+| `esc` | Back |
+| `l` | Focus Settings |
 
 ### New and Resume
 

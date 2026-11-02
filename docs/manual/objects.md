@@ -1,7 +1,7 @@
 # Objects
 
 Bottles, chairs, pipes, knives, a katana, ninja tools (shuriken, kunai, a smoke bomb, a blowgun, a garrote wire), a pistol: anything a fighter can pick up, swing, throw or shoot, and supplies they use up (a bandage, painkillers, a hip flask). The
-ready-made ones live in `data/common/objects/`; `uv run fights-resolve objects` lists them.
+ready-made ones live in `data/settings/base/common/objects/`; `uv run fights-resolve objects` lists them.
 
 ## An object
 
@@ -9,7 +9,7 @@ ready-made ones live in `data/common/objects/`; `uv run fights-resolve objects` 
 {"name": "katana", "tags": ["sharp", "swingable"], "requires": {"TEC": 6}, "damage": "3d8", "damage_stat": "TEC"}
 ```
 
-- `name` (unique across `data/common/objects/`, any case) and `tags`, which say what can be done with it:
+- `name` (unique across `data/settings/base/common/objects/`, any case) and `tags`, which say what can be done with it:
   - `swingable`: **swing held object**; `throwable`: **throw held object** (up to 6 cells); `ranged`: **shoot**;
   - `sharp`: **stab with held object**, and it makes the target bleed;
   - `breakable`: smashed by a hit that breaks things (a bottle over a head);
@@ -178,7 +178,7 @@ To add or change objects for every scene, use the editor: the **Objects** group 
 its form (every field below, with help), New asks for a name and a file, Copy makes "<name> copy", Delete removes it
 on the next save. Saving writes the file and copies it into the `brawl-character` skill's
 `references/common_objects/` so the skill knows them. Scenarios name objects by name, so a rename or a delete shows
-in their checks. ([The editor](editor.md#objects); by hand: edit or add files in `data/common/objects/`, any file name,
+in their checks. ([The editor](editor.md#objects); by hand: edit or add files in `data/settings/base/common/objects/`, any file name,
 each with an `objects` list, and copy the folder into the skill's references, the tests check the two match.)
 
 ## The ground

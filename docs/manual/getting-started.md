@@ -52,7 +52,7 @@ scenario** in the start menu and they are listed:
 
 The list is on the left; on the right are the highlighted scenario's map (the slots lit in their side's colour) and
 its briefing: the story, each side's goals, the waves of reinforcements, who is already there and the slots. Pick one
-with the arrow keys and Enter. The slot screen asks you for a fighter per slot, from the sheets in `data/fighters/`
+with the arrow keys and Enter. The slot screen asks you for a fighter per slot, from the sheets in `data/settings/modern-city/fighters/`
 (Space opens a slot's list), and shows the one you chose; press Enter again and the fight begins.
 
 To skip the picker, name the scenario and the fighters for its slots (by their names, any case; quote a name with a
@@ -76,7 +76,7 @@ later: it is at the top of the menu's list ([Resuming](playing.md#saving-and-res
 
 ## Your first free fight
 
-You don't need a scenario: **New**, then **New fight** in the start menu lists the sheets in `data/fighters/` and the common
+You don't need a scenario: **New**, then **New fight** in the start menu lists the sheets in `data/settings/modern-city/fighters/` and the common
 creatures. Tick two or more fighters with Space, add creatures with `+` (and `-`), and press Enter. Or give the sheets
 on the command line:
 
@@ -84,7 +84,7 @@ on the command line:
 uv run fight "Aida Grassi" "Pete Rammer"
 ```
 
-First comes the map picker (the maps in `data/maps/`): pick a room with Enter, or Esc for the plain arena. Then the
+First comes the map picker (the maps in `data/settings/modern-city/maps/`): pick a room with Enter, or Esc for the plain arena. Then the
 placement screen asks where each fighter stands; press `a` to let it place everyone. With no sides set, everyone
 fights everyone.
 
@@ -96,20 +96,24 @@ uv run fight "Aida Grassi" "Pete Rammer" --map "The Bar" --auto-place
 uv run fight "Aida Grassi" "Pete Rammer" --auto "Pete Rammer"   # the AI plays Pete
 ```
 
-A sheet's file works as well as its name. `--creature ID` brings in a creature from `data/common/creatures/` (`uv run fights-resolve creatures` lists them),
+A sheet's file works as well as its name. `--creature ID` brings in a creature from `data/settings/base/common/creatures/` (`uv run fights-resolve creatures` lists them),
 `--map NAME` (a map's name or file) skips the map picker, `--auto-place` skips the placement screen and `--auto NAME` lets the AI play a fighter.
 
 ## Where things are
 
+Content lives in settings (see [Settings](settings.md)): `base` holds what every setting shares, `modern-city` builds
+on it with the city's fighters, maps and scenarios, and is the one the programs open unless you say otherwise
+(`--setting NAME`).
+
 | Folder | What is in it |
 | --- | --- |
-| `data/fighters/` | character sheets, one JSON file per character |
-| `data/scenarios/` | scenarios |
-| `data/maps/` | maps |
-| `data/common/actions/` | the moves every fighter shares |
-| `data/common/objects/` | weapons and other objects |
-| `data/common/creatures/` | wolves, dogs, traps and other creatures |
-| `data/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
+| `data/settings/modern-city/fighters/` | character sheets, one JSON file per character |
+| `data/settings/modern-city/scenarios/` | scenarios |
+| `data/settings/modern-city/maps/` | maps |
+| `data/settings/base/common/actions/` | the moves every fighter shares |
+| `data/settings/base/common/objects/` | weapons and other objects |
+| `data/settings/base/common/creatures/` | wolves, dogs, traps and other creatures |
+| `data/settings/base/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
 | `data/logs/` | every fight's folder: its log and narration log, statuses, settings, spawned creatures |
 | `data/exports/` | readable copies the editor's Export writes |
 

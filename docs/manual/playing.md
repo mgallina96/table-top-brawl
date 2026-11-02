@@ -37,10 +37,10 @@ whatever it starts.
 
 ## Starting a scenario
 
-The start menu's **New** → **New scenario** opens the **scenario picker** (when `data/scenarios/` has no usable scenario, the
+The start menu's **New** → **New scenario** opens the **scenario picker** (when `data/settings/modern-city/scenarios/` has no usable scenario, the
 menu says so). It has the same frame.
 
-- The **Scenarios** pane on the left lists the scenarios in `data/scenarios/`, two lines each: the name, then the
+- The **Scenarios** pane on the left lists the scenarios in `data/settings/modern-city/scenarios/`, two lines each: the name, then the
   sides already there and the number of slots (`pack · 3 slots`). A scenario that has a problem is dimmed and marked
   "unusable"; Enter on it says why instead of starting.
 - The **map** pane, titled with the map's name and size, draws the highlighted scenario's map with the fight's tiles
@@ -52,7 +52,7 @@ menu says so). It has the same frame.
 Enter on a scenario opens the **slot screen**, in the same frame:
 
 - the **Slots** pane: per slot, its label, side and where it starts (a cell or a zone), with a list of sheets under
-  it (the sheets in `data/fighters/`, or `--fighters DIR`; Space or a click opens the list);
+  it (the sheets in `data/settings/modern-city/fighters/`, or `--fighters DIR`; Space or a click opens the list);
 - the map, with the focused slot's cell or zone lit and the fighters already chosen for slots with a cell;
 - the **Fighter** pane: the sheet chosen in the focused slot (name, tier and style, the six stats, HP and stamina,
   initiative and speed, what they hold, how many actions of their own).
@@ -77,7 +77,7 @@ the first objective with a count has got, for example "Round 2 · 0 of 1 out".
 
 ## Starting a free fight
 
-The start menu's **New** → **New fight** lists the sheets of `data/fighters/` (or `--fighters DIR`) under **Fighters**, the
+The start menu's **New** → **New fight** lists the sheets of `data/settings/modern-city/fighters/` (or `--fighters DIR`) under **Fighters**, the
 common creatures under **Creatures**, and the highlighted sheet under **Fighter**. Space ticks a sheet (a fighter can
 be ticked once: a second sheet with the same name is refused), `+` adds one of the highlighted creature and `-` takes
 one away. Enter starts the fight once two or more fighters are chosen (else it says "pick at least two fighters"):
@@ -94,7 +94,7 @@ stamina, no conditions, nothing on the ground, whatever happened to them in othe
 
 ### The map picker
 
-When `data/maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
+When `data/settings/modern-city/maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
 its size (and its file, unless that is a uuid name), and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
 and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
 unusable with the reason.
@@ -184,7 +184,7 @@ ended is open again. The turn panel, the roster and the map show that turn's sta
 
 Whatever a fighter drops (knocked down, disarmed, thrown) lies on the ground where it fell, and the map shows it. To
 pick something up, move next to it (or onto it) and use **grab an object**: the object line lists what is in reach,
-dimming what this fighter isn't strong or skilled enough to lift. `n` adds a fresh object from `data/common/objects/` to
+dimming what this fighter isn't strong or skilled enough to lift. `n` adds a fresh object from `data/settings/base/common/objects/` to
 the ground (on a cell you type, or next to the fighter whose turn it is). [Objects](objects.md) explains damage, throws
 and ranged weapons.
 
@@ -245,7 +245,7 @@ Everything is saved after every turn. Every fight has a folder in `data/logs/`, 
 narration log (`narration.txt`, see above), everyone's status, the ground, the spawned creatures' sheets and the
 fight's settings (who is in it, sides, lethality, AI players, scene tags, the map, the zones) and its state
 (the turn order, whose turn it is, the round, the scenario's progress). `--no-log` writes neither log file; `--logs DIR` puts the fights' folders in `DIR` instead.
-Character sheets in `data/fighters/` are never written by a fight.
+Character sheets in `data/settings/modern-city/fighters/` are never written by a fight.
 
 To go on with a fight, pick it in the start menu's **Resume** list, or give its folder:
 
@@ -260,7 +260,7 @@ has its log beside it, as `data/logs/<date>_<time>.txt`: resuming it moves that 
 and goes on there. If the folder already has a `log.txt`, the old file is left where it is and the log says so. Options given with `--resume` win over the saved ones (`--side`,
 `--lethality`, `--attitude`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
 the fight (by name or file). A sheet that has moved since is looked for in the fight's folder, then by file name in
-`data/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/fighters/` still resume.
+`data/settings/modern-city/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/settings/modern-city/fighters/` still resume.
 A fight remembers each fighter by their sheet file, not their name: renaming a fighter in the editor keeps their HP,
 cell and side in every saved fight. Fights saved before that (which remembered names) still resume: their names are
 matched to the sheets once, and the next save remembers files. A saved fighter whose sheet file is gone is reported
