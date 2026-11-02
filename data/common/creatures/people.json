@@ -648,11 +648,11 @@
       "description": "an ordinary man in everyday clothes, no fighter, more used to a desk than a brawl",
       "stats": {
         "STR": 5,
-        "AGI": 4,
-        "END": 4,
         "TEC": 2,
-        "WIT": 4,
-        "NRV": 3
+        "NRV": 3,
+        "AGI": 3,
+        "WIT": 3,
+        "END": 4
       },
       "actions": [
         {
@@ -689,7 +689,9 @@
       "tags": [
         "male",
         "civilian"
-      ]
+      ],
+      "hp": 24,
+      "stamina": 12
     },
     {
       "id": "woman",
@@ -698,11 +700,11 @@
       "description": "an ordinary woman in everyday clothes, no fighter, who would rather be anywhere else",
       "stats": {
         "STR": 3,
-        "AGI": 5,
         "END": 4,
         "TEC": 2,
-        "WIT": 5,
-        "NRV": 3
+        "NRV": 3,
+        "WIT": 4,
+        "AGI": 4
       },
       "actions": [
         {
@@ -742,7 +744,9 @@
       "tags": [
         "female",
         "civilian"
-      ]
+      ],
+      "hp": 20,
+      "stamina": 10
     }
   ]
 }
