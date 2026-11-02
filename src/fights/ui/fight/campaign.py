@@ -537,6 +537,7 @@ def step_app(state: C.CampaignState, picks: list[str], args: argparse.Namespace)
         m["folder"],
         sides=sides,
         lethal=lethal,
+        attitudes=F.scenario_attitudes(sc, chars),
         auto=(auto - set(m["names"])) | m["auto"],  # the campaign says who the AI plays, not the slots
         zones=zones,
         map_path=map_path,
@@ -568,6 +569,7 @@ def resumed_step_app(state: C.CampaignState, args: argparse.Namespace) -> StepAp
         folder,
         sides=dict(session.state.sides),
         lethal=saved["lethal"],
+        attitudes=saved["attitude"],
         auto=auto,
         zones={s: r for s, w in saved["zones"].items() if (r := F.zone_on(w, grid)) is not None},
         map_path=saved["map"],

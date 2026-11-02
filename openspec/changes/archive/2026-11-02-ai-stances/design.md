@@ -108,3 +108,32 @@ None. A missing `attitude` is aggressive, so old sheets, scenarios and fight fol
 
 - Should suggestions (`i`) for a human-played fighter respect that fighter's attitude? The plan is yes: the
   suggestion is "what the AI would do", and the AI would respect it. Revisit if it feels wrong in play.
+
+## What changed in practice
+
+- **The overrides travel in a `ContextVar`.** Rather than one more parameter through every function `lethal` reaches,
+  the entry points (`suggest()`, `moves()`, `choose()`, `play_turn()`, `play_turn_scene()`) take `attitudes=` and set
+  them with `ai.attitudes_in()`; `attitude_of()` reads them, so the playouts inherit them. Same behaviour, a fraction
+  of the signatures.
+- **Ratings**: `rating.duel()` runs inside `ai.all_aggressive()`, so a sheet or template `attitude` (the shipped man
+  and woman are passive) doesn't reach a rating either, not only the fight's overrides.
+- **The passive yield reads the sheet.** Wanting to yield is a rule (a compulsion, a narrator event), and the rules
+  never see the fight's overrides, so `R.freezes()` reads the sheet's `attitude` only: a passive sheet or template
+  cornered or pinned and hit wants to yield at once with no nerve die; a fighter made passive only in the sides
+  screen or a scenario entry keeps the nerve check.
+- **`provoked_by` skips the escapes.** `flee`, `back_off` and `break_free` are rolled against someone; getting away
+  from someone is no grudge, so those three (`YIELD_COMPEL["actions"]`) don't add to it. It is absent from a fresh
+  status (no `fresh_status()` key, no state version, no migration: absent reads as nobody), and the steps golden
+  leaves it out of its dumps (`LATER_KEYS`), since it is not what the steps do.
+- **Harmful** also counts a movement action that shoves, drags or gives the target a harmful condition (shove, trip,
+  press), and the non-fighting attitudes are never offered a closing-in move (a dash or `close_in`) on an enemy, nor
+  a march. Harmless foes last also drops an attack on a harmless foe while someone who fights back is in the scene or
+  the march (otherwise the thug would still hit the bystander next to him on the way to the brawler).
+- **Scenario setup**: `scenario_setup()` keeps its return value (many callers unpack it); `fight.scenario_attitudes()`
+  reads the presets' attitudes from what it returns (presets first, in file order). Slots take no `attitude` (they are
+  the player's fighters), presets and wave fighters do; the editor shows the field for those two only.
+- **Settings**: `fight.settings` gets `attitude` only when a fight has an override; the sides screen keeps a fighter's
+  own sheet attitude out of it.
+- **Manual**: the fight command's flags live in `playing.md` (with `--lethality`), so `--attitude` and the sides
+  screen's column are there; `command-line.md` is the `fights-resolve` page and `fight-screen.md` has no sides screen
+  section, so neither changed.

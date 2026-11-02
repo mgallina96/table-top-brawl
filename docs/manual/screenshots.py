@@ -180,6 +180,7 @@ def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
             folder,
             sides=sides,
             lethal=lethal,
+            attitudes=F.scenario_attitudes(sc, chars),
             auto=auto,
             delay=0,
             map_path=map_path,

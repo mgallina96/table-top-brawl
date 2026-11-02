@@ -258,8 +258,8 @@ SETTINGS_VERSION = 2  # sides, lethal, auto and scenario_state by fighter id; a 
 def load_settings(folder: str | Path) -> dict:
     """A fight folder's saved settings.
 
-    A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map, zones,
-    scenario, scenario_name}. A file
+    A fight folder's saved settings: {sheets (absolute paths), sides, lethal, attitude, env, auto, delay, map, zones,
+    scenario, scenario_name}. One without `attitude` has no attitude override. A file
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
     from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
     `scenario` with none (None), one from before scenario objectives with no `objectives` / `waves` /
@@ -284,6 +284,7 @@ def load_settings(folder: str | Path) -> dict:
         "sheets": list(data.get("sheets", [])),
         "sides": dict(data.get("sides", {})),
         "lethal": dict(data.get("lethal", {})),
+        "attitude": dict(data.get("attitude") or {}),
         "env": str(data.get("env", "")),
         "auto": list(data.get("auto", [])),
         "delay": data.get("delay", DELAY),
@@ -305,7 +306,7 @@ def load_settings(folder: str | Path) -> dict:
 def _settings_ids(data: dict, index: dict[str, str]) -> dict:
     """load_settings(): a settings file written with names (no `version`), its fighters by id through `index`."""
     out = dict(data)
-    for key in ("sides", "lethal"):
+    for key in ("sides", "lethal", "attitude"):
         out[key] = {index[n]: v for n, v in dict(data.get(key) or {}).items() if n in index}
     out["auto"] = [index[n] for n in data.get("auto") or [] if n in index]
     if isinstance(data.get("scenario_state"), dict):
@@ -1158,16 +1159,16 @@ class RosterScreen(PanelKeys, ModalScreen):
 
 
 class SidesScreen(ModalScreen):
-    """Who is on which side in this fight, how far each one goes (the AI's lethality) and who the AI plays.
+    """Who is on which side in this fight, how far and how the AI plays each one (lethality, attitude), and who.
 
-    Starts from the sheets' `side` / `lethality`; changes last for this fight only.
+    Starts from the sheets' `side` / `lethality` / `attitude`; changes last for this fight only.
     """
 
     HELP_GROUP = "Sides"
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
     CSS = """
     SidesScreen { align: center middle; }
-    #sides { width: 90; height: auto; max-height: 90%; border: thick $primary; background: $surface; padding: 0 1; }
+    #sides { width: 110; height: auto; max-height: 90%; border: thick $primary; background: $surface; padding: 0 1; }
     .siderow { height: 1; margin-bottom: 1; }
     .siderow Label { width: 28; }
     .siderow Input { width: 1fr; }
@@ -1177,12 +1178,13 @@ class SidesScreen(ModalScreen):
     """
 
     def compose(self) -> ComposeResult:
-        """The help line and one row per fighter: side, lethality and AI."""
+        """The help line and one row per fighter: side, lethality, attitude and AI."""
         app = self.app
         with VerticalScroll(id="sides"):
             yield Static(
                 "Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
-                "enemy (unconscious, down, dead). AI: the AI plays their turns. Esc closes.",
+                "enemy (unconscious, down, dead). Attitude: how the AI plays them (aggressive, defensive, passive, "
+                "avoiding, follow). AI: the AI plays their turns. Esc closes.",
                 id="sideshelp",
             )
             for c in app.chars:
@@ -1197,6 +1199,14 @@ class SidesScreen(ModalScreen):
                         name=R.fid(c),
                         compact=True,
                     )
+                    yield Select(
+                        [(x, x) for x in AI.ATTITUDES],
+                        value=AI.attitude_of(c, app.attitudes),
+                        allow_blank=False,
+                        name=R.fid(c),
+                        classes="attitude",
+                        compact=True,
+                    )
                     yield Tick("AI", R.fid(c) in app.auto, name=R.fid(c), compact=True)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
@@ -1204,8 +1214,15 @@ class SidesScreen(ModalScreen):
         self.app.set_side(ev.input.name, ev.value.strip())
 
     def on_select_changed(self, ev: Select.Changed) -> None:
-        """A lethality picked: kept for this fight."""
-        self.app.lethal[ev.select.name] = ev.value
+        """A lethality or an attitude picked: kept for this fight."""
+        if ev.select.has_class("attitude"):  # the sheet's own is no override: kept out of the settings
+            c = next((c for c in self.app.chars if R.fid(c) == ev.select.name), None)
+            if c is not None and ev.value == AI.attitude_of(c, {}):
+                self.app.attitudes.pop(ev.select.name, None)
+            else:
+                self.app.attitudes[ev.select.name] = ev.value
+        else:
+            self.app.lethal[ev.select.name] = ev.value
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         """The AI checkbox toggled: the AI plays the fighter or not."""
@@ -1548,6 +1565,7 @@ class FightApp(App):
         *,
         sides: dict | None = None,
         lethal: dict | None = None,
+        attitudes: dict | None = None,
         auto: Iterable[str] | None = None,
         delay: float | None = None,
         map_path: str | None = None,
@@ -1602,7 +1620,8 @@ class FightApp(App):
         # `lethality` (ai.py reads both)
         if sides is not None and dict(sides) != dict(self.session.state.sides):
             self.session.set_sides(sides)
-        self.lethal: dict[str, str] = dict(lethal or {})
+        # ... and the AI's attitude per fighter, over the sheets' `attitude` (ai.attitude_of())
+        self.lethal, self.attitudes = dict(lethal or {}), dict(attitudes or {})
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by id): their turns play themselves
         self.delay: float = DELAY if delay is None else delay  # seconds before an auto turn is played
         self._init_ai_state()
@@ -1708,11 +1727,12 @@ class FightApp(App):
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict:
-        """This fight's settings: the sheets in it, sides and lethality overrides, scene tags, auto fighters."""
+        """This fight's settings: the sheets in it, lethality and attitude overrides, scene tags, auto fighters."""
         return {
             "version": SETTINGS_VERSION,
             "sheets": [os.path.abspath(c["_path"]) for c in self.chars],  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
             "lethal": dict(self.lethal),
+            **({"attitude": dict(self.attitudes)} if self.attitudes else {}),
             "auto": sorted(self.auto),
             "delay": self.delay,
             "map": self.map_path,
@@ -2574,6 +2594,8 @@ class FightApp(App):
                     self.set_side(R.fid(c), entry["side"])
                 if entry.get("lethality"):
                     self.lethal[R.fid(c)] = entry["lethality"]
+                if entry.get("attitude"):
+                    self.attitudes[R.fid(c)] = entry["attitude"]
                 if entry.get("auto", True):
                     self.auto.add(R.fid(c))
                 return self.wave_cell(entry, c)
@@ -2712,6 +2734,7 @@ class FightApp(App):
             order=list(self.order),
             stall=self.stall.quiet,
             repeats=self.autoplay.repeat_penalty(),
+            attitudes=self.attitudes,
         )
         return self.autoplay.take_pick(ranked, quiet=quiet)
 
@@ -2775,7 +2798,9 @@ class FightApp(App):
         self.log_line(
             "Sides: "
             + "; ".join(
-                f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})"
+                f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)}"
+                + (f", {a}" if (a := AI.attitude_of(c, self.attitudes)) != AI.DEFAULT_ATTITUDE else "")
+                + ")"
                 + (" [AI]" if R.fid(c) in self.auto else "")
                 for c in self.chars
             ),
@@ -3405,6 +3430,17 @@ def by_fighter(chars: Iterable[dict], named: dict) -> dict:
     for n, v in named.items():
         if (c := R.find_fighter(chars, n)) is not None:
             out[R.fid(c)] = v
+    return out
+
+
+def scenario_attitudes(sc: dict, chars: Sequence[dict], attitude: dict | None = None) -> dict:
+    """The fight's attitude overrides of a scenario: its presets' `attitude` by fighter id, `attitude` on top.
+
+    `chars` as scenario_setup() returns them (the presets first, in file order); `attitude` the command line's
+    ({a fighter's name or id: attitude}; one that names nobody is left out).
+    """
+    out = {R.fid(c): f["attitude"] for c, f in zip(chars, sc["fighters"], strict=False) if f.get("attitude")}
+    out.update(by_fighter(chars, attitude or {}))
     return out
 
 
@@ -4188,18 +4224,19 @@ class ScenarioApp(App):
 
 
 def _scenario_pairs(p: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
-    """run_scenario(): --side and --lethality as {"sides": {name: side}, "lethal": {name: level}}."""
+    """run_scenario(): --side, --lethality and --attitude as {"sides": {name: side}, "lethal": {name: level}, ...}."""
     pairs = {}
-    for raw, out_, check in (
-        (args.side, pairs.setdefault("sides", {}), None),
-        (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY),
+    for raw, out_, check, what in (
+        (args.side, pairs.setdefault("sides", {}), None, "side"),
+        (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY, "lethality"),
+        (args.attitude, pairs.setdefault("attitude", {}), AI.ATTITUDES, "attitude"),
     ):
         for item in raw:
             name, eq, value = item.partition("=")
             if not eq:
                 p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
             if check and value not in check:
-                p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
+                p.error(f"{item!r}: {what} must be one of {', '.join(check)}")
             out_[name] = value.strip()
     return pairs
 
@@ -4247,9 +4284,10 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
         )
     except ValueError as e:
         p.error(f"--scenario: {e}")
-    for name in [*pairs["sides"], *pairs["lethal"], *args.auto]:
+    for name in [*pairs["sides"], *pairs["lethal"], *pairs["attitude"], *args.auto]:
         if R.find_fighter(chars, name) is None:
             p.error(f"{name!r}: not the name of a fighter in this fight")
+    attitudes = scenario_attitudes(sc, chars, pairs["attitude"])
     log_path = None if args.no_log else creature_dir / LOG_FILE
     FightApp(
         chars,
@@ -4259,6 +4297,7 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
         creature_dir,
         sides=sides,
         lethal=lethal,
+        attitudes=attitudes,
         auto=auto,
         delay=DELAY if args.delay is None else args.delay,
         map_path=map_path,
@@ -4350,6 +4389,13 @@ def parser() -> argparse.ArgumentParser:
         help="how far the AI takes an enemy for this fighter: unconscious, down (default) or dead",
     )
     p.add_argument(
+        "--attitude",
+        action="append",
+        default=[],
+        metavar="NAME=ATTITUDE",
+        help="how the AI plays this fighter: aggressive (default), defensive, passive, avoiding or follow",
+    )
+    p.add_argument(
         "--auto",
         action="append",
         default=[],
@@ -4381,7 +4427,7 @@ def parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="go on with a fight: its folder (data/logs/<date>_<time>/). Its sheets, sides, lethality, scene "
         "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
-        "in the same file; --side, --lethality, --env, --delay, --map and --zone given too win, "
+        "in the same file; --side, --lethality, --attitude, --env, --delay, --map and --zone given too win, "
         "--auto adds, and sheet files given too join",
     )
     p.add_argument(
@@ -4535,6 +4581,7 @@ def _default_settings() -> dict:
         "sheets": [],
         "sides": {},
         "lethal": {},
+        "attitude": {},
         "env": "",
         "auto": [],
         "delay": DELAY,
@@ -4644,19 +4691,25 @@ def _main_chars(
 
 def _main_pairs(
     p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict, chars: list[dict]
-) -> tuple[dict, dict]:
-    """main(): the sides and the lethality (by fighter id), saved ones overridden by --side and --lethality."""
+) -> tuple[dict, dict, dict]:
+    """main(): the sides, lethality and attitudes (by fighter id), saved ones overridden by the command line's."""
     sides = dict(chars[0].session.state.sides)  # the fight state's own
     lethal = dict(saved["lethal"])
-    for raw, out_, check in ((args.side, sides, None), (args.lethality, lethal, AI.LETHALITY)):
+    ids = {R.fid(c) for c in chars}
+    attitudes = {i: v for i, v in saved.get("attitude", {}).items() if i in ids}
+    for raw, out_, check, what in (
+        (args.side, sides, None, "side"),
+        (args.lethality, lethal, AI.LETHALITY, "lethality"),
+        (args.attitude, attitudes, AI.ATTITUDES, "attitude"),
+    ):
         for item in raw:
             name, _, value = item.partition("=")
             if not _ or (c := R.find_fighter(chars, name)) is None:
                 p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
             if check and value not in check:
-                p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
+                p.error(f"{item!r}: {what} must be one of {', '.join(check)}")
             out_[R.fid(c)] = value.strip()
-    return sides, lethal
+    return sides, lethal, attitudes
 
 
 def _main_map(p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict) -> tuple[str | None, list | None]:
@@ -4777,7 +4830,7 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     creature_dir = session.folder
     chars = _main_chars(p, args, session, sheets)
     log_path = None if args.no_log else fight_log_path(creature_dir)
-    sides, lethal = _main_pairs(p, args, saved, chars)
+    sides, lethal, attitudes = _main_pairs(p, args, saved, chars)
     ids = {R.fid(c) for c in chars}
     for name in args.auto:
         if R.find_fighter(chars, name) is None:
@@ -4794,6 +4847,7 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         creature_dir,
         sides=sides,
         lethal=lethal,
+        attitudes=attitudes,
         auto=auto,
         delay=saved["delay"] if args.delay is None else args.delay,
         map_path=map_path,

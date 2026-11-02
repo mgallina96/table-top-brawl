@@ -458,6 +458,8 @@ def test_ordinary_people_are_civilians_not_fighters(cid):
     assert t.get("willing_to_yield", True)
     assert max(t["stats"].values()) <= CIVILIAN_TOP_STAT
     assert len(t["actions"]) == 1
+    assert t["attitude"] == "passive"  # a bystander: never attacks (ai-attitudes)
+    assert R.creature_sheet(t, f"{t['name']} 1")["attitude"] == "passive"  # every one spawned is passive
 
 
 def test_the_siege_mech():

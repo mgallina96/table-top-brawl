@@ -594,6 +594,7 @@ def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dic
     shown = {
         "ent-side-line": people,
         "ent-lethal-line": people,
+        "ent-attitude-line": people and kind != "slots",
         "ent-auto": people,
         "ent-label-line": kind == "slots",
         "ent-id-line": kind == "fighters",
@@ -647,6 +648,7 @@ def _show_people_fields(main: Screen, e: dict, kind: str) -> None:
         sel.value = e["lethality"]
     else:
         sel.clear()
+    _choose_entry(main, "ent-attitude", e["attitude"] if e.get("attitude") in R.ATTITUDES else None)
     main.query_one("#ent-auto", Tick).value = bool(e.get("auto", kind != "slots"))
 
 
@@ -671,6 +673,7 @@ def _people_label(e: dict, kind: str, names: dict, sel: tuple) -> str:
     bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
     bits += ["AI"] if e.get("auto", kind != "slots") else []
     bits += [e["lethality"]] if e.get("lethality") else []
+    bits += [e["attitude"]] if e.get("attitude") else []
     paren = f" ({', '.join(bits)})" if bits else ""
     if kind == "slots":
         return f"Slot {names[sel]}: {e.get('label')}{paren} {where_text(e)}"
@@ -699,6 +702,10 @@ def _entry_field(w: Input | Select | Tick, kind: str) -> tuple | None:
         r = "id", w.value.strip() or None, None
     elif w.id == "ent-lethal":
         r = "lethality", None if w.is_blank() else w.value, None
+    elif w.id == "ent-attitude":
+        if kind == "slots":
+            return None
+        r = "attitude", None if w.is_blank() else w.value, None
     else:
         r = "auto", w.value, kind != "slots"
     return r
@@ -793,13 +800,13 @@ class ScenarioForm(Vertical):
             self.entry_highlighted(ev.option.id)
 
     def on_select_changed(self, ev: Select.Changed) -> None:
-        """A picked value: the map, the entry's lethality, an objective's type or object, a wave's trigger."""
+        """A picked value: the map, an entry's lethality or attitude, an objective's type or object, a wave trigger."""
         ev.stop()
         if ev.value != ev.select.value:
             return
         if ev.select.id == "scn-map":
             self.scenario_field_changed(ev.select)
-        elif ev.select.id == "ent-lethal":
+        elif ev.select.id in ("ent-lethal", "ent-attitude"):
             self.entry_field_changed(ev.select)
         elif ev.select.id in ("ob-type", "ob-object", "wv-when"):
             self.rule_field_changed(ev.select)
@@ -929,6 +936,16 @@ class ScenarioForm(Vertical):
                     id="ent-lethal",
                     compact=True,
                     tooltip="how far the AI takes an enemy for them (empty: the sheet's own)",
+                )
+            with Horizontal(classes="mapline", id="ent-attitude-line"):
+                yield Label("attitude")
+                yield Select(
+                    [(x, x) for x in R.ATTITUDES],
+                    prompt="the sheet's own",
+                    id="ent-attitude",
+                    compact=True,
+                    tooltip="how the AI plays them: aggressive, defensive, passive, avoiding, follow (empty: the "
+                    "sheet's own)",
                 )
             yield Tick(
                 "AI plays them",
@@ -1504,9 +1521,9 @@ class ScenarioForm(Vertical):
         self.scenario_edited(entries=w.id == "scn-map")
 
     def entry_field_changed(self, w: Input | Select | Tick) -> None:
-        """The selected entry's side, label, lethality, AI and a preset's id.
+        """The selected entry's side, label, lethality, attitude, AI and a preset's id.
 
-        The selected entry's side, label, lethality, AI and a preset's id; a value set back to its default is
+        The selected entry's side, label, lethality, attitude, AI and a preset's id; a value set back to its default is
         removed. A preset's id renamed is renamed in the objectives' `who` too (one undo step).
         """
         doc = self.editor.scenario if self.editor.mode == "scenario" else None
@@ -1530,7 +1547,7 @@ class ScenarioForm(Vertical):
             for o in doc.entries("objectives"):
                 if isinstance(o.get("who"), list):
                     o["who"] = [new if i == old else i for i in o["who"]]
-        self.scenario_edited(entries=key in ("side", "auto", "lethality", "id", "label"))
+        self.scenario_edited(entries=key in ("side", "auto", "lethality", "attitude", "id", "label"))
 
     def rule_field_changed(self, w: Input | Select) -> None:
         """An objective's or a wave's field (one undo step per change).

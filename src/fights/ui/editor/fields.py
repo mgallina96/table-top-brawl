@@ -354,6 +354,12 @@ STAT_HELP = {
     "compulsions.",
 }
 
+ATTITUDE_HELP = (
+    "How the AI plays them: aggressive = goes after the enemy (the default), defensive = holds its ground and hits "
+    "back only at someone in reach or who attacked them, passive = never attacks (covers up, steps away, gives up "
+    "when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next "
+    "to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight."
+)
 FIXED_HELP = (
     "Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never "
     "moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a "
@@ -437,6 +443,7 @@ SHEET_SECTIONS = [
                 ),
                 R.LETHALITY,
             ),
+            Field("attitude", "enum", "attitude", ATTITUDE_HELP, R.ATTITUDES),
             Field(
                 "ai_style",
                 "enum",
@@ -574,6 +581,7 @@ CREATURE_SECTIONS = [
                 ),
                 R.LETHALITY,
             ),
+            Field("attitude", "enum", "attitude", ATTITUDE_HELP, R.ATTITUDES),
             Field("notes", "text", "notes", "Free notes."),
         ],
     ),
