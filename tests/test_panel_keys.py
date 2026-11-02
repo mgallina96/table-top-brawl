@@ -92,6 +92,7 @@ TABLES = {
     "FighterPickScreen": {"picksheets": "f", "pickcreatures": "c", "pickcard": "s"},
     "TournamentPickScreen": {"tourlist": "t", "toursum": "s"},
     "MenuScreen": {"menu": "m", "detail": "d"},
+    "SettingScreen": {"settinglist": "l"},
     "TournamentApp": {"stages": "b", "people": "s"},
     "CampaignApp": {"story": "s", "party": "p", "nextpane": "n"},
     "CampaignPickScreen": {"tourlist": "c", "toursum": "s"},
