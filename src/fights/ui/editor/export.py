@@ -23,9 +23,12 @@ DOC_OF_KIND = {
     "scenario": "scenario",
     "tournament": "tournament",
     "campaign": "campaign",
+    "world": "world",
     "tileset": "tileset_doc",
 }  # what Export acts on -> the app's attribute holding the open record of that kind (a fighter is its owner)
-ONLY_FILES = "Only fighters, maps, scenarios, tournaments, campaigns and tilesets export (each is a file of its own)"
+ONLY_FILES = (
+    "Only fighters, maps, scenarios, tournaments, campaigns, worlds and tilesets export (each is a file of its own)"
+)
 
 
 def export_source(editor: EditorApp) -> tuple[str, Source] | None:

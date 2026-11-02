@@ -66,6 +66,7 @@ def data(tmp_path):
     shutil.copytree(paths.DATA / "tiles", tmp_path / "tiles")
     shutil.copytree(paths.DATA / "tournaments", tmp_path / "tournaments")
     shutil.copytree(paths.DATA / "campaigns", tmp_path / "campaigns")
+    shutil.copytree(paths.DATA / "worlds", tmp_path / "worlds")
     (tmp_path / "logs").mkdir()
     return tmp_path
 
@@ -78,7 +79,7 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
     app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles=tiles,
                       scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
-                      tournaments=d / "tournaments", campaigns=d / "campaigns")
+                      tournaments=d / "tournaments", campaigns=d / "campaigns", worlds=d / "worlds")
     show = app.records.show_stats
 
     def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest

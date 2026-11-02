@@ -211,6 +211,7 @@ from fights.ui.editor.fields import (  # re-exported: editor.FIELDS, editor.Fiel
 )
 from fights.ui.editor.tournaments import TournamentForm  # re-exported: editor.TournamentForm
 from fights.ui.editor.campaigns import CampaignForm  # re-exported: editor.CampaignForm
+from fights.ui.editor.worlds import WorldForm  # re-exported: editor.WorldForm
 from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc, ...
     ConfirmScreen,
     Source,
@@ -245,7 +246,9 @@ from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc
     TournamentDoc,
     load_tournaments,
     CampaignDoc,
+    WorldDoc,
     load_campaigns,
+    load_worlds,
     TilesetDoc,
     load_tilesets,
     _put_problems,
@@ -289,10 +292,11 @@ AREA_OF_KIND = {
     "scenario": "scenario_form",
     "tournament": "tournament_form",
     "campaign": "campaign_form",
+    "world": "world_form",
     "tileset": "tileset_form",
     "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
-FORM_MODES = ("object", "tileset", "map", "scenario", "tournament", "campaign")  # with a form area: app.<mode>_form
+FORM_MODES = ("object", "tileset", "map", "scenario", "tournament", "campaign", "world")  # with a form area: app.<mode>_form
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -302,6 +306,7 @@ MODE_KIND = {
     "scenario": "scenario",
     "tournament": "tournament",
     "campaign": "campaign",
+    "world": "world",
     "tileset": "tileset",
 }  # the open form -> what New / Copy / Delete act on
 
@@ -408,6 +413,7 @@ class EditorApp(App):
     #form-scenario { padding: 0 1; }
     #form-tournament { padding: 0 1; }
     #form-campaign { padding: 0 1; }
+    #form-world { padding: 0 1; }
     .cphead { color: $text-muted; margin-top: 1; }
     .cpbar { height: 1; }
     .cpbar Button { margin-right: 1; min-width: 4; }
@@ -504,6 +510,7 @@ class EditorApp(App):
         logs: Path | None = paths.LOGS,
         tournaments: Path | None = R.TOURNAMENTS_PATH,
         campaigns: Path | None = R.CAMPAIGNS_PATH,
+        worlds: Path | None = R.WORLDS_PATH,
     ) -> None:
         """Set up the editor on the folders it edits (`tiles`: the painter's tileset, None: by the theme)."""
         super().__init__()
@@ -517,6 +524,10 @@ class EditorApp(App):
         self.campaigns, self.skipped_campaigns = load_campaigns(self.campaigns_root)
         self.campaign: CampaignDoc | None = None  # the campaign the middle panel is editing (mode "campaign")
         self._campaign_timer = None
+        self.worlds_root = None if worlds is None else root_of(worlds)
+        self.worlds, self.skipped_worlds = load_worlds(self.worlds_root)
+        self.world: WorldDoc | None = None  # the world the middle panel is editing (mode "world")
+        self._world_timer = None
         self._init_owners(common, creatures, fighters, mirror)
         self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
         self.inherit = Inherit(self)  # the active setting: inherited records, overrides, hides (editor/inherit.py)
@@ -666,6 +677,7 @@ class EditorApp(App):
         self.scenarios_node = tree.root.add("Scenarios", data={"scenarios": True}, expand=False)
         self.groups["tournament"] = tree.root.add("Tournaments", data={"group": "tournament"}, expand=False)
         self.groups["campaign"] = tree.root.add("Campaigns", data={"group": "campaign"}, expand=False)
+        self.groups["world"] = tree.root.add("Worlds", data={"group": "world"}, expand=False)
         self.groups["tileset"] = tree.root.add("Tilesets", data={"group": "tileset"}, expand=False)
         self.folders.fill_all()  # each one-file kind's folders, then its records (the fighters' with their actions)
         for what, skipped, why in (
@@ -674,6 +686,7 @@ class EditorApp(App):
             ("scenarios", self.skipped_scenarios, "is not a JSON object"),
             ("tournaments", self.skipped_tournaments, "is not a JSON object"),
             ("campaigns", self.skipped_campaigns, "is not a JSON object"),
+            ("worlds", self.skipped_worlds, "is not a JSON object"),
             ("tiles", self.skipped_tilesets, "is not a JSON object"),
         ):
             for rel in skipped:
@@ -743,7 +756,7 @@ class EditorApp(App):
         """
         if self.mode == "action":
             return self.action
-        if self.mode in ("map", "scenario", "tournament", "campaign"):
+        if self.mode in ("map", "scenario", "tournament", "campaign", "world"):
             return getattr(self, self.mode).data
         if self.mode == "object":
             return self.object.obj
@@ -810,7 +823,7 @@ class EditorApp(App):
 
     def file_docs(self) -> list:
         """Every live record that is a whole file of its own: maps, scenarios, tournaments, campaigns, tilesets."""
-        return [*self.maps, *self.scenarios, *self.tournaments, *self.campaigns, *self.tilesets]
+        return [*self.maps, *self.scenarios, *self.tournaments, *self.campaigns, *self.worlds, *self.tilesets]
 
     def entry_sources(self) -> list:
         """Every file of records kept in a list (common actions, creatures, objects), once each.
@@ -922,6 +935,11 @@ class EditorApp(App):
     def campaign_form(self) -> CampaignForm:
         """The campaign area: its fields, roster, steps and endings (editor/campaigns.py)."""
         return self.main.query_one(CampaignForm)
+
+    @property
+    def world_form(self) -> WorldForm:
+        """The world area: its fields, roster, maps with their entries, places (editor/worlds.py)."""
+        return self.main.query_one(WorldForm)
 
     @property
     def map_form(self) -> MapForm:
@@ -1057,13 +1075,15 @@ class EditorApp(App):
         if doc.node is not None:
             doc.node.remove()
             doc.node = None
-        if doc in (self.map, self.scenario, self.tournament, self.campaign, self.tileset_doc):
+        if doc in (self.map, self.scenario, self.tournament, self.campaign, self.world, self.tileset_doc):
             if doc is self.scenario:
                 self.scenario = None
             if doc is self.tournament:
                 self.tournament = None
             if doc is self.campaign:
                 self.campaign = None
+            if doc is self.world:
+                self.world = None
             if doc is self.tileset_doc:
                 self.tileset_doc = None
             self.clear_panel()
@@ -1168,6 +1188,7 @@ class EditorApp(App):
             (self.scenarios, self.scenario_form.scenario_problems),
             (self.tournaments, self.tournament_form.tournament_problems),
             (self.campaigns, self.campaign_form.campaign_problems),
+            (self.worlds, self.world_form.world_problems),
         ):
             for d in docs:
                 if d.source.dirty:
@@ -1231,7 +1252,7 @@ class EditorApp(App):
                 self.save_source(d.source)
                 d.source.dirty, d.new = False, False
                 saved.append(d.source.rel)
-        for d in [*self.scenarios, *self.tournaments, *self.campaigns, *self.tilesets]:
+        for d in [*self.scenarios, *self.tournaments, *self.campaigns, *self.worlds, *self.tilesets]:
             if d.source.dirty:
                 self.save_source(d.source)
                 d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
@@ -1313,6 +1334,7 @@ FOLDER_OPTIONS = {  # the per-folder options and the constant each defaults to (
     "tilesets": ("fights.editor", "TILESETS_PATH"),
     "tournaments": ("fights.engine.resolve", "TOURNAMENTS_PATH"),
     "campaigns": ("fights.engine.resolve", "CAMPAIGNS_PATH"),
+    "worlds": ("fights.engine.resolve", "WORLDS_PATH"),
 }
 
 
@@ -1335,6 +1357,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--tilesets", default=TILESETS_PATH, help="folder of tileset files the editor edits")
     p.add_argument("--tournaments", default=R.TOURNAMENTS_PATH, help="folder of tournament files (subfolders included)")
     p.add_argument("--campaigns", default=R.CAMPAIGNS_PATH, help="folder of campaign files (subfolders included)")
+    p.add_argument("--worlds", default=R.WORLDS_PATH, help="folder of world files (subfolders included)")
     p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
@@ -1371,6 +1394,7 @@ def main(argv: list[str] | None = None) -> int:
         tilesets=args.tilesets,
         tournaments=args.tournaments,
         campaigns=args.campaigns,
+        worlds=args.worlds,
     ).run()
     return 0
 
