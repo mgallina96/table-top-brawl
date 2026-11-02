@@ -47,28 +47,41 @@ class PickUp(Step):
     SLOT = 14.4
 
     def check(self, p: dict, c: Check) -> str | None:
-        """An object within reach that the actor can handle (and, into the pack, that fits)."""
+        """An object within reach that the actor can handle (and, into the pack, that fits: part of a stack will do)."""
         if not c.obj:
             return "needs --object"
+        if R.container(c.obj):
+            return f"the {c.obj['name']} stays where it is"
         if why := R.out_of_reach(c.actor, c.obj):
             return why
         if R.obj_unmet(c.actor, c.obj):
             return f"can't handle {c.obj['name']}: needs " + ", ".join(R.obj_unmet(c.actor, c.obj))
-        if p.get("into") == "pack":
+        if p.get("into") == "pack" and not R.fits_count(c.actor, c.obj):
             return R.pack_problem(c.actor, c.obj)
         return None
 
     def apply(self, p: dict, ctx: StepCtx) -> None:
-        """Take it into the hand (or the pack, `ItemStowed`) and off the ground."""
+        """Take it into the hand (`PickedUp`) or the pack (`ItemStowed`) and off the ground.
+
+        A stack goes whole into the hand; into the pack as much as fits, the rest left on the ground with its count
+        lowered.
+        """
         obj, sa = ctx.obj, ctx.sa
-        taken = copy.deepcopy(obj)
+        into_pack = p.get("into") == "pack"
+        n = R.fits_count(ctx.actor, obj) if into_pack else R.count_of(obj)
+        taken, rest = R.split_stack(obj, n) if R.stackable(obj) else (copy.deepcopy(obj), None)
         taken.pop("at", None)  # in the hand or the pack, not on the ground
         taken.setdefault("tags", [])
-        if p.get("into") == "pack":
-            sa.setdefault("pack", []).append(taken)
-            ctx.ev.emit(EV.ItemStowed(who=R.fid(ctx.actor), item=taken["name"], source="ground"))
+        who, money = R.fid(ctx.actor), R.is_money(obj)
+        if into_pack:
+            R.add_to(sa.setdefault("pack", []), taken)
+            ctx.ev.emit(EV.ItemStowed(who=who, item=taken["name"], source="ground", count=n, money=money))
         else:
             sa["holding"] = taken
+            ctx.ev.emit(EV.PickedUp(who=who, item=taken["name"], count=n, money=money))
+        if rest is not None:  # the same entry, fewer of it (a new dict: the state's own is never changed)
+            R.replace_on_ground(ctx.actor, obj, rest)
+            return
         R.ground_of(ctx.actor)[:] = [o for o in R.ground_of(ctx.actor) if o is not obj]  # no-op if new
 
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002
@@ -83,7 +96,7 @@ class PickUp(Step):
     def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:
         """The object picked up (`"picked"`), when the actor has a hand free (into the pack: when it fits)."""
         if p.get("into") == "pack":
-            fits = ctx.obj is not None and R.pack_problem(ctx.actor, ctx.obj) is None
+            fits = ctx.obj is not None and R.fits_count(ctx.actor, ctx.obj) > 0
             what = ctx.obj["name"] if fits else ""
             return [Expect("picked", 1.0 if fits else 0.0, on="self", what=what, data={"into": "pack"})]
         free = ctx.obj is not None and not R.st(ctx.actor).get("holding")
@@ -123,9 +136,10 @@ class Stow(Step):
         """Out of the hand into the pack (`ItemStowed`)."""
         held = ctx.sa.get("holding")
         if held:
-            ctx.sa.setdefault("pack", []).append(copy.deepcopy(held))
+            R.add_to(ctx.sa.setdefault("pack", []), copy.deepcopy(held))
             ctx.sa["holding"] = None
-            ctx.ev.emit(EV.ItemStowed(who=R.fid(ctx.actor), item=held["name"], source="hand"))
+            n, money = R.count_of(held), R.is_money(held)
+            ctx.ev.emit(EV.ItemStowed(who=R.fid(ctx.actor), item=held["name"], source="hand", count=n, money=money))
 
     def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
         """Words."""
@@ -170,7 +184,7 @@ class Draw(Step):
         pack = ctx.sa.setdefault("pack", [])
         drawn, held = pack.pop(slot), ctx.sa.get("holding")
         if held:
-            pack.append(held)
+            R.add_to(pack, held)
         ctx.sa["holding"] = drawn
         ctx.ev.emit(EV.ItemDrawn(who=R.fid(ctx.actor), item=drawn["name"], stowed=held["name"] if held else None))
 
@@ -299,6 +313,175 @@ class TakeOff(Step):
     def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
         """The attacker wears a piece of equipment, and the command names it."""
         _gear_something(sc, "worn")
+
+
+def container_problem(actor: dict, obj: dict | None) -> str | None:
+    """Why the command's object is no container `actor` can reach ("needs --object", "the chair isn't a container")."""
+    if not obj:
+        return "needs --object"
+    if not R.container(obj):
+        return f"the {obj['name']} isn't a container"
+    return R.out_of_reach(actor, obj)
+
+
+def _locked(obj: dict) -> str | None:
+    """Why an open container is wanted: "the locker is locked" for one with a lock, else None."""
+    return f"the {obj['name']} is locked" if obj.get("lock") else None
+
+
+def _container_scene(sc: dict, *, locked: bool, content: bool) -> None:
+    """balance.scenario(): a container next to the attacker (with a lock, with one light object in it)."""
+    sc["container"] = {"locked": locked, "content": content}
+
+
+class Unlock(Step):
+    """A self action: the actor tries the lock of the container the command names; one try per fighter."""
+
+    kind = "unlock"
+    targets = ("self",)
+    uses = ("object",)
+    stage = "own"
+    SLOT = 14.3
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """A container within reach with a lock this fighter hasn't failed yet."""
+        if why := container_problem(c.actor, c.obj):
+            return why
+        if not c.obj.get("lock"):
+            return f"the {c.obj['name']} isn't locked"
+        if R.fid(c.actor) in (c.obj.get("tried") or ()):
+            return f"{c.actor['name']} can't open this lock"
+        return None
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """`lock_check` against the dc: the lock gone (`Unlocked`), or the actor's id in `tried` (`LockHeld`)."""
+        obj, actor = ctx.obj, ctx.actor
+        lock = obj.get("lock") if R.container(obj) else None
+        if not lock:
+            return
+        ck = R.Roll().die(ctx.dice.roll("lock_check", actor)).stat(actor, lock["stat"])
+        ok = ck.total >= lock["dc"]
+        who = R.fid(actor)
+        ctx.ev.emit(EV.Checked(who=who, check="lock_check", roll=EV.RollTotal.of(ck), needed=lock["dc"], passed=ok))
+        if ok:
+            new = {k: v for k, v in copy.deepcopy(obj).items() if k != "lock"}
+            ctx.ev.emit(EV.Unlocked(who=who, container=obj["name"]))
+        else:
+            new = {**copy.deepcopy(obj), "tried": [*(obj.get("tried") or []), who]}
+            ctx.ev.emit(EV.LockHeld(who=who, container=obj["name"]))
+        R.replace_on_ground(actor, obj, new)
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Tries the lock of a container within reach (o): d10 + its stat against its dc, one try each"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """Nothing: the AI never tries a lock."""
+        return []
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """A locked container next to the attacker."""
+        _container_scene(sc, locked=True, content=False)
+
+
+def content_problem(obj: dict, content: int | None) -> str | None:
+    """Why `content` names nothing in container `obj` ("needs --content", "no such thing in the till")."""
+    if content is None:
+        return "needs --content"
+    if not 0 <= content < len(R.contents_of(obj)):
+        return f"no such thing in the {obj['name']}"
+    return None
+
+
+class Loot(Step):
+    """A self action: the content the command names goes from an open container into the actor's pack."""
+
+    kind = "loot"
+    targets = ("self",)
+    uses = ("object", "content")
+    stage = "own"
+    SLOT = 14.4
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """An open container within reach, one of its contents, and room for some of it."""
+        if why := container_problem(c.actor, c.obj) or _locked(c.obj) or content_problem(c.obj, c.content):
+            return why
+        item = R.contents_of(c.obj)[c.content]
+        return None if R.fits_count(c.actor, item) else R.pack_problem(c.actor, item)
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """As much of it as fits into the pack (`Looted`); what is left stays in the container."""
+        obj = ctx.obj
+        if not R.container(obj) or obj.get("lock") or content_problem(obj, ctx.content):
+            return
+        contents = copy.deepcopy(R.contents_of(obj))
+        item = contents[ctx.content]
+        n = R.fits_count(ctx.actor, item)
+        if not n:
+            return
+        taken, rest = R.split_stack(item, n) if R.stackable(item) else (item, None)
+        contents[ctx.content : ctx.content + 1] = [rest] if rest is not None else []
+        R.add_to(ctx.sa.setdefault("pack", []), taken)
+        R.replace_on_ground(ctx.actor, obj, {**copy.deepcopy(obj), "contents": contents})
+        ctx.ev.emit(
+            EV.Looted(who=R.fid(ctx.actor), container=obj["name"], item=item["name"], count=n, money=R.is_money(item))
+        )
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Takes the chosen thing (o) out of an open container within reach into the pack, as much as fits"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """Nothing: the AI never loots."""
+        return []
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """An open container with a light object in it next to the attacker, the command naming that object."""
+        _container_scene(sc, locked=False, content=True)
+
+
+class PutIn(Step):
+    """A self action: what the actor holds goes into the open container the command names (merging a stack)."""
+
+    kind = "put_in"
+    targets = ("self",)
+    uses = ("object",)
+    stage = "own"
+    SLOT = 14.5
+
+    def check(self, p: dict, c: Check) -> str | None:  # noqa: ARG002  the Step interface
+        """Something in hand, an open container within reach."""
+        if not R.st(c.actor).get("holding"):
+            return "nothing in hand to put in"
+        return container_problem(c.actor, c.obj) or _locked(c.obj)
+
+    def apply(self, p: dict, ctx: StepCtx) -> None:  # noqa: ARG002  the Step interface
+        """Out of the hand into the contents (`PutIn`)."""
+        obj, held = ctx.obj, ctx.sa.get("holding")
+        if not R.container(obj) or not held or obj.get("lock"):
+            return
+        contents = copy.deepcopy(R.contents_of(obj))
+        R.add_to(contents, copy.deepcopy(held))
+        ctx.sa["holding"] = None
+        R.replace_on_ground(ctx.actor, obj, {**copy.deepcopy(obj), "contents": contents})
+        n, money = R.count_of(held), R.is_money(held)
+        ctx.ev.emit(EV.PutIn(who=R.fid(ctx.actor), container=obj["name"], item=held["name"], count=n, money=money))
+
+    def describe(self, p: dict, view: View) -> list[str]:  # noqa: ARG002  the Step interface
+        """Words."""
+        return ["Puts what they hold into an open container within reach (o)"]
+
+    def expected(self, p: dict, ctx: StepCtx) -> list[Expect]:  # noqa: ARG002  the Step interface
+        """Nothing: the AI never puts anything away in a container."""
+        return []
+
+    def arrange(self, p: dict, sc: dict) -> None:  # noqa: ARG002  the Step interface
+        """The attacker holds a light object, next to an open container."""
+        if not R.st(sc["actor"]).get("holding"):
+            held = _b().object_with(SPARE_TAG)
+            R.st(sc["actor"])["holding"] = held
+            sc["notes"].append(f"attacker holds {held['name']}")
+        _container_scene(sc, locked=False, content=False)
 
 
 class ThrowHeld(Step):

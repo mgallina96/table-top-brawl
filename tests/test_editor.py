@@ -585,8 +585,10 @@ def test_form_covers_the_character_fields():
 
 
 def test_form_covers_every_object_field():
-    """Every schema.GameObject field but `at` (a template has no cell) has a row with help; `use` has one per key."""
-    assert {f.path.split(".")[0] for f in E.OBJECT_FIELDS} == set(R.schema.GameObject.model_fields) - {"at"}
+    """Every schema.GameObject field but `at` and `tried` (a template has no cell, nobody has tried its lock yet) has a
+    row with help; `use` has one per key."""
+    fields = set(R.schema.GameObject.model_fields) - {"at", "tried"}
+    assert {f.path.split(".")[0] for f in E.OBJECT_FIELDS} == fields
     assert {f.path for f in E.OBJECT_FIELDS if f.path.startswith("use.")} == {f"use.{k}" for k in R.schema.USE_KEYS}
     assert set(R.schema.USE_KEYS) == set(R.schema.UseEffect.model_fields)
     assert all(f.help for f in E.OBJECT_FIELDS)

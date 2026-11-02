@@ -423,9 +423,7 @@ def lint_scenario(
             standing + [(o["name"], tuple(o["at"])) for o in data.get("objects", [])], grid, errors, sizes
         )
     held = _held_cells(standing, errors, sizes, grid)
-    for o in data.get("objects", []):
-        if o["name"].lower() not in known_objects:
-            errors.append(f"objects: unknown object {o['name']!r}")
+    errors += _scenario_object_errors(data.get("objects", []), objects)
     _slot_zone_errors(slots, grid, held, errors)
     if data.get("party_zone") is not None:
         errors += zone_errors("party_zone", data["party_zone"], grid)
@@ -1779,6 +1777,9 @@ OBJECT_TAGS = (
     "consumable",
     "bulky",
     "equipment",
+    "stackable",
+    "container",
+    "money",
 )
 
 
@@ -2008,6 +2009,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "pick_up": False,
         "choose": False,
         "item": None,
+        "container": None,
     }
     notes = sc["notes"]
     ST.arrange(a, sc, "sheets")
@@ -2032,6 +2034,8 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         give(third, "pinned", target)
         notes.append("defender is pinning a bystander")
     obj = _object_to_pick_up(actor, grid, notes) if sc["pick_up"] else None
+    if sc["container"] is not None:
+        obj = _container_next_to(actor, grid, notes, **sc["container"])
     aim = R.position(target) if Q.aims(a) else None  # an area aimed at the defender's cell (an around needs none)
     if Q.area(a):
         notes.append("the defender alone in the area")
@@ -2054,6 +2058,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "state": state,
         "item": sc["item"],
         "aim": aim,
+        "content": 0 if (sc["container"] or {}).get("content") else None,
     }
 
 
@@ -2069,6 +2074,7 @@ def scenario_command(a: dict, sc: dict) -> R.Command:
         to=sc.get("to"),
         item=sc.get("item"),
         aim=sc.get("aim"),
+        content=sc.get("content"),
     )
 
 
@@ -2153,6 +2159,45 @@ def _object_to_pick_up(actor: dict, grid: dict, notes: list[str]) -> dict:
         obj["at"] = list(at)
     notes.append(f"picks up {obj['name']} next to the attacker")
     return obj
+
+
+MADE_UP_CONTAINER = {"name": "made-up box", "tags": ["bulky", "container"], "contents": []}  # when the pool has none
+MADE_UP_LOCK = {"stat": "TEC|STR", "dc": 7}  # scenario()'s lock when the container has none
+
+
+def _container_next_to(actor: dict, grid: dict, notes: list[str], *, locked: bool, content: bool) -> dict:
+    """scenario()'s container for unlock, loot and put_in: next to the attacker, locked or open, maybe holding one.
+
+    The pool's first container (a made-up box when it has none), its lock kept (or MADE_UP_LOCK) when `locked`,
+    dropped otherwise; with `content`, a light object is all it holds.
+    """
+    o = next((copy.deepcopy(x) for x in R.common_objects() if R.container(x)), None) or copy.deepcopy(MADE_UP_CONTAINER)
+    o.pop("tried", None)
+    if locked:
+        o["lock"] = o.get("lock") or dict(MADE_UP_LOCK)
+    else:
+        o.pop("lock", None)
+    o["contents"] = [object_with("light")] if content else []
+    if (at := _object_to_pick_up(actor, grid, []).get("at")) is not None:
+        o["at"] = at
+    notes.append(
+        f"{'a locked' if locked else 'an open'} {o['name']} next to the attacker"
+        + (f", {o['contents'][0]['name']} in it" if content else "")
+    )
+    return o
+
+
+def _scenario_object_errors(placed: list[dict], objects: list[dict]) -> list[str]:
+    """A scenario's objects the library lacks, and what one sets of its own (a count, contents, a lock) that's wrong."""
+    by_name = {o["name"].lower(): o for o in objects}
+    errors = []
+    for o in placed:
+        tpl = by_name.get(o["name"].lower())
+        if tpl is None:
+            errors.append(f"objects: unknown object {o['name']!r}")
+        elif (own := R.object_overrides(o)) and (err := R.check_object({**tpl, **own})):
+            errors.append(f"objects: {o['name']}: {err}")
+    return errors
 
 
 def margins(atk: int, dfn: int) -> list[int]:

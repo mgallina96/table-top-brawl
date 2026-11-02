@@ -50,6 +50,7 @@ def object_words(o: dict) -> str:
     out += Q.inflict_words(o)
     if "breakable" in tags:
         out.append("breaks on a hit")
+    out += stack_words(o, tags)
     if isinstance(o.get("use"), dict) and (words := Q.use_words(o)):
         n = Q.uses_left(o)
         out.append(f"used ({n} use{'s' if n != 1 else ''}): " + ", ".join(words))
@@ -61,6 +62,20 @@ def object_words(o: dict) -> str:
             + ", ".join(f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}" for k, v in o["range_mod"].items())
         )
     return "; ".join(out)
+
+
+def stack_words(o: dict, tags: list[str]) -> list[str]:
+    """object_words() of a stack ("a stack of 40, 100 weigh as one") and a container (what it holds, its lock)."""
+    out = []
+    if "stackable" in tags:
+        n, b = o.get("count") or 1, o.get("bundle") or 1
+        out.append(f"a stack of {n}" + (f", {b} weigh as one" if b != 1 else ""))
+    if "container" in tags:
+        held = o.get("contents") if isinstance(o.get("contents"), list) else []
+        out.append("holds " + (", ".join(str(x.get("name", "?")) for x in held if isinstance(x, dict)) or "nothing"))
+        if isinstance(o.get("lock"), dict):
+            out.append(f"locked ({o['lock'].get('stat')} vs {o['lock'].get('dc')})")
+    return out
 
 
 class ObjectForm(VerticalScroll):
@@ -110,13 +125,19 @@ class ObjectForm(VerticalScroll):
         path = row.f.path
         if new == row.canon(get_path(doc.obj, path)):
             return
-        if path == "wear.slot" and new is None:  # no slot: no wear at all
-            doc.obj.pop("wear", None)
+        if path in ("wear.slot", "lock.stat") and new is None:  # no slot: no wear at all; no stat: no lock
+            head = path.split(".")[0]
+            doc.obj.pop(head, None)
             for p, r in self.editor.char_rows["object"].items():
-                if p.startswith("wear."):
+                if p.startswith(f"{head}."):
                     r.write(None)
         else:
             set_path(doc.obj, path, new)
+        tags = doc.obj.get("tags") or []
+        if R.CONTAINER in tags and doc.obj.get("contents") is None:  # a container holds a list, maybe empty
+            doc.obj["contents"] = []
+        elif R.CONTAINER not in tags and doc.obj.get("contents") == []:
+            doc.obj.pop("contents")
         doc.source.dirty = True
         self.editor.show_dirty()
         self.editor.show_json()
@@ -166,7 +187,7 @@ class ObjectForm(VerticalScroll):
         self.editor.main.query_one("#info-object", Static).update(Text(object_words(doc.obj), "dim"))
         if (row := self.editor.char_rows["object"].get("weight")) is not None:  # the derived weight, as a hint
             with contextlib.suppress(TypeError, AttributeError, NoMatches):
-                row.query_one(Input).placeholder = str(R.weight({**doc.obj, "weight": None}))
+                row.query_one(Input).placeholder = str(R.unit_weight({**doc.obj, "weight": None}))
         if (box := self.editor.stats_box()) is not None:
             box.update(self.object_summary(doc))
 

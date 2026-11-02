@@ -124,6 +124,49 @@ ground (`o` steps through it; what the action can't take is dimmed). The AI draw
 the pack (not a worse one), stashes what is worth keeping, and uses a bandage from the belt while keeping its bat in
 hand. On the command line `--item N` or `--item NAME` names the pack item ([The command line](command-line.md)).
 
+### Stacks and money
+
+An object tagged `stackable` is a pile of the same thing: money, bolts, a stack of bandages. It carries a `count`
+(empty: 1) and a `bundle`, how many of it weigh as one (empty: 1): a stack weighs its weight × count / bundle, rounded
+up. Two stacks that are the same but for their count merge into one wherever one is added to the other: in a pack, on
+a cell of the ground, in a container. Picking a stack up into the hand takes all of it; stashing or looting it into
+the pack takes as much as fits and leaves the rest where it was, with its count lowered ("Aida grabs 20 bolts and
+stashes them").
+
+**Money** is the common object `money` (`light`, `stackable`, `money`, weight 1, bundle 100: a hundred weigh 1). It is
+carried in the pack like anything else; a sheet or a creature starts with some by putting it in its starting pack
+(`"count": 40`). Screens name it by its count and the setting's [currency](settings.md#settingjson) ("37 dollars",
+"1 dollar"); the narrator never says a number: "a dollar", "a few dollars" (2 to 9), "some dollars" (10 to 99), "a fat
+roll of dollars" (100 or more): "Aida Grassi picks up some dollars." A setting may hide `money` and define its own
+object tagged `money` (gold pieces with another bundle).
+
+Money changes hands only by being picked up: a fighter who dies drops their pack on their cell, money merging with any
+already there; one who is only down keeps it. Nobody frisks or robs a living fighter. The AI never values money: in a
+fight it never picks it up.
+
+## Containers and locks
+
+An object tagged `container` holds others (`contents`, a list of objects, possibly empty): a till, a locker. It lies on
+the ground like any object but is never picked up, stashed or thrown ("the till stays where it is"), and it is never
+breakable or throwable, nor has a use or a wear. It may have a **lock** (`{"stat": "TEC|STR", "dc": 9}`). Three
+common actions work on a container on or next to the fighter's cell, for people not in a clinch, cost 1:
+
+| Action | What it does |
+| --- | --- |
+| **try the lock** (`unlock`) | rolls `lock_check`, d10 + the lock's stat (the higher of `A|B`), against its dc: met, the lock is gone for good ("Aida gets the till open"); missed, the lock holds and that fighter can't open it ("The till's lock holds against Aida"): each fighter gets one try, someone else may try |
+| **take from it** (`loot`) | the chosen thing goes from an open container into the pack, as much of a stack as fits ("Aida takes some dollars from the till"); refused on a locked one ("the locker is locked") |
+| **put it in** (`put_in`) | what they hold goes into an open container (a stack merges); containers have no capacity |
+
+The common objects have a `till` (lock TEC|STR 7) and a `locker` (lock TEC|STR 9), both empty. A scenario's object
+can have its own `contents`, `lock` and `count` over the common one's (`{"name": "till", "at": [14, 4], "contents":
+[...]}`). The container remembers who failed its lock (`tried`), and since it lies on the ground a peaceful place
+remembers it between visits: a looted till stays empty, an opened locker stays open. The AI never tries a lock, loots
+or puts anything in a container.
+
+On the fight screen the object line of **try the lock** and **put it in** says "Container" and lists the containers
+in reach ("till (locked)"); for **take from it** it says "Take" and lists what each open one holds ("till: 80
+dollars"). On the command line `--object NAME` names the container and `--content N` what to take from it.
+
 ## Equipment
 
 Some things work by being worn: a helmet, a leather jacket, a gas mask, brass knuckles. An object tagged
@@ -227,7 +270,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `name` | text | What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name. |
-| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear). Actions ask for them (requires.holding_tag). |
+| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the purse counts). Actions ask for them (requires.holding_tag). |
 | `requires` | stat minimums | Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing. |
 | `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
 | `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
@@ -236,6 +279,16 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `range_mod` | to-hit per distance | A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none. |
 | `uses` | number | A consumable: how many times it can be used (empty = once); the last use leaves the hand empty. |
 | `weight` | number | How much it weighs in a pack (at least 1); a pack holds 2 x STR + 2. Empty: derived, shown in the box (light 1, heavy 8, else 1 + its STR requirement, at least 2). |
+| `count` | number | A stack (tag stackable): how many there are (empty = 1). Equal stacks merge in a pack, on a cell and in a container. |
+| `bundle` | number | A stack: how many weigh as one (empty = 1); a stack weighs its weight times count / bundle, rounded up (money: a hundred weigh 1). |
+
+### Container
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `contents` | object names | A container (tag container): what it holds, common objects by name, comma separated (money, bandage); a personal object already in it is kept by its name. Empty: nothing in it. |
+| lock stat (`lock.stat`) | a stat, or `A\\|B` for the better of two | A container's lock: the stat a fighter rolls with to open it (d10 + stat); 'A\|B' for the better of two. Empty: no lock. |
+| lock dc (`lock.dc`) | number | The lock's dc: meeting it opens the lock for good; each fighter gets one try (a till 7, a locker 9). |
 
 ### Use
 

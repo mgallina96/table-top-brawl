@@ -41,13 +41,14 @@ if TYPE_CHECKING:
     from fights.fight import FightApp
 
 
-CHECK_ORDER = ("pass_out", "yield", "nerve", "resist", "steady")  # the order the log tells the checks in
+CHECK_ORDER = ("pass_out", "yield", "nerve", "resist", "steady", "lock_check")  # the order the log tells the checks in
 CHECK_WORDS = {  # a check's label in the log, and the word for passing it
     "pass_out": ("pass-out check (END)", "resisted"),
     "yield": ("yield check (NRV)", "resisted"),
     "nerve": ("nerve check", "passed"),
     "resist": ("compulsion resist check", "shaken off"),
     "steady": ("steadying check (wants to yield)", "steadied"),
+    "lock_check": ("lock check", "opened"),
 }
 STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
 
@@ -380,7 +381,8 @@ class LogStrip:
 
     def log_checks(self, ev: Outcome) -> None:
         """Log the checks of an outcome (pass-out, yield, nerve, compulsion resist): roll, needed, result."""
-        for c in sorted(ev.of(EV.Checked), key=lambda c: CHECK_ORDER.index(c.check)):
+        told = [c for c in ev.of(EV.Checked) if c.check in CHECK_ORDER]  # the others are said by their own lines
+        for c in sorted(told, key=lambda c: CHECK_ORDER.index(c.check)):
             what, good = CHECK_WORDS[c.check]
             self.fight.log_line(
                 f"   {what}: {fmt_roll(c.roll.total, c.roll.parts)} vs {c.needed} -> {good if c.passed else 'FAILED'}"

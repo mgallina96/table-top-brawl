@@ -430,7 +430,7 @@ def setup(
     zones: dict = {}
     state = _placed_state(state.replace(sides=sides, env=frozenset(tags)), placed, grid, zones)
     for o in sc["objects"]:
-        state = R.spawn_object(state, o["name"], 1, o["at"])
+        state = R.spawn_object(state, o["name"], 1, o["at"], R.object_overrides(o))
     return Playout(
         state=state,
         objectives=OB.defaults(sc),

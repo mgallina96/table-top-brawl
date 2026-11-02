@@ -1,27 +1,29 @@
 {
   "Aida Grassi: already_clocked_it": {
-    "events of seed 0": [],
+    "events of seed 0": [
+      "PickedUp"
+    ],
     "seeds": [
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea",
-      "36a524dc15ea"
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd",
+      "9a9b3eea1ffd"
     ]
   },
   "Aida Grassi: book_corner": {
@@ -2216,6 +2218,33 @@
       "c2d5dbb925b0"
     ]
   },
+  "common: loot": {
+    "events of seed 0": [
+      "Looted"
+    ],
+    "seeds": [
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1",
+      "c48cfb5095a1"
+    ]
+  },
   "common: low_blow": {
     "events of seed 0": [
       "Attacked"
@@ -2302,28 +2331,30 @@
     ]
   },
   "common: pick_up": {
-    "events of seed 0": [],
+    "events of seed 0": [
+      "PickedUp"
+    ],
     "seeds": [
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407",
-      "42bdcbd1b407"
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7",
+      "24ec2b2f84c7"
     ]
   },
   "common: pin": {
@@ -2406,6 +2437,33 @@
       "0f6a16cc49ca",
       "abfabe504e25",
       "6d7d1a1c4f92"
+    ]
+  },
+  "common: put_in": {
+    "events of seed 0": [
+      "PutIn"
+    ],
+    "seeds": [
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6",
+      "380f18c979e6"
     ]
   },
   "common: put_out": {
@@ -2665,26 +2723,26 @@
       "ItemStowed"
     ],
     "seeds": [
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f",
-      "cb69cf19346f"
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46",
+      "287036c03e46"
     ]
   },
   "common: stomp": {
@@ -2720,26 +2778,26 @@
       "ItemStowed"
     ],
     "seeds": [
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3",
-      "184898d149c3"
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e",
+      "d7b3f61e518e"
     ]
   },
   "common: sweep": {
@@ -3019,6 +3077,34 @@
       "7cb49c9f7082",
       "300aaf8642fc",
       "bddadf4ebe55"
+    ]
+  },
+  "common: unlock": {
+    "events of seed 0": [
+      "Checked",
+      "Unlocked"
+    ],
+    "seeds": [
+      "a1a0e42642c7",
+      "6dc564a3b935",
+      "d76842f55b96",
+      "cbc7c9879239",
+      "cbc7c9879239",
+      "69f21e5d9374",
+      "69f21e5d9374",
+      "83fb5ccbfc64",
+      "cbc7c9879239",
+      "21c09098881e",
+      "69f21e5d9374",
+      "21c09098881e",
+      "21c09098881e",
+      "4fb98da3eced",
+      "6e39a77f1387",
+      "cbc7c9879239",
+      "83fb5ccbfc64",
+      "0c4ded066dca",
+      "6dc564a3b935",
+      "d76842f55b96"
     ]
   },
   "common: up_kick": {

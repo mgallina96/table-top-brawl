@@ -2115,6 +2115,63 @@
           "step": "take_off"
         }
       ]
+    },
+    {
+      "id": "unlock",
+      "name": "try the lock",
+      "description": "tries the lock of a till, a locker or a box within reach: it gives or it holds, one try each",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "unlock"
+        }
+      ]
+    },
+    {
+      "id": "loot",
+      "name": "take from it",
+      "description": "takes something out of an open till, locker or box within reach and into the pack",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "loot"
+        }
+      ]
+    },
+    {
+      "id": "put_in",
+      "name": "put it in",
+      "description": "puts what they hold into an open till, locker or box within reach",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "put_in"
+        }
+      ]
     }
   ]
 }

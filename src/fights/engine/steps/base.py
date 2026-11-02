@@ -86,6 +86,7 @@ class Check:
     to: tuple[int, int] | None = None
     compel_target: dict | None = None
     aim: tuple[int, int] | None = None  # the cell an area action is aimed at
+    content: int | None = None  # what a loot takes: an index into the contents of the container `obj`
 
     @property
     def req(self) -> dict:
@@ -119,6 +120,7 @@ class StepCtx:
     land: tuple[int, int] | None = None
     compel_target: dict | None = None
     aim: tuple[int, int] | None = None  # the cell an area action is aimed at
+    content: int | None = None  # what a loot takes: an index into the contents of the container `obj`
     sa: dict = field(default_factory=dict)  # the actor's status
     hit: bool = True
     crit: bool = False
@@ -148,7 +150,7 @@ class Step:
     once: bool = True  # at most one per action
     against_fixed: str | None = None  # a fixed defender refuses it: "moved" | "grappled" | "compelled" | None
     against_bigger: str | None = None  # a defender bigger than the actor refuses it: "throw" | "move" | "hold" | None
-    uses: tuple[str, ...] = ()  # command fields it reads: "to", "away", "land", "object", "item", "compel_target"
+    uses: tuple[str, ...] = ()  # command fields it reads: "to", "away", "land", "object", "item", "content", ...
     carries_movement: bool = False  # splits(): the turn's movement can't be split around the action
     conflicts: tuple[str, ...] = ()  # kinds it can't share an action with
     stage: str = ""  # the legality stage its `check` runs in ("own", "range", "hold", "late"; "" = none)

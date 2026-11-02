@@ -550,6 +550,27 @@ class TakeOffStep(StepParams):
     step: Literal["take_off"]
 
 
+class UnlockStep(StepParams):
+    """A self action: the actor tries the lock of the container the command names (lock_check against its dc).
+
+    Met: the lock is gone for good. Missed: the actor can't open that lock (each fighter gets one try).
+    """
+
+    step: Literal["unlock"]
+
+
+class LootStep(StepParams):
+    """A self action: the content the command names goes from an open container into the pack (as much as fits)."""
+
+    step: Literal["loot"]
+
+
+class PutInStep(StepParams):
+    """A self action: what the actor holds goes into the open container the command names (no capacity)."""
+
+    step: Literal["put_in"]
+
+
 class ThrowHeldStep(StepParams):
     """What the actor holds is thrown: it leaves the hand, hit or miss, and lies on the defender's cell."""
 
@@ -676,6 +697,9 @@ STEP_MODELS: dict[str, type[StepParams]] = {
         DrawStep,
         WearStep,
         TakeOffStep,
+        UnlockStep,
+        LootStep,
+        PutInStep,
         ThrowHeldStep,
         BreakHeldStep,
         UseHeldStep,
@@ -1083,13 +1107,39 @@ class Wear(Strict):
         return self
 
 
+STACKABLE = "stackable"  # the tag of an object that carries a count (count, bundle)
+CONTAINER = "container"  # the tag of an object that holds others (contents)
+
+
+class Lock(Strict):
+    """A container's lock: d10 + `stat` meeting `dc` opens it (the roll lock_check)."""
+
+    stat: StatSpec = Field(description="The stat the fighter rolls with (d10 + stat); 'A|B' takes the higher.")
+    dc: Annotated[int, _at_least(1)] = Field(description="Meeting it opens the lock for good.")
+
+
+def _contents(v: object) -> object:
+    """A container's contents: a list of objects, none with a cell."""
+    if not isinstance(v, list):
+        fail("must be a list of objects")
+    for i, o in enumerate(v):
+        if not isinstance(o, dict):
+            fail(f"contents[{i}] must be an object", whole=True)
+        if "at" in o:
+            fail(f"contents[{i}] can't have 'at'", whole=True)
+        if err := first(GameObject, o):
+            fail(f"contents[{i}]: {err}", whole=True)
+    return v
+
+
 class GameObject(Strict):
     """An object: {name, tags} plus optional requires, damage, damage_stat, bleeds, inflicts, range_mod, use, uses.
 
     An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds,
     inflicts (the conditions a hit with it gives: a name or {cond, min_margin, turns} each), range_mod (to-hit by
     distance, for ranged objects), use (what using it does: a consumable, tagged so), uses (how many times),
-    weight (in a pack) and wear (what wearing it does: equipment, tagged so).
+    weight (in a pack) and wear (what wearing it does: equipment, tagged so); a stack's count and bundle (tagged
+    stackable); a container's contents, lock and tried (tagged container).
     """
 
     name: Text
@@ -1114,6 +1164,29 @@ class GameObject(Strict):
     wear: Wear | None = Field(
         None, description="What wearing it does (wear, take_off): its slot and effects; needs the tag equipment."
     )
+    count: Annotated[int, _at_least(1)] | None = Field(
+        None,
+        description="How many there are in this stack (absent: 1); needs the tag stackable. Equal stacks merge in a "
+        "pack, on a cell and in a container.",
+    )
+    bundle: Annotated[int, _at_least(1)] | None = Field(
+        None,
+        description="How many of the stack weigh as one (absent: 1): a stack weighs its weight times count / bundle, "
+        "rounded up; needs the tag stackable.",
+    )
+    contents: Annotated[list, PlainValidator(_contents)] | None = Field(
+        None,
+        description="What the container holds, a list of objects (possibly empty); needs the tag container, and the "
+        "tag needs it. A container lies on the ground and is never picked up.",
+    )
+    lock: Lock | None = Field(
+        None,
+        description="A container's lock: {stat, dc}; try the lock (unlock) rolls d10 + the stat ('A|B': the higher) "
+        "against the dc, and meeting it removes the lock for good.",
+    )
+    tried: list[Text] = Field(
+        [], description="The fighters (ids) who failed this container's lock: each gets one try (kept with the place)."
+    )
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 
     @model_validator(mode="after")
@@ -1135,6 +1208,27 @@ class GameObject(Strict):
             fail("the tag equipment needs a wear", whole=True)
         if self.wear is not None and self.use is not None:
             fail("an object has a use or a wear, not both (a consumable is not worn)", whole=True)
+        return self
+
+    @model_validator(mode="after")
+    def _stack_and_container(self) -> Self:
+        stackable, container = STACKABLE in self.tags, CONTAINER in self.tags
+        for key in ("count", "bundle"):
+            if getattr(self, key) is not None and not stackable:
+                fail(f"{key} needs the tag stackable", whole=True)
+        if self.contents is not None and not container:
+            fail("contents needs the tag container", whole=True)
+        if container and self.contents is None:
+            fail("the tag container needs contents (an empty list for none)", whole=True)
+        if (self.lock is not None or self.tried) and not container:
+            fail(f"{'lock' if self.lock is not None else 'tried'} needs the tag container", whole=True)
+        if container:
+            if bad := [t for t in ("breakable", "throwable") if t in self.tags]:
+                fail(f"a container is never {bad[0]}", whole=True)
+            if self.use is not None or self.wear is not None:
+                fail(f"a container has no {'use' if self.use is not None else 'wear'}", whole=True)
+            if stackable:
+                fail("a container is never stackable", whole=True)
         return self
 
 
@@ -1206,6 +1300,18 @@ def _fixed_needs_actions(m: CreatureTemplate | Sheet) -> CreatureTemplate | Shee
     return m
 
 
+def _pack(v: object) -> object:
+    """A creature template's starting pack: a list of objects, none with a cell."""
+    if not isinstance(v, list):
+        fail("must be a list of objects")
+    for i, o in enumerate(v):
+        if not isinstance(o, dict) or "at" in o:
+            fail(f"pack[{i}] must be an object with no 'at'", whole=True)
+        if err := first(GameObject, o):
+            fail(f"pack[{i}]: {err}", whole=True)
+    return v
+
+
 class CreatureTemplate(Strict):
     """A generic creature (<setting>/common/creatures/); spawn_creature() turns it into ordinary sheets."""
 
@@ -1227,6 +1333,7 @@ class CreatureTemplate(Strict):
     lethality: Lethality = None
     attitude: Attitude = None
     fixed: bool = False  # a fixture (a trap, a turret): own actions only, never moves, no grapples (R.fixed())
+    pack: Annotated[list, PlainValidator(_pack)] = []  # what each one spawned carries (money, a bandage)
 
     @model_validator(mode="after")
     def _fixed_acts(self) -> Self:
@@ -1851,10 +1958,19 @@ def _peace_trigger(v: object) -> object:
 
 
 class ScenarioObject(Strict):
-    """A common object (by name, any case) lying on a cell."""
+    """A common object (by name, any case) lying on a cell, with what this one has of its own.
+
+    A stack's `count`, a container's `contents` and `lock` replace the common object's.
+    """
 
     name: Text
     at: Position
+    count: Annotated[int, _at_least(1)] | None = None
+    contents: Annotated[list, PlainValidator(_contents)] | None = None
+    lock: Lock | None = None
+
+
+OBJECT_OVERRIDES = ("count", "contents", "lock")  # what a scenario's object may set over its common object's
 
 
 class Slot(Strict):
@@ -2624,16 +2740,24 @@ def stats_errors(stats: object) -> list[str]:
 # --------------------------------------------------------------------------- settings
 
 
+class Currency(Strict):
+    """A setting's money words: `one` for one, `many` for more ("dollar", "dollars")."""
+
+    one: Text
+    many: Text
+
+
 class SettingFile(Strict):
     """A setting's `setting.json` (data/settings/<id>/; `_`-prefixed keys are notes).
 
-    Its display name, the setting it extends (another setting's id, its folder name) and the inherited items it hides
-    (`<kind>/<key>`, settings.KINDS).
+    Its display name, the setting it extends (another setting's id, its folder name), the inherited items it hides
+    (`<kind>/<key>`, settings.KINDS) and its currency ({one, many}).
     """
 
     name: Text
     extends: Text | None = None
     hide: list[Text] = []
+    currency: Currency | None = None
 
 
 SETTING_FIELDS = frozenset(SettingFile.model_fields)

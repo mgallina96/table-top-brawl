@@ -137,7 +137,20 @@
     "max_stamina": 16,
     "conditions": {},
     "holding": null,
-    "low_hp_checked": false
+    "low_hp_checked": false,
+    "pack": [
+      {
+        "name": "money",
+        "tags": [
+          "light",
+          "stackable",
+          "money"
+        ],
+        "weight": 1,
+        "bundle": 100,
+        "count": 30
+      }
+    ]
   },
   "tags": [
     "female"

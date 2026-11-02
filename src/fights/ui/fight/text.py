@@ -48,7 +48,7 @@ def fmt_initiative(die: int, key: tuple) -> str:
 
 def obj_label(o: dict) -> str:
     """A common object on one line: name, tags, requirements, damage, range modifiers, bleeds."""
-    bits = [o["name"], f"[{', '.join(o.get('tags', []))}]"]
+    bits = [R.held_label(o) if R.stackable(o) else o["name"], f"[{', '.join(o.get('tags', []))}]"]
     if o.get("requires"):
         bits.append(" ".join(f"{k}{v}" for k, v in o["requires"].items()))
     if o.get("damage"):

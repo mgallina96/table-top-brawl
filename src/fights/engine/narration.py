@@ -357,7 +357,36 @@ def _scene_effects(e: dict, a: str, t: str | None, say: Callable[..., str], res:
         effects.append(f"{a} recovers a little")
     if e.get("stamina_gained"):
         effects.append(f"{a} catches their breath")
-    return effects
+    return effects + _object_effects(e, a)
+
+
+def _object_effects(e: dict, a: str) -> list:
+    """summary(): money picked up or pocketed, a lock tried, what was taken from a container or put in it."""
+    out = []
+    if (p := e.get("picked_up")) and p["money"]:
+        out.append(f"{a} picks up {stack_words(p)}")
+    out += [f"{a} pockets {stack_words(s)}" for s in e.get("stowed", []) if s.get("money") and s["source"] == "ground"]
+    if u := e.get("unlocked"):
+        out.append(f"{a} gets the {u['container']} open")
+    if h := e.get("lock_held"):
+        out.append(f"the {h['container']}'s lock holds against {a}")
+    if lt := e.get("looted"):
+        out.append(f"{a} takes {stack_words(lt)} from the {lt['container']}")
+    if p := e.get("put_in"):
+        out.append(f"{a} puts {stack_words(p)} in the {p['container']}")
+    return out
+
+
+def stack_words(r: dict) -> str:
+    """An object of a record as the summary says it, no digits: money in words ("some dollars"), else "the <item>"."""
+    return R.money_words(r.get("count", 1)) if r.get("money") else f"the {r['item']}"
+
+
+def stack_label(item: str, count: int, *, money: bool) -> str:
+    """An object as the beat says it: "40 dollars", "20 bolts", "the bat"."""
+    if money:
+        return R.money_label(count)
+    return f"{count} {item}" if count != 1 else f"the {item}"
 
 
 def _ground_effects(e: dict, t: str | None, say: Callable[..., str], res: str, *, t_band: str | None) -> list:
@@ -811,6 +840,7 @@ def _r_checked(e: EV.Checked, _out: Outcome, ev: dict) -> None:
         "use_check": "use_check",
         "mend_check": "mend_check",
         "gear_check": "gear_check",
+        "lock_check": "lock_check",
     }[e.check]
     ev[key] = {"roll": e.roll.total, "needed": e.needed, "passed": e.passed, "parts": _rolled(e.roll)}
     if e.check == "steady":
@@ -863,10 +893,28 @@ def _drawn_beat(e: EV.ItemDrawn, out: Outcome) -> str:
 
 
 def _stowed_beat(e: EV.ItemStowed, out: Outcome) -> str:
-    """The beat of a stow ("Aida puts the bandage away") or a stash ("Aida grabs the brick and stashes it")."""
+    """The beat of a stow ("Aida puts the bandage away") or a stash ("Aida grabs the brick and stashes it").
+
+    Money stashed is pocketed ("Aida pockets 40 dollars"), a stack says how many.
+    """
+    if e.money:
+        return f"{_n(out, e.who)} pockets {stack_label(e.item, e.count, money=True)}"
+    what = f"the {e.item}" if e.count == 1 else stack_label(e.item, e.count, money=False)
     if e.source == "ground":
-        return f"{_n(out, e.who)} grabs the {e.item} and stashes it"
-    return f"{_n(out, e.who)} puts the {e.item} away"
+        return f"{_n(out, e.who)} grabs {what} and stashes {'it' if e.count == 1 else 'them'}"
+    return f"{_n(out, e.who)} puts {what} away"
+
+
+def _picked_beat(e: EV.PickedUp, out: Outcome) -> str | None:
+    """The beat of picking up money or a stack ("Aida picks up 40 dollars"); the action's own words say the rest."""
+    if not e.money and e.count == 1:
+        return None
+    return f"{_n(out, e.who)} picks up {stack_label(e.item, e.count, money=e.money)}"
+
+
+def _stack_record(e: EV.Event) -> dict:
+    """The record of an event about an object: who, the item, how many and whether it is money."""
+    return {"who": e.who, "item": e.item, "count": e.count, "money": e.money}
 
 
 GEAR_NOUN = {"dazed": "daze", "poisoned": "poison", "blinded": "blindness", "slowed": "limp", "burning": "flames"}
@@ -902,7 +950,10 @@ def _r_drawn(e: EV.ItemDrawn, _out: Outcome, ev: dict) -> None:
 
 
 def _r_stowed(e: EV.ItemStowed, _out: Outcome, ev: dict) -> None:
-    ev.setdefault("stowed", []).append({"who": e.who, "item": e.item, "source": e.source})
+    row = {"who": e.who, "item": e.item, "source": e.source}
+    if e.count != 1 or e.money:
+        row.update(count=e.count, money=e.money)
+    ev.setdefault("stowed", []).append(row)
 
 
 def _r_pack_dropped(e: EV.PackDropped, _out: Outcome, ev: dict) -> None:
@@ -1083,6 +1134,25 @@ TELL: dict[type[Event], Tell] = {
     EV.ItemUsed: Tell(beat=_item_used_beat, record=_r_item_used),
     EV.ItemDrawn: Tell(beat=_drawn_beat, record=_r_drawn),
     EV.ItemStowed: Tell(beat=_stowed_beat, record=_r_stowed),
+    EV.PickedUp: Tell(beat=_picked_beat, record=_set("picked_up", _stack_record)),
+    EV.Unlocked: Tell(
+        beat=lambda e, out: f"{_n(out, e.who)} gets the {e.container} open",
+        record=_set("unlocked", lambda e: {"who": e.who, "container": e.container}),
+    ),
+    EV.LockHeld: Tell(
+        beat=lambda e, out: f"the {e.container}'s lock holds against {_n(out, e.who)}",
+        record=_set("lock_held", lambda e: {"who": e.who, "container": e.container}),
+    ),
+    EV.Looted: Tell(
+        beat=lambda e, out: (
+            f"{_n(out, e.who)} takes {stack_label(e.item, e.count, money=e.money)} from the {e.container}"
+        ),
+        record=_set("looted", lambda e: {**_stack_record(e), "container": e.container}),
+    ),
+    EV.PutIn: Tell(
+        beat=lambda e, out: f"{_n(out, e.who)} puts {stack_label(e.item, e.count, money=e.money)} in the {e.container}",
+        record=_set("put_in", lambda e: {**_stack_record(e), "container": e.container}),
+    ),
     EV.PackDropped: Tell(beat=lambda e, out: f"{_n(out, e.who)}'s things spill on the floor", record=_r_pack_dropped),
     EV.ItemWorn: Tell(beat=lambda e, out: f"{_n(out, e.who)} puts on the {e.item}", record=_r_worn),
     EV.ItemTakenOff: Tell(beat=lambda e, out: f"{_n(out, e.who)} takes off the {e.item}", record=_r_taken_off),

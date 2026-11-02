@@ -176,6 +176,8 @@ def fresh_status(c: dict) -> dict:
     s = copy.deepcopy(c["starting_status"])
     s.pop("position", None)
     s.pop("died_at", None)
+    if s.get("pack"):  # a starting pack's equal stacks join as one
+        s["pack"] = merged(s["pack"])
     return drop_grapple_keys(s)  # a starting status never holds a grapple (older sheets list the keys)
 
 
@@ -644,6 +646,8 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         "holding": None,
         "low_hp_checked": False,
     }
+    if tpl.get("pack"):  # what each one carries (money, a bandage)
+        status["pack"] = copy.deepcopy(tpl["pack"])
     sheet = {
         "_id": file_slug(name),  # in memory only, like current_status: spawn_creature() writes the sheet without it
         "name": name,
@@ -760,12 +764,15 @@ def drop_held(c: dict, at: tuple[int, int] | None = None) -> None:
         cell = at if at is not None else position(c)
         if cell is not None:
             o["at"] = list(cell)
-        ground_of(c).append(o)
+        add_to_ground(ground_of(c), o)
         s["holding"] = None
 
 
 def drop_pack(c: dict, ev: Events) -> None:
-    """Every pack item, then every worn piece, falls on `c`'s cell and joins the pool (one `PackDropped`): dying."""
+    """Every pack item, then every worn piece, falls on `c`'s cell and joins the pool (one `PackDropped`): dying.
+
+    A stack merges with the same stack already on that cell.
+    """
     s = st(c)
     pack, worn = s.get("pack") or [], s.get("worn") or []
     if not pack and not worn:
@@ -775,7 +782,7 @@ def drop_pack(c: dict, ev: Events) -> None:
         o2 = copy.deepcopy(o)
         if cell is not None:
             o2["at"] = list(cell)
-        ground_of(c).append(o2)
+        add_to_ground(ground_of(c), o2)
     if pack:
         s["pack"] = []
     if worn:
@@ -820,9 +827,16 @@ def check_object(o: dict, *, template: bool = False) -> str | None:
 
 
 def held_label(o: dict | None) -> str | None:
-    """What a held object is called on the screens: its name, with "×N" for a consumable with more than one use left."""
+    """What a held object is called on the screens: its name, with "×N" for a consumable with more than one use left.
+
+    Money is its count and the currency ("37 dollars"), another stack its name with "×N".
+    """
     if not o:
         return None
+    if is_money(o):
+        return money_label(count_of(o))
+    if stackable(o) and count_of(o) > 1:
+        return f"{o['name']} ×{count_of(o)}"
     n = o.get("uses", 1)
     return o["name"] + (f" ×{n}" if o.get("use") and isinstance(n, int) and n > 1 else "")
 
@@ -833,8 +847,8 @@ MIN_WEIGHT = 2  # anything else: 1 + its STR requirement, at least this
 BULKY = "bulky"  # the tag of an object that can be held but never packed
 
 
-def weight(o: dict) -> int:
-    """What `o` weighs in a pack: its `weight`, else 1 light, 8 heavy, else 1 + its STR requirement (at least 2)."""
+def unit_weight(o: dict) -> int:
+    """What one of `o` weighs: its `weight`, else 1 light, 8 heavy, else 1 + its STR requirement (at least 2)."""
     if isinstance(o.get("weight"), int):
         return o["weight"]
     tags = o.get("tags", [])
@@ -843,6 +857,152 @@ def weight(o: dict) -> int:
     if "heavy" in tags:
         return HEAVY_WEIGHT
     return max(MIN_WEIGHT, 1 + (o.get("requires") or {}).get("STR", 0))
+
+
+def weight(o: dict) -> int:
+    """What `o` weighs in a pack: unit_weight(), times ceil(count / bundle) for a stack."""
+    return unit_weight(o) * -(-count_of(o) // bundle_of(o))
+
+
+# --------------------------------------------------------------------------- stacks and containers
+
+STACKABLE = schema.STACKABLE  # the tag of an object with a count
+CONTAINER = schema.CONTAINER  # the tag of an object with contents
+MONEY = "money"  # the tag the purse and the narrator look for
+SOME_MONEY = 10  # the narrator's "some" from here, "a few" below
+FAT_ROLL = 100  # "a fat roll of" from here
+
+
+def stackable(o: dict | None) -> bool:
+    """Whether `o` is a stack (tagged stackable)."""
+    return bool(o) and STACKABLE in o.get("tags", [])
+
+
+def count_of(o: dict) -> int:
+    """How many `o` is: its `count` for a stack, else 1."""
+    return (o.get("count") or 1) if stackable(o) else 1
+
+
+def bundle_of(o: dict) -> int:
+    """How many of a stack weigh as one (its `bundle`, else 1)."""
+    return (o.get("bundle") or 1) if stackable(o) else 1
+
+
+def is_money(o: dict | None) -> bool:
+    """Whether `o` is money (tagged money)."""
+    return bool(o) and MONEY in o.get("tags", [])
+
+
+def same_stack(a: dict, b: dict) -> bool:
+    """Whether `a` and `b` are the same stack: both stackable and equal once `count` and `at` are set aside."""
+    if not (stackable(a) and stackable(b)):
+        return False
+    skip = ("count", "at")
+    return {k: v for k, v in a.items() if k not in skip} == {k: v for k, v in b.items() if k not in skip}
+
+
+def with_count(o: dict, n: int) -> dict:
+    """A copy of stack `o` holding `n` (a count of 1 written as none, as a record without one reads)."""
+    out = {k: v for k, v in copy.deepcopy(o).items() if k != "count"}
+    if n != 1:
+        out["count"] = n
+    return out
+
+
+def split_stack(o: dict, n: int) -> tuple[dict, dict | None]:
+    """Stack `o` split in two: `n` of it taken, and the rest (None when nothing is left). Neither shares `o`."""
+    total = count_of(o)
+    n = max(0, min(n, total))
+    return with_count(o, n), (with_count(o, total - n) if total > n else None)
+
+
+def add_to(items: list, o: dict) -> dict:
+    """`o` added to `items` (a pack, a container's contents), merging into the same stack; the entry it ended in.
+
+    The entry merged into is replaced by a new dict (a state's own entries are never changed in place).
+    """
+    for i, x in enumerate(items):
+        if same_stack(x, o):
+            items[i] = with_count(x, count_of(x) + count_of(o))
+            return items[i]
+    items.append(o)
+    return o
+
+
+def add_to_ground(ground: list, o: dict) -> dict:
+    """`o` added to the ground, merging into the same stack on the same cell; the entry it ended in."""
+    at = o.get("at")
+    for i, x in enumerate(ground):
+        if same_stack(x, o) and x.get("at") == at:
+            ground[i] = with_count(x, count_of(x) + count_of(o))
+            return ground[i]
+    ground.append(o)
+    return o
+
+
+def merged(items: Iterable[dict]) -> list:
+    """`items` with equal stacks merged into the first of them, in order."""
+    out: list = []
+    for o in items:
+        add_to(out, o)
+    return out
+
+
+def fits_count(c: dict, o: dict, without: dict | None = None) -> int:
+    """How much of `o` goes into `c`'s pack: all of it, the largest count of a stack that fits, or 0 when none does."""
+    if BULKY in o.get("tags", []) or container(o):
+        return 0
+    room = capacity(c) - pack_load(c, without)
+    if not stackable(o):
+        return 1 if weight(o) <= room else 0
+    bundles = room // unit_weight(o)
+    return max(0, min(count_of(o), bundles * bundle_of(o)))
+
+
+def container(o: dict | None) -> bool:
+    """Whether `o` is a container (tagged container)."""
+    return bool(o) and CONTAINER in o.get("tags", [])
+
+
+def contents_of(o: dict) -> list:
+    """A container's contents (its own list; [] for anything else)."""
+    return o.get("contents") or []
+
+
+def replace_on_ground(c: dict, old: dict, new: dict) -> None:
+    """The ground entry `old` (by identity) replaced by `new`, where it lies in the pool."""
+    ground = ground_of(c)
+    for i, x in enumerate(ground):
+        if x is old:
+            ground[i] = new
+            return
+
+
+def money_words(n: int, cur: tuple[str, str] | None = None) -> str:
+    """Money as the narrator says it, no digits.
+
+    "a dollar", "a few dollars", "some dollars", "a fat roll of dollars" (`cur`: the currency, else the setting's).
+    """
+    one, many = cur or ST.currency()
+    if n <= 1:
+        return f"a {one}"
+    if n < SOME_MONEY:
+        return f"a few {many}"
+    if n < FAT_ROLL:
+        return f"some {many}"
+    return f"a fat roll of {many}"
+
+
+def money_carried(s: dict) -> int:
+    """How much money a status carries, in the pack and in the hand."""
+    held = [s["holding"]] if s.get("holding") else []
+    return sum(count_of(o) for o in (*(s.get("pack") or ()), *held) if is_money(o))
+
+
+def money_label(n: int, cur: tuple[str, str] | None = None) -> str:
+    """Money as the screens show it: "37 dollars", "1 dollar"."""
+    one, many = cur or ST.currency()
+    return f"{n} {one if n == 1 else many}"
 
 
 def capacity(c: dict) -> int:
@@ -1017,6 +1177,8 @@ def pack_problem(c: dict, o: dict, without: dict | None = None) -> str | None:
 
     `without`: a pack entry counted as gone (a draw takes it out in the same step).
     """
+    if container(o):
+        return f"the {o['name']} stays where it is"
     if BULKY in o.get("tags", []):
         return f"{o['name']} is too bulky to stow"
     load, cap = pack_load(c, without), capacity(c)
@@ -4976,6 +5138,7 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     grid: dict | None = None,
     skip_base: bool = False,
     aim: tuple[int, int] | None = None,
+    content: int | None = None,
 ) -> str | None:
     """Why `actor` can't use `a` on `target` now (None = legal).
 
@@ -4985,7 +5148,8 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     the cell they move to after the action (then_problem(): only what the action can't change; the rest is judged after
     the roll); `sides` the fight's sides (zone of control), `grid` the map (default arena). `skip_base`: the checks that
     don't depend on where anyone stands were made already (base_problem()). `aim` is the cell an area action is aimed
-    at (area_problem()); any other action refuses one.
+    at (area_problem()); any other action refuses one. `content`: the index of what a `loot` takes from the container
+    `obj`.
     """
     moving = to is not None and not Q.move(a) and not Q.drag(a) and tuple(to) != position(actor)
     if moving and (why := reach_problem(actor, to, full_scene(actor, target, others), grid, sides)):
@@ -5010,9 +5174,12 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
             grid=grid,
             skip_base=skip_base,
             aim=aim,
+            content=content,
         )
     return (
-        why_not_free(a, actor, target, env, obj, others=others, grid=grid, skip_base=skip_base, aim=aim)
+        why_not_free(
+            a, actor, target, env, obj, others=others, grid=grid, skip_base=skip_base, aim=aim, content=content
+        )
         or _late_problem(a, actor, target, others, to=to, compel_target=compel_target, sides=sides, grid=grid)
         or compelled_block(a, actor, target, env, others, grid=grid)
     )
@@ -5113,6 +5280,7 @@ def why_not_free(
     grid: dict | None = None,
     skip_base: bool = False,
     aim: tuple[int, int] | None = None,
+    content: int | None = None,
 ) -> str | None:
     """Legality ignoring any compulsion the actor is under (from where the actor stands).
 
@@ -5125,7 +5293,7 @@ def why_not_free(
     env = set(env) | set(grid.get("tags", ()))  # the scene's tags: --env and the map's own
     if not skip_base and (why := base_problem(a, actor, st(actor), env)):
         return why
-    c = S.Check(a, actor, target, others, grid, env, obj, aim=aim)
+    c = S.Check(a, actor, target, others, grid, env, obj, aim=aim, content=content)
     if why := S.problem("own", c):
         return why
     if a.get("target", "opponent") == "self":
@@ -6361,6 +6529,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     grid: dict | None = None,
     land: tuple[int, int] | None = None,
     aim: tuple[int, int] | None = None,
+    content: int | None = None,
 ) -> EV.Outcome:
     """Resolve one action, with the move before it and the move after it.
 
@@ -6370,7 +6539,8 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
     where the action takes them), `then` the cell they move to after it (free, within what the first move left of their
     speed; played from the scene the action left, or dropped with a `ThenBlocked`), `away` where an action that slips
     out of reach ends (`land`: the cell a thrown defender lands on, `to` the cell a drag goes to); `aim` the cell an
-    area action is aimed at (`target` is None for one); `sides` the fight's sides, `grid` the map. Legality is
+    area action is aimed at (`target` is None for one), `content` what a `loot` takes from the container `obj`;
+    `sides` the fight's sides, `grid` the map. Legality is
     why_not()'s business (called with the same arguments). Movement draws no dice; a cell's `enter` effects apply
     as it is entered, and one that leaves the actor unable to go on ends the turn there
     (before the action: `result` "interrupted"). Callers save every sheet they passed. Returns the `Outcome`: no
@@ -6402,6 +6572,7 @@ def resolve_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
         land=land,
         then=then,
         aim=aim,
+        content=content,
     )
     path = ev.scratch.pop("path", [])
     mid = ev.scratch.pop("mid", None)
@@ -6860,6 +7031,7 @@ def _resolve(
     land: tuple[int, int] | None = None,
     then: tuple[int, int] | None = None,
     aim: tuple[int, int] | None = None,
+    content: int | None = None,
 ) -> Events:
     """One action and what it did, as the events in the order they happened (resolve_scene() adds the moves' words).
 
@@ -6890,6 +7062,7 @@ def _resolve(
         land=land,
         compel_target=compel_target,
         aim=tuple(aim) if aim is not None else None,
+        content=content,
         sa=st(actor),
     )
     _approach(ctx)
@@ -7648,6 +7821,7 @@ def _command_args(scene: Scene, command: Command) -> dict:
         "sides": scene.sides,
         "grid": scene.grid,
         "aim": command.aim,
+        "content": command.content,
     }
 
 
@@ -7711,6 +7885,7 @@ def why_not(state: FightState, command: Command, *, skip_base: bool = False) -> 
             grid=scene.grid,
             skip_base=skip_base,
             aim=command.aim,
+            content=command.content,
         )
 
 
@@ -7754,8 +7929,18 @@ def grapple(state: FightState, kind: str, holder: str, held: str, **fields: obje
     return scene.freeze()
 
 
-def spawn_object(state: FightState, name: str, count: int = 1, at: tuple[int, int] | None = None) -> FightState:
-    """`count` instances of the common object `name` on the ground (on `at`, else near the map's centre)."""
+def object_overrides(o: Mapping) -> dict:
+    """What a scenario's object sets over its common object's (schema.OBJECT_OVERRIDES: a count, contents, a lock)."""
+    return {k: copy.deepcopy(o[k]) for k in schema.OBJECT_OVERRIDES if o.get(k) is not None}
+
+
+def spawn_object(
+    state: FightState, name: str, count: int = 1, at: tuple[int, int] | None = None, fields: Mapping | None = None
+) -> FightState:
+    """`count` instances of the common object `name` on the ground (on `at`, else near the map's centre).
+
+    `fields`: what each instance has of its own over the template (object_overrides(): a count, contents, a lock).
+    """
     lib, grid = state.defs.library, state.defs.grid
     tpl = next((o for o in lib.objects if o["name"].lower() == name.lower()), None)
     if not tpl:
@@ -7769,7 +7954,7 @@ def spawn_object(state: FightState, name: str, count: int = 1, at: tuple[int, in
         cells = [at] * count
     else:
         cells = spots(grid, count, state.ground)
-    new = [dict(copy.deepcopy(tpl), at=list(c)) for c in cells]
+    new = [dict(copy.deepcopy(tpl), **copy.deepcopy(dict(fields or {})), at=list(c)) for c in cells]
     return state.replace(ground=(*state.ground, *new))
 
 
@@ -7958,6 +8143,7 @@ def cmd_act(args: argparse.Namespace) -> int:
     env = frozenset(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object, state.ground)
     item = parse_item_arg(args.item, actor, a)
+    content = args.content
     grid = session.grid
     if _report_unplaced(scene):
         return 1
@@ -7990,6 +8176,7 @@ def cmd_act(args: argparse.Namespace) -> int:
         env=env,
         item=item,
         aim=aim,
+        content=content,
     )
     reason = why_not(state, command)
     if reason and not args.force:
@@ -8319,6 +8506,12 @@ def _add_act(sub: argparse._SubParsersAction) -> None:
         metavar="N|NAME",
         help="pack item to draw, use or put on (draw, use_packed, use_packed_on, wear): its index in the actor's "
         "pack, or a name (the first of that name); for take_off a worn piece",
+    )
+    s.add_argument(
+        "--content",
+        type=int,
+        metavar="N",
+        help="what to take from the container --object names (loot): the index of one of its contents, from 0",
     )
     s.add_argument(
         "--with",

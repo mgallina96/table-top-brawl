@@ -10,7 +10,11 @@
   ],
   "objects": [
     {"name": "iron pipe", "at": [6, 6]},
-    {"name": "brick", "at": [10, 9]}
+    {"name": "brick", "at": [10, 9]},
+    {"name": "locker", "at": [30, 1], "contents": [
+      {"name": "money", "tags": ["light", "stackable", "money"], "weight": 1, "bundle": 100, "count": 45},
+      {"name": "field dressing", "tags": ["light", "consumable"], "use": {"heal": "2d4", "remove": ["bleeding"], "gives": ["slowed"]}}
+    ]}
   ],
   "slots": [
     {"label": "First in", "side": "players", "zone": [1, 3, 3, 5]},

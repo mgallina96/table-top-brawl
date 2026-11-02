@@ -228,7 +228,7 @@ Fields: `who` (fighter id), `target` (fighter id).
 
 ### `Checked`
 
-A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread, use_check or gear_check.
+A check of `who`.
 
 Fields: `who` (fighter id), `check` (text), `roll` (roll total), `needed` (number), `passed` (yes / no).
 
@@ -350,7 +350,7 @@ Fields: `who` (fighter id), `item` (text), `stowed` (text, or none).
 
 `who` put `item` into their pack, from the hand or (a stash) from the ground: `source` "hand" or "ground".
 
-Fields: `who` (fighter id), `item` (text), `source` (text).
+Fields: `who` (fighter id), `item` (text), `source` (text), `count` (number), `money` (yes / no).
 
 ### `ItemTakenOff`
 
@@ -388,11 +388,23 @@ Fields: `who` (fighter id).
 
 Fields: `who` (fighter id), `from` (cell), `to` (cell), `place` (object).
 
+### `LockHeld`
+
+The lock of `container` held against `who` (a lock_check missed): they can't open that lock.
+
+Fields: `who` (fighter id), `container` (text).
+
 ### `Locked`
 
 `who` is locked in the `hold` of `by`.
 
 Fields: `who` (fighter id), `by` (fighter id), `hold` (text).
+
+### `Looted`
+
+`who` took `item` from `container` into their pack: `count` of a stack, `money` whether it is money.
+
+Fields: `who` (fighter id), `container` (text), `item` (text), `count` (number), `money` (yes / no).
 
 ### `Mended`
 
@@ -442,11 +454,23 @@ Fields: `who` (fighter id), `items` (list of text).
 
 Fields: `who` (fighter id), `turns` (number).
 
+### `PickedUp`
+
+`who` picked `item` up from the ground into the hand.
+
+Fields: `who` (fighter id), `item` (text), `count` (number), `money` (yes / no).
+
 ### `Pushed`
 
 `who` was pushed `cells` cells by `by` (`blocked` cells of the push short), against the feature `against`.
 
 Fields: `who` (fighter id), `by` (fighter id), `cells` (number), `blocked` (number), `from` (cell, or none), `to` (cell, or none), `against` (text, or none).
+
+### `PutIn`
+
+`who` put `item`, what they held, into `container`: `count` of a stack, `money` whether it is money.
+
+Fields: `who` (fighter id), `container` (text), `item` (text), `count` (number), `money` (yes / no).
 
 ### `Released`
 
@@ -513,6 +537,12 @@ Fields: `who` (fighter id), `feature` (text), `at` (cell, or none), `when` (text
 The move after the action could not be made.
 
 Fields: `who` (fighter id), `reason` (text).
+
+### `Unlocked`
+
+`who` got the lock of `container` open (a lock_check met): it stays open for good.
+
+Fields: `who` (fighter id), `container` (text).
 
 ### `WantsToYield`
 

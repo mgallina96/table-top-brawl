@@ -19,7 +19,8 @@ From the top:
 
 In a world's [peaceful place](worlds.md#peaceful-places) the screen opens **in peace**: the sub-title says "In
 peace", the roster lists the party first with no initiative, and the turn panel is about the highlighted party
-fighter. Its action list holds only what peace offers (picking things up, a kit, patching up), played at once with
+fighter. Its action list holds only what peace offers (picking things up, a container's lock and contents, a kit,
+patching up), played at once with
 `x`; Enter on the map walks the highlighted fighter to any cell a way leads to, or highlights the party fighter who
 stands there. The footer adds `F` Pick a fight (the whole action list: an attack played from it is the opening blow),
 `L` Leave (a party fighter on an exit cell) and `y` Talk; `Y` highlights the next party fighter. When a fight breaks
@@ -86,6 +87,8 @@ Big maps scroll; [The map in play](map.md) explains moving around, the levels, t
 - **The object line** and **the compel line** appear under the actions only while the highlighted action needs them.
   For **draw from the pack** and **use from the pack** the line says "Item" and lists the fighter's pack: `o` steps
   through it, and what the action can't take (a draw whose swap wouldn't fit, something with no use) is dimmed.
+  For **try the lock** and **put it in** it says "Container" and lists the containers in reach ("till (locked)");
+  for **take from it** it says "Take" and lists what each open container in reach holds ("till: 80 dollars").
 
 ### Aiming an area
 

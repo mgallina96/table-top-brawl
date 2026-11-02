@@ -1,4 +1,8 @@
 {
   "name": "Base",
+  "currency": {
+    "one": "coin",
+    "many": "coins"
+  },
   "_doc": "The library every setting shares: the common actions, objects and creatures, and the tilesets."
 }

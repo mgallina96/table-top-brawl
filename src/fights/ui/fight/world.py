@@ -165,6 +165,7 @@ def info_text(chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] |
     out.append(f"   pace {chron.pace()}", "dim")
     if s.get("short_rest", True):
         out.append("   short rest ready", "green")
+    out.append(f"\n{purse_text(chron)}", "yellow")
     if dm and cursor is not None:
         out.append(f"\nrisk at {cursor[0]},{cursor[1]}: {cursor_risk(chron, cursor)}", "magenta")
     if s["over"]:
@@ -172,6 +173,17 @@ def info_text(chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] |
     elif s["current"] is not None:
         out.append(f"\nIn {s['current']['name']}", "yellow")
     return out
+
+
+def purse_text(chron: W.Chronicle) -> str:
+    """The purse line: the money the living party carries, in the setting's currency ("Purse: 42 dollars")."""
+    total = 0
+    for fid in chron.living():
+        try:
+            total += R.money_carried(chron.fresh(fid))
+        except OSError, ValueError, KeyError:  # a sheet gone: the load check says so
+            continue
+    return f"Purse: {R.money_label(total)}"
 
 
 def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
