@@ -180,6 +180,11 @@ class Source:
         return cls.read("campaign", path, rel)
 
     @classmethod
+    def read_world(cls, path: Path, rel: str = "") -> Source:
+        """A world file, with the layout it was written in (indented JSON)."""
+        return cls.read("world", path, rel)
+
+    @classmethod
     def read_tileset(cls, path: Path, rel: str = "") -> Source:
         """A tileset file, with the layout it was written in.
 
@@ -945,6 +950,30 @@ class CampaignDoc(_WholeDocUndo):
 def load_campaigns(root: Path | None) -> tuple[list[CampaignDoc], list[str]]:
     """Every campaign file under `root`, read raw (like load_tournaments()); files that aren't an object skipped."""
     return _load_docs(root, R.data_files, Source.read_campaign, CampaignDoc)
+
+
+@dataclass
+class WorldDoc(CampaignDoc):
+    """A world file being edited: its Source and undo stacks of whole-world snapshots (like CampaignDoc)."""
+
+    def maps(self) -> list:
+        """The map entries that are objects."""
+        v = self.data.get("maps")
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def places(self) -> list:
+        """The place entries that are objects."""
+        v = self.data.get("places")
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def people(self) -> list:
+        """Every entry that names a sheet or a creature: the roster's."""
+        return list(self.roster() or [])
+
+
+def load_worlds(root: Path | None) -> tuple[list[WorldDoc], list[str]]:
+    """Every world file under `root`, read raw (like load_campaigns()); files that aren't an object skipped."""
+    return _load_docs(root, R.data_files, Source.read_world, WorldDoc)
 
 
 @dataclass

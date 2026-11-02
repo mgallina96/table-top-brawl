@@ -761,7 +761,7 @@ def test_a_creature_does_not_export(data, monkeypatch):
         await press(pilot, "ctrl+e")
         await settled(pilot)
         assert not isinstance(app.screen, E.AskScreen)
-        assert any("Only fighters, maps, scenarios, tournaments, campaigns and tilesets export" in m for m in seen)
+        assert any("Only fighters, maps, scenarios, tournaments, campaigns, worlds and tilesets export" in m for m in seen)
 
     drive(make_app(data), test)
     assert not (data / "exports").exists()

@@ -1,0 +1,21 @@
+{
+  "name": "Ashford Town",
+  "rows": [
+    "############",
+    "#..........#",
+    "#..D########",
+    "#..........#",
+    "#.....#....#",
+    "#..........#",
+    "#..........#",
+    "#..........#",
+    "E..........#",
+    "############"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the street", "tags": []},
+    "D": {"name": "the Anchor's door", "tags": ["door"]},
+    "E": {"name": "the road out", "tags": ["exit"]}
+  }
+}

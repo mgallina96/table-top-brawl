@@ -1,0 +1,536 @@
+"""A world on the fight screen: the world screen, a place's fight and the loop between them.
+
+`fight.py --world NAME|PATH` (and the start menu's New world) calls `run_world()`: the party is picked (the campaign's
+`PartyApp`), a chronicle starts in a new folder, then `play()` runs the world screen (`WorldApp`): the overworld map
+with the party as one token, fog over what the party hasn't seen, the clock, the party, the entries, the log. Entering
+a place picks its fighters on the campaign's slot screen; the place is played as a `PlaceApp` (the campaign's
+`StepApp` reporting to the chronicle through `PlaceStep`), then the world screen again, one app at a time. `--resume`
+on a chronicle's folder calls `resume_world()`: the world screen, or the place in progress. The chronicle is the
+engine's `Chronicle` (src/fights/engine/world.py).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
+
+from rich.text import Text
+from textual.actions import SkipAction
+from textual.app import App, ComposeResult
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Footer, Header, OptionList, Static
+from textual.widgets.option_list import Option
+
+from fights import fight as F
+from fights.engine import resolve as R
+from fights.engine import tournament as T
+from fights.engine import world as W
+from fights.ui import mapview as MV
+from fights.ui.fight import campaign as FC
+from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
+
+if TYPE_CHECKING:
+    import argparse
+
+TITLE = "Brawl"
+DM_TITLE = "Brawl · DM view"
+TOKEN = ("@@", "bold reverse")  # the party on the map
+REFRESH = 1.0  # seconds between two looks for entries another process appended
+WORLD_CSS = """
+#worldpanes { height: 1fr; }
+#worldmap { width: 3fr; height: 1fr; }
+#worldright { width: 2fr; height: 1fr; }
+#worldinfo { height: auto; }
+#party { height: auto; max-height: 12; }
+#entries { height: auto; max-height: 10; }
+#worldlog { height: 1fr; }
+#wmsg { height: 1; color: $warning; padding: 0 1; }
+"""
+
+
+@dataclass
+class PlaceStep:
+    """What a place's fight reports to: the chronicle, the place's fight folder and its fighters (ids, slot order)."""
+
+    chron: W.Chronicle
+    folder: str
+    names: list[str]
+    recorded_text: str = "The place is recorded: it can't be taken back"
+
+    @property
+    def side(self) -> str:
+        """The party's side in the place's scenario."""
+        cur = self.chron.state["current"]
+        return cur["side"] if cur is not None else self.chron.place()["side"]
+
+    @property
+    def title(self) -> str:
+        """The world and the place."""
+        cur = self.chron.state["current"] or {}
+        return f"{self.chron.world['name']} · {cur.get('name', '')}"
+
+    def name_of(self, fid: str) -> str:
+        """The chronicle's name of fighter `fid`."""
+        return self.chron.name_of(fid)
+
+    def recorded(self) -> bool:
+        """Its outcome is in the chronicle (it is no longer the place in progress)."""
+        cur = self.chron.state["current"]
+        return cur is None or cur["folder"] != self.folder
+
+    def record_outcome(self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str]) -> None:
+        """The place's outcome in the chronicle, one `place_result` entry."""
+        self.chron.record_place(outcome, statuses, fates)
+
+    def set_control(self, fid: str, who: str) -> object:
+        """A party fighter's control, saved in the chronicle."""
+        return self.chron.set_control(fid, who)
+
+
+class PlaceApp(FC.StepApp):
+    """The fight screen for a place of a world: a campaign step's screen whose Enter goes back to the map."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        *F.FightApp.BINDINGS,
+        Binding("enter", "campaign", "Back to the map", show=False, priority=True),
+    ]
+    OUTCOME_HINT = "Enter: back to the map."
+
+
+# ---------------------------------------------------------------------------- what the world screen shows
+
+
+def party_line(chron: W.Chronicle, fid: str) -> Text:
+    """A party fighter on the world screen (as on the campaign screen)."""
+    return FC.fighter_line(chron, fid)
+
+
+def world_map_text(
+    chron: W.Chronicle,
+    *,
+    dm: bool = False,
+    cursor: tuple[int, int] | None = None,
+    shade: frozenset | set = frozenset(),
+    tileset: str | dict | None = None,
+) -> Text:
+    """The party's map, the party a token on its cell; in the player view the cells not seen yet blank."""
+    mid = chron.state["at"]["map"]
+    grid = W.grid_of(chron.world, mid)
+    party = W.cell_of(chron.state["at"]["cell"])
+    drawn = MV.map_text(grid, [], shade=shade, cursor=cursor, marks={party: TOKEN}, tileset=tileset)
+    if dm:
+        return drawn
+    seen = W.seen_of(chron.state, mid)
+    out = Text(no_wrap=True, end="")
+    for y, line in enumerate(drawn.split("\n", include_separator=False)):
+        if y:
+            out.append("\n")
+        for x in range(grid["w"]):
+            out.append_text(line[2 * x : 2 * x + 2] if (x, y) in seen else Text("  "))
+    return out
+
+
+def info_text(chron: W.Chronicle) -> Text:
+    """The map's name, the clock, the pace, the place in progress or the end."""
+    s = chron.state
+    out = Text(W.map_name(chron.world, s["at"]["map"]), style="bold")
+    x, y = s["at"]["cell"]
+    out.append(f"  at {x},{y}\n", "dim")
+    out.append(W.clock_text(s["clock"]), "bold cyan")
+    out.append(f"   pace {chron.pace()}", "dim")
+    if s["over"]:
+        out.append(f"\n\n{W.OVER_TEXT}", "bold red")
+    elif s["current"] is not None:
+        out.append(f"\nIn {s['current']['name']}", "yellow")
+    return out
+
+
+def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
+    """The entries of the party's map: those with a seen cell (DM view: all, with their ids and places' ids)."""
+    s = chron.state
+    m = chron.world["maps"].get(s["at"]["map"])
+    seen = W.seen_of(s, s["at"]["map"])
+    out = Text()
+    here = W.entry_at(s, chron.world)
+    for e in m["entries"] if m else []:
+        if not dm and not any(c in seen for c in W.zone_cells(e["zone"])):
+            continue
+        out.append("> " if e is here else "  ", "bold yellow")
+        out.append(e["name"], "bold")
+        x1, y1, x2, y2 = e["zone"]
+        out.append(f"  {x1},{y1}" + (f"-{x2},{y2}" if (x1, y1) != (x2, y2) else ""), "dim")
+        pid = e["to"].get("place")
+        if dm:
+            target = f"place {pid}" if pid else f"map {e['to']['map']}"
+            done = "  done" if pid in s["done"] else ""
+            out.append(f"\n    {e['id']} → {target}{done}", "magenta")
+        elif pid in s["done"]:
+            out.append("  done", "dim")
+        out.append("\n")
+    return out or Text("No way in seen on this map.", style="dim")
+
+
+def entry_line(chron: W.Chronicle, row: dict) -> Text | None:
+    """One log entry as the world screen's log says it (None: nothing to say)."""
+    op = row["op"]
+    who = "DM: " if row.get("by") == W.DM and op != W.RECONCILE else ""
+    if op == W.MOVE:
+        return Text(f"{who}moved to {row['to'][0]},{row['to'][1]}")
+    if op == W.ENTER:
+        found = chron.world["entries"].get(row["entry"])
+        return Text(f"{who}entered {found[1]['name'] if found else row['entry']}")
+    if op == W.LEAVE:
+        return Text(f"{who}left by the exit")
+    if op == W.RECONCILE:
+        notes = row.get("notes") or []
+        return Text("\n".join(f"load check: {n}" for n in notes), "yellow") if notes else None
+    return None
+
+
+def log_text(chron: W.Chronicle) -> Text:
+    """The log: the briefing, each entry, each place's result, then the load check's warnings."""
+    out = Text()
+    if chron.world.get("briefing"):
+        out.append(chron.world["briefing"] + "\n\n", "italic")
+    results = iter(chron.state["history"])
+    for row in chron.entries:
+        if row["op"] == W.PLACE_RESULT:
+            h = next(results, None)
+            if h is not None:
+                won = h["result"] == "win"
+                out.append(f"{h['name']}: {'won' if won else 'lost'}", "bold green" if won else "bold red")
+                out.append(f"  ({W.clock_text(h['clock'])})\n", "dim")
+                if h.get("text"):
+                    out.append(f"   {h['text']}\n")
+            continue
+        line = entry_line(chron, row)
+        if line is not None:
+            out.append_text(line)
+            out.append("\n")
+    for w in chron.warnings:
+        out.append(f"{w}\n", "bold yellow")
+    return out or Text("Nothing has happened yet.", style="dim")
+
+
+# ---------------------------------------------------------------------------- the world screen
+
+
+class MapPane(Static, can_focus=True):
+    """The world map: the arrows move the cursor (the app's)."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("up", "app.cursor(0, -1)", "Cursor up", show=False),
+        Binding("down", "app.cursor(0, 1)", "Cursor down", show=False),
+        Binding("left", "app.cursor(-1, 0)", "Cursor left", show=False),
+        Binding("right", "app.cursor(1, 0)", "Cursor right", show=False),
+    ]
+
+
+class WorldApp(PanelKeys, App):
+    """The world screen: the party's map with the party and fog, the clock and pace, the party, the entries, the log.
+
+    The arrows move the cursor over the map (the cells the party reaches this turn shaded) and Enter moves there; `e`
+    enters the entry the party stands in (a place: the slot screen first, whose Enter ends the app with (scenario path,
+    sheet paths) and `entering` the entry), `x` leaves by the exit, `u` undoes the last move, enter or leave, `a`
+    hands the highlighted fighter to the AI or takes them back, `D` toggles the DM view, ctrl+q quits (saved).
+    """
+
+    HELP_GROUP = "World"
+    PANELS = (Panel("worldmap", "Map", "m"), Panel("party", "Party", "p"), Panel("worldlog", "Log", "l"))
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "move", "Move there", priority=True),
+        Binding("e", "enter_entry", "Enter"),
+        Binding("x", "leave", "Leave"),
+        Binding("u", "undo", "Undo"),
+        Binding("a", "toggle", "AI or you"),
+        Binding("D", "dm", "DM view"),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
+        Binding("question_mark", "keys", "Keys"),
+        *panel_bindings(PANELS),
+    ]
+    CSS = FC.CAMPAIGN_CSS + WORLD_CSS
+
+    def __init__(self, chron: W.Chronicle, *, tiles: str | None = None) -> None:
+        """The world screen of `chron` (`tiles`: the map's and the slot screen's tileset)."""
+        super().__init__()
+        self.chron = chron
+        self.tiles = tiles
+        self.tileset = F.load_tileset(tiles or "dark")
+        self.dm = False
+        self.cursor: tuple[int, int] = W.cell_of(chron.state["at"]["cell"])
+        self.message = ""
+        self.entering: str | None = None  # the entry of the place whose slot screen is open
+        self.ready = False  # True once the screen is up (for tests; the app never reads it)
+
+    def compose(self) -> ComposeResult:
+        """The header, the map beside the info, party, entries and log, the message line, the footer."""
+        yield Header()
+        with Horizontal(id="worldpanes"):
+            with VerticalScroll(id="worldmapbox", classes="mappane"):
+                yield MapPane(id="worldmap")
+            with Vertical(id="worldright"):
+                yield Static(id="worldinfo", classes="pane")
+                yield OptionList(id="party", classes="pane")
+                yield Static(id="entries", classes="pane")
+                with VerticalScroll(id="worldlog", classes="pane"):
+                    yield Static(id="logtext")
+        yield Static("", id="wmsg")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """The titles, everything drawn, the map focused, the refresh timer."""
+        self.title = TITLE
+        for p in self.PANELS:
+            self.query_one(f"#{p.id}").border_title = title_with_key(p)
+        self.query_one("#worldmapbox").border_title = title_with_key(self.PANELS[0])
+        self.query_one("#entries").border_title = "Ways in"
+        self.query_one("#worldinfo").border_title = self.chron.world["name"]
+        self.draw()
+        self.query_one("#worldmap").focus()
+        self.set_interval(REFRESH, self.poll)
+        if self.chron.warnings:
+            self.say(self.chron.warnings[0])
+        self.ready = True
+
+    # ------------------------------------------------------------------ drawing
+    def reach(self) -> dict[tuple[int, int], int]:
+        """The cells the party reaches this move turn (none while it can't move)."""
+        s = self.chron.state
+        if s["over"] or s["current"] is not None or s["at"]["map"] not in self.chron.world["maps"]:
+            return {}
+        return W.reachable(W.grid_of(self.chron.world, s["at"]["map"]), s["at"]["cell"], self.chron.pace())
+
+    def draw(self) -> None:
+        """Everything, from the chronicle."""
+        chron = self.chron
+        self.title = DM_TITLE if self.dm else TITLE
+        mid = chron.state["at"]["map"]
+        self.sub_title = (
+            f"{chron.world['name']} · {W.map_name(chron.world, mid)} · {W.clock_text(chron.state['clock'])}"
+        )
+        shade = set(self.reach()) - {W.cell_of(chron.state["at"]["cell"])}
+        self.query_one("#worldmap", MapPane).update(
+            world_map_text(chron, dm=self.dm, cursor=self.cursor, shade=shade, tileset=self.tileset)
+        )
+        self.query_one("#worldinfo", Static).update(info_text(chron))
+        party = self.query_one("#party", OptionList)
+        keep = party.highlighted
+        party.clear_options()
+        party.add_options([Option(party_line(chron, n), id=n) for n in chron.state["party"]])
+        if party.option_count:
+            party.highlighted = min(keep or 0, party.option_count - 1)
+        self.query_one("#entries", Static).update(entries_text(chron, dm=self.dm))
+        self.query_one("#logtext", Static).update(log_text(chron))
+
+    def say(self, text: str) -> None:
+        """A line under the panes."""
+        self.message = text
+        self.query_one("#wmsg", Static).update(text)
+
+    def poll(self) -> None:
+        """The timer: entries another process appended, drawn."""
+        if self.chron.refresh():
+            self.draw()
+
+    def busy(self) -> bool:
+        """A screen over the world screen (the slot screen, the keys) has the keys."""
+        return len(self.screen_stack) > 1
+
+    # ------------------------------------------------------------------ keys
+    def action_cursor(self, dx: int, dy: int) -> None:
+        """An arrow: the cursor one cell over (kept on the map)."""
+        grid = W.grid_of(self.chron.world, self.chron.state["at"]["map"])
+        x = min(max(self.cursor[0] + dx, 0), grid["w"] - 1)
+        y = min(max(self.cursor[1] + dy, 0), grid["h"] - 1)
+        self.cursor = (x, y)
+        self.draw()
+
+    def command(self, command: dict) -> bool:
+        """Give `command` to the chronicle; a refusal said, the screen drawn; whether it was applied."""
+        why = self.chron.do(command)
+        if why is not None:
+            self.say(why)
+            self.draw()
+            return False
+        self.say("")
+        self.cursor = W.cell_of(self.chron.state["at"]["cell"])
+        self.draw()
+        return True
+
+    def action_move(self) -> None:
+        """Enter: the party to the cursor's cell."""
+        if self.busy():
+            raise SkipAction  # the slot screen's (or the keys screen's) own Enter
+        self.command({"op": W.MOVE, "to": list(self.cursor)})
+
+    def action_enter_entry(self) -> None:
+        """`e`: down into the map the party stands at the way into, or the slot screen for a place."""
+        if self.busy():
+            return
+        here = W.entry_at(self.chron.state, self.chron.world)
+        if here is None:
+            self.say("not at a way in: stand in an entry's zone")
+            return
+        if "map" in here["to"]:
+            self.command({"op": W.ENTER, "entry": here["id"]})
+            return
+        why = self.chron.why_not({"op": W.ENTER, "entry": here["id"]})
+        if why is not None:
+            self.say(why)
+            return
+        screen = self.slot_screen(here["to"]["place"])
+        if screen is None:
+            self.say("nobody of the party can go in")
+            return
+        self.entering = here["id"]
+        self.push_screen(screen)
+
+    def slot_screen(self, pid: str) -> F.SlotScreen | None:
+        """The slot screen for place `pid`: its party slots (as many as the living party fills), the living party."""
+        chron = self.chron
+        found = chron.sheets_found()
+        living = [n for n in chron.living() if found.get(n)]
+        if not living:
+            return None
+        place = chron.world["places"][pid]
+        sc = R.load_scenario(place["scenario"])
+        mine = [s for s in sc["slots"] if s.get("side") == place["side"]][: len(living)]
+        options = [(chron.name_of(n), str(Path(chron.sheet_for(n)).resolve())) for n in living]
+        given = [p for _, p in options[: len(mine)]]
+        return F.SlotScreen(sc | {"slots": mine}, options, given, back=True)
+
+    def action_leave(self) -> None:
+        """`x`: up to the parent map by the exit the party stands on."""
+        if not self.busy():
+            self.command({"op": W.LEAVE})
+
+    def action_undo(self) -> None:
+        """`u`: the last move, enter or leave taken back."""
+        if self.busy():
+            return
+        why = self.chron.undo()
+        self.say(why or "undone")
+        self.cursor = W.cell_of(self.chron.state["at"]["cell"])
+        self.draw()
+
+    def action_toggle(self) -> None:
+        """`a`: the highlighted living fighter to the AI, or back to the player (saved at once)."""
+        party = self.query_one("#party", OptionList)
+        if self.busy() or party.highlighted is None:
+            return
+        fid = party.get_option_at_index(party.highlighted).id
+        if fid is None or fid in self.chron.state["dead"]:
+            return
+        self.chron.set_control(fid, T.PLAYER if self.chron.control.get(fid) == T.AI else T.AI)
+        self.draw()
+
+    def action_dm(self) -> None:
+        """`D`: the DM view (every cell, every entry with its ids) on or off."""
+        if self.busy():
+            return
+        self.dm = not self.dm
+        self.say("DM view: everything shown" if self.dm else "")
+        self.draw()
+
+    def action_keys(self) -> None:
+        """`?`: the keys screen."""
+        if isinstance(self.screen, F.KeysScreen):
+            raise SkipAction
+        groups = [(self.HELP_GROUP, F.binding_rows(self, self.BINDINGS))]
+        if getattr(self.screen, "HELP_GROUP", None) and self.screen is not self.screen_stack[0]:
+            groups.insert(0, (self.screen.HELP_GROUP, F.binding_rows(self, type(self.screen).BINDINGS)))
+        self.push_screen(F.KeysScreen(groups))
+
+
+# ---------------------------------------------------------------------------- the loop
+
+
+def place_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
+    """The place in progress set up as a scenario fight in its own folder."""
+    m = chron.open_place()
+    place = chron.place()
+    cur = chron.state["current"]
+    head = [f"{chron.world['name']}: {place['name']}"] + ([place["briefing"]] if place.get("briefing") else [])
+    return FC.fight_app(m, PlaceStep(chron, cur["folder"], m["names"]), head, args, cls=PlaceApp)
+
+
+def resumed_place_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
+    """The place in progress going on from its fight folder."""
+    cur = chron.state["current"]
+    step = PlaceStep(chron, cur["folder"], list(cur["fighters"]))
+    return FC.resumed_app(chron.place_folder(), step, chron.control, args, cls=PlaceApp)
+
+
+def unfinished(chron: W.Chronicle) -> bool:
+    """A place in progress whose fight folder holds a fight to go on with (one never begun is taken back)."""
+    if chron.state["current"] is None:
+        return False
+    if chron.place_begun():
+        return True
+    chron.undo()
+    return False
+
+
+def play(chron: W.Chronicle, args: argparse.Namespace) -> int:
+    """The loop: the world screen, then the place it hands over, then the world screen again, until quit."""
+    while True:
+        if unfinished(chron):
+            app = resumed_place_app(chron, args)
+        elif chron.state["current"] is not None:  # an enter that can't be taken back with no fight: the world screen
+            return 0
+        else:
+            world_app = WorldApp(chron, tiles=args.tiles)
+            picked = world_app.run()
+            if not picked or world_app.entering is None:
+                return 0
+            by_sheet = {str(Path(chron.sheet_for(n)).resolve()): n for n in chron.living()}
+            fighters = [by_sheet[str(Path(p).resolve())] for p in picked[1] if p]
+            why = chron.do({"op": W.ENTER, "entry": world_app.entering, "fighters": fighters})
+            if why is not None:
+                continue
+            app = place_app(chron, args)
+        if app.run() != "campaign":
+            return 0
+
+
+def chronicle_folder(logs: str | Path) -> Path:
+    """A new chronicle's folder under `logs`: `<date>_<time>_chronicle`."""
+    return Path(logs) / f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}_chronicle"
+
+
+def set_auto(p: argparse.ArgumentParser, chron: W.Chronicle, names: list[str]) -> None:
+    """--auto NAME: each party fighter named goes to the AI (a name that isn't one: an error)."""
+    for name in names:
+        if (fid := chron.find(name)) is None:
+            p.error(f"--auto {name!r}: not the name of a party fighter")
+        chron.set_control(fid, T.AI)
+
+
+def run_world(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """main() with --world: the file found and loaded, the party picked, the chronicle started, then play()."""
+    path = W.find_world(args.world, args.worlds)
+    if path is None:
+        p.error(f"--world {args.world!r}: no such file, nor a world of that name in {args.worlds}")
+    try:
+        world = W.load_world(path, maps=args.maps, scenarios=args.scenarios)
+    except SystemExit as e:
+        p.error(f"--world: {e}")
+    picks = FC.PartyApp(world, args.fighters).run()
+    if not picks:
+        return 0
+    chron = W.Chronicle.start(chronicle_folder(args.logs), world, picks, seed=args.seed)
+    set_auto(p, chron, args.auto)
+    return play(chron, args)
+
+
+def resume_world(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """main() with --resume on a chronicle's folder: its world screen, or its place in progress."""
+    try:
+        chron = W.Chronicle.load(args.resume)
+    except SystemExit as e:
+        p.error(f"--resume: {e}")
+    set_auto(p, chron, args.auto)
+    return play(chron, args)

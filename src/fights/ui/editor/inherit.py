@@ -42,6 +42,7 @@ HIDE_KIND = {  # a Source's kind -> the kind `hide` names it by
     "scenario": "scenarios",
     "tournament": "tournaments",
     "campaign": "campaigns",
+    "world": "worlds",
     "tileset": "tiles",
 }
 POOL_ROOT = {"common": "common_root", "creatures": "creatures_root", "objects": "objects_root"}  # the app's roots
@@ -54,6 +55,7 @@ ROOTS = (  # the app's roots and the module constant each defaults to (refresh()
     ("scenarios_root", "fights.engine.resolve", "SCENARIOS_PATH"),
     ("tournaments_root", "fights.engine.resolve", "TOURNAMENTS_PATH"),
     ("campaigns_root", "fights.engine.resolve", "CAMPAIGNS_PATH"),
+    ("worlds_root", "fights.engine.resolve", "WORLDS_PATH"),
     ("tilesets_root", "fights.engine.tilesets", "TILES_PATH"),
 )
 

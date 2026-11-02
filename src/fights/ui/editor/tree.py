@@ -29,6 +29,7 @@ DOC_NODES = {
     "scenario": "scenario",
     "tournament": "tournament",
     "campaign": "campaign",
+    "world": "world",
     "map": "map",
     "object": "object",
     "tileset": "tileset_doc",
@@ -42,6 +43,7 @@ GROUP_KIND = {
     "tileset": "tileset",
     "tournament": "tournament",
     "campaign": "campaign",
+    "world": "world",
 }  # a tree group node -> what New / Copy / Delete act on
 
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}

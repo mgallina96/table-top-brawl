@@ -66,6 +66,7 @@ def data(tmp_path):
     shutil.copytree(paths.DATA / "tiles", tmp_path / "tiles")
     shutil.copytree(paths.DATA / "tournaments", tmp_path / "tournaments")
     shutil.copytree(paths.DATA / "campaigns", tmp_path / "campaigns")
+    shutil.copytree(paths.DATA / "worlds", tmp_path / "worlds")
     (tmp_path / "logs").mkdir()
     return tmp_path
 
@@ -78,7 +79,7 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
     app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles=tiles,
                       scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
-                      tournaments=d / "tournaments", campaigns=d / "campaigns")
+                      tournaments=d / "tournaments", campaigns=d / "campaigns", worlds=d / "worlds")
     show = app.records.show_stats
 
     def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
@@ -1076,7 +1077,7 @@ def test_maps_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.maps_node.children] == [  # editor-folders: a subfolder is a folder node
-            "bars (1)", "Night Alley", "Arena", "The Bar", "Broken", "Dark Room", "Elemental Yard", "City Park", "The Pit",
+            "bars (1)", "Night Alley", "Arena", "Ashford Region", "Ashford Town", "The Bar", "Broken", "Dark Room", "Elemental Yard", "City Park", "The Pit",
             "Shove Hazards", "Slide Floor", "Soft Mat", "Turret Deck", "Two Level Loft", "Warehouse"]
         assert [str(n.label) for n in app.maps_node.children[0].children] == ["The Dive"]
         assert app.skipped_maps == ["list.json"]
@@ -1146,7 +1147,8 @@ def test_map_round_trip(data, newline):
                                                                "Shove Hazards": "compact", "Dark Room": "compact",
                                                                "Slide Floor": "compact", "Soft Mat": "compact",
                                                                "Turret Deck": "compact", "Two Level Loft": "json",
-                                                               "Elemental Yard": "compact"}
+                                                               "Elemental Yard": "compact", "Ashford Region": "compact",
+                                                               "Ashford Town": "compact"}
         for d in app.maps:
             d.source.dirty = True
         await press(pilot, "ctrl+s")
@@ -1749,7 +1751,7 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     assert sheet.read_bytes() == sheet_before
     assert sorted(p.name for p in data.iterdir()) == ["campaigns", "common_actions", "common_creatures", "fighters", "logs",
                                                      "maps", "objects", "refs", "scenarios", "tiles",
-                                                     "tournaments"]
+                                                     "tournaments", "worlds"]
     assert not list(mirror(data).iterdir()) and not list((data / "logs").iterdir())
 
 
@@ -1930,7 +1932,7 @@ def test_scenarios_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.scenarios_node.children] == [
-            "Broken", "Death Match", "Dogs in the Alley", "Loft Brawl", "Tournament Duel", "Tournament Teams",
+            "Bar Brawl", "Broken", "Death Match", "Dogs in the Alley", "Loft Brawl", "Tournament Duel", "Tournament Teams",
             "Wolves in the Park"]
         assert app.skipped_scenarios == ["list.json"]
         assert app.scenario_form.scenario_problems(scndoc(app, "Broken"))[0] == ["fighters: an entry needs a 'sheet' or a 'creature'"]

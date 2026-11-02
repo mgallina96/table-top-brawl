@@ -568,6 +568,17 @@ uv run fight --campaign "Night Shift" --campaigns data/settings/modern-city/camp
 uv run fight --resume data/logs/2026-11-01_201500_campaign
 ```
 
+## Worlds from the command line
+
+The fight screen plays worlds too ([Worlds](worlds.md)): `--world NAME|PATH` starts a chronicle (the party screen,
+then the world screen), `--worlds DIR` says where to find worlds, and `--resume` on a chronicle's folder goes on with
+it, in the setting it was started in.
+
+```bash
+uv run fight --world "Harbor County" --auto "Aida Grassi"
+uv run fight --resume data/logs/2026-11-02_201500_chronicle
+```
+
 ## File names
 
 Sheets, maps, scenarios, tournaments, campaigns and tilesets live in files named by a random id (a uuid, such as

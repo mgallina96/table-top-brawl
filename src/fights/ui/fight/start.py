@@ -1,10 +1,10 @@
-"""The start menu: what bare `fight` opens (the home: New, a fight, scenario, tournament or campaign; Resume, a run).
+"""The start menu: what bare `fight` opens (the home: New, a fight, scenario, tournament, campaign or world; Resume).
 
 `fight.main()` with nothing on the command line saying what to play runs `menu()`: the `StartApp` runs and returns
 a `Choice` (or None: quit), the choice is turned into the command line's arguments (`--resume`, sheets and
-`--creature`, the scenario picker, `--tournament`, `--campaign`) and run through `fight.run_target()` (the same paths
-the command line takes), then the menu runs again with its lists read again, one app at a time. An error of the path
-that ran (a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
+`--creature`, the scenario picker, `--tournament`, `--campaign`, `--world`) and run through `fight.run_target()` (the
+same paths the command line takes), then the menu runs again with its lists read again, one app at a time. An error of
+the path that ran (a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import settings as SET
 from fights.engine import tournament as T
+from fights.engine import world as W
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 from fights.ui.ticks import TickList
 
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 RESUME, FIGHT, SCENARIO, TOURNAMENT, CAMPAIGN = "resume", "fight", "scenario", "tournament", "campaign"  # Choices
+WORLD, CHRONICLE = "world", "chronicle"  # a world's Choice; a saved chronicle's kind
 NEW_MENU, RESUME_MENU = "new", "resume"  # the home's two lists (MenuScreen)
 TITLE_ART = "\n".join(  # the home's title, "TTBrawl"
     (
@@ -79,14 +81,19 @@ NEW = {  # the menu's first entries: id -> (label, the line under it, what the d
         "a party through a string of scenarios",
         "Pick a campaign of the campaigns folder, then its party: the campaign screen opens on its first step.",
     ),
+    "new_world": (
+        "New world",
+        "a party walks a world",
+        "Pick a world of the worlds folder, then its party: the world screen opens at its start, on the first day.",
+    ),
 }
 
 
 @dataclass
 class Choice:
-    """What the start menu hands main(): `kind` (RESUME, FIGHT, SCENARIO, TOURNAMENT or CAMPAIGN).
+    """What the start menu hands main(): `kind` (RESUME, FIGHT, SCENARIO, TOURNAMENT, CAMPAIGN or WORLD).
 
-    `path`: the folder to resume, or the tournament or campaign file; `sheets` and `creatures` (ids, one per
+    `path`: the folder to resume, or the tournament, campaign or world file; `sheets` and `creatures` (ids, one per
     creature): a fight's.
     """
 
@@ -192,6 +199,29 @@ def campaign_run(folder: Path) -> dict:
         return _run(folder, CAMPAIGN, folder.name, error=str(e) or type(e).__name__)
 
 
+def chronicle_run(folder: Path) -> dict:
+    """The chronicle saved in `folder` as a saved run (progress: the party's map and the clock, or "over").
+
+    Only the log's header and the state file are read (and the world, for its map's name): nothing is written.
+    """
+    try:
+        header, _ = W.read_log(folder)
+        state = json.loads((folder / W.STATE_FILE).read_text(encoding="utf-8"))
+        names = {f["id"]: f["name"] for f in state["fighters"]}
+        fighters = [names[n] + (" (dead)" if n in state["dead"] else "") for n in state["party"]]
+        if state.get("over"):
+            progress = "over"
+        else:
+            where = state["at"]["map"]
+            with contextlib.suppress(SystemExit, KeyError, OSError, ValueError):
+                where = W.map_name(W.load_world(W.world_file(header)), where)
+            clock = W.clock_text(state["clock"])
+            progress = f"{where}, {clock[:1].lower()}{clock[1:]}"
+        return _run(folder, CHRONICLE, header.get("world_name", folder.name), progress=progress, fighters=fighters)
+    except (SystemExit, KeyError, TypeError, ValueError, AttributeError, IndexError, OSError) as e:
+        return _run(folder, CHRONICLE, folder.name, error=str(e) or type(e).__name__)
+
+
 def fight_run(folder: Path) -> dict:
     """The fight saved in `folder` as a saved run (a scenario's, or one of sheets; progress: its round)."""
     try:
@@ -210,8 +240,9 @@ def fight_run(folder: Path) -> dict:
 def saved_runs(logs: str | Path) -> list[dict]:
     """The runs of the logs folder that can be resumed, newest first (by folder name).
 
-    Each top-level folder holding a campaign (C.STATE_FILE), a tournament (T.STATE_FILE) or a fight (F.SETTINGS),
-    the CLI's `cli` folder left out: {path, kind (CAMPAIGN, TOURNAMENT, SCENARIO or FIGHT), name, started,
+    Each top-level folder holding a chronicle (W.STATE_FILE), a campaign (C.STATE_FILE), a tournament (T.STATE_FILE)
+    or a fight (F.SETTINGS), the CLI's `cli` folder left out: {path, kind (CHRONICLE, CAMPAIGN, TOURNAMENT, SCENARIO
+    or FIGHT), name, started,
     progress, fighters, map, error (why it can't be read, else None)}. Only the small settings and state files are read.
     """
     root = Path(logs)
@@ -220,7 +251,9 @@ def saved_runs(logs: str | Path) -> list[dict]:
     known = known_settings()
     out = []
     for folder in sorted((d for d in root.iterdir() if d.is_dir() and d.name != CLI_FOLDER), reverse=True):
-        if (folder / C.STATE_FILE).is_file():
+        if (folder / W.STATE_FILE).is_file():
+            out.append(chronicle_run(folder))
+        elif (folder / C.STATE_FILE).is_file():
             out.append(campaign_run(folder))
         elif (folder / T.STATE_FILE).is_file():
             out.append(tournament_run(folder))
@@ -251,7 +284,8 @@ def run_detail(run: dict) -> Text:
     out.append(f"\n{run['kind']}, started {run['started'] or '(unknown)'}\n{run['progress']}\n")
     out.append("Setting: ", "bold")
     out.append(f"{run['setting']}\n\n")
-    out.append({TOURNAMENT: "Entrants", CAMPAIGN: "Party"}.get(run["kind"], "Fighters") + ": ", "bold")
+    team = {TOURNAMENT: "Entrants", CAMPAIGN: "Party", CHRONICLE: "Party"}.get(run["kind"], "Fighters")
+    out.append(team + ": ", "bold")
     out.append(", ".join(run["fighters"]) or "(none)")
     if run["map"]:
         out.append("\nMap: ", "bold")
@@ -647,6 +681,80 @@ class CampaignPickScreen(TournamentPickScreen):
         return Choice(CAMPAIGN, path=e["path"])
 
 
+def world_summary(rec: dict) -> Text:
+    """The summary of a loaded world: its briefing, the party and its roster, its maps and places, its start map."""
+    out = Text(rec["name"], style="bold")
+    if rec.get("briefing"):
+        out.append(f"\n\n{rec['briefing']}")
+    party = rec["party"]
+    out.append("\n\nParty: ", "bold")
+    out.append(f"{party['size']} fighter{'' if party['size'] == 1 else 's'}")
+    roster = party["roster"]
+    out.append("\nFrom: ", "bold")
+    out.append(", ".join(r["name"] for r in roster) if roster is not None else "any fighter or creature")
+    maps, places = len(rec["maps"]), len(rec["places"])
+    out.append("\nMaps: ", "bold")
+    out.append(f"{maps}, with {places} place{'' if places == 1 else 's'}")
+    out.append("\nStart: ", "bold")
+    out.append(W.map_name(rec, rec["start"]["map"]))
+    return out
+
+
+def world_label(entry: dict, folder: str | Path | None) -> Text:
+    """A world's two lines in the list: its name, then party size, maps and places (an unusable one: its error)."""
+    rec = entry["world"]
+    if rec is None:
+        return Text(f"{F.map_file(entry['path'], folder)}\nunusable: {entry['error']}", style="dim")
+    out = Text(rec["name"], style="bold")
+    out.append(f"\nparty of {rec['party']['size']} · {len(rec['maps'])} maps · {len(rec['places'])} places", "dim")
+    return out
+
+
+def world_entries(folder: str | Path, scenarios: str | Path) -> list[dict]:
+    """W.world_catalog() of `folder`, each error without the file's path in front."""
+    out = []
+    for e in W.world_catalog(folder, scenarios):
+        error = e["error"]
+        if error:
+            error = error.removeprefix(f"{Path(e['path']).resolve()}: ")
+        out.append({**e, "error": error})
+    return out
+
+
+class WorldPickScreen(TournamentPickScreen):
+    """New world: the worlds folder's worlds beside a summary of the highlighted one.
+
+    An unusable one is dimmed with its first lint error, and Enter on it says why; Enter on a usable one exits the
+    app with a WORLD Choice (its file).
+    """
+
+    HELP_GROUP = "New world"
+    PANELS = (Panel("tourlist", "Worlds", "w"), Panel("toursum", "Summary", "s"))
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "start", "Start the world", priority=True),
+        Binding("escape", "back", "Back"),
+        *panel_bindings(PANELS),
+    ]
+    KEY = "world"
+
+    def __init__(self, entries: list[dict], folder: str | Path | None = None) -> None:
+        """The catalog `entries` (world_entries()), files shown relative to `folder`."""
+        super().__init__(entries, folder)
+        self.sub_title = "new world"
+
+    def entry_label(self, e: dict) -> Text:
+        """A world's lines in the list."""
+        return world_label(e, self.folder)
+
+    def entry_summary(self, rec: dict) -> Text:
+        """A world's summary."""
+        return world_summary(rec)
+
+    def choice(self, e: dict) -> Choice:
+        """The Choice that starts world `e`."""
+        return Choice(WORLD, path=e["path"])
+
+
 class HomeScreen(PickFrame, Screen):
     """The home: the title and two buttons, New (a fight, a scenario or a tournament) and Resume (a saved run).
 
@@ -902,6 +1010,8 @@ class MenuScreen(PanelKeys, PickFrame, Screen):
             app.open_tournament()
         elif key == "new_campaign":
             app.open_campaign()
+        elif key == "new_world":
+            app.open_world()
         elif (run := self.current_run()) is not None:
             if run["error"]:
                 self.say(f"can't read {Path(run['path']).name}: {run['error']}")
@@ -935,6 +1045,7 @@ class StartApp(App):
         scenarios: str | Path,
         tournaments: str | Path,
         campaigns: str | Path | None = None,
+        worlds: str | Path | None = None,
         note: str = "",
         given: set[str] | frozenset[str] = frozenset(),
     ) -> None:
@@ -951,6 +1062,7 @@ class StartApp(App):
             "scenarios": scenarios,
             "tournaments": tournaments,
             "campaigns": R.CAMPAIGNS_PATH if campaigns is None else campaigns,
+            "worlds": R.WORLDS_PATH if worlds is None else worlds,
         }
         self.runs = saved_runs(logs)
         self.note = note
@@ -1026,6 +1138,19 @@ class StartApp(App):
             return
         self.push_screen(CampaignPickScreen(entries, folder))
 
+    def open_world(self) -> None:
+        """New world: the worlds folder's list (a missing folder says so)."""
+        folder = self.folders["worlds"]
+        try:
+            entries = world_entries(folder, self.folders["scenarios"])
+        except SystemExit as e:
+            self.say(str(e))
+            return
+        if not entries:
+            self.say(f"no world in {folder}")
+            return
+        self.push_screen(WorldPickScreen(entries, folder))
+
     def action_keys(self) -> None:
         """`?`: the keys screen, the current screen's keys first."""
         if isinstance(self.screen, F.KeysScreen):
@@ -1055,6 +1180,8 @@ def choice_args(args: argparse.Namespace, choice: Choice) -> argparse.Namespace:
         run.tournament = choice.path
     elif choice.kind == CAMPAIGN:
         run.campaign = choice.path
+    elif choice.kind == WORLD:
+        run.world = choice.path
     return run
 
 
@@ -1099,6 +1226,7 @@ def menu(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             scenarios=args.scenarios,
             tournaments=args.tournaments,
             campaigns=args.campaigns,
+            worlds=getattr(args, "worlds", None),
             note=note,
             given=getattr(args, "given_folders", set()),
         )

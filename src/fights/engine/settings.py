@@ -41,6 +41,7 @@ KINDS = {
     "scenarios": "scenarios",
     "tournaments": "tournaments",
     "campaigns": "campaigns",
+    "worlds": "worlds",
 }
 FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.py)
     "name": "The setting's name, shown on the start menu, in the editor's title and beside each saved run. The "
@@ -49,7 +50,7 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own.",
     "hide": "Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds "
     "`actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, "
-    "`tournaments`, `campaigns` (key: the file name without `.json`).",
+    "`tournaments`, `campaigns`, `worlds` (key: the file name without `.json`).",
 }
 POOLS = ("actions", "objects", "creatures")  # the kinds merged entry by entry (the others file by file, by stem)
 # every module constant activate() points at a setting's layers: (module, attribute, kind); a module not imported yet
@@ -63,6 +64,7 @@ TARGETS = (
     ("fights.engine.resolve", "SCENARIOS_PATH", "scenarios"),
     ("fights.engine.resolve", "TOURNAMENTS_PATH", "tournaments"),
     ("fights.engine.resolve", "CAMPAIGNS_PATH", "campaigns"),
+    ("fights.engine.resolve", "WORLDS_PATH", "worlds"),
     ("fights.engine.tilesets", "TILES_PATH", "tiles"),
     ("fights.ui.mapview", "TILES_PATH", "tiles"),
     ("fights.fight", "FIGHTERS_PATH", "fighters"),
@@ -299,6 +301,7 @@ def _default(kind: str) -> Path:
         "scenarios": paths.SCENARIOS,
         "tournaments": paths.TOURNAMENTS,
         "campaigns": paths.CAMPAIGNS,
+        "worlds": paths.WORLDS,
     }[kind]
 
 
@@ -513,7 +516,13 @@ def activate_from(p: argparse.ArgumentParser, args: argparse.Namespace) -> Setti
     return setting
 
 
-RUN_FILES = ("campaign.json", "tournament.json", "fight.settings")  # the files a run's folder records its setting in
+CHRONICLE_STATE = "chronicle.state"  # a chronicle's state file (world.STATE_FILE)
+RUN_FILES = (
+    "campaign.json",
+    "tournament.json",
+    CHRONICLE_STATE,
+    "fight.settings",
+)  # the files a run's folder records its setting in
 
 
 def run_setting(folder: str | Path) -> str | None:
@@ -546,6 +555,9 @@ def for_run(folder: str | Path, name: str | None = None, data: str | Path | None
         setting = choose(None, data, env=False)
     elif saved in known:
         setting = known[saved]
+    elif (Path(folder) / CHRONICLE_STATE).is_file():
+        msg = f"this chronicle belongs to the setting {saved!r}, which doesn't exist"
+        raise SystemExit(msg)
     else:
         raise SystemExit(unknown(saved, known))
     if name:

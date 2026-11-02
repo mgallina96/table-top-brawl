@@ -1,0 +1,17 @@
+{
+  "name": "Bar Brawl",
+  "briefing": "A rat in the cellar of the Anchor, and nobody else will deal with it.",
+  "map": "bar.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "rat", "at": [20, 8], "side": "bar"}
+  ],
+  "slots": [
+    {"label": "First in", "side": "players", "zone": [2, 7, 4, 8]},
+    {"label": "Second in", "side": "players", "zone": [2, 7, 4, 8]}
+  ],
+  "objectives": [
+    {"type": "defeat", "side": "players", "text": "the rat is done"},
+    {"type": "last_side", "side": "bar", "text": "the rat keeps the bar"}
+  ]
+}

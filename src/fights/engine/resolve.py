@@ -2026,6 +2026,7 @@ def _catalog(folder: str | Path, key: str, load: Callable[[Path], dict]) -> list
 SCENARIOS_PATH = paths.SCENARIOS  # scenario files (schema.Scenario): a map, presets, objects, slots
 TOURNAMENTS_PATH = paths.TOURNAMENTS  # tournament files (schema.Tournament, tournament.py)
 CAMPAIGNS_PATH = paths.CAMPAIGNS  # campaign files (schema.Campaign, campaign.py)
+WORLDS_PATH = paths.WORLDS  # world files (schema.World, world.py)
 
 
 def resolve_scenario_path(

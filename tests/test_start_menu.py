@@ -226,10 +226,10 @@ def test_bare_fight(monkeypatch, tmp_path):
     assert shown["keys"] == ["Home", "Start menu"]
     assert {k for k, _ in shown["rows"]} == {"^q", "?"}
     assert shown["resume"] == ("nothing to resume yet", True)
-    assert shown["ids"] == ["new_fight", "new_scenario", "new_tournament", "new_campaign"]
+    assert shown["ids"] == ["new_fight", "new_scenario", "new_tournament", "new_campaign", "new_world"]
     assert shown["list"] == "New (m)"
     assert [p.split("\n")[0] for p in shown["prompts"]] == ["New fight", "New scenario", "New tournament",
-                                                              "New campaign"]
+                                                              "New campaign", "New world"]
     assert shown["back"]
 
 

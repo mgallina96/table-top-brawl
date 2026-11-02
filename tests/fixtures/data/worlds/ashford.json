@@ -1,0 +1,37 @@
+{
+  "name": "Ashford",
+  "briefing": "A market town in the hills, and a bar with a rat problem.",
+  "party": {"size": 2},
+  "start": {"map": "region", "at": [4, 6]},
+  "maps": [
+    {
+      "id": "region",
+      "map": "Ashford Region",
+      "turn": 14,
+      "sight": 2,
+      "entries": [
+        {"id": "to_town", "name": "To town", "zone": [10, 3, 12, 5], "to": {"map": "town"}, "arrive": [1, 8]}
+      ]
+    },
+    {
+      "id": "town",
+      "map": "Ashford Town",
+      "turn": 1,
+      "sight": 3,
+      "entries": [
+        {"id": "bar_door", "name": "The Anchor", "zone": [3, 2, 3, 2], "to": {"place": "anchor"}}
+      ]
+    }
+  ],
+  "places": [
+    {
+      "id": "anchor",
+      "name": "The Anchor",
+      "scenario": "Bar Brawl",
+      "briefing": "The landlord points at the cellar stairs.",
+      "win_text": "The rat is gone and the landlord pours a round.",
+      "lose_text": "The rat keeps the Anchor.",
+      "done_text": "The bar is quiet now."
+    }
+  ]
+}

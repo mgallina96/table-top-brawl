@@ -6144,7 +6144,7 @@ class TestScenarioMain:
         assert menu == []  # the menu came back after the fight, then quit
         picker = slots_app.seen[0]
         assert picker.scenario is None
-        assert [e["scenario"]["name"] for e in picker.entries] == ["Death Match", "Dogs in the Alley",
+        assert [e["scenario"]["name"] for e in picker.entries] == ["Bar Brawl", "Death Match", "Dogs in the Alley",
                                                                     "Loft Brawl", "Tournament Duel", "Tournament Teams",
                                                                     "Wolves in the Park"]
         app = ran[0]
@@ -6581,10 +6581,10 @@ class TestScenarioApp:
         async def t(app, pilot):
             screen = app.screen
             ol = screen.query_one("#scnlist", OptionList)
-            assert ol.option_count == 6
+            assert ol.option_count == 7
             region = ol.region
             assert region.y == 1 and region.bottom == 44  # under the header, down to the footer
-            assert str(ol.get_option_at_index(5).prompt) == "Wolves in the Park\npack · 3 slots"
+            assert str(ol.get_option_at_index(6).prompt) == "Wolves in the Park\npack · 3 slots"
 
         self.run_at(self.shipped(), (160, 45), t)
 

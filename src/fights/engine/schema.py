@@ -2166,6 +2166,114 @@ def campaign_errors(data: object) -> list[str]:
     return errors(Campaign, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
 
 
+# --------------------------------------------------------------------------- worlds
+
+SIGHT_DEFAULT = 2  # the cells seen around the party on an overworld map without a `sight`
+
+
+def _cell_xy(v: object) -> object:
+    """A cell on an overworld map: [x, y], integers >= 0 (overworld maps have no levels)."""
+    if not (isinstance(v, list) and len(v) == XY and all(type(n) is int and n >= 0 for n in v)):
+        fail("must be [x, y], integers >= 0")
+    return v
+
+
+def _rect(v: object) -> object:
+    """An entry's zone on an overworld map: [x1, y1, x2, y2], integers >= 0."""
+    if not (isinstance(v, list) and len(v) == RECT and all(type(n) is int and n >= 0 for n in v)):
+        fail("must be [x1, y1, x2, y2], integers >= 0")
+    return v
+
+
+def _turn(v: object) -> object:
+    """A map's `turn`: the half-days one move turn takes, a whole number from 1."""
+    if type(v) is int and v >= 1:
+        return v
+    fail("must be a whole number from 1 (the half-days one move turn takes)")
+
+
+def _sight(v: object) -> object:
+    """A map's `sight`: the cells seen around the party, a whole number from 0."""
+    if type(v) is int and v >= 0:
+        return v
+    fail("must be a whole number from 0")
+
+
+CellXY = Annotated[list, PlainValidator(_cell_xy)]
+
+
+class WorldLink(Strict):
+    """Where an entry leads: a child map or a place, by id."""
+
+    map: Snake | None = None
+    place: Snake | None = None
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        if (self.map is None) == (self.place is None):
+            fail('give {"map": id} or {"place": id}', whole=True)
+        return self
+
+
+class WorldEntry(Strict):
+    """A zone of an overworld map that leads down to a child map or into a place."""
+
+    id: Snake
+    name: Text
+    zone: Annotated[list, PlainValidator(_rect)]
+    to: WorldLink
+    arrive: CellXY | None = None
+
+
+class WorldMap(Strict):
+    """An overworld map of a world: a map file, how long one move turn takes, how far the party sees, its entries."""
+
+    id: Snake
+    map: Text
+    turn: Annotated[int, PlainValidator(_turn)]
+    sight: Annotated[int, PlainValidator(_sight)] = SIGHT_DEFAULT
+    entries: list[WorldEntry] = []
+
+
+class Place(Strict):
+    """A place of a world: a scenario fight the party enters from an entry."""
+
+    id: Snake
+    name: Text
+    scenario: Text
+    side: Side = None
+    briefing: str | None = None
+    win_text: str | None = None
+    lose_text: str | None = None
+    once: bool = True
+    done_text: str | None = None
+
+
+class WorldStart(Strict):
+    """Where a chronicle starts: a map id and a cell on it."""
+
+    map: Snake
+    at: CellXY
+
+
+class World(Strict):
+    """A world (<setting>/worlds/*.json; `_` keys are notes): a tree of overworld maps and the places on them."""
+
+    name: Text
+    briefing: str | None = None
+    party: Party
+    start: WorldStart
+    maps: Annotated[list[WorldMap], AfterValidator(_not_empty)]
+    places: list[Place] = []
+
+
+def world_errors(data: object) -> list[str]:
+    """Every schema message for a world record (notes, `_`-prefixed keys, aside)."""
+    if not isinstance(data, dict):
+        return ["a world must be a JSON object"]
+    return errors(World, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+
+
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
 ROLL_FIELDS = frozenset(RollParams.model_fields)
@@ -2200,6 +2308,11 @@ FLAG_RULE_FIELDS = frozenset(FlagRule.model_fields)
 JOIN_FIELDS = frozenset(Join.model_fields)
 NEXT_FIELDS = frozenset(NextOption.model_fields)
 ENDING_FIELDS = frozenset(Ending.model_fields)
+WORLD_FIELDS = frozenset(World.model_fields)
+WORLD_START_FIELDS = frozenset(WorldStart.model_fields)
+WORLD_MAP_FIELDS = frozenset(WorldMap.model_fields)
+WORLD_ENTRY_FIELDS = frozenset(WorldEntry.model_fields)
+PLACE_FIELDS = frozenset(Place.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

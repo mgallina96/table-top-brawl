@@ -377,7 +377,7 @@ def test_starting_a_campaign(monkeypatch, tmp_path):
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FS.StartApp, FC.PartyApp, FS.StartApp]
-    assert shown["ids"][-2:] == ["new_tournament", "new_campaign"]
+    assert shown["ids"][-3:] == ["new_tournament", "new_campaign", "new_world"]  # New world after New campaign
     assert shown["party"] == (FC.PartyScreen, "Fixture Night")
     for words in ("Fixture Night", "Party: 2 fighters", "any fighter or creature", "Steps: 2, with 2 endings"):
         assert words in shown["summary"], words

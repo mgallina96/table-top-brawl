@@ -1098,6 +1098,219 @@ def _campaign_warnings(data: dict) -> list[str]:
     return out
 
 
+# --------------------------------------------------------------------------- worlds
+
+
+def read_world_map(path: str | Path) -> tuple[dict | None, list[str]]:
+    """world_lint()'s default map hook: (the map file's record, lint_map() errors)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return None, [f"can't read the map ({e})"]
+    return data, lint_map(data)[0]
+
+
+def world_lint(
+    data: object,
+    path: str | Path | None = None,
+    *,
+    maps: str | Path | None = None,
+    scenarios: str | Path | None = None,
+    map_for: Callable[[str], tuple[dict | None, list[str]]] | None = None,
+    scenario_for: Callable[[str], tuple[dict | None, list[str]]] | None = None,
+    sheet_for: Callable[[Path], dict | None] | None = None,
+    creatures: Iterable[object] | None = None,
+    sheet_bases: Iterable[Path | str | None] | None = None,
+    sheet_root: Path | str | None = None,
+) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of a world record (schema.World) as written; `path`: its file.
+
+    Errors: the schema's messages; an id two maps, entries or places share; an unknown start map or link; maps that
+    aren't a tree under the start map (a map reached by no entry or by two, an entry back up to the start map or an
+    ancestor); a place reached by no entry or by two; a map file that doesn't resolve (like --map: the world's
+    folder, then `maps`, default R.MAPS_PATH), has lint errors (`map_for(path)`: (record, errors), default
+    read_world_map()) or has levels; an entry zone outside its map or with no cell to stand on; an `arrive` or a
+    `start.at` that isn't a cell to stand on; a place's scenario not found, with lint errors, or with slots off the
+    party's side (as a campaign step's); the party's roster (as a campaign's). Warnings: a map other than the start
+    map with no exit cell, two entry zones of a map that overlap.
+    """
+    errors = S.world_errors(data)
+    if errors:
+        return errors, []
+    folder = Path(path).resolve().parent if path is not None else None
+    hooks = {
+        "folder": folder,
+        "sheet_for": sheet_for or read_sheet_file,
+        "creatures": {
+            t.get("id"): t for t in (R.common_creatures() if creatures is None else creatures) if isinstance(t, dict)
+        },
+        "bases": R.scenario_sheet_bases() if sheet_bases is None else sheet_bases,
+        "search": R.FIGHTERS_PATH if sheet_root is None else sheet_root,
+        "scenarios": R.SCENARIOS_PATH if scenarios is None else scenarios,
+        "scenario_for": scenario_for or read_scenario_file,
+    }
+    wmaps, places = data["maps"], data.get("places", [])
+    ids = [
+        *(m["id"] for m in wmaps),
+        *(e["id"] for m in wmaps for e in m.get("entries", [])),
+        *(p["id"] for p in places),
+    ]
+    errors += [
+        f"id {i!r} is used twice (maps, entries and places share their ids)"
+        for i in sorted({i for i in ids if ids.count(i) > 1})
+    ]
+    start = data["start"]["map"]
+    map_ids = [m["id"] for m in wmaps]
+    if start not in map_ids:
+        errors.append(f"start: unknown map {start!r}")
+    errors += _party_errors(data["party"], hooks)
+    grids = _world_grids(wmaps, folder, maps, map_for or read_world_map, errors)
+    into = _world_links(wmaps, {p["id"] for p in places}, errors)
+    errors += _world_tree(map_ids, start, into)
+    for p in places:
+        ways = into.get(("place", p["id"]), [])
+        if not ways:
+            errors.append(f"places: {p['id']}: no entry leads to it")
+        elif len(ways) > 1:
+            errors.append(f"places: {p['id']}: reached by two entries ({', '.join(e for _, e in ways)})")
+        errors += _step_scenario_errors(p, f"places: {p['id']}", hooks)
+    errors += _world_cells(data, grids)
+    return errors, _world_warnings(wmaps, start, grids)
+
+
+def world_errors(data: object, path: str | Path | None = None, **hooks: object) -> list[str]:
+    """world_lint()'s errors alone (the loader's and the editor's refusals)."""
+    return world_lint(data, path, **hooks)[0]
+
+
+def _world_grids(
+    wmaps: list[dict],
+    folder: Path | None,
+    maps: str | Path | None,
+    map_for: Callable[[str], tuple[dict | None, list[str]]],
+    errors: list[str],
+) -> dict[str, dict]:
+    """world_lint(): each overworld map's grid (a map that doesn't resolve, fails its lint or has levels: an error)."""
+    grids = {}
+    root = R.MAPS_PATH if maps is None else maps
+    for m in wmaps:
+        label = f"maps: {m['id']}"
+        found = R.find_scenario(m["map"], root, folder)
+        if found is None and m["map"].lower().endswith(".json"):  # a file name of the maps folder
+            hits = FN.files_named(Path(m["map"]).name, root)
+            found = str(Path(hits[0]).resolve()) if len(hits) == 1 else None
+        if found is None:
+            errors.append(f"{label}: no map {m['map']!r}")
+            continue
+        rec, errs = map_for(found)
+        if errs or rec is None:
+            errors.append(f"{label}: {m['map']}: {errs[0] if errs else 'not a map'}")
+        elif rec.get("levels"):
+            errors.append(f"{label}: an overworld map has no levels")
+        else:
+            grids[m["id"]] = R.grid_of(rec)
+    return grids
+
+
+def _world_links(wmaps: list[dict], place_ids: set[str], errors: list[str]) -> dict[tuple[str, str], list]:
+    """world_lint(): {(kind, id): [(map id, entry id)]} of what each entry leads to (unknown targets: errors)."""
+    map_ids = {m["id"] for m in wmaps}
+    into: dict[tuple[str, str], list] = {}
+    for m in wmaps:
+        for e in m.get("entries", []):
+            kind = "map" if e["to"].get("map") is not None else "place"
+            target = e["to"][kind]
+            if target not in (map_ids if kind == "map" else place_ids):
+                errors.append(f"maps: {m['id']}: entry {e['id']} goes to unknown {kind} {target!r}")
+            else:
+                into.setdefault((kind, target), []).append((m["id"], e["id"]))
+    return into
+
+
+def _world_tree(map_ids: list[str], start: str, into: dict[tuple[str, str], list]) -> list[str]:
+    """world_lint(): every map but the start reached by exactly one entry, none leading to the start or above."""
+    out = []
+    parent = {}
+    for mid in map_ids:
+        ways = into.get(("map", mid), [])
+        if mid == start:
+            out += [f"maps: {src}: entry {eid} leads to {mid}, which is above it" for src, eid in ways]
+        elif not ways:
+            out.append(f"maps: {mid}: no entry leads to it")
+        elif len(ways) > 1:
+            out.append(f"maps: {mid}: reached by two entries ({', '.join(e for _, e in ways)})")
+        else:
+            parent[mid] = ways[0][0]
+    for mid, src in parent.items():
+        at, seen = src, set()
+        while at is not None and at not in seen:
+            if at == mid:
+                eid = into["map", mid][0][1]
+                out.append(f"maps: {src}: entry {eid} leads to {mid}, which is above it")
+                break
+            seen.add(at)
+            at = parent.get(at)
+    return out
+
+
+def _world_cells(data: dict, grids: dict[str, dict]) -> list[str]:
+    """world_lint(): entry zones on their map with a cell to stand on, `arrive` and `start.at` cells to stand on."""
+
+    def free(grid: dict, cell: tuple[int, int]) -> bool:
+        e = grid["cells"].get(cell)
+        return e is not None and not e["blocks"]
+
+    out = []
+    for m in data["maps"]:
+        grid = grids.get(m["id"])
+        for e in m.get("entries", []):
+            label = f"maps: {m['id']}: entry {e['id']}"
+            x1, y1, x2, y2 = e["zone"]
+            if grid is not None:
+                if max(x1, x2) >= grid["w"] or max(y1, y2) >= grid["h"]:
+                    out.append(f"{label}: zone {x1},{y1},{x2},{y2} is outside the map")
+                elif not any(
+                    free(grid, (x, y))
+                    for x in range(min(x1, x2), max(x1, x2) + 1)
+                    for y in range(min(y1, y2), max(y1, y2) + 1)
+                ):
+                    out.append(f"{label}: zone has no cell to stand on")
+            target = grids.get(e["to"].get("map") or "")
+            if e.get("arrive") and target is not None and not free(target, tuple(e["arrive"])):
+                ax, ay = e["arrive"]
+                out.append(f"{label}: arrive {ax},{ay} on {e['to']['map']} is not a cell to stand on")
+    start = data["start"]
+    grid = grids.get(start["map"])
+    if grid is not None and not free(grid, tuple(start["at"])):
+        sx, sy = start["at"]
+        out.append(f"start: {sx},{sy} on {start['map']} is not a cell to stand on")
+    return out
+
+
+def _world_warnings(wmaps: list[dict], start: str, grids: dict[str, dict]) -> list[str]:
+    """world_lint()'s warnings: a map other than the start with no exit cell, entry zones that overlap."""
+    out = []
+    for m in wmaps:
+        grid = grids.get(m["id"])
+        if m["id"] != start and grid is not None and not any("exit" in e["tags"] for e in grid["cells"].values()):
+            out.append(f"maps: {m['id']}: no exit cell, the party can't leave it")
+        entries = m.get("entries", [])
+        for i, a in enumerate(entries):
+            out += [
+                f"maps: {m['id']}: entries {a['id']} and {b['id']} overlap"
+                for b in entries[i + 1 :]
+                if _overlap(a["zone"], b["zone"])
+            ]
+    return out
+
+
+def _overlap(a: list[int], b: list[int]) -> bool:
+    """Two zones share a cell."""
+    ax1, ax2, ay1, ay2 = min(a[0], a[2]), max(a[0], a[2]), min(a[1], a[3]), max(a[1], a[3])
+    bx1, bx2, by1, by2 = min(b[0], b[2]), max(b[0], b[2]), min(b[1], b[3]), max(b[1], b[3])
+    return ax1 <= bx2 and bx1 <= ax2 and ay1 <= by2 and by1 <= ay2
+
+
 def numbered(names: Iterable[str]) -> list[str]:
     """`names` with the second and later copies of a name numbered ("Wolf", "Wolf 2", "Wolf 3")."""
     out: list[str] = []
@@ -2184,11 +2397,20 @@ def _campaign_library_errors() -> list[str]:
     return out
 
 
+def _world_library_errors() -> list[str]:
+    """library_errors(): every world lints clean, warnings too."""
+    out = []
+    for f in _files(R.WORLDS_PATH):
+        errors, warnings = world_lint(_read(f), f, creatures=R.common_creatures())
+        out += [f"{f.name}: {m}" for m in errors + warnings]
+    return out
+
+
 def library_errors() -> list[str]:
     """Every error the loaders and the lint find in the active library (resolve's folders), each naming its file.
 
     The common pools first (nothing else is read when they fail); the sheets, maps, scenarios and tilesets; then,
-    once those are clean, the tournaments and campaigns that name them.
+    once those are clean, the tournaments, campaigns and worlds that name them.
     """
     out = common_library_errors()
     if out:
@@ -2196,7 +2418,7 @@ def library_errors() -> list[str]:
     pool = R.common_actions()
     out += _sheet_library_errors(pool) + _map_library_errors(pool) + _scenario_library_errors()
     out += _tileset_library_errors()
-    return out or _tournament_library_errors() + _campaign_library_errors()
+    return out or _tournament_library_errors() + _campaign_library_errors() + _world_library_errors()
 
 
 def setting_errors(data: str | Path | None = None) -> tuple[list[str], list[str]]:
