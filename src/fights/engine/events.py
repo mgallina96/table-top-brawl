@@ -318,11 +318,67 @@ class ItemDrawn(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ItemStowed(Event):
-    """`who` put `item` into their pack, from the hand or (a stash) from the ground: `source` "hand" or "ground"."""
+    """`who` put `item` into their pack, from the hand or (a stash) from the ground: `source` "hand" or "ground".
+
+    `count` is how many of a stack went in (the rest of it stayed where it was), `money` whether it is money.
+    """
 
     who: FighterId
     item: str
     source: str = "hand"
+    count: int = 1
+    money: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PickedUp(Event):
+    """`who` picked `item` up from the ground into the hand.
+
+    `count` is how many of a stack (all of it), `money` whether it is money.
+    """
+
+    who: FighterId
+    item: str
+    count: int = 1
+    money: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Unlocked(Event):
+    """`who` got the lock of `container` open (a lock_check met): it stays open for good."""
+
+    who: FighterId
+    container: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LockHeld(Event):
+    """The lock of `container` held against `who` (a lock_check missed): they can't open that lock."""
+
+    who: FighterId
+    container: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Looted(Event):
+    """`who` took `item` from `container` into their pack: `count` of a stack, `money` whether it is money."""
+
+    who: FighterId
+    container: str
+    item: str
+    count: int = 1
+    money: bool = False
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PutIn(Event):
+    """`who` put `item`, what they held, into `container`: `count` of a stack, `money` whether it is money."""
+
+    who: FighterId
+    container: str
+    item: str
+    count: int = 1
+    money: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -499,7 +555,10 @@ class WokeUp(Event):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Checked(Event):
-    """A check of `who`: `check` is nerve, pass_out, yield, resist, steady, spread, use_check or gear_check."""
+    """A check of `who`.
+
+    `check` is nerve, pass_out, yield, resist, steady, spread, use_check, gear_check or lock_check.
+    """
 
     who: FighterId
     check: str

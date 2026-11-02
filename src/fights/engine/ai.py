@@ -671,6 +671,8 @@ def worth_of(actor: dict, obj: dict, acts: list[dict] | None = None) -> float:
     """weapon_worth() without the cache."""
     acts = R.all_actions(actor) if acts is None else acts
     tags = set(obj.get("tags", []))
+    if R.MONEY in tags or R.CONTAINER in tags:  # money does nothing in a fight; a container is never held
+        return 0.0
     uses = [a for a in acts if Q.held_damage(a) and a.get("requires", {}).get("holding_tag") in (None, *tags)]
     if not uses:
         return 0.0

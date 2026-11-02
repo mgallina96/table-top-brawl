@@ -1,7 +1,7 @@
 """Settings: libraries of content that extend one another, and the one a program works in.
 
-A setting is a folder `data/settings/<id>/` holding a `setting.json` (`name`, optional `extends` and `hide`) and the
-folders of each kind (`common/actions`, `fighters`, `maps`, ...). Its library is its own items over its parent's
+A setting is a folder `data/settings/<id>/` holding a `setting.json` (`name`, optional `extends`, `hide` and `currency`)
+and the folders of each kind (`common/actions`, `fighters`, `maps`, ...). Its library is its own items over its parent's
 merged view, hidden items taken out: `Layers` is that view for one kind, the folders top first, and the loaders
 (filenames.data_files(), resolve.load_entries(), ...) read through it. A data root with no `settings/` folder is one
 setting, `default`, whose folders are the root's own.
@@ -51,6 +51,8 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "hide": "Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds "
     "`actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, "
     "`tournaments`, `campaigns`, `worlds` (key: the file name without `.json`).",
+    "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
+    'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
 }
 POOLS = ("actions", "objects", "creatures")  # the kinds merged entry by entry (the others file by file, by stem)
 # every module constant activate() points at a setting's layers: (module, attribute, kind); a module not imported yet
@@ -125,13 +127,27 @@ def layers_of(root: str | Path) -> Layers:
 
 @dataclass(frozen=True)
 class Setting:
-    """One setting: its id (the folder name), display name, folder, parent id and hides."""
+    """One setting: its id (the folder name), display name, folder, parent id, hides and own currency."""
 
     id: str
     name: str
     folder: Path
     extends: str | None = None
     hide: tuple[str, ...] = field(default=())
+    currency: tuple[str, str] | None = None  # (one, many), when its setting.json names one
+
+
+def _setting(folder: Path, value: dict) -> Setting:
+    """The Setting of a valid `setting.json` value in `folder`."""
+    cur = value.get("currency")
+    return Setting(
+        folder.name,
+        value["name"],
+        folder,
+        value.get("extends"),
+        tuple(value.get("hide") or ()),
+        (cur["one"], cur["many"]) if cur else None,
+    )
 
 
 def _data(data: str | Path | None) -> Path:
@@ -173,9 +189,7 @@ def read_settings(data: str | Path | None = None) -> dict[str, Setting]:
             msg = f"{path}: {problems[0]}"
             raise SystemExit(msg)
         assert value is not None  # noqa: S101  read_file() gives a value whenever it finds no problem
-        out[folder.name] = Setting(
-            folder.name, value["name"], folder, value.get("extends"), tuple(value.get("hide") or ())
-        )
+        out[folder.name] = _setting(folder, value)
     return out
 
 
@@ -204,6 +218,28 @@ def chain(setting: Setting, known: dict[str, Setting]) -> list[Setting]:
             raise SystemExit(msg)
         out.append(known[parent])
     return out
+
+
+DEFAULT_CURRENCY = ("coin", "coins")  # a chain whose settings name no currency
+
+
+def currency_of(setting: Setting, known: dict[str, Setting] | None = None) -> tuple[str, str]:
+    """The setting's currency (one, many): the first along its chain that names one, else coin/coins."""
+    known = read_settings(setting.folder.parent.parent) if known is None and setting.id != DEFAULT_ID else known
+    for s in chain(setting, known or {setting.id: setting}):
+        if s.currency is not None:
+            return s.currency
+    return DEFAULT_CURRENCY
+
+
+def currency() -> tuple[str, str]:
+    """The active setting's currency (one, many); without an active one, the one choose() would take."""
+    if _ACTIVE:
+        return currency_of(*_ACTIVE[0])
+    try:
+        return currency_of(choose())
+    except SystemExit:
+        return DEFAULT_CURRENCY
 
 
 def hides_of(setting: Setting, kind: str) -> frozenset[str]:
@@ -402,9 +438,7 @@ def problems(data: str | Path | None = None) -> tuple[list[str], list[str]]:
             errors += [f"{path}: {p}" for p in found]
             continue
         assert value is not None  # noqa: S101  read_file() gives a value whenever it finds no problem
-        known[folder.name] = Setting(
-            folder.name, value["name"], folder, value.get("extends"), tuple(value.get("hide") or ())
-        )
+        known[folder.name] = _setting(folder, value)
     wanted = default_id(root)
     if wanted is not None and wanted not in known:
         errors.append(f"settings.json: the default {wanted!r} is no setting (known: {', '.join(known)})")

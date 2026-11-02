@@ -51,9 +51,17 @@ def picks_up(a: dict) -> bool:
     return any(s.get("step") == "pick_up" for _, s in Q.all_steps(a))
 
 
+CONTAINER_STEPS = ("unlock", "loot", "put_in")  # the steps of trying a lock, looting and putting into a container
+
+
+def opens_containers(a: dict) -> bool:
+    """An action that tries a container's lock, takes from it or puts into it."""
+    return any(s.get("step") in CONTAINER_STEPS for _, s in Q.all_steps(a))
+
+
 def peaceful(a: dict) -> bool:
-    """An action peace offers: a pick-up, or a limited recovery action (the world map's `use`)."""
-    return picks_up(a) or (a.get("category") == "recovery" and limited(a))
+    """An action peace offers: a pick-up, a container's (unlock, loot, put in), or a limited recovery action."""
+    return picks_up(a) or opens_containers(a) or (a.get("category") == "recovery" and limited(a))
 
 
 def offered(c: dict) -> list[dict]:

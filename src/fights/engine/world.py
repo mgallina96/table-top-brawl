@@ -107,8 +107,9 @@ PLAYER, DM = "player", "dm"  # who gave a command (an entry's `by`)
 MOVE, ENTER, LEAVE, PLACE_RESULT, RECONCILE = "move", "enter", "leave", "place_result", "reconcile"
 WAIT, SLEEP, USE = "wait", "sleep", "use"
 TALK, TAKE, BRAWL, CALM, LEAVE_PLACE = "talk", "take", "brawl", "calm", "leave_place"  # a peaceful place's visit
-PEACE_OPS = (TALK, TAKE, BRAWL, CALM, LEAVE_PLACE)
-UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE)
+UNLOCK = "unlock"  # a peaceful visit's try at a container's lock
+PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE)
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK)
 ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
 LONG_SLEEP = "a long turn sleeps already"
 ENCOUNTERED = "an encounter came of it: it can't be taken back"
@@ -1497,6 +1498,9 @@ TOLD = {
     "walks_in": "The party walks into {place}.",
     "talks": "{fighter} talks to {preset}.",
     "takes": "{fighter} picks up {object}.",
+    "takes_from": "{fighter} takes {object} from the {container}.",
+    "unlocks": "{fighter} gets the {container} open.",
+    "lock_holds": "The {container}'s lock holds against {fighter}.",
     "breaks_out": "A fight breaks out in {place}.",
     "grudge": "{preset} remembers the party: a fight breaks out at once.",
     "calm": "Things calm down in {place}.",
@@ -1547,15 +1551,27 @@ def _told_peace(row: dict) -> str | None:
         CALM: "calm",
         LEAVE_PLACE: "leaves",
     }.get(op)
+    if op == TAKE and row.get("from"):
+        key = "takes_from"
+    if op == UNLOCK:
+        key = "unlocks" if row.get("opened") else "lock_holds"
     if key is None:
         return None
     words = TOLD[key].format(
         place=PC.place_words(row.get("name") or row.get("place") or ""),
         fighter=row.get("who", row.get("fighter")),
         preset=PC.preset_words(row.get("preset") or "someone"),
-        object=row.get("object"),
+        object=_taken_words(row),
+        container=row.get("from") or row.get("container"),
     )
     return words[:1].upper() + words[1:]
+
+
+def _taken_words(row: dict) -> str | None:
+    """What a `take` entry took, in words: money as the narrator says it ("some dollars"), else its name."""
+    if row.get("money"):
+        return R.money_words(row.get("count") or 1)
+    return row.get("object")
 
 
 def narration(entries: Iterable[dict]) -> list[str]:

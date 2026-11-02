@@ -643,9 +643,14 @@ class Session:
         rec = R.ground_record(ground, self.grid)
         self._commit({"op": "ground", "ground": rec}, self.state.replace(ground=ground))
 
-    def spawn_object(self, name: str, count: int = 1, at: tuple[int, int] | None = None) -> list[dict]:
-        """`count` instances of a common object on the ground; the new entries."""
-        new = R.spawn_object(self.state, name, count, at)
+    def spawn_object(
+        self, name: str, count: int = 1, at: tuple[int, int] | None = None, fields: Mapping | None = None
+    ) -> list[dict]:
+        """`count` instances of a common object on the ground; the new entries.
+
+        `fields`: what they have of their own (a count, contents, a lock).
+        """
+        new = R.spawn_object(self.state, name, count, at, fields)
         rec = R.ground_record(new.ground, self.grid)
         self._commit({"op": "ground", "ground": rec}, new)
         return list(new.ground[-count:])

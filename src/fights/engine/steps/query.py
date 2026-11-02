@@ -462,6 +462,16 @@ def picks_up(a: dict) -> bool:
     return has(a, "pick_up")
 
 
+def on_container(a: dict) -> bool:
+    """Whether the action works on a container the command names (unlock, loot, put_in)."""
+    return has(a, "unlock") or has(a, "loot") or has(a, "put_in")
+
+
+def takes_content(a: dict) -> bool:
+    """Whether the command names one of a container's contents for this action (a loot)."""
+    return has(a, "loot")
+
+
 def disarm(a: dict) -> bool:
     """Whether a hit makes the defender drop what they hold."""
     return has(a, "disarm")
