@@ -12,6 +12,7 @@ import pytest
 
 from fights.engine import balance as B
 from fights import fight as F
+from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from conftest import sheet, state_of
@@ -408,6 +409,32 @@ def setup(tmp_path, _fight):
         return sc, grid, F.scenario_setup(_fight, sc, [str(f) for f in files], _fight.folder, grid, **kw)
 
     return go
+
+
+class TestAttitudes:
+    """scenarios "Attitude of presets and wave fighters" (ai-attitudes)."""
+
+    def test_a_hostage_to_lead_out(self, setup, tmp_path):
+        a, b = sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")
+        data = dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "side": "dogs"},
+                              {"creature": "guard_dog", "at": [28, 5], "side": "players", "attitude": "follow",
+                               "id": "hostage"}])
+        sc, _, (chars, *_, refs) = setup(data, [a, b])
+        attitudes = F.scenario_attitudes(sc, chars)
+        hostage = next(c for c in chars if R.fid(c) == refs["hostage"])
+        assert attitudes == {R.fid(hostage): "follow"}
+        assert AI.attitude_of(hostage, attitudes) == "follow"
+        assert F.scenario_attitudes(sc, chars, {"A": "defensive"})["a"] == "defensive"  # the command line's on top
+
+    def test_a_typo(self):
+        errors, _ = lint(dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "attitude": "scared"}]))
+        assert errors and "attitude" in errors[0]
+        assert all(x in errors[0] for x in ("aggressive", "defensive", "passive", "avoiding", "follow"))
+        wave = {"when": {"round": 2}, "message": "More.", "fighters": [{"creature": "guard_dog", "attitude": "x"}]}
+        errors, _ = lint(dogs(waves=[wave]))
+        assert any("attitude" in e for e in errors)
+        wave["fighters"][0]["attitude"] = "avoiding"
+        assert not any("attitude" in e for e in lint(dogs(waves=[wave]))[0])
 
 
 class TestSetup:
