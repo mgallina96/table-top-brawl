@@ -43,7 +43,10 @@ A template needs an `id` (what `--creature` uses), a `name` and the six `stats`;
 
 The **size** (`size`: `small`, `medium` when left out, `large` or `huge`) is the room it takes on the map: large is a
 2×2 square, huge 3×3 ([The map](map.md#big-fighters)), and nobody smaller can throw, drag, push, pin or hold it.
-Every spawned instance has its template's size. The shipped rats and the swarm bot are small, the cyclops, the
+Every spawned instance has its template's size.
+
+A template's `attitude` (aggressive, defensive, passive, avoiding or follow; [The AI](ai.md#attitudes)) is how the AI
+plays every instance spawned from it; a scenario or the sides screen can change it for one fight. The shipped rats and the swarm bot are small, the cyclops, the
 devil and the drake large, the dragon and the siege mech huge; a big one is spawned only where its whole square is free ("no room for a large creature"). Older
 templates that said `small`, `medium` or `large` in `tags` are read with that as their size.
 
@@ -65,7 +68,8 @@ at speed; the **kunoichi** slows and poisons people with a blowgun's needle, sta
 out from a clinch with a garrote wire, and bare-handed has a pressure point that winds and a flying scissors
 takedown; all five use the common actions a person can, too; and two ordinary people, the **man** and the
 **woman**, no fighters, tagged `civilian`, for bystanders and for someone to rescue or protect, with an untrained
-wild swing and a wild slap) and `traps.json`.
+wild swing and a wild slap; both are `passive`, so the AI never has them attack: give a preset `"attitude": "follow"`
+for a hostage to lead out) and `traps.json`.
 
 In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
 uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template
@@ -115,6 +119,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated. |
 | `side` | text | The team every spawned instance starts on. Empty = the instances of this creature stick together (one pack) and are against everyone else. |
 | `lethality` | one of: unconscious, down, dead | How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight. |
+| `attitude` | one of: aggressive, defensive, passive, avoiding, follow | How the AI plays them: aggressive = goes after the enemy (the default), defensive = holds its ground and hits back only at someone in reach or who attacked them, passive = never attacks (covers up, steps away, gives up when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight. |
 | `notes` | text | Free notes. |
 
 ### Stats

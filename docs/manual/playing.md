@@ -70,7 +70,7 @@ uv run fight --scenario "Wolves in the Park" "Aida Grassi"
 ```
 
 A scenario sets the map, the cells and the creatures itself, so `--map`, `--place`, `--zone`, `--creature` and
-`--resume` can't be given with it. `--side`, `--lethality`, `--auto` and `--env` still apply on top of it.
+`--resume` can't be given with it. `--side`, `--lethality`, `--attitude`, `--auto` and `--env` still apply on top of it.
 
 The log opens with the scenario's name and briefing. The bar at the top (the sub-title) shows the round and how far
 the first objective with a count has got, for example "Round 2 · 0 of 1 out".
@@ -196,8 +196,10 @@ exit. Enter on a creature spawns a new one ("Wolf 1", "Wolf 2"...). `r` toggles 
 as they left.
 
 `g` opens the sides screen: each fighter's side (the same name means allies; empty means on their own), their
-lethality (how far the AI goes with them) and whether the AI plays them. These hold for this fight only. On the command
-line: `--side NAME=SIDE`, `--lethality NAME=LEVEL`, `--auto NAME`.
+lethality (how far the AI goes with them), their attitude (how the AI plays them: aggressive, defensive, passive,
+avoiding or follow, [The AI](ai.md#attitudes)) and whether the AI plays them. These hold for this fight only and are
+saved with it. On the command line: `--side NAME=SIDE`, `--lethality NAME=LEVEL`, `--attitude NAME=ATTITUDE`,
+`--auto NAME`; an attitude that isn't one of the five stops with a usage error naming them.
 
 `e` edits the scene tags, words that some actions need (`blinding` for a flash of light, `wall` for a wall slam in a
 place with no wall on the map). `--env wall,blinding` sets them at the start.
@@ -256,7 +258,7 @@ both logs go on in the same files. The turn order and whose turn it is are saved
 nothing is rolled again (a fight saved before the order was kept rolls initiative once more, as does `--reset`). A fight from before the logs moved into the folder
 has its log beside it, as `data/logs/<date>_<time>.txt`: resuming it moves that file into the folder as `log.txt`
 and goes on there. If the folder already has a `log.txt`, the old file is left where it is and the log says so. Options given with `--resume` win over the saved ones (`--side`,
-`--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
+`--lethality`, `--attitude`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
 the fight (by name or file). A sheet that has moved since is looked for in the fight's folder, then by file name in
 `data/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/fighters/` still resume.
 A fight remembers each fighter by their sheet file, not their name: renaming a fighter in the editor keeps their HP,

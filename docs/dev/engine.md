@@ -138,7 +138,12 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   It returns False when nothing was given (a wet fighter is dried instead of burning) and `apply_all()` reports only
   what was given. `_spread()` runs in `end_turn()` after the damage and before the timers.
 - `slippery_term()` and `wet_term()` are all of `wet`'s footing and grip (the AI's `fail_chance()` reads them).
-- **A new status key**: see the state value above. A sheet file has no status.
+- **A new status key**: see the state value above. A sheet file has no status. An optional key that reads as empty
+  when absent can skip `fresh_status()` and the migration chain, as `provoked_by` does (`R.provoked_by()`, set by
+  `provoke()` at the two places an `Attacked` is emitted): saved states and the steps golden stay as they were, and
+  `test_steps_golden.py` leaves it out of its dumps (`LATER_KEYS`).
+- **The rules read a sheet's `attitude` in one place**, `freezes()` (a passive fighter cornered or pinned gives up
+  when hit, no nerve die). The fight's attitude overrides are AI settings the rules never see.
 
 ## Down, out and dead
 

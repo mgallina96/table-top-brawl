@@ -116,6 +116,35 @@ How far the AI goes against an enemy who is losing, per fighter:
 Set it in the sides screen (`g`), with `--lethality NAME=LEVEL`, or in the sheet's `lethality`. Death Match sets
 `dead` for both of its slots.
 
+## Attitudes
+
+How the AI plays a fighter, beyond who their enemies are: whether they fight at all. Not every fighter in a scene is
+a fighter: a bystander, a hostage who should follow their rescuer out, a shopkeeper who only hits back.
+
+| Attitude | The AI... |
+| --- | --- |
+| `aggressive` | goes after the enemy (the default: every fighter plays this way unless told otherwise) |
+| `defensive` | holds its ground: attacks only an enemy within reach or one who has attacked it this fight, and walks only towards those who attacked it |
+| `passive` | never attacks: covers up when an enemy is within reach, else steps away. Hit while cornered or pinned, they want to give up at once (no nerve roll), back off and run at the first chance |
+| `avoiding` | never attacks: keeps away from enemies, heads for the nearest exit and runs for it there (on a map with no exit, the safest cell) |
+| `follow` | never attacks: stays next to its leader and goes out with them; with no leader on the map, it plays as avoiding |
+
+A follower's **leader** is the nearest fighter on the map on their side who is aggressive or defensive. When the leader runs for it, the follower runs for it too from the same door.
+
+**Harmless foes come last.** The AI turns to an enemy who never attacks (passive, avoiding, follow) only once no enemy
+who fights back is left; lethality still decides what happens then. A thug ignores the bystander and goes for the
+brawler, and only after the brawler is down does the bystander have reason to worry. Put the bystanders on the
+attackers' side if they should be left alone for good.
+
+Each fighter remembers who attacked them this fight (hit or miss; a trap is no grudge, nor is someone getting away
+from them), which is what a defensive fighter answers.
+
+Set it in the sides screen (`g`, the column after lethality), with `--attitude NAME=ATTITUDE`, in a scenario's preset
+or wave fighter (`attitude`), or in the sheet's or creature template's `attitude`. The shipped `man` and `woman` are
+passive. An attitude only shapes the AI's picks (its turns, suggestions and its playouts, where everyone plays at
+their own attitude), never what the rules allow a fighter you play yourself; the one rule it touches is a passive
+**sheet**'s giving up when cornered and hit. Strength ratings play everyone aggressive.
+
 ## Styles
 
 The AI plays a fighter after their fighting style: the sheet's `style`, or `ai_style` when the AI should play them

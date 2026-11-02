@@ -81,7 +81,9 @@ action with the id of a common one replaces it for this character. [Actions](act
 
 ### Optional fields
 
-- `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality)).
+- `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality));
+  `attitude`: how the AI plays them, aggressive (the default), defensive, passive, avoiding or follow
+  ([The AI](ai.md#attitudes)).
 - `ai_style`: how the AI plays them when it should differ from `style` (one of the same five;
   [The AI](ai.md#styles)).
 - `size`: `small`, `medium` (the default: leave it out), `large` or `huge`. It is the room they take on the map:
@@ -142,6 +144,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any): undead, armored, cop, ... Comma separated. |
 | `side` | text | The team they start a fight on (any name: bar, cops, ...). Same side = allies for the AI; empty = on their own. The fight screen can change it for one fight. |
 | `lethality` | one of: unconscious, down, dead | How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight. |
+| `attitude` | one of: aggressive, defensive, passive, avoiding, follow | How the AI plays them: aggressive = goes after the enemy (the default), defensive = holds its ground and hits back only at someone in reach or who attacked them, passive = never attacks (covers up, steps away, gives up when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight. |
 | AI style (`ai_style`) | one of: brawler, grappler, dodger, trickster, tank | How the AI plays them, when it should differ from the style: brawler (more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays neutral. Strength ratings ignore it. |
 | `notes` | text | Free notes for the narrator. |
 

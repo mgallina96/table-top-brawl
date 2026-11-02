@@ -83,6 +83,24 @@ moves any pick moves `tests/test_frozen_ai.py`.
   only with no foe within reach (`wear_choices()`), so the AI never dresses in someone's face, and `take_off` has no
   worth, so it never undresses (the dithering `SWAP_PRICE` prevents for draws). Everything else gear does reaches the
   AI through the rules (soaked damage, roll terms, conditions that get through), with no pricing of its own.
+- **Attitudes filter, they don't weigh.** `by_attitude()` drops moves from `moves()` (a non-fighting attitude's
+  attacks, a defensive fighter's walk towards someone who never attacked it) and `_attitude_goals()` adds the intents
+  (away, next to the leader); the exit intent and the flee worth go through `heads_out()`, which is `wants_out()` for an
+  aggressive fighter. A weight (like a style's) only leans, and a bystander who throws a haymaker once in a while is
+  the bug attitudes fix. Because the filter sits in `moves()`, `choose()`, the playouts and `explain()` see it with no
+  code of their own.
+- **The overrides travel in a `ContextVar`, not a parameter.** The design threaded an `attitudes` dict wherever
+  `lethal` goes; `lethal` is a parameter of some forty functions, so the attitudes are instead set by the entry points
+  (`suggest()`, `moves()`, `choose()`, `play_turn()`, `play_turn_scene()`, each taking `attitudes=`) through
+  `attitudes_in()`, and read by `attitude_of()`. A worker thread sets its own (the fight screen's `think()`), so
+  there is no shared state; `None` keeps the ones in force, so nested entry points don't reset them.
+- **Ratings ignore attitudes** (`all_aggressive()` in `rating.duel()`), as they ignore styles: a rating measures the
+  sheet. Aggressive is the default and `by_attitude()` returns the list untouched when nobody holds back, so the
+  frozen snapshots don't move.
+- **Harmless foes last** is `harmless_last()` in `live_foes()` and in `_moves_foes()`, plus `by_attitude()` dropping a
+  move whose every victim is harmless while someone who fights back is in the scene or the march. In a big fight
+  "on the map" is the neighbourhood plus the march: a bystander next to a thug whose real enemy is beyond the horizon
+  is left alone only if that enemy is in the march.
 - **Styles** (`style_of()`, brawler, grappler, dodger, trickster, tank) multiply gains, divide costs. The rating plays
   everyone neutral (`neutral_styles()`).
 
