@@ -163,7 +163,7 @@ class Board:
             t = self.fight.selected_target()
             if t is not None and R.on_grid(t):
                 return set(R.drag_paths(self.fight.actor, t, self.fight.chars, self.fight.grid, Q.drag(a)))
-        return set(R.reachable(self.fight.actor, self.fight.chars, self.fight.grid, self.fight.sides))
+        return set(self.fight.move_reach())
 
     def _picking_cells(self, a: dict | None) -> set | None:
         """shade_cells() while a cell other than the destination is picked; None otherwise.
@@ -612,6 +612,8 @@ class Board:
     def map_pick(self, cell: tuple[int, int]) -> None:
         """Enter or a click on the map: the cell becomes the destination (or the away cell with w)."""
         if self.fight.over or not self.fight.panes_up():
+            return None
+        if self.fight.map_picked(tuple(cell)):  # the app's own use of the cell (a peaceful place: a free move)
             return None
         if self.fight.away_mode:
             self.fight.away, self.fight.away_mode = tuple(cell), False

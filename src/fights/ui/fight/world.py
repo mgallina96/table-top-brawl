@@ -32,6 +32,7 @@ from fights.engine import tournament as T
 from fights.engine import world as W
 from fights.ui import mapview as MV
 from fights.ui.fight import campaign as FC
+from fights.ui.fight import peace as FP
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 
 if TYPE_CHECKING:
@@ -421,9 +422,14 @@ class WorldApp(PanelKeys, App):
         if why is not None:
             self.say(why)
             return
-        screen = self.slot_screen(here["to"]["place"])
-        if screen is None:
+        peaceful = self.chron.world["places"][here["to"]["place"]].get("peace")
+        screen = None if peaceful else self.slot_screen(here["to"]["place"])
+        if (screen is None and not peaceful) or not any(self.chron.sheets_found().values()):
             self.say("nobody of the party can go in")
+            return
+        if peaceful:  # the whole party walks in: no slot screen
+            self.entering = here["id"]
+            self.exit(("peace",))
             return
         self.entering = here["id"]
         self.push_screen(screen)
@@ -567,20 +573,28 @@ class TendScreen(ModalScreen):
 # ---------------------------------------------------------------------------- the loop
 
 
-def place_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
-    """The place in progress set up as a scenario fight in its own folder."""
+def place_app(chron: W.Chronicle, args: argparse.Namespace) -> FC.StepApp:
+    """The place in progress set up as a scenario fight in its own folder (a peaceful place: in peace, or a grudge)."""
     m = chron.open_place()
     place = chron.place()
     cur = chron.state["current"]
     head = [f"{chron.world['name']}: {place['name']}"] + ([place["briefing"]] if place.get("briefing") else [])
-    return FC.fight_app(m, PlaceStep(chron, cur["folder"], m["names"]), head, args, cls=PlaceApp)
+    step = PlaceStep(chron, cur["folder"], m["names"])
+    if not m.get("peace"):
+        return FC.fight_app(m, step, head, args, cls=PlaceApp)
+    app = FC.fight_app(
+        m, step, head, args, cls=FP.PeaceApp, scenario_state={"peace": True} if m["grudge"] is None else None
+    )
+    app.grudge = m["grudge"]  # someone remembers the party: the visit starts in a fight (its `brawl` at the start)
+    return app
 
 
-def resumed_place_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
-    """The place in progress going on from its fight folder."""
+def resumed_place_app(chron: W.Chronicle, args: argparse.Namespace) -> FC.StepApp:
+    """The place in progress going on from its fight folder (a peaceful place in whichever state it was)."""
     cur = chron.state["current"]
     step = PlaceStep(chron, cur["folder"], list(cur["fighters"]))
-    return FC.resumed_app(chron.place_folder(), step, chron.control, args, cls=PlaceApp)
+    cls = FP.PeaceApp if cur.get("peace") else PlaceApp
+    return FC.resumed_app(chron.place_folder(), step, chron.control, args, cls=cls)
 
 
 def encounter_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
@@ -619,14 +633,24 @@ def play(chron: W.Chronicle, args: argparse.Namespace) -> int:
                 continue
             if not picked or world_app.entering is None:
                 return 0
-            by_sheet = {str(Path(chron.sheet_for(n)).resolve()): n for n in chron.living()}
-            fighters = [by_sheet[str(Path(p).resolve())] for p in picked[1] if p]
-            why = chron.do({"op": W.ENTER, "entry": world_app.entering, "fighters": fighters})
+            why = chron.do(enter_command(chron, world_app.entering, picked))
             if why is not None:
                 continue
             app = place_app(chron, args)
         if app.run() != "campaign":
             return 0
+
+
+def enter_command(chron: W.Chronicle, entry: str, picked: tuple) -> dict:
+    """The `enter` of a place: the slot screen's picks, or for a peaceful place the whole living party."""
+    if picked == ("peace",):
+        found = chron.sheets_found()
+        place = chron.world["places"][chron.world["entries"][entry][1]["to"]["place"]]
+        fighters = [n for n in chron.living() if found.get(n)]
+        return {"op": W.ENTER, "entry": entry, "fighters": fighters, "peace": True, "name": place["name"]}
+    by_sheet = {str(Path(chron.sheet_for(n)).resolve()): n for n in chron.living()}
+    fighters = [by_sheet[str(Path(p).resolve())] for p in picked[1] if p]
+    return {"op": W.ENTER, "entry": entry, "fighters": fighters}
 
 
 def chronicle_folder(logs: str | Path) -> Path:

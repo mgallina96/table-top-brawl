@@ -410,7 +410,7 @@ class TurnPanel(Vertical):
         ol = self.fight.query_one("#actions", OptionList)
         self._building = True
         ol.clear_options()
-        checked = [(a, self.check(a, real=False)) for a in R.all_actions(self.fight.actor)]
+        checked = [(a, self.check(a, real=False)) for a in self.fight.listed_actions(self.fight.actor)]
         # usable first, then by category, then by name
         checked.sort(key=lambda x: (x[1] is not None, x[0].get("category", ""), x[0]["name"].lower()))
         # category sits in its own left column on the first action of each group
@@ -444,7 +444,7 @@ class TurnPanel(Vertical):
         ol.border_title = title_with_key(
             ACTIONS, "  [cost]  ★ personal" + ("  ✗ blocked (h hides)" if self.fight.show_blocked else "")
         )
-        ol.border_subtitle = "x act · d dry run"
+        ol.border_subtitle = self.fight.actions_hint()
         ids = [o.id for o in opts if o.id is not None]
         if self.fight.action_id not in ids:
             self.fight.action_id = ids[0] if ids else None

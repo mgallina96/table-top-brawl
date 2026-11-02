@@ -596,18 +596,27 @@ def step_app(state: C.CampaignState, picks: list[str], args: argparse.Namespace)
 
 
 def fight_app(
-    m: dict, step: StepRun, head: list[str], args: argparse.Namespace, *, cls: type[StepApp] = StepApp
+    m: dict,
+    step: StepRun,
+    head: list[str],
+    args: argparse.Namespace,
+    *,
+    cls: type[StepApp] = StepApp,
+    scenario_state: dict | None = None,
 ) -> StepApp:
     """A run's fight set up as a scenario fight, as a `cls` (StepApp or a subclass).
 
-    `m` is what the run opened ({folder, session, scenario, names, files, auto}), `step` what it reports to, `head`
-    the intro's first lines.
+    `m` is what the run opened ({folder, session, scenario, names, files, auto}, and for a peaceful place the `ground`
+    it remembers), `step` what it reports to, `head` the intro's first lines, `scenario_state` more of the scenario's
+    state to start from (a peaceful place's `peace`).
     """
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
     chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
         m["session"], sc, m["files"], m["folder"], grid, env=args.env
     )
+    if m.get("ground") is not None:  # the floor a peaceful place remembers, in place of the scenario's objects
+        m["session"].set_ground(m["ground"])
     return cls(
         chars,
         env,
@@ -625,7 +634,7 @@ def fight_app(
         scenario_name=sc["name"],
         objectives=OB.defaults(sc),
         waves=sc["waves"],
-        scenario_state={"refs": refs},
+        scenario_state={"refs": refs, **(scenario_state or {})},
         step=step,
         **FT.screen_options(args),
     )
