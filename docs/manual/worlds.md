@@ -28,8 +28,9 @@ First comes the party screen, as for a [campaign](campaigns.md#picking-the-party
 
 - **The map** (`m`): the party's map, the party drawn as `@@`. Cells the party hasn't seen yet are blank. The cells
   the party reaches this turn are shaded; the arrows move the cursor and Enter moves the party there.
-- **The info pane**: the map's name and the party's cell, the clock ("Day 3, night"), the party's pace and whether
-  the short rest is ready.
+- **The info pane**: the map's name and the party's cell, the clock ("Day 3, night"), the party's pace, whether
+  the short rest is ready, and the **purse**: the money the living party carries, in the hand and in the packs
+  ("Purse: 42 dollars"); each fighter's own money shows on their line with what they carry.
 - **The party** (`p`): each fighter with HP of max, wounds, what they hold and carry, and who plays them; the dead are
   struck through. `a` hands the highlighted fighter to the AI or takes them back.
 - **Ways in**: the entries of this map the party has seen; `>` marks the one the party stands in.
@@ -118,8 +119,9 @@ them, no initiative, no turns. The sub-title says "In peace".
   fighter on the map highlights them, `Y` goes to the next one. Enter on a free cell walks the highlighted fighter
   there, any distance, as long as a way leads there: no turn, no roll, as often as you like. The people of the place
   stay where they are.
-- **What peace offers.** The action list holds only picking things up and the limited recovery actions the world
-  map's tending offers (a kit, patching up, helping someone up): `x` plays one at once, outside any turn.
+- **What peace offers.** The action list holds only picking things up, trying the lock of, looting and putting
+  into a container in reach ([Containers](objects.md#containers-and-locks)), and the limited recovery actions the
+  world map's tending offers (a kit, patching up, helping someone up): `x` plays one at once, outside any turn.
 - **Talking.** `y` talks to the one next to the highlighted fighter who has something to say (the target, when there
   are several): their greeting and your answers. An answer closes the talk, takes the party out of the place, or
   starts a fight with the one you were talking to.
@@ -134,19 +136,22 @@ them, no initiative, no turns. The sub-title says "In peace".
   party is up: the visit ends as a lost place, and Enter goes back to the map.
 - **Leaving.** In peace, with a party fighter on an exit cell (the door), `L` takes the whole party back to the map,
   where it went in, as after any place (downed fighters are carried). `L` does nothing while a fight is on.
-- **Undo.** In peace `u` takes back the last walk, pick-up, tending or talk. It never takes back a fight that has
+- **Undo.** In peace `u` takes back the last walk, pick-up, try at a lock, loot, tending or talk. It never takes back a fight that has
   begun; inside the fight it works as in any fight, back to the fight's first turn.
 
 A peaceful place is never done: go back as often as you like. It remembers a few things between visits: who died
 there (never there again), who ran away (gone for good), who the party attacked and who survived (they hold a grudge:
 the next visit starts in a fight at once, "The bouncer remembers the party"), and what lies on its floor (a bottle
-dropped by the door is there next time, in place of the scenario's objects). Where people stood and how hurt they were
+dropped by the door is there next time, in place of the scenario's objects; a till emptied stays empty, a lock
+opened stays open). Where people stood and how hurt they were
 is not remembered: they are back on their cells, fresh.
 
 The chronicle tells a visit in a few lines: "The party walks into the Lantern.", "Aida Grassi talks to the barman.",
+"Aida Grassi gets the till open.", "Aida Grassi takes some dollars from the till.",
 "A fight breaks out in the Lantern.", "Things calm down in the Lantern.", "The party leaves the Lantern." Walking about
 leaves no line. Harbor County's **The Lantern**, a dive bar in the harbor city, is one: a passive barman with things
-to say, a regular, a defensive bouncer by the door, and staff only behind the bar.
+to say, a regular, a defensive bouncer by the door, staff only behind the bar, and a locked till at the end of
+the bar, in reach from the gap in the counter. Dogs in the Alley has a locked locker in its corner.
 
 ### The DM view
 

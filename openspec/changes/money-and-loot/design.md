@@ -109,3 +109,39 @@ None: every new field is optional, and the default currency covers settings with
 
 None left from the proposal: one currency per setting; only what was dropped is looted; locks open on a check, one try
 per fighter.
+
+## What changed in practice
+
+- **The hooks, matched to the code.** The currency is `Setting.currency` (read in `settings._setting()`), walked by
+  `settings.currency_of()`; `settings.currency()` is the active one (coin/coins with no setting active and no currency
+  in the chain). The stack helpers are in `resolve.py` (`count_of()`, `same_stack()`, `with_count()`,
+  `split_stack()`, `add_to()`, `add_to_ground()`, `merged()`, `fits_count()`), kept apart from the steps so the
+  `trade` change can give and split stacks with them. `weight()` became the stack's weight and `unit_weight()` the old
+  one.
+- **One new event besides the four**: `PickedUp` (who, item, count, money) for a pick-up into the hand, which had no
+  event, so that "the events of a pick-up say how many were taken"; `ItemStowed` got `count` and `money`. Every event
+  about an object carries `money`, which is how the narrator knows to say "some dollars" (it never reads tags). A try
+  at a lock also emits the ordinary `Checked` (`lock_check`), which the fight screen's log prints. The steps golden
+  moved for that (pick_up, stash, stow and the three new actions); no narration golden moved: plain objects keep their
+  words, only money and stacks get the new sentences ("picks up some dollars", "pockets some dollars").
+- **A scenario's object can carry its own `count`, `contents` and `lock`** (`ScenarioObject`, laid over the common
+  object's by `spawn_object(fields=)`, checked by the scenario lint). Scenario objects were names only, and "a till
+  behind the bar with some money" needed a filled till while the common `till` is empty.
+- **A creature template takes `pack`** (each spawned one's starting pack, a field in the creature form): templates had
+  no starting status, and "money on the thugs, the man and the woman" needed one.
+- **The fight screen** doesn't list a container's contents after picking the container: the object line of `loot`
+  ("Take") lists every content of every open container in reach ("till: 80 dollars"), one entry naming both the
+  container and the content; for `unlock` and `put_in` ("Container") it lists the containers ("till (locked)").
+- **The purse** is a line of the world screen's info pane ("Purse: 42 dollars"); each fighter's money already shows in
+  their party line, inside "holding ..." or "pack: ...", since `held_label()` names money by its count and currency.
+- **A peace `take` entry** carries `count` (a stack of more than one) and `money: true`, and `from` for a loot;
+  `unlock` carries `container` and `opened`. Peace's undo takes back an `unlock` with its fight entry as it does a
+  `take`. The `take` is now written from the outcome's events, not by comparing the ground's names before and after
+  (a partial pick-up leaves the name on the ground).
+- **Content.** The Lantern's till (85 dollars, the common lock) stands at the end of the bar, behind the counter but
+  in reach from the gap in it, so robbing it doesn't step into the staff-only trigger zone; Dogs in the Alley has a
+  locked locker in its corner (45 dollars and a field dressing). Aida Grassi, Zoie Ross, Luz Avalos and Pete Rammer
+  carry money, and so do the thug, the man and the woman.
+- **A fixed bug on the way**: the fight screen's log sorted every `Checked` by an order that had no `use_check` or
+  `gear_check`, so it would have raised on one; it now prints only the checks it has words for (and `lock_check`).
+- `tests/test_editor.py`'s object-field coverage leaves out `tried` with `at`: it is a place's fact, not a template's.

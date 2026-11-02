@@ -279,9 +279,9 @@ with its help text.
 | `requires.env_tag` | text | A scene tag that must be present (standard: wall, blinding; anything else must be passed with --env). |
 | `requires.self_near` | comma-separated words | Map feature tags (wall, exit, tree...): the attacker stands on or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag. |
 | `requires.target_near` | comma-separated words | The same for the defender: next to every one of these features (wall_slam: wall). |
-| `requires.holding_tag` | one of: light, heavy, swingable, throwable, breakable, sharp, ranged, consumable, bulky, equipment | The attacker must hold an object with this tag. |
+| `requires.holding_tag` | one of the conditions | The attacker must hold an object with this tag. |
 | `requires.not_holding` | yes / no | The attacker's hands must be empty. |
-| `requires.pack_tag` | one of: light, heavy, swingable, throwable, breakable, sharp, ranged, consumable, bulky, equipment | Something in the attacker's pack must have this tag (use_packed: consumable); the command names which item. |
+| `requires.pack_tag` | one of the conditions | Something in the attacker's pack must have this tag (use_packed: consumable); the command names which item. |
 | `requires.pack_not_empty` | yes / no | The attacker must carry something (draw). |
 | `requires.clinched` | yes / no | The attacker must be in a clinch with someone. |
 | `requires.not_clinched` | yes / no | The attacker must not be in a clinch. |
@@ -544,6 +544,36 @@ Goes in `on_hit`, `on_crit`; self actions only; at most once.
 ### `take_off`
 
 A self action: the worn piece the command names goes into the pack.
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `unlock`
+
+A self action: the actor tries the lock of the container the command names (lock_check against its dc).  Met: the lock is gone for good. Missed: the actor can't open that lock (each fighter gets one try).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `loot`
+
+A self action: the content the command names goes from an open container into the pack (as much as fits).
+
+Goes in `on_hit`, `on_crit`; self actions only; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+
+### `put_in`
+
+A self action: what the actor holds goes into the open container the command names (no capacity).
 
 Goes in `on_hit`, `on_crit`; self actions only; at most once.
 

@@ -203,6 +203,23 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   chain. `pack_tag` sees only "something in the pack has the tag": the predicates' stage runs before the command's
   item is known (`base_problem()`), so which item is the step's check ("nothing to use in the pack").
 - Death drops the pack after the hand (`drop_pack()`, one `PackDropped`); going down or prone drops only the hand.
+- **Stacks merge only when a record is added** (`R.add_to()` for a pack or a container's contents, `R.add_to_ground()`
+  for a cell, `R.merged()` for a starting pack at join): commands index the pack, the ground and a container's
+  contents, and a merge happens after the command has resolved, so no index moves under a command. A merge or a
+  partial take writes a new dict in the list (`R.with_count()`, `R.split_stack()`): a state's own entries are never
+  changed in place, which is also what makes an undo restore a stack exactly. `R.weight()` is the stack's weight;
+  `R.unit_weight()` one of it (the editor's placeholder). Stowing and drawing move a whole object (`pack_problem()`);
+  picking up, stashing and looting take part of a stack (`R.fits_count()`). The `trade` change builds give and split on
+  `split_stack()` and `add_to()`.
+- **Containers are ground objects**, so a fight state saves them and a peaceful place's `ground` fact remembers their
+  contents, lock and `tried` with no new chronicle field. The three steps (`unlock`, `loot`, `put_in`) never change the
+  container in place: they put a new record in its ground slot (`R.replace_on_ground()`). The command's `content` is
+  threaded like `aim` (`Command.content`, `Check.content`, `StepCtx.content`). Their `expected()` is empty and money's
+  `weapon_worth()` is 0, so the AI never plays them; its self options pass no object for them, so they are never even
+  listed as legal.
+- A scenario's object may carry its own `count`, `contents` and `lock` (`schema.OBJECT_OVERRIDES`,
+  `R.object_overrides()`), laid over the common object's by `spawn_object(fields=)`: that is how the Lantern's till
+  holds money while the common `till` is empty. A creature template's `pack` is each spawned one's starting pack.
 - **Worn gear is a list beside the pack** (`worn`, `R.worn_of()`), not a flag on pack items: commands index the pack
   (`item`), and a draw or a stash would shift a flagged piece's index; the pack keeps meaning "what you could draw".
   `Command.item` indexes `worn` for an action with a `take_off` step (`Q.item_list()`, `R.item_entries()`), the pack

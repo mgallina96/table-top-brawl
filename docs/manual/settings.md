@@ -34,10 +34,12 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 | `name` | The setting's name, shown on the start menu, in the editor's title and beside each saved run. The folder's name is its id (what `--setting`, `extends` and a save use); either picks it. |
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
 | `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`). |
+| `currency` | The money's words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the narrator "some dollars". Absent: the parent's, and coin/coins when no setting of the chain names one. |
 
 <!-- end generated -->
 
-Keys starting with `_` are notes, as in every other file.
+Keys starting with `_` are notes, as in every other file. `currency` is two words, both needed (`{"one": "crown"}`
+alone is an error naming `currency`); `base` uses coins and `modern-city` dollars.
 
 ```json
 {
