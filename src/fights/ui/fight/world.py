@@ -11,6 +11,7 @@ engine's `Chronicle` (src/fights/engine/world.py).
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,10 +30,12 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import tournament as T
+from fights.engine import trade as TR
 from fights.engine import world as W
 from fights.ui import mapview as MV
 from fights.ui.fight import campaign as FC
 from fights.ui.fight import peace as FP
+from fights.ui.fight import trade as FTR
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 
 if TYPE_CHECKING:
@@ -249,13 +252,20 @@ def entry_line(chron: W.Chronicle, row: dict) -> Text | None:
     if op == W.ENTER:
         found = chron.world["entries"].get(row["entry"])
         return Text(f"{who}entered {found[1]['name'] if found else row['entry']}")
-    if op == W.USE:
-        what = row["action"].replace("_", " ")
-        return Text(f"{who}{chron.name_of(row['actor'])}: {what} on {chron.name_of(row['target'])}")
+    if op in (W.USE, W.TRADE):
+        return party_entry_line(chron, row, who)
     if op == W.RECONCILE:
         notes = row.get("notes") or []
         return Text("\n".join(f"load check: {n}" for n in notes), "yellow") if notes else None
     return None
+
+
+def party_entry_line(chron: W.Chronicle, row: dict, who: str) -> Text | None:
+    """A tending (`use`) or a trade on the map as the log says it (a peaceful place's trade is told with its visit)."""
+    if row["op"] == W.USE:
+        what = row["action"].replace("_", " ")
+        return Text(f"{who}{chron.name_of(row['actor'])}: {what} on {chron.name_of(row['target'])}")
+    return None if row.get("place") else Text(who + " ".join(TR.told(row)))
 
 
 def log_text(chron: W.Chronicle) -> Text:
@@ -320,6 +330,7 @@ class WorldApp(PanelKeys, App):
         Binding("w", "wait", "Wait"),
         Binding("s", "sleep", "Sleep"),
         Binding("t", "tend", "Tend"),
+        Binding("r", "trade", "Trade"),
         Binding("u", "undo", "Undo"),
         Binding("a", "toggle", "AI or you"),
         Binding("D", "dm", "DM view"),
@@ -526,6 +537,43 @@ class WorldApp(PanelKeys, App):
                 self.command(command)
 
         self.push_screen(TendScreen(choices), chosen)
+
+    def action_trade(self) -> None:
+        """`r`: the highlighted living fighter trades with a companion (picked when there are several)."""
+        party = self.query_one("#party", OptionList)
+        if self.busy() or party.highlighted is None:
+            return
+        fid = party.get_option_at_index(party.highlighted).id
+        chron = self.chron
+        if chron.state["current"] is not None or chron.state["over"]:
+            self.say(W.IN_PLACE if chron.state["current"] is not None else W.OVER_TEXT)
+            return
+        kinds = {n: R.creature_type(chron.sheet(n)) for n in chron.living()}
+        found = TR.world_partners(fid, chron.living(), kinds)
+        if not found:
+            self.say("nobody to trade with")
+            return
+        if len(found) == 1:
+            self.open_trade(fid, found[0])
+            return
+        choices = [(chron.name_of(n), n) for n in found]
+        self.push_screen(FTR.PartnerScreen(choices), lambda other: other and self.open_trade(fid, other))
+
+    def open_trade(self, fid: str, other: str) -> None:
+        """The trade panel between companions `fid` and `other`; a `trade` entry when it settles."""
+        chron = self.chron
+        a = TR.Trader(chron.sheet(fid), copy.deepcopy(chron.fresh(fid)), party=True)
+        b = TR.Trader(chron.sheet(other), copy.deepcopy(chron.fresh(other)), party=True)
+        deal = TR.Deal(a, b)
+
+        def closed(done: object) -> None:
+            if not done:
+                return
+            mine, theirs = deal.statuses()
+            fields = TR.entry_fields(deal, a.sheet, b.sheet, other)
+            self.command({"op": W.TRADE, **fields, "statuses": {fid: mine, other: theirs}})
+
+        self.push_screen(FTR.TradeScreen(deal), closed)
 
     def action_undo(self) -> None:
         """`u`: the last move, enter or leave taken back."""
