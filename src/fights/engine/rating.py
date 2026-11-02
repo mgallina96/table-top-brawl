@@ -167,7 +167,8 @@ def duel(
     )
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
     ids = (R.fid(x), R.fid(y))
-    with AI.situation(), AI.neutral_styles():  # a rating measures the sheet, not the AI's taste for its style
+    # a rating measures the sheet, not the AI's taste for its style or its attitude: everyone plays aggressive
+    with AI.situation(), AI.neutral_styles(), AI.all_aggressive():
         for turn in range(max_turns):
             actor = order[turn % 2]
             foe_id = ids[1] if actor is x else ids[0]

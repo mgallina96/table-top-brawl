@@ -58,6 +58,7 @@ from __future__ import annotations
 import math
 from collections import namedtuple
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from fights.engine import dice as D
@@ -77,6 +78,14 @@ if TYPE_CHECKING:
 
 LETHALITY = R.LETHALITY
 DEFAULT_LETHALITY = "down"
+ATTITUDES = R.ATTITUDES
+DEFAULT_ATTITUDE = R.DEFAULT_ATTITUDE
+HARMLESS = frozenset(("passive", "avoiding", "follow"))  # attitudes that never attack: foes the AI turns to last
+LEADS = frozenset(("aggressive", "defensive"))  # attitudes a follower follows (leader_of())
+HARMFUL_CATEGORIES = frozenset(("strike", "grapple", "dirty", "improvised"))  # harmful(): on an enemy, an attack
+ESCAPES = frozenset(("break_free", "back_off", "flee"))  # getting away from an enemy is never an attack (harmful())
+FOLLOW_WORTH = 2.0  # a follower's walk to a cell next to their leader
+AWAY_WORTH = 0.5  # a passive or avoiding fighter's step away from the enemies (beyond what the exposure says)
 # what a condition is worth to whoever gets it, in HP of damage: positive = bad for them (a rough guide, not a rule)
 HARM = {
     "dazed": 2.5,
@@ -327,9 +336,205 @@ def live_foes(actor: dict, scene: Sequence[dict], sides: dict | None = None, let
     horizon; nor does a trap.
     """
     level = lethality_of(actor, lethal)
-    return [
-        o for o in scene if o is not actor and R.on_grid(o) and real_foe(actor, o, sides) and not done_with(o, level)
+    return harmless_last(
+        [o for o in scene if o is not actor and R.on_grid(o) and real_foe(actor, o, sides) and not done_with(o, level)]
+    )
+
+
+# --------------------------------------------------------------------------- attitudes (ai-attitudes)
+
+_ATTITUDES: ContextVar[dict | None] = ContextVar("attitudes", default=None)  # the fight's overrides (attitudes_in())
+_ALL_AGGRESSIVE: ContextVar[bool] = ContextVar("all_aggressive", default=False)  # inside all_aggressive()
+
+
+@contextmanager
+def attitudes_in(attitudes: dict | None) -> Iterator[None]:
+    """The fight's attitude overrides (by fighter id) for everything the AI does inside; None keeps the ones in force.
+
+    The entry points (suggest(), moves(), choose(), play_turn() ...) take them as `attitudes` and set them here, so
+    the playouts and everything else below read them without a parameter of their own.
+    """
+    if attitudes is None:
+        yield
+        return
+    token = _ATTITUDES.set(attitudes)
+    try:
+        yield
+    finally:
+        _ATTITUDES.reset(token)
+
+
+@contextmanager
+def all_aggressive() -> Iterator[None]:
+    """Every fighter plays aggressive while inside, whatever the sheets and the overrides say (the strength rating)."""
+    token = _ALL_AGGRESSIVE.set(True)
+    try:
+        yield
+    finally:
+        _ALL_AGGRESSIVE.reset(token)
+
+
+def attitude_of(c: dict, attitudes: dict | None = None) -> str:
+    """How the AI plays `c`: the fight's override (by fighter id), else the sheet's `attitude`, else aggressive.
+
+    `attitudes` None reads the overrides in force (attitudes_in()); an unknown value is aggressive.
+    """
+    if _ALL_AGGRESSIVE.get():
+        return DEFAULT_ATTITUDE
+    over = _ATTITUDES.get() if attitudes is None else attitudes
+    v = (over.get(R.fid(c)) if over else None) or c.get("attitude") or DEFAULT_ATTITUDE
+    return v if v in ATTITUDES else DEFAULT_ATTITUDE
+
+
+def harmless_last(foes: list) -> list:
+    """`foes` without those who never attack (passive, avoiding, follow) while anyone else is among them."""
+    fighting = [o for o in foes if attitude_of(o) not in HARMLESS]
+    return fighting if fighting else foes
+
+
+def leader_of(c: dict, scene: Sequence[dict], sides: dict | None = None) -> dict | None:
+    """Whom a follower stays with: the nearest fighter on the map on their side who is aggressive or defensive.
+
+    Ties by id; None when there is nobody (the follower then plays as avoiding: heads_out()).
+    """
+    pos = R.position(c)
+    near = [
+        o
+        for o in scene
+        if o is not c
+        and R.on_grid(o)
+        and not R.dead(o)
+        and not R.fixed(o)
+        and allied(c, o, sides)
+        and attitude_of(o) in LEADS
     ]
+    return min(near, key=lambda o: (R.dist_to_cell(o, pos) if pos else 0, R.fid(o)), default=None)
+
+
+def heads_out(c: dict, scene: Sequence[dict] = (), sides: dict | None = None) -> bool:
+    """Whether `c` is on the way out: wants to yield (wants_out()), avoiding, or following with no leader on the map."""
+    if wants_out(c):
+        return True
+    att = attitude_of(c)
+    return att == "avoiding" or (att == "follow" and leader_of(c, scene, sides) is None)
+
+
+def victims(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = None, grid: dict | None = None) -> list:
+    """The enemies move `m` attacks (harmful()): its target, or the enemies its area catches."""
+    a = m.action
+    if Q.area(a):
+        g = grid or R.default_grid()
+        cells = R.area_cells(actor, a, m.aim, g)
+        caught = R.caught_in(actor, cells, R.area_origin(actor, a, m.aim), scene)
+        return [o for o in caught if not allied(actor, o, sides)]
+    t = m.target
+    if t is None or t is actor or a.get("target", "opponent") == "self" or allied(actor, t, sides):
+        return []
+    if a["id"] in ESCAPES:
+        return []
+    if Q.interrupt(a) and any(_holds_ally(actor, t, o, sides) for o in scene):
+        return []  # pulling someone off an ally is a rescue
+    cat = a.get("category")
+    if cat in HARMFUL_CATEGORIES:
+        return [t]
+    shoves = Q.push(a) or Q.drag(a)
+    hurts = any(harm_of(e.cond) > 0 for slot in ("on_hit", "on_crit") for e in Q.conditions(a, slot))
+    return [t] if cat == "movement" and (shoves or hurts) else []
+
+
+def _holds_ally(actor: dict, holder: dict, o: dict, sides: dict | None) -> bool:
+    if o is actor or o is holder or not allied(actor, o, sides):
+        return False
+    held = R.hold_on(o)
+    return R.pinned_by(o) == R.fid(holder) or bool(held and held["holder"] == R.fid(holder))
+
+
+def harmful(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = None, grid: dict | None = None) -> bool:
+    """Whether move `m` attacks an enemy.
+
+    Its action targets an enemy with category strike, grapple, dirty or improvised (or is a movement that shoves,
+    drags or gives them a harmful condition: a trip, a press), or it is an area action whose area holds an enemy.
+    Breaking free, backing off, fleeing, pulling someone off an ally, help and every self action are harmless.
+    """
+    return bool(victims(m, actor, scene, sides, grid))
+
+
+def by_attitude(
+    out: list[Move],
+    actor: dict,
+    scene: Sequence[dict],
+    *,
+    sides: dict | None,
+    grid: dict | None,
+    level: str,
+    march: Sequence[dict] | None = None,
+) -> list[Move]:
+    """moves() as the actor's attitude allows (the design's table), harmless foes last for everyone.
+
+    Whatever the attitude, a move whose every enemy harmed is a harmless one (passive, avoiding, follow) is left out
+    while a live foe who fights back is on the map. Defensive: an attack only on an enemy within reach from where
+    they stand or one in their `provoked_by`, and no move that ends nearer an enemy who isn't. Passive, avoiding and
+    follow: no attack, no closing in on an enemy, no march; `flee` only on the way out (heads_out(); passive only
+    when they want to yield).
+    """
+    pool = list(scene) + [o for o in march or () if all(o is not c for c in scene)]
+    foes = [
+        o for o in pool if o is not actor and R.on_grid(o) and real_foe(actor, o, sides) and not done_with(o, level)
+    ]
+    fights = [o for o in foes if attitude_of(o) not in HARMLESS]
+    spare = {id(o) for o in foes if attitude_of(o) in HARMLESS} if fights else set()
+    att = attitude_of(actor)
+    if att == DEFAULT_ATTITUDE and not spare:
+        return out
+    keep = []
+    for m in out:
+        hit = victims(m, actor, scene, sides, grid) if spare or att != DEFAULT_ATTITUDE else []
+        if spare and hit and all(id(o) in spare for o in hit):
+            continue
+        if att == "defensive":
+            ok = _defensive_ok(m, hit, actor, foes, grid)
+        elif att in HARMLESS:
+            ok = not hit and _harmless_ok(m, actor, pool, sides, att)
+        else:
+            ok = True
+        if ok:
+            keep.append(m)
+    return keep
+
+
+def _defensive_ok(m: Move, hit: list, actor: dict, foes: list, grid: dict | None) -> bool:
+    grudge = set(R.provoked_by(actor))
+    start = R.position(actor)
+    stays = m.to is None or start is None or tuple(m.to) == tuple(start)
+    for o in hit:
+        if R.fid(o) not in grudge and not (stays and _in_reach(actor, o, grid)):
+            return False
+    if Q.flee(m.action) or start is None:
+        return True
+    t = m.target
+    closes = Q.closing(m.action) or Q.move(m.action) == "dash"
+    if closes and t is not None and t in foes and R.fid(t) not in grudge and not _in_reach(actor, t, grid):
+        return False  # closing in on someone who never attacked them
+    end = tuple(m.then or m.to or start)
+    if end == tuple(start):
+        return True
+    return all(R.fid(o) in grudge or R.dist_to_cell(o, end) >= R.dist_to_cell(o, start) for o in foes if R.position(o))
+
+
+def _in_reach(actor: dict, o: dict, grid: dict | None) -> bool:
+    d = R.fighter_dist(actor, o, grid or R.default_grid())
+    return d is not None and d <= 1
+
+
+def _harmless_ok(m: Move, actor: dict, pool: list, sides: dict | None, att: str) -> bool:
+    a = m.action
+    if Q.flee(a):
+        return wants_out(actor) or (att != "passive" and heads_out(actor, pool, sides))
+    if marches(m):
+        return False
+    t = m.target
+    closes = Q.closing(a) or Q.move(a) == "dash"
+    return not (closes and t is not None and t is not actor and not allied(actor, t, sides))
 
 
 def marches(m: Move | dict) -> bool:
@@ -852,7 +1057,7 @@ def _opponent_parts(exp: X.Expectation, look: Look, add: Callable[..., None], *,
     mine = [f for f in facts if f.on == "self"]
     _fold([f for f in mine if f.event == "stamina"], look, add)
     if any(f.event is EV.Fled for f in facts):
-        out = wants_out(actor)
+        out = heads_out(actor, look.scene or (), look.sides)
         add("fleeing, as they want" if out else "fleeing", YIELD_FLEE if out else FLEE_AGAINST)
         return
     friend = allied(actor, target, look.sides)
@@ -2026,7 +2231,36 @@ def usable(a: dict, actor: dict, env: set, scene: Sequence[dict], grid: dict | N
     return why is None or why.startswith(CELL_BOUND)
 
 
-def moves(  # noqa: PLR0915  one walk through the candidate cells; the footprints added two lines
+def moves(
+    actor: dict,
+    targets: dict | Sequence[dict],
+    acts: list,
+    env: set,
+    scene: list,
+    *,
+    free: bool = False,
+    sides: dict | None = None,
+    grid: dict | None = None,
+    cells: int = MAX_CELLS,
+    intents: bool = True,
+    movers: bool = True,
+    march: list | None = None,
+    lethal: dict | None = None,
+    attitudes: dict | None = None,
+) -> list[Move]:
+    """Every legal Move for the actor (_moves()) that their attitude allows (by_attitude()).
+
+    `attitudes`: the fight's attitude overrides by fighter id (None: the ones in force, attitudes_in()).
+    """
+    with attitudes_in(attitudes):
+        out = _moves(
+            actor, targets, acts, env, scene, free=free, sides=sides, grid=grid, cells=cells, intents=intents,
+            movers=movers, march=march, lethal=lethal,
+        )  # fmt: skip
+        return by_attitude(out, actor, scene, sides=sides, grid=grid, level=lethality_of(actor, lethal), march=march)
+
+
+def _moves(  # noqa: PLR0915  one walk through the candidate cells; the footprints added two lines
     actor: dict,
     targets: dict | Sequence[dict],
     acts: list,
@@ -2075,7 +2309,7 @@ def moves(  # noqa: PLR0915  one walk through the candidate cells; the footprint
         return shove_cells_chosen(out, actor, scene, sides, grid)
     foes, level, alive = _moves_foes(actor, scene, grid, sides, lethal=lethal, march=march)
     threats, engaged, rows, e_here = _foe_view(foes, start, grid)
-    live, tcells, loose, exits = _moves_goals(actor, targets, grid)
+    live, tcells, loose, exits = _moves_goals(actor, targets, grid, scene=[*scene, *(march or ())], sides=sides)
     tfeet = [R.cells_of(t) for t in live]
     na = R.foot(actor)
     shoves = ShoveView(actor, acts, foes, scene, grid)
@@ -2306,7 +2540,7 @@ def _moves_foes(
 ) -> tuple[list[dict], str, list[dict]]:
     foes = [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)]
     level = lethality_of(actor, lethal)
-    alive = [o for o in foes if real_foe(actor, o, sides) and not done_with(o, level)]  # live_foes(): the goals
+    alive = harmless_last([o for o in foes if real_foe(actor, o, sides) and not done_with(o, level)])  # live_foes()
     way = in_the_way(
         actor, alive if march is None else [o for o in march if not done_with(o, level)], scene, grid, sides
     )
@@ -2326,12 +2560,13 @@ def _foe_view(
 
 
 def _moves_goals(
-    actor: dict, targets: list[dict], grid: dict
+    actor: dict, targets: list[dict], grid: dict, *, scene: Sequence[dict], sides: dict | None
 ) -> tuple[list[dict], list[tuple[int, int]], list[tuple[int, int]], list[tuple[int, int]]]:
     live = [t for t in targets if t is not actor and R.on_grid(t) and not R.dead(t)]
     tcells = [R.position(t) for t in live]
     loose = [] if R.st(actor).get("holding") else [tuple(o["at"]) for o in R.ground_of(actor) if o.get("at")]
-    exits = [c for c, e in grid["cells"].items() if "exit" in e["tags"]] if wants_out(actor) else []
+    out = heads_out(actor, scene, sides)
+    exits = [c for c, e in grid["cells"].items() if "exit" in e["tags"]] if out else []
     return live, tcells, loose, exits
 
 
@@ -2682,16 +2917,13 @@ def _add_intents(
         e = min(exits, key=lambda e: (R.steps_to(grid, start, e), R.cell_dist(start, e), e[1], e[0]))
         d = nearest_by_path(grid, reach, e, reach)
         goal(d, exposed(d) + exit_part(d))
-    walker = advance(
-        actor,
-        alive if march is None else [o for o in march if not done_with(o, level)],
-        threats,
-        reach,
-        start,
-        grid=grid,
-        scene=scene,
-        sides=sides,
-    )
+    _attitude_goals(goal, actor, foes, scene=[*scene, *(march or ())], sides=sides, grid=grid, start=start,
+                    reach=reach, exits=exits, exposed=exposed)  # fmt: skip
+    marched = alive if march is None else [o for o in march if not done_with(o, level)]
+    if attitude_of(actor) == "defensive":  # walks only towards whoever attacked them
+        grudge = set(R.provoked_by(actor))
+        marched = [o for o in marched if R.fid(o) in grudge]
+    walker = advance(actor, marched, threats, reach, start, grid=grid, scene=scene, sides=sides)
     if walker is not None:
         _perch_goal(goal, walker, actor, foes, threats, out=out, scene=scene, start=start, reach=reach,
                     engaged=engaged, grid=grid, exposed=exposed)  # fmt: skip
@@ -2703,6 +2935,86 @@ def _add_intents(
     for d, extra in goals.items():
         if legal(wait, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, to=d):
             out.append(Move(wait, None, None, None, d, extra=extra))
+
+
+def _attitude_goals(
+    goal: Callable[[tuple[int, int], tuple], None],
+    actor: dict,
+    foes: list[dict],
+    *,
+    scene: Sequence[dict],
+    sides: dict | None,
+    grid: dict,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    exits: list[tuple[int, int]],
+    exposed: Callable[[tuple[int, int]], tuple],
+) -> None:
+    """The intents of an attitude that holds back: away from the enemies, next to the leader.
+
+    Passive: away from the enemies within a move and a step. Avoiding (or a follower with no leader) on a map with no
+    exit: away from every enemy (with an exit, the exit's intent does it). Follow: a cell next to the leader, the one
+    farthest from the nearest enemy first (behind the leader), else as near the leader as they can get.
+    """
+    att = attitude_of(actor)
+    if att not in HARMLESS:
+        return
+    lead = leader_of(actor, scene, sides) if att == "follow" else None
+    if lead is not None:
+        _follow_goal(goal, actor, lead, foes, grid=grid, start=start, reach=reach, exposed=exposed)
+        return
+    near = foes if att != "passive" else [o for o in foes if R.cell_dist(R.position(o), start) <= R.speed(o) + 1]
+    near = [o for o in near if R.can_act(o) and not R.fixed(o)]
+    if near and (att == "passive" or not exits):
+        _away_goal(goal, near, start=start, reach=reach, exposed=exposed)
+
+
+def _away_goal(
+    goal: Callable[[tuple[int, int], tuple], None],
+    near: list[dict],
+    *,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    exposed: Callable[[tuple[int, int]], tuple],
+) -> None:
+    def room(d: tuple[int, int]) -> int:
+        return min(R.dist_to_cell(o, d) for o in near)
+
+    d = max(reach, key=lambda d: (room(d), -reach[d], -d[1], -d[0]))
+    if room(d) > room(start):
+        goal(d, (*exposed(d), (f"{LATER}keeping away from {_names(near)}", AWAY_WORTH)))
+
+
+def _names(cs: Sequence[dict]) -> str:
+    return " and ".join(c["name"] for c in cs[:2]) + (" ..." if len(cs) > 2 else "")  # noqa: PLR2004  two names
+
+
+def _follow_goal(
+    goal: Callable[[tuple[int, int], tuple], None],
+    actor: dict,
+    lead: dict,
+    foes: list[dict],
+    *,
+    grid: dict,
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    exposed: Callable[[tuple[int, int]], tuple],
+) -> None:
+    n, feet = R.foot(actor), R.cells_of(lead)
+    if foot_gap(start, n, feet, grid) <= 1:
+        return  # already with them
+    by = [d for d in reach if foot_gap(d, n, feet, grid) == 1]
+    if by:
+
+        def safety(d: tuple[int, int]) -> int:
+            return min((R.dist_to_cell(o, d) for o in foes if R.position(o)), default=0)
+
+        d = max(by, key=lambda d: (safety(d), -reach[d], -d[1], -d[0]))
+    else:
+        d = nearest_by_path(grid, reach, R.position(lead), reach, n=n)
+        if d == start:
+            return
+    goal(d, (*exposed(d), (f"{LATER}staying with {lead['name']}", FOLLOW_WORTH)))
 
 
 def _safe_goal(
@@ -3110,12 +3422,28 @@ def choose(
     lethal: dict | None = None,
     grid: dict | None = None,
     style: str | None = None,
+    attitudes: dict | None = None,
 ) -> Move:
     """The duel AI: the best-valued move, ties by the order of `opts`.
 
     The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
-    a Move. `_dice` is not used (kept for the callers): the pick never depends on it.
+    a Move. `_dice` is not used (kept for the callers): the pick never depends on it. `attitudes`: the fight's
+    attitude overrides (None: the ones in force); the attitude itself filters moves(), not this.
     """
+    with attitudes_in(attitudes):
+        return _choose(opts, actor, scene, sides, lethal=lethal, grid=grid, style=style)
+
+
+def _choose(
+    opts: list,
+    actor: dict,
+    scene: Sequence[dict],
+    sides: dict | None,
+    *,
+    lethal: dict | None,
+    grid: dict | None,
+    style: str | None,
+) -> Move:
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
     memo: dict = {}
     scored = sorted(
@@ -3304,6 +3632,7 @@ def play_turn_scene(
     acts: list | None = None,
     picker: Callable[..., Move] | None = None,
     targets: dict | Sequence[dict] | None = None,
+    attitudes: dict | None = None,
 ) -> EV.Outcome | None:
     """One fighter's turn by the AI, the step rating duels and rollouts share.
 
@@ -3311,8 +3640,27 @@ def play_turn_scene(
     by a compulsion (or has no legal move) gets upkeep(), anyone else the move `picker(actor, targets, acts, scene,
     grid, dice)` picks (default: choose() over moves(), aimed at `targets`, default everyone in the scene), resolved;
     then cleanup(). Returns resolve()'s outcome, or None for a skipped turn. `acts`: the actor's actions (default
-    R.all_actions()).
+    R.all_actions()). `attitudes`: the fight's attitude overrides (None: the ones in force, attitudes_in()).
     """
+    with attitudes_in(attitudes):
+        return _play_turn_scene(
+            actor, scene, dice, sides, lethal, env=env, grid=grid, acts=acts, picker=picker, targets=targets
+        )
+
+
+def _play_turn_scene(
+    actor: dict,
+    scene: list,
+    dice: D.Dice,
+    sides: dict | None,
+    lethal: dict | None,
+    *,
+    env: set[str] | None,
+    grid: dict | None,
+    acts: list | None,
+    picker: Callable[..., Move] | None,
+    targets: dict | Sequence[dict] | None,
+) -> EV.Outcome | None:
     env = set() if env is None else env
     if not R.can_act(actor) or R.compel_stuck(actor, env, scene):
         R.upkeep_scene(actor, dice, grid)
@@ -3358,6 +3706,7 @@ def play_turn(
     acts: list | None = None,
     picker: Callable[..., Move] | None = None,
     targets: Sequence[str] | None = None,
+    attitudes: dict | None = None,
 ) -> tuple[FightState, EV.Outcome | None]:
     """One fighter's turn by the AI on `state`: the new state and the outcome (None for a skipped turn).
 
@@ -3379,6 +3728,7 @@ def play_turn(
             acts=acts,
             picker=picker,
             targets=aim,
+            attitudes=attitudes,
         )
     return scene.freeze(), ev
 
@@ -3690,7 +4040,7 @@ def lookahead(
     ground = R.ground_of(actor)
     slot = next((k for k, o in enumerate(ground) if o is r["object"]), None) if r["object"] is not None else None
     out = []
-    leaving = wants_out(actor)  # fleeing is what they want
+    leaving = heads_out(actor, scene, sides)  # fleeing is what they want
     for i in range(first, runs):
         if _WORK is not None:
             _WORK[0] += 1
@@ -3818,7 +4168,7 @@ def lookahead_exact(
     now = _shrink(now, signs, bands, branches, info)
     seq = [ids[i] for i in turn_order(actor, scene, order)] if depth else []
     now = _roll_on(now, depth, ids=ids, me_id=me_id, seq=seq, limits=(signs, bands, branches), info=info, ctx=ctx)
-    leaving = wants_out(actor)  # fleeing is what they want
+    leaving = heads_out(actor, scene, sides)  # fleeing is what they want
     total = 0.0
     for b in now:
         if b.fled:
@@ -4434,6 +4784,7 @@ def suggest(
     stall: int = 0,
     style: str | None = None,
     repeats: Callable[[dict], float] | None = None,
+    attitudes: dict | None = None,
 ) -> list[dict]:
     """Every legal move for `actor`, best first, the best ones played out.
 
@@ -4460,10 +4811,13 @@ def suggest(
     `repeats` is the fight's repeat penalty of an entry (Repeats.penalty(); the fight screen and the benches pass
     it): when it would sink every played-out move below the best move left behind, that one is played out too
     (promoted(), play_out()), so the fight screen's Repeats.rank() can choose it.
+
+    `attitudes` are the fight's attitude overrides by fighter id (None: the ones in force, attitudes_in()): every
+    fighter, the actor and everyone in the playouts, plays at their own attitude.
     """
     global _WORK  # noqa: PLW0603  the work counter of a suggestion
     pressure = stall_pressure(stall)
-    with situation(), R.ai_view(actor), playing_as(actor, style):
+    with situation(), R.ai_view(actor), playing_as(actor, style), attitudes_in(attitudes):
         acts = R.all_actions(actor) if acts is None else acts
         scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
         if budget.k_enemies is None:

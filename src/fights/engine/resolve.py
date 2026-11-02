@@ -93,6 +93,8 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     FOOTPRINT,
     GEAR_MOD_KEYS,
     GEAR_UNSTOPPABLE,
+    ATTITUDES,
+    DEFAULT_ATTITUDE,
     LETHALITY,
     MOVES,
     NERVE_DC,
@@ -615,7 +617,7 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         sheet["size"] = size(tpl)
     if tpl.get("tags"):
         sheet["tags"] = list(tpl["tags"])
-    for key in ("side", "lethality"):
+    for key in ("side", "lethality", "attitude"):
         if tpl.get(key):
             sheet[key] = tpl[key]
     if fixed(tpl):
@@ -5368,6 +5370,39 @@ def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, ev: E
     ev.emit(EV.Compelled(who=fid(target), by=fid(actor), what=compel_what(comp), target=comp["target"], turns=turns))
 
 
+def freezes(c: dict) -> bool:
+    """A passive fighter (the sheet's `attitude`), cornered or pinned and willing to yield: a hit makes them yield.
+
+    The rules read the sheet's attitude only; a fight's override (the sides screen, a scenario entry) shapes the AI's
+    picks and nothing else.
+    """
+    return (
+        c.get("attitude") == "passive" and c.get("willing_to_yield", True) and (has(c, "cornered") or has(c, "pinned"))
+    )
+
+
+def provoked_by(c: dict) -> list[str]:
+    """The ids of the fighters who made a rolled attack on `c` this fight, in the order they first did (ai-attitudes).
+
+    A status key the rules add to (provoke()) and never clear; absent until the first attack, so a fresh status and an
+    older `fight.state` read as nobody.
+    """
+    return st(c).get("provoked_by") or []
+
+
+def provoke(actor: dict, target: dict, a: dict) -> None:
+    """A rolled action `a` of `actor` on `target`, hit or miss: `actor` joins `target`'s `provoked_by` (no repeats).
+
+    A fixture (a trap, a turret) is never a grudge, nor is getting away (break free, back off, run for it: the
+    YIELD_COMPEL actions), and nobody provokes themselves.
+    """
+    if fixed(actor) or actor is target or a.get("id") in YIELD_COMPEL["actions"]:
+        return
+    i, got = fid(actor), provoked_by(target)
+    if i not in got:
+        st(target)["provoked_by"] = [*got, i]
+
+
 def want_to_yield(c: dict, ev: Events) -> None:
     """Failed nerve: `WantsToYield`, and a YIELD_COMPEL compulsion.
 
@@ -5666,6 +5701,10 @@ def hurt(t: dict, dmg: int, dice: D.Dice, ev: Events, *, cause: str = "hit") -> 
         end_compulsion(t)  # the pain snaps them out of it
         ev.emit(EV.ShookOff(who=fid(t), cause="damage"))
     if s["hp"] <= 0 or fixed(t):  # a fixture has no nerve to lose: no die
+        return
+    if cause == "hit" and freezes(t):  # a bystander with nowhere to go gives up at once: no die
+        if not (compulsion(t) or {}).get("yield"):
+            want_to_yield(t, ev)
         return
     if s["hp"] <= 0.3 * s["max_hp"]:
         target_n = 9 if s.get("low_hp_checked") else 7
@@ -6598,6 +6637,7 @@ def _contest(
             **ctx,
         )
     )
+    provoke(actor, target, a)
     return hit, crit, margin
 
 
@@ -6811,6 +6851,7 @@ def _resolve_area(ctx: S.StepCtx, close: Callable[[], None]) -> Events:
                 **tctx,
             )
         )
+        provoke(actor, t, a)
         rolled.append((t, hit, crit, margin))
     hits = [r for r in rolled if r[1]]
     ctx.hit = bool(hits)
