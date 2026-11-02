@@ -17,6 +17,9 @@ scenario fight; this module decides everything that isn't a turn.
 - Peaceful places (`peace-mode`): a place with `peace` opens in peace (engine/peace.py has its rules); its visit
   writes `talk`, `take`, `brawl`, `calm` and `leave_place` entries, and the state keeps each peaceful place's facts
   (`places`: its dead, gone and hostile presets and its ground), the next visit's setup.
+- Roads (`sibling-exits-and-zone-painting`): a world's `roads` link two maps that need not be parent and child; `road
+  {road}` takes the one whose end the party stands in to the other end's `arrive` (`road_at()`). Roads are not entries:
+  the maps stay a tree for `leave`. A crossing longer than half a day is a long turn (its own risk and table).
 - `Chronicle`: a chronicle's folder (`chronicle.commands`, `chronicle.state`, a fight folder per place): start, load
   (replay, then the load check), refresh (entries another process appended), do (check, append under the lock),
   undo, the place in progress.
@@ -89,6 +92,20 @@ FIELD_HELP = {
     "places.lose_text": "What the history says when the party loses (default: the outcome's own text).",
     "places.once": "Done after a win (default true): entering it again is refused. False: it can be played again.",
     "places.done_text": "What entering a done place says (default: nothing more happens here).",
+    "roads": "Roads between two maps that need not be parent and child (two neighbouring cities): each is taken both "
+    "ways, from either end's zone to the other end's `arrive`. Roads are not entries: the maps stay a tree, and "
+    "leaving a map reached by a road goes up to its tree parent.",
+    "roads.id": "The road's id (snake_case): unique among the maps, entries, places and roads.",
+    "roads.name": "The road's name, as the world screen shows it.",
+    "roads.ends": "The road's two ends, each `{map, zone, arrive}`, on two different maps.",
+    "roads.turn": "How many half-days the crossing takes (default 0: a seam between neighbour maps). Above 1, the "
+    "crossing is a long turn: it rolls for an encounter against `risk` and sleeps the nights.",
+    "roads.risk": "The chance of an encounter on a long crossing, a digit 0 to 9 (ten times it in percent; default 0).",
+    "roads.encounters": "The long crossing's encounter table, as a map's (default: the destination map's own table).",
+    "ends.map": "The map id this end is on.",
+    "ends.zone": "The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not "
+    "overlap an entry or another road end on the same map.",
+    "ends.arrive": "Where the party lands on this end's map when it comes from the other end, a cell to stand on.",
     "places.peace": "The place opens in peace (default false): no initiative, the party walks, talks, picks things up "
     "and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party "
     "leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its "
@@ -106,10 +123,11 @@ SEED_MAX = 2**31
 PLAYER, DM = "player", "dm"  # who gave a command (an entry's `by`)
 MOVE, ENTER, LEAVE, PLACE_RESULT, RECONCILE = "move", "enter", "leave", "place_result", "reconcile"
 WAIT, SLEEP, USE = "wait", "sleep", "use"
+ROAD = "road"  # a road taken (sibling-exits-and-zone-painting)
 TALK, TAKE, BRAWL, CALM, LEAVE_PLACE = "talk", "take", "brawl", "calm", "leave_place"  # a peaceful place's visit
 UNLOCK = "unlock"  # a peaceful visit's try at a container's lock
 PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE)
-UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK)
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD)
 ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
 LONG_SLEEP = "a long turn sleeps already"
 ENCOUNTERED = "an encounter came of it: it can't be taken back"
@@ -175,8 +193,9 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
     {name, path, stem, briefing, party: {size, roster: [campaign.entry()] or None}, start: {map, at}, maps: {id:
     {id, map (absolute), map_name, turn, sight, entries, parent, via}}, order (map ids in file order), places: {id:
     {id, name, scenario (absolute), scenario_name, side, briefing, win_text, lose_text, once, done_text, map, entry}},
-    entries: {entry id: (map id, entry)}}: `parent` the map holding the entry that leads to it (`via`), a place's
-    `map` and `entry` where it is entered. Any error of balance.world_lint() is a SystemExit naming the file.
+    entries: {entry id: (map id, entry)}, roads: {id: {id, name, ends, turn, risk, encounters}}}: `parent` the
+    map holding the entry that leads to it (`via`), a place's `map` and `entry` where it is entered. Any error of
+    balance.world_lint() is a SystemExit naming the file.
     """
     path = Path(path).resolve()
     data = _read(path)
@@ -239,6 +258,17 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
         "order": [m["id"] for m in data["maps"]],
         "places": places,
         "entries": entries,
+        "roads": {
+            r["id"]: {
+                "id": r["id"],
+                "name": r["name"],
+                "ends": copy.deepcopy(r["ends"]),
+                "turn": r.get("turn", 0),
+                "risk": r.get("risk", 0),
+                "encounters": copy.deepcopy(r.get("encounters", [])),
+            }
+            for r in data.get("roads", [])
+        },
     }
 
 
@@ -476,6 +506,20 @@ def entry_at(state: dict, world: dict) -> dict | None:
     return next((e for e in m["entries"] if in_zone(state["at"]["cell"], e["zone"])), None)
 
 
+def road_end(state: dict, road: dict) -> int | None:
+    """The end of `road` the party stands in (0 or 1), or None."""
+    mid, cell = state["at"]["map"], state["at"]["cell"]
+    return next((k for k, e in enumerate(road["ends"]) if e["map"] == mid and in_zone(cell, e["zone"])), None)
+
+
+def road_at(state: dict, world: dict) -> tuple[dict, int] | None:
+    """The road whose end on the party's map holds the party, and that end's index (0 or 1), or None."""
+    for r in world.get("roads", {}).values():
+        if (k := road_end(state, r)) is not None:
+            return r, k
+    return None
+
+
 def _see(state: dict, mid: str, cells: Iterable[tuple[int, int]]) -> None:
     """Add `cells` to what the party has seen of map `mid` (in place, on a state being made)."""
     have = {cell_of(c) for c in state["seen"].get(mid, [])}
@@ -517,6 +561,7 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
         MOVE: lambda: _move_problem(grid_of(world, mid), state["at"]["cell"], command.get("to"), pace),
         ENTER: lambda: _enter_problem(state, world, command.get("entry")),
         LEAVE: lambda: _leave_problem(state, world),
+        ROAD: lambda: _road_problem(state, world, command.get("road")),
         WAIT: lambda: None,
         SLEEP: lambda: None if RS.short_turn(world["maps"][mid]["turn"]) else LONG_SLEEP,
         USE: lambda: _use_problem(state, command),
@@ -571,6 +616,20 @@ def _move_problem(grid: dict, here: Sequence[int], to: object, pace: int | None)
     return None
 
 
+def _road_problem(state: dict, world: dict, rid: object) -> str | None:
+    """why_not() for a road: the party in one of its ends, the other end's map there with its `arrive` to stand on."""
+    road = world.get("roads", {}).get(rid) if isinstance(rid, str) else None
+    if road is None:
+        return f"no road {rid!r}"
+    k = road_end(state, road)
+    if k is None:
+        return f"not at {road['name']}: stand at one of its ends"
+    far = road["ends"][1 - k]
+    if far["map"] not in world["maps"] or not standable(grid_of(world, far["map"]), far["arrive"]):
+        return f"{road['name']} leads nowhere to stand"
+    return None
+
+
 def _enter_problem(state: dict, world: dict, eid: object) -> str | None:
     """why_not() for an enter."""
     found = world["entries"].get(eid) if isinstance(eid, str) else None
@@ -595,11 +654,8 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
     s = copy.deepcopy(state)
     s["seq"] = entry.get("seq", s["seq"] + 1)
     op = entry["op"]
-    if op == MOVE:
-        _apply_move(s, world, entry)
-        _after_turn(s, entry)
-    elif op == WAIT:
-        _apply_wait(s, world, entry)
+    if op in (MOVE, WAIT, ROAD):  # a turn on the map (or a crossing), then a long turn's encounter or sleep
+        {MOVE: _apply_move, WAIT: _apply_wait, ROAD: _apply_road}[op](s, world, entry)
         _after_turn(s, entry)
     elif op == SLEEP:
         _apply_sleep(s, entry)
@@ -637,6 +693,29 @@ def _apply_move(s: dict, world: dict, entry: dict) -> None:
     s["at"]["cell"] = list(to)
     s["clock"] += m["turn"]
     _see(s, mid, seen_around(grid, path, m["sight"]))
+
+
+def _apply_road(s: dict, world: dict, entry: dict) -> None:
+    """apply() of a road: the party at the far end's `arrive`, the clock on by the road's turn, the cells around seen.
+
+    The end left by is the entry's `from` (else the one the party stands in); a road gone, or its far map, is skipped.
+    A long crossing's encounter or sleep follows in apply() (_after_turn()).
+    """
+    road = world.get("roads", {}).get(entry.get("road"))
+    if road is None:
+        return
+    k = entry.get("from")
+    if k is None:
+        k = road_end(s, road)
+    if k not in (0, 1):
+        return
+    far = road["ends"][1 - k]
+    if far["map"] not in world["maps"]:
+        return
+    cell = cell_of(far["arrive"])
+    s["at"] = {"map": far["map"], "cell": list(cell)}
+    s["clock"] += road["turn"]
+    _see(s, far["map"], seen_around(grid_of(world, far["map"]), [cell], world["maps"][far["map"]]["sight"]))
 
 
 def _apply_wait(s: dict, world: dict, entry: dict) -> None:
@@ -1191,6 +1270,8 @@ class Chronicle(T.RunState):
         op = command["op"]
         if op == USE:
             return self.plan_use(command, dice)
+        if op == ROAD:
+            return self.plan_road(command, dice)
         if op not in (WAIT, SLEEP, MOVE):
             return {}
         mid = self.state["at"]["map"]
@@ -1211,6 +1292,27 @@ class Chronicle(T.RunState):
             return {"encounter": enc}
         return {"encounter": None, "statuses": {f: RS.slept(self.fresh(f)) for f in self.living()}}
 
+    def plan_road(self, command: dict, dice: D.Dice) -> dict:
+        """plan() of a road: the end left by (`from`) and its name; a long crossing's encounter roll, else its sleep.
+
+        A crossing above one half-day rolls `encounter` against the road's risk (ten times the digit) and picks from
+        the road's table, else the destination map's default table.
+        """
+        road = self.world["roads"][command["road"]]
+        k = road_end(self.state, road)
+        facts: dict = {"from": k, "name": road["name"]}
+        if RS.short_turn(road["turn"]):
+            return facts
+        far = road["ends"][1 - k]
+        grid = grid_of(self.world, far["map"])
+        chance = road["risk"] * RS.RISK_STEP
+        table = road["encounters"] or list(grid.get("encounters") or [])
+        when = RS.time_of(self.state["clock"])
+        enc = self.roll_encounter(grid, chance, far["arrive"], when, dice, table=table)
+        if enc is not None:
+            return facts | {"encounter": enc}
+        return facts | {"encounter": None, "statuses": {f: RS.slept(self.fresh(f)) for f in self.living()}}
+
     def plan_short(self, op: str) -> dict:
         """plan() of a move or a wait on a short-turn map: nothing for a move; a wait's short rest when it is ready."""
         if op != WAIT:
@@ -1219,8 +1321,12 @@ class Chronicle(T.RunState):
             return {"short_rest": False}
         return {"short_rest": True, "statuses": {f: RS.short_rest(self.fresh(f)) for f in self.living()}}
 
-    def roll_encounter(self, grid: dict, chance: int, cell: Sequence[int], when: str, dice: D.Dice) -> dict | None:
+    def roll_encounter(
+        self, grid: dict, chance: int, cell: Sequence[int], when: str, dice: D.Dice, *, table: list[dict] | None = None
+    ) -> dict | None:
         """The roll `encounter` (1d100) against `chance`; on a hit the cell's table for `when`, picked, and placed.
+
+        `table`: the table to pick from instead of the cell's (a road's), with no area.
 
         The pick is `encounter_pick` (1d<total weight>) over the entries left by the time filter (none left: no
         encounter); then each living party fighter's cell in the scenario's `party_zone` (rest.place_party()).
@@ -1228,7 +1334,7 @@ class Chronicle(T.RunState):
         """
         if dice.roll("encounter", None, "1d100") > chance:
             return None
-        area, table = RS.table_at(grid, cell)
+        area, table = RS.table_at(grid, cell) if table is None else (None, table)
         entries = RS.entries_for(table, when)
         if not entries:
             return None
@@ -1496,6 +1602,7 @@ TOLD = {
     "encountered_in": "Trouble finds the party on the way ({area}).",
     "rough_night": "Nobody gets any sleep that night.",
     "walks_in": "The party walks into {place}.",
+    "road": "The party takes {road}.",
     "talks": "{fighter} talks to {preset}.",
     "takes": "{fighter} picks up {object}.",
     "takes_from": "{fighter} takes {object} from the {container}.",
@@ -1517,13 +1624,15 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
         return [words], owed
     out = []
+    if op == ROAD:
+        out.append(TOLD["road"].format(road=PC.place_words(row.get("name") or "the road")))
     if op == WAIT:
         out.append(TOLD["waited"])
         if row.get("short_rest"):
             out.append(TOLD["short_rest"])
     if op == SLEEP:
         out.append(TOLD["ambushed"] if enc else TOLD["slept"])
-    elif op in (MOVE, WAIT) and "encounter" in row:
+    elif op in (MOVE, WAIT, ROAD) and "encounter" in row:
         if enc:
             out.append(TOLD["encountered_in"].format(area=enc["area"]) if enc.get("area") else TOLD["encountered"])
         else:

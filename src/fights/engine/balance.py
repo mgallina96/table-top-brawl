@@ -1207,6 +1207,7 @@ def world_lint(
         *(m["id"] for m in wmaps),
         *(e["id"] for m in wmaps for e in m.get("entries", [])),
         *(p["id"] for p in places),
+        *(r["id"] for r in data.get("roads", [])),
     ]
     errors += [
         f"id {i!r} is used twice (maps, entries and places share their ids)"
@@ -1229,6 +1230,7 @@ def world_lint(
         errors += _step_scenario_errors(p, f"places: {p['id']}", hooks)
     errors += [e for p in places if p.get("peace") for e in _peace_place_errors(p, hooks)]
     errors += _world_cells(data, grids)
+    errors += _world_roads(data, grids, hooks)
     warnings = _world_warnings(wmaps, start, grids)
     warnings += [
         f"places: {p['id']}: a peaceful place is never done: {key} means nothing here"
@@ -1352,6 +1354,83 @@ def _world_cells(data: dict, grids: dict[str, dict]) -> list[str]:
         sx, sy = start["at"]
         out.append(f"start: {sx},{sy} on {start['map']} is not a cell to stand on")
     return out
+
+
+def _free(grid: dict, cell: tuple[int, int]) -> bool:
+    """A cell of `grid` the party can stand on (on the map, not blocking)."""
+    e = grid["cells"].get(cell)
+    return e is not None and not e["blocks"]
+
+
+def _world_roads(data: dict, grids: dict[str, dict], hooks: dict) -> list[str]:
+    """world_lint()'s road checks: two ends on two known maps, zones and `arrive` cells to stand on, no overlaps.
+
+    No end's zone may overlap an entry or another road end on its map; a long risky road needs a table (its own or
+    both ends' maps').
+    """
+    out: list[str] = []
+    entries = {m["id"]: m.get("entries", []) for m in data["maps"]}
+    taken: list[tuple[str, str, list[int]]] = []  # (map id, road id, zone) of the road ends checked so far
+    for r in data.get("roads", []):
+        label = f"roads: {r['id']}"
+        ends = r["ends"]
+        for k, end in enumerate(ends, 1):
+            out += _road_end_errors(label, k, end, entries, grids)
+            mid = end["map"]
+            out += [
+                f"{label}: end {k} overlaps road {rid} on {mid}"
+                for m, rid, zone in taken
+                if m == mid and _overlap(zone, end["zone"])
+            ]
+        if ends[0]["map"] == ends[1]["map"]:
+            out.append(f"{label}: both ends are on {ends[0]['map']}")
+        taken += [(end["map"], r["id"], end["zone"]) for end in ends]
+        out += _road_table_errors(r, label, grids, hooks)
+    return out
+
+
+def _road_end_errors(label: str, k: int, end: dict, entries: dict, grids: dict[str, dict]) -> list[str]:
+    """_world_roads(): end `k` on a known map, its zone on it (a cell to stand on, no entry), its `arrive`."""
+    mid = end["map"]
+    if mid not in entries:
+        return [f"{label}: end {k} is on unknown map {mid!r}"]
+    out = [
+        f"{label}: end {k} overlaps entry {e['id']} on {mid}" for e in entries[mid] if _overlap(e["zone"], end["zone"])
+    ]
+    grid = grids.get(mid)
+    if grid is None:
+        return out
+    x1, y1, x2, y2 = end["zone"]
+    if max(x1, x2) >= grid["w"] or max(y1, y2) >= grid["h"]:
+        out.append(f"{label}: end {k} zone {x1},{y1},{x2},{y2} is outside {mid}")
+    elif not any(_free(grid, c) for c in _rect_cells(end["zone"])):
+        out.append(f"{label}: end {k} zone has no cell to stand on")
+    if not _free(grid, tuple(end["arrive"])):
+        ax, ay = end["arrive"]
+        out.append(f"{label}: end {k} arrives at {ax},{ay} on {mid}, not a cell to stand on")
+    return out
+
+
+def _road_table_errors(r: dict, label: str, grids: dict[str, dict], hooks: dict) -> list[str]:
+    """_world_roads(): a long risky road needs a table (its own, else each end map's); its own table linted."""
+    grid = next((grids[e["map"]] for e in r["ends"] if e["map"] in grids), None)
+    if r.get("encounters"):
+        if grid is None:
+            return []
+        out: list[str] = []
+        for e in r["encounters"]:
+            out += _encounter_errors(e["scenario"], grid, f"{label}: encounters", hooks)
+        return out
+    long_risky = not RS.short_turn(r.get("turn", 0)) and r.get("risk", 0) > 0
+    if long_risky and not all((grids.get(e["map"]) or {}).get("encounters") for e in r["ends"]):
+        return [f"{label}: a long road with risk and no encounter table (its own or both ends' maps')"]
+    return []
+
+
+def _rect_cells(zone: list[int]) -> list[tuple[int, int]]:
+    """Every cell of a zone `[x1, y1, x2, y2]` (corners in any order)."""
+    x1, y1, x2, y2 = zone
+    return [(x, y) for x in range(min(x1, x2), max(x1, x2) + 1) for y in range(min(y1, y2), max(y1, y2) + 1)]
 
 
 def _world_warnings(wmaps: list[dict], start: str, grids: dict[str, dict]) -> list[str]:

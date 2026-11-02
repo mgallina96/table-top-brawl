@@ -2498,6 +2498,50 @@ class WorldStart(Strict):
     at: CellXY
 
 
+def _road_turn(v: object) -> object:
+    """A road's `turn`: the half-days the crossing takes, a whole number from 0."""
+    if type(v) is int and v >= 0:
+        return v
+    fail("must be a whole number from 0 (the half-days the crossing takes)")
+
+
+def _risk_digit(v: object) -> object:
+    """A road's `risk`: a digit 0 to 9 (ten times it in percent)."""
+    if type(v) is int and 0 <= v <= RISK_MAX:
+        return v
+    fail("must be a digit, 0 to 9")
+
+
+def _two_ends(v: list) -> list:
+    """A road's `ends`: exactly two."""
+    if len(v) != ROAD_ENDS:
+        fail("must be exactly two ends")
+    return v
+
+
+RISK_MAX = 9  # the highest risk digit
+ROAD_ENDS = 2  # a road has two ends
+
+
+class RoadEnd(Strict):
+    """One end of a road: a map id, the zone to stand in to take it, the cell to land on coming from the other end."""
+
+    map: Snake
+    zone: Annotated[list, PlainValidator(_rect)]
+    arrive: CellXY
+
+
+class Road(Strict):
+    """A road between two maps of a world that need not be parent and child, taken both ways."""
+
+    id: Snake
+    name: Text
+    ends: Annotated[list[RoadEnd], AfterValidator(_two_ends)]
+    turn: Annotated[int, PlainValidator(_road_turn)] = 0
+    risk: Annotated[int, PlainValidator(_risk_digit)] = 0
+    encounters: list[EncounterEntry] = []
+
+
 class World(Strict):
     """A world (<setting>/worlds/*.json; `_` keys are notes): a tree of overworld maps and the places on them."""
 
@@ -2507,6 +2551,7 @@ class World(Strict):
     start: WorldStart
     maps: Annotated[list[WorldMap], AfterValidator(_not_empty)]
     places: list[Place] = []
+    roads: list[Road] = []
 
 
 def world_errors(data: object) -> list[str]:
@@ -2555,6 +2600,8 @@ WORLD_START_FIELDS = frozenset(WorldStart.model_fields)
 WORLD_MAP_FIELDS = frozenset(WorldMap.model_fields)
 WORLD_ENTRY_FIELDS = frozenset(WorldEntry.model_fields)
 PLACE_FIELDS = frozenset(Place.model_fields)
+ROAD_FIELDS = frozenset(Road.model_fields)
+ROAD_END_FIELDS = frozenset(RoadEnd.model_fields)
 
 
 # --------------------------------------------------------------------------- messages
