@@ -296,7 +296,15 @@ AREA_OF_KIND = {
     "tileset": "tileset_form",
     "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
-FORM_MODES = ("object", "tileset", "map", "scenario", "tournament", "campaign", "world")  # with a form area: app.<mode>_form
+FORM_MODES = (
+    "object",
+    "tileset",
+    "map",
+    "scenario",
+    "tournament",
+    "campaign",
+    "world",
+)  # with a form area: app.<mode>_form
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",

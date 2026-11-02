@@ -4690,8 +4690,7 @@ def _main_place(p: argparse.ArgumentParser, args: argparse.Namespace, chars: lis
 
 
 def has_target(args: argparse.Namespace) -> bool:
-    """The command line says what to play: sheets, a creature, --resume, --scenario, --tournament, --campaign or
-    --world."""
+    """What to play is given: sheets, a creature, --resume, --scenario, --tournament, --campaign, --world."""
     return bool(
         args.files or args.creature or args.resume or args.scenario or args.tournament or args.campaign or args.world
     )

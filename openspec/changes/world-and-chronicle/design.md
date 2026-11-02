@@ -185,3 +185,36 @@ Additive: new folder, new files, new flags. Existing campaigns, tournaments and 
 
 - Should an entry into a place be allowed when the place is done but `once` is false and the last result was a win
   (replaying a cleared bar)? This change: `once: false` always replays.
+
+## What changed in practice
+
+- **Load trusts the state file.** "Loading a chronicle replays it" became: the state file is taken when its `seq`
+  matches the log, and only the entries after it are applied; the whole log is folded only without a matching state
+  file (the "Replaying a day" scenario). Replaying every entry against the edited world would skip an `enter` whose
+  entry was deleted and leave the party on the parent map, where it never was, so "The docks were deleted" could not
+  hold. `apply()` never fails on what the world lacks: it skips it, and the load check reports.
+- **The opening state is in the header** (`opening`), beside the format, world, setting, seed and party: replay folds
+  from it, so the start cell and the first seen cells stay the facts they were.
+- **A place's picks are in its `enter` entry** (`fighters`), and the place in progress (`current`) also keeps the
+  place's name and side at that moment: `place_result` reads them, so a later edit of the place's side or name doesn't
+  change a recorded result. The world screen appends the `enter` only after the slot screen's Enter; a quit before the
+  fight was saved takes the enter back on the next resume (as a campaign drops a step never begun).
+- **Control (who the AI plays) is not in the log**: it is kept in `chronicle.state` only (`control`), like a fight's
+  `fight.settings`. A command per toggle would have blocked undo behind it.
+- **A done place that no longer exists is dropped from `done`** by the load check (a `reconcile` fix with its warning)
+  instead of kept: otherwise its warning would come back on every load ("the next load is quiet").
+- **Overworld moves step in the eight directions** (the grid's distance, as fights move), each step costing the entered
+  cell's `cost`; the nearest cell to stand on (the load check's fallback) is found ring by ring over the map, ties in
+  row order.
+- **The lint's messages for a map file**: a map file name ending in `.json` is also looked for by file name in the
+  maps folder (`"map": "alley.json"`), as scenarios name their maps. A map reached by two entries and leading back up
+  below the start reports "reached by two entries"; the "which is above it" error is for an entry back to the start
+  map or a map whose only way in comes from below it.
+- `StepApp`'s protocol is `StepRun` (in `ui/fight/campaign.py`); the campaign's `step_app()` and
+  `resumed_step_app()` are now thin wrappers over `fight_app()` and `resumed_app()`, which the world reuses (and so
+  reuses the engine's scenario placement through `fight.scenario_setup()`). `PlaceApp` is `StepApp` with Enter "Back
+  to the map".
+- The fixture world's `bar_door` is at 3,2 (not 6,2), so the town's wall test can surround 7,3 and leave 7,4 the
+  nearest cell; the town has `sight` 3.
+- The shipped world is **Harbor County** in `modern-city` (a county map, its harbor city, the back alley on Dogs in the
+  Alley and the park on Wolves in the Park).

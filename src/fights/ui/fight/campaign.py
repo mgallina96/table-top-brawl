@@ -594,8 +594,11 @@ def step_app(state: C.CampaignState, picks: list[str], args: argparse.Namespace)
 def fight_app(
     m: dict, step: StepRun, head: list[str], args: argparse.Namespace, *, cls: type[StepApp] = StepApp
 ) -> StepApp:
-    """A run's fight set up as a scenario fight: `m` what the run opened ({folder, session, scenario, names, files,
-    auto}), `step` what it reports to, `head` the intro's first lines; a `cls` (StepApp or a subclass)."""
+    """A run's fight set up as a scenario fight, as a `cls` (StepApp or a subclass).
+
+    `m` is what the run opened ({folder, session, scenario, names, files, auto}), `step` what it reports to, `head`
+    the intro's first lines.
+    """
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
     chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(

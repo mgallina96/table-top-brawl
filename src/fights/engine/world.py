@@ -389,7 +389,7 @@ def night(clock: int) -> bool:
 
 
 def clock_text(clock: int) -> str:
-    """"Day 3, night": the day and the half of it."""
+    """The day and the half of it: "Day 3, night"."""
     return f"Day {day_of(clock)}, {'night' if night(clock) else 'day'}"
 
 
@@ -470,19 +470,23 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     mid = state["at"]["map"]
     if mid not in world["maps"]:
         return f"the party's map {mid!r} is gone"
-    grid = grid_of(world, mid)
-    here = state["at"]["cell"]
-    if op == MOVE:
-        return _move_problem(grid, here, command.get("to"), pace)
-    if op == ENTER:
-        return _enter_problem(state, world, command.get("entry"))
-    if op == LEAVE:
-        if not exit_cell(grid, here):
-            return "not on an exit: stand on one to leave"
-        if parent_cell(world, mid) is None:
-            return "this is the world's first map: there is nowhere above it"
-        return None
-    return f"unknown command {op!r}"
+    checks = {
+        MOVE: lambda: _move_problem(grid_of(world, mid), state["at"]["cell"], command.get("to"), pace),
+        ENTER: lambda: _enter_problem(state, world, command.get("entry")),
+        LEAVE: lambda: _leave_problem(state, world),
+    }
+    check = checks.get(op)
+    return check() if check is not None else f"unknown command {op!r}"
+
+
+def _leave_problem(state: dict, world: dict) -> str | None:
+    """why_not() for a leave."""
+    mid = state["at"]["map"]
+    if not exit_cell(grid_of(world, mid), state["at"]["cell"]):
+        return "not on an exit: stand on one to leave"
+    if parent_cell(world, mid) is None:
+        return "this is the world's first map: there is nowhere above it"
+    return None
 
 
 def _move_problem(grid: dict, here: Sequence[int], to: object, pace: int | None) -> str | None:
@@ -847,7 +851,7 @@ class Chronicle(T.RunState):
         """Who controlled whom, as the state file last said ({} without one)."""
         try:
             data = json.loads((self.folder / STATE_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return {}
         control = data.get("control") if isinstance(data, dict) else None
         return {k: v for k, v in (control or {}).items() if v in (T.AI, T.PLAYER)}
@@ -858,7 +862,7 @@ class Chronicle(T.RunState):
         for fid in living(self.state):
             try:
                 out[fid] = Path(self.sheet_for(fid)).is_file()
-            except (OSError, ValueError, KeyError, SystemExit):
+            except OSError, ValueError, KeyError, SystemExit:
                 out[fid] = False
         return out
 
@@ -925,7 +929,7 @@ class Chronicle(T.RunState):
         for fid in living(self.state):
             try:
                 speeds.append(base_speed(json.loads(Path(self.sheet_for(fid)).read_text(encoding="utf-8"))))
-            except (OSError, ValueError, KeyError, SystemExit):
+            except OSError, ValueError, KeyError, SystemExit:
                 continue
         return pace_of(speeds)
 
@@ -1060,7 +1064,7 @@ def _saved_state(folder: Path, entries: list[dict]) -> dict | None:
     """The state file's facts when they match the log (its `seq` one of the log's), else None: replay them all."""
     try:
         data = json.loads((folder / STATE_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if not isinstance(data, dict) or data.get("version") != STATE_VERSION or not isinstance(data.get("seq"), int):
         return None

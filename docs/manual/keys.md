@@ -165,6 +165,15 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `c` | Focus Campaigns |
 | `s` | Focus Summary |
 
+### New world
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Start the world |
+| `esc` | Back |
+| `w` | Focus Worlds |
+| `s` | Focus Summary |
+
 ### Placing
 
 | Keys | What they do |
@@ -286,6 +295,22 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `s` | Focus Story |
 | `p` | Focus Party |
 | `n` | Focus Next |
+
+### World
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Move there |
+| `e` | Enter |
+| `x` | Leave |
+| `u` | Undo |
+| `a` | AI or you |
+| `D` | DM view |
+| `^q` | Quit |
+| `?` | Keys |
+| `m` | Focus Map |
+| `p` | Focus Party |
+| `l` | Focus Log |
 
 ## The editor
 

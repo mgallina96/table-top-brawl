@@ -40,6 +40,8 @@ from fights.engine import resolve as R  # noqa: E402
 from fights.engine import settings as SET  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
 from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
+from fights.ui.fight import world as FW  # noqa: E402  after tests/ is on the path, like the others
+from fights.engine import world as W  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
 from fights.ui.editor import scenario_rating as SR  # noqa: E402
@@ -271,6 +273,17 @@ def campaign_screen(work: Path) -> FC.CampaignApp:
     end[aida] = end[aida] | {"hp": 3, "knockdowns": 1}
     state.record_step({"side": "players", "result": "win", "text": "the dogs are done"}, end, {})
     return FC.CampaignApp(state, tiles="dark")
+
+
+def world_screen(work: Path) -> FW.WorldApp:
+    """Harbor County's world screen: the party three weeks up the county, over the old bridge."""
+    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
+    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
+    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=7)
+    for cell in ((6, 9), (9, 7), (10, 4)):
+        if why := chron.do({"op": W.MOVE, "to": list(cell)}):
+            raise SystemExit(why)
+    return FW.WorldApp(chron, tiles="dark")
 
 
 def start_menu(work: Path) -> FS.StartApp:
@@ -913,6 +926,7 @@ RECIPES += [
         ],
     ),
 ]
+RECIPES += [Recipe("world-screen", "Harbor County's world screen after three moves", world_screen)]
 RECIPES += [
     Recipe(
         "editor-folders",

@@ -517,7 +517,12 @@ def activate_from(p: argparse.ArgumentParser, args: argparse.Namespace) -> Setti
 
 
 CHRONICLE_STATE = "chronicle.state"  # a chronicle's state file (world.STATE_FILE)
-RUN_FILES = ("campaign.json", "tournament.json", CHRONICLE_STATE, "fight.settings")  # the files a run's folder records its setting in
+RUN_FILES = (
+    "campaign.json",
+    "tournament.json",
+    CHRONICLE_STATE,
+    "fight.settings",
+)  # the files a run's folder records its setting in
 
 
 def run_setting(folder: str | Path) -> str | None:

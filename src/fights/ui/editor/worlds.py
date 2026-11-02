@@ -242,7 +242,9 @@ class WorldForm(VerticalScroll):
         mids = [m.get("id") for m in self.doc.maps()]
         start = (self.data.get("start") or {}).get("map") if isinstance(self.data.get("start"), dict) else None
         sel = self.query_one("#wd-start", Select)
-        sel.set_options([(str(i), str(i)) for i in dict.fromkeys([*mids, *([start] if isinstance(start, str) else [])])])
+        sel.set_options(
+            [(str(i), str(i)) for i in dict.fromkeys([*mids, *([start] if isinstance(start, str) else [])])]
+        )
         if isinstance(start, str) and start:
             sel.value = start
         maps = self.query_one("#wd-map", Select)
@@ -598,7 +600,7 @@ class WorldForm(VerticalScroll):
         self.editor.push_screen(MapFilePickScreen(rows), got)
 
     def pick_scenario(self) -> None:
-        """The place shown's scenario: the editor's scenarios (one with lint errors dimmed); written as its file stem."""
+        """The place's scenario: the editor's scenarios (one with lint errors dimmed); written as its file stem."""
         form = self.editor.scenario_form
         rows: list[tuple[Text | str, str, bool]] = []
         for d in self.editor.scenarios:
@@ -759,4 +761,3 @@ class WorldForm(VerticalScroll):
             lambda: self.editor.drop_doc(doc, self.editor.worlds),
         )
         return None
-

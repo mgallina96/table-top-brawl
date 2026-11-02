@@ -14,12 +14,12 @@ lists them all).
 It opens on its home: the **TTBrawl** title over two buttons, **New** and **Resume** (Enter presses the focused one,
 the arrow keys move between them, `n` and `r` press them from anywhere on the home).
 
-- **New** lists **New fight**, **New scenario**, **New tournament** and **New campaign** (see
-  [Campaigns](campaigns.md)).
-- **Resume** lists every fight, tournament and campaign saved in `data/logs/` (or `--logs DIR`) that can be resumed,
+- **New** lists **New fight**, **New scenario**, **New tournament**, **New campaign** (see
+  [Campaigns](campaigns.md)) and **New world** (see [Worlds](worlds.md)).
+- **Resume** lists every fight, tournament, campaign and chronicle saved in `data/logs/` (or `--logs DIR`) that can be resumed,
   newest first: its name (the scenario's, tournament's or campaign's, else the fighters'), whether it is a fight, a
   scenario, a tournament or a campaign, when it started and how far it got (the round; a tournament's next match, or
-  its winner; a campaign's next step, or how it ended). A folder that
+  its winner; a campaign's next step, or how it ended; a chronicle's map and day). A folder that
   can't be read is marked "unusable", and Enter on it says why. With nothing saved yet, Resume says so.
 - Beside either list, the **Details** pane says what the highlighted entry is: who is in a saved fight, on which map,
   how far it got.

@@ -33,7 +33,7 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 | --- | --- |
 | `name` | The setting's name, shown on the start menu, in the editor's title and beside each saved run. The folder's name is its id (what `--setting`, `extends` and a save use); either picks it. |
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
-| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns` (key: the file name without `.json`). |
+| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`). |
 
 <!-- end generated -->
 

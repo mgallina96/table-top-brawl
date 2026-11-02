@@ -1150,7 +1150,11 @@ def world_lint(
         "scenario_for": scenario_for or read_scenario_file,
     }
     wmaps, places = data["maps"], data.get("places", [])
-    ids = [*(m["id"] for m in wmaps), *(e["id"] for m in wmaps for e in m.get("entries", [])), *(p["id"] for p in places)]
+    ids = [
+        *(m["id"] for m in wmaps),
+        *(e["id"] for m in wmaps for e in m.get("entries", [])),
+        *(p["id"] for p in places),
+    ]
     errors += [
         f"id {i!r} is used twice (maps, entries and places share their ids)"
         for i in sorted({i for i in ids if ids.count(i) > 1})
@@ -1305,6 +1309,7 @@ def _overlap(a: list[int], b: list[int]) -> bool:
     ax1, ax2, ay1, ay2 = min(a[0], a[2]), max(a[0], a[2]), min(a[1], a[3]), max(a[1], a[3])
     bx1, bx2, by1, by2 = min(b[0], b[2]), max(b[0], b[2]), min(b[1], b[3]), max(b[1], b[3])
     return ax1 <= bx2 and bx1 <= ax2 and ay1 <= by2 and by1 <= ay2
+
 
 def numbered(names: Iterable[str]) -> list[str]:
     """`names` with the second and later copies of a name numbered ("Wolf", "Wolf 2", "Wolf 3")."""

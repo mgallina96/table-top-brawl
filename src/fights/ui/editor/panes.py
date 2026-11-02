@@ -33,7 +33,9 @@ if TYPE_CHECKING:
 # on the tab's label for the form and the JSON. The letters avoid the tree's `m`, the painter's `r o e -`, the
 # placer's `f s o w z c v` and the map's `h j k l H J K L c z`.
 TREE = Panel("tree", "Records", "t")
-FORM = Panel("form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world", "Form", "F")  # the open one
+FORM = Panel(
+    "form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world", "Form", "F"
+)  # the open one
 JSON = Panel("json", "JSON", "n")
 EDITOR_PANELS = (
     TREE,

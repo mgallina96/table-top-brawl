@@ -17,8 +17,9 @@ New here? Start with [Getting started](getting-started.md).
 5. [The AI](ai.md): suggestions, fighters the AI plays, sides, lethality, speed, pausing.
 6. [Tournaments](tournaments.md): knockout tournaments, the bracket screen, matches, resuming.
 7. [Campaigns](campaigns.md): a party through a string of scenarios, what it carries from one to the next, resuming.
-8. [How the rules work](rules.md): rolls, damage, conditions, stances, grappling, compulsion, down and dead.
-9. [Keys](keys.md): every key of the fight screen and the editor.
+8. [Worlds](worlds.md): a party walking a world's maps, the clock, places to fight in, the DM view, chronicles.
+9. [How the rules work](rules.md): rolls, damage, conditions, stances, grappling, compulsion, down and dead.
+10. [Keys](keys.md): every key of the fight screen and the editor.
 
 ## I want to make things
 
@@ -30,9 +31,10 @@ New here? Start with [Getting started](getting-started.md).
 6. [Scenarios](scenarios.md): presets, slots, zones, objectives, waves.
 7. [Tournaments](tournaments.md#writing-one): tournament files and which scenarios can be a round.
 8. [Campaigns](campaigns.md#making-one): campaign files, flags and branching, the checks.
-9. [The editor](editor.md): editing all of the above, with checks and balance figures.
-10. [Settings](settings.md): libraries of content that build on each other (Base, Modern City), and choosing one.
-11. [The command line](command-line.md): `python -m fights.engine.resolve`, for narrators who drive fights themselves.
+9. [Worlds](worlds.md#making-one): world files, overworld maps, entries, exits and places, the checks.
+10. [The editor](editor.md): editing all of the above, with checks and balance figures.
+11. [Settings](settings.md): libraries of content that build on each other (Base, Modern City), and choosing one.
+12. [The command line](command-line.md): `python -m fights.engine.resolve`, for narrators who drive fights themselves.
 
 [How the rules work](rules.md) and [Keys](keys.md) are for both: players want to know why a blow missed, and
 creators need the rules to write actions.

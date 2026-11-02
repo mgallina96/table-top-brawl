@@ -349,6 +349,17 @@ and where it can go.
 
 ![The campaign form](images/editor-campaign.svg)
 
+## Worlds
+
+Select a world under Worlds (`--worlds DIR`, default `data/settings/modern-city/worlds/`): its name, briefing, party
+size and roster, its start (a map among its maps and a cell typed `x,y`), then its maps one at a time (picked in the
+map list, added or removed) with the id, a map file picked from the maps folder (one with errors or levels is dimmed),
+`turn`, `sight` and a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
+arrival cell `x,y`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
+win, lose and done texts, `once`). Saving refuses a world with errors (a map reached by two entries, say) and shows
+its warnings beside a summary of its maps and where each entry leads. [Worlds](worlds.md#making-one) says what the
+checks are.
+
 ## Tilesets
 
 Select a tileset under Tilesets (dark, light, ascii, and any you make). The form has its name, the floor tile, how
@@ -377,7 +388,7 @@ uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --t
 ```
 
 `--setting NAME` picks the setting ([Settings](settings.md)). `--common`, `--creatures`, `--objects`, `--fighters`,
-`--maps`, `--scenarios`, `--tournaments`, `--campaigns` and `--tilesets` choose the folders, each replacing that
+`--maps`, `--scenarios`, `--tournaments`, `--campaigns`, `--worlds` and `--tilesets` choose the folders, each replacing that
 kind's folders of the setting
 (or, for the first three, a single file); `--tiles` the tileset the painter draws with
 ([Maps](maps.md#tiles-and-tilesets)).

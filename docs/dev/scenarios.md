@@ -98,8 +98,40 @@ module docstrings say what each function does; this file keeps the reasons and t
 - **Who sits out keeps their status untouched**: only the fighters of the step are carried (`carry()`), so a fighter
   left out heals nothing either.
 
+## Worlds and chronicles
+
+Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` (the world screen, a place's fight),
+`src/fights/ui/editor/worlds.py` (the form); the lint is `balance.world_lint()`.
+
+- **A chronicle is a log of facts, never a copy of the world.** `chronicle.commands` holds a header (the opening state
+  among it) and one entry per command; `chronicle.state` is the state after the last entry. The world file is read
+  fresh on every load, so an author's edit reaches a chronicle under way; ids (maps, entries, places) are what the
+  state keeps, so renaming a map file or a scenario never breaks a save.
+- **Load trusts the facts written.** `Chronicle.load()` takes the state file when its `seq` matches the log and
+  applies only the entries after it; it folds the whole log from the opening state only when the state file is gone
+  or doesn't match. Replaying an old `enter` against a world whose entry was deleted would silently skip it and put
+  the party somewhere it never was, so the written facts win; `apply()` skips what the world no longer has instead of
+  failing, and `reconcile()` says what doesn't fit.
+- **The reconcile entry keeps replays exact.** Each fix of the load check is written as one `reconcile` entry by the
+  DM, holding the new values of the state keys it changed (`changes`) and its warnings (`notes`): replaying the log
+  gives the fixed state, and the next load is quiet. A missing sheet is a warning on every load (nothing to fix).
+- **A second writer.** An append holds `chronicle.lock` (created exclusively; older than `LOCK_STALE` seconds: a dead
+  writer's, broken) and checks under it that the log's last `seq` is the writer's own: else `Race`, and `do()` refreshes
+  and checks its command again. The world screen calls `refresh()` on a timer and before every command. Undo rewrites
+  the log under the same lock, refused when someone appended meanwhile.
+- **Control is not a fact.** Who the AI plays is kept in the state file (`control`) but never in the log: replaying
+  doesn't touch it, and a deleted state file starts everyone on the player.
+- **`StepApp`'s run protocol** (`StepRun` in `ui/fight/campaign.py`): `names`, `side`, `title`, `recorded_text`,
+  `name_of()`, `recorded()`, `record_outcome()`, `set_control()`. A campaign's `Step` and a world's `PlaceStep` are
+  the two runs; `fight_app()` and `resumed_app()` build either. A place's picks are part of its `enter` entry
+  (`fighters`), so the log alone says who went in.
+- **Where `rest-and-risk` plugs in.** Commands are open-ended (`why_not()` and `apply()` dispatch on `op`; add a
+  branch, and to `UNDOABLE` if it can be taken back); every entry has `rolls` (empty in this change) for the dice a
+  command draws; the clock is a plain integer of half-days in the state, advanced only by `move` here.
+
 ## Tests
 
 `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
+`tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

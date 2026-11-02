@@ -84,6 +84,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `engine/expect.py`, `ai.py` | expectations from the steps; the AI |
 | `engine/rating.py`, `balance.py` | the strength rating (duels between AIs); the lint and action analysis |
 | `engine/objectives.py`, `tournament.py`, `campaign.py`, `tilesets.py`, `filenames.py` | scenario objectives; tournaments; campaigns; tilesets; `<uuid4>.json` names and `fights-uuid-names` |
+| `engine/world.py` | worlds (overworld maps, entries, places) and chronicles: the log of facts, its commands, the load check |
 | `ui/mapview.py`, `ui/ticks.py` | the map widget and the shared timers |
 | `ui/fight/`, `ui/editor/` | the areas of the fight screen and of the editor |
 | `fight.py`, `editor.py` | the two Textual apps |

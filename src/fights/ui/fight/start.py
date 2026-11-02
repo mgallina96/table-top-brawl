@@ -2,9 +2,9 @@
 
 `fight.main()` with nothing on the command line saying what to play runs `menu()`: the `StartApp` runs and returns
 a `Choice` (or None: quit), the choice is turned into the command line's arguments (`--resume`, sheets and
-`--creature`, the scenario picker, `--tournament`, `--campaign`, `--world`) and run through `fight.run_target()` (the same paths
-the command line takes), then the menu runs again with its lists read again, one app at a time. An error of the path
-that ran (a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
+`--creature`, the scenario picker, `--tournament`, `--campaign`, `--world`) and run through `fight.run_target()` (the
+same paths the command line takes), then the menu runs again with its lists read again, one app at a time. An error of
+the path that ran (a fight already over, a sheet gone) comes back as a line on the menu instead of ending the program.
 """
 
 from __future__ import annotations

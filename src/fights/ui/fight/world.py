@@ -308,7 +308,9 @@ class WorldApp(PanelKeys, App):
         chron = self.chron
         self.title = DM_TITLE if self.dm else TITLE
         mid = chron.state["at"]["map"]
-        self.sub_title = f"{chron.world['name']} · {W.map_name(chron.world, mid)} · {W.clock_text(chron.state['clock'])}"
+        self.sub_title = (
+            f"{chron.world['name']} · {W.map_name(chron.world, mid)} · {W.clock_text(chron.state['clock'])}"
+        )
         shade = set(self.reach()) - {W.cell_of(chron.state["at"]["cell"])}
         self.query_one("#worldmap", MapPane).update(
             world_map_text(chron, dm=self.dm, cursor=self.cursor, shade=shade, tileset=self.tileset)

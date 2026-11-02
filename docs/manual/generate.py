@@ -21,6 +21,8 @@ is rewritten. NAME is one of:
   tournament.FIELD_HELP;
 - `campaign-fields` (campaigns.md): a campaign file's fields (schema.Campaign, Party, Step, Ending) with
   campaign.FIELD_HELP;
+- `world-fields` (worlds.md): a world file's fields (schema.World, WorldStart, WorldMap, WorldEntry, Place) with
+  world.FIELD_HELP;
 - `setting-fields` (settings.md): a setting's `setting.json` fields (schema.SettingFile) with settings.FIELD_HELP.
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
@@ -55,10 +57,12 @@ from fights.engine import steps as ST
 from fights.ui.editor import steps as ES
 from fights.engine import tournament as T
 from fights.engine import campaign as C
+from fights.engine import world as W
 from fights.ui.fight import actions as FA
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
 from fights.ui.fight import campaign as FC
+from fights.ui.fight import world as FW
 from fights.ui import mapview as MV
 
 if TYPE_CHECKING:
@@ -79,6 +83,7 @@ PAGES = {
     "object-fields": "objects.md",
     "tournament-fields": "tournaments.md",
     "campaign-fields": "campaigns.md",
+    "world-fields": "worlds.md",
     "setting-fields": "settings.md",
 }
 SKILL_SCHEMA = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "action_schema.md"
@@ -143,6 +148,7 @@ FIGHT_MODULES = (
     FA,
     FT,
     FC,
+    FW,
     FS,
 )  # fight.py and the fight screen's widget modules with keys (bracket, campaign, menu)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
@@ -153,6 +159,7 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "FighterPickScreen",
     "TournamentPickScreen",
     "CampaignPickScreen",
+    "WorldPickScreen",
     "PlacementScreen",
     "SpawnScreen",
     "Selector",
@@ -168,6 +175,8 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "PartyScreen",
     "PartyApp",
     "CampaignApp",
+    "MapPane",
+    "WorldApp",
 ]
 EDITOR_MODULES = (
     E,
@@ -421,6 +430,23 @@ def campaign_fields_section() -> list[str]:
     return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in C.FIELD_HELP.items() if n in names]
 
 
+def world_fields_section() -> list[str]:
+    """The `world-fields` section: the fields of a world file, its party, start, maps, entries and places."""
+    names = [
+        *S.WORLD_FIELDS,
+        *(f"party.{k}" for k in S.PARTY_FIELDS),
+        *(f"start.{k}" for k in S.WORLD_START_FIELDS),
+        *(f"maps.{k}" for k in S.WORLD_MAP_FIELDS),
+        *(f"entries.{k}" for k in S.WORLD_ENTRY_FIELDS),
+        *(f"places.{k}" for k in S.PLACE_FIELDS),
+    ]
+    if missing := sorted(n for n in names if n not in W.FIELD_HELP):
+        msg = f"generate.py: world fields with no help in world.FIELD_HELP: {missing}"
+        raise SystemExit(msg)
+    out = ["| Field | What it does |", "| --- | --- |"]
+    return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in W.FIELD_HELP.items() if n in names]
+
+
 SECTIONS = {
     "keys": keys_section,
     "action-fields": lambda: fields_section(E.SECTIONS),
@@ -431,6 +457,7 @@ SECTIONS = {
     "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
     "tournament-fields": tournament_fields_section,
     "campaign-fields": campaign_fields_section,
+    "world-fields": world_fields_section,
     "setting-fields": setting_fields_section,
 }
 
