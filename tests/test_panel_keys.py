@@ -83,6 +83,7 @@ ONE_PANEL = {
     "ParticipantPickScreen": "one list",
     "RoundPickScreen": "one list",
     "StepScenarioPickScreen": "one list",
+    "MapFilePickScreen": "one list",
 }
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
@@ -96,11 +97,13 @@ TABLES = {
     "TournamentApp": {"stages": "b", "people": "s"},
     "CampaignApp": {"story": "s", "party": "p", "nextpane": "n"},
     "CampaignPickScreen": {"tourlist": "c", "toursum": "s"},
+    "WorldPickScreen": {"tourlist": "w", "toursum": "s"},
+    "WorldApp": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "PartyScreen": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
     "EditorApp": {
         "tree": "t",
-        "form|form-sheet|form-creature|form-object|form-tournament|form-campaign": "F",
+        "form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world": "F",
         "json": "n",
         "right": "i",
         "painter|placer": "M",
