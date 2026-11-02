@@ -1,4 +1,4 @@
-"""Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn.
+"""Tilesets (<setting>/tiles/*.json, schema.Tileset): how the map's cells are drawn.
 
 Display only, and no Textual here, so balance.lint_map() can check a map's named tiles; mapview draws with them
 (mapview.load_tileset() is this one).
@@ -13,7 +13,7 @@ from fights.engine import filenames as FN
 from fights.engine import paths, schema
 
 TILES_PATH = paths.TILES
-TILESETS = ("dark", "light", "ascii")  # shipped in data/tiles/, found by their `name`
+TILESETS = ("dark", "light", "ascii")  # shipped in <setting>/tiles/, found by their `name`
 _TILESETS: dict = {}  # name or path as given -> loaded tileset
 _FROM: dict = {}  # name or path as given -> the file it was read from (forget())
 
@@ -21,7 +21,7 @@ _FROM: dict = {}  # name or path as given -> the file it was read from (forget()
 def load_tileset(name_or_path: str | Path | dict | None = None) -> dict:
     """A tileset (schema.Tileset) by path, else by name (`dark`, `light`, `ascii`).
 
-    A name is data/tiles/<name>.json, else the file of data/tiles/ whose `name` it is (FN.find_by_name()).
+    A name is <setting>/tiles/<name>.json, else the file of <setting>/tiles/ whose `name` it is (FN.find_by_name()).
 
     None = `ascii`, the drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a
     SystemExit.

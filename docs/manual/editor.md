@@ -82,8 +82,8 @@ default rule names can't be deleted. A creatures or objects file whose last entr
 
 ![The editor's tree with folders](images/editor-folders.svg)
 
-Fighters, maps, scenarios, tournaments and tilesets each live in a folder of their own (`data/fighters/`,
-`data/maps/`, ...), and those folders can hold subfolders: a cast per story, maps per setting. The tree shows each
+Fighters, maps, scenarios, tournaments and tilesets each live in a folder of their own (`data/settings/modern-city/fighters/`,
+`data/settings/modern-city/maps/`, ...), and those folders can hold subfolders: a cast per story, maps per setting. The tree shows each
 subfolder as a node under its group, nested as on disk, folders first (by name), then the records; a folder says how
 many records it holds, its subfolders included (`city (3)`). An empty folder is shown too. Common actions, creatures
 and objects are files of lists and keep their tree as it is.
@@ -121,6 +121,25 @@ Saving a common actions file also copies it into the `brawl-character` skill's `
 mirror), and a common objects file into `references/common_objects/`, so the skill knows the new moves and objects.
 `--mirror DIR` sends the action copies elsewhere (the object copies go to its sibling `common_objects/`),
 `--no-mirror` turns both off.
+
+## Settings
+
+The editor works in one setting (`--setting NAME`, else the default; see [Settings](settings.md)), and its title
+names it. Its lists hold the setting's whole library: a record that comes from the setting it builds on is dimmed and
+marked "from base"; one of the setting's own that replaces an inherited one is marked "overrides base".
+
+- **New** records go into the active setting's own folders.
+- **Saving an inherited record** never touches the parent's file: a fighter, map, scenario, tournament, campaign or
+  tileset is written to the same place in the active setting's folder; a common action, object or creature goes into
+  the setting's own `actions.json`, `objects.json` or `creatures.json` (made when missing). From then on it is marked
+  "overrides base".
+- **Deleting an override** removes the setting's copy, and the inherited record shows again.
+- **Deleting an inherited record** asks "Hide ... in this setting?": yes adds it to the setting's `hide` on ctrl+s,
+  and it leaves the lists. The parent keeps it.
+
+Only the Base setting's common action and object files are mirrored into the `brawl-character` skill: in any other
+setting, saving them writes no mirror. To change Base itself, open the editor with `--setting base`. A broken
+`setting.json` is reported when the editor opens.
 
 ## File names and Export
 
@@ -181,7 +200,7 @@ Renaming a fighter warns you: a saved fight knows them by their old name.
 
 **A new fighter** (New with Fighters highlighted) asks for a name, a tier and a style: every stat starts at the
 tier's average, initiative, HP and stamina as the character builder computes them, no own actions yet. Its file is
-a new uuid file in `data/fighters/`; a name another sheet has (in any case) is refused. Write the reasons and the stats, then
+a new uuid file in `data/settings/modern-city/fighters/`; a name another sheet has (in any case) is refused. Write the reasons and the stats, then
 add their moves: highlight the "(no own actions)" line under them and press New. **A new creature** asks for an id
 (snake_case, not taken), a name, a creature type and a file of the creatures folder, or a new file name; it starts
 with every stat at 5 and no actions.
@@ -308,7 +327,7 @@ check says so at once.
 
 ## Campaigns
 
-Select a campaign under Campaigns (`--campaigns DIR`, default `data/campaigns/`): its name, briefing, party size and
+Select a campaign under Campaigns (`--campaigns DIR`, default `data/settings/modern-city/campaigns/`): its name, briefing, party size and
 roster, its start step, then one step at a time (picked in the step list, added, removed or moved) with its id,
 scenario, side, briefing, texts and its rows of flags it sets, fighters who join and ways on, then the endings.
 [Campaigns](campaigns.md#in-the-editor) walks through the form and its checks. Saving refuses a campaign with errors
@@ -344,7 +363,8 @@ by the theme), the map painter, the placer and the tile pickers show your unsave
 uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles light
 ```
 
-`--common`, `--creatures`, `--objects`, `--fighters`, `--maps`, `--scenarios`, `--tournaments`, `--campaigns` and
-`--tilesets` choose the folders
+`--setting NAME` picks the setting ([Settings](settings.md)). `--common`, `--creatures`, `--objects`, `--fighters`,
+`--maps`, `--scenarios`, `--tournaments`, `--campaigns` and `--tilesets` choose the folders, each replacing that
+kind's folders of the setting
 (or, for the first three, a single file); `--tiles` the tileset the painter draws with
 ([Maps](maps.md#tiles-and-tilesets)).

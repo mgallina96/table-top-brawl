@@ -500,7 +500,7 @@ SHEET_SECTIONS = [
                 "holding",
                 "starting with",
                 "An object in hand when the fight starts "
-                "(from data/common/objects/), or nothing. A personal object written by the builder is kept as is.",
+                "(from <setting>/common/objects/), or nothing. A personal object written by the builder is kept as is.",
             ),
             Field(
                 "starting_status.pack",

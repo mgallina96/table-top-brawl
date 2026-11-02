@@ -1,0 +1,237 @@
+{
+    "creatures": [
+        {
+            "id": "ghoul",
+            "name": "Ghoul",
+            "creature_type": "humanoid",
+            "description": "a humanoid corpse, its skin mottled and its eyes sunken",
+            "stats": {
+                "STR": 5,
+                "AGI": 9,
+                "END": 5,
+                "TEC": 3,
+                "WIT": 3,
+                "NRV": 7
+            },
+            "actions": [
+                {
+                    "id": "dirty_claw",
+                    "name": "dirty claw",
+                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d6",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                },
+                {
+                    "id": "savage_maul",
+                    "name": "savage maul",
+                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 8,
+                    "roll": {
+                        "attack": "AGI",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "3d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "bleeding"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "cyclops",
+            "name": "Cyclops",
+            "creature_type": "humanoid",
+            "description": "a towering one-eyed humanoid, its skin tough and its single eye glaring",
+            "stats": {
+                "STR": 12,
+                "AGI": 4,
+                "END": 10,
+                "TEC": 2,
+                "WIT": 2,
+                "NRV": 7
+            },
+            "hp": 50,
+            "actions": [
+                {
+                    "id": "trample",
+                    "name": "trample",
+                    "description": "tramples over the opponent with its massive foot",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch",
+                        "striking"
+                    ],
+                    "cost": 8,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "2d12"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "prone",
+                            "min_margin": 2
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "dazed"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "step": "condition",
+                            "cond": "unconscious",
+                            "turns": 2
+                        }
+                    ]
+                }
+            ],
+            "size": "large",
+            "tags": [
+                "male"
+            ]
+        },
+        {
+            "id": "drake",
+            "name": "Drake",
+            "creature_type": "beast",
+            "description": "a small dragon the size of a horse, scaled in soot-black and ember-red, smoke curling from its nostrils",
+            "stats": {
+                "STR": 8,
+                "AGI": 5,
+                "END": 9,
+                "TEC": 3,
+                "WIT": 4,
+                "NRV": 8
+            },
+            "hp": 40,
+            "size": "large",
+            "actions": [
+                {
+                    "id": "drake_bite",
+                    "name": "bite",
+                    "description": "snaps its long jaws shut on an arm or a shoulder",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "roll": {
+                        "attack": "STR",
+                        "defense": "AGI"
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "1d8",
+                            "stat": "STR"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "bleeding",
+                            "min_margin": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "fire_breath",
+                    "name": "fire breath",
+                    "description": "rears back and breathes a roaring wedge of flame across everyone in front of it",
+                    "category": "strike",
+                    "target": "area",
+                    "area": {
+                        "shape": "cone",
+                        "size": 3
+                    },
+                    "cost": 3,
+                    "roll": {
+                        "attack": "END",
+                        "defense": "AGI"
+                    },
+                    "requires": {
+                        "self_not": [
+                            "winded"
+                        ]
+                    },
+                    "on_hit": [
+                        {
+                            "step": "damage",
+                            "dice": "2d4"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "burning"
+                        },
+                        {
+                            "step": "condition",
+                            "cond": "winded",
+                            "on": "self"
+                        }
+                    ],
+                    "on_miss": [
+                        {
+                            "step": "condition",
+                            "cond": "winded",
+                            "on": "self"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

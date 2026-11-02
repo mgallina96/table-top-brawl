@@ -1,0 +1,2094 @@
+{
+  "_doc": "Common actions available to every character. The engine (engine/resolve.py) loads every .json file in data/common/actions/ and its subfolders, whatever their names, each with an \"actions\" list (override with --common). Character sheets add only their own actions; a character action with the same id replaces the common one for that character.",
+  "actions": [
+    {
+      "id": "close_in",
+      "name": "close the distance",
+      "category": "movement",
+      "target": "opponent",
+      "cost": 1,
+      "before": [
+        {
+          "step": "dash"
+        }
+      ]
+    },
+    {
+      "id": "back_off",
+      "name": "back off",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": 1
+      },
+      "on_hit": [
+        {
+          "step": "disengage"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "cornered"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flee",
+      "name": "run for it",
+      "description": "turns and runs: out the door, over the fence, gone",
+      "narration": "turns and runs away",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "apart"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "not_in_reach": true,
+        "self_near": [
+          "exit"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "flee"
+        }
+      ]
+    },
+    {
+      "id": "break_free",
+      "name": "break free",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR|AGI",
+        "defense": "STR|TEC"
+      },
+      "allow_prone": true,
+      "allow_pinned": true,
+      "on_hit": [
+        {
+          "step": "unclinch"
+        },
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "pinned"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "guard",
+      "name": "cover up",
+      "category": "defense",
+      "target": "self",
+      "cost": 1,
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "guarding"
+        }
+      ]
+    },
+    {
+      "id": "catch_breath",
+      "name": "catch breath",
+      "category": "recovery",
+      "target": "self",
+      "cost": 0,
+      "on_hit": [
+        {
+          "step": "catch_breath",
+          "stamina": 4
+        }
+      ]
+    },
+    {
+      "id": "get_up",
+      "name": "get back up",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "self_has": [
+          "prone"
+        ],
+        "not_clinched": true
+      },
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "prone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scramble_up",
+      "name": "scramble back up",
+      "description": "fights their way up off the floor while someone is wrapped around them",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "roll": {
+        "attack": "AGI|STR",
+        "defense": "STR|TEC",
+        "against": "clinchers"
+      },
+      "requires": {
+        "self_has": [
+          "prone"
+        ],
+        "clinched": true
+      },
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "prone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jab",
+      "name": "jab",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI",
+        "to_hit": 1
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        }
+      ]
+    },
+    {
+      "id": "cross",
+      "name": "straight punch",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
+    },
+    {
+      "id": "haymaker",
+      "name": "haymaker",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": -2
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d8",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
+    },
+    {
+      "id": "body_shot",
+      "name": "body shot",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "kick",
+      "name": "kick",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -1
+      },
+      "requires": {
+        "min_stat": {
+          "AGI": 4
+        },
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d8",
+          "stat": "STR"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
+    },
+    {
+      "id": "stomp",
+      "name": "stomp on downed opponent",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": 1
+      },
+      "requires": {
+        "target_has": [
+          "prone"
+        ],
+        "target_not": [
+          "pinned"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ]
+    },
+    {
+      "id": "up_kick",
+      "name": "kick from the ground",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "self_has": [
+          "prone"
+        ],
+        "target_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
+      ]
+    },
+    {
+      "id": "headbutt",
+      "name": "headbutt",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed",
+          "min_margin": 2
+        },
+        {
+          "step": "self_damage",
+          "hp": 1
+        }
+      ]
+    },
+    {
+      "id": "elbow",
+      "name": "elbow",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "bleeding",
+          "min_margin": 4
+        }
+      ]
+    },
+    {
+      "id": "knee",
+      "name": "knee",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "ground_pound",
+      "name": "punches on a pinned opponent",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": 2
+      },
+      "requires": {
+        "target_pinned_by_self": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ]
+    },
+    {
+      "id": "grab",
+      "name": "grab and clinch",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR|TEC",
+        "defense": "AGI|TEC"
+      },
+      "on_hit": [
+        {
+          "step": "clinch"
+        }
+      ]
+    },
+    {
+      "id": "tackle",
+      "name": "tackle",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 4,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI",
+        "to_hit": -1,
+        "charge": true
+      },
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "min_stat": {
+          "STR": 5
+        }
+      },
+      "before": [
+        {
+          "step": "close_in"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "prone"
+        }
+      ]
+    },
+    {
+      "id": "drag",
+      "name": "drag along",
+      "description": "hauls the other along by the collar, two steps and not letting go",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI"
+      },
+      "on_hit": [
+        {
+          "step": "drag",
+          "cells": 2
+        }
+      ]
+    },
+    {
+      "id": "hold_creature",
+      "name": "hold creature",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": -1
+      },
+      "requires": {
+        "min_stat": {
+          "STR": 10
+        },
+        "self_size": {
+          "min": "large"
+        },
+        "target_vs_self": "smaller"
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "pinned"
+        },
+        {
+          "step": "remove",
+          "conds": [
+            "prone"
+          ]
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
+    },
+    {
+      "id": "throw",
+      "name": "throw to the ground",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "TEC",
+        "defense": "STR|TEC"
+      },
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "min_stat": {
+          "TEC": 5
+        },
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "throw"
+        },
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
+    },
+    {
+      "id": "wall_slam",
+      "name": "slam into the wall",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "target_near": [
+          "wall"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "name": "pin down",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|AGI",
+        "to_hit": 1
+      },
+      "requires": {
+        "target_has": [
+          "prone"
+        ],
+        "target_not": [
+          "pinned"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "pinned"
+        }
+      ]
+    },
+    {
+      "id": "neck_snap",
+      "name": "neck snap",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 4,
+      "roll": {
+        "attack": "TEC",
+        "defense": "END"
+      },
+      "requires": {
+        "target_has_any": [
+          "dazed",
+          "unconscious",
+          "down"
+        ],
+        "min_stat": {
+          "TEC": 7
+        },
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "12d4",
+          "stat": "TEC"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
+    },
+    {
+      "id": "force_neck_snap",
+      "name": "neck snap by force",
+      "narration": "twists and snaps the neck",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 6,
+      "roll": {
+        "attack": "STR",
+        "defense": "END"
+      },
+      "requires": {
+        "target_has_any": [
+          "unconscious",
+          "down"
+        ],
+        "min_stat": {
+          "STR": 7
+        },
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "12d4",
+          "stat": "STR"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
+    },
+    {
+      "id": "choke",
+      "name": "choke hold",
+      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "TEC",
+        "defense": "END"
+      },
+      "requires": {
+        "target_pinned_by_self": true,
+        "min_stat": {
+          "TEC": 5
+        },
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "winded"
+        },
+        {
+          "step": "submission",
+          "lock_at": 2,
+          "escape_penalty": 3,
+          "hold": {
+            "stamina": 1
+          },
+          "pass_out": {
+            "at": 3,
+            "turns": 3,
+            "check": "END",
+            "dc": 10
+          },
+          "yield_check": true
+        }
+      ]
+    },
+    {
+      "id": "arm_bar",
+      "name": "arm bar",
+      "description": "with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "TEC",
+        "defense": "STR"
+      },
+      "requires": {
+        "target_pinned_by_self": true,
+        "min_stat": {
+          "TEC": 5
+        },
+        "self_type": [
+          "humanoid"
+        ],
+        "target_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "rattled"
+        },
+        {
+          "step": "submission",
+          "lock_at": 2,
+          "escape_penalty": 2,
+          "hold": {
+            "damage": "1d4",
+            "conditions": [
+              "rattled"
+            ]
+          },
+          "yield_check": true
+        }
+      ]
+    },
+    {
+      "id": "bear_hug",
+      "name": "bear hug",
+      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out",
+      "narration": "wraps arms around the back and squeezes",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI"
+      },
+      "requires": {
+        "min_stat": {
+          "STR": 6
+        },
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "pinned"
+        },
+        {
+          "step": "submission",
+          "lock_at": 1,
+          "escape_penalty": 3,
+          "hold": {
+            "stamina": 2,
+            "damage": "1d6",
+            "conditions": [
+              "winded"
+            ]
+          },
+          "pass_out": {
+            "at": 3,
+            "turns": 3,
+            "check": "END",
+            "dc": 10
+          },
+          "yield_check": true
+        }
+      ]
+    },
+    {
+      "id": "shove",
+      "name": "shove",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "push",
+          "cells": 1
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ]
+    },
+    {
+      "id": "sweep",
+      "name": "sweep the crowd",
+      "description": "swings wide and low at everyone pressing in close around them",
+      "category": "strike",
+      "target": "area",
+      "area": {
+        "shape": "around",
+        "size": 1
+      },
+      "cost": 3,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI",
+        "to_hit": -1
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d6",
+          "stat": "STR"
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ]
+    },
+    {
+      "id": "pull_off",
+      "name": "pull them off",
+      "description": "gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 3,
+      "roll": {
+        "attack": "STR",
+        "defense": "STR|TEC"
+      },
+      "requires": {
+        "target_pins_someone": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "clinch"
+        },
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        },
+        {
+          "step": "break_holds",
+          "range": "striking"
+        }
+      ]
+    },
+    {
+      "id": "disarm",
+      "name": "disarm",
+      "description": "twists, strips or knocks the held object out of their hand",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI|TEC",
+        "to_hit": 1
+      },
+      "requires": {
+        "min_stat": {
+          "TEC": 5
+        },
+        "target_holding": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "disarm"
+        }
+      ]
+    },
+    {
+      "id": "trip",
+      "name": "trip",
+      "description": "hooks a leg or sweeps their footing; whatever they hold is dropped as they fall",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI",
+        "to_hit": -2
+      },
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "prone"
+        }
+      ],
+      "on_miss": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "off_balance"
+        }
+      ]
+    },
+    {
+      "id": "slap",
+      "name": "slap",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR|TEC",
+        "defense": "STR|TEC"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d3"
+        },
+        {
+          "step": "condition",
+          "cond": "dazed"
+        }
+      ]
+    },
+    {
+      "id": "press",
+      "name": "push toward the wall",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "target_near": [
+          "wall"
+        ],
+        "target_not": [
+          "cornered"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "cornered"
+        }
+      ]
+    },
+    {
+      "id": "brace",
+      "name": "set feet and brace",
+      "category": "defense",
+      "target": "self",
+      "cost": 1,
+      "on_hit": [
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "bracing"
+        }
+      ]
+    },
+    {
+      "id": "feint",
+      "name": "feint",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "WIT",
+        "defense": "WIT",
+        "to_hit": 1
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "off_balance"
+        }
+      ]
+    },
+    {
+      "id": "low_blow",
+      "name": "low blow",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4"
+        },
+        {
+          "step": "condition",
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "eye_gouge",
+      "name": "thumb to the eyes",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI",
+        "to_hit": -1
+      },
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "blinded"
+        }
+      ]
+    },
+    {
+      "id": "throw_dirt",
+      "name": "throw something in the face",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
+      "requires": {
+        "env_tag": "blinding",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "blinded"
+        }
+      ]
+    },
+    {
+      "id": "taunt",
+      "name": "taunt",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 0,
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
+      "requires": {
+        "target_not": [
+          "rattled"
+        ],
+        "self_type": [
+          "humanoid"
+        ],
+        "target_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "condition",
+          "cond": "rattled"
+        }
+      ]
+    },
+    {
+      "id": "compel_duel",
+      "name": "call them out",
+      "description": "points at them across the room and dares them to come and settle it",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "WIT",
+        "defense": "NRV"
+      },
+      "requires": {
+        "min_stat": {
+          "WIT": 7
+        },
+        "self_type": [
+          "humanoid"
+        ],
+        "target_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "compel",
+          "actions": [
+            "close_in"
+          ],
+          "target": "actor",
+          "turns": 1,
+          "fallback": "free",
+          "resist": {
+            "stat": "NRV",
+            "dc": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "fear",
+      "name": "scare them off",
+      "description": "points at them across the room and dares them to come and settle it, in front of everyone",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "STR",
+        "defense": "NRV"
+      },
+      "requires": {
+        "min_stat": {
+          "STR": 8
+        }
+      },
+      "on_hit": [
+        {
+          "step": "compel",
+          "actions": [
+            "back_off",
+            "flee"
+          ],
+          "target": "actor",
+          "turns": 3,
+          "fallback": "free",
+          "resist": {
+            "stat": "NRV",
+            "dc": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "pick_up",
+      "name": "grab an object",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "not_holding": true,
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "pick_up"
+        }
+      ]
+    },
+    {
+      "id": "swing_object",
+      "name": "swing held object",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR",
+        "defense": "AGI"
+      },
+      "requires": {
+        "holding_tag": "swingable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true,
+          "stat": "STR"
+        },
+        {
+          "step": "break_held"
+        }
+      ]
+    },
+    {
+      "id": "wait",
+      "name": "do nothing",
+      "description": "too spent or stunned to act, and lets the moment pass",
+      "category": "recovery",
+      "target": "self",
+      "cost": 0,
+      "allow_prone": true,
+      "allow_pinned": true
+    },
+    {
+      "id": "throw_object",
+      "name": "throw held object",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "holding_tag": "throwable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "always": [
+        {
+          "step": "throw_held"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        }
+      ]
+    },
+    {
+      "id": "shoot",
+      "name": "shoot",
+      "description": "takes aim with the held ranged weapon and fires; ammunition is not tracked, and how well it works up close depends on the weapon",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "TEC",
+        "defense": "AGI"
+      },
+      "requires": {
+        "holding_tag": "ranged",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        }
+      ]
+    },
+    {
+      "id": "help",
+      "name": "help them up",
+      "description": "gets a knocked-down fighter breathing and talking again; they come back weakened",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "requires": {
+        "target_has": [
+          "down"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "heal",
+          "dice": "1d4"
+        }
+      ]
+    },
+    {
+      "id": "shake_awake",
+      "name": "shake them awake",
+      "description": "slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "requires": {
+        "target_has": [
+          "unconscious"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "remove",
+          "conds": [
+            "unconscious"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bark_rub",
+      "name": "rub face against a tree",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "WIT",
+        "defense": "AGI"
+      },
+      "requires": {
+        "self_near": [
+          "tree"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        }
+      ]
+    },
+    {
+      "id": "stab",
+      "name": "stab with held object",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "STR|AGI",
+        "defense": "AGI",
+        "to_hit": 2
+      },
+      "requires": {
+        "holding_tag": "sharp",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true,
+          "dice": "2d4",
+          "stat": "AGI"
+        }
+      ]
+    },
+    {
+      "id": "squeeze_her",
+      "name": "squeeze",
+      "narration": "squeezes her",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 1,
+      "roll": {
+        "attack": "STR|AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "self_tags": [
+          "male"
+        ],
+        "target_tags": [
+          "female"
+        ],
+        "target_pinned_by_self": true
+      },
+      "allow_prone": true,
+      "on_hit": [
+        {
+          "step": "damage",
+          "dice": "1d4",
+          "stat": "STR"
+        },
+        {
+          "step": "submission",
+          "hold": {
+            "stamina": 1,
+            "conditions": [
+              "winded"
+            ],
+            "damage": "1d2"
+          },
+          "lock_at": 1,
+          "escape_penalty": 1,
+          "pass_out": {
+            "at": 1
+          }
+        }
+      ],
+      "on_crit": [
+        {
+          "step": "condition",
+          "cond": "dazed",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "put_out",
+      "name": "stop, drop and roll",
+      "description": "throws themselves down and rolls until the flames are out",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "allow_prone": true,
+      "requires": {
+        "self_has": [
+          "burning"
+        ],
+        "not_clinched": true
+      },
+      "on_hit": [
+        {
+          "step": "remove",
+          "on": "self",
+          "conds": [
+            "burning"
+          ]
+        },
+        {
+          "step": "condition",
+          "on": "self",
+          "cond": "prone"
+        }
+      ]
+    },
+    {
+      "id": "smother",
+      "name": "beat out the flames",
+      "description": "slaps and smothers the flames on them with a jacket or bare hands",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "requires": {
+        "target_has": [
+          "burning"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "remove",
+          "conds": [
+            "burning"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "throw_firebomb",
+      "name": "throw a firebomb",
+      "description": "hurls a bottle of burning spirit that bursts into flames where it lands",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "holding_tag": "molotov",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "always": [
+        {
+          "step": "throw_held"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        },
+        {
+          "step": "break_held"
+        }
+      ]
+    },
+    {
+      "id": "lob_firebomb",
+      "name": "lob a firebomb",
+      "description": "lobs a bottle of burning spirit into the middle of them, where it bursts in a sheet of flame",
+      "category": "improvised",
+      "target": "area",
+      "area": {
+        "shape": "burst",
+        "size": 1,
+        "aim_range": 6
+      },
+      "cost": 2,
+      "roll": {
+        "attack": "AGI",
+        "defense": "AGI"
+      },
+      "requires": {
+        "holding_tag": "molotov",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "always": [
+        {
+          "step": "throw_held"
+        }
+      ],
+      "on_hit": [
+        {
+          "step": "damage",
+          "held": true
+        },
+        {
+          "step": "break_held"
+        }
+      ]
+    },
+    {
+      "id": "use_item",
+      "name": "use what's in hand",
+      "description": "uses up what they hold on themselves: a bandage, pills, a swig from a flask",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "holding_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held"
+        }
+      ]
+    },
+    {
+      "id": "use_item_on",
+      "name": "use it on them",
+      "description": "uses what they hold on someone next to them: binds a wound, waves salts under a nose",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "requires": {
+        "holding_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held"
+        }
+      ]
+    },
+    {
+      "id": "stow",
+      "name": "put it away",
+      "description": "puts what they hold into their pack or belt, freeing the hands",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "stow"
+        }
+      ]
+    },
+    {
+      "id": "draw",
+      "name": "draw from the pack",
+      "description": "takes something out of the pack, putting away what they hold",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "pack_not_empty": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "draw"
+        }
+      ]
+    },
+    {
+      "id": "stash",
+      "name": "grab and stash",
+      "description": "grabs an object and stuffs it into the pack, whatever is in hand",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "pick_up",
+          "into": "pack"
+        }
+      ]
+    },
+    {
+      "id": "use_packed",
+      "name": "use from the pack",
+      "description": "digs a consumable out of the pack and uses it on themselves, the hands kept busy",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "pack_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held",
+          "from": "pack"
+        }
+      ]
+    },
+    {
+      "id": "use_packed_on",
+      "name": "use it on them, from the pack",
+      "description": "digs a consumable out of the pack and uses it on someone next to them",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 3,
+      "requires": {
+        "pack_tag": "consumable",
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "use_held",
+          "from": "pack"
+        }
+      ]
+    },
+    {
+      "id": "wear",
+      "name": "put it on",
+      "description": "puts on a piece of gear from the pack: a helmet, a jacket, gloves",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "pack_tag": "equipment",
+        "not_clinched": true,
+        "self_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "wear"
+        }
+      ]
+    },
+    {
+      "id": "take_off",
+      "name": "take it off",
+      "description": "takes off a piece of gear and puts it in the pack",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "requires": {
+        "not_clinched": true,
+        "self_not": [
+          "prone"
+        ],
+        "self_type": [
+          "humanoid"
+        ]
+      },
+      "on_hit": [
+        {
+          "step": "take_off"
+        }
+      ]
+    }
+  ]
+}

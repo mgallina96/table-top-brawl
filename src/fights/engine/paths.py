@@ -1,5 +1,6 @@
 """Where the data lives: every default location, in one place (the modules set their own constants from these)."""
 
+import json
 import os
 from pathlib import Path
 
@@ -11,16 +12,56 @@ if not DATA.is_dir():
     hint = "(FIGHTS_DATA names it)" if _override else "The package runs from its checkout: run `uv sync` there."
     msg = f"fights: no data folder at {DATA}. {hint}"
     raise SystemExit(msg)
-COMMON = DATA / "common"  # the shared library every sheet builds on
-COMMON_ACTIONS = COMMON / "actions"
-COMMON_OBJECTS = COMMON / "objects"
-COMMON_CREATURES = COMMON / "creatures"
-FIGHTERS = DATA / "fighters"
-MAPS = DATA / "maps"
-SCENARIOS = DATA / "scenarios"
-TILES = DATA / "tiles"
-TOURNAMENTS = DATA / "tournaments"  # knockout tournaments (schema.Tournament): participants and one scenario per round
-CAMPAIGNS = DATA / "campaigns"  # campaigns (schema.Campaign): a party through a branching line of scenarios
+SETTINGS = DATA / "settings"  # one folder per setting (settings.py); a data root without it is one setting
+SETTINGS_FILE = DATA / "settings.json"  # {"default": "<setting id>"}: the setting a program opens by default
+SETTING_FILE = "setting.json"  # in a setting's folder: its name, the setting it extends, what it hides
+
+
+def _default_home() -> Path:
+    """The default setting's folder, read without validation (settings.py checks it): DATA when there is none."""
+    if not SETTINGS.is_dir():
+        return DATA
+    try:
+        wanted = json.loads(SETTINGS_FILE.read_text(encoding="utf-8")).get("default")
+    except OSError, ValueError, AttributeError:
+        wanted = None
+    folders = sorted(f for f in SETTINGS.iterdir() if (f / SETTING_FILE).is_file())
+    if isinstance(wanted, str) and (SETTINGS / wanted / SETTING_FILE).is_file():
+        return SETTINGS / wanted
+    return folders[0] if len(folders) == 1 else DATA
+
+
+def _in_chain(home: Path, kind: str) -> Path:
+    """The first folder of `kind` (a path under a setting) along the setting's `extends` chain, else its own."""
+    seen, folder = set(), home
+    while folder not in seen:
+        seen.add(folder)
+        if (folder / kind).exists():
+            return folder / kind
+        try:
+            parent = json.loads((folder / SETTING_FILE).read_text(encoding="utf-8")).get("extends")
+        except OSError, ValueError, AttributeError:
+            parent = None
+        if not isinstance(parent, str):
+            break
+        folder = SETTINGS / parent
+    return home / kind
+
+
+HOME = _default_home()  # the default setting's own folder (DATA itself for a flat data root)
+# each kind's default folder: the first one along the default setting's chain (settings.activate() gives the layers)
+COMMON = _in_chain(HOME, "common")  # the shared library every sheet builds on
+COMMON_ACTIONS = _in_chain(HOME, "common/actions")
+COMMON_OBJECTS = _in_chain(HOME, "common/objects")
+COMMON_CREATURES = _in_chain(HOME, "common/creatures")
+FIGHTERS = _in_chain(HOME, "fighters")
+MAPS = _in_chain(HOME, "maps")
+SCENARIOS = _in_chain(HOME, "scenarios")
+TILES = _in_chain(HOME, "tiles")
+TOURNAMENTS = _in_chain(
+    HOME, "tournaments"
+)  # knockout tournaments (schema.Tournament): participants and one scenario per round
+CAMPAIGNS = _in_chain(HOME, "campaigns")  # campaigns (schema.Campaign): a party through a branching line of scenarios
 EXPORTS = DATA / "exports"  # the editor's Export writes readable copies here by default (gitignored)
 LOGS = DATA / "logs"  # fight logs and fight folders (gitignored); the CLI's scratch fight is LOGS / "cli"
 SKILL = ROOT / ".claude" / "skills" / "brawl-character"

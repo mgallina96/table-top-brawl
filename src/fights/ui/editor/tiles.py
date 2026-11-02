@@ -1,6 +1,6 @@
 """The editor's tileset area (editor.py, mode "tileset"): the tileset form, its tiles and rules, and the preview.
 
-A tileset (data/tiles/*.json, schema.Tileset) says how map cells are drawn: its tiles by name, the default rules
+A tileset (<setting>/tiles/*.json, schema.Tileset) says how map cells are drawn: its tiles by name, the default rules
 (legend tags -> tile), the floor tile, the object rules, the side colours and the overview colours. The editor
 loads every file raw into a TilesetDoc (editor/docs.py) and edits it through TilesetForm, which handles its own
 fields and buttons; New, Copy, Rename and Delete of a tile or a tileset are here too.

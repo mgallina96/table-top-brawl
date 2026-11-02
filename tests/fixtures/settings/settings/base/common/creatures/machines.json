@@ -1,0 +1,240 @@
+{
+  "creatures": [
+    {
+      "id": "android",
+      "name": "Android",
+      "creature_type": "humanoid",
+      "description": "a synthetic human with a smooth, expressionless face, moving with tireless mechanical precision",
+      "stats": {
+        "STR": 7,
+        "AGI": 5,
+        "END": 8,
+        "TEC": 7,
+        "WIT": 5,
+        "NRV": 9
+      },
+      "willing_to_yield": false,
+      "actions": [
+        {
+          "id": "servo_strike",
+          "name": "servo strike",
+          "description": "a straight, perfectly timed blow driven by servo motors",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "hydraulic_grip",
+          "name": "hydraulic grip",
+          "description": "clamps a hand around an arm or a collar and squeezes with a hiss of hydraulics, dragging them off their feet",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "STR|AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "threat_analysis",
+          "name": "threat analysis",
+          "description": "goes still for a moment, eyes flickering as it maps every movement",
+          "category": "recovery",
+          "target": "self",
+          "cost": 1,
+          "on_hit": [
+            {
+              "step": "condition",
+              "on": "self",
+              "cond": "bolstered",
+              "turns": 2
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "machine",
+        "male"
+      ]
+    },
+    {
+      "id": "swarm_bot",
+      "name": "Swarm bot",
+      "creature_type": "beast",
+      "description": "a palm-sized robot on skittering legs, one of many, its sensor light blinking in time with the others",
+      "stats": {
+        "STR": 1,
+        "AGI": 8,
+        "END": 2,
+        "TEC": 4,
+        "WIT": 3,
+        "NRV": 8
+      },
+      "hp": 5,
+      "willing_to_yield": false,
+      "actions": [
+        {
+          "id": "zap",
+          "name": "zap",
+          "description": "darts in and touches a crackling contact to an ankle or a hand",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4"
+            }
+          ]
+        },
+        {
+          "id": "leg_snare",
+          "name": "leg snare",
+          "description": "scuttles between their feet and wraps its legs around an ankle",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "STR|AGI"
+          },
+          "on_hit": [
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "pile_on",
+          "name": "pile on",
+          "description": "swarms over someone already stumbling or down, drilling and zapping wherever it finds skin",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 2,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "requires": {
+            "target_has_any": [
+              "off_balance",
+              "prone",
+              "pinned"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d4",
+              "stat": "TEC"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "swarm_link",
+          "name": "swarm link",
+          "description": "pulses its light at another bot; the two fall into step and move as one",
+          "category": "recovery",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "requires": {
+            "target_tags": [
+              "swarm"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "bolstered",
+              "turns": 2
+            }
+          ]
+        }
+      ],
+      "size": "small",
+      "tags": [
+        "machine",
+        "swarm"
+      ]
+    }
+  ]
+}

@@ -400,7 +400,9 @@ def json_files(root: Path) -> list[Path]:
 def main(argv: list[str] | None = None) -> int:
     """`fights-migrate-actions [PATH ...] [--dry-run]`: rewrite old actions in place, a line per changed file."""
     p = argparse.ArgumentParser(prog="fights-migrate-actions", description=(__doc__ or "").split("\n")[0])
-    p.add_argument("paths", nargs="*", help="folders or files (default: the common actions, creatures, sheets)")
+    p.add_argument(
+        "paths", nargs="*", help="folders or files (default: every setting's common actions, creatures, sheets)"
+    )
     p.add_argument("--dry-run", action="store_true", help="say what would change, write nothing")
     args = p.parse_args(argv)
     if args.paths:
@@ -408,7 +410,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         from fights.engine import paths  # noqa: PLC0415  only the command needs the project's folders
 
-        roots = [paths.COMMON_ACTIONS, paths.COMMON_CREATURES, paths.FIGHTERS]
+        tree = paths.DATA / "settings"  # every setting's folders, or a flat data root's own
+        tops = sorted(d for d in tree.iterdir() if d.is_dir()) if tree.is_dir() else [paths.DATA]
+        roots = [t / k for t in tops for k in ("common/actions", "common/creatures", "fighters") if (t / k).exists()]
     changed = 0
     for root in roots:
         for f in json_files(root):

@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.engine import schema as S
 
 if TYPE_CHECKING:
@@ -411,7 +412,7 @@ class RunState:
         self.folder.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(self.to_json(), fh, indent=2, ensure_ascii=False)
+            json.dump({**self.to_json(), "setting": SET.active_id()}, fh, indent=2, ensure_ascii=False)
         Path(tmp).replace(self.folder / self.STATE_FILE)
 
     def set_control(self, fid: str, who: str) -> bool:

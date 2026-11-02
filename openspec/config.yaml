@@ -16,14 +16,14 @@ context: |
     from narration.py; the AI (ai.py, expect.py) asks the rules what a move would do. A `Session` (session.py) is the
     one mutable thing: a fight folder with its state and command log.
   - .claude/skills/brawl-character/: the character builder skill; its references/common_actions/ and
-    references/common_objects/ mirror data/common/actions/ and data/common/objects/ (tests check).
+    references/common_objects/ mirror data/settings/base/common/actions/ and data/settings/base/common/objects/ (tests check).
 
   House rules every change keeps:
   - Personal project: fast iterations and short lead times beat caution; if bugs happen, we fix them. Prefer
     targeted checks to full runs and gates.
   - Packages are fine when they help (uv add). The engine package src/fights/engine/ stays free of Textual and UI code
     (tests/test_layout.py checks); shared Textual code goes in src/fights/ui/. A new default location goes in src/fights/engine/paths.py.
-  - Tests never write to data/fighters/*.json, data/common/* or a real fight folder (data/logs/): conftest.py opens a fight in
+  - Tests never write to data/settings/ or a real fight folder (data/logs/): conftest.py opens a fight in
     tmp_path for every test, and sheets are tmp_path copies or make_char. Sheets are definitions: a fight's state
     lives in its folder's fight.state, never in a sheet.
   - Tests never depend on the content of data/: they read tests/fixtures/data/ (conftest sets FIGHTS_DATA), a

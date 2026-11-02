@@ -1,0 +1,97 @@
+{
+  "_doc": "Fixed creatures: fixtures that take turns but never move (fixed: true). They use only their own actions, can't be grappled, compelled, pushed or dragged, hold no zone of control, don't flank, have no nerve and don't keep a fight going.",
+  "creatures": [
+    {
+      "id": "blade_trap",
+      "name": "Blade trap",
+      "creature_type": "construct",
+      "fixed": true,
+      "description": "a heavy pendulum blade on a creaking chain, sweeping the space in front of it",
+      "stats": {
+        "STR": 6,
+        "AGI": 5,
+        "END": 8,
+        "TEC": 0,
+        "WIT": 0,
+        "NRV": 10
+      },
+      "hp": 30,
+      "initiative": 4,
+      "willing_to_yield": false,
+      "side": "traps",
+      "actions": [
+        {
+          "id": "swing",
+          "name": "swing",
+          "description": "the blade sweeps through the cell beside it, waist high",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 0,
+          "roll": {
+            "attack": "AGI",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crossbow_turret",
+      "name": "Crossbow turret",
+      "creature_type": "construct",
+      "fixed": true,
+      "description": "a crossbow bolted to a swivel, its string cranked back by a clockwork drum",
+      "stats": {
+        "STR": 2,
+        "AGI": 6,
+        "END": 6,
+        "TEC": 6,
+        "WIT": 0,
+        "NRV": 10
+      },
+      "hp": 20,
+      "initiative": 6,
+      "willing_to_yield": false,
+      "side": "traps",
+      "actions": [
+        {
+          "id": "bolt",
+          "name": "bolt",
+          "description": "the turret swivels and looses a bolt at whoever it can see",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 0,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d4"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

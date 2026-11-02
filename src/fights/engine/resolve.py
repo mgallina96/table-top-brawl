@@ -9,7 +9,7 @@ It never decides when a fight ends: it only reports flags (down, dead, back_up, 
 Commands (uv run fights-resolve COMMAND ...)
   act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--item N|NAME] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
-  objects                                                  list the common objects (data/common/objects/)
+  objects                                                  list the common objects (<setting>/common/objects/)
   spawn    NAME [-n COUNT]                                 add instance(s) of a common object to the pool
   options  ATTACKER.json [DEFENDER.json] [--with OTHER.json ...] [--env ...]   list actions usable right now
   range    A.json B.json apart|striking|clinch [--with ...]  set distance between two characters (places them to match)
@@ -19,9 +19,9 @@ Commands (uv run fights-resolve COMMAND ...)
   reset    FILE.json [FILE.json ...]                       back to the starting status; empties the ground
   status   FILE.json [FILE.json ...]                       print current status
 
-Actions: every character can use the common pool in data/common/actions/ (or
+Actions: every character can use the common pool in <setting>/common/actions/ (or
 --common PATH) plus the actions in their own sheet. Legality (stats, range, stamina, conditions,
-scene) is checked here. data/common/actions/, objects/ and creatures/ are folders: every
+scene) is checked here. <setting>/common/actions/, objects/ and creatures/ are folders: every
 .json file in them or their subfolders is loaded, whatever its name, and holds an "actions",
 "objects" or "creatures" list.
 
@@ -36,7 +36,7 @@ One `act` call = the attacker's whole turn: stances cleared and +1 stamina at th
 move (`--to X,Y`, free, up to the fighter's speed), then the action; condition timers and bleeding
 applied at the end.
 
-Grid: fighters stand on the cells of a map (`--map PATH`, default data/maps/arena.json; (0, 0) is the
+Grid: fighters stand on the cells of a map (`--map PATH`, default <setting>/maps/arena.json; (0, 0) is the
 top-left cell). Distance is derived from the cells: next to each other = striking (or clinch, a
 relation between adjacent fighters), two cells or more = apart.
 """  # noqa: E501  --help prints this docstring as written
@@ -66,6 +66,7 @@ from fights.engine import filenames as FN
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import paths, schema
+from fights.engine import settings as ST
 from fights.engine.events import Events
 from fights.engine import steps as S
 from fights.engine.steps import query as Q
@@ -419,8 +420,41 @@ def load_entries(root: str | Path, key: str, ident: Callable[[dict], object]) ->
     The `key` lists of every file under `root` (data_files()), merged, each entry with the file it came from.
     A file is an object with that list; other top-level keys must start with "_" (notes like "_doc"). Two entries
     with the same `ident(entry)` (an id, a name; case doesn't matter) are an error, in the same file or in
-    different ones.
+    different ones. Through layers (settings.Layers) that holds within each layer; a layer's entry replaces an
+    ancestor's with the same identity (in its place), a new one comes after, and a hidden identity is left out.
     """
+    if not (isinstance(root, ST.Layers) and len(root.folders) > 1):
+        return _layer_entries(root.own if isinstance(root, ST.Layers) else root, key, ident)
+    present = [(i, f) for i, f in enumerate(root.folders) if f.exists()]
+    if not present:
+        msg = f"{root.own}: no such folder"
+        raise SystemExit(msg)
+    layers = {i: _layer_entries(f, key, ident) for i, f in present}
+
+    def norm(e: dict) -> str | None:
+        k = ident(e)
+        return k.lower() if isinstance(k, str) else None
+
+    winner: dict[str, tuple[Path, dict]] = {}
+    for i, _ in present:  # own first: the first entry of an identity wins
+        hidden = root.hidden_above(i)
+        for f, e in layers[i]:
+            k = norm(e)
+            if k is not None and k not in winner and k not in hidden:
+                winner[k] = (f, e)
+    out: dict[object, tuple[Path, dict]] = {}
+    for i, _ in reversed(present):  # the deepest layer's order, overrides in place
+        for n, (f, e) in enumerate(layers[i]):
+            k = norm(e)
+            if k is None:  # a malformed identity is the validator's to report: kept as it is
+                out[(i, n)] = (f, e)
+            elif k in winner and k not in out:
+                out[k] = winner[k]
+    return list(out.values())
+
+
+def _layer_entries(root: str | Path, key: str, ident: Callable[[dict], object]) -> list[tuple[Path, dict]]:
+    """load_entries() of one folder (or file): every entry, a repeated identity an error."""
     out, seen = [], {}
     for f in data_files(root):
         try:
@@ -490,14 +524,23 @@ def library(
     """
     if _DEFAULT and common is None and objects is None and creatures is None:
         return _DEFAULT[0]
-    key = (
-        Path(COMMON_PATH if common is None else common),
-        Path(COMMON_OBJECTS_PATH if objects is None else objects),
-        Path(COMMON_CREATURES_PATH if creatures is None else creatures),
+    folders = tuple(
+        given if isinstance(given, ST.Layers) else Path(given)
+        for given in (
+            COMMON_PATH if common is None else common,
+            COMMON_OBJECTS_PATH if objects is None else objects,
+            COMMON_CREATURES_PATH if creatures is None else creatures,
+        )
     )
+    key = tuple(f.key if isinstance(f, ST.Layers) else f for f in folders)  # layers: by every folder and hide
     if key not in _LIBRARIES:
-        _LIBRARIES[key] = Library(*key)
+        _LIBRARIES[key] = Library(*folders)
     return _LIBRARIES[key]
+
+
+def default_library() -> Library | None:
+    """The app's own library use_library() set (None: library() gives the folders' own)."""
+    return _DEFAULT[0] if _DEFAULT else None
 
 
 def use_library(lib: Library | None) -> None:
@@ -515,7 +558,7 @@ def reload_library() -> None:
 
 
 def common_objects() -> list:
-    """Templates of the objects a scene can add to the pool (every file under data/common/objects/)."""
+    """Templates of the objects a scene can add to the pool (every file under <setting>/common/objects/)."""
     return library().objects
 
 
@@ -566,12 +609,12 @@ def tags_problem(req: dict, c: dict, who: str, prefix: str) -> str | None:
 
 
 def check_creature(t: dict) -> str | None:
-    """Why a creature template (from data/common/creatures/) is malformed (schema.CreatureTemplate), or None."""
+    """Why a creature template (from <setting>/common/creatures/) is malformed (schema.CreatureTemplate), or None."""
     return schema.check_creature(t)
 
 
 def common_creatures() -> list:
-    """Templates of the generic creatures a fight can spawn (every file under data/common/creatures/)."""
+    """Templates of the generic creatures a fight can spawn (every file under <setting>/common/creatures/)."""
     return library().creatures
 
 
@@ -1022,7 +1065,7 @@ def held_dice(o: dict, *, thrown: bool = False) -> str:
 
 
 def common_actions() -> list:
-    """The pool every character can use (every file under data/common/actions/)."""
+    """The pool every character can use (every file under <setting>/common/actions/)."""
     return library().actions
 
 
@@ -1942,6 +1985,11 @@ def load_map(path: str | Path | None = None) -> dict:
     return _GRIDS[key]
 
 
+def forget_default_map() -> None:
+    """Forget which file the default map is (another setting is active, a map was renamed)."""
+    _DEFAULT_MAP.clear()
+
+
 def forget_map(path: str | Path) -> None:
     """Drop a map file from the cache (it was saved): the next load_map() of it reads the file again."""
     key = str(Path(path).resolve())
@@ -1999,6 +2047,10 @@ def resolve_scenario_path(
     raw = Path(raw)
     tries = [raw] if raw.is_absolute() else [Path(b) / raw for b in [folder, *bases] if b is not None]
     found = next((p.resolve() for p in tries if exists(p)), None)
+    if found is not None and isinstance(search, ST.Layers) and ST.origin(found, search) is not None:
+        # a file of the setting's layers: the merged view's of that stem (an override wins, a hidden one is gone)
+        hits = [p for p in FN.files_named(found.name, search) if exists(p)]
+        found = hits[0].resolve() if len(hits) == 1 else None
     if found is None and search is not None and FN.is_uuid_name(raw):
         hits = [p for p in FN.files_named(raw.name, search) if exists(p)]
         found = hits[0].resolve() if len(hits) == 1 else None
@@ -2006,13 +2058,17 @@ def resolve_scenario_path(
 
 
 def scenario_map_bases() -> tuple:
-    """The folders a scenario's `map` is looked up in (never the scenario's own: a scenario isn't a map)."""
-    return (MAPS_PATH, paths.DATA, paths.ROOT)  # a scenario says fighters/x.json, alley.json: under data/
+    """The folders a scenario's `map` is looked up in (never the scenario's own: a scenario isn't a map).
+
+    The maps folders of the active chain, then its setting folders (own first), the data root and the project.
+    """
+    maps = ST.layers_of(MAPS_PATH).folders
+    return tuple(dict.fromkeys((*maps, *ST.chain_folders(), paths.DATA, paths.ROOT)))  # "maps/x.json", "alley.json"
 
 
 def scenario_sheet_bases() -> tuple:
-    """The folders a scenario's sheets are looked up in after its own."""
-    return (paths.DATA, paths.ROOT)
+    """The folders a scenario's sheets are looked up in after its own: the active chain's setting folders, own first."""
+    return tuple(dict.fromkeys((*ST.chain_folders(), paths.DATA, paths.ROOT)))
 
 
 def read_json(path: Path, failures: Sequence[tuple[type | tuple, Callable[[Exception], str]]]) -> object:
@@ -2119,7 +2175,7 @@ def default_map_path() -> Path:
 
     Cached per maps folder (forget_map() clears it: a saved map may have been renamed).
     """
-    folder = str(MAPS_PATH)
+    folder = repr(MAPS_PATH)  # layers: every folder
     hit = _DEFAULT_MAP.get(folder)
     if hit is None:
         try:
@@ -8203,7 +8259,7 @@ def parser() -> argparse.ArgumentParser:
     _add_act(sub)
     _add_pool_commands(sub)
     _add_scene_commands(sub)
-    p.add_argument("--common", help="folder (or one file) of common actions (default: data/common/actions/)")
+    p.add_argument("--common", help="folder (or one file) of common actions (default: <setting>/common/actions/)")
     p.add_argument("--map", help="the map: a file or a map's name (default: the map named Arena)")
     p.add_argument(
         "--fight",
@@ -8211,10 +8267,13 @@ def parser() -> argparse.ArgumentParser:
         help="the folder of the fight whose state (statuses and the ground, fight.state) is read and written "
         "(default: data/logs/cli/)",
     )
-    p.add_argument("--common-objects", help="folder (or one file) of common objects (default: data/common/objects/)")
     p.add_argument(
-        "--common-creatures", help="folder (or one file) of common creatures (default: data/common/creatures/)"
+        "--common-objects", help="folder (or one file) of common objects (default: <setting>/common/objects/)"
     )
+    p.add_argument(
+        "--common-creatures", help="folder (or one file) of common creatures (default: <setting>/common/creatures/)"
+    )
+    ST.add_argument(p)
     return p
 
 
@@ -8369,6 +8428,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the command line: open the fight, run the command, return its exit code."""
     p = parser()
     args = p.parse_args(argv)
+    ST.activate_from(p, args)
     by_name(args)
     args.session = open_fight(
         Path(args.fight) if args.fight else CLI_FIGHT,

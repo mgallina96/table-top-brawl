@@ -1,7 +1,7 @@
 # Maps
 
 Every fight happens on a map: a grid of cells, drawn two characters wide, with walls, furniture, doors and hazards.
-Maps are JSON files in `data/maps/` (subfolders too), each named by a uuid (`9b2c4e1a-....json`); a map is known by its
+Maps are JSON files in `data/settings/modern-city/maps/` (subfolders too), each named by a uuid (`9b2c4e1a-....json`); a map is known by its
 `name`. Some of those that come with the project:
 
 | Name | Size | What is in it |
@@ -232,7 +232,7 @@ stair cell climbs on), and the duel starts on the bare top, with no railing and 
 
 ## Tiles and tilesets
 
-How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/tiles/` (uuid files, known by
+How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/settings/base/tiles/` (uuid files, known by
 name):
 
 - `dark` and `light`: coloured tiles, joined walls, floor textures; the fight screen and the editor pick the one that

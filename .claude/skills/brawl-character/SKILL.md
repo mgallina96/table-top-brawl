@@ -19,7 +19,7 @@ You create one JSON sheet per character. You don't run or narrate fights: the us
    Fix every ERROR and rerun. Treat warnings seriously: a stat rebalance or a "looks strong" warning means your draft needs changing, not accepting.
 5. **Deliver** the `<char_name>.json` file(s). In chat: tier, style, stats and initiative in one line, and each peculiar action in one line. Nothing else.
 
-The user drops the file into the project's `data/fighters/`, where it loads under any file name and the command lines find it by the character's name (`uv run fight "Aida Grassi" ...`). The project names its sheets `<uuid4>.json`; `uv run fights-uuid-names` gives a dropped file such a name (and fixes any links to it). So refer to a delivered sheet by the character's name, not its file name.
+The user drops the file into a setting's fighters folder, `data/settings/<setting>/fighters/` (today's city: `data/settings/modern-city/fighters/`), where it loads under any file name and the command lines find it by the character's name (`uv run fight "Aida Grassi" ...`). The project names its sheets `<uuid4>.json`; `uv run fights-uuid-names` gives a dropped file such a name (and fixes any links to it). So refer to a delivered sheet by the character's name, not its file name.
 
 When updating an existing sheet (new peculiar move, changed stats after story events), edit the file's fields into a draft and rebuild. The sheet holds no fight state, so rebuilding never touches an ongoing fight (each fight keeps its own `fight.state`).
 
@@ -54,7 +54,7 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **size** (optional): `small`, `medium` (the default: leave it out), `large` or `huge`. It is the room they take on the map (large 2×2 cells, huge 3×3), and nobody smaller can throw, drag, push, pin or hold them. Almost every person is medium: give `small` to a child-sized character or an animal, `large` only to someone truly giant. Never put a size in `tags`. Actions can ask for sizes with `requires.self_size` / `target_size` (`{"min": "large"}`) and `target_vs_self` (`smaller`, `not_larger`, `same`, `not_smaller`, `larger`).
 
-**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in the repo's `data/common/creatures/` folder, spawned per fight.
+**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in the repo's `data/settings/base/common/creatures/` folder, spawned per fight.
 
 ## Actions
 

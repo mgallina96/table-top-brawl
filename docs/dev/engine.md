@@ -104,7 +104,7 @@ and the lists `before`, `always`, `on_hit`, `on_crit`, `on_miss` of `{"step": TY
 - **Old actions** load through `steps/migrate.py` (`migrate_action()`: pure, idempotent, stdlib only; the skill keeps a
   byte-equal copy, a test checks it; `fights-migrate-actions` rewrites files keeping indent and newlines). It runs
   in every loader and in the editor.
-- Editing `data/common/actions/` or `objects/`: mirror the folder into the skill's `references/common_actions/` /
+- Editing base's `data/settings/base/common/actions/` or `objects/`: mirror the folder into the skill's `references/common_actions/` /
   `common_objects/` (`test_shipped_data.py` checks), so new sheets don't duplicate common moves.
 
 ## The lint and the scenario builder (`balance.py`)

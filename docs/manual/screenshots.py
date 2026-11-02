@@ -36,6 +36,7 @@ from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
+from fights.engine import settings as SET  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
 from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import start as FS  # noqa: E402
@@ -54,7 +55,6 @@ IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7
 FIGHT_SIZE = (160, 45)
 EDITOR_SIZE = (200, 50)
-SHEETS = paths.FIGHTERS
 
 
 # --------------------------------------------------------------------------- steps
@@ -158,7 +158,7 @@ def by_name(name: str, folder: Path) -> str:
 
 def sheet(name: str) -> str:
     """The path of the sheet of fighters/ named `name`."""
-    return by_name(name, SHEETS)
+    return by_name(name, R.FIGHTERS_PATH)
 
 
 def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
@@ -294,13 +294,13 @@ def start_menu(work: Path) -> FS.StartApp:
     for stamp, settings in saved.items():
         (logs / stamp).mkdir(parents=True)
         (logs / stamp / F.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
-    return FS.StartApp(logs=logs, fighters=SHEETS, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH)
+    return FS.StartApp(logs=logs, fighters=R.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH)
 
 
 def scenario_picker(_work: Path) -> F.ScenarioApp:
     """The scenario picker on the shipped scenarios (fight.py with no sheets)."""
     return F.ScenarioApp(
-        F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(SHEETS), folder=R.SCENARIOS_PATH, tiles="dark"
+        F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(R.FIGHTERS_PATH), folder=R.SCENARIOS_PATH, tiles="dark"
     )
 
 
@@ -309,7 +309,7 @@ def editor(_work: Path) -> E.EditorApp:
     app = E.EditorApp(
         R.COMMON_PATH,
         R.COMMON_CREATURES_PATH,
-        SHEETS,
+        R.FIGHTERS_PATH,
         None,
         R.MAPS_PATH,
         tiles="dark",
@@ -350,8 +350,17 @@ def editor_folders(work: Path) -> E.EditorApp:
     tournaments follow the moved files by their uuid names. Mirror off, nothing saved.
     """
     data = work / "data"
-    for sub in ("fighters", "maps", "scenarios", "tournaments", "tiles"):
-        shutil.copytree(paths.DATA / sub, data / sub)
+    for sub, folder in (
+        ("fighters", R.FIGHTERS_PATH),
+        ("maps", R.MAPS_PATH),
+        ("scenarios", R.SCENARIOS_PATH),
+        ("tournaments", R.TOURNAMENTS_PATH),
+        ("tiles", tiles_folder()),
+    ):
+        for f in R.data_files(folder):  # the setting's merged view, laid out as in its folders
+            layer = next(x for x in SET.layers_of(folder).folders if f.is_relative_to(x))
+            (data / sub / f.relative_to(layer)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(f, data / sub / f.relative_to(layer))
     for name, folder in (("Aida Grassi", "act_one"), ("Zoie Ross", "act_one"), ("Lola Corredor", "act_one/extras")):
         moved_into(Path(by_name(name, data / "fighters")), data / "fighters" / folder)
     for name in ("Night Alley", "The Bar"):
@@ -898,8 +907,16 @@ async def shoot(recipe: Recipe, out: Path, work: Path) -> Path:
     return path
 
 
+def tiles_folder() -> Path:
+    """The active tilesets folder (read at call time: settings.activate() sets it)."""
+    from fights.engine import tilesets  # noqa: PLC0415  its constant as settings.activate() left it
+
+    return tilesets.TILES_PATH
+
+
 def run(names: list[str], out: Path) -> list[Path]:
-    """Shoot the named recipes (in RECIPES order) into `out`, each in its own scratch folder."""
+    """Shoot the named recipes (in RECIPES order) into `out`, each in its own scratch folder, in the default setting."""
+    SET.activate(SET.choose(env=False))  # as a program opens it: the default setting's library
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for recipe in [r for r in RECIPES if r.name in names]:

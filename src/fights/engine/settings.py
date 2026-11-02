@@ -1,0 +1,558 @@
+"""Settings: libraries of content that extend one another, and the one a program works in.
+
+A setting is a folder `data/settings/<id>/` holding a `setting.json` (`name`, optional `extends` and `hide`) and the
+folders of each kind (`common/actions`, `fighters`, `maps`, ...). Its library is its own items over its parent's
+merged view, hidden items taken out: `Layers` is that view for one kind, the folders top first, and the loaders
+(filenames.data_files(), resolve.load_entries(), ...) read through it. A data root with no `settings/` folder is one
+setting, `default`, whose folders are the root's own.
+
+activate() points every module constant a command line or a test reassigns at a setting's layers: the one place that
+knows them all (`TARGETS`).
+
+Engine only: no Textual here.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fights.engine import paths
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Iterable, Iterator
+
+DEFAULT_ID = "default"  # the implicit setting of a data root with no settings/ folder
+ENV = "FIGHTS_SETTING"  # the environment variable naming the active setting (after --setting)
+# each kind of item a setting holds: its folder under the setting, as `hide` names it
+KINDS = {
+    "actions": "common/actions",
+    "objects": "common/objects",
+    "creatures": "common/creatures",
+    "fighters": "fighters",
+    "maps": "maps",
+    "tiles": "tiles",
+    "scenarios": "scenarios",
+    "tournaments": "tournaments",
+    "campaigns": "campaigns",
+}
+FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.py)
+    "name": "The setting's name, shown on the start menu, in the editor's title and beside each saved run. The "
+    "folder's name is its id (what `--setting`, `extends` and a save use); either picks it.",
+    "extends": "The id of the setting whose library this one builds on: its items are this setting's too, unless "
+    "this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own.",
+    "hide": "Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds "
+    "`actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, "
+    "`tournaments`, `campaigns` (key: the file name without `.json`).",
+}
+POOLS = ("actions", "objects", "creatures")  # the kinds merged entry by entry (the others file by file, by stem)
+# every module constant activate() points at a setting's layers: (module, attribute, kind); a module not imported yet
+# is skipped (it reads `paths` or resolve's constants when it is)
+TARGETS = (
+    ("fights.engine.resolve", "COMMON_PATH", "actions"),
+    ("fights.engine.resolve", "COMMON_OBJECTS_PATH", "objects"),
+    ("fights.engine.resolve", "COMMON_CREATURES_PATH", "creatures"),
+    ("fights.engine.resolve", "FIGHTERS_PATH", "fighters"),
+    ("fights.engine.resolve", "MAPS_PATH", "maps"),
+    ("fights.engine.resolve", "SCENARIOS_PATH", "scenarios"),
+    ("fights.engine.resolve", "TOURNAMENTS_PATH", "tournaments"),
+    ("fights.engine.resolve", "CAMPAIGNS_PATH", "campaigns"),
+    ("fights.engine.tilesets", "TILES_PATH", "tiles"),
+    ("fights.ui.mapview", "TILES_PATH", "tiles"),
+    ("fights.fight", "FIGHTERS_PATH", "fighters"),
+    ("fights.editor", "FIGHTERS_PATH", "fighters"),
+    ("fights.editor", "TILESETS_PATH", "tiles"),
+)
+
+
+class Layers(Path):
+    """One kind's folders of a setting's chain, its own first, and what each setting of the chain hides.
+
+    As a path it is the own folder (`own`: where the editor writes), so code that only writes or names a folder keeps
+    working; the loaders read every layer. `hides[i]` is what the i-th setting hides from the layers after it: an
+    item of layer i is seen unless a layer before it has its key or hides it.
+    """
+
+    def __init__(self, folders: Iterable[str | Path], hides: Iterable[Iterable[str]] | None = None) -> None:
+        """The layers of these folders (top first), each hiding these keys (any case) from the ones below."""
+        folders = tuple(Path(f) for f in folders)
+        super().__init__(folders[0])
+        self.folders: tuple[Path, ...] = folders
+        given = list(hides) if hides is not None else []
+        self.hides: tuple[frozenset[str], ...] = tuple(
+            frozenset(k.lower() for k in (given[i] if i < len(given) else ())) for i in range(len(folders))
+        )
+
+    def with_segments(self, *segments: str | Path) -> Path:
+        """A path derived from this one (a child, the parent, resolved) is a plain path."""
+        return Path(*segments)
+
+    def __reduce__(self) -> tuple:
+        """Pickled with its layers."""
+        return (Layers, (self.folders, self.hides))
+
+    def __repr__(self) -> str:
+        """The folders, top first."""
+        return f"Layers({[str(f) for f in self.folders]})"
+
+    @property
+    def own(self) -> Path:
+        """The setting's own folder of this kind: where new and overriding items go."""
+        return self.folders[0]
+
+    @property
+    def key(self) -> tuple:
+        """What tells two views apart (the library cache's key)."""
+        return (tuple(str(f) for f in self.folders), self.hides)
+
+    def hidden_above(self, i: int) -> frozenset[str]:
+        """The keys hidden from layer `i` by the layers before it."""
+        return frozenset().union(*self.hides[:i])
+
+
+def layers_of(root: str | Path) -> Layers:
+    """`root` as layers: itself when it is a Layers, else one layer hiding nothing (a per-folder option)."""
+    return root if isinstance(root, Layers) else Layers([root])
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One setting: its id (the folder name), display name, folder, parent id and hides."""
+
+    id: str
+    name: str
+    folder: Path
+    extends: str | None = None
+    hide: tuple[str, ...] = field(default=())
+
+
+def _data(data: str | Path | None) -> Path:
+    """The data root (default: paths.DATA)."""
+    return paths.DATA if data is None else Path(data)
+
+
+def is_tree(data: str | Path | None = None) -> bool:
+    """Whether the data root holds settings (a `settings/` folder) rather than being one setting itself."""
+    return (_data(data) / "settings").is_dir()
+
+
+def read_file(path: Path) -> tuple[dict | None, list[str]]:
+    """A `setting.json`'s value and every reason it is malformed (schema.setting_errors(), bad JSON)."""
+    from fights.engine import schema  # noqa: PLC0415  schema is heavy and settings is read by paths-level code
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        return None, [f"can't read it ({e})"]
+    except ValueError as e:
+        return None, [f"invalid JSON ({e})"]
+    found = schema.setting_errors(data)
+    return (data if not found else None), found
+
+
+def read_settings(data: str | Path | None = None) -> dict[str, Setting]:
+    """Every setting of the data root, by id (a flat root: `default` alone). A malformed file is a SystemExit."""
+    root = _data(data)
+    if not is_tree(root):
+        return {DEFAULT_ID: Setting(DEFAULT_ID, DEFAULT_ID.capitalize(), root)}
+    out = {}
+    for folder in sorted(f for f in (root / "settings").iterdir() if f.is_dir() and not f.name.startswith(".")):
+        path = folder / paths.SETTING_FILE
+        if not path.is_file():
+            continue
+        value, problems = read_file(path)
+        if problems:
+            msg = f"{path}: {problems[0]}"
+            raise SystemExit(msg)
+        assert value is not None  # noqa: S101  read_file() gives a value whenever it finds no problem
+        out[folder.name] = Setting(
+            folder.name, value["name"], folder, value.get("extends"), tuple(value.get("hide") or ())
+        )
+    return out
+
+
+def default_id(data: str | Path | None = None) -> str | None:
+    """`default` of the data root's `settings.json` (None: no file, or no such key)."""
+    root = _data(data)
+    try:
+        value = json.loads((root / "settings.json").read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return None
+    found = value.get("default") if isinstance(value, dict) else None
+    return found if isinstance(found, str) else None
+
+
+def chain(setting: Setting, known: dict[str, Setting]) -> list[Setting]:
+    """The setting and its ancestors, its own first; an unknown parent or a cycle is a SystemExit."""
+    out = [setting]
+    while out[-1].extends is not None:
+        parent = out[-1].extends
+        if parent == setting.id or any(s.id == parent for s in out):
+            through = ", ".join(s.id for s in out[1:]) or setting.id
+            msg = f"settings: {setting.id} extends itself through {through}"
+            raise SystemExit(msg)
+        if parent not in known:
+            msg = f"settings: {out[-1].id} extends {parent!r}, which is no setting (known: {', '.join(known)})"
+            raise SystemExit(msg)
+        out.append(known[parent])
+    return out
+
+
+def hides_of(setting: Setting, kind: str) -> frozenset[str]:
+    """The keys of `kind` the setting's `hide` names (lowercase)."""
+    prefix = f"{kind}/"
+    return frozenset(h[len(prefix) :].lower() for h in setting.hide if h.startswith(prefix))
+
+
+def folder_of(setting: Setting, kind: str) -> Path:
+    """The setting's own folder of `kind` (KINDS)."""
+    return setting.folder / KINDS[kind]
+
+
+def layers(setting: Setting, kind: str, known: dict[str, Setting] | None = None) -> Layers:
+    """`kind`'s layers of the setting: its folder and its ancestors', own first, with each one's hides."""
+    known = read_settings(setting.folder.parent.parent) if known is None and setting.id != DEFAULT_ID else known
+    line = chain(setting, known or {setting.id: setting})
+    return Layers([folder_of(s, kind) for s in line], [hides_of(s, kind) for s in line])
+
+
+def find(name: str, known: dict[str, Setting]) -> Setting | None:
+    """The setting `name` names: its id or its display name, ignoring case."""
+    want = name.strip().lower()
+    return next((s for s in known.values() if want in {s.id.lower(), s.name.lower()}), None)
+
+
+def unknown(name: str, known: dict[str, Setting]) -> str:
+    """The error for a name that is no setting."""
+    return f"unknown setting {name!r} (known: {', '.join(known)})"
+
+
+def choose(name: str | None = None, data: str | Path | None = None, *, env: bool = True) -> Setting:
+    """The setting a program works in: `name` (--setting), else FIGHTS_SETTING, else the default, else the only one.
+
+    `env` False skips the environment (an older save belongs to the default setting). An unknown name, a default
+    naming no setting, or several settings and nothing to choose by is a SystemExit.
+    """
+    known = read_settings(data)
+    for given in (name, (os.environ.get(ENV) or None) if env else None):
+        if given:
+            found = find(given, known)
+            if found is None:
+                raise SystemExit(unknown(given, known))
+            return found
+    wanted = default_id(data)
+    if wanted is not None:
+        if wanted not in known:
+            msg = f"settings.json: the default {wanted!r} is no setting (known: {', '.join(known)})"
+            raise SystemExit(msg)
+        return known[wanted]
+    if len(known) == 1:
+        return next(iter(known.values()))
+    msg = f"several settings ({', '.join(known)}) and no default: give --setting NAME"
+    raise SystemExit(msg)
+
+
+_ACTIVE: list[tuple[Setting, dict[str, Setting]]] = []  # the setting activate() made active, and its known settings
+
+
+def active() -> Setting | None:
+    """The setting activate() made active (None: none was, the modules read `paths`' folders)."""
+    return _ACTIVE[0][0] if _ACTIVE else None
+
+
+def active_id() -> str:
+    """The active setting's id, else the one choose() would take (`default` when that fails)."""
+    if _ACTIVE:
+        return _ACTIVE[0][0].id
+    try:
+        return choose().id
+    except SystemExit:
+        return DEFAULT_ID
+
+
+def chain_folders() -> list[Path]:
+    """The active chain's setting folders, own first (paths.DATA alone when no setting is active)."""
+    if not _ACTIVE:
+        return [paths.DATA]
+    setting, known = _ACTIVE[0]
+    return [s.folder for s in chain(setting, known)]
+
+
+_INSTALLED: dict[tuple[str, str], object] = {}  # what activate() last put in each constant of TARGETS
+
+
+def _default(kind: str) -> Path:
+    """The folder `paths` gives `kind` by default (what a constant of TARGETS holds until activate() sets it)."""
+    return {
+        "actions": paths.COMMON_ACTIONS,
+        "objects": paths.COMMON_OBJECTS,
+        "creatures": paths.COMMON_CREATURES,
+        "fighters": paths.FIGHTERS,
+        "maps": paths.MAPS,
+        "tiles": paths.TILES,
+        "scenarios": paths.SCENARIOS,
+        "tournaments": paths.TOURNAMENTS,
+        "campaigns": paths.CAMPAIGNS,
+    }[kind]
+
+
+def activate(setting: Setting, known: dict[str, Setting] | None = None) -> None:
+    """Make `setting` the active one: every constant of TARGETS points at its layers, the libraries are read anew.
+
+    A constant is replaced only while it holds its default or what activate() put there: one set on purpose (a test,
+    a caller pointing one kind at a folder) is left alone. Switching from another active setting also drops the app's
+    own library (resolve.use_library()).
+    """
+    if known is None:
+        known = read_settings(setting.folder.parent.parent) if setting.id != DEFAULT_ID else {setting.id: setting}
+    from fights.engine import resolve, tilesets  # noqa: PLC0415  imported so their constants are set now
+
+    for module, attr, kind in TARGETS:
+        if (m := sys.modules.get(module)) is None:
+            continue
+        current = getattr(m, attr)
+        if current is _default(kind) or current is _INSTALLED.get((module, attr)):
+            _INSTALLED[module, attr] = value = layers(setting, kind, known)
+            setattr(m, attr, value)
+    switching = bool(_ACTIVE) and _ACTIVE[0][0] != setting
+    _ACTIVE[:] = [(setting, known)]
+    if switching:
+        resolve.use_library(None)
+    resolve.reload_library()
+    resolve.forget_default_map()
+
+
+@contextlib.contextmanager
+def using(setting: Setting, known: dict[str, Setting] | None = None) -> Iterator[Setting]:
+    """`setting` active for the block (the lint of every setting), then everything as it was."""
+    from fights.engine import resolve  # noqa: PLC0415  resolve imports this module
+
+    saved = [(m, a, getattr(sys.modules[m], a)) for m, a, _ in TARGETS if m in sys.modules]
+    before, lib, installed = list(_ACTIVE), resolve.default_library(), dict(_INSTALLED)
+    activate(setting, known)
+    try:
+        yield setting
+    finally:
+        for m, a, value in saved:
+            setattr(sys.modules[m], a, value)
+        _ACTIVE[:] = before
+        _INSTALLED.clear()
+        _INSTALLED.update(installed)
+        resolve.reload_library()
+        resolve.use_library(lib)
+        resolve.forget_default_map()
+
+
+MIRRORED = "base"  # the setting whose common actions and objects the brawl-character skill mirrors
+
+
+def mirrors(setting: Setting | None = None) -> bool:
+    """Whether saving a common file of `setting`'s own folder (default: the active one) updates the skill's mirror.
+
+    The base setting's do; so does a flat data root's (its one setting is the library); no other setting's does.
+    """
+    setting = setting or active()
+    return setting is None or setting.id in (MIRRORED, DEFAULT_ID)
+
+
+def snapshot() -> tuple:
+    """Everything activate() changes (the constants, the active setting): restore() puts it back (the tests)."""
+    values = [(m, a, getattr(sys.modules[m], a)) for m, a, _ in TARGETS if m in sys.modules]
+    return values, list(_ACTIVE), dict(_INSTALLED)
+
+
+def restore(saved: tuple) -> None:
+    """Put back what snapshot() took."""
+    values, active_, installed = saved
+    for m, a, value in values:
+        setattr(sys.modules[m], a, value)
+    _ACTIVE[:] = active_
+    _INSTALLED.clear()
+    _INSTALLED.update(installed)
+
+
+def problems(data: str | Path | None = None) -> tuple[list[str], list[str]]:
+    """The setting lint: (errors, warnings) of the data root's settings.
+
+    Errors: a `setting.json` that is invalid, an `extends` naming no setting, a cycle, a `hide` entry that isn't
+    `<kind>/<key>` with a kind of KINDS, a `settings.json` default naming no setting. Warnings: a `hide` naming nothing
+    inherited, or an item the setting defines itself.
+    """
+    root = _data(data)
+    if not is_tree(root):
+        return [], []
+    errors: list[str] = []
+    warnings: list[str] = []
+    known: dict[str, Setting] = {}
+    for folder in sorted(f for f in (root / "settings").iterdir() if f.is_dir() and not f.name.startswith(".")):
+        path = folder / paths.SETTING_FILE
+        if not path.is_file():
+            continue
+        value, found = read_file(path)
+        if found:
+            errors += [f"{path}: {p}" for p in found]
+            continue
+        assert value is not None  # noqa: S101  read_file() gives a value whenever it finds no problem
+        known[folder.name] = Setting(
+            folder.name, value["name"], folder, value.get("extends"), tuple(value.get("hide") or ())
+        )
+    wanted = default_id(root)
+    if wanted is not None and wanted not in known:
+        errors.append(f"settings.json: the default {wanted!r} is no setting (known: {', '.join(known)})")
+    for s in known.values():
+        try:
+            chain(s, known)
+        except SystemExit as e:
+            errors.append(str(e))
+            continue
+        for h in s.hide:
+            kind, sep, key = h.partition("/")
+            if not sep or not key or kind not in KINDS:
+                errors.append(f"{s.id}: hide {h!r} is not <kind>/<key> (kinds: {', '.join(KINDS)})")
+                continue
+            warn = _hide_warning(s, known, kind, key)
+            if warn:
+                warnings.append(f"{s.id}: hide {h!r} {warn}")
+    return list(dict.fromkeys(errors)), warnings
+
+
+def _hide_warning(setting: Setting, known: dict[str, Setting], kind: str, key: str) -> str | None:
+    """Why a valid hide is useless: it names the setting's own item, or nothing inherited (None: it hides something)."""
+    if key.lower() in item_keys(folder_of(setting, kind), kind):
+        return "names an item the setting defines itself"
+    if setting.extends is None or setting.extends not in known:
+        return "names nothing inherited"
+    parent = layers(known[setting.extends], kind, known)
+    return None if key.lower() in view_keys(parent, kind) else "names nothing inherited"
+
+
+def item_keys(folder: Path, kind: str) -> set[str]:
+    """The keys (lowercase) of the items in one folder of `kind`: entry identities for a pool, else file stems."""
+    from fights.engine import filenames as FN  # noqa: PLC0415  filenames imports this module
+
+    if not folder.exists():
+        return set()
+    files = FN.data_files(folder)
+    if kind not in POOLS:
+        return {f.stem.lower() for f in files}
+    out = set()
+    for f in files:
+        try:
+            value = json.loads(f.read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            continue
+        for e in value.get(kind, []) if isinstance(value, dict) else []:
+            k = entry_key(kind, e)
+            if k is not None:
+                out.add(k)
+    return out
+
+
+def entry_key(kind: str, entry: object) -> str | None:
+    """A pool entry's identity (lowercase): an action's or creature's `id`, an object's `name`."""
+    if not isinstance(entry, dict):
+        return None
+    k = entry.get("name" if kind == "objects" else "id")
+    return k.lower() if isinstance(k, str) else None
+
+
+def view_keys(view: Layers, kind: str) -> set[str]:
+    """The keys (lowercase) the merged view of `kind` holds."""
+    out: set[str] = set()
+    for i, folder in enumerate(view.folders):
+        hidden = view.hidden_above(i)
+        out |= {k for k in item_keys(folder, kind) if k not in hidden}
+    return out
+
+
+def origin(path: str | Path, view: Layers) -> int | None:
+    """The index of the layer of `view` a file lies under (None: under none)."""
+    p = Path(path).resolve()
+    for i, folder in enumerate(view.folders):
+        if p.is_relative_to(folder.resolve()):
+            return i
+    return None
+
+
+def setting_of_folder(folder: Path) -> str:
+    """The id of the setting a layer folder belongs to (its folder under settings/), else the folder's name."""
+    parts = folder.resolve().parts
+    for i in reversed(range(len(parts) - 1)):  # the last one: the project's own folder may be called settings
+        if parts[i] == "settings":
+            return parts[i + 1]
+    return folder.name
+
+
+def add_argument(p: argparse.ArgumentParser) -> None:
+    """A command line's `--setting NAME`."""
+    p.add_argument(
+        "--setting",
+        metavar="NAME",
+        help=f"the setting to work in: its id or name (default: ${ENV}, else data/settings.json's default)",
+    )
+
+
+def activate_from(p: argparse.ArgumentParser, args: argparse.Namespace) -> Setting:
+    """The setting `--setting` (or the environment, or the default) names, made active; a bad one is p.error().
+
+    With `--resume DIR`, the run's own setting (for_run()): a `--setting` naming another one is refused.
+    """
+    try:
+        resume = getattr(args, "resume", None)
+        given = getattr(args, "setting", None)
+        setting = for_run(resume, given) if resume else choose(given)
+        activate(setting)
+    except SystemExit as e:
+        p.error(str(e))
+    return setting
+
+
+RUN_FILES = ("campaign.json", "tournament.json", "fight.settings")  # the files a run's folder records its setting in
+
+
+def run_setting(folder: str | Path) -> str | None:
+    """The setting id a run's folder records (its campaign, tournament or fight file's `setting`; None: none).
+
+    A file that can't be read is a SystemExit naming it.
+    """
+    for name in RUN_FILES:
+        path = Path(folder) / name
+        if not path.is_file():
+            continue
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            msg = f"{path}: can't be read ({e})"
+            raise SystemExit(msg) from e
+        found = value.get("setting") if isinstance(value, dict) else None
+        return found if isinstance(found, str) else None
+    return None
+
+
+def for_run(folder: str | Path, name: str | None = None, data: str | Path | None = None) -> Setting:
+    """The setting a run resumes in: the one its folder records, else the default one.
+
+    A recorded setting that doesn't exist, or a `name` (--setting) naming another setting, is a SystemExit.
+    """
+    known = read_settings(data)
+    saved = run_setting(folder)
+    if saved is None:
+        setting = choose(None, data, env=False)
+    elif saved in known:
+        setting = known[saved]
+    else:
+        raise SystemExit(unknown(saved, known))
+    if name:
+        other = find(name, known)
+        if other is None:
+            raise SystemExit(unknown(name, known))
+        if other.id != setting.id:
+            msg = f"this run belongs to the setting {setting.id}"
+            raise SystemExit(msg)
+    return setting

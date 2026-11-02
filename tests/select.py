@@ -80,6 +80,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_scramble.py", frozenset({FIGHT})),
     ("tests/test_size_screens.py", frozenset({FIGHT})),
     ("tests/test_start_menu.py", frozenset({FIGHT})),
+    ("tests/test_start_menu_settings.py", frozenset({FIGHT})),
     ("tests/test_summary.py", frozenset({FIGHT})),
     ("tests/test_panel_keys_fight.py", frozenset({FIGHT})),
     ("tests/test_ticks.py", frozenset({FIGHT})),
@@ -92,6 +93,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/vocab.py", BOTH),
     ("src/fights/engine/tilesets.py", BOTH),
     ("src/fights/engine/paths.py", BOTH),
+    ("src/fights/engine/settings.py", BOTH),  # the active setting: both apps' folders and libraries
     ("src/fights/ui/panels.py", BOTH),  # the panel keys of both apps
     ("src/fights/ui/ticks.py", BOTH),  # the checkboxes and selection lists of both apps
     ("src/fights/engine/tournament.py", BOTH),  # the bracket and the editor's tournament form

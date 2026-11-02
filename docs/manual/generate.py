@@ -20,7 +20,8 @@ is rewritten. NAME is one of:
   TournamentTeam) with
   tournament.FIELD_HELP;
 - `campaign-fields` (campaigns.md): a campaign file's fields (schema.Campaign, Party, Step, Ending) with
-  campaign.FIELD_HELP.
+  campaign.FIELD_HELP;
+- `setting-fields` (settings.md): a setting's `setting.json` fields (schema.SettingFile) with settings.FIELD_HELP.
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
 """
@@ -49,6 +50,7 @@ from fights.ui.editor import tournaments as editor_tournaments
 from fights.ui.editor import tree as editor_tree
 from fights.engine import events as EV
 from fights.engine import schema as S
+from fights.engine import settings as SET
 from fights.engine import steps as ST
 from fights.ui.editor import steps as ES
 from fights.engine import tournament as T
@@ -77,6 +79,7 @@ PAGES = {
     "object-fields": "objects.md",
     "tournament-fields": "tournaments.md",
     "campaign-fields": "campaigns.md",
+    "setting-fields": "settings.md",
 }
 SKILL_SCHEMA = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "action_schema.md"
 ALSO_IN = {"action-steps": (SKILL_SCHEMA,)}  # sections that a page outside the manual carries too
@@ -145,6 +148,7 @@ FIGHT_MODULES = (
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "StartApp",
     "HomeScreen",
+    "SettingScreen",
     "MenuScreen",
     "FighterPickScreen",
     "TournamentPickScreen",
@@ -393,6 +397,15 @@ def tournament_fields_section() -> list[str]:
     return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in T.FIELD_HELP.items() if n in names]
 
 
+def setting_fields_section() -> list[str]:
+    """The `setting-fields` section: the fields of a setting's setting.json, with what they do."""
+    if missing := sorted(n for n in S.SETTING_FIELDS if n not in SET.FIELD_HELP):
+        msg = f"generate.py: setting fields with no help in settings.FIELD_HELP: {missing}"
+        raise SystemExit(msg)
+    out = ["| Field | What it does |", "| --- | --- |"]
+    return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in SET.FIELD_HELP.items() if n in S.SETTING_FIELDS]
+
+
 def campaign_fields_section() -> list[str]:
     """The `campaign-fields` section: the fields of a campaign file, its party, a step and an ending."""
     names = [
@@ -418,6 +431,7 @@ SECTIONS = {
     "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
     "tournament-fields": tournament_fields_section,
     "campaign-fields": campaign_fields_section,
+    "setting-fields": setting_fields_section,
 }
 
 

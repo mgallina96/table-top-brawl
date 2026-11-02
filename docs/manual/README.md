@@ -31,7 +31,8 @@ New here? Start with [Getting started](getting-started.md).
 7. [Tournaments](tournaments.md#writing-one): tournament files and which scenarios can be a round.
 8. [Campaigns](campaigns.md#making-one): campaign files, flags and branching, the checks.
 9. [The editor](editor.md): editing all of the above, with checks and balance figures.
-10. [The command line](command-line.md): `python -m fights.engine.resolve`, for narrators who drive fights themselves.
+10. [Settings](settings.md): libraries of content that build on each other (Base, Modern City), and choosing one.
+11. [The command line](command-line.md): `python -m fights.engine.resolve`, for narrators who drive fights themselves.
 
 [How the rules work](rules.md) and [Keys](keys.md) are for both: players want to know why a blow missed, and
 creators need the rules to write actions.

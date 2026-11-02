@@ -141,3 +141,34 @@ setting chain (a child's scenario may name a base map). Flat roots as today.
 3. Old fight folders in `data/logs/` resume through `find_moved()` without rewriting; no migration script.
 
 Rollback: move the folders back; saves written in between carry a `setting` key that older code may need to drop.
+
+## What changed in practice
+
+- **`Layers` is a `Path` subclass** (its value is the own folder) instead of a separate value: code that only names or
+  writes a folder (`TILES_PATH / f"{key}.json"`, `FN.new_path(folder)`, error messages) kept working unchanged, and
+  only the loaders learnt to read every layer. `Path(layers)` drops the other layers, so the editor's roots and the
+  fight screen's folder options keep the object as it is.
+- **Hides are per layer** (`Layers.hides[i]` hides from the layers after setting i), not one set of hidden keys: one
+  set could not let a grandchild define a key its parent hides ("A grandchild brings it back").
+- **`activate()` replaces a constant only while it holds its default or what `activate()` set last**: a test (or a
+  caller) that points one constant at a folder keeps it. conftest restores everything after each test
+  (`settings.snapshot()` / `restore()`). The app's own library is dropped only when switching from another active
+  setting. `paths.py`'s kind constants are the first folder of that kind along the default setting's chain, so code
+  that never activates a setting (a script importing `resolve`) still reads the shipped content.
+- **No "unknown action" lint for sheets**: sheets carry their own actions and never list common ones, so "a child
+  sheet listing jab fails the lint with an unknown action" has nothing to check; the test asserts the child's library
+  has no `jab` (and a scenario on a hidden map fails, which is the same mechanism for links).
+- **`fights-balance --lint`** is new: the program had no lint command; it prints the setting lint and each setting's
+  library errors (`balance.setting_errors()`, `library_errors()`; the latter is what `test_shipped_data.py` used to
+  carry itself). The editor shows the setting lint's errors when it opens.
+- **The editor never writes an inherited pool file**: on ctrl+s, `Inherit.before_save()` diffs it against the disk;
+  changed or new entries go to the own pool file, missing ones into `hide`. A dropped pool override brings the
+  inherited entry back at once; a dropped one-file override deletes the own copy, and the inherited file shows again
+  the next time the editor opens. An inherited common file's node is also marked "from base".
+- **Mirroring** happens when the active setting is `base`, or the data root is flat (the test fixtures):
+  `settings.mirrors()`.
+- **The start menu** keeps its own setting: after a resumed run (activated in its own setting) the menu activates the
+  one it had again; a folder given on the command line (`--fighters DIR`, ...) stays when another setting is picked.
+- **Screenshots** activate the default setting first, so the shots show "Modern City" and the inherited marks.
+- `tests/fixtures/settings/` holds all of the flat fixture's common data in `base`, two maps and a sheet, and a
+  `child` with a sheet and a scenario on base's alley; `child` is the default.

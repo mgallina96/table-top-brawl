@@ -12,13 +12,13 @@ There are two formats:
 The entrants are single fighters (**participants**) or **teams** of fighters who fight together: a team match is one
 fight with both teams in the scenario.
 
-Tournaments are JSON files in `data/tournaments/`. Three ship: the Back Alley Cup (a knockout of sixteen, from the
+Tournaments are JSON files in `data/settings/modern-city/tournaments/`. Three ship: the Back Alley Cup (a knockout of sixteen, from the
 court to the death pit, whose final is a [high-risk round](#high-risk-rounds)), the Roster Round Robin (six of the roster over five matchdays, then a playoff of four) and the
 Crew Clash (four crews of two in a knockout).
 
 ## Playing one
 
-The start menu's **New** → **New tournament** lists the tournaments of `data/tournaments/` (or `--tournaments DIR`), a summary
+The start menu's **New** → **New tournament** lists the tournaments of `data/settings/modern-city/tournaments/` (or `--tournaments DIR`), a summary
 of the highlighted one beside the list: its format, the entrants and who the AI plays at the start, the rounds with
 their scenarios, recovery and the playoff. One with a problem is dimmed with its first error and can't start. Enter
 starts the highlighted one, as `--tournament` does; Esc goes back to the menu. When you quit the bracket, the menu
@@ -272,14 +272,14 @@ of two sides"); a tournament naming a scenario that breaks one doesn't load.
 
 ![The editor's tournament form on the Back Alley Cup](images/editor-tournament.svg)
 
-`uv run editor` has a **Tournaments** section (`--tournaments DIR`, default `data/tournaments/`): highlight it and press
+`uv run editor` has a **Tournaments** section (`--tournaments DIR`, default `data/settings/modern-city/tournaments/`): highlight it and press
 ctrl+n (New) for a new one, or open one to edit it. Copy and Delete work as for the other records.
 
 The form edits the name, the seed and the round limit, then:
 
 - **format**: knockout or round robin; **full recovery**: ticked, every match starts everyone fresh;
 - **entrants**: participants or teams. Switching with entrants in the list asks first, then drops them;
-- **Participants**: `+ participant` adds a fighter (from `data/fighters/`) or a creature (a fighter already in is
+- **Participants**: `+ participant` adds a fighter (from `data/settings/modern-city/fighters/`) or a creature (a fighter already in is
   dimmed: each enters once; a creature any number of times); `remove`, `↑` and `↓`
   remove or move the selected one; `AI / you` says whether the AI plays them when the tournament starts (the
   column after the number). Hover a row to see its sheet file, or its creature id;

@@ -5,12 +5,12 @@ Whatever happens in one fight goes on into the next. The party carries its wound
 stays dead, and where the story goes next depends on whether you won and on what you did (let the alpha wolf go, or
 not). A campaign can branch and end in more than one way.
 
-Campaigns are JSON files in `data/campaigns/`. One ships: **Night Shift**, a party of two through Dogs in the Alley,
+Campaigns are JSON files in `data/settings/modern-city/campaigns/`. One ships: **Night Shift**, a party of two through Dogs in the Alley,
 Wolves in the Park and, if the alpha wolf gets away, Up on the Mezzanine.
 
 ## Playing one
 
-The start menu's **New** → **New campaign** lists the campaigns of `data/campaigns/` (or `--campaigns DIR`), with a
+The start menu's **New** → **New campaign** lists the campaigns of `data/settings/modern-city/campaigns/` (or `--campaigns DIR`), with a
 summary of the highlighted one beside the list: its briefing, how big the party is and who it can be picked from, and
 how many steps and endings it has. One with a problem is dimmed with its first error and can't start. Enter starts the
 highlighted one, as `--campaign` does; Esc goes back to the menu.
@@ -167,7 +167,7 @@ sides), and its preset ids are what `sets` can name. The briefings and texts are
 
 ![The editor's campaign form on Night Shift](images/editor-campaign.svg)
 
-The editor's **Campaigns** section lists the campaigns of `data/campaigns/` (or `--campaigns DIR`); see
+The editor's **Campaigns** section lists the campaigns of `data/settings/modern-city/campaigns/` (or `--campaigns DIR`); see
 [The editor](editor.md#campaigns). The form edits the name, the briefing, the party's size and roster (fighters and
 creatures added, removed, moved up and down; no roster means anyone can come) and the start step. The steps are edited
 one at a time: pick one in the step list, add, remove or move it. Each has its id, its scenario (picked from the

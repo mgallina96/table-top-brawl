@@ -1,6 +1,6 @@
 """The editor's map area (editor.py, mode "map"): the map form, the painter, the palette and the legend panel.
 
-A map (data/maps/*.json) is rows of glyphs and a legend (glyph -> what it is). The form edits its name, tags and
+A map (<setting>/maps/*.json) is rows of glyphs and a legend (glyph -> what it is). The form edits its name, tags and
 size; the painter paints glyphs on it (fill, outline, line, eyedropper); the palette picks the glyph and the legend
 panel under it edits that entry (more... opens LegendDetailScreen). New, Copy and Delete of a map, and its JSON, are
 here too.

@@ -1,6 +1,6 @@
 # Characters
 
-A character is a JSON sheet in `data/fighters/`, one file per character: who they are, their stats with a reason for each,
+A character is a JSON sheet in `data/settings/modern-city/fighters/`, one file per character: who they are, their stats with a reason for each,
 and the moves that are theirs alone. Its file has a uuid name (`9b2c4e1a-....json`); the character's `name` is what the
 screens show and what the command lines take (`uv run fight "Pete Rammer" "Aida Grassi"`). A sheet is only a definition. Fights never write it: each fight keeps its own
 record of everyone's HP and conditions in its folder, so the same character can be fresh in one fight and down in
@@ -11,14 +11,14 @@ another.
 - **The `brawl-character` skill** (in `.claude/skills/brawl-character/`) turns a character profile, any text about
   who they are, into a sheet: tier, stats with reasons, style, initiative, a few peculiar actions tied to their story.
   Ask Claude for "a fight sheet for this character" and paste the profile. The skill checks the sheet with its own
-  builder script before handing it over. It delivers `<name>.json`: drop it into `data/fighters/`, where it loads as it
+  builder script before handing it over. It delivers `<name>.json`: drop it into `data/settings/modern-city/fighters/`, where it loads as it
   is (and by its name on the command line); `uv run fights-uuid-names` then gives it a uuid name like the others.
 - **The editor** (`uv run editor`): highlight Fighters and press New (ctrl+n), give a name, a tier and a
   style, and the editor makes the sheet: every stat at the tier's average, initiative, HP and stamina as the builder
   computes them, no own actions yet. Then edit it in the form, with help on every field, checks as you type and their
   strength rating; add their moves under them in the tree. Copy duplicates a fighter ("<name> copy", a file of its own),
   Delete removes the sheet on the next save. [The editor](editor.md) explains it.
-- **By hand**, following the fields below (any file name in `data/fighters/` loads). `uv run pytest tests/test_data.py` checks every sheet in `data/fighters/`.
+- **By hand**, following the fields below (any file name in `data/settings/modern-city/fighters/` loads). `uv run pytest tests/test_data.py` checks every sheet in `data/settings/modern-city/fighters/`.
 
 ## What a sheet holds
 
@@ -66,7 +66,7 @@ The **style** (brawler, grappler, dodger, trickster, tank) is a note for you and
 ### Starting status
 
 HP is 18 + 2 × END and stamina 10 + END; `starting_status` records them, and what the character holds when a fight
-starts (`holding`: an object from `data/common/objects/`, or one of their own, or `null`). `pack` is what they carry
+starts (`holding`: an object from `data/settings/base/common/objects/`, or one of their own, or `null`). `pack` is what they carry
 but don't hold: a list of objects (a bandage, a spare knife), at most 2 × STR + 2 of weight and nothing bulky, which
 the sheet's checks say ([Inventory](objects.md#inventory)); without it they carry nothing. `worn` is the equipment
 they have on (a helmet, a leather jacket): one piece per slot and two accessories, weighing in the pack's load with
@@ -116,7 +116,7 @@ From the command line:
 
 ```bash
 uv run fights-rating "Pete Rammer"
-uv run fights-rating data/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
+uv run fights-rating data/settings/modern-city/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
 uv run fights-rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
 ```
 
@@ -187,7 +187,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 
 | Field | Kind | What it does |
 | --- | --- | --- |
-| starting with (`starting_status.holding`) | an object | An object in hand when the fight starts (from data/common/objects/), or nothing. A personal object written by the builder is kept as is. |
+| starting with (`starting_status.holding`) | an object | An object in hand when the fight starts (from <setting>/common/objects/), or nothing. A personal object written by the builder is kept as is. |
 | `starting_status.pack` | object names | What they carry but don't hold when the fight starts: common objects by name, comma separated (bandage, pocket knife); a personal object already there is kept by its name. The pack holds 2 x STR + 2 of weight (a light object 1, a heavy one 8, else 1 + its STR requirement, at least 2); nothing bulky. Empty: nothing. |
 | `starting_status.worn` | object names | The equipment they wear when the fight starts: common objects tagged equipment by name, comma separated (motorcycle helmet, leather jacket); a personal piece already there is kept by its name. One piece per slot (head, body, hands, feet), two accessories; worn pieces weigh in the pack's load. Empty: nothing. |
 

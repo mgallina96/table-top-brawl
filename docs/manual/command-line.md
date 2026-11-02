@@ -5,8 +5,18 @@ another program run it) and turn each outcome into prose. It rolls the dice, kee
 outcome as JSON. It never decides when a fight ends: it raises flags, and you decide.
 
 A sheet is given by its fighter's name (any case, quoted when it has a space) or by its file: `"Aida Grassi"`,
-`"aida grassi"` and `data/fighters/<file>.json` are the same sheet, and globs such as `data/fighters/*.json` work. Maps
+`"aida grassi"` and `data/settings/modern-city/fighters/<file>.json` are the same sheet, and globs such as `data/settings/modern-city/fighters/*.json` work. Maps
 (`--map`) are found by name too. The examples use Aida Grassi and Zoie Ross; any sheets do.
+
+Every program works in one setting ([Settings](settings.md)): `--setting NAME` on `fight`, `editor`, `fights-resolve`,
+`fights-rating` and `fights-balance` (the id or the name, any case), else the `FIGHTS_SETTING` environment variable,
+else the default in `data/settings.json`. Names are looked up in that setting's library, its parent's included.
+
+```bash
+uv run fights-resolve --setting base creatures
+FIGHTS_SETTING=base uv run fight --creature wolf --creature wolf
+uv run fights-balance --lint          # the settings and every setting's library: errors and warnings
+```
 
 ## A fight on the command line
 
@@ -519,7 +529,7 @@ party screen, then its campaign screen), `--campaigns DIR` says where to find th
 folder goes on with it.
 
 ```bash
-uv run fight --campaign "Night Shift" --campaigns data/campaigns
+uv run fight --campaign "Night Shift" --campaigns data/settings/modern-city/campaigns
 uv run fight --resume data/logs/2026-11-01_201500_campaign
 ```
 

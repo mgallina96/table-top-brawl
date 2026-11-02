@@ -20,6 +20,7 @@ import uuid
 from pathlib import Path
 
 from fights.engine import paths
+from fights.engine import settings as ST
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 FOLDERS = ("fighters", "maps", "scenarios", "tournaments", "tiles")  # the one-file items' folders under data/
@@ -42,18 +43,8 @@ def new_path(folder: str | Path) -> Path:
             return p
 
 
-def data_files(root: str | Path) -> list[Path]:
-    """Every .json file under `root`, recursively, in path order.
-
-    Every .json file under `root`, recursively, in path order (so the merged list is stable); hidden files
-    and folders are skipped. A file `root` is just itself.
-    """
-    root = Path(root)
-    if root.is_file():
-        return [root]
-    if not root.is_dir():
-        msg = f"{root}: no such folder"
-        raise SystemExit(msg)
+def _folder_files(root: Path) -> list[Path]:
+    """Every .json file under one folder, recursively, in path order, hidden files and folders skipped."""
     return sorted(
         (
             f
@@ -64,9 +55,55 @@ def data_files(root: str | Path) -> list[Path]:
     )
 
 
+def data_files(root: str | Path) -> list[Path]:
+    """Every .json file under `root`, recursively, in path order.
+
+    Every .json file under `root`, recursively, in path order (so the merged list is stable); hidden files
+    and folders are skipped. A file `root` is just itself. Layers (settings.Layers) merge by file stem: the deepest
+    layer's order, a layer's own file replacing an ancestor's of the same stem in place, its new stems after, a
+    hidden stem left out; a missing layer folder is skipped (all of them missing: the usual error).
+    """
+    if isinstance(root, ST.Layers) and len(root.folders) > 1:
+        present = [(i, f) for i, f in enumerate(root.folders) if f.is_dir()]
+        if not present:
+            msg = f"{root.own}: no such folder"
+            raise SystemExit(msg)
+        winner: dict[str, Path] = {}
+        for i, folder in present:  # own first: the first file of a stem wins
+            hidden = root.hidden_above(i)
+            for f in _folder_files(folder):
+                k = f.stem.lower()
+                if k not in winner and k not in hidden:
+                    winner[k] = f
+        order: dict[str, Path] = {}
+        for _, folder in reversed(present):  # the deepest layer's order, overrides in place
+            for f in _folder_files(folder):
+                k = f.stem.lower()
+                if k in winner and k not in order:
+                    order[k] = winner[k]
+        return list(order.values())
+    root = Path(root.own if isinstance(root, ST.Layers) else root)
+    if root.is_file():
+        return [root]
+    if not root.is_dir():
+        msg = f"{root}: no such folder"
+        raise SystemExit(msg)
+    return _folder_files(root)
+
+
 def files_named(name: str, root: str | Path | None) -> list[Path]:
-    """Every file called `name` under `root` (data_files(): subfolders, hidden ones skipped); [] without the folder."""
-    if root is None or not Path(root).is_dir():
+    """Every file called `name` under `root` (data_files(): subfolders, hidden ones skipped); [] without the folder.
+
+    Through layers, the merged view's file of that name (an override counting once, a hidden one never).
+    """
+    if root is None:
+        return []
+    if isinstance(root, ST.Layers) and len(root.folders) > 1:
+        try:
+            return [f for f in data_files(root) if f.name == name]
+        except SystemExit:
+            return []
+    if not Path(root).is_dir():
         return []
     return [f for f in data_files(root) if f.name == name]
 
@@ -75,8 +112,8 @@ def find_moved(path: str | Path, root: str | Path | None) -> Path | None:
     """The file `path` names, followed when it moved to another subfolder of `root`.
 
     `path` itself when it is a file; else, when its name is a uuid name (`<uuid4>.json`, unique by construction), the
-    single file of that name under `root` (resolved); None when there is none, or several (a botched copy), or the
-    name is a readable one (two `alley.json` may coexist, so it is never searched).
+    single file of that name under `root` (resolved; through layers, the merged view's); None when there is none, or
+    several (a botched copy), or the name is a readable one (two `alley.json` may coexist, so it is never searched).
     """
     p = Path(path)
     if p.is_file():
@@ -132,13 +169,30 @@ def _key(p: str | Path) -> str:
     return os.path.normcase(os.path.abspath(p))  # noqa: PTH100  abspath: `..` collapsed, no symlink followed
 
 
+def tops(data: str | Path) -> list[Path]:
+    """The folders laid out like a data root under `data`: each setting's (data/settings/<id>/), else `data` itself."""
+    tree = Path(data) / "settings"
+    if tree.is_dir():
+        return sorted(d for d in tree.iterdir() if d.is_dir() and not d.name.startswith("."))
+    return [Path(data)]
+
+
+def bases_of(data: Path, folder: Path) -> list[Path]:
+    """The folders a link in a file of `folder` is tried against: it, every setting's maps and folder, data/, ROOT."""
+    return [folder, *(t / "maps" for t in tops(data)), *tops(data), data, data.parent]
+
+
 def plan(data: str | Path) -> list[tuple[Path, Path]]:
-    """(old, new) for every file of the item folders under `data` whose stem is not a uuid4, in path order."""
+    """(old, new) for every file of the item folders whose stem is not a uuid4, in path order.
+
+    The item folders of the data root `data`, or of each of its settings (tops()).
+    """
     out = []
-    for folder in FOLDERS:
-        root = Path(data) / folder
-        if root.is_dir():
-            out += [(f, new_path(f.parent)) for f in data_files(root) if not is_uuid_name(f)]
+    for top in tops(data):
+        for folder in FOLDERS:
+            root = top / folder
+            if root.is_dir():
+                out += [(f, new_path(f.parent)) for f in data_files(root) if not is_uuid_name(f)]
     return out
 
 
@@ -163,8 +217,10 @@ class Links:
         """The renames by old path, and the renamed scenarios' stems."""
         self.data = data
         self.by_path = {_key(old): new for old, new in renames}
-        scenarios = data / "scenarios"
-        self.stems = {old.stem.lower(): new.stem for old, new in renames if old.is_relative_to(scenarios)}
+        scenarios = [t / "scenarios" for t in tops(data)]
+        self.stems = {
+            old.stem.lower(): new.stem for old, new in renames if any(old.is_relative_to(s) for s in scenarios)
+        }
 
     def path(self, s: str, bases: list[Path]) -> str | None:
         """`s` with its file renamed when it is a path (absolute, or relative to one of `bases`) to a renamed file."""
@@ -230,7 +286,7 @@ def rewrite_file(path: Path, links: Links, *, rounds: bool = False, dry_run: boo
         old = json.loads(raw)
     except ValueError:
         return False
-    bases = [path.parent, links.data / "maps", links.data, links.data.parent]
+    bases = bases_of(links.data, path.parent)
     new = links.rewrite(old, bases, rounds=rounds)
     if new == old:
         return False
@@ -258,10 +314,11 @@ def _write_atomic(path: Path, text: str) -> None:
 def link_files(data: Path, logs: Path) -> list[tuple[Path, bool]]:
     """(file, is a tournament file) for every file whose links a migration rewrites."""
     out = []
-    for folder in LINK_FOLDERS:
-        root = data / folder
-        if root.is_dir():
-            out += [(f, folder == "tournaments") for f in data_files(root)]
+    for top in tops(data):
+        for folder in LINK_FOLDERS:
+            root = top / folder
+            if root.is_dir():
+                out += [(f, folder == "tournaments") for f in data_files(root)]
     if logs.is_dir():
         out += [(f, False) for name in LOG_FILES for f in sorted(logs.rglob(name)) if f.is_file()]
     return out
@@ -363,13 +420,13 @@ def rewrite_ids(
     """
     if not logs.is_dir():
         return
-    every = {old.stem: new.stem for old, new in renames if old.is_relative_to(data / "fighters")}
+    every = {old.stem: new.stem for old, new in renames if any(old.is_relative_to(t / "fighters") for t in tops(data))}
     for state in sorted(logs.rglob(LOG_FILES[1])):
         _replace_ids(state, _tournament_ids(state, links), dry_run=dry_run)
     folders = {p.parent for name in (*ID_FILES, COMMANDS_FILE) for p in logs.rglob(name) if p.is_file()}
     for folder in sorted(folders):
         settings = _read_json(folder / ID_FILES[1])
-        bases = [folder, data / "maps", data, data.parent]
+        bases = bases_of(data, folder)
         ids = _sheet_ids(settings.get("sheets"), links, bases) if isinstance(settings, dict) else every
         for name in ID_FILES:
             if (folder / name).is_file():

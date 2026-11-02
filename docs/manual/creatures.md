@@ -1,7 +1,7 @@
 # Creatures
 
 Wolves, guard dogs, rats, a bear, a cyclops, a drake, a dragon, a devil, a succubus, an android, a siege mech, a thug, an ordinary man and woman, a vixen, a hooker, a shinobi and a kunoichi, and traps that strike: creatures are templates in
-`data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
+`data/settings/base/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
 "Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
 ## Bringing them in
@@ -20,7 +20,7 @@ anyone else. Creatures of one kind are on the same side (one pack) unless the te
 
 ## A template
 
-From `data/common/creatures/creatures.json`, the wolf, shortened:
+From `data/settings/base/common/creatures/creatures.json`, the wolf, shortened:
 
 ```json
 {
@@ -55,7 +55,7 @@ punches, no picking up, no taunts), so give it actions of its own (bites, lunges
 common moves open to every type. A creature's own action can't reuse the id of a common action it already has, and
 needs a description.
 
-Every `.json` file in `data/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
+Every `.json` file in `data/settings/base/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
 split into `creatures.json` (wolves, dogs, rats; the **plague rat**'s dirty bite poisons), `monsters.json` (the ghoul, the cyclops, the **drake**, a small dragon whose bite draws blood and whose fire breath
 sweeps a cone three cells deep, setting everyone it hits alight, then leaves it winded and unable to breathe fire again
 until it recovers, the **dragon**, a huge ancient beast (3×3) that won't yield, with a bleeding bite, a claw rake that knocks people off balance, a stomp only the huge can do, a tail sweep that knocks down and scatters everyone around it, a dreadful roar that sends people backing away or running, and a dragonfire cone five cells deep that sets everyone in it alight and leaves it winded, the **devil**, a horned brute with hellfire claws that set people alight, a goring charge up close and an infernal dread that sends people backing away or running, and the **succubus**, quick talons, a beckon that draws someone in from a distance and an enthrall that turns her victim on someone of her choosing until a solid hit snaps them out of it), `machines.json` (the android, the swarm bot and the **siege mech**, a huge construct (3×3) that won't yield, with a piston fist, a crusher claw that grabs and roots, a stomp only the huge can do, a chaingun burst along a line eight cells long, a rocket salvo that bursts anywhere within ten cells, setting people alight, and leaves it winded until it recovers, and a steam vent that scalds and pushes back everyone round its legs), `people.json` (generic human enemies: the **thug**, a

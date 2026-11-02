@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How strong is a character: simulated duels against a ladder of reference opponents (stdlib only).
 
-    uv run fights-rating data/fighters/x.json [more.json ...] [--creature wolf ...] [-n DUELS] [-j JOBS] [--report]
+    uv run fights-rating <setting>/fighters/x.json [more.json ...] [--creature wolf ...] [-n DUELS] [-j JOBS] [--report]
 
 The ladder: humanoids with every stat at N (1-20, the engine's range) and only the common pool. A character's rating is the
 level L at which it wins half its duels (interpolated between rungs), so it reads like a stat average: 5 is
@@ -38,6 +38,7 @@ from fights.engine import filenames as FN
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -452,6 +453,7 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="one line per sheet: its tier and stat sum next to the level, the rated stat sum and tier",
     )
+    SET.add_argument(p)
     return p
 
 
@@ -459,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     """The command line: rate every sheet, creature and baseline given, and print each."""
     p = parser()
     args = p.parse_args(argv)
+    SET.activate_from(p, args)
     sheets = [json.loads(Path(FN.lookup(f, R.FIGHTERS_PATH)).read_text(encoding="utf-8")) for f in args.files]
     chars = [(str(c.get("name") or Path(f).stem), c) for f, c in zip(args.files, sheets, strict=True)]
     chars += [(cid, R.creature_sheet(R.creature_template(cid), cid)) for cid in args.creature]

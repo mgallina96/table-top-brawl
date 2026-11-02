@@ -155,9 +155,9 @@ class TreePane(Vertical):
             parent = self.editor.creature_files[key]
         ref = after.nodes.get("owner") if after is not None else None
         if ref is not None and ref.parent is parent:
-            node = parent.add(o.label, data={"owner": o}, after=ref, expand=False)
+            node = parent.add(self.editor.inherit.label(o), data={"owner": o}, after=ref, expand=False)
         else:
-            node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
+            node = parent.add(self.editor.inherit.label(o), data={"owner": o}, expand=o.scope == "common")
         o.nodes["owner"] = node
         self.fill_owner(o)
 
@@ -184,7 +184,8 @@ class TreePane(Vertical):
                 expand=cat in opened or show_here,
             )
             for a in groups[cat]:
-                o.nodes[id(a)] = cnode.add_leaf(str(a.get("id") or "?"), data={"owner": o, "action": a})
+                label = self.editor.inherit.action_label(o, a)  # marked "from base", "overrides base"
+                o.nodes[id(a)] = cnode.add_leaf(label, data={"owner": o, "action": a})
         if show is not None:
             owner_node.expand()
             self.cursor_to(o, show)
@@ -262,7 +263,9 @@ class TreePane(Vertical):
         group.remove_children()
         many = len(self.editor.object_sources) > 1
         for s in self.editor.object_sources:
-            parent = group.add(s.rel, data={"group": "object", "file": s}, expand=True) if many else group
+            label = f"{s.rel} [dim]· from {s.origin}[/dim]" if s.origin else s.rel
+            parent = group.add(label, data={"group": "object", "file": s}, expand=True) if many else group
             for d in self.editor.objects:
                 if d.source is s:
-                    d.node = parent.add_leaf(("* " if s.dirty else "") + d.label, data={"object": d})
+                    label = ("* " if s.dirty else "") + self.editor.inherit.label(d)
+                    d.node = parent.add_leaf(label, data={"object": d})

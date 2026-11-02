@@ -8,11 +8,12 @@ copied and deleted here.
     uv run editor [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR]
                             [--scenarios DIR] [--tilesets DIR] [--mirror DIR | --no-mirror] [--tiles NAME|PATH]
 
-Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the
-common objects (data/common/objects/), the maps (data/maps/, subfolders included), the scenarios (data/scenarios/) and
-the tilesets (data/tiles/). A map opens a painter (glyph palette, legend with its effects and lights, name, tags and
-size); a scenario opens a placer (its map with the presets, slots, objects, zones and the selected wave, keys to add,
-move and remove them) and its entry list (objectives and waves included); a tileset opens its tiles, rules and
+Left (all in the active setting, <setting> = data/settings/<id>/, its parent's records marked): every action, by
+file (<setting>/common/actions/, common/creatures/, fighters/), grouped by category, the common objects
+(<setting>/common/objects/), the maps (<setting>/maps/, subfolders included), the scenarios (<setting>/scenarios/)
+and the tilesets (<setting>/tiles/). A map opens a painter (glyph palette, legend with its effects and lights, name,
+tags and size); a scenario opens a placer (its map with the presets, slots, objects, zones and the selected wave, keys
+to add, move and remove them) and its entry list (objectives and waves included); a tileset opens its tiles, rules and
 colours. New, Copy and Delete act on the highlighted kind of record; nothing is written before ctrl+s. Middle: a form
 for what is highlighted: an action, or a creature or fighter (its name in the tree); every field with its help
 (hover for the tooltip; the focused field's help is shown under the form), and the raw JSON for anything the
@@ -75,6 +76,7 @@ from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.engine import rating as RT
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.ui import mapview as MV
 from fights.ui.panels import panel_bindings
 from fights.engine import tilesets as T
@@ -153,6 +155,7 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_zones,
 )
 from fights.ui.editor.folders import Folders
+from fights.ui.editor.inherit import Inherit
 from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
 from fights.ui.editor import panes as EP
 from fights.ui.editor.panes import CenterPane
@@ -276,8 +279,8 @@ if TYPE_CHECKING:
     from textual.widgets.tree import TreeNode
 
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
-FIGHTERS_PATH = paths.FIGHTERS
-TILESETS_PATH = paths.TILES
+FIGHTERS_PATH = R.FIGHTERS_PATH  # settings.activate() points it at a setting
+TILESETS_PATH = T.TILES_PATH
 AREA_OF_KIND = {
     "fighter": "records",
     "creature": "records",
@@ -506,21 +509,22 @@ class EditorApp(App):
         super().__init__()
         self._init_records(objects, tilesets, logs, tiles)
         self._init_maps_scenarios(maps, scenarios)
-        self.tournaments_root = None if tournaments is None else Path(tournaments)
+        self.tournaments_root = None if tournaments is None else root_of(tournaments)
         self.tournaments, self.skipped_tournaments = load_tournaments(self.tournaments_root)
         self.tournament: TournamentDoc | None = None  # the tournament the middle panel is editing (mode "tournament")
         self._tournament_timer = None
-        self.campaigns_root = None if campaigns is None else Path(campaigns)
+        self.campaigns_root = None if campaigns is None else root_of(campaigns)
         self.campaigns, self.skipped_campaigns = load_campaigns(self.campaigns_root)
         self.campaign: CampaignDoc | None = None  # the campaign the middle panel is editing (mode "campaign")
         self._campaign_timer = None
         self._init_owners(common, creatures, fighters, mirror)
         self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
+        self.inherit = Inherit(self)  # the active setting: inherited records, overrides, hides (editor/inherit.py)
 
     def _init_records(self, objects: Path | None, tilesets: Path | None, logs: Path | None, tiles: str | None) -> None:
         """__init__(): the objects, tilesets, the tree's bookkeeping and the tileset drawn with."""
-        self.objects_root = Path(objects) if objects is not None else Path(R.COMMON_OBJECTS_PATH)
-        self.tilesets_root = Path(tilesets) if tilesets is not None else Path(TILESETS_PATH)
+        self.objects_root = root_of(objects if objects is not None else R.COMMON_OBJECTS_PATH)
+        self.tilesets_root = root_of(tilesets if tilesets is not None else TILESETS_PATH)
         self.logs_root = None if logs is None else Path(logs)  # saved fights, read only (a deleted map's users)
         self.trash: list = []  # deleted records, still on disk until ctrl+s (Owner, ObjectDoc, MapDoc, ...)
         self.matchup_keys: dict = {}  # matchup key -> Owner (matchup_options())
@@ -542,7 +546,7 @@ class EditorApp(App):
 
     def _init_maps_scenarios(self, maps: Path | None, scenarios: Path | None) -> None:
         """__init__(): the maps and the scenarios."""
-        self.maps_root = None if maps is None else Path(maps)
+        self.maps_root = None if maps is None else root_of(maps)
         self.ready = False  # True once the start-up tree cursor has landed (for tests; the app never reads it)
         self.maps, self.skipped_maps = load_maps(self.maps_root)
         self.map: MapDoc | None = None  # the map the middle panel is editing (mode "map")
@@ -550,7 +554,7 @@ class EditorApp(App):
         self.maps_node = None
         self._map_timer = None
         self.size_pending = False  # a crop confirmation is open
-        self.scenarios_root = None if scenarios is None else Path(scenarios)
+        self.scenarios_root = None if scenarios is None else root_of(scenarios)
         self.scenarios, self.skipped_scenarios = load_scenarios(self.scenarios_root)
         self.scenario: ScenarioDoc | None = None  # the scenario the middle panel is editing (mode "scenario")
         self.entry: tuple | None = None  # the selected entry: (list, index) or ("wave_fighters", wave, index)
@@ -560,7 +564,10 @@ class EditorApp(App):
 
     def _init_owners(self, common: Path, creatures: Path, fighters: Path | None, mirror: Path | None) -> None:
         """__init__(): the common files, creatures and fighters, the mirrors, and the action form's state."""
-        self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
+        self.common_root, self.creatures_root = root_of(common), root_of(creatures)
+        self.fighters_root = None if fighters is None else root_of(fighters)
+        if not SET.mirrors():  # only the base setting's common files are the skill's (settings.mirrors())
+            mirror = None
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
         objects_mirror = Path(mirror).parent / "common_objects" if mirror else None  # the actions mirror's sibling
         self.objects_mirror = objects_mirror if objects_mirror is not None and objects_mirror.is_dir() else None
@@ -645,6 +652,7 @@ class EditorApp(App):
         if not self.tiles:
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
         EP.title_panels(self)
+        self.title = editor_title()  # with the active setting's name
         tree = self.main.query_one(Tree)
         tree.show_root = False
         self.groups = {
@@ -670,6 +678,8 @@ class EditorApp(App):
         ):
             for rel in skipped:
                 self.notify(f"{what}/{rel} {why}: skipped", severity="warning", timeout=8)
+        for problem in SET.problems()[0]:  # the setting lint's errors (settings.problems())
+            self.notify(problem, severity="error", timeout=8)
         self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
         painter.stroke, painter.picked, painter.moved = (
@@ -795,7 +805,8 @@ class EditorApp(App):
                 node.set_label(self.folders.label(x))  # marked, unsaved (written or moved)
         self.folders.relabel()  # the folders' counts
         n = len(self.unsaved())
-        self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
+        title = editor_title()
+        self.title = f"{title} ({n} unsaved file{'s' if n != 1 else ''})" if n else title
 
     def file_docs(self) -> list:
         """Every live record that is a whole file of its own: maps, scenarios, tournaments, campaigns, tilesets."""
@@ -1132,7 +1143,13 @@ class EditorApp(App):
             self.records.delete_action()
 
     def confirm_delete(self, question: str, go: Callable[[], None]) -> None:
-        """Every delete asks first, and says it happens on save."""
+        """Every delete asks first, and says it happens on save (an inherited record: whether to hide it)."""
+        if (name := self.inherit.open_inherited()) is not None:
+            self.push_screen(
+                ConfirmScreen(f"Hide {name} in this setting? (Nothing changes until ctrl+s.)", "Hide"),
+                lambda yes: go() if yes else None,
+            )
+            return
         self.push_screen(
             ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"), lambda yes: go() if yes else None
         )
@@ -1178,6 +1195,7 @@ class EditorApp(App):
             return self.notify(
                 "Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, severity="error", timeout=8
             )
+        self.inherit.before_save()  # inherited records' changes go to the active setting's own folder, or hide
         saved = []
         for r in self.pending_deletes():
             self.remove_file(r)
@@ -1195,6 +1213,7 @@ class EditorApp(App):
             o.new = False
         self._save_docs(saved)
         self.folders.after_save(saved)  # the moved files' old copies and the emptied folders go
+        self.inherit.after_save()  # dropped overrides bring the inherited record back; hides take effect
         if not saved:
             return self.notify("Nothing to save")
         R.reload_library()  # the engine rereads the folders
@@ -1248,6 +1267,8 @@ class EditorApp(App):
     def remove_file(self, r: Owner | MapDoc | ScenarioDoc | TilesetDoc) -> None:
         """ctrl+s on a deleted sheet, map, scenario or tileset: its file goes, and so do the caches that know it."""
         src = r.source
+        if self.inherit.remove_inherited(src):  # an inherited record is hidden in the setting, its file kept
+            return
         src.path.unlink(missing_ok=True)
         if src.moved_from is not None:  # moved, then deleted: the file is still where it was
             src.moved_from.unlink(missing_ok=True)
@@ -1271,13 +1292,37 @@ class EditorApp(App):
 # --------------------------------------------------------------------------- stats rendering
 
 
+def root_of(folder: str | Path) -> Path:
+    """A folder the editor edits: a setting's layers as they are, anything else as a path."""
+    return folder if isinstance(folder, SET.Layers) else Path(folder)
+
+
+def editor_title() -> str:
+    """The title: "Brawl editor", and the active setting's name when the data holds settings."""
+    active = SET.active()
+    return f"Brawl editor: {active.name}" if active is not None and SET.is_tree() else "Brawl editor"
+
+
+FOLDER_OPTIONS = {  # the per-folder options and the constant each defaults to (settings.activate() sets them)
+    "common": ("fights.engine.resolve", "COMMON_PATH"),
+    "creatures": ("fights.engine.resolve", "COMMON_CREATURES_PATH"),
+    "objects": ("fights.engine.resolve", "COMMON_OBJECTS_PATH"),
+    "fighters": ("fights.editor", "FIGHTERS_PATH"),
+    "maps": ("fights.engine.resolve", "MAPS_PATH"),
+    "scenarios": ("fights.engine.resolve", "SCENARIOS_PATH"),
+    "tilesets": ("fights.editor", "TILESETS_PATH"),
+    "tournaments": ("fights.engine.resolve", "TOURNAMENTS_PATH"),
+    "campaigns": ("fights.engine.resolve", "CAMPAIGNS_PATH"),
+}
+
+
 def parser() -> argparse.ArgumentParser:
     """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--common", default=str(R.COMMON_PATH), help="common actions folder (or one file)")
-    p.add_argument("--creatures", default=str(R.COMMON_CREATURES_PATH), help="common creatures folder (or one file)")
-    p.add_argument("--fighters", default=str(FIGHTERS_PATH), help="folder of fighter sheets")
-    p.add_argument("--objects", default=str(R.COMMON_OBJECTS_PATH), help="common objects folder (or one file)")
+    p.add_argument("--common", default=R.COMMON_PATH, help="common actions folder (or one file)")
+    p.add_argument("--creatures", default=R.COMMON_CREATURES_PATH, help="common creatures folder (or one file)")
+    p.add_argument("--fighters", default=FIGHTERS_PATH, help="folder of fighter sheets")
+    p.add_argument("--objects", default=R.COMMON_OBJECTS_PATH, help="common objects folder (or one file)")
     p.add_argument(
         "--mirror",
         default=str(MIRROR_PATH),
@@ -1285,19 +1330,18 @@ def parser() -> argparse.ArgumentParser:
         "(common object files go to its sibling common_objects/)",
     )
     p.add_argument("--no-mirror", action="store_true", help="don't copy common action or object files anywhere")
-    p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
-    p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
-    p.add_argument("--tilesets", default=str(TILESETS_PATH), help="folder of tileset files the editor edits")
-    p.add_argument(
-        "--tournaments", default=str(R.TOURNAMENTS_PATH), help="folder of tournament files (subfolders included)"
-    )
-    p.add_argument("--campaigns", default=str(R.CAMPAIGNS_PATH), help="folder of campaign files (subfolders included)")
+    p.add_argument("--maps", default=R.MAPS_PATH, help="folder of map files (subfolders included)")
+    p.add_argument("--scenarios", default=R.SCENARIOS_PATH, help="folder of scenario files (subfolders included)")
+    p.add_argument("--tilesets", default=TILESETS_PATH, help="folder of tileset files the editor edits")
+    p.add_argument("--tournaments", default=R.TOURNAMENTS_PATH, help="folder of tournament files (subfolders included)")
+    p.add_argument("--campaigns", default=R.CAMPAIGNS_PATH, help="folder of campaign files (subfolders included)")
     p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
         help=f"how the painter draws maps: a tileset's name ({', '.join(MV.TILESETS)}) or a file "
         "(default: dark or light, following the theme)",
     )
+    SET.add_argument(p)
     return p
 
 
@@ -1305,6 +1349,10 @@ def main(argv: list[str] | None = None) -> int:
     """Run the editor (`editor --help`)."""
     p = parser()
     args = p.parse_args(argv)
+    given = {k for k in FOLDER_OPTIONS if getattr(args, k) is not p.get_default(k)}
+    SET.activate_from(p, args)
+    for k, (module, attr) in FOLDER_OPTIONS.items():  # a folder not given: the setting's layers of that kind
+        setattr(args, k, getattr(sys.modules[module], attr) if k not in given else Path(getattr(args, k)))
     if args.tiles:
         try:
             MV.load_tileset(args.tiles)
@@ -1312,17 +1360,17 @@ def main(argv: list[str] | None = None) -> int:
             p.error(f"--tiles: {e}")
     R.use_library(R.library(args.common, args.objects, args.creatures))
     EditorApp(
-        Path(args.common),
-        Path(args.creatures),
-        Path(args.fighters),
+        args.common,
+        args.creatures,
+        args.fighters,
         None if args.no_mirror else Path(args.mirror),
-        Path(args.maps),
+        args.maps,
         tiles=args.tiles,
-        scenarios=Path(args.scenarios),
-        objects=Path(args.objects),
-        tilesets=Path(args.tilesets),
-        tournaments=Path(args.tournaments),
-        campaigns=Path(args.campaigns),
+        scenarios=args.scenarios,
+        objects=args.objects,
+        tilesets=args.tilesets,
+        tournaments=args.tournaments,
+        campaigns=args.campaigns,
     ).run()
     return 0
 

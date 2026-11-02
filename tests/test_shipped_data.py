@@ -1,12 +1,13 @@
 """The shipped data (the real data/, paths.SHIPPED) is valid: the only test file that reads it, and it asserts
 nothing about what the content says (tests-independent-of-data).
 
-- every common action, object and creature, sheet, map, scenario and tileset loads, and the lint reports no error
-  for it (warnings are the author's call);
-- the brawl-character skill's references/common_actions/ and common_objects/ mirror data/common/;
+- the settings tree loads and the setting lint reports no error;
+- for every shipped setting, every common action, object and creature, sheet, map, scenario and tileset of its merged
+  library loads, and the lint reports no error for it (warnings are the author's call; balance.library_errors());
+- the brawl-character skill's references/common_actions/ and common_objects/ mirror data/settings/base/common/;
 - balance.scenario() makes every shipped action legal somewhere;
-- smoke fights: a few seeded random legal fights between shipped fighters on each shipped map, to the end or a round
-  cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight()).
+- smoke fights: a few seeded random legal fights between each setting's fighters on each of its maps, to the end or
+  a round cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight()).
 
 Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
 """
@@ -14,8 +15,10 @@ Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
 from __future__ import annotations
 
 import json
+import os
 import random
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,186 +30,84 @@ from fights.engine import campaign as C
 from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.engine import tilesets as T
 
 SKILL_REFS = paths.SKILL / "references"
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "data"  # the tests' own flat data root
+BASE = paths.SHIPPED / "settings" / "base"  # the setting the skill mirrors
 SMOKE_SEEDS = 3
 SMOKE_ROUNDS = 40
+KIND_PATH = {  # a kind (settings.KINDS) -> the module constant activate() sets for it
+    "fighters": (R, "FIGHTERS_PATH"),
+    "maps": (R, "MAPS_PATH"),
+    "scenarios": (R, "SCENARIOS_PATH"),
+    "tournaments": (R, "TOURNAMENTS_PATH"),
+    "campaigns": (R, "CAMPAIGNS_PATH"),
+    "tiles": (T, "TILES_PATH"),
+    "actions": (R, "COMMON_PATH"),
+}
 
 
-def use_data(monkeypatch, root: Path) -> None:
-    """Point the engine's common folders and maps at the data folder `root`, with every cache dropped."""
+def shipped_settings() -> list[str]:
+    """The shipped settings' ids (read at collection: the parametrized tests run once per setting)."""
+    return list(SET.read_settings(paths.SHIPPED))
+
+
+def use_setting(monkeypatch, root: Path, setting: str | None = None) -> SET.Setting:
+    """Make `setting` of the data root `root` active (default: its default), every cache dropped."""
     monkeypatch.setattr(paths, "SHIPPED", root)
-    monkeypatch.setattr(R, "COMMON_PATH", root / "common" / "actions")
-    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", root / "common" / "objects")
-    monkeypatch.setattr(R, "COMMON_CREATURES_PATH", root / "common" / "creatures")
-    monkeypatch.setattr(R, "MAPS_PATH", root / "maps")
-    monkeypatch.setattr(R, "SCENARIOS_PATH", root / "scenarios")
-    R.reload_library()
+    monkeypatch.setattr(paths, "DATA", root)
+    monkeypatch.delenv(SET.ENV, raising=False)
+    chosen = SET.choose(setting, root)
+    SET.activate(chosen, SET.read_settings(root))
     B.forget_feature_tags()
+    return chosen
 
 
 @pytest.fixture(autouse=True)
 def shipped(monkeypatch):
-    """The real data/, for every test here."""
-    use_data(monkeypatch, paths.SHIPPED)
+    """The real data/, in its default setting, for every test here."""
+    use_setting(monkeypatch, paths.SHIPPED)
     yield paths.SHIPPED
     B.forget_feature_tags()
 
 
-def files(root: Path, sub: str) -> list[Path]:
-    return R.data_files(root / sub) if (root / sub).is_dir() else []  # subfolders too, hidden ones skipped
+def files(kind: str) -> list[Path]:
+    """The active setting's files of `kind` (its merged view: subfolders too, hidden ones skipped)."""
+    module, attr = KIND_PATH[kind]
+    try:
+        return R.data_files(getattr(module, attr))
+    except SystemExit:
+        return []
 
 
 def read(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def entries(root: Path, key: str, ident) -> list[tuple[Path, dict]]:
-    return R.load_entries(root / "common" / key, key, ident)
-
-
-def action_errors(where: str, actions: list[dict], **scope) -> list[str]:
-    out = []
-    for a in actions:
-        errors, _ = B.lint(a, [x for x in actions if x is not a], **scope)
-        out += [f"{where}: action {a.get('id')}: {m}" for m in errors]
-    return out
-
-
-def common_errors(root: Path) -> list[str]:
-    """The common actions, objects and creatures: they load, and lint without errors."""
-    try:
-        acts = entries(root, "actions", lambda a: a.get("id"))
-        objs = entries(root, "objects", lambda o: o.get("name"))
-        tpls = entries(root, "creatures", lambda t: t.get("id"))
-    except SystemExit as e:
-        return [f"common: {e}"]
-    pool = [a for _, a in acts]
-    out = []
-    for f, a in acts:
-        out += [f"{f.name}: action {a.get('id')}: {m}" for m in B.lint(a, [p for p in pool if p is not a])[0]]
-    for f, o in objs:
-        out += [f"{f.name}: object {o.get('name')}: {m}" for m in B.lint_object(o, [x for _, x in objs if x is not o])[0]]
-    for f, t in tpls:
-        others = [x.get("id") for _, x in tpls if x is not t]
-        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in B.lint_creature(t, others)[0]]
-        out += action_errors(f"{f.name}: creature {t.get('id')}", t.get("actions", []), common=pool, scope="creature",
-                             kind=R.creature_type(t))
-    return out
-
-
-def sheet_errors(root: Path, pool: list[dict]) -> list[str]:
-    out = []
-    for f in files(root, "fighters"):
-        c = read(f)
-        try:
-            R.load(str(f))
-        except SystemExit as e:
-            out.append(f"{f.name}: {e}")
-            continue
-        out += [f"{f.name}: {m}" for m in B.lint_sheet(c)[0]]
-        out += action_errors(f.name, c.get("actions", []), common=pool, scope="sheet", kind=R.creature_type(c))
-    return out
-
-
-def map_errors(root: Path, pool: list[dict]) -> list[str]:
-    out = []
-    for f in files(root, "maps"):
-        out += [f"{f.name}: {m}" for m in B.lint_map(read(f), asked=pool)[0]]
-        try:
-            R.load_map(str(f))
-        except SystemExit as e:
-            out.append(f"{f.name}: {e}")
-    return out
-
-
-def scenario_errors(root: Path) -> list[str]:
-    out = []
-    for f in files(root, "scenarios"):
-        errors, _ = B.lint_scenario(read(f), f, creatures=R.common_creatures(), objects=R.common_objects(),
-                                    map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
-        out += [f"{f.name}: {m}" for m in errors]
-        if not errors:
-            try:
-                R.load_scenario(f)
-            except SystemExit as e:
-                out.append(f"{f.name}: {e}")
-    return out
-
-
-def tournament_errors(root: Path) -> list[str]:
-    """Every shipped tournament lints clean, its rounds' scenarios read from `root` too (and eligible)."""
-    out = []
-    bases = dict(map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
-
-    def problems(path, team_size=1):
-        data = read(Path(path))
-        errors, _ = B.lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), **bases)
-        return B.scenario_tournament_problems(data, path, lint_errors=errors, sheet_bases=bases["sheet_bases"],
-                                              team_size=team_size)
-
-    for f in files(root, "tournaments"):
-        errors = B.tournament_errors(read(f), f, creatures=R.common_creatures(), scenarios=root / "scenarios",
-                                     problems=problems, sheet_bases=bases["sheet_bases"])
-        out += [f"{f.name}: {m}" for m in errors]
-    return out
-
-
-def campaign_errors(root: Path) -> list[str]:
-    """Every shipped campaign lints clean (warnings too), its steps' scenarios and sheets read from `root`."""
-    out = []
-    bases = dict(map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
-
-    def scenario_for(path):
-        data = read(Path(path))
-        return data, B.lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), **bases)[0]
-
-    for f in files(root, "campaigns"):
-        errors, warnings = B.campaign_lint(read(f), f, creatures=R.common_creatures(), scenarios=root / "scenarios",
-                                           scenario_for=scenario_for, sheet_bases=bases["sheet_bases"],
-                                           sheet_root=root / "fighters")
-        out += [f"{f.name}: {m}" for m in errors + warnings]
-    return out
-
-
-def tileset_errors(root: Path) -> list[str]:
-    out = []
-    sets = {f: read(f) for f in files(root, "tiles")}
-    for f, data in sets.items():
-        out += [f"{f.name}: {m}" for m in B.lint_tileset(data, [d for g, d in sets.items() if g != f])[0]]
-        try:
-            T.load_tileset(f)
-        except SystemExit as e:
-            out.append(f"{f.name}: {e}")
-    return out
-
-
-def data_errors(root: Path) -> list[str]:
-    """Every error the loaders and the lint find in the data folder `root`, each naming its file."""
-    out = common_errors(root)
-    if out:
-        return out
-    pool = R.common_actions()
-    out += sheet_errors(root, pool) + map_errors(root, pool) + scenario_errors(root) + tileset_errors(root)
-    return out or tournament_errors(root) + campaign_errors(root)  # checked once the files they name are clean
+def data_errors() -> list[str]:
+    """Every error the loaders and the lint find in the active setting's library, each naming its file."""
+    return B.library_errors()
 
 
 def tree(root: Path) -> dict:
     return {f.relative_to(root).as_posix(): json.loads(f.read_text(encoding="utf-8")) for f in R.data_files(root)}
 
 
-def shipped_actions(root: Path) -> list[tuple[str, dict]]:
+def shipped_actions() -> list[tuple[str, dict]]:
     out = [("common", a) for a in R.common_actions()]
     out += [(t["id"], a) for t in R.common_creatures() for a in t.get("actions", [])]
-    for f in files(root, "fighters"):
+    for f in files("fighters"):
         out += [(f.stem, a) for a in read(f).get("actions", [])]
     return out
 
 
-def smoke_fight(root: Path, map_path: Path, seed: int) -> None:
-    """A seeded random legal fight between 2 to 4 shipped fighters on `map_path`, for at most SMOKE_ROUNDS rounds."""
-    sheets = files(root, "fighters")
+def smoke_fight(map_path: Path, seed: int) -> None:
+    """A seeded random legal fight between 2 to 4 of the setting's fighters on `map_path`, at most SMOKE_ROUNDS."""
+    sheets = files("fighters")
+    if len(sheets) < 2:  # a setting without fighters of its own (base): nothing to fight
+        return
     rng = random.Random(f"{map_path.stem}-{seed}")
     chars = [fresh(str(p)) for p in rng.sample(sheets, min(len(sheets), rng.randint(2, 4)))]
     names = [c["name"] for c in chars]
@@ -217,43 +118,92 @@ def smoke_fight(root: Path, map_path: Path, seed: int) -> None:
          RandomChooser(fight_rng), env=env, max_turns=SMOKE_ROUNDS * len(chars))
 
 
+def kind_files(setting: str, kind: str) -> list[Path]:
+    """A shipped setting's files of `kind`, its merged view (read at collection, before any setting is active)."""
+    known = SET.read_settings(paths.SHIPPED)
+    view = SET.layers(known[setting], kind, known)
+    return R.data_files(view) if any(f.exists() for f in view.folders) else []
+
+
+def smoke_cases() -> list[tuple[str, Path]]:
+    """(setting, map) for every shipped setting with fighters and every map of its merged library."""
+    return [(s, f) for s in shipped_settings() if len(kind_files(s, "fighters")) > 1 for f in kind_files(s, "maps")]
+
+
 # --------------------------------------------------------------------------- the real data
 
 
-def test_every_shipped_file_loads_and_lints_without_errors():
-    """Errors fail, naming the file and the message; warnings pass."""
-    errors = data_errors(paths.SHIPPED)
+def test_the_settings_lint_has_no_error():
+    errors, _ = SET.problems(paths.SHIPPED)
     assert not errors, "\n".join(errors)
 
 
-@pytest.mark.parametrize("path", files(paths.SHIPPED, "campaigns"), ids=lambda p: p.stem)
-def test_every_shipped_campaign_loads(path, monkeypatch):
-    """A shipped campaign loads as the fight screen loads it (its steps' scenarios and sheets the shipped ones)."""
-    monkeypatch.setattr(R, "FIGHTERS_PATH", paths.SHIPPED / "fighters")
-    monkeypatch.setattr(R, "scenario_sheet_bases", lambda: [paths.SHIPPED, paths.ROOT])
-    record = C.load_campaign(path, paths.SHIPPED / "scenarios")
+@pytest.mark.parametrize("setting", shipped_settings())
+def test_every_shipped_file_loads_and_lints_without_errors(setting, monkeypatch):
+    """Per shipped setting: errors fail, naming the file and the message; warnings pass."""
+    use_setting(monkeypatch, paths.SHIPPED, setting)
+    errors = data_errors()
+    assert not errors, "\n".join(errors)
+
+
+@pytest.mark.parametrize("path", kind_files(SET.default_id(paths.SHIPPED) or "", "campaigns"), ids=lambda p: p.stem)
+def test_every_shipped_campaign_loads(path):
+    """A shipped campaign loads as the fight screen loads it (its steps' scenarios and sheets the setting's)."""
+    record = C.load_campaign(path, R.SCENARIOS_PATH)
     assert record["steps"] and all(st["scenario_name"] for st in record["steps"])
 
 
 @pytest.mark.parametrize("folder", ["actions", "objects"])
 def test_skill_copy_in_sync(folder):
-    """The skill's references/common_<folder> mirror data/common/<folder> file for file, so the builder sees the
+    """The skill's references/common_<folder> mirror base's common/<folder> file for file, so the builder sees the
     same pool."""
-    assert tree(SKILL_REFS / f"common_{folder}") == tree(paths.SHIPPED / "common" / folder)
+    assert tree(SKILL_REFS / f"common_{folder}") == tree(BASE / "common" / folder)
 
 
 def test_every_shipped_action_is_legal_somewhere():
     """balance.scenario() sets up a scene where each shipped action (common, creature, sheet) can be used."""
-    blocked = [f"{src}.{a['id']}: {rep}" for src, a in shipped_actions(paths.SHIPPED)
+    blocked = [f"{src}.{a['id']}: {rep}" for src, a in shipped_actions()
                if (rep := B.analyze(a, n=5)["blocked"]) is not None]
     assert not blocked, blocked
 
 
 @pytest.mark.parametrize("seed", range(SMOKE_SEEDS))
-@pytest.mark.parametrize("map_path", files(paths.SHIPPED, "maps"), ids=lambda p: p.stem)
-def test_smoke_fights_on_every_shipped_map(map_path, seed):
-    """Random legal fights between shipped fighters run without an exception; who wins is not looked at."""
-    smoke_fight(paths.SHIPPED, map_path, seed)
+@pytest.mark.parametrize(("setting", "map_path"), smoke_cases(), ids=lambda v: v if isinstance(v, str) else v.stem)
+def test_smoke_fights_on_every_shipped_map(setting, map_path, seed, monkeypatch):
+    """Random legal fights between a setting's fighters run without an exception; who wins is not looked at."""
+    use_setting(monkeypatch, paths.SHIPPED, setting)
+    smoke_fight(map_path, seed)
+
+
+def test_without_the_variable_the_defaults_are_the_default_settings():
+    """test-suite, "Without the variable": with FIGHTS_DATA unset every default location is in the default
+    setting's chain under data/settings/, and the logs in data/logs/ (paths only, in a fresh interpreter)."""
+    env = {k: v for k, v in os.environ.items() if k not in ("FIGHTS_DATA", SET.ENV)}
+    code = (
+        "import json; from fights.engine import paths, settings as S, resolve as R;"
+        "s = S.choose(); S.activate(s);"
+        "print(json.dumps({'setting': s.id, 'logs': str(paths.LOGS), 'chain': [str(f) for f in S.chain_folders()],"
+        "'kinds': {a: [str(f) for f in getattr(R, a).folders] for _, a, _ in S.TARGETS if hasattr(R, a)}}))"
+    )
+    out = json.loads(subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                    check=True).stdout)
+    default = SET.default_id(paths.SHIPPED)
+    assert out["setting"] == default and Path(out["logs"]) == paths.SHIPPED / "logs"
+    chain = [Path(f) for f in out["chain"]]
+    assert chain[0] == paths.SHIPPED / "settings" / default
+    for kind, folders in out["kinds"].items():
+        assert all(any(Path(f).is_relative_to(c) for c in chain) for f in folders), kind
+
+
+def test_playing_as_before():
+    """settings, "Playing as before": the default setting is modern-city, and every shipped scenario loads in it
+    (its map, fighters and common actions found through the layers)."""
+    assert SET.active().id == "modern-city"
+    scenarios = files("scenarios")
+    assert scenarios
+    for f in scenarios:
+        sc = R.load_scenario(f)
+        assert sc["map_path"] is None or Path(sc["map_path"]).is_file()
 
 
 # --------------------------------------------------------------------------- the checks themselves
@@ -263,19 +213,19 @@ def copy_of_shipped(tmp_path: Path) -> Path:
     """A data folder known to be valid, to break or edit: a copy of the fixtures (the real data/ may be mid-edit,
     and these tests check the checks, not the content)."""
     root = tmp_path / "data"
-    shutil.copytree(paths.DATA, root, ignore=shutil.ignore_patterns("logs"))
+    shutil.copytree(FIXTURES, root, ignore=shutil.ignore_patterns("logs"))
     return root
 
 
 def test_a_broken_sheet_is_reported_with_its_file(tmp_path, monkeypatch):
     """A sheet with a stat of 25: the check fails, naming the file and the error."""
     root = copy_of_shipped(tmp_path)
-    use_data(monkeypatch, root)
-    sheet = files(root, "fighters")[0]
+    use_setting(monkeypatch, root)
+    sheet = files("fighters")[0]
     data = read(sheet)
     data["stats"]["STR"] = 25
     sheet.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    errors = data_errors(paths.SHIPPED)
+    errors = data_errors()
     assert errors and all(e.startswith(f"{sheet.name}: ") for e in errors), errors
     assert any("STR" in e or "25" in e for e in errors), errors
 
@@ -283,25 +233,25 @@ def test_a_broken_sheet_is_reported_with_its_file(tmp_path, monkeypatch):
 def test_a_lint_warning_passes(tmp_path, monkeypatch):
     """A shipped action whose description is 164 characters long: a warning at most, so the check passes."""
     root = copy_of_shipped(tmp_path)
-    use_data(monkeypatch, root)
-    f = sorted(R.data_files(root / "common" / "actions"))[0]
+    use_setting(monkeypatch, root)
+    f = sorted(files("actions"))[0]
     data = read(f)
     data["actions"][0]["description"] = "x" * 164
     f.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    assert data_errors(paths.SHIPPED) == []
+    assert data_errors() == []
 
 
 def test_content_edits_keep_the_checks_green(tmp_path, monkeypatch):
     """A scenario added, one renamed, a fighter's holding set to null, a new map: still valid data, so the checks
     pass, and the smoke fights run on the new map too."""
     root = copy_of_shipped(tmp_path)
-    use_data(monkeypatch, root)
-    scenarios = files(root, "scenarios")
+    use_setting(monkeypatch, root)
+    scenarios = files("scenarios")
     copy = read(scenarios[0])
     copy["name"] = f"{copy['name']} again"
     (root / "scenarios" / f"{scenarios[0].stem}_copy.json").write_text(json.dumps(copy), encoding="utf-8")
     scenarios[-1].rename(scenarios[-1].with_name(f"{scenarios[-1].stem}_renamed.json"))
-    sheet = files(root, "fighters")[0]
+    sheet = files("fighters")[0]
     data = read(sheet)
     data["starting_status"]["holding"] = None
     sheet.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -309,12 +259,23 @@ def test_content_edits_keep_the_checks_green(tmp_path, monkeypatch):
     new_map.write_text(json.dumps({"name": "Tiny yard", "rows": ["#" * 12] + ["#" + "." * 10 + "#"] * 6 + ["#####DD#####"],
                                    "legend": {"#": {"name": "the fence", "tags": ["wall"], "blocks": True},
                                               "D": {"name": "the gate", "tags": ["exit"]}}}), encoding="utf-8")
-    assert data_errors(paths.SHIPPED) == []
-    refs = tmp_path / "references"  # the skill's mirror of this copy (the real one mirrors the real data/)
+    assert data_errors() == []
+    refs = tmp_path / "references"  # the skill's mirror of this copy (the real one mirrors the real base)
     shutil.copytree(root / "common" / "actions", refs / "common_actions")
     monkeypatch.setattr(sys.modules[__name__], "SKILL_REFS", refs)
+    monkeypatch.setattr(sys.modules[__name__], "BASE", root)
     assert test_skill_copy_in_sync("actions") is None
-    smoke_fight(paths.SHIPPED, new_map, 0)
+    smoke_fight(new_map, 0)
+
+
+def test_a_broken_setting(tmp_path, monkeypatch):
+    """test-suite, "A broken setting": a setting extending "bsae": the settings check fails, naming it."""
+    root = tmp_path / "data"
+    shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "settings", root)
+    path = root / "settings" / "child" / "setting.json"
+    path.write_text(json.dumps({"name": "Child", "extends": "bsae"}), encoding="utf-8")
+    errors, _ = SET.problems(root)
+    assert any("'bsae'" in e for e in errors), errors
 
 
 def test_the_shipped_data_is_in_the_step_format():
@@ -323,14 +284,13 @@ def test_the_shipped_data_is_in_the_step_format():
     from fights.engine.steps import migrate as M  # noqa: PLC0415
 
     roots = [
-        paths.SHIPPED / "common" / "actions",
-        paths.SHIPPED / "common" / "creatures",
-        paths.SHIPPED / "fighters",
+        *(f for s in (paths.SHIPPED / "settings").iterdir() for f in (s / "common" / "actions",
+                                                                       s / "common" / "creatures", s / "fighters")),
         SKILL_REFS / "common_actions",
-        paths.DATA / "common",
-        paths.DATA / "fighters",
+        Path(__file__).resolve().parent / "fixtures" / "data" / "common",
+        Path(__file__).resolve().parent / "fixtures" / "data" / "fighters",
     ]
-    old = [str(f) for root in roots for f in M.json_files(root) if M.rewrite(f, dry_run=True)]
+    old = [str(f) for root in roots if root.exists() for f in M.json_files(root) if M.rewrite(f, dry_run=True)]
     assert not old, old
 
 
@@ -437,7 +397,7 @@ TUNNEL_TOP = 17  # the Dragon's Lair rows from here down: the cave's narrow end 
 
 def test_the_dragon_fits_its_lair_but_not_the_tunnel():
     lair = next(
-        f for f in files(paths.SHIPPED, "maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Dragon's Lair"
+        f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Dragon's Lair"
     )
     grid = R.load_map(lair)
     dragon = start([R.creature_sheet(R.creature_template("dragon"), "Dragon 1")], grid).view().fighters[0]
@@ -478,7 +438,7 @@ SERVICE_CORRIDOR_TOP = 19  # the Foundry Floor rows from here down: the 2-wide s
 
 def test_the_mech_fits_its_bay_but_not_the_service_corridor():
     foundry = next(
-        f for f in files(paths.SHIPPED, "maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Foundry Floor"
+        f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Foundry Floor"
     )
     grid = R.load_map(foundry)
     mech = start([R.creature_sheet(R.creature_template("siege_mech"), "Siege mech 1")], grid).view().fighters[0]
@@ -491,17 +451,17 @@ def test_the_mech_fits_its_bay_but_not_the_service_corridor():
 def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
     ts = next(
         t
-        for f in files(paths.SHIPPED, "tiles")
+        for f in files("tiles")
         if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset
     )
     assert "fire" in ts["tiles"] and len(ts["tiles"]["fire"]["glyph"]) == 2
-    for f in files(paths.SHIPPED, "maps"):
+    for f in files("maps"):
         for entry in json.loads(f.read_text(encoding="utf-8"))["legend"].values():
             assert entry.get("tile") is None or entry["tile"] in ts["tiles"], (f.stem, entry["tile"])
 
 
 def shipped_map(name: str) -> dict:
-    for f in files(paths.SHIPPED, "maps"):
+    for f in files("maps"):
         d = json.loads(f.read_text(encoding="utf-8"))
         if d["name"] == name:
             return d

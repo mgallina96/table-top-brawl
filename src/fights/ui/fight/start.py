@@ -14,6 +14,7 @@ import contextlib
 import copy
 import datetime as dt
 import json
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, NoReturn
@@ -32,6 +33,7 @@ from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import resolve as R
 from fights.engine import schema as S
+from fights.engine import settings as SET
 from fights.engine import tournament as T
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 from fights.ui.ticks import TickList
@@ -94,6 +96,36 @@ class Choice:
     creatures: list[str] = field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------- settings
+
+
+def known_settings() -> dict[str, SET.Setting]:
+    """Every setting of the data root ({} when one can't be read: the menu goes on in the active one)."""
+    try:
+        return SET.read_settings()
+    except SystemExit:
+        return {}
+
+
+def chain_text(setting: SET.Setting, known: dict[str, SET.Setting]) -> str:
+    """What a setting extends, for its line in the settings list: "extends Base" ("" for none)."""
+    try:
+        line = SET.chain(setting, known)[1:]
+    except SystemExit as e:
+        return str(e)
+    return ("extends " + " > ".join(s.name for s in line)) if line else ""
+
+
+def setting_name(setting_id: str | None, known: dict[str, SET.Setting]) -> str:
+    """A setting's display name by id (None: the default one's), else the id itself."""
+    if setting_id is None:
+        try:
+            return SET.choose(env=False).name
+        except SystemExit:
+            return ""
+    return known[setting_id].name if setting_id in known else setting_id
+
+
 # ---------------------------------------------------------------------------- what can be resumed
 
 
@@ -107,9 +139,20 @@ def started_text(folder_name: str) -> str:
 
 
 def _run(folder: Path, kind: str, name: str, **rest: object) -> dict:
-    """A saved run's entry: {path, kind, name, started, progress, fighters, map, error}."""
+    """A saved run's entry: {path, kind, name, setting, started, progress, fighters, map, error}."""
     entry = {"path": str(folder), "kind": kind, "name": name, "started": started_text(folder.name)}
-    return entry | {"progress": "", "fighters": [], "map": None, "error": None} | rest
+    return entry | {"setting": "", "progress": "", "fighters": [], "map": None, "error": None} | rest
+
+
+def with_setting(run: dict, known: dict[str, SET.Setting]) -> dict:
+    """A saved run's entry with its setting's name; a setting that doesn't exist makes it unusable."""
+    try:
+        saved = SET.run_setting(run["path"])
+    except SystemExit as e:
+        return run if run["error"] else {**run, "error": str(e)}
+    if saved is not None and known and saved not in known:
+        return {**run, "setting": saved, "error": f"unknown setting {saved!r}"}
+    return {**run, "setting": setting_name(saved, known)}
 
 
 def tournament_run(folder: Path) -> dict:
@@ -174,6 +217,7 @@ def saved_runs(logs: str | Path) -> list[dict]:
     root = Path(logs)
     if not root.is_dir():
         return []
+    known = known_settings()
     out = []
     for folder in sorted((d for d in root.iterdir() if d.is_dir() and d.name != CLI_FOLDER), reverse=True):
         if (folder / C.STATE_FILE).is_file():
@@ -182,6 +226,9 @@ def saved_runs(logs: str | Path) -> list[dict]:
             out.append(tournament_run(folder))
         elif (folder / F.SETTINGS).is_file():
             out.append(fight_run(folder))
+        else:
+            continue
+        out[-1] = with_setting(out[-1], known)
     return out
 
 
@@ -190,7 +237,8 @@ def run_label(run: dict) -> Text:
     if run["error"]:
         return Text(f"{run['name']}\nunusable · {run['started']}", style="dim")
     out = Text(run["name"], style="bold")
-    out.append("\n" + " · ".join(x for x in (run["kind"], run["started"], run["progress"]) if x), style="dim")
+    line = (run["kind"], run["setting"], run["started"], run["progress"])
+    out.append("\n" + " · ".join(x for x in line if x), style="dim")
     return out
 
 
@@ -200,7 +248,9 @@ def run_detail(run: dict) -> Text:
     if run["error"]:
         out.append(f"\n\ncan't read {Path(run['path']).name}\n{run['error']}")
         return out
-    out.append(f"\n{run['kind']}, started {run['started'] or '(unknown)'}\n{run['progress']}\n\n")
+    out.append(f"\n{run['kind']}, started {run['started'] or '(unknown)'}\n{run['progress']}\n")
+    out.append("Setting: ", "bold")
+    out.append(f"{run['setting']}\n\n")
     out.append({TOURNAMENT: "Entrants", CAMPAIGN: "Party"}.get(run["kind"], "Fighters") + ": ", "bold")
     out.append(", ".join(run["fighters"]) or "(none)")
     if run["map"]:
@@ -609,6 +659,7 @@ class HomeScreen(PickFrame, Screen):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("n", "new", "New"),
         Binding("r", "resume", "Resume"),
+        Binding("s", "settings", "Setting"),
         Binding("left", "app.focus_previous", "Previous button", show=False),
         Binding("right", "app.focus_next", "Next button", show=False),
     ]
@@ -619,6 +670,7 @@ class HomeScreen(PickFrame, Screen):
     #hometitle { width: auto; color: $warning; text-style: bold; }
     #homebuttons { width: 100%; height: auto; margin-top: 2; align-horizontal: center; }
     #homebuttons Button { margin: 0 2; min-width: 14; }
+    #homesetting { width: 100%; height: 1; margin-top: 1; text-align: center; color: $text-muted; }
     #homemsg { width: 100%; height: 1; margin-top: 1; color: $warning; text-align: center; }
     """
 
@@ -635,6 +687,7 @@ class HomeScreen(PickFrame, Screen):
             with Horizontal(id="homebuttons"):
                 yield Button("New", id="home-new", variant="primary")
                 yield Button("Resume", id="home-resume")
+            yield Static(self.app.setting_line(), id="homesetting")
             yield Static("", id="homemsg")
         yield Footer()
 
@@ -664,6 +717,86 @@ class HomeScreen(PickFrame, Screen):
             return
         self.say("")
         self.app.push_screen(MenuScreen(RESUME_MENU))
+
+    def action_settings(self) -> None:
+        """`s`: the settings list (none to pick from: says so)."""
+        if not self.app.settings:
+            self.say("no setting to pick")
+            return
+        self.say("")
+        self.app.push_screen(SettingScreen())
+
+    def show_setting(self) -> None:
+        """The active setting's line again (another one was picked)."""
+        self.query_one("#homesetting", Static).update(self.app.setting_line())
+
+
+class SettingScreen(PanelKeys, PickFrame, Screen):
+    """`s` on the home: the settings, each with what it extends, the active one highlighted.
+
+    Enter makes the highlighted one active for the rest of the run (New lists its library), Esc goes back unchanged.
+    """
+
+    HELP_GROUP = "Settings"
+    PANELS = (Panel("settinglist", "Settings", "l"),)
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("enter", "pick", "Use this setting", priority=True),
+        Binding("escape", "back", "Back"),
+        *panel_bindings(PANELS),
+    ]
+    MSG = "settingmsg"
+    CSS = """
+    #settinglist { height: 1fr; }
+    #settingmsg { height: 1; color: $warning; padding: 0 1; }
+    """
+
+    def __init__(self) -> None:
+        """The list of the app's settings."""
+        super().__init__()
+        self.sub_title = "setting"
+
+    def compose(self) -> ComposeResult:
+        """The header, the list, the message line, the footer."""
+        yield Header()
+        known = self.app.settings
+        options = []
+        for s in known.values():
+            label = Text(s.name, style="bold")
+            if extends := chain_text(s, known):
+                label.append(f"\n{extends}", "dim")
+            options.append(Option(label, id=s.id))
+        ol = OptionList(*options, id="settinglist", classes="pane")
+        ol.border_title = title_with_key(self.PANELS[0])
+        yield ol
+        yield Static("", id="settingmsg")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """The active setting highlighted, the list focused."""
+        ol = self.query_one("#settinglist", OptionList)
+        ids = list(self.app.settings)
+        active = SET.active()
+        ol.highlighted = ids.index(active.id) if active is not None and active.id in ids else 0
+        ol.focus()
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        """A click (or Enter) on a setting: use it."""
+        ev.stop()
+        self.action_pick()
+
+    def action_pick(self) -> None:
+        """Enter: the highlighted setting active, back to the home."""
+        option = self.query_one("#settinglist", OptionList).highlighted_option
+        if option is None:
+            return
+        try:
+            self.app.use_setting(self.app.settings[option.id])
+        except SystemExit as e:
+            self.say(str(e))
+            return
+        self.app.pop_screen()
+        if isinstance(self.app.screen, HomeScreen):
+            self.app.screen.show_setting()
 
 
 class MenuScreen(PanelKeys, PickFrame, Screen):
@@ -803,9 +936,15 @@ class StartApp(App):
         tournaments: str | Path,
         campaigns: str | Path | None = None,
         note: str = "",
+        given: set[str] | frozenset[str] = frozenset(),
     ) -> None:
-        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments, --campaigns); `note`."""
+        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments, --campaigns); `note`.
+
+        `given`: the folders the command line gave (fight.FOLDER_OPTIONS' keys): another setting picked keeps them.
+        """
         super().__init__()
+        self.settings = known_settings()
+        self.given = set(given)
         self.folders = {
             "logs": logs,
             "fighters": fighters,
@@ -822,6 +961,23 @@ class StartApp(App):
         self.title = "TTBrawl"
         self.sub_title = "start"
         self.push_screen(HomeScreen(self.note))
+
+    def setting_line(self) -> str:
+        """The home's line under the buttons: the active setting's name."""
+        active = SET.active()
+        if active is None:
+            try:
+                active = SET.choose()
+            except SystemExit:
+                return ""
+        return f"setting: {active.name}"
+
+    def use_setting(self, setting: SET.Setting) -> None:
+        """Make `setting` active for the rest of the run: its library, and its folders for those not given."""
+        SET.activate(setting, self.settings or None)
+        for key, (module, attr) in F.FOLDER_OPTIONS.items():
+            if key in self.folders and key not in self.given:
+                self.folders[key] = getattr(sys.modules[module], attr)
 
     @property
     def message(self) -> str:
@@ -921,6 +1077,8 @@ def run_choice(p: argparse.ArgumentParser, args: argparse.Namespace, choice: Cho
     run = choice_args(args, choice)
     try:
         with errors_raised(p):
+            if choice.kind == RESUME:  # in the run's own setting
+                SET.activate(SET.for_run(choice.path))
             if choice.kind == SCENARIO:
                 if F.main_picker(p, run) is None:
                     return f"no usable scenario in {run.scenarios}"
@@ -935,14 +1093,21 @@ def menu(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """fight.main() with nothing to play on the command line: the start menu, what it chose, the menu again."""
     note = ""
     while True:
-        choice = StartApp(
+        app = StartApp(
             logs=args.logs,
             fighters=args.fighters,
             scenarios=args.scenarios,
             tournaments=args.tournaments,
             campaigns=args.campaigns,
             note=note,
-        ).run()
+            given=getattr(args, "given_folders", set()),
+        )
+        choice = app.run()
         if choice is None:
             return 0
+        current = SET.active()  # the menu's setting (picked with `s`): the paths run in it, a resume in its own
+        if current is not None and hasattr(args, "given_folders"):
+            F.apply_setting(p, args, current)
         note = run_choice(p, args, choice)
+        if current is not None and SET.active() != current:
+            F.apply_setting(p, args, current)

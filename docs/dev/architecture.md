@@ -74,6 +74,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | Module | Role |
 |---|---|
 | `engine/paths.py` | the single source of every default location (`ROOT`, `DATA`, `LOGS`, ...); modules set their own constants from it because the command lines and tests reassign them |
+| `engine/settings.py` | settings: `setting.json`, the chain, `Layers` (one kind's folders, own first, with each setting's hides), the active setting and `activate()`, the setting lint |
 | `engine/vocab.py` | stats, ranges, conditions, categories; imports nothing of the project, so `schema` never imports `resolve` |
 | `engine/schema.py` | pydantic models: validation only, the engine keeps plain dicts |
 | `engine/state.py`, `session.py` | the state value; the session, the command log, undo, replay, migrations of `fight.state` |
@@ -97,6 +98,34 @@ Library use, from the repository root: `session = R.open_fight(folder)`, `sessio
 Without a session or a file: `R.resolve(state, command, dice)` on `session.state` or on
 `R.new_state(R.make_defs(sheets, grid), ids)`. `others=None` in a `Command` means everyone present. Ratings,
 balance and the editor never open a fight on disk.
+
+## Settings and layers
+
+The data is a tree of settings (`data/settings/<id>/`, each laid out like a flat data root; `base` and `modern-city`
+ship), or a flat data root that is one implicit setting, `default` (the test fixtures). A program picks one active
+setting and `settings.activate()` points every folder constant at its `Layers`: one kind's folders, the setting's own
+first, then its ancestors', with what each setting hides.
+
+- **Why constants are reassigned**: the modules copied `paths` into constants (`R.MAPS_PATH`, `tilesets.TILES_PATH`,
+  the apps' `FIGHTERS_PATH`) that command lines and tests already reassign; `activate()` is the one place that sets
+  them all (`settings.TARGETS`). The pitfall is a new copy of a folder constant somewhere: add it to `TARGETS`, or
+  read the module's constant at call time. `activate()` only replaces a constant that still holds its default or
+  what it set last, so a test or a caller that set one on purpose keeps it; conftest restores them after each test
+  (`settings.snapshot()` / `restore()`).
+- **`Layers` is a `Path`** (its own folder, where the editor writes), so code that only names or writes a folder keeps
+  working; the loaders (`FN.data_files()`, `files_named()`, `find_by_name()`, `find_moved()`, `R.load_entries()`) read
+  every layer. `Path(layers)` gives a plain path and loses the other layers: keep the object as it is.
+- **Merge keys**: one-file items by file stem (wherever under the kind's folder: moving a file inside a setting never
+  un-overrides it), pool entries by the loader's identity (action `id`, object `name` ignoring case, creature `id`);
+  a duplicate is an error only within one layer. A hide applies to the layers after its setting, so a descendant can
+  define the key again.
+- **Links** resolve against each layer's setting folder, then by uuid stem, always through the merged view
+  (`resolve_scenario_path()` with a `Layers` search): an override wins, a hidden file is not found. Saves keep
+  absolute paths and record their `setting`; an old save's paths are found again by uuid stem (`find_moved()`).
+- The library cache (`R.library()`) is keyed by every folder and hide of the layers: two settings sharing `base` get
+  two libraries.
+- The editor's side (inherited records, overrides on save, hides on delete) is `ui/editor/inherit.py` (see
+  [ui.md](ui.md)).
 
 ## One turn, end to end
 
