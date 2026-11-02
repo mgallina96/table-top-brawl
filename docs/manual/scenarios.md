@@ -67,7 +67,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    - `s` adds a slot (Lead, Second, Third);
    - select an entry in the list beside the map, and Enter moves it to the cursor; Delete removes it.
 4. Give each entry its fields in the form under the list: the side (`pack`, `players`), the slot's label, the
-   lethality, and whether the AI plays it (on by default for presets, off for slots). A preset's `id` is what
+   lethality, a preset's attitude, and whether the AI plays it (on by default for presets, off for slots). A preset's `id` is what
    objectives call it by (`alpha`, to make "defeat the alpha" an objective).
 5. Select a slot and press `z`, then Enter on two opposite corners (16,1 and 21,3): every slot of its side starts in
    that rectangle. `c` clears a slot's cell and zone.
@@ -98,8 +98,9 @@ take (ctrl+z brings them back).
   then in `data/` and the project folder, so that one is `data/fighters/pete_rammer.json`; shipped and editor-made
   sheets are uuid files, `fighters/<uuid>.json`, which the editor writes when you pick a fighter by name) or a `creature` (an id
   from `data/common/creatures/`), an `at` cell (for a large or huge one, the top-left cell of its square: the checks
-  look at every cell of it), and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
-  default yes) and an `id` that objectives can refer to.
+  look at every cell of it), and optionally a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
+  defensive, passive, avoiding or follow, [The AI](ai.md#attitudes)), `auto` (whether the AI plays them; default
+  yes) and an `id` that objectives can refer to.
 - `objects`: a common object's `name` and an `at` cell.
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
   `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
@@ -131,8 +132,8 @@ playing with no more objectives.
 
 ## Waves
 
-A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither to come in by an exit) once, when its
-`when` holds:
+A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither to come in by an exit, and a `side`,
+`lethality`, `attitude` and `auto` of their own) once, when its `when` holds:
 
 - `{"round": 4}`: at the start of round 4;
 - `{"entered": [x1, y1, x2, y2], "side": "players"}`: when one of that side ends a turn in the zone;
@@ -146,13 +147,32 @@ holds and then at the start of every second round after that ("every two rounds 
 fighters are creatures (a sheet is one person, who comes in once), each arrival spawning new ones, and every arrival
 says the same message. In the editor, a wave's `times` and `every` fields set them.
 
+## A rescue
+
+A hostage who follows their rescuer out: the `woman` on the players' side, playing `follow`, and an objective that
+the players lose if she is out of the fight and win once they are out the door.
+
+```json
+"fighters": [
+  {"creature": "thug", "at": [12, 4], "side": "gang"},
+  {"creature": "woman", "at": [14, 5], "side": "players", "attitude": "follow", "id": "hostage"}
+],
+"objectives": [
+  {"type": "protect", "side": "players", "who": ["hostage"]},
+  {"type": "escape", "side": "players"}
+]
+```
+
+The AI keeps her next to the nearest aggressive or defensive player and runs for it when they do; with nobody left to
+follow she heads for the door on her own. The thug leaves her alone while a player is still standing.
+
 ## Checks
 
 The editor checks a scenario as you build it, and the fight screen refuses to start one with errors (the picker dims
 it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall (for a big fighter, any cell of its
 square: "Cyclops 1: cell 4,4 blocks (the wall)"), two entries on one cell, a zone
 too small for its slots, two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
-an objective or wave that names something that isn't there, a digit in a wave's message, a `times` without an
+an objective or wave that names something that isn't there, an unknown `attitude` (naming the five), a digit in a wave's message, a `times` without an
 `every` (or the other way round), a sheet in a wave that comes more than once. Warnings: no slots, an
 objective for a side with nobody able to fight, a large or huge preset whose square can walk to nobody from where it
 starts (a room whose only door is one cell wide), and the map's own warnings. A big wave fighter whose cell is taken

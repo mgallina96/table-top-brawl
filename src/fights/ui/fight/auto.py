@@ -78,7 +78,8 @@ class AutoPlay:
 
     def stall_view(self, actor: dict | None = None) -> dict:
         """The scene as the stall clock compares it (ai.Stall.view()), before or after `actor`'s turn."""
-        return AI.Stall.view(self.fight.chars, self.fight.grid, self.fight.sides, self.fight.lethal, actor=actor)
+        with AI.attitudes_in(self.fight.attitudes):
+            return AI.Stall.view(self.fight.chars, self.fight.grid, self.fight.sides, self.fight.lethal, actor=actor)
 
     def repeat_penalty(self) -> Callable[[dict], float]:
         """This fight's repeat penalty of a suggest() entry for the actor now (ai.Repeats.penalty())."""
@@ -238,6 +239,7 @@ class AutoPlay:
         scene = R.copy_fighters(self.fight.chars, private=False)
         actor = next(c for c in scene if R.fid(c) == R.fid(self.fight.actor))
         env, sides, lethal = (set(self.fight.env), dict(self.fight.sides), dict(self.fight.lethal))
+        attitudes = dict(self.fight.attitudes)
         grid, order, stall = self.fight.grid, list(self.fight.order), self.fight.stall.quiet
         repeats = self.repeat_penalty()
 
@@ -254,6 +256,7 @@ class AutoPlay:
                     order=order,
                     stall=stall,
                     repeats=repeats,
+                    attitudes=attitudes,
                 )
             except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 got = e

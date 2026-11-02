@@ -42,10 +42,13 @@ def dump(o: object) -> str:
     return json.dumps(o, sort_keys=True, default=_plain)
 
 
+LATER_KEYS = ("provoked_by",)  # status keys added after the freeze (ai-attitudes): not what the steps do
+
+
 def after(state) -> dict:
-    """What a state holds after a turn: every status, the ground, the relations, the traps."""
+    """What a state holds after a turn: every status (but LATER_KEYS), the ground, the relations, the traps."""
     return {
-        "fighters": {i: dict(s) for i, s in state.fighters.items()},
+        "fighters": {i: {k: v for k, v in s.items() if k not in LATER_KEYS} for i, s in state.fighters.items()},
         "present": sorted(state.present),
         "ground": [dict(o) for o in state.ground],
         "grapples": [dict(g) for g in state.grapples],

@@ -61,6 +61,9 @@ SLIPPERY = {
 }  # a wet defender: against a trip or a shove / against a grab (resolve.slippery_term())
 CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
+# how the AI plays a fighter (ai.attitude_of()): aggressive is the default, the others hold back (ai-attitudes)
+ATTITUDES = ("aggressive", "defensive", "passive", "avoiding", "follow")
+DEFAULT_ATTITUDE = "aggressive"
 STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")  # a sheet's `style` / `ai_style` (ai.STYLE_WEIGHTS)
 COMPEL_TARGETS = ("free", "actor", "choose")
 COMPEL_FALLBACKS = ("free", "skip")

@@ -164,6 +164,21 @@ class TestFields:
         (w,) = spawn_creature(fight, "wolf", tmp_path)
         assert AI.side_of(w) == "forest" and AI.lethality_of(w) == "dead"
 
+    def test_a_creatures_attitude(self, tmp_path, monkeypatch, fight):
+        """creatures "A creature's attitude": every instance carries it; an unknown one is refused."""
+        tpl = dict(copy.deepcopy(R.creature_template("wolf")), attitude="passive")
+        assert R.check_creature(tpl) is None and "attitude" in R.check_creature(dict(tpl, attitude="scared"))
+        monkeypatch.setattr(R, "creature_template", lambda cid: tpl)
+        (w,) = spawn_creature(fight, "wolf", tmp_path)
+        assert w["attitude"] == "passive" and AI.attitude_of(w) == "passive"
+
+    def test_a_sheets_attitude_is_checked(self, make_char, tmp_path):
+        c = {k: v for k, v in make_char("A").items() if k != "_path"}
+        path = tmp_path / "x.json"
+        path.write_text(json.dumps(dict(c, attitude="timid")), encoding="utf-8")
+        with pytest.raises(SystemExit):
+            R.load(str(path))
+
 
 # --------------------------------------------------------------------------- smarter choices
 

@@ -1635,7 +1635,7 @@ class TestSettings:
                 assert saved["sides"] == {} and saved["env"] == ""  # the fight state's now, read back as before
                 saved = {k: v for k, v in saved.items() if k not in ("sides", "env")}
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "lethal": {},
-                                 "auto": [], "delay": F.DELAY, "map": None, "zones": {},
+                                 "attitude": {}, "auto": [], "delay": F.DELAY, "map": None, "zones": {},
                                  "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
                                  "scenario_state": None, "round": 1}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
@@ -1659,6 +1659,53 @@ class TestSettings:
                 assert all(not p.endswith(F.SETTINGS) for _, p in app.screen.candidates())
 
         asyncio.run(go())
+
+    @pytest.mark.tui_fight
+    def test_setting_an_attitude(self, duo, tmp_path, monkeypatch):
+        """fight-screen "Attitude per fight": set in the sides screen, saved, read back on resume, --attitude wins."""
+        folder = tmp_path / "fight"
+        app = RecordingApp(duo, "", None, creature_dir=folder)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                await press(pilot, "g")
+                sel = next(s for s in app.screen.query(Select) if s.name == "B" and s.has_class("attitude"))
+                assert sel.value == "aggressive"
+                sel.value = "passive"
+                await settled(pilot)
+                await press(pilot, "escape")
+                assert app.attitudes == {"B": "passive"}
+                assert F.load_settings(folder)["attitude"] == {"B": "passive"}
+                assert any(line.startswith("Sides:") and "passive" in line for line in app.logged)
+
+        asyncio.run(go())
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        b = next(c for c in apps[0].chars if c["name"] == "B")
+        assert apps[0].attitudes == {"B": "passive"} and AI.attitude_of(b, apps[0].attitudes) == "passive"
+        ranked = AI.suggest(b, apps[0].chars, set(), attitudes=apps[0].attitudes)
+        assert ranked and not any(r["action"].get("category") == "strike" for r in ranked)  # B plays passive
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--attitude", "B=avoiding"])
+        assert F.main() == 0
+        assert apps[1].attitudes == {"B": "avoiding"}
+
+    def test_a_bad_attitude_on_the_command_line(self, duo, monkeypatch, capsys):
+        monkeypatch.setattr(F.FightApp, "run", lambda self: None)
+        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--attitude", "B=timid"])
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "aggressive, defensive, passive, avoiding, follow" in capsys.readouterr().err
+
+    def test_a_settings_file_without_attitude(self, duo, tmp_path):
+        folder = tmp_path / "old"
+        folder.mkdir()
+        (folder / F.SETTINGS).write_text(json.dumps({"version": 2, "sheets": [c["_path"] for c in duo]}),
+                                         encoding="utf-8")
+        assert F.load_settings(folder)["attitude"] == {}
 
     def test_no_folder_no_file(self, duo):
         app = RecordingApp(duo, "", None)

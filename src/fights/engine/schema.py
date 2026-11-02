@@ -55,6 +55,7 @@ from fights.engine.vocab import (
     EFFECT_WHEN,
     GEAR_MOD_KEYS,
     GEAR_UNSTOPPABLE,
+    ATTITUDES,
     LETHALITY,
     RANGES,
     SIZES,
@@ -1155,6 +1156,7 @@ def _side(v: object) -> object:
 
 Side = Annotated[str, PlainValidator(_side)]
 Lethality = Literal[LETHALITY]
+Attitude = Literal[ATTITUDES]  # how the AI plays a fighter (ai.attitude_of())
 AiStyle = Literal[STYLES]  # how the AI plays a sheet (ai.style_of()); overrides `style`
 
 
@@ -1187,6 +1189,7 @@ class CreatureTemplate(Strict):
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
+    attitude: Attitude = None
     fixed: bool = False  # a fixture (a trap, a turret): own actions only, never moves, no grapples (R.fixed())
 
     @model_validator(mode="after")
@@ -1247,6 +1250,7 @@ class LoadSheet(BaseModel):
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
+    attitude: Attitude = None
     ai_style: AiStyle = None
     speed: Annotated[int, _at_least(1)] = None
     fixed: bool = False
@@ -1595,6 +1599,7 @@ class _ScenarioEntry(Strict):
     side: Side = None
     auto: bool = True
     lethality: Lethality = None
+    attitude: Attitude = None
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
