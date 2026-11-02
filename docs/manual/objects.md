@@ -74,6 +74,7 @@ The ready-made consumables:
 | Object | Uses | What it does |
 | --- | --- | --- |
 | bandage | 2 | ends bleeding |
+| first aid kit | 3 | tends one wound (a knockdown; `wounded` goes with the last) and ends bleeding |
 | field dressing | 1 | heals 2d4 and ends bleeding, but slows |
 | painkillers | 1 | heals 2d4 |
 | antidote | 1 | ends poisoned (breakable, throwable) |
@@ -81,6 +82,10 @@ The ready-made consumables:
 | hip flask | 3 | 3 stamina a sip (throwable) |
 | moonshine | 1 | 6 stamina, poisons unless an END check meets 9 (breakable, throwable) |
 | adrenaline shot | 1 | 4 stamina and hastened, costs 2 HP |
+
+A `use` can also `mend`: the wounds (knockdowns) it takes off, as the [`mend` step](actions.md#mend) does, once per
+person between two full sleeps. A mending object with nothing it can do (no wound, or mended already, and nothing else
+in its `use` that helps) is refused, and no use is spent.
 
 ## Inventory
 

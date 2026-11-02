@@ -230,6 +230,27 @@ mezzanine (the duel starts up there), Club Nocturne's VIP gallery and Rec Center
 Top Duel) is five levels high: a spiral stair turns a quarter round the newel at each landing (a stair cell above a
 stair cell climbs on), and the duel starts on the bare top, with no railing and a four-level fall on every side.
 
+## Overworld layers: risk and encounters
+
+A map used as a world's overworld map can carry three more keys (a fight ignores them):
+
+```json
+"risk": ["..........", ".1111155..", ".1111155..", ".........."],
+"areas": {"rows": ["..........", "......dd..", "......dd..", ".........."],
+          "legend": {"d": {"name": "the docks", "encounters": [{"scenario": "Dock Gang", "weight": 2}]}}},
+"encounters": [{"scenario": "Road Ambush"}, {"scenario": "Wolves in the Park", "when": "night"}]
+```
+
+- `risk`: rows of the map's size, a digit `0`-`9` per cell (`.` is `0`): the chance of an encounter there, ten times the
+  digit in percent. A row of another size or another character is refused ("risk row 0: 'x' is not a digit").
+- `areas`: rows of the map's size, `.` for no area and a glyph of the legend elsewhere; each legend entry has a `name`
+  and its own `encounters`.
+- `encounters`: the map's default table, for the cells in no area. An entry is a `scenario` (by name or file, like
+  `--scenario`), a `weight` (1 or more, default 1) and an optional `when`, `day` or `night`.
+
+How the dice use them is on the [Worlds](worlds.md#the-risk-of-the-road) page. In the editor the map form paints both
+layers: see [The editor](editor.md#maps).
+
 ## Tiles and tilesets
 
 How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/settings/base/tiles/` (uuid files, known by

@@ -142,6 +142,11 @@ n times (resolve is pure). Object, tileset and map lints live beside it (`lint_o
   when absent can skip `fresh_status()` and the migration chain, as `provoked_by` does (`R.provoked_by()`, set by
   `provoke()` at the two places an `Attacked` is emitted): saved states and the steps golden stay as they were, and
   `test_steps_golden.py` leaves it out of its dumps (`LATER_KEYS`).
+- **`mended` and `charges_used`** are such optional keys: absent reads as "not mended" and "no charge spent", so a
+  fresh status (a new fight) has every charge. A rest pops them (`rest.RECHARGED`: `tournament.recover()`, which
+  `campaign.carry()` calls, and `rest.slept()`); a world's `settle()` keeps them, so a world's fights never recharge.
+  A charge is spent in `_resolve()` once the action is taken (after the approach, hit or miss); `base_problem()`
+  refuses one with none left, so the AI never picks it.
 - **The rules read a sheet's `attitude` in one place**, `freezes()` (a passive fighter cornered or pinned gives up
   when hit, no nerve die). The fight's attitude overrides are AI settings the rules never see.
 

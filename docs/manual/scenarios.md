@@ -111,6 +111,15 @@ On a map with [levels](maps.md#levels), a cell above the ground level has a thir
 fighters, `reach` zones and `entered` triggers. Without it a cell or a zone is on the ground level, so a scenario on a
 map without levels reads as before. A level the map doesn't have is an error in the checks.
 
+## The party zone
+
+`party_zone` (`[x1, y1, x2, y2]`, a 5th number for a level) is where a world's random encounter puts the party: every
+living fighter on a free cell of it, picked at random, awake. A scenario used as an encounter needs one, with at least
+six free cells (a party can be six); its slots then only say which side the party is on, and the slot screen isn't
+shown. Played any other way (from the menu, a campaign, a world's place) the scenario ignores it. The difficulty
+rating places the party in it too, as an encounter would. The checks refuse a party zone off the map or with no cell to
+stand on. In the editor, `y` on the placer marks it (Enter on two corners), `Y` clears it.
+
 ## Objectives
 
 Each objective has a `type`, the `side` it is for, an optional `text` (how the outcome is told: "Players win: they

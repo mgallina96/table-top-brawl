@@ -48,6 +48,10 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
 
 - `range`: the distances it works at (`apart`, `striking`, `clinch`; empty means any).
 - `cost`: stamina, paid hit or miss. New actions stay within 0-6; everyone gets 1 back each turn.
+- `charges`: how many times it can be played between two recharges, hit or miss, like a spell slot: "no charges left
+  until a sleep" once spent. They come back at the start of a fight, between campaign steps and tournament rounds, and
+  after a full sleep in a [world](worlds.md#resting); the action list shows what is left ("1/2"). A heal with no limit
+  (no charges, no consumable, not only for the downed) gets a warning: give it charges.
 - `roll`: `attack` and `defense` are the stats rolled, `"A|B"` for the better of two; `to_hit` a modifier, âˆ’3..3 for new
   actions (each point is about 10% of hit chance between equal fighters); `charge` +1 attack and damage after a
   straight run; `against: "clinchers"` makes a self action contest every opponent clinched with you (scrambling up).

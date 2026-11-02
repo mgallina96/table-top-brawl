@@ -401,8 +401,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `⏎` | Move here |
 | `esc` | Cancel zone |
 | `z` | Zone |
-| `p` | Party zone |
-| `P` | Clear party zone |
+| `y` | Party zone |
+| `Y` | Clear party zone |
 | `c` | Clear slot |
 | `del` | Remove |
 | `v` | Overview |
