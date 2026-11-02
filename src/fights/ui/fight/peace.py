@@ -4,15 +4,14 @@
 peace state is the scenario record's `peace` (`objectives.ScenarioState`), saved with the fight: no initiative, the
 roster in party order, the highlighted party fighter (the actor of the turn panel; Enter on a party fighter on the map,
 or `Y`) walks to any free cell it reaches (Enter on the map: the Session's `place`), plays the actions peace offers
-(engine/peace.py's `offered()`: pick-ups and limited recovery), talks (`y`, the `TalkScreen`) or picks a fight (`F`:
-the whole action list, an opponent action is the opening blow). A trigger zone or a greeting's `fight` starts the fight
-too. In the fight the place's own endings replace the objectives: lost, or calm (back to peace). `L` leaves by an exit
-cell. The chronicle's entries go through the place's step (`step.chron`, the world's `PlaceStep`).
+(engine/peace.py's `offered()`: pick-ups, containers and limited recovery), talks (`y`, the `TalkScreen`) or picks a
+fight (`F`: the whole action list, an opponent action is the opening blow). A trigger zone or a greeting's `fight`
+starts the fight too. In the fight the place's own endings replace the objectives: lost, or calm (back to peace). `L`
+leaves by an exit cell. The chronicle's entries go through the place's step (`step.chron`, the world's `PlaceStep`).
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
@@ -43,6 +42,7 @@ NOT_HOSTILE = "only an action on someone of another side picks a fight (F again:
 NO_EXIT = "stand a party fighter on an exit to leave"
 NOBODY = "nobody to talk to here: stand next to someone with something to say"
 PEACE_HINT = "x act · y talk · F fight · L leave"
+UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK)  # the chronicle's entries undo in peace takes back with the fight's
 FIGHT_HINT = "x: the opening blow · F: back"
 PEACE_CSS = """
 TalkScreen { align: center middle; }
@@ -50,6 +50,16 @@ TalkScreen { align: center middle; }
 #talktext { margin-bottom: 1; }
 #talkchoices { height: auto; max-height: 12; }
 """
+
+
+def _how_many(e: EV.Event) -> dict:
+    """A `take` entry's count and money flag for an event about a stack (nothing for one plain object)."""
+    out: dict = {}
+    if e.count != 1:
+        out["count"] = e.count
+    if e.money:
+        out["money"] = True
+    return out
 
 
 class TalkScreen(ModalScreen):
@@ -121,7 +131,6 @@ class PeaceApp(FC.StepApp):
         self.full = False  # F in peace: the whole action list (an opponent action picks a fight)
         self.opening = False  # the action being played is the opening blow
         self.kept_turn_no = 0  # the turn count the fight goes on from (peace shows a turn for the panels' sake)
-        self.ground_before: list[str] = []  # the ground's object names before a peace action (what was picked up)
         self.grudge: str | None = None  # a fresh visit's hostile preset: the fight starts at once (place_app() sets it)
 
     # ------------------------------------------------------------------ the peace state
@@ -297,7 +306,6 @@ class PeaceApp(FC.StepApp):
                 return self.notify(NOT_HOSTILE, severity="warning")
             self.brawl(PC.ATTACK, fighter=R.fid(self.actor), opening=True)
             return super().do_action(dry=False)
-        self.ground_before = [o["name"] for o in self.session.state.ground]
         return super().do_action(dry=dry)
 
     def after_turn(self, ev: Outcome, actor: dict) -> None:
@@ -321,12 +329,15 @@ class PeaceApp(FC.StepApp):
         return super().after_turn(ev, actor)
 
     def after_peace_action(self, ev: Outcome, actor: dict) -> None:
-        """A peace action played: a pick-up is a `take` entry; the panels drawn again."""
-        if ev.action and PC.picks_up(next((a for a in R.all_actions(actor) if a["id"] == ev.action), {})):
-            gone = Counter(self.ground_before) - Counter(o["name"] for o in self.session.state.ground)
-            if gone:
-                name = next(iter(gone))
-                self.write_peace(W.TAKE, fighter=R.fid(actor), who=actor["name"], object=name)
+        """A peace action played: a pick-up or a loot is a `take` entry, a try at a lock an `unlock`; panels redrawn."""
+        me = {"fighter": R.fid(actor), "who": actor["name"]}
+        for e in ev.events:
+            if isinstance(e, EV.PickedUp) or (isinstance(e, EV.ItemStowed) and e.source == "ground"):
+                self.write_peace(W.TAKE, **me, object=e.item, **_how_many(e))
+            elif isinstance(e, EV.Looted):
+                self.write_peace(W.TAKE, **me, object=e.item, **_how_many(e), **{"from": e.container})
+            elif isinstance(e, (EV.Unlocked, EV.LockHeld)):
+                self.write_peace(W.UNLOCK, **me, container=e.container, opened=isinstance(e, EV.Unlocked))
         self.show_turn_start()
         self.update_subtitle()
 
@@ -538,8 +549,8 @@ class PeaceApp(FC.StepApp):
             self.session.undo()
         chron = self.step.chron
         last = chron.entries[-1] if chron.entries else None
-        if last is not None and last["op"] in (W.TAKE, W.TALK) and last.get("fight_seq", 0) >= n:
-            chron.take_back((W.TAKE, W.TALK))
+        if last is not None and last["op"] in UNDONE_WITH and last.get("fight_seq", 0) >= n:
+            chron.take_back(UNDONE_WITH)
         self.log_line("# Undone: the last thing done in peace", "dim")
         self.notify("Undone")
         self.show_turn_start()

@@ -177,12 +177,49 @@ class TurnPanel(Vertical):
             yield Button("Dry run d", id="dry", variant="primary")
 
     def chosen_object(self) -> dict | None:
-        """Object for a pick-up action: the highlighted pool entry (the ground's own dict, so a Command takes it)."""
+        """Object for a pick-up action: the highlighted pool entry (the ground's own dict, so a Command takes it).
+
+        For a container's action (unlock, loot, put in) the container the highlighted entry is or is in.
+        """
         a = self.fight.selected_action()
-        if not a or not Q.picks_up(a):
+        if not a or not (Q.picks_up(a) or Q.on_container(a)):
             return None
         v = self.fight.query_one("#pool", Selector).value
-        return self.fight.session.state.ground[int(v[1:])] if v else None
+        if not v or v[0] not in "pc":
+            return None
+        ground = self.fight.session.state.ground
+        i = int(v[1:].split(":")[0])
+        return ground[i] if i < len(ground) else None
+
+    def chosen_content(self) -> int | None:
+        """What a loot takes: the highlighted entry's index in its container's contents (None for other actions)."""
+        a = self.fight.selected_action()
+        if not a or not Q.takes_content(a):
+            return None
+        v = self.fight.query_one("#pool", Selector).value
+        return int(v.split(":")[1]) if v and v.startswith("c") and ":" in v else None
+
+    def container_items(self, a: dict) -> list:
+        """The selector's entries for a container's action: containers in reach, or (a loot) the contents of each."""
+        out = []
+        for i, o in enumerate(self.fight.session.state.ground):
+            if not R.container(o) or not self.in_reach(o):
+                continue
+            if not Q.takes_content(a):
+                state = "locked" if o.get("lock") else "open"
+                out.append((f"p{i}", Text(f"{o['name']} ({state})", style="dim" if self.content_problem(a, i) else "")))
+                continue
+            for j, x in enumerate(R.contents_of(o)):
+                dim = "dim" if self.content_problem(a, i, j) else ""
+                out.append((f"c{i}:{j}", Text(f"{o['name']}: {R.held_label(x)}", style=dim)))
+        return out
+
+    def content_problem(self, a: dict, i: int, j: int | None = None) -> str | None:
+        """Why the container action `a` can't be played on ground entry `i` (content `j` for a loot) now."""
+        return R.why_not(
+            self.fight.session.state,
+            R.Command(actor=self.fight.actor, action=a, object=i, content=j, to=self.fight.board.to_for(a)),
+        )
 
     def chosen_item(self) -> int | None:
         """The pack item an action that takes one names: the highlighted entry's index in the actor's pack."""
@@ -237,6 +274,12 @@ class TurnPanel(Vertical):
             self.fight.update_subtitle()
             return
         sel.title = "Object"
+        if a and Q.on_container(a):
+            sel.title = "Take" if Q.takes_content(a) else "Container"
+            sel.set_items(self.container_items(a), sel.value)
+            sel.display = True
+            self.fight.update_subtitle()
+            return
         near = [
             (
                 f"p{i}",
@@ -289,8 +332,13 @@ class TurnPanel(Vertical):
     def check(self, a: dict, *, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
+        why, content = None, self.chosen_content()
         if Q.picks_up(a) and real and not obj:
-            return "needs an object: pick one from the ground (o), or add one with n"
+            why = "needs an object: pick one from the ground (o), or add one with n"
+        elif Q.on_container(a):
+            why, obj, content = self.container_choice(a, obj, content, real=real)
+        if why:
+            return why
         item = None
         if Q.takes_item(a):
             obj, item = None, self.chosen_item() if real else self.any_item(a)
@@ -322,8 +370,25 @@ class TurnPanel(Vertical):
                 env=self.fight.env,
                 item=item,
                 aim=aim,
+                content=content,
             ),
         )
+
+    def container_choice(
+        self, a: dict, obj: dict | None, content: int | None, *, real: bool
+    ) -> tuple[str | None, dict | None, int | None]:
+        """check() of a container's action: (why not, the container, the content) to judge it by.
+
+        For the list (not `real`) the first entry in reach, else "needs a container within reach".
+        """
+        if real:
+            what = "something to take" if Q.takes_content(a) else "a container"
+            return (None if obj else f"needs {what}: pick one within reach (o)"), obj, content
+        items = self.container_items(a)
+        if not items:
+            return "needs a container within reach", None, None
+        i, _, j = items[0][0][1:].partition(":")
+        return None, self.fight.session.state.ground[int(i)], int(j) if j else None
 
     def aim_for(self, a: dict, *, real: bool) -> tuple | None:
         """The aim of area action `a`: the one picked on the map.

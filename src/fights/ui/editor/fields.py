@@ -572,6 +572,13 @@ CREATURE_SECTIONS = [
                 "..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated.",
             ),
             Field(
+                "pack",
+                "pack",
+                "pack",
+                "What every spawned instance carries: common objects by name, comma separated (money, bandage); a "
+                "personal object already there (money with its own count) is kept by its name. Empty: nothing.",
+            ),
+            Field(
                 "side",
                 "text",
                 "side",
@@ -631,8 +638,9 @@ OBJECT_SECTIONS = [
                 "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
                 "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
                 "bleed), ranged (shot, not swung), consumable (used up: needs a Use), bulky (held but never put "
-                "in a pack: a chair, a pool cue), equipment (worn: needs a Wear). Actions ask for them "
-                "(requires.holding_tag).",
+                "in a pack: a chair, a pool cue), equipment (worn: needs a Wear), stackable (a count of them: "
+                "money, bolts), container (holds Contents, lies on the ground: a till, a locker), money (what the "
+                "purse counts). Actions ask for them (requires.holding_tag).",
             ),
             Field(
                 "requires",
@@ -683,6 +691,46 @@ OBJECT_SECTIONS = [
                 "weight",
                 "How much it weighs in a pack (at least 1); a pack holds 2 x STR + 2. Empty: derived, shown "
                 "in the box (light 1, heavy 8, else 1 + its STR requirement, at least 2).",
+            ),
+            Field(
+                "count",
+                "int",
+                "count",
+                "A stack (tag stackable): how many there are (empty = 1). Equal stacks merge in a pack, on a cell "
+                "and in a container.",
+            ),
+            Field(
+                "bundle",
+                "int",
+                "bundle",
+                "A stack: how many weigh as one (empty = 1); a stack weighs its weight times count / bundle, rounded "
+                "up (money: a hundred weigh 1).",
+            ),
+        ],
+    ),
+    (
+        "Container",
+        [
+            Field(
+                "contents",
+                "pack",
+                "contents",
+                "A container (tag container): what it holds, common objects by name, comma separated (money, "
+                "bandage); a personal object already in it is kept by its name. Empty: nothing in it.",
+            ),
+            Field(
+                "lock.stat",
+                "stat",
+                "lock stat",
+                "A container's lock: the stat a fighter rolls with to open it (d10 + stat); 'A|B' for the better "
+                "of two. Empty: no lock.",
+                tuple(STAT_SPECS),
+            ),
+            Field(
+                "lock.dc",
+                "int",
+                "lock dc",
+                "The lock's dc: meeting it opens the lock for good; each fighter gets one try (a till 7, a locker 9).",
             ),
         ],
     ),

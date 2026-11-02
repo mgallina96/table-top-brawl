@@ -2998,6 +2998,7 @@ class FightApp(App):
             land=land,
             item=item,
             aim=self.aim if Q.aims(a) else None,
+            content=self.actions.chosen_content(),
         )
         if dry:  # a plain step on the state: its result is shown and dropped, nothing to put back
             after, ev = R.step(state, command, self.dice)
@@ -3308,7 +3309,7 @@ def scenario_setup(
     out_sides, out_lethal, out_auto = _setup_entries(session, placed)
     _setup_zones(session, placed, chars, grid, zones)
     for o in sc["objects"]:
-        session.spawn_object(o["name"], 1, o["at"])
+        session.spawn_object(o["name"], 1, o["at"], R.object_overrides(o))
     out_sides.update(by_fighter(chars, sides or {}))
     out_lethal.update(by_fighter(chars, lethal or {}))
     out_auto |= set(by_fighter(chars, dict.fromkeys(auto)))
@@ -3450,7 +3451,12 @@ def scenario_objects(sc: dict) -> list[dict]:
     """The scenario's objects as pool entries ({name, tags, at}: the common object's tags) for the map."""
     by_name = {o["name"].lower(): o for o in R.common_objects()}
     return [
-        {**by_name.get(o["name"].lower(), {"name": o["name"], "tags": []}), "at": list(o["at"])} for o in sc["objects"]
+        {
+            **by_name.get(o["name"].lower(), {"name": o["name"], "tags": []}),
+            **R.object_overrides(o),
+            "at": list(o["at"]),
+        }
+        for o in sc["objects"]
     ]
 
 
