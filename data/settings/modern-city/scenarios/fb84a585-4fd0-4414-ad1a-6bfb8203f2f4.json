@@ -17,6 +17,7 @@
     {"label": "Second", "side": "players", "zone": [16, 1, 21, 3]},
     {"label": "Third", "side": "players", "zone": [16, 1, 21, 3]}
   ],
+  "party_zone": [16, 1, 21, 3],
   "objectives": [
     {"type": "survive", "side": "players", "rounds": 8, "text": "they held out until the wardens came"},
     {"type": "last_side", "side": "pack", "text": "the park is theirs"}

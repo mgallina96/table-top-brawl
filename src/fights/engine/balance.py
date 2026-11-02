@@ -1356,16 +1356,17 @@ def encounter_lint(grid: dict, label: str, turn: int, hooks: dict) -> tuple[list
 def _encounter_errors(raw: str, grid: dict, label: str, hooks: dict) -> list[str]:
     """encounter_lint(): one entry's scenario found, linted, with a slot and a party_zone a party fits in."""
     base = Path(grid["path"]).parent if grid.get("path") else None
-    found = R.find_scenario(raw, hooks["scenarios"], base)
+    found = RS.find_scenario(raw, hooks["scenarios"], base)
     if found is None:
         return [f"{label}: no scenario {raw!r}"]
     sc, errs = hooks["scenario_for"](found)
-    if errs or sc is None:
-        return [f"{label}: {raw}: {errs[0] if errs else 'not a scenario'}"]
-    if not sc.get("slots"):
-        return [f"{label}: {raw} has no slot (its first slot's side is the party's)"]
-    if not sc.get("party_zone"):
-        return [f"{label}: {raw} has no party_zone (where an encounter places the party)"]
+    shape = (
+        (bool(errs) or sc is None, f"{label}: {raw}: {errs[0] if errs else 'not a scenario'}"),
+        (not (sc or {}).get("slots"), f"{label}: {raw} has no slot (its first slot's side is the party's)"),
+        (not (sc or {}).get("party_zone"), f"{label}: {raw} has no party_zone (where an encounter places the party)"),
+    )
+    if why := next((msg for bad, msg in shape if bad), None):
+        return [why]
     try:
         loaded = R.load_scenario(found)
         free = RS.camp_cells(loaded, R.load_map(loaded["map_path"]))

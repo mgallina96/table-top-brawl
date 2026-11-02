@@ -905,7 +905,7 @@ def _range_mod(v: object) -> object:
 
 
 CONSUMABLE = "consumable"  # the tag of an object with a `use`
-USE_KEYS = ("heal", "stamina", "remove", "gives", "hurt")
+USE_KEYS = ("heal", "stamina", "remove", "gives", "hurt", "mend")
 
 
 class UseCheck(Strict):

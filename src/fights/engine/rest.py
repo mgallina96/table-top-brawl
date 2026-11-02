@@ -14,8 +14,10 @@ Engine only, pure functions over plain dicts: statuses, grids as R.load_map() gi
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -46,7 +48,7 @@ def next_day_half(clock: int) -> int:
 
 
 def time_of(clock: int) -> str:
-    """"day" or "night" for a clock of half-days (odd is night)."""
+    """The half a clock of half-days falls in: "day", or "night" when it is odd."""
     return NIGHT if clock % HALF_DAYS else DAY
 
 
@@ -139,6 +141,19 @@ def pick(entries: Sequence[dict], roll: int) -> dict:
         if left <= 0:
             return e
     return entries[-1]
+
+
+def find_scenario(raw: str, folder: object, base: object = None) -> str | None:
+    """An encounter entry's scenario as a path, or None when nothing matches.
+
+    Like --scenario (a file relative to `base`, else by stem or name in `folder`), else a file name of `folder`
+    ("2daa...json", as the editor writes a table).
+    """
+    found = R.find_scenario(raw, folder, base)
+    if found is None and raw.lower().endswith(".json"):
+        hits = FN.files_named(Path(raw).name, folder)
+        found = str(Path(hits[0]).resolve()) if len(hits) == 1 else None
+    return found
 
 
 # ---------------------------------------------------------------------------- placing the party

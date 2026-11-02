@@ -400,6 +400,11 @@ class EditorApp(App):
     .mapline Input { width: 1fr; }
     .mapline Input.small { width: 8; margin-right: 2; }
     #map-status { height: 1; color: $text-muted; }
+    #layer-bar { height: 1; }
+    #layer-bar Button { min-width: 8; margin-right: 1; }
+    #layer-bar Label { color: $text-muted; }
+    #map-encounters { width: 1fr; }
+    #area-panel { height: auto; display: none; }
     #map-body { height: 1fr; }
     #paint-col { width: 1fr; height: 1fr; }
     #painter { width: 1fr; height: 1fr; border: round $primary; }

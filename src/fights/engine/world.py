@@ -140,8 +140,7 @@ def limited(a: dict) -> bool:
 def find_encounter(raw: str, grid: dict) -> str | None:
     """An encounter entry's scenario, like --scenario (relative to the map's folder first), or None."""
     base = Path(grid["path"]).parent if grid.get("path") else None
-    found = R.find_scenario(raw, R.SCENARIOS_PATH, base)
-    return None if found is None else str(found)
+    return RS.find_scenario(raw, R.SCENARIOS_PATH, base)
 
 
 def _read(path: Path, what: str = "world") -> object:
@@ -1111,14 +1110,8 @@ class Chronicle(T.RunState):
         if op not in (WAIT, SLEEP, MOVE):
             return {}
         mid = self.state["at"]["map"]
-        m = self.world["maps"][mid]
-        short = RS.short_turn(m["turn"])
-        if op == WAIT and short:
-            if not self.state.get("short_rest", True):
-                return {"short_rest": False}
-            return {"short_rest": True, "statuses": {f: RS.short_rest(self.fresh(f)) for f in self.living()}}
-        if op == MOVE and short:
-            return {}
+        if RS.short_turn(self.world["maps"][mid]["turn"]) and op != SLEEP:
+            return self.plan_short(op)
         grid = grid_of(self.world, mid)
         here = self.state["at"]["cell"]
         if op == SLEEP:
@@ -1133,6 +1126,14 @@ class Chronicle(T.RunState):
         if enc is not None:
             return {"encounter": enc}
         return {"encounter": None, "statuses": {f: RS.slept(self.fresh(f)) for f in self.living()}}
+
+    def plan_short(self, op: str) -> dict:
+        """plan() of a move or a wait on a short-turn map: nothing for a move; a wait's short rest when it is ready."""
+        if op != WAIT:
+            return {}
+        if not self.state.get("short_rest", True):
+            return {"short_rest": False}
+        return {"short_rest": True, "statuses": {f: RS.short_rest(self.fresh(f)) for f in self.living()}}
 
     def roll_encounter(self, grid: dict, chance: int, cell: Sequence[int], when: str, dice: D.Dice) -> dict | None:
         """The roll `encounter` (1d100) against `chance`; on a hit the cell's table for `when`, picked, and placed.
@@ -1220,7 +1221,8 @@ class Chronicle(T.RunState):
             raise Refused(NOT_LIMITED)
         self_use = a.get("target") == "self"
         if self_use and target != actor:
-            raise Refused("that one is for oneself")
+            msg = "that one is for oneself"
+            raise Refused(msg)
         ids = list(dict.fromkeys([actor, target]))
         sheets = [self.sheet(f) for f in ids]
         statuses = {f: copy.deepcopy(self.fresh(f)) for f in ids}
@@ -1241,20 +1243,24 @@ class Chronicle(T.RunState):
             out[f] = s
         return {"statuses": out}
 
-    def undo(self) -> str | None:
-        """Take back the last entry when it is a move, a leave or an enter (not into a begun fight); else why not."""
-        self.refresh()
+    def undo_refusal(self) -> str | None:
+        """Why the last entry can't be taken back (None: it can)."""
         if not self.entries:
             return NOTHING
         last = self.entries[-1]
-        if last["op"] == PLACE_RESULT:
-            return RECORDED
-        if last.get("encounter"):
-            return ENCOUNTERED
-        if last["op"] not in UNDOABLE:
-            return FIXED
-        if last["op"] == ENTER and self.state["current"] is not None and self.place_begun():
-            return BEGUN
+        refusals = (
+            (last["op"] == PLACE_RESULT, RECORDED),
+            (bool(last.get("encounter")), ENCOUNTERED),
+            (last["op"] not in UNDOABLE, FIXED),
+            (last["op"] == ENTER and self.state["current"] is not None and self.place_begun(), BEGUN),
+        )
+        return next((why for hit, why in refusals if hit), None)
+
+    def undo(self) -> str | None:
+        """Take back the last entry when it is a move, a leave or an enter (not into a begun fight); else why not."""
+        self.refresh()
+        if (why := self.undo_refusal()) is not None:
+            return why
         with locked(self.folder):
             header, on_disk = read_log(self.folder)
             if on_disk != self.entries:

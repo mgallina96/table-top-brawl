@@ -214,7 +214,9 @@ class Mend(Step):
             ck = R.Roll().die(ctx.dice.roll("mend_check", ctx.actor)).stat(ctx.actor, chk["stat"])
             ok = ck.total >= chk["dc"]
             ctx.ev.emit(
-                EV.Checked(who=R.fid(ctx.actor), check="mend_check", roll=EV.RollTotal.of(ck), needed=chk["dc"], passed=ok)
+                EV.Checked(
+                    who=R.fid(ctx.actor), check="mend_check", roll=EV.RollTotal.of(ck), needed=chk["dc"], passed=ok
+                )
             )
             if not ok:
                 return

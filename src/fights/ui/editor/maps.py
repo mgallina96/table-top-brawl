@@ -26,6 +26,7 @@ from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor.dialogs import Ask, AskScreen, Tick
+from fights.ui.editor import layers as LY
 from fights.ui.editor.docs import ConfirmScreen, MapDoc, Source, slug
 from fights.ui.editor.legend import LegendDetailScreen
 
@@ -52,7 +53,14 @@ PAINTER_HELP = (
     "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
     "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
     "it); e takes the glyph under the cursor; < / > paint the level on the left / right (the level bar too); "
-    "ctrl+z / ctrl+y undo and redo."
+    "ctrl+z / ctrl+y undo and redo. An overworld map's layers (the buttons above the painter): risk, where the digits "
+    "0-9 paint a cell's chance of an encounter (ten times the digit, in percent) over a heat overlay; areas, painted "
+    "with the area legend (each area's name and encounter table under the palette)."
+)
+AREA_TINT = "on #2e4a6b"  # an area's cells on the areas layer
+TABLE_HELP = (
+    "an encounter table: entries separated by ';', each a scenario's name, then xN for its weight and day or night "
+    "for when it can come (Dogs in the Alley x2 night; Road Ambush)"
 )
 
 NEW_GLYPHS = "#CDTPBW+=*" + "ABEFGHIJKLMNOQRSUVXYZ"  # what Add offers first, in order
@@ -262,6 +270,7 @@ class MapPainter(FittedMap):
         Binding("o", "tool('outline')", "Outline"),
         Binding("minus", "tool('line')", "Line"),
         Binding("e", "eyedrop", "Pick glyph"),
+        *(Binding(str(d), f"digit({d})", f"Risk {d}", show=False) for d in range(10)),
     ]
 
     def __init__(self, *args: object, **kw: object) -> None:
@@ -270,6 +279,9 @@ class MapPainter(FittedMap):
         self.data: dict | None = None
         self.rows: list = []  # the glyph rows of every level, stacked as the grid is (stacked_rows())
         self.glyph = "."
+        self.paint_layer = LY.CELLS  # what a stroke paints: the cells, the risk digits or the areas
+        self.risk = "0"  # the risk digit the risk layer paints
+        self.area = LY.EMPTY  # the area glyph the areas layer paints
         self.tool: str | None = None
         self.stroke = lambda _cells: None
         self.picked = lambda _glyph: None
@@ -327,9 +339,34 @@ class MapPainter(FittedMap):
                     window=self.window,
                     rows=self.rows,
                     tileset=self.app.tileset,
+                    overlay=self.layer_overlay(),
                 )
             )
         self.moved()
+
+    def layer_rows(self) -> list[str]:
+        """The rows of the layer being painted (risk or areas), fitted to the map; [] on the cells layer."""
+        if self.paint_layer == LY.CELLS or self.data is None or self.grid is None:
+            return []
+        raw = self.data.get("risk") if self.paint_layer == LY.RISK else (self.data.get("areas") or {}).get("rows")
+        return LY.fitted(raw, self.grid["w"], self.grid["h"])
+
+    def layer_overlay(self) -> object:
+        """The heat of the risk layer, or the areas' cells tinted (None on the cells layer)."""
+        rows = self.layer_rows()
+        if self.paint_layer == LY.RISK:
+            return MV.heat_overlay(self.grid, rows)
+        if self.paint_layer == LY.AREAS:
+            return lambda c: AREA_TINT if 0 <= c[1] < len(rows) and rows[c[1]][c[0]] != LY.EMPTY else None
+        return None
+
+    def action_digit(self, d: int) -> None:
+        """A digit on the risk layer: paint that risk on the cursor's cell (and paint it with the shapes next)."""
+        if self.paint_layer != LY.RISK or self.grid is None or self.cursor is None or self.overview:
+            return
+        self.risk = str(d)
+        self.picked(self.risk)
+        self.stroke([self.cursor])
 
     def action_paint(self) -> None:
         """Space: paint the selected glyph on the cursor's cell."""
@@ -355,10 +392,20 @@ class MapPainter(FittedMap):
         self.draw()
 
     def action_eyedrop(self) -> None:
-        """`e`: take the glyph under the cursor."""
+        """`e`: take the glyph under the cursor (on a layer, its risk digit or area glyph)."""
         if self.grid is None or self.cursor is None:
             return
         x, y = self.cursor
+        if self.paint_layer != LY.CELLS:
+            rows = self.layer_rows()
+            ch = rows[y][x] if y < len(rows) else LY.EMPTY
+            if self.paint_layer == LY.RISK:
+                self.risk = "0" if ch == LY.EMPTY else ch
+            else:
+                self.area = ch
+            self.picked(self.risk if self.paint_layer == LY.RISK else self.area)
+            self.draw()
+            return
         self.glyph = self.rows[y][x]
         self.picked(self.glyph)
         self.draw()
@@ -1077,18 +1124,24 @@ class MapForm(Vertical):
             self.legend_changed(lr, ev.input)
         elif ev.input.id in ("map-name", "map-tags"):
             self.map_field_changed(ev.input)
+        elif ev.input.id == "area-name" and self.editor.map is not None:
+            self.area_name_changed(ev.value)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
-        """Enter in the map's width or height: resize."""
+        """Enter in the map's width or height: resize; in a table: the table."""
         ev.stop()
         if ev.input.id in ("map-w", "map-h"):
             self.apply_size()
+        elif ev.input.id in ("map-encounters", "area-table"):
+            self.table_entered(ev.input)
 
     def on_input_blurred(self, ev: Input.Blurred) -> None:
-        """Leaving the map's width or height: resize."""
+        """Leaving the map's width or height: resize; a table: the table."""
         ev.stop()
         if ev.input.id in ("map-w", "map-h"):
             self.apply_size()
+        elif ev.input.id in ("map-encounters", "area-table") and self.editor.map is not None:
+            self.table_entered(ev.input)
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         """The palette's highlight moved: paint with that glyph, and edit its entry in the panel."""
@@ -1096,6 +1149,14 @@ class MapForm(Vertical):
         if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
             return  # an event from before the palette was rebuilt
         painter = self.editor.main.query_one("#painter", MapPainter)
+        if painter.paint_layer != LY.CELLS:
+            if painter.paint_layer == LY.RISK:
+                painter.risk = ev.option.id
+            else:
+                painter.area = ev.option.id
+                self.show_area()
+            self.show_map_status()
+            return
         painter.glyph = ev.option.id
         panel = self.panel()
         if panel.doc is not self.editor.map or (panel.glyph or ".") != ev.option.id:
@@ -1123,7 +1184,11 @@ class MapForm(Vertical):
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         """+ add feature, and the legend panel's remove and more..."""
         ev.stop()
-        if ev.button.id == "legend-add":
+        if ev.button.id and ev.button.id.startswith("layer-"):
+            self.set_layer(ev.button.id.removeprefix("layer-"))
+        elif ev.button.id == "area-add":
+            self.add_area()
+        elif ev.button.id == "legend-add":
             self.add_legend()
         elif ev.button.has_class("ldel") and (lr := self.legend_panel_of(ev.button)) is not None:
             self.remove_legend(lr)
@@ -1176,6 +1241,7 @@ class MapForm(Vertical):
         yield Static(id="map-status")
         with Horizontal(id="map-body"):
             with Vertical(id="paint-col"):
+                yield from self.layer_bar()
                 yield LevelBar()
                 yield MapPainter(id="painter")
             with Vertical(id="palette-box"):
@@ -1184,6 +1250,38 @@ class MapForm(Vertical):
                 yield Button(
                     "+ add feature", id="legend-add", compact=True, tooltip="a new legend entry with an unused glyph"
                 )
+                with Vertical(id="area-panel"):
+                    yield Input(
+                        placeholder="area name", id="area-name", compact=True, tooltip="the selected area's name"
+                    )
+                    yield Input(placeholder="its encounter table", id="area-table", compact=True, tooltip=TABLE_HELP)
+                    yield Button(
+                        "+ add area",
+                        id="area-add",
+                        compact=True,
+                        tooltip="a new area named as the name field says (its glyph: the name's last word's letter)",
+                    )
+
+    def layer_bar(self) -> ComposeResult:
+        """The layer buttons (cells, risk, areas) and the map's default encounter table, above the painter."""
+        with Horizontal(id="layer-bar"):
+            for layer in LY.LAYERS:
+                yield Button(
+                    layer,
+                    id=f"layer-{layer}",
+                    classes="layer",
+                    compact=True,
+                    tooltip={
+                        LY.CELLS: "paint the map's cells (the legend)",
+                        LY.RISK: "an overworld map's risk: the digits 0-9 paint a cell's chance of an encounter "
+                        "(ten times the digit, in percent)",
+                        LY.AREAS: "an overworld map's areas, each with its own encounter table",
+                    }[layer],
+                )
+            yield Label(" encounters ")
+            yield Input(
+                placeholder="the map's default encounter table", id="map-encounters", compact=True, tooltip=TABLE_HELP
+            )
 
     def painter(self) -> MapPainter:
         """The map painter."""
@@ -1222,6 +1320,7 @@ class MapForm(Vertical):
         tags = data.get("tags")
         main.query_one("#map-tags", Input).value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
         main.query_one("#map-dark", Checkbox).value = data.get("dark") is True
+        main.query_one("#map-encounters", Input).value = LY.table_text(data.get("encounters"))
         self.show_size()
         self.rebuild_palette()
         if legend:
@@ -1245,16 +1344,158 @@ class MapForm(Vertical):
         `.` floor first, then the legend's glyphs in file order; the painting glyph stays selected when it still
         exists (else floor).
         """
+        painter = self.painter()
+        self.show_layer()
+        if painter.paint_layer != LY.CELLS:
+            self.rebuild_layer_palette()
+            return
         lg = self.legend()
         glyphs = ["."] + [g for g in lg if g != "."]
         pal = self.editor.main.query_one("#palette", OptionList)
-        painter = self.painter()
         if painter.glyph not in glyphs:
             painter.glyph = "."
         pal.clear_options()
 
         pal.add_options([Option(palette_label(g, lg.get(g)), id=g) for g in glyphs])
         pal.highlighted = glyphs.index(painter.glyph)
+
+    # ------------------------------------------------------------------ the overworld layers
+    def area_legend(self) -> dict:
+        """The open map's area legend ({} without one)."""
+        areas = self.editor.map.data.get("areas") if self.editor.map is not None else None
+        legend = areas.get("legend") if isinstance(areas, dict) else None
+        return legend if isinstance(legend, dict) else {}
+
+    def rebuild_layer_palette(self) -> None:
+        """The palette on a layer: the risk digits (0-9, their chance), or no area and the area legend."""
+        painter = self.painter()
+        pal = self.editor.main.query_one("#palette", OptionList)
+        pal.clear_options()
+        if painter.paint_layer == LY.RISK:
+            ids = [str(d) for d in range(10)]
+            pal.add_options([Option(Text(f"{d}  {int(d) * 10}%"), id=d) for d in ids])
+            pal.highlighted = ids.index(painter.risk if painter.risk in ids else "0")
+            return
+        legend = self.area_legend()
+        ids = [LY.EMPTY, *legend]
+        if painter.area not in ids:
+            painter.area = LY.EMPTY
+        names = {g: (a.get("name") if isinstance(a, dict) else "?") for g, a in legend.items()}
+        pal.add_options([Option(Text(f"{g}  {names.get(g, 'no area')}"), id=g) for g in ids])
+        pal.highlighted = ids.index(painter.area)
+
+    def show_layer(self) -> None:
+        """The layer buttons (the one painted marked), and the legend or the area panel under the palette."""
+        layer = self.painter().paint_layer
+        main = self.editor.main
+        for b in main.query(".layer").results(Button):
+            b.variant = "primary" if b.id == f"layer-{layer}" else "default"
+        main.query_one("#legend-entry").display = layer == LY.CELLS
+        main.query_one("#legend-add").display = layer == LY.CELLS
+        main.query_one("#area-panel").display = layer == LY.AREAS
+        if layer == LY.AREAS:
+            self.show_area()
+
+    def show_area(self) -> None:
+        """The area panel on the area being painted: its name and table (none selected: the name of a new one)."""
+        painter, main = self.painter(), self.editor.main
+        area = self.area_legend().get(painter.area)
+        name, table = main.query_one("#area-name", Input), main.query_one("#area-table", Input)
+        name.value = area.get("name", "") if isinstance(area, dict) else ""
+        table.value = LY.table_text(area.get("encounters")) if isinstance(area, dict) else ""
+        table.disabled = not isinstance(area, dict)
+
+    def set_layer(self, layer: str) -> None:
+        """Paint `layer` from now on: the palette, the panel and the painter follow."""
+        painter = self.painter()
+        painter.paint_layer = layer
+        painter.anchor = painter.tool = None
+        self.rebuild_palette()
+        if layer == LY.CELLS:
+            self.show_legend_entry()
+        painter.draw()
+        self.show_map_status()
+
+    def layer_stroke(self, cells: list[tuple[int, int]]) -> None:
+        """A stroke on the risk or area layer: the digit or area glyph on `cells` (made on the first paint)."""
+        p, doc = self.painter(), self.editor.map
+        w, h = p.grid["w"], p.grid["h"]
+        cells = [(x, y) for x, y in cells if 0 <= y < h]
+        ch = p.risk if p.paint_layer == LY.RISK else p.area
+        if p.paint_layer == LY.RISK:
+            ch = LY.EMPTY if ch == "0" else ch
+            old = LY.fitted(doc.data.get("risk"), w, h)
+        else:
+            old = LY.fitted((doc.data.get("areas") or {}).get("rows"), w, h)
+        new = LY.paint(old, cells, ch)
+        if new == old and (
+            (p.paint_layer == LY.RISK and "risk" in doc.data) or (p.paint_layer == LY.AREAS and "areas" in doc.data)
+        ):
+            return
+        doc.snapshot()
+        if p.paint_layer == LY.RISK:
+            doc.data["risk"] = new
+        else:
+            areas = doc.data.get("areas") if isinstance(doc.data.get("areas"), dict) else {}
+            doc.data["areas"] = {"rows": new, "legend": areas.get("legend", {})}
+        self.after_map_edit()
+
+    def add_area(self) -> None:
+        """+ add area: a new area named as the name field says, its glyph picked from the name; painted next."""
+        doc, main = self.editor.map, self.editor.main
+        name = main.query_one("#area-name", Input).value.strip() or "an area"
+        legend = self.area_legend()
+        g = LY.new_area_glyph(name, legend)
+        if g is None:
+            self.editor.notify("No glyph left for another area", severity="error")
+            return
+        w, h = self.painter().grid["w"], self.painter().grid["h"]
+        doc.snapshot()
+        areas = doc.data.get("areas") if isinstance(doc.data.get("areas"), dict) else {}
+        doc.data["areas"] = {"rows": LY.fitted(areas.get("rows"), w, h), "legend": {**legend, g: {"name": name}}}
+        self.painter().area = g
+        self.after_map_edit(legend=True)
+
+    def area_name_changed(self, value: str) -> None:
+        """The area panel's name: the selected area renamed (nothing selected: the name a new area takes)."""
+        area = self.area_legend().get(self.painter().area)
+        if not isinstance(area, dict) or not value.strip() or area.get("name") == value.strip():
+            return
+        self.editor.map.snapshot()
+        area["name"] = value.strip()
+        self.mark_map_dirty()
+        self.editor.show_json()
+        self.rebuild_layer_palette()
+
+    def table_entered(self, inp: Input) -> None:
+        """A table typed (Enter or leaving the field): the map's default table, or the selected area's."""
+        doc = self.editor.map
+        if doc is None:
+            return
+        entries, why = LY.parse_table(inp.value, LY.scenario_file)
+        if why is not None:
+            self.editor.notify(why, severity="error")
+            return
+        if inp.id == "map-encounters":
+            if entries == (doc.data.get("encounters") or []):
+                return
+            doc.snapshot()
+            if entries:
+                doc.data["encounters"] = entries
+            else:
+                doc.data.pop("encounters", None)
+        else:
+            area = self.area_legend().get(self.painter().area)
+            if not isinstance(area, dict) or entries == (area.get("encounters") or []):
+                return
+            doc.snapshot()
+            if entries:
+                area["encounters"] = entries
+            else:
+                area.pop("encounters", None)
+        self.mark_map_dirty()
+        self.editor.show_json()
+        self.map_changed()
 
     def show_legend_entry(self, glyph: str | None = None) -> None:
         """The legend panel on entry `glyph` (default the painting glyph) of the open map; writes nothing."""
@@ -1283,6 +1524,9 @@ class MapForm(Vertical):
         p = self.painter()
         if self.editor.map is None or p.grid is None:
             return
+        if p.paint_layer != LY.CELLS:
+            self.layer_stroke(cells)
+            return
         on_ground = any(y < p.grid["h"] for _x, y in cells)
         if self.editor.map.paint(cells, p.glyph):
             if on_ground and p.glyph in open_glyphs(self.legend()):
@@ -1293,7 +1537,7 @@ class MapForm(Vertical):
             self.after_map_edit()
 
     def map_picked(self, glyph: str) -> None:
-        """The eyedropper: the palette follows."""
+        """The eyedropper (or a risk digit typed): the palette follows."""
         pal = self.editor.main.query_one("#palette", OptionList)
         idx = next((i for i in range(pal.option_count) if pal.get_option_at_index(i).id == glyph), None)
         if idx is not None:
@@ -1722,6 +1966,20 @@ class MapForm(Vertical):
         t = Text()
         if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
             t.append(f"{R.fmt_cell(p.cursor, p.grid)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
+        if p.paint_layer != LY.CELLS and p.grid is not None and p.cursor is not None:
+            rows = p.layer_rows()
+            x, y = p.cursor
+            ch = rows[y][x] if y < len(rows) else LY.EMPTY
+            if p.paint_layer == LY.RISK:
+                t.append(f"risk {int(ch) * 10 if ch.isdigit() else 0}%   ", "magenta")
+                t.append("painting risk ", "dim").append(p.risk, "bold")
+                t.append("   0-9 paint, r fill, o outline, - line, e pick", "dim")
+            else:
+                area = self.area_legend().get(ch)
+                t.append(f"{area.get('name') if isinstance(area, dict) else 'no area'}   ", "magenta")
+                t.append("painting area ", "dim").append(p.area, "bold")
+            line.update(t)
+            return
         t.append("painting ", "dim").append(p.glyph, "bold")
         if p.anchor is not None:
             t.append(

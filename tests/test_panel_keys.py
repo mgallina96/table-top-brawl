@@ -58,6 +58,7 @@ ONE_PANEL = {
     "PlacementScreen": "one panel, the map",
     "MapPickScreen": "one panel, the list",
     "TargetScreen": "one panel, the list",
+    "TendScreen": "one panel, the list of what the fighter can do for the party",
     "EnvScreen": "one panel, the tags list",
     "SpawnScreen": "one panel, the object list",
     "SidesScreen": "one scroll area around its controls",

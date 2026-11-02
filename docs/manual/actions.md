@@ -243,6 +243,7 @@ with its help text.
 | --- | --- | --- |
 | `range` | any of: apart, striking, clinch | Distances at which an opponent action is usable (empty = any). |
 | `cost` | number | Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains +1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense. |
+| `charges` | number | How many times it can be played between two recharges (hit or miss), like a spell slot: they come back at a fight's start, between campaign steps and tournament rounds, and after a full sleep in a world. Empty: no limit. Give a heal charges, or the lint warns. |
 | rolled (`roll`) | section on / off | Ticked: the action rolls attack against defense. Unticked: it just works (no roll, no crit; a self action never rolls except against clinchers). |
 | `roll.attack` | a stat, or `A\\|B` for the better of two | Attacker's stat: d10 + stat + to_hit + modifiers. 'A\|B' uses the better of the two. |
 | `roll.defense` | a stat, or `A\\|B` for the better of two | Defender's stat: d10 + stat + modifiers. Ties go to the defender; a margin of 5+ is a crit (+2 damage and the on_crit steps). AGI defense is 2 lower when cornered. |
@@ -324,6 +325,19 @@ Goes in `on_hit`, `on_crit`; opponent and area actions; at most once.
 | --- | --- | --- |
 | `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
 | `dice` | dice (NdS) | Restores HP on a hit. Capped at max HP; a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4). |
+
+### `mend`
+
+Wounds (knockdowns) taken off the targeted character, `wounded` dropped at none; once between two sleeps.
+
+Goes in `on_hit`, `on_crit`; any action; at most once.
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `min_margin` | number | The roll's margin needed for the step to apply (on_hit and on_crit); with no roll it applies. |
+| `wounds` | number | Knockdowns taken off (never below 0); `wounded` goes when none is left. Refused on someone with no knockdown, or mended since their last full sleep (the status key `mended`). |
+| `check.stat` | a stat: STR, AGI, END, TEC, WIT, NRV | The actor's stat (d10 + stat, the roll 'mend_check'). |
+| `check.dc` | number | Meeting it mends; below it nothing is mended. |
 
 ### `self_damage`
 

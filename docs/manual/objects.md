@@ -241,6 +241,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `use.remove` | any of the conditions | Conditions it ends (bleeding, poisoned, dazed, unconscious wakes them, ...). |
 | `use.gives` | condition rows with a check | Conditions it gives, good or bad (hastened, slowed, poisoned): 'turns' overrides how long it lasts; a check (a stat and a dc: d10 + the stat meeting the dc) avoids that one. |
 | `use.hurt` | hurt | HP it costs whoever it is used on (never below 1); with a stat and a dc, a check that avoids it. |
+| `use.mend` | number | Wounds (knockdowns) it takes off, `wounded` gone at none: once per person between two full sleeps (mended); with nothing else it can do, it is refused on someone with no wound or mended already. |
 
 ### Wear
 

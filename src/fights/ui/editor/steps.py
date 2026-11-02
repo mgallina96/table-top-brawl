@@ -33,7 +33,12 @@ LIST_TITLES = {
     "on_crit": "On a crit",
     "on_miss": "On a miss",
 }
-NESTED = {"hold": S.Hold, "pass_out": S.PassOut, "resist": S.Resist}  # objects inside a step: dotted paths
+NESTED = {
+    "hold": S.Hold,
+    "pass_out": S.PassOut,
+    "resist": S.Resist,
+    "check": S.MendCheck,
+}  # objects inside a step: dotted paths
 # what each params field is edited with: (row kind, choices)
 PATH_KINDS: dict[str, tuple[str, tuple]] = {
     "min_margin": ("int", ()),
@@ -67,11 +72,15 @@ PATH_KINDS: dict[str, tuple[str, tuple]] = {
     "broken_by_damage": ("int", ()),
     "into": ("enum", ("hand", "pack")),
     "from": ("enum", ("hand", "pack")),
+    "wounds": ("int", ()),
+    "check.stat": ("stat", R.STATS),
+    "check.dc": ("int", ()),
 }
 # what a step starts with when it is added
 NEW_STEP = {
     "damage": {"dice": "1d6", "stat": "STR"},
     "heal": {"dice": "1d4"},
+    "mend": {"wounds": 1},
     "self_damage": {"hp": 1},
     "catch_breath": {"stamina": 4},
     "condition": {"cond": "dazed"},

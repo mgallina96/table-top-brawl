@@ -78,7 +78,8 @@ SCENARIO_HELP = (
     "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
     "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
     "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
-    "fighter's cell and zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo."
+    "fighter's cell and zone; p marks the party zone (where a random encounter places the party), P clears it; "
+    "Delete removes the entry; ctrl+z / ctrl+y undo and redo."
 )
 
 SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
@@ -182,6 +183,8 @@ class ScenarioPlacer(FittedMap):
         Binding("enter", "pick", "Move here"),
         Binding("escape", "clear", "Cancel zone", show=False),
         Binding("z", "zone", "Zone"),
+        Binding("p", "party_zone", "Party zone"),
+        Binding("P", "clear_party_zone", "Clear party zone", show=False),
         Binding("c", "clear_slot", "Clear slot"),
         Binding("delete", "remove", "Remove"),
         Binding("v", "overview", "Overview", show=False),
@@ -198,6 +201,7 @@ class ScenarioPlacer(FittedMap):
         self.waves: set = set()  # the cells of the selected wave's fighters (WAVE_BG)
         self.anchor: tuple | None = None  # the zone's first corner
         self.zoning = False  # z was pressed: Enter takes the corners
+        self.party = False  # the zone being marked is the scenario's party_zone (p)
         self.side_colors: dict = {}
         self.empty = "No map to draw."
         self.moved = lambda: None
@@ -270,6 +274,15 @@ class ScenarioPlacer(FittedMap):
         """`z`: mark the selected entry's zone."""
         if self.grid is not None and not self.overview:
             self.app.scenario_form.scenario_zone()
+
+    def action_party_zone(self) -> None:
+        """`p`: mark the scenario's party zone (where a random encounter places the party)."""
+        if self.grid is not None and not self.overview:
+            self.app.scenario_form.scenario_party_zone()
+
+    def action_clear_party_zone(self) -> None:
+        """`P`: the scenario loses its party zone."""
+        self.app.scenario_form.scenario_clear_party_zone()
 
     def action_clear_slot(self) -> None:
         """`c`: clear the selected slot's cell and zone."""
@@ -1292,6 +1305,7 @@ class ScenarioForm(Vertical):
         zones = set()
         for e in doc.entries("slots"):
             zones |= cells(zone_of(e, grid))
+        zones |= cells(zone_of({"zone": doc.data.get("party_zone")}, grid))
         sel = self.editor.entry
         if sel is not None and sel[0] in ("objectives", "waves"):
             zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
@@ -1899,10 +1913,37 @@ class ScenarioForm(Vertical):
         placer.draw()
         return None
 
+    def scenario_party_zone(self) -> None:
+        """`p`: mark the scenario's party_zone (Enter on two opposite corners)."""
+        if self.editor.scenario is None:
+            return
+        placer = self.placer()
+        placer.zoning, placer.anchor, placer.party = True, None, True
+        placer.draw()
+
+    def scenario_clear_party_zone(self) -> None:
+        """`P`: the party_zone key removed."""
+        doc = self.editor.scenario
+        if doc is None or "party_zone" not in doc.data:
+            return
+        doc.snapshot()
+        doc.data.pop("party_zone")
+        self.scenario_edited()
+
     def apply_zone(self, a: tuple[int, int], b: tuple[int, int]) -> None:
-        """The zone with corners `a` and `b` for the selected entry (a slot's side takes it on every slot)."""
+        """The zone with corners `a` and `b` for the selected entry (a slot's side takes it on every slot).
+
+        While marking the party zone (`p`): the scenario's `party_zone`.
+        """
         placer, doc, sel = self.placer(), self.editor.scenario, self.editor.entry
         placer.zoning, placer.anchor = False, None
+        if placer.party:
+            placer.party = False
+            if doc is not None:
+                doc.snapshot()
+                doc.data["party_zone"] = list(placer.written_zone(a, b))
+                self.scenario_edited()
+            return placer.draw()
         e = doc.entry(sel) if doc is not None else None
         if e is None:
             return placer.draw()
@@ -1931,7 +1972,7 @@ class ScenarioForm(Vertical):
         """Esc on the placer: stop marking a zone."""
         placer = self.placer()
         if placer.zoning:
-            placer.zoning, placer.anchor = False, None
+            placer.zoning, placer.anchor, placer.party = False, None, False
             placer.draw()
 
     def scenario_clear_slot(self) -> None:
@@ -2063,6 +2104,11 @@ class ScenarioForm(Vertical):
         names = self.entry_names(doc)
         _summary_who(t, doc, names)
         _summary_zones(t, doc, names, grid)
+        pz = doc.data.get("party_zone")
+        t.append("\nParty zone ", "bold").append(
+            where_text({"zone": pz})[5:] if isinstance(pz, list) else "none", "" if pz else "dim"
+        )
+        t.append("  (random encounters place the party here: p marks it, P clears it)\n", "dim")
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
         t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")

@@ -410,7 +410,9 @@ def setup(
     members, left_out, notes = _members(party, statuses or {}, room)
     if camp is not None:
         cells = RS.place_party(camp, [c for c, _ in members], dice)
-        slots = [{"label": c["name"], "side": side, "at": list(cell)} for (c, _), cell in zip(members, cells, strict=False)]
+        slots = [
+            {"label": c["name"], "side": side, "at": list(cell)} for (c, _), cell in zip(members, cells, strict=False)
+        ]
         empty = _empty_slots(sc, side, len(members), len(members))  # the other sides' slots only
     else:
         empty = _empty_slots(sc, side, len(members), len(slots))

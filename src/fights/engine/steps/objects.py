@@ -563,20 +563,16 @@ def idle_mender(held: dict | None, person: dict | None) -> str | None:
     and no other benefit applies (HP or stamina to give back, a condition it ends).
     """
     use = (held or {}).get("use") or {}
-    if not use.get("mend") or person is None or R.dead(person):
-        return None
-    if mend_problem(person) is None:
+    if not use.get("mend") or person is None or R.dead(person) or mend_problem(person) is None:
         return None
     s = R.st(person)
-    if use.get("heal") and s["hp"] < s["max_hp"]:
-        return None
-    if use.get("stamina", 0) > 0 and s["stamina"] < s["max_stamina"]:
-        return None
-    if any(R.has(person, c) for c in use.get("remove") or ()):
-        return None
-    if use.get("gives") or use.get("hurt"):
-        return None
-    return f"nothing the {held['name']} can do for them"
+    helps = (
+        bool(use.get("heal")) and s["hp"] < s["max_hp"],
+        use.get("stamina", 0) > 0 and s["stamina"] < s["max_stamina"],
+        any(R.has(person, c) for c in use.get("remove") or ()),
+        bool(use.get("gives") or use.get("hurt")),
+    )
+    return None if any(helps) else f"nothing the {held['name']} can do for them"
 
 
 def use_facts(held: dict | None, person: dict | None, on: str) -> list[Expect]:

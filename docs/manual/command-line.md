@@ -394,6 +394,12 @@ Fields: `who` (fighter id), `from` (cell), `to` (cell), `place` (object).
 
 Fields: `who` (fighter id), `by` (fighter id), `hold` (text).
 
+### `Mended`
+
+`by` tended `who`'s wounds: `wounds` knockdowns taken off, `left` still carried (0: no longer wounded).
+
+Fields: `by` (fighter id), `who` (fighter id), `wounds` (number), `left` (number).
+
 ### `Moved`
 
 The actor's move, `phase` "before" or "after" the action: where from and to, and how it reads.
