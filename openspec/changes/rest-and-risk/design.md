@@ -126,6 +126,17 @@ expensive there, and the key keeps it from undoing a fight's knockdowns more tha
 new-event and new-status-key recipes of `docs/dev/engine.md`, and `balance.scenario()` learns to give the target a
 knockdown.
 
+**Action charges close the healing loopholes.** Two holes: an unlimited heal (Aria Calder's `field_dressing` and
+`full_patch_up`) played on the map heals the party to full for free, and inside a won fight the party can stall,
+healing while the last foe is down but the outcome hasn't come. `charges` (spent on play, hit or miss, like a spell
+slot) caps both, and is general: a once-per-rest signature move uses the same field. The count is a status key
+(`charges_used`), so it travels with every save the way HP does. They come back wherever the mode already rests:
+`rest.slept()`, `campaign.carry()`, `tournament.recover()`, and a fresh status at a fight's start. The map's `use`
+offers only *limited* actions (charges, a consumable, or `target_has: down` like `help`), so an old sheet can't break a
+world before its author adds charges; the lint warns until they do. `mended` stays beside charges: charges limit the
+healer, `mended` the patient, and `patch_up` is common, so charges alone would let a party of four mend four wounds a
+night. *Alternative:* limits only outside fights (rejected: the stall in a won fight stays open).
+
 **Using things on the map.** `use` is a chronicle command: a living party fighter plays a `recovery` action (a free
 one like `patch_up`, or `use_item`/`use_item_on` with a consumable from hand or pack) on themselves or another living
 party fighter. It runs through `R.resolve()` on a throwaway state of the party alone (no map, everyone adjacent, cost

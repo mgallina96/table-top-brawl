@@ -35,3 +35,32 @@ was mended, how many wounds and how many are left. On a dead target nothing SHAL
 
 - **WHEN** B has no knockdown
 - **THEN** an action with a `mend` step on B is refused with "no wounds to tend"
+
+### Requirement: Action charges
+
+An action SHALL accept `charges` (at least 1): how many times a fighter can play it between two recharges. Playing it
+SHALL spend one charge whatever its result, counted in the fighter's status key `charges_used` (`{action id: n}`); an
+action with none left SHALL be refused ("no charges left until a sleep"). Charges SHALL come back in full (the key
+cleared) when a fight starts on a fresh sheet, after a full sleep in a world (`world-rest`), between two steps of a
+campaign and between two rounds of a tournament; within one fight they never come back. The action list SHALL show
+the charges left beside an action that has them ("1/2"). An action without `charges` SHALL play as today.
+
+#### Scenario: Twice a day
+
+- **WHEN** Aria Calder's `field_dressing` has `"charges": 2` and she plays it twice in a fight
+- **THEN** a third `field_dressing` is refused with "no charges left until a sleep", and the action list shows "0/2"
+
+#### Scenario: Spent on a miss
+
+- **WHEN** an action with `"charges": 1` and a roll misses
+- **THEN** its charge is spent all the same
+
+#### Scenario: A new fight
+
+- **WHEN** a fighter spent every charge of an action in one fight and a new fight starts on their sheet
+- **THEN** the action has all its charges
+
+#### Scenario: Between campaign steps
+
+- **WHEN** a campaign's party fighter spent a charge in the first step
+- **THEN** they start the next step with all their charges

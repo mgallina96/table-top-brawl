@@ -27,8 +27,12 @@ the party camps and which way it goes are real choices.
   (with an optional check, the roll `mend_check`) and drops `wounded` at none, at most once per fighter between two
   full sleeps (the status key `mended`, cleared by sleeping). Consumables get `use.mend`; the common pool gets a
   `first aid kit` and a `patch_up` action.
+- **Action charges**: an action takes `charges`, spent each time it is played (hit or miss) and recharged by a full
+  sleep in a world, at the start of a fight, and between campaign steps and tournament rounds, like D&D's spell
+  slots. The lint warns about a heal with no limit (no charges, no consumable, not only for the downed), and Aria
+  Calder's two heals get charges.
 - **Using things on the map**: `use` lets a party fighter play a recovery action (patching up, a consumable from hand
-  or pack) on themselves or a companion outside a fight, with no clock and no encounter roll.
+  or pack, an action with charges; never an unlimited one) on themselves or a companion outside a fight, with no clock and no encounter roll.
 - Named rolls `encounter`, `encounter_pick` and `camp_cell`, through the chronicle's seeded `Dice`.
 - In a world, a fight gives no HP back afterwards: resting is the only healing (campaigns keep `carry()` unchanged).
 - Narration: the chronicle tells waiting, resting, sleeping, an ambush, an encounter on the road and a rough night, in
@@ -47,7 +51,8 @@ the party camps and which way it goes are real choices.
 
 ### Modified Capabilities
 
-- `action-resolution`: the `mend` step.
+- `action-resolution`: the `mend` step; action `charges`.
+- `data-validation`: the warning about unlimited healing.
 - `objects`: `use.mend`, the first aid kit and `patch_up`.
 - `scenarios`: a scenario takes a `party_zone`, where a random encounter places the party.
 - `editor`: the map form's risk and area layers and encounter tables; the scenario form's `party_zone`.

@@ -31,11 +31,19 @@
   key recipes in `docs/dev/engine.md` and `docs/dev/narration.md`; `balance.scenario()` gives the target a knockdown
 - [ ] 2b.2 Common data: `first aid kit` in the common objects, `patch_up` in the common actions; mirror both folders
   into the skill's `references/common_actions/` and `references/common_objects/`
-- [ ] 2b.3 `rest.slept()` clears `mended`
+- [ ] 2b.3 `rest.slept()` clears `mended` and `charges_used`
+- [ ] 2b.3a Action `charges`: schema field and help, the status key `charges_used` (status key recipe), spent in
+  `resolve` when an action is played, refused when none is left, cleared by `fresh_status()`, `campaign.carry()` and
+  `tournament.recover()`; the action list's "1/2"; the lint's unlimited-healing warning; the brawl-character skill's
+  references explain `charges`
+- [ ] 2b.3b Data: `charges` on Aria Calder's `field_dressing` (2) and `full_patch_up` (1); `uv run fights-balance`
+  shows no unlimited-healing warning left
 - [ ] 2b.4 The chronicle's `use` command (a recovery action on the party outside a fight, consumables from hand or
-  pack, no clock, no roll for an encounter) and its key on the world screen
+  pack, only limited actions, charges spent, no clock, no roll for an encounter) and its key on the world screen
 - [ ] 2b.5 Tests, one per scenario: one wound tended, the last wound, not twice a day, a clumsy hand, nothing to tend,
-  a first aid kit, patched up by hand, nothing a kit can do, a kit by the fire, tomorrow then, only recovery
+  a first aid kit, patched up by hand, nothing a kit can do, a kit by the fire, tomorrow then, no free top-up, only
+  recovery, twice a day, spent on a miss, a new fight, between campaign steps, Aria's dressing, help is limited
+  already
 - [ ] 2b.6 If the AI's decisions change, refreeze `tests/test_frozen_ai.py` (that file only)
 
 ## 3. Encounters

@@ -37,7 +37,7 @@ SHALL only advance the clock. The short rest SHALL be ready when a chronicle sta
 
 `sleep` SHALL be offered on any cell of a short-turn overworld map and refused on a long-turn map ("a long turn sleeps
 already"). A sleep that isn't interrupted SHALL give every living party fighter their HP and stamina in full, remove
-their conditions except `wounded`, keep their knockdowns, make the short rest ready, and set the clock to the next
+their conditions except `wounded`, keep their knockdowns, give them back every action charge, make the short rest ready, and set the clock to the next
 day's day half, `2 * (n // 2 + 1)`, from either half.
 
 #### Scenario: A full night
@@ -82,13 +82,15 @@ recovery between steps unchanged.
 
 ### Requirement: Tending the party on the map
 
-`use` on an overworld map SHALL let a living party fighter play a `recovery` action on themselves or on another living
-party fighter, outside a fight: the party stands together, so range is ignored, the action's cost and stamina are not
+`use` on an overworld map SHALL let a living party fighter play a limited `recovery` action on themselves or on another
+living party fighter, outside a fight. A limited action has `charges`, a `use_held` step (a consumable) or
+`requires.target_has` including `down`; an unlimited one SHALL not be offered outside a fight, whatever it does. Charges
+SHALL be spent as in a fight: the party stands together, so range is ignored, the action's cost and stamina are not
 spent, and the action resolves through the rules with the chronicle's `Dice`, logged as one chronicle entry. A
 consumable SHALL be used from the actor's hand or pack (taken from the pack for the use and put back while uses are
 left). It SHALL not move the clock and SHALL not roll for an encounter. An action that the rules refuse SHALL be
 refused with the rules' reason and leave the chronicle unchanged. A full sleep (uninterrupted, or a long turn's) SHALL
-clear every living party fighter's `mended`.
+clear every living party fighter's `mended` and `charges_used`.
 
 #### Scenario: A kit by the fire
 
@@ -101,6 +103,11 @@ clear every living party fighter's `mended`.
 
 - **WHEN** Aida was patched up on the map, and Zoie tries `patch_up` on her again before a sleep
 - **THEN** it is refused with "already patched up today"; after the party sleeps it is legal again
+
+#### Scenario: No free top-up
+
+- **WHEN** Aria Calder has `field_dressing` without `charges` and the party is on the map
+- **THEN** `use` doesn't offer `field_dressing`; with `"charges": 2` it is offered, twice, and again after a sleep
 
 #### Scenario: Only recovery
 
