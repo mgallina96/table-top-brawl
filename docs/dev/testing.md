@@ -101,6 +101,9 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
   `test_panel_keys.py` (core) holds the static checks, `test_panel_keys_fight.py` and `test_panel_keys_editor.py` open
   the screens and press the keys.
 - The editor's rating runs only with the `rating` fixture; other editor tests leave `Records.compute_rating` a no-op.
+  The scenario form's difficulty panel likewise rates only with the `scenario_rating` fixture (conftest switches
+  `ScenarioRating.auto` off otherwise: its playouts would load every test that opens a scenario); a test of it never
+  calls `settled()` once the scenario is open (the worker runs for a while) and waits with `until()`.
 - `tests/stress.sh 3` (`STRESS_WORKERS=8` here) stays a tool for hunting an intermittent failure; it is not a step.
 - No retry plugins; a flaky fight-screen test is fixed or skipped when it fails.
 

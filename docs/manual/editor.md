@@ -192,7 +192,11 @@ accessories, something that isn't equipment or a load past the capacity is an er
 
 The right panel rates the character a moment after your last change: the **strength** level, how they do against
 each reference fighter, how they win and lose, what they use most. It takes a few seconds; while it runs the panel
-says "fighting the ladder...". A character with errors isn't rated; a fixed creature isn't either.
+says "fighting the ladder...". A character with errors isn't rated; a fixed creature isn't either. After the level
+come the own actions the reference fighters can never be the target of, then, for a sheet, the **roster** line (how
+many of the other sheets it beats, unsaved edits counted) and, for a creature, its **pack** figure (how many of it
+make one level-5 person); each is worked out after the level and starts over on your next change
+([Characters](characters.md#how-strong-are-they)).
 
 ![The strength panel](images/editor-strength.svg)
 
@@ -324,6 +328,15 @@ through making one.
 The right panel shows the checks and a summary: who is in it by side, each zone's free cells against its slots, the
 objects, the objectives and waves. Unsaved changes to a map count: paint a wall under a preset and the scenario's
 check says so at once.
+
+Under the summary, a moment after your last change, the panel rates the scenario: its **level** ("level 6.2 for 2":
+reference fighters with every stat at that level, one per slot of the party's side, win it half the time), filled in
+rung by rung. Type fighters' names, comma separated, in the form's **rate for** field (it isn't saved in the
+scenario) and the panel shows first its **difficulty** for them, after every batch of runs: the band, the score, the
+deaths, how often someone went down, and a line per fighter. A name no sheet has is shown in red. Both play the
+scenario with the AI on every side; [Scenarios](scenarios.md#how-hard-is-it) explains the numbers and the bands.
+
+![A scenario's level and difficulty](images/scenario-difficulty.svg)
 
 ## Campaigns
 

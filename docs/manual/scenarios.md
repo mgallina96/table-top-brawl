@@ -166,6 +166,54 @@ the players lose if she is out of the fight and win once they are out the door.
 The AI keeps her next to the nearest aggressive or defensive player and runs for it when they do; with nobody left to
 follow she heads for the door on her own. The thug leaves her alone while a player is still standing.
 
+## How hard is it?
+
+The editor's scenario panel and `fights-rating` answer the questions a DM asks before a fight, all from fights the
+AI plays on every side (a relative measure: a person plays differently).
+
+- **The scenario's level**: the level at which a party of reference fighters (every stat at that level), one per
+  slot of the party's side, wins it half the time. "Level 6 for 3" means three level-6 people win it half the time.
+  The party's side is the side of the first slot, unless you name another.
+- **Its difficulty for a party**: the scenario played out 48 times with your party in the party side's slots (in
+  order: a smaller party leaves the last slots empty, a bigger one leaves its last members out; the other sides' slots
+  stay empty), with initiative, rounds, waves, objectives, traps, lethality and attitudes as in the fight screen. A
+  fight with no outcome by the end of round 40 is a draw. It reports the **score** (wins plus half the draws), the
+  deaths per run, how often someone of the party went down, knockdowns, HP left, rounds, and a line per fighter of
+  every side: how often they went down, died, were out cold or fled, their HP left, damage dealt and taken, and the
+  moves they used. A wave's fighter that came only in some runs says in how many.
+- **A party's level**: the level of a party of reference fighters of the same size that it ties with on the arena
+  ("level 7.5 for 3"). A party of one is its strength rating.
+
+The **band** is the first that matches, with S the score, D the party's deaths per run and Dn the share of runs in
+which someone of the party went down:
+
+| Band | When |
+|---|---|
+| deadly | S below 50%, or D at least 0.5 |
+| hard | S below 80%, or D at least 0.1, or Dn at least 50% |
+| easy | S below 95%, or Dn at least 10% |
+| trivial | otherwise |
+
+With few runs the score is rough: the band range ("hard (deadly to easy)") is what the score's uncertainty allows.
+A **quick** comparison sets the party's level against the scenario's for the same number of fighters, without
+playing it: two levels or more above is trivial, half a level to two easy, down to one below hard, else deadly. It is
+an estimate; the playout is the real answer.
+
+```bash
+uv run fights-rating --scenario "Wolves in the Park"                                    # its level, for its 3 slots
+uv run fights-rating --scenario "Wolves in the Park" --size 2                           # ... for 2
+uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley"   # its difficulty for them
+uv run fights-rating --party "Aida Grassi" --party creature:wolf                        # the party's level
+uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley" --quick
+uv run fights-rating --party-status data/logs/my_campaign --scenario "Dogs in the Alley"        # the party as it is
+```
+
+`--party` takes a sheet's name or file, or `creature:ID`; `--party-status` takes a campaign's folder and rates its
+living party with the HP, knockdowns and conditions they carry (the dead are left out). `--side` names the party's
+side, `-n` the runs (48 for a difficulty, 16 a rung for a level), `-j` the runs played at once. The editor's panel
+shows the scenario's level a moment after your last change, and its difficulty for the fighters you type in the
+form's **rate for** field ([The editor](editor.md#scenarios)).
+
 ## Checks
 
 The editor checks a scenario as you build it, and the fight screen refuses to start one with errors (the picker dims
