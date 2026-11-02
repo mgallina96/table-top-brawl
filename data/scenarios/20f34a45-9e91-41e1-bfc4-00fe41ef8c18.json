@@ -1,0 +1,151 @@
+{
+  "name": "Foundry Floor",
+  "briefing": "The night shift is gone. Past the furnaces the assembly bay lights up, and something three storeys tall takes its first step off the gantry.",
+  "map": "e2560ac3-76f7-4c1a-bd9c-6cbbd9aa1af7.json",
+  "tags": [],
+  "fighters": [
+    {
+      "id": "mech",
+      "creature": "siege_mech",
+      "at": [
+        27,
+        3
+      ],
+      "side": "factory",
+      "lethality": "dead"
+    }
+  ],
+  "objects": [
+    {
+      "name": "iron pipe",
+      "at": [
+        14,
+        17
+      ]
+    },
+    {
+      "name": "wrench",
+      "at": [
+        4,
+        15
+      ]
+    },
+    {
+      "name": "pistol",
+      "at": [
+        3,
+        4
+      ]
+    },
+    {
+      "name": "molotov",
+      "at": [
+        16,
+        6
+      ]
+    },
+    {
+      "name": "kevlar vest",
+      "at": [
+        21,
+        16
+      ]
+    },
+    {
+      "name": "field dressing",
+      "at": [
+        8,
+        17
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Lead",
+      "side": "players",
+      "zone": [
+        10,
+        19,
+        11,
+        22
+      ]
+    },
+    {
+      "label": "Second",
+      "side": "players",
+      "zone": [
+        10,
+        19,
+        11,
+        22
+      ]
+    },
+    {
+      "label": "Third",
+      "side": "players",
+      "zone": [
+        10,
+        19,
+        11,
+        22
+      ]
+    },
+    {
+      "label": "Fourth",
+      "side": "players",
+      "zone": [
+        10,
+        19,
+        11,
+        22
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "defeat",
+      "side": "players",
+      "who": [
+        "mech"
+      ],
+      "text": "the mech falls with a crash that shakes the roof"
+    },
+    {
+      "type": "last_side",
+      "side": "factory",
+      "text": "the factory floor is quiet again"
+    }
+  ],
+  "waves": [
+    {
+      "when": {
+        "entered": [
+          8,
+          6,
+          26,
+          12
+        ],
+        "side": "players"
+      },
+      "message": "A shutter rattles up and two security androids step out of the dark, in step.",
+      "fighters": [
+        {
+          "creature": "android",
+          "at": [
+            33,
+            12
+          ],
+          "side": "factory"
+        },
+        {
+          "creature": "android",
+          "at": [
+            33,
+            15
+          ],
+          "side": "factory"
+        }
+      ]
+    }
+  ]
+}

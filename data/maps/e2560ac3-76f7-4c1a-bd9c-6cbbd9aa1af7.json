@@ -1,0 +1,230 @@
+{
+  "name": "Foundry Floor",
+  "rows": [
+    "####################################",
+    "#kk.....#.........#................#",
+    "#kk.PP..#..PP.....#................#",
+    "#.......#.........#................F",
+    "#..........................o.......F",
+    "#..I.......I........I.......o......F",
+    "#..................................#",
+    "#.LLLL...TTT.........oo....I.......#",
+    "#..........................o.......#",
+    "#.ccccccccccccccccccccccccc........#",
+    "#..........................k.......#",
+    "#...x..I.......I.......x...kk......#",
+    "#..........................I.......#",
+    "#.TT.......kk......PP..............#",
+    "#.TT.......kk......PP.......LLL....#",
+    "#.............x.............LLL....#",
+    "#......o...........................#",
+    "######......I........I.....x....####",
+    "#######.........................####",
+    "##########..########################",
+    "##########..########################",
+    "##########..########################",
+    "##########..########################",
+    "##########EE########################"
+  ],
+  "legend": {
+    "#": {
+      "name": "the factory wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the concrete floor",
+      "tags": [],
+      "tile": "asphalt"
+    },
+    "I": {
+      "name": "a steel column",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "pillar"
+    },
+    "k": {
+      "name": "a stack of crates",
+      "tags": [],
+      "blocks": true,
+      "tile": "crate"
+    },
+    "T": {
+      "name": "a workbench",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "wood_table"
+    },
+    "c": {
+      "name": "the conveyor belt",
+      "tags": [],
+      "cost": 2,
+      "slide": true,
+      "tile": "low_beam",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 6
+          },
+          "conditions": [
+            "off_balance"
+          ],
+          "text": "is carried off their feet by the moving belt",
+          "avoid_text": "rides the belt and hops off"
+        }
+      ]
+    },
+    "o": {
+      "name": "an oil slick",
+      "tags": [],
+      "slide": true,
+      "tile": "puddle",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 6
+          },
+          "conditions": [
+            "prone"
+          ],
+          "text": "slips in the oil and goes down",
+          "avoid_text": "keeps their feet in the oil"
+        }
+      ]
+    },
+    "P": {
+      "name": "a hydraulic press",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 2,
+      "tile": "weight_rack",
+      "effects": [
+        {
+          "when": "shoved",
+          "damage": "2d8",
+          "conditions": [
+            "prone",
+            "dazed"
+          ],
+          "text": "is slammed under the falling press"
+        }
+      ]
+    },
+    "L": {
+      "name": "a slag channel",
+      "tags": [],
+      "cost": 3,
+      "tile": "fire",
+      "light": 4,
+      "light_color": "#ff7a1f",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "damage": "1d6",
+          "conditions": [
+            {
+              "cond": "burning",
+              "turns": 2
+            }
+          ],
+          "text": "steps into the molten slag",
+          "avoid_text": "jumps the glowing channel"
+        },
+        {
+          "when": "stay",
+          "damage": "1d6",
+          "conditions": [
+            {
+              "cond": "burning",
+              "turns": 2
+            }
+          ],
+          "text": "is scorched by the slag"
+        },
+        {
+          "when": "shoved",
+          "damage": "2d6",
+          "conditions": [
+            "prone",
+            {
+              "cond": "burning",
+              "turns": 3
+            }
+          ],
+          "text": "is thrown into the molten slag"
+        }
+      ]
+    },
+    "F": {
+      "name": "the furnace",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "fireplace",
+      "light": 5,
+      "light_color": "#ff5a1f",
+      "effects": [
+        {
+          "when": "shoved",
+          "damage": "1d8",
+          "conditions": [
+            {
+              "cond": "burning",
+              "turns": 3
+            }
+          ],
+          "text": "is slammed against the furnace door"
+        }
+      ]
+    },
+    "x": {
+      "name": "a frayed live cable",
+      "tags": [],
+      "hidden": true,
+      "spent_name": "a sparking cable",
+      "effects": [
+        {
+          "when": "enter",
+          "once": true,
+          "check": {
+            "stat": "AGI",
+            "dc": 7
+          },
+          "damage": "1d8",
+          "conditions": [
+            "dazed"
+          ],
+          "text": "steps on a live cable and is jolted rigid",
+          "avoid_text": "sees the sparks and steps over the cable"
+        }
+      ]
+    },
+    "E": {
+      "name": "the service door",
+      "tags": [
+        "exit"
+      ],
+      "tile": "door"
+    }
+  }
+}

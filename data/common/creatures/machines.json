@@ -235,6 +235,276 @@
         "machine",
         "swarm"
       ]
+    },
+    {
+      "id": "siege_mech",
+      "name": "Siege mech",
+      "creature_type": "construct",
+      "description": "a three-storey war machine of riveted plate and hissing hydraulics, a chaingun on one arm, a rocket pod on its shoulder and a cockpit glowing red behind armoured glass",
+      "stats": {
+        "STR": 13,
+        "AGI": 5,
+        "END": 14,
+        "TEC": 7,
+        "WIT": 6,
+        "NRV": 12
+      },
+      "hp": 130,
+      "stamina": 28,
+      "size": "huge",
+      "willing_to_yield": false,
+      "actions": [
+        {
+          "id": "piston_fist",
+          "name": "piston fist",
+          "description": "drives a steel fist forward on a piston with a bang like a dropped girder",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "off_balance",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "crusher_claw",
+          "name": "crusher claw",
+          "description": "closes a three-fingered claw around them and squeezes until something gives",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "roll": {
+            "attack": "STR",
+            "defense": "STR|AGI"
+          },
+          "on_hit": [
+            {
+              "step": "clinch"
+            },
+            {
+              "step": "damage",
+              "dice": "1d8",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "rooted"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "dazed"
+            }
+          ]
+        },
+        {
+          "id": "mech_stomp",
+          "name": "stomp",
+          "description": "lifts a foot the size of a car and brings it down on them, cracking the concrete",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 5,
+          "roll": {
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "requires": {
+            "self_size": {
+              "min": "huge"
+            },
+            "target_vs_self": "smaller"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d10",
+              "stat": "STR"
+            },
+            {
+              "step": "condition",
+              "cond": "prone"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "unconscious",
+              "turns": 2
+            }
+          ]
+        },
+        {
+          "id": "chaingun",
+          "name": "chaingun burst",
+          "description": "spins up the arm cannon and walks a roaring line of fire across the floor",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "line",
+            "size": 8
+          },
+          "cost": 4,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI",
+            "to_hit": -1
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "2d6"
+            },
+            {
+              "step": "condition",
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "rocket_salvo",
+          "name": "rocket salvo",
+          "description": "the shoulder pod flips open and a fan of rockets screams out, bursting in a ring of fire",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "burst",
+            "size": 1,
+            "aim_range": 10
+          },
+          "cost": 6,
+          "roll": {
+            "attack": "TEC",
+            "defense": "AGI"
+          },
+          "requires": {
+            "self_not": [
+              "winded"
+            ]
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "3d6"
+            },
+            {
+              "step": "condition",
+              "cond": "burning"
+            },
+            {
+              "step": "condition",
+              "cond": "prone",
+              "min_margin": 3
+            },
+            {
+              "step": "condition",
+              "cond": "winded",
+              "on": "self"
+            }
+          ],
+          "on_crit": [
+            {
+              "step": "condition",
+              "cond": "burning"
+            }
+          ],
+          "on_miss": [
+            {
+              "step": "condition",
+              "cond": "winded",
+              "on": "self"
+            }
+          ]
+        },
+        {
+          "id": "steam_vent",
+          "name": "steam vent",
+          "description": "blows its coolant vents, a scalding white blast all round its legs",
+          "category": "strike",
+          "target": "area",
+          "area": {
+            "shape": "around",
+            "size": 1
+          },
+          "cost": 3,
+          "roll": {
+            "attack": "END",
+            "defense": "END"
+          },
+          "on_hit": [
+            {
+              "step": "damage",
+              "dice": "1d6"
+            },
+            {
+              "step": "push",
+              "cells": 1
+            },
+            {
+              "step": "condition",
+              "cond": "blinded",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "target_lock",
+          "name": "target lock",
+          "description": "goes still while the cockpit's red light sweeps the floor and settles",
+          "category": "recovery",
+          "target": "self",
+          "cost": 1,
+          "on_hit": [
+            {
+              "step": "condition",
+              "cond": "bolstered",
+              "on": "self",
+              "turns": 2
+            }
+          ]
+        }
+      ],
+      "tags": [
+        "machine"
+      ]
     }
   ]
 }

@@ -447,6 +447,31 @@ def test_the_dragon_fits_its_lair_but_not_the_tunnel():
     assert grid["dark"]
 
 
+def test_the_siege_mech():
+    mech = R.creature_template("siege_mech")
+    assert (mech["size"], mech["creature_type"], mech["willing_to_yield"]) == ("huge", "construct", False)
+    acts = {a["id"]: a for a in mech["actions"]}
+    assert acts["mech_stomp"]["requires"]["self_size"] == {"min": "huge"}
+    assert acts["chaingun"]["area"] == {"shape": "line", "size": 8}
+    assert acts["rocket_salvo"]["area"]["shape"] == "burst"
+    assert acts["rocket_salvo"]["requires"]["self_not"] == ["winded"]
+    assert acts["steam_vent"]["area"]["shape"] == "around"
+
+
+SERVICE_CORRIDOR_TOP = 19  # the Foundry Floor rows from here down: the 2-wide service corridor
+
+
+def test_the_mech_fits_its_bay_but_not_the_service_corridor():
+    foundry = next(
+        f for f in files(paths.SHIPPED, "maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Foundry Floor"
+    )
+    grid = R.load_map(foundry)
+    mech = start([R.creature_sheet(R.creature_template("siege_mech"), "Siege mech 1")], grid).view().fighters[0]
+    assert R.place_problem(mech, (27, 3), [], grid) is None  # in the assembly bay
+    corridor = [x for x in grid["cells"] if x[1] >= SERVICE_CORRIDOR_TOP]
+    assert all(R.place_problem(mech, x, [], grid) for x in corridor)
+
+
 @pytest.mark.parametrize("tileset", ["dark", "light"])
 def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
     ts = next(

@@ -180,7 +180,7 @@ on a margin of 2 or more, after `slowed`.
 ### Requirement: Shipped creature sizes
 
 The shipped creatures SHALL carry `size`: the rat, the plague rat and the swarm bot `small`; the cyclops, the devil and the
-drake `large`; the dragon `huge`; every other creature medium (no `size`). An instance sheet spawned from a template SHALL take its size.
+drake `large`; the dragon and the siege mech `huge`; every other creature medium (no `size`). An instance sheet spawned from a template SHALL take its size.
 
 #### Scenario: Spawning the devil
 
@@ -203,6 +203,18 @@ refused while winded and winding the dragon after).
 
 - **WHEN** the dragon is placed on the Dragon's Lair map
 - **THEN** it fits on its hoard, and no cell of the 2-wide tunnel or the cave's narrow end takes its 3×3 square
+
+### Requirement: The siege mech
+
+The common creatures SHALL include the `siege_mech`, a huge construct that never yields, with its own piston fist, a
+crusher claw that clinches and roots, a stomp only the huge can use (`self_size: {"min": "huge"}`), a `chaingun` (an
+area line of 8), a `rocket_salvo` (an area burst of 1 aimed within 10, cost 6, burning on a hit, refused while winded
+and winding the mech after) and a steam vent (an area around it of 1 that pushes).
+
+#### Scenario: Too big for the service corridor
+
+- **WHEN** the siege mech is placed on the Foundry Floor map
+- **THEN** it fits in its assembly bay, and no cell of the 2-wide service corridor takes its 3×3 square
 
 ### Requirement: The drake
 
