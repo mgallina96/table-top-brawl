@@ -92,6 +92,10 @@ FIELD_HELP = {
     "places.lose_text": "What the history says when the party loses (default: the outcome's own text).",
     "places.once": "Done after a win (default true): entering it again is refused. False: it can be played again.",
     "places.done_text": "What entering a done place says (default: nothing more happens here).",
+    "places.peace": "The place opens in peace (default false): no initiative, the party walks, talks, picks things up "
+    "and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party "
+    "leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its "
+    "dead, its gone, who holds a grudge and what lies on its floor.",
     "roads": "Roads between two maps that need not be parent and child (two neighbouring cities): each is taken both "
     "ways, from either end's zone to the other end's `arrive`. Roads are not entries: the maps stay a tree, and "
     "leaving a map reached by a road goes up to its tree parent.",
@@ -106,10 +110,6 @@ FIELD_HELP = {
     "ends.zone": "The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not "
     "overlap an entry or another road end on the same map.",
     "ends.arrive": "Where the party lands on this end's map when it comes from the other end, a cell to stand on.",
-    "places.peace": "The place opens in peace (default false): no initiative, the party walks, talks, picks things up "
-    "and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party "
-    "leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its "
-    "dead, its gone, who holds a grudge and what lies on its floor.",
 }
 STATE_FILE = SET.CHRONICLE_STATE  # in a chronicle's folder: the state after the last entry
 LOG_FILE = "chronicle.commands"  # the header line, then one JSON line per entry

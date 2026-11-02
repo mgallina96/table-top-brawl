@@ -434,6 +434,13 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `<` | Previous level (the tab on the left) |
 | `>` | Next level (the tab on the right) |
 
+### The map picker (the world form's pick buttons)
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Pick |
+| `esc` | Cancel |
+
 ### The scenario form
 
 | Keys | What they do |
