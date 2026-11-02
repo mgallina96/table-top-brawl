@@ -186,3 +186,19 @@ async def click(pilot, *args, **kw):
     done = await pilot.click(*args, **kw)
     await settled(pilot)
     return done
+
+
+def cell_offset(view, cell) -> tuple[int, int]:
+    """Where a map cell of a MapView is, from the widget's top-left corner (the pilot's mouse `offset`): its border,
+    padding, rulers and window taken into account (MapView.cell_at() read backwards)."""
+    region, content = view.region, view.content_region
+    col, row = view.window.from_cell(cell)
+    return (content.x - region.x + view.pad[0] + view.ruler[0] + 2 * col,
+            content.y - region.y + view.pad[1] + view.ruler[1] + row)
+
+
+async def drag(pilot, view, a, b):
+    """A mouse drag on a map view: the button down on cell `a`, up on cell `b`, then `settled()`."""
+    await pilot.mouse_down(view, offset=cell_offset(view, a))
+    await pilot.mouse_up(view, offset=cell_offset(view, b))
+    await settled(pilot)

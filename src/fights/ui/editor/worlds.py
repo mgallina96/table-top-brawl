@@ -5,8 +5,11 @@ from the editor's fighters and creatures, removed), the start (a map among the w
 the maps one at a time (picked in the map list; added, removed): each with its id, a map file picked from the
 editor's maps, its `turn` and `sight`, and its rows of entries (id, name, zone typed `x1,y1,x2,y2`, a `to` among the
 maps and places, `arrive` typed `x,y`); then the places one at a time (id, name, a scenario picked from the editor's
-scenarios, side, briefing, win, lose and done texts, `once`). Its lint is balance.world_lint() on what the editor
-holds; New / Copy / Delete come through the app's dispatch().
+scenarios, side, briefing, win, lose and done texts, `once`); then the roads one at a time (id, name, `turn`, `risk`,
+the encounter table as a line of text, and both ends: a map among the world's maps, a zone and an `arrive`). A `pick`
+button beside every cell and zone opens that map in the map picker (ui/editor/mappick.py), which writes what is
+picked into the input. Its lint is balance.world_lint() on what the editor holds; New / Copy / Delete come through
+the app's dispatch().
 """
 
 from __future__ import annotations
@@ -21,9 +24,11 @@ from textual.widgets import Button, ContentSwitcher, Input, Label, OptionList, S
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
+from fights.ui.editor import layers as LY
 from fights.ui.editor.campaigns import StepScenarioPickScreen, free_id
 from fights.ui.editor.dialogs import Ask, AskScreen
 from fights.ui.editor.docs import WorldDoc
+from fights.ui.editor.mappick import MapPickScreen
 from fights.ui.editor.tournaments import DimPickScreen, ParticipantPickScreen
 from fights.ui.ticks import Tick
 
@@ -47,6 +52,8 @@ PLACE_FIELDS = {
     "wd-lose": "lose_text",
     "wd-done": "done_text",
 }
+ROAD_FIELDS = {"wd-rid": "id", "wd-rname": "name"}  # a road's text fields
+ROAD_NUMBERS = {"wd-rturn": "turn", "wd-rrisk": "risk"}  # a road's whole numbers (blank: key removed, the default)
 KEEP_BLANK = ("name", "id")  # fields written even when blank (the lint says what is wrong)
 BUTTONS = {  # a button's id -> the form's method
     "wd-radd": "add_roster",
@@ -58,7 +65,13 @@ BUTTONS = {  # a button's id -> the form's method
     "wd-padd": "add_place",
     "wd-premove": "remove_place",
     "wd-scenario": "pick_scenario",
+    "wd-roadadd": "add_road",
+    "wd-roadremove": "remove_road",
+    "wd-pickat": "pick_start",
 }
+ROAD_ENDS = 2  # a road's two ends
+ZONE_LEN = 4  # a zone: x1, y1, x2, y2
+PICKS = ("pickzone", "pickarrive", "pickendzone", "pickendarrive")  # the pick buttons beside entries and road ends
 
 
 def cells_text(v: object) -> str:
@@ -76,6 +89,11 @@ def number(text: str) -> object:
     """A whole number typed in the form, else the text (the lint says why)."""
     text = text.strip()
     return int(text) if text.isdigit() else text
+
+
+def valid_zone(v: object) -> bool:
+    """A zone the picker can shade: four whole numbers from 0."""
+    return isinstance(v, list) and len(v) == ZONE_LEN and all(type(n) is int and n >= 0 for n in v)
 
 
 def to_value(link: object) -> str:
@@ -97,6 +115,7 @@ class WorldForm(VerticalScroll):
 
     at_map = 0  # the map the form shows (an index into `maps`)
     at_place = 0  # the place the form shows
+    at_road = 0  # the road the form shows
 
     @property
     def editor(self) -> EditorApp:
@@ -117,6 +136,7 @@ class WorldForm(VerticalScroll):
             yield Label("start")
             yield Select([], id="wd-start", prompt="(no map)", compact=True)
             yield Input(id="wd-at", compact=True, tooltip="The party's first cell on the start map: x,y")
+            yield Button("pick", id="wd-pickat", compact=True, tooltip="Pick the start cell on the start map")
         yield Label("Roster", classes="tnhead")
         yield Static("", id="wd-anyone")
         yield OptionList(id="wd-roster")
@@ -140,7 +160,7 @@ class WorldForm(VerticalScroll):
             with Horizontal(classes="tnline"):
                 yield Label("map file")
                 yield Button("(pick a map)", id="wd-mapfile", compact=True, tooltip="Pick the overworld map")
-            yield Label("Entries (id, name, zone, to, arrive)", classes="cphead")
+            yield Label("Entries (id, name, zone, to, arrive; pick: on the map)", classes="cphead")
             yield Vertical(id="wd-entries")
             yield Button("+ entry", id="wd-addentry", compact=True, tooltip="A way down to a map or into a place")
         yield Label("Places", classes="tnhead")
@@ -166,6 +186,28 @@ class WorldForm(VerticalScroll):
                 yield Button("(pick a scenario)", id="wd-scenario", compact=True, tooltip="Pick the place's scenario")
             yield Tick("once (done after a win)", id="wd-once", compact=True)
             yield Tick("peace (opens in peace: walk, talk, leave by an exit)", id="wd-peace", compact=True)
+        yield from self.compose_roads()
+
+    def compose_roads(self) -> ComposeResult:
+        """The road list and the road shown: its fields and its two ends."""
+        yield Label("Roads", classes="tnhead")
+        with Horizontal(classes="cpbar"):
+            yield Select([], id="wd-road", prompt="(no road)", compact=True)
+            yield Button("+ road", id="wd-roadadd", compact=True, tooltip="Add a road between two maps")
+            yield Button("remove", id="wd-roadremove", compact=True, tooltip="Remove the road shown")
+        with Vertical(id="wd-roadbox"):
+            for wid, label, hint in (
+                ("wd-rid", "id", "The road's id (snake_case, unique among the maps, entries, places and roads)"),
+                ("wd-rname", "name", "The road's name, as the world screen shows it"),
+                ("wd-rturn", "turn", "Half-days the crossing takes (blank: 0, a seam between neighbour maps)"),
+                ("wd-rrisk", "risk", "A long crossing's chance of an encounter, a digit 0 to 9 (blank: 0)"),
+                ("wd-rtable", "encounters", "Scenario x2 night; Other scenario (blank: the destination map's table)"),
+            ):
+                with Horizontal(classes="tnline"):
+                    yield Label(label)
+                    yield Input(id=wid, compact=True, tooltip=hint)
+            yield Label("Ends (map, zone, arrive; pick: on the map)", classes="cphead")
+            yield Vertical(id="wd-ends")
 
     # ------------------------------------------------------------------ what the open world is
     @property
@@ -195,10 +237,20 @@ class WorldForm(VerticalScroll):
         """The place the form shows (in `d`, default the record)."""
         return self._item(self.data if d is None else d, "places", self.at_place)
 
+    def road(self, d: dict | None = None) -> dict | None:
+        """The road the form shows (in `d`, default the record)."""
+        return self._item(self.data if d is None else d, "roads", self.at_road)
+
+    def roads(self) -> list[dict]:
+        """The open world's roads (those that are objects)."""
+        v = self.data.get("roads")
+        return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
+
     def ids(self) -> list[str]:
-        """Every map's, entry's and place's id (those that are strings)."""
+        """Every map's, entry's, place's and road's id (those that are strings)."""
         entries = [e for m in self.doc.maps() for e in m.get("entries") or [] if isinstance(e, dict)]
-        return [x["id"] for x in [*self.doc.maps(), *entries, *self.doc.places()] if isinstance(x.get("id"), str)]
+        every = [*self.doc.maps(), *entries, *self.doc.places(), *self.roads()]
+        return [x["id"] for x in every if isinstance(x.get("id"), str)]
 
     # ------------------------------------------------------------------ selection and drawing
     def select_world(self, doc: WorldDoc) -> None:
@@ -230,6 +282,7 @@ class WorldForm(VerticalScroll):
         self.refresh_roster()
         self.refresh_map()
         self.refresh_place()
+        self.refresh_road()
 
     def put(self, wid: str, value: object) -> None:
         """An input's text from a value (None: blank), set only when it differs."""
@@ -259,6 +312,12 @@ class WorldForm(VerticalScroll):
         if pids:
             self.at_place = min(self.at_place, len(pids) - 1)
             places.value = str(self.at_place)
+        rids = [r.get("id") for r in self.roads()]
+        roads = self.query_one("#wd-road", Select)
+        roads.set_options([(f"{k + 1}. {i}", str(k)) for k, i in enumerate(rids)])
+        if rids:
+            self.at_road = min(self.at_road, len(rids) - 1)
+            roads.value = str(self.at_road)
 
     def refresh_roster(self) -> None:
         """The roster list, and whether anyone may come."""
@@ -306,8 +365,12 @@ class WorldForm(VerticalScroll):
                     Input(str(e.get("id", "")), name=f"entid:{i}", compact=True, tooltip="The entry's id"),
                     Input(str(e.get("name", "")), name=f"entname:{i}", compact=True, tooltip="The entry's name"),
                     Input(cells_text(e.get("zone")), name=f"entzone:{i}", compact=True, tooltip="x1,y1,x2,y2"),
+                    Button("pick", name=f"pickzone:{i}", compact=True, tooltip="Pick the zone on this map"),
                     Select(self.to_options(e.get("to")), value=now or Select.BLANK, name=f"entto:{i}", compact=True),
                     Input(cells_text(e.get("arrive")), name=f"entarrive:{i}", compact=True, tooltip="x,y (a map)"),
+                    Button(
+                        "pick", name=f"pickarrive:{i}", compact=True, tooltip="Pick the arrival on the map it leads to"
+                    ),
                     Button("x", name=f"drop:{i}", compact=True, tooltip="Remove this entry"),
                     classes="cprow wdentry",
                 )
@@ -332,6 +395,36 @@ class WorldForm(VerticalScroll):
         peace = self.query_one("#wd-peace", Tick)
         if peace.value != bool(p.get("peace")):
             peace.value = bool(p.get("peace"))
+
+    def refresh_road(self) -> None:
+        """The road shown: its fields and its two ends (none: the box hidden)."""
+        r = self.road()
+        box = self.query_one("#wd-roadbox", Vertical)
+        box.display = r is not None
+        if r is None:
+            return
+        for wid, key in (*ROAD_FIELDS.items(), *ROAD_NUMBERS.items()):
+            self.put(f"#{wid}", r.get(key))
+        self.put("#wd-rtable", LY.table_text(r.get("encounters")))
+        ends = r.get("ends") if isinstance(r.get("ends"), list) else []
+        mids = [str(m.get("id")) for m in self.doc.maps()]
+        rows = []
+        for k, end in enumerate(e if isinstance(e, dict) else {} for e in ends):
+            here = end.get("map")
+            opts = [(i, i) for i in dict.fromkeys([*mids, *([here] if isinstance(here, str) and here else [])])]
+            rows.append(
+                Horizontal(
+                    Select(opts, value=here if here in dict(opts) else Select.BLANK, name=f"endmap:{k}", compact=True),
+                    Input(cells_text(end.get("zone")), name=f"endzone:{k}", compact=True, tooltip="x1,y1,x2,y2"),
+                    Button("pick", name=f"pickendzone:{k}", compact=True, tooltip="Pick the zone on this end's map"),
+                    Input(cells_text(end.get("arrive")), name=f"endarrive:{k}", compact=True, tooltip="x,y"),
+                    Button("pick", name=f"pickendarrive:{k}", compact=True, tooltip="Pick the arrival on this map"),
+                    classes="cprow wdend",
+                )
+            )
+        holder = self.query_one("#wd-ends", Vertical)
+        holder.remove_children()
+        holder.mount_all(rows)
 
     def map_doc(self, raw: object) -> object:
         """The editor's map a world map names: by file stem or name (any case), or by its file name."""
@@ -367,6 +460,7 @@ class WorldForm(VerticalScroll):
             self.refresh_roster()
             self.refresh_map()
             self.refresh_place()
+            self.refresh_road()
         self.editor.show_json()
         self.world_changed()
 
@@ -377,6 +471,10 @@ class WorldForm(VerticalScroll):
     def on_place(self, change: Callable[[dict], None], *, rows: bool = False) -> None:
         """`change` on the place shown."""
         self.edit(lambda d: change(p) if (p := self.place(d)) is not None else None, rows=rows)
+
+    def on_road(self, change: Callable[[dict], None], *, rows: bool = False) -> None:
+        """`change` on the road shown."""
+        self.edit(lambda d: change(r) if (r := self.road(d)) is not None else None, rows=rows)
 
     @staticmethod
     def setter(key: str, value: object) -> Callable[[dict], None]:
@@ -416,6 +514,33 @@ class WorldForm(VerticalScroll):
             key = what[3:]
             text = parse_cells(value) if key in ("zone", "arrive") else value
             self.set_entry(int(i), key, text)
+        else:
+            self.road_input(wid, what, i, value)
+
+    def road_input(self, wid: str | None, what: str, i: str, value: str) -> None:
+        """A road's field typed: its id, name, turn, risk, table, or an end's zone or `arrive`."""
+        if wid in ROAD_FIELDS:
+            self.on_road(self.setter(ROAD_FIELDS[wid], value))
+            if wid == "wd-rid":
+                self.refresh_choices()
+        elif wid in ROAD_NUMBERS:
+            self.on_road(self.setter(ROAD_NUMBERS[wid], number(value) if value.strip() else ""))
+        elif wid == "wd-rtable":
+            entries, why = LY.parse_table(value, lambda n: LY.scenario_file(n, self.editor.scenarios_root))
+            if why is None:
+                self.on_road(self.setter("encounters", entries or ""))
+        elif what in ("endzone", "endarrive"):
+            self.set_end(int(i), what[3:], parse_cells(value))
+
+    def set_end(self, k: int, key: str, value: object) -> None:
+        """A field of the shown road's end `k`."""
+
+        def change(r: dict) -> None:
+            ends = r.get("ends")
+            if isinstance(ends, list) and k < len(ends) and isinstance(ends[k], dict):
+                ends[k][key] = value
+
+        self.on_road(change)
 
     def party(self, d: dict) -> dict:
         """The record's party (made when it isn't an object)."""
@@ -458,9 +583,14 @@ class WorldForm(VerticalScroll):
         elif ev.select.id == "wd-place" and int(value) != self.at_place:
             self.at_place = int(value)
             self.refresh_place()
+        elif ev.select.id == "wd-road" and int(value) != self.at_road:
+            self.at_road = int(value)
+            self.refresh_road()
         elif what == "entto":
             kind, _, target = value.partition(":")
             self.set_entry(int(i), "to", {kind: target})
+        elif what == "endmap":
+            self.set_end(int(i), "map", value)
 
     def on_checkbox_changed(self, ev: Tick.Changed) -> None:
         """`once` ticked or not (ticked: the default, left unwritten); `peace` (unticked: the default, unwritten)."""
@@ -493,6 +623,8 @@ class WorldForm(VerticalScroll):
         if what == "drop":
             i = int(rest)
             self.on_map(lambda m: m["entries"].pop(i) if i < len(m.get("entries") or []) else None, rows=True)
+        elif what in PICKS:
+            self.pick_on_map(what, int(rest))
         elif (act := BUTTONS.get(ev.button.id or "")) is not None:
             getattr(self, act)()
 
@@ -591,6 +723,91 @@ class WorldForm(VerticalScroll):
             return
         at = min(self.at_place, len(self.doc.places()) - 1)
         self.edit(lambda d: d["places"].pop(at))
+
+    def add_road(self) -> None:
+        """+ road: a new road (a free id, a seam) from the first map to the second, shown; its cells to be picked."""
+        rid = free_id(set(self.ids()), "road")
+        mids = [str(m.get("id")) for m in self.doc.maps()] or [""]
+        ends = [{"map": mid, "zone": [1, 1, 1, 1], "arrive": [1, 1]} for mid in (mids[0], mids[1 % len(mids)])]
+        self.at_road = len(self.roads())
+        self.edit(lambda d: d.setdefault("roads", []).append({"id": rid, "name": rid, "ends": ends}))
+
+    def remove_road(self) -> None:
+        """remove: the road shown leaves the world (an emptied list is removed)."""
+        if self.road() is None:
+            return
+        at = min(self.at_road, len(self.roads()) - 1)
+
+        def change(d: dict) -> None:
+            d["roads"].pop(at)
+            if not d["roads"]:
+                d.pop("roads")
+
+        self.edit(change)
+
+    # ------------------------------------------------------------------ picking cells and zones on a map
+    def marks_on(self, mid: str) -> list[tuple[str, list[int]]]:
+        """The world's entries and road ends on map `mid`, as the picker labels them: (label, zone)."""
+        out = []
+        for m in self.doc.maps():
+            if m.get("id") != mid:
+                continue
+            for e in m.get("entries") or []:
+                if isinstance(e, dict) and valid_zone(e.get("zone")):
+                    out.append((f"{e.get('id')} → {to_value(e.get('to')).replace(':', ' ')}", e["zone"]))
+        for r in self.roads():
+            ends = [e for e in r.get("ends") or [] if isinstance(e, dict)]
+            for k, end in enumerate(ends):
+                if end.get("map") == mid and valid_zone(end.get("zone")):
+                    other = ends[1 - k].get("map") if len(ends) == ROAD_ENDS else "?"
+                    out.append((f"{r.get('id')} → {other}", end["zone"]))
+        return out
+
+    def open_picker(self, title: str, mid: object, box: Input, *, zone: bool) -> None:
+        """The map picker on the world's map `mid` (its file as the editor holds it); what is picked goes in `box`."""
+        wmap = next((m for m in self.doc.maps() if m.get("id") == mid), None)
+        mdoc = self.map_doc(wmap.get("map")) if wmap is not None else None
+        if mdoc is None:
+            self.editor.notify(f"No map {mid!r} to pick on: give it a map file first", severity="warning")
+            return
+        now = parse_cells(box.value)
+        at = now[:2] if isinstance(now, list) and len(now) >= ROAD_ENDS else None
+
+        def got(value: list | None) -> None:
+            if value is not None:
+                box.value = cells_text(value)
+
+        self.editor.push_screen(MapPickScreen(title, mdoc.data, self.marks_on(str(mid)), zone=zone, at=at), got)
+
+    def named_input(self, name: str) -> Input | None:
+        """The form's input with widget name `name` (an entry's or a road end's), or None."""
+        return next((w for w in self.query(Input) if w.name == name), None)
+
+    def pick_start(self) -> None:
+        """The start cell's pick button: the picker on the start map."""
+        start = self.data.get("start") if isinstance(self.data.get("start"), dict) else {}
+        self.open_picker("The start cell", start.get("map"), self.query_one("#wd-at", Input), zone=False)
+
+    def pick_on_map(self, what: str, i: int) -> None:
+        """A pick button of an entry (its zone on the map shown, its `arrive` on the map it leads to) or a road end."""
+        if what in ("pickzone", "pickarrive"):
+            items = (self.wmap() or {}).get("entries") or []
+            e = items[i] if i < len(items) and isinstance(items[i], dict) else {}
+            to = e.get("to") if isinstance(e.get("to"), dict) else {}
+            if what == "pickarrive" and not to.get("map"):
+                self.editor.notify("An entry into a place has no arrival cell", severity="warning")
+                return
+            mid = (self.wmap() or {}).get("id") if what == "pickzone" else to.get("map")
+            box = self.named_input(f"ent{what[4:]}:{i}")
+            title = f"{e.get('id')}: {'zone' if what == 'pickzone' else 'arrive'}"
+        else:
+            ends = (self.road() or {}).get("ends") or []
+            end = ends[i] if i < len(ends) and isinstance(ends[i], dict) else {}
+            mid = end.get("map")
+            box = self.named_input(f"end{what[8:]}:{i}")
+            title = f"{(self.road() or {}).get('id')}, end {i + 1}: {what[8:]}"
+        if box is not None:
+            self.open_picker(title, mid, box, zone=what.endswith("zone"))
 
     def pick_map(self) -> None:
         """The map shown's file: the editor's maps (one with lint errors or levels dimmed); written as its file name."""
@@ -691,9 +908,13 @@ class WorldForm(VerticalScroll):
         for p in doc.places():
             name = self.editor.campaign_form.scenario_name(p.get("scenario"))
             t.append(f"{p.get('id')}", "bold").append(f"  {name}\n", "dim")
+        for r in self.roads():
+            ends = " ↔ ".join(str(e.get("map")) for e in r.get("ends") or [] if isinstance(e, dict))
+            t.append(f"{r.get('id')}", "bold").append(f"  {ends}\n", "dim")
         t.append(
             "\nThe maps are a tree under the start map: every other map is reached by exactly one entry, and each "
-            "place by one entry. A map's turn is how many half-days one move takes there.\n",
+            "place by one entry. A map's turn is how many half-days one move takes there. Roads link two maps that "
+            "need not be parent and child, both ways; they don't change the tree.\n",
             "dim",
         )
         box.update(t)
