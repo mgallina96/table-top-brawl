@@ -27,8 +27,8 @@ was mended, how many wounds and how many are left. On a dead target nothing SHAL
 
 #### Scenario: A clumsy hand
 
-- **WHEN** A plays a mend with `"check": {"stat": "INT", "dc": 9}` on B with two knockdowns, with `{"mend_check": 3}`
-  and INT 4
+- **WHEN** A plays a mend with `"check": {"stat": "WIT", "dc": 9}` on B with two knockdowns, with `{"mend_check": 3}`
+  and WIT 4
 - **THEN** B still has two knockdowns, has no `mended`, and the outcome has `Checked` (missed) and no `Mended`
 
 #### Scenario: Nothing to tend

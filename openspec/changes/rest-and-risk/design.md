@@ -145,7 +145,7 @@ No clock, no encounter roll. Only `recovery` actions are offered: the category a
 
 ## Risks / Trade-offs
 
-- [Mending in a fight could trivialise knockdowns] → once per sleep per fighter, cost 2, an INT check for the free
+- [Mending in a fight could trivialise knockdowns] → once per sleep per fighter, cost 2, a WIT check for the free
   action; a fight's AI scores it from the step's `expected()` like any heal.
 
 - [The world-and-chronicle interfaces aren't written yet] → the dependencies are listed in the proposal; the

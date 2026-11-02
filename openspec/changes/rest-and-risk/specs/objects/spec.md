@@ -7,7 +7,7 @@ before `stamina`, by the rules of the `mend` step (the once-per-sleep `mended` l
 mends refuses on a target with nothing it can do: no knockdown and nothing else in its `use` that applies, or
 `mended`). The common objects SHALL include `first aid kit` (light, consumable, 3 uses): mends one wound and removes
 bleeding. The common actions SHALL include `patch_up` ("patch them up": recovery, an opponent action at striking or
-clinch distance, cost 2, humanoids, automatic, on a hit a `mend` step with `"check": {"stat": "INT", "dc": 8}`), legal
+clinch distance, cost 2, humanoids, automatic, on a hit a `mend` step with `"check": {"stat": "WIT", "dc": 8}`), legal
 on a downed or unconscious person.
 
 #### Scenario: A first aid kit
@@ -17,7 +17,7 @@ on a downed or unconscious person.
 
 #### Scenario: Patched up by hand
 
-- **WHEN** A (INT 6) plays `patch_up` on B with two knockdowns, with `{"mend_check": 4}`
+- **WHEN** A (WIT 6) plays `patch_up` on B with two knockdowns, with `{"mend_check": 4}`
 - **THEN** B has one knockdown and `mended`
 
 #### Scenario: Nothing a kit can do
