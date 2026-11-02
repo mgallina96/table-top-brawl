@@ -419,12 +419,13 @@ def setup(
     notes += [f"{n} slot{'s' if n != 1 else ''} of the side {sd} left empty" for sd, n in empty.items()]
     placed = list(presets)
     party_status = {}
+    stocked = {R.fid(c): st for c, f in presets if (st := R.preset_status(c, f)) is not None}  # a preset's own pack
     for (c, st), slot in zip(members, slots, strict=False):
         own = _own_copy(c, taken, ids)
         placed.append((own, {**slot, "side": side}))
         party_status[R.fid(own)] = st
     sheets = [c for c, _ in placed]
-    state = R.new_state(R.make_defs(sheets, grid), [R.fid(c) for c in sheets], party_status)
+    state = R.new_state(R.make_defs(sheets, grid), [R.fid(c) for c in sheets], stocked | party_status)
     sides = {R.fid(c): e["side"] for c, e in placed if e.get("side")}
     tags = [*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]
     zones: dict = {}

@@ -428,6 +428,11 @@ def lint_scenario(
     if data.get("party_zone") is not None:
         errors += zone_errors("party_zone", data["party_zone"], grid)
     errors += peace_errors(data, grid)
+    for f in fighters:
+        if f.get("pack") is not None:
+            e, w = preset_pack_problems(f, _preset_source(f, folder, (s_bases, s_root), sheet_for, by_id))
+            errors += e
+            warnings += w
     if movable < MIN_FIGHTERS:
         errors.append(TOO_FEW)
     if not slots:
@@ -439,6 +444,43 @@ def lint_scenario(
     for o in data.get("objectives", []):
         if o["side"] in known_sides(data) and o["side"] not in acting_sides:
             warnings.append(f"objectives: side {o['side']!r} has no slot and no preset that can act")
+    return errors, warnings
+
+
+def _preset_source(
+    f: dict,
+    folder: Path | None,
+    s_bases: tuple[Iterable[Path | str | None], Path | str | None],
+    sheet_for: Callable[[Path], dict | None],
+    by_id: dict[str, dict],
+) -> tuple[str, dict | None]:
+    """A preset's label (its id, else the name it gets) and its sheet or creature template (None: unresolved)."""
+    if f.get("sheet"):
+        _, sheet = _found(f["sheet"], folder, s_bases[0], sheet_for, s_bases[1])
+        src = sheet if isinstance(sheet, dict) else None
+    else:
+        src = by_id.get(f.get("creature"))
+    label = f.get("id") or (src or {}).get("name") or f.get("sheet") or f.get("creature")
+    return str(label), src
+
+
+def preset_pack_problems(f: dict, found: tuple[str, dict | None]) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of a preset's own `pack`, checked as a sheet's starting pack.
+
+    Errors: a bulky object, a load over 2 x STR + 2, a pack on a non-humanoid (pack_errors()). Warnings: an object
+    with no `value` ("barman: hip flask has no value: it is not for sale"); money needs none.
+    """
+    label, src = found
+    pack = f.get("pack") or []
+    errors = []
+    if src is not None and pack:
+        c = {"stats": src["stats"], "creature_type": R.creature_type(src), "starting_status": {"pack": pack}}
+        errors = [f"fighters: {label}: {e.replace('starting pack', 'pack')}" for e in pack_errors(c)]
+    warnings = [
+        f"{label}: {o['name']} has no value: it is not for sale"
+        for o in pack
+        if o.get("value") is None and not R.is_money(o)
+    ]
     return errors, warnings
 
 

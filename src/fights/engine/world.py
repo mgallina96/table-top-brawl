@@ -50,6 +50,7 @@ from fights.engine import schema as S
 from fights.engine import session as SS
 from fights.engine import settings as SET
 from fights.engine import tournament as T
+from fights.engine import trade as TR
 from fights.engine.steps import query as Q
 
 if TYPE_CHECKING:
@@ -126,8 +127,9 @@ WAIT, SLEEP, USE = "wait", "sleep", "use"
 ROAD = "road"  # a road taken (sibling-exits-and-zone-painting)
 TALK, TAKE, BRAWL, CALM, LEAVE_PLACE = "talk", "take", "brawl", "calm", "leave_place"  # a peaceful place's visit
 UNLOCK = "unlock"  # a peaceful visit's try at a container's lock
+TRADE = "trade"  # a settled trade: in a peaceful place (with its fight's entry), or between companions on the map
 PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE)
-UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD)
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD, TRADE)
 ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
 LONG_SLEEP = "a long turn sleeps already"
 ENCOUNTERED = "an encounter came of it: it can't be taken back"
@@ -548,7 +550,7 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     op = command.get("op")
     if op == RECONCILE:
         return None
-    if op == PLACE_RESULT or op in PEACE_OPS:
+    if op == PLACE_RESULT or op in PEACE_OPS or (op == TRADE and state["current"] is not None):
         return _place_op_problem(state, op)
     if state["over"]:
         return OVER_TEXT
@@ -565,6 +567,7 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
         WAIT: lambda: None,
         SLEEP: lambda: None if RS.short_turn(world["maps"][mid]["turn"]) else LONG_SLEEP,
         USE: lambda: _use_problem(state, command),
+        TRADE: lambda: _trade_problem(state, command),
     }
     check = checks.get(op)
     return check() if check is not None else f"unknown command {op!r}"
@@ -587,6 +590,19 @@ def _use_problem(state: dict, command: dict) -> str | None:
         return "only on a living party fighter"
     if not isinstance(command.get("action"), str):
         return "a use needs an action"
+    return None
+
+
+def _trade_problem(state: dict, command: dict) -> str | None:
+    """why_not() for a trade on the world map: between two living party fighters, their statuses after it given."""
+    alive = living(state)
+    fighter, partner = command.get("fighter"), command.get("partner")
+    if fighter not in alive or partner not in alive:
+        return "only living party fighters trade on the map"
+    if fighter == partner:
+        return "a fighter can't trade with themselves"
+    if set(command.get("statuses") or {}) != {fighter, partner}:
+        return "a trade needs both statuses after it"
     return None
 
 
@@ -659,7 +675,7 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
         _after_turn(s, entry)
     elif op == SLEEP:
         _apply_sleep(s, entry)
-    elif op == USE:
+    elif op in (USE, TRADE):  # a trade in a peaceful place has no statuses: its fight's entry holds them
         s["status"].update(copy.deepcopy(entry.get("statuses") or {}))
     elif op == ENTER:
         _apply_enter(s, world, entry)
@@ -964,6 +980,9 @@ def _reconcile_places(places: dict, world: dict) -> tuple[dict, list[str]]:
             if unknown:
                 kept[key] = [p for p in kept[key] if p in ids]
                 notes += [f"{pid}: no preset {p!r} in its scenario any more: forgotten" for p in unknown]
+        if gone := [p for p in kept.get("packs") or {} if p not in ids]:
+            kept["packs"] = {p: v for p, v in kept["packs"].items() if p in ids}
+            notes += [f"{pid}: no preset {p!r} in its scenario any more: what they carried is forgotten" for p in gone]
         saved = kept.get("map")
         if kept.get("ground") is not None and saved and Path(saved).resolve() != Path(sc["map_path"]).resolve():
             kept["ground"], kept["map"] = None, None
@@ -1621,6 +1640,8 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     `owed`: the encounter an earlier sleep or long turn began ({kind, side}), whose fight's result this entry may be.
     """
     op, enc = row["op"], row.get("encounter")
+    if op == TRADE:
+        return TR.told(row), owed
     if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
         return [words], owed
     out = []

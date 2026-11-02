@@ -181,6 +181,22 @@ def fresh_status(c: dict) -> dict:
     return drop_grapple_keys(s)  # a starting status never holds a grapple (older sheets list the keys)
 
 
+def preset_status(c: dict, entry: dict) -> dict | None:
+    """The status a scenario's preset starts with when its entry carries its own `pack` (or a remembered `holding`).
+
+    The preset's `pack` replaces the sheet's or creature's starting pack, its equal stacks merged; `holding` (a
+    peaceful place's memory, `peace.setup()`) replaces what they start holding. None: the sheet's own fresh status.
+    """
+    if "pack" not in entry and "holding" not in entry:
+        return None
+    s = fresh_status(c)
+    if "pack" in entry:
+        s["pack"] = merged(copy.deepcopy(entry["pack"] or []))
+    if "holding" in entry:
+        s["holding"] = copy.deepcopy(entry["holding"])
+    return s
+
+
 def fid(c: dict) -> str:
     """The fighter's id: the stem of the sheet file it was loaded from (load()), or the one a builder gave it.
 

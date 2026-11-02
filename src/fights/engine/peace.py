@@ -76,7 +76,7 @@ def up(c: dict) -> bool:
 
 def empty_facts() -> dict:
     """A place's facts before any visit."""
-    return {"dead": [], "gone": [], "hostile": [], "ground": None, "map": None}
+    return {"dead": [], "gone": [], "hostile": [], "ground": None, "map": None, "packs": {}}
 
 
 def presets(sc: dict) -> dict[str, dict]:
@@ -160,10 +160,11 @@ def calm(
 def facts(
     state: FightState, refs: dict[str, str], fled: Iterable[str], party: Collection[str], before: dict | None = None
 ) -> dict:
-    """The place's facts a fight state leaves: its dead, gone and hostile presets, its ground, its map.
+    """The place's facts a fight state leaves: its dead, gone and hostile presets, its ground, its map, their packs.
 
     A preset dead is dead; one who fled is gone; one alive whose `provoked_by` holds a party fighter is hostile, and
     once hostile always hostile (`before`, the facts so far). `ground` is the ground as the state keeps it in files.
+    `packs` holds what each preset still present and alive carries ({holding, pack}), so a trade is remembered.
     """
     old = before or empty_facts()
     fled = set(fled)
@@ -180,6 +181,11 @@ def facts(
             hostile.append(pid)
     dead = list(dict.fromkeys(dead))
     gone = [p for p in dict.fromkeys(gone) if p not in dead]
+    packs = {p: v for p, v in (old.get("packs") or {}).items() if p not in dead and p not in gone}
+    for pid, fid in refs.items():
+        s = state.fighters.get(fid)
+        if s is not None and pid not in dead and pid not in gone:
+            packs[pid] = {"holding": copy.deepcopy(s.get("holding")), "pack": copy.deepcopy(list(s.get("pack") or []))}
     hostile = [p for p in dict.fromkeys(hostile) if p not in dead and p not in gone]
     grid = state.defs.grid
     return {
@@ -188,6 +194,7 @@ def facts(
         "hostile": hostile,
         "ground": R.ground_record(state.ground, grid),
         "map": grid.get("path"),
+        "packs": packs,
     }
 
 
@@ -195,19 +202,24 @@ def setup(sc: dict, place_facts: dict | None) -> dict:
     """A fresh visit's scenario from the place's facts: dead and gone presets left out, hostile ones aggressive.
 
     The saved ground (when there is one) replaces the scenario's objects: the caller puts it on the map
-    (`ground_objects()`), so the scenario's own `objects` are dropped. Cells and HP are never remembered.
+    (`ground_objects()`), so the scenario's own `objects` are dropped. A preset whose pack is remembered gets it as its
+    `pack` and `holding` (`R.preset_status()` starts them with those). Cells and HP are never remembered.
     """
     out = copy.deepcopy(sc)
     if not place_facts:
         return out
     away = set(place_facts.get("dead") or []) | set(place_facts.get("gone") or [])
     hostile = set(place_facts.get("hostile") or [])
+    packs = place_facts.get("packs") or {}
     fighters = []
     for f in out.get("fighters", []):
         if f.get("id") in away:
             continue
         if f.get("id") in hostile:
             f["attitude"] = AGGRESSIVE
+        if f.get("id") in packs:
+            f["pack"] = copy.deepcopy(packs[f["id"]].get("pack") or [])
+            f["holding"] = copy.deepcopy(packs[f["id"]].get("holding"))
         fighters.append(f)
     out["fighters"] = fighters
     if place_facts.get("ground") is not None:
