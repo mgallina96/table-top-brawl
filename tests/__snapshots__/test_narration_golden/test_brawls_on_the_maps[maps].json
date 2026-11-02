@@ -456,10 +456,10 @@
       "summary": "D1: do nothing (too spent or stunned to act, and lets the moment pass). D1 is held in a bear hug. D1 is hurt by the hold. D1 goes down."
     },
     {
-      "beat": "B1 moves 3,8 -> 4,9; B1 tries: straight punch on D1; it lands perfectly; 8 damage; D1 is dazed.",
+      "beat": "B1 moves 3,8 -> 4,9; B1 tries: stomp on downed opponent on D1; it lands perfectly; 8 damage.",
       "flags": [],
-      "line": "B1 makes for the door. B1: straight punch against D1: a brutal hit, perfectly placed. B1 is exhausted.",
-      "summary": "B1 makes for the door. B1: straight punch against D1: a brutal hit, perfectly placed. B1 is exhausted."
+      "line": "B1 makes for the door. B1: stomp on downed opponent against D1: a brutal hit, perfectly placed. B1 is exhausted.",
+      "summary": "B1 makes for the door. B1: stomp on downed opponent against D1: a brutal hit, perfectly placed. B1 is exhausted."
     },
     {
       "beat": "C1 moves 2,6 -> 1,7; C1 tries: trip on A1; it fails; C1 is off balance; they are within arm's reach.",
