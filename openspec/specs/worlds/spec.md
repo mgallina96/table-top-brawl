@@ -1,0 +1,75 @@
+# worlds Specification
+
+## Purpose
+TBD - created by archiving change world-and-chronicle. Update Purpose after archive.
+## Requirements
+### Requirement: World files
+
+The system SHALL read worlds from the active setting's `worlds/` folder (`--worlds DIR`; `_`-prefixed keys are
+notes): a `name`, an optional `briefing`, a `party` (as a campaign's: `size` 1 to 6, an optional `roster` of `sheet`
+or `creature` entries), a `start` (`map`: a map id, `at`: a cell), `maps` and `places`. A map SHALL have an `id`
+(snake_case), a `map` (resolved like `--map`), a `turn` (the half-days one move turn takes, a whole number from 1),
+an optional `sight` (cells seen around the party, default 2) and `entries`. An entry SHALL have an `id`, a `name`, a
+`zone` (`[x1, y1, x2, y2]`), a `to` (`{"map": id}` or `{"place": id}`) and, for a map, an optional `arrive` cell on
+that map. A place SHALL have an `id`, a `name`, a `scenario` (resolved like `--scenario`), an optional `side`
+(default the side of the scenario's first slot), `briefing`, `win_text`, `lose_text`, `once` (default true) and
+`done_text`. Map, entry and place ids SHALL be unique together. A world SHALL be found by its file, its file name or
+its name.
+
+#### Scenario: A region and a town
+
+- **WHEN** a world has a map `region` (turn 14) with an entry `to_town` to the map `town` (turn 1), and `town` has an
+  entry `bar_door` to the place `anchor` whose scenario is Bar Brawl
+- **THEN** it loads with two maps and one place, and `region` is its start map
+
+#### Scenario: A link to nowhere
+
+- **WHEN** an entry says `"to": {"place": "cellar"}` and the world has no place `cellar`
+- **THEN** loading it fails with "maps: town: entry bar_door goes to unknown place 'cellar'"
+
+### Requirement: The maps are a tree
+
+Every map other than the start map SHALL be the `to` of exactly one entry, and no entry SHALL lead to the start map
+or to a map above it. The parent of a map SHALL be the map holding the entry that leads to it. Each place SHALL be the
+`to` of exactly one entry.
+
+#### Scenario: Two ways into the town
+
+- **WHEN** two entries of `region` both go to the map `town`
+- **THEN** the lint has the error "maps: town: reached by two entries (to_town, east_road)"
+
+#### Scenario: A loop back up
+
+- **WHEN** an entry of `town` goes to the map `region`
+- **THEN** the lint has the error "maps: town: entry back_out leads to region, which is above it"
+
+### Requirement: World checks
+
+`balance.world_errors()` SHALL report, and the loader and the editor SHALL refuse a world with: a map file that
+doesn't resolve or has lint errors; an overworld map with `levels`; a `turn` below 1; an entry zone outside its map
+or with no standable cell; an `arrive` or a `start.at` that isn't a standable cell of its map; a place whose scenario
+doesn't resolve, has lint errors, has no slot on the party's side or has a slot on another side; a roster smaller
+than `party.size`, or an entry of it that doesn't resolve. It SHALL warn for a map other than the start map with no
+exit-tagged cell (the party can't leave it) and for an entry zone that overlaps another entry's.
+
+#### Scenario: No way out
+
+- **WHEN** the map `town` has no exit-tagged cell
+- **THEN** the lint warns "maps: town: no exit cell, the party can't leave it"
+
+#### Scenario: A blocked start
+
+- **WHEN** `start.at` is a wall cell of the start map
+- **THEN** the lint has the error "start: 4,6 on region is not a cell to stand on"
+
+### Requirement: Overworld map rules
+
+On an overworld map, a cell's `blocks` and `cost` SHALL apply to the party's moves; cell effects, objects, traps and
+cover SHALL NOT. A cell SHALL count as an exit when its legend entry is tagged `exit`.
+
+#### Scenario: A river is slow
+
+- **WHEN** a region cell's legend entry has `cost: 3` and the party's pace is 4
+- **THEN** a move whose cheapest path crosses that cell and one more floor cell costs 4 and is legal, and one more
+  cell beyond it is not
+
