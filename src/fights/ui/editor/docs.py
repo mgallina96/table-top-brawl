@@ -25,6 +25,7 @@ from textual.widgets import Button, Static
 
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
+from fights.engine import settings as SET
 from fights.engine.steps.migrate import is_old, migrate_action, migrate_sheet
 
 if TYPE_CHECKING:
@@ -121,6 +122,15 @@ class Source:
         "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
     )
     moved_from: Path | None = None  # Move (editor/folders.py): the file on disk until ctrl+s moves it to `path`
+    # settings (editor/inherit.py): `origin` the ancestor setting an inherited file comes from (None: the active
+    # setting's own file), `own` where its override goes, `overrides` the ancestor an own file's stem replaces;
+    # a pool file's entries: `shadowed` (key -> entry) those a nearer setting replaces or hides (not shown, never
+    # written), `entry_overrides` (key -> ancestor) the own entries that replace an inherited one
+    origin: str | None = None
+    own: Path | None = None
+    overrides: str | None = None
+    shadowed: dict = field(default_factory=dict)
+    entry_overrides: dict = field(default_factory=dict)
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
@@ -252,17 +262,103 @@ class ObjectDoc:
         return self.name
 
 
+def present(root: Path | None) -> bool:
+    """Whether a folder (or file) exists; for layers, whether any of their folders does."""
+    if root is None:
+        return False
+    if isinstance(root, SET.Layers):
+        return any(f.exists() for f in root.folders)
+    return Path(root).exists()
+
+
+def layer_files(root: Path, *, pool: bool = False) -> list[tuple[Path, str, str | None, Path]]:
+    """(file, rel, origin, own path) of every file under `root`: one folder, or a setting's layers.
+
+    One-file kinds (`pool` False) see the merged view (R.data_files()); a pool kind every file of every layer, the
+    deepest first (its entries are merged by key: mark_pool()). `origin` is the ancestor setting a file comes from
+    (None: the own folder), `own` the path an override of it takes in the own folder (same relative path).
+    """
+    if not (isinstance(root, SET.Layers) and len(root.folders) > 1):
+        root = Path(root.own if isinstance(root, SET.Layers) else root)
+        if not root.exists():
+            return []
+        files = R.data_files(root)
+        return [(f, f.relative_to(root).as_posix() if root.is_dir() else f.name, None, f) for f in files]
+    if pool:
+        found = [
+            (f, i)
+            for i in reversed(range(len(root.folders)))
+            if root.folders[i].exists()
+            for f in R.data_files(root.folders[i])
+        ]
+    else:
+        found = [(f, SET.origin(f, root) or 0) for f in R.data_files(root)]
+    out = []
+    for f, i in found:
+        rel = f.relative_to(root.folders[i]).as_posix()
+        origin = None if i == 0 else SET.setting_of_folder(root.folders[i])
+        out.append((f, rel, origin, root.own / rel))
+    return out
+
+
+def ancestors_view(root: Path) -> SET.Layers | None:
+    """The layers a setting inherits (its parent's merged view): None for a single folder."""
+    if isinstance(root, SET.Layers) and len(root.folders) > 1:
+        return SET.Layers(root.folders[1:], root.hides[1:])
+    return None
+
+
+def mark_file(src: Source, root: Path) -> Source:
+    """An own one-file record whose stem an ancestor has: `overrides` that ancestor."""
+    parent = ancestors_view(root)
+    if src.origin is None and parent is not None:
+        hits = FN.files_named(src.path.name, parent)
+        if hits:
+            i = SET.origin(hits[0], parent)
+            src.overrides = SET.setting_of_folder(parent.folders[i or 0])
+    return src
+
+
+def mark_pool(sources: list[Source], key: str, kind: str, root: Path) -> None:
+    """A setting's pool files (layer_files()): the entries a nearer setting replaces or hides.
+
+    Each entry whose key a nearer layer has, or hides, is taken out of its inherited file's list into `shadowed`;
+    an own entry whose key an ancestor had is in its file's `entry_overrides`. A single folder: nothing to do.
+    """
+    if not (isinstance(root, SET.Layers) and len(root.folders) > 1):
+        return
+    origins = [None, *(SET.setting_of_folder(f) for f in root.folders[1:])]  # own first
+    seen: dict[str, Source] = {}  # key -> the file that has it (the nearest)
+    for i, origin in enumerate(origins):
+        blocked = root.hidden_above(i)
+        for s in (x for x in sources if x.origin == origin):
+            lst = s.data.get(key) if isinstance(s.data, dict) else None
+            if not isinstance(lst, list):
+                continue
+            keep = []
+            for e in lst:
+                k = SET.entry_key(kind, e)
+                if i > 0 and k is not None and (k in seen or k in blocked):
+                    s.shadowed[k] = e
+                    if k in seen and seen[k].origin is None:  # the own setting replaces it
+                        seen[k].entry_overrides.setdefault(k, origin)
+                    continue
+                keep.append(e)
+                if k is not None:
+                    seen.setdefault(k, s)
+            lst[:] = keep
+
+
 def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list[str]]:
     """Every common object under `root` (R.data_files()), read raw: a Source per file and an ObjectDoc per entry.
 
-    A file that isn't an object with an `objects` list is skipped (its relative path in the third list).
+    A file that isn't an object with an `objects` list is skipped (its relative path in the third list). Through a
+    setting's layers, every layer's files, the entries a nearer setting replaces or hides left out (mark_pool()).
     """
-    if root is None or not Path(root).exists():
+    if not present(root):
         return [], [], []
-    root = Path(root)
     docs, sources, skipped = [], [], []
-    for f in R.data_files(root):
-        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+    for f, rel, origin, own in layer_files(root, pool=True):
         try:
             src = Source.read("objects", f, rel)
         except OSError, ValueError:
@@ -271,7 +367,10 @@ def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list
         if not isinstance(src.data, dict) or not isinstance(src.data.get("objects"), list):
             skipped.append(rel)
             continue
+        src.origin, src.own = origin, own
         sources.append(src)
+    mark_pool(sources, "objects", "objects", root)
+    for src in sources:
         docs += [ObjectDoc(src, o) for o in src.data["objects"] if isinstance(o, dict)]
     return docs, sources, skipped
 
@@ -306,21 +405,37 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Owner]:
-    """Every action list, with what it belongs to (see Owner), in tree order."""
+    """Every action list, with what it belongs to (see Owner), in tree order.
+
+    Through a setting's layers: every layer's common and creatures files (the entries a nearer setting replaces or
+    hides left out, mark_pool()), and the merged view of the fighters.
+    """
     owners = []
-    for f in R.data_files(common):
-        src = Source.read("common", f, f.relative_to(common).as_posix() if common.is_dir() else f.name)
-        owners.append(Owner(src, src.data.setdefault("actions", []), "common", src.rel))
-    for f in R.data_files(creatures):
-        src = Source.read("creatures", f, f.relative_to(creatures).as_posix() if creatures.is_dir() else f.name)
+    commons = []
+    for f, rel, origin, own in layer_files(common, pool=True):
+        src = Source.read("common", f, rel)
+        src.origin, src.own = origin, own
+        src.data.setdefault("actions", [])
+        commons.append(src)
+    mark_pool(commons, "actions", "actions", common)
+    owners += [Owner(src, src.data["actions"], "common", src.rel) for src in commons]
+    tpls = []
+    for f, rel, origin, own in layer_files(creatures, pool=True):
+        src = Source.read("creatures", f, rel)
+        src.origin, src.own = origin, own
+        tpls.append(src)
+    mark_pool(tpls, "creatures", "creatures", creatures)
+    for src in tpls:
         for t in src.data.get("creatures", []):
             owners.append(Owner(src, t.setdefault("actions", []), "creature", t.get("name", t.get("id", "?")), t))
-    if fighters and fighters.is_dir():
-        for f in R.data_files(fighters):  # subfolders too (editor/folders.py), hidden ones skipped
+    if present(fighters):
+        for f, rel, origin, own in layer_files(fighters):  # subfolders too (editor/folders.py), hidden ones skipped
             try:
-                src = Source.read("sheet", f, f.relative_to(fighters).as_posix())
+                src = Source.read("sheet", f, rel)
             except OSError, ValueError:
                 continue
+            src.origin, src.own = origin, own
+            mark_file(src, fighters)
             if isinstance(src.data, dict) and isinstance(src.data.get("actions"), list):
                 owners.append(Owner(src, src.data["actions"], "sheet", src.data.get("name", f.stem)))
     for o in owners:
@@ -551,26 +666,23 @@ def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
     Every map file R.map_catalog() lists under `root`, read raw (a file the engine rejects is still opened when
     it is a JSON object; its lint shows why), and the files skipped because they aren't one.
     """
-    return _load_docs(root, lambda r: (Path(entry["path"]) for entry in R.map_catalog(r)), Source.read_map, MapDoc)
+    return _load_docs(root, None, Source.read_map, MapDoc)
 
 
 def _load_docs(
-    root: Path | None,
-    files: Callable[[Path], Iterable[Path]],
-    read: Callable[[Path, str], Source],
-    make: Callable[[Source], object],
+    root: Path | None, files: object, read: Callable[[Path, str], Source], make: Callable[[Source], object]
 ) -> tuple[list, list[str]]:
-    """The documents `make` builds from `files(root)`, and the files skipped (load_maps(), load_scenarios()).
+    """The documents `make` builds from the files under `root`, and the files skipped (load_maps(), load_scenarios()).
 
-    The documents `make` builds from each of `files(root)` that `read` reads as a JSON object, and the files
-    skipped because they aren't one (load_maps(), load_scenarios()).
+    The documents `make` builds from each file under `root` (layer_files(): a setting's merged view, each inherited
+    file with its origin) that `read` reads as a JSON object, and the files skipped because they aren't one.
+    `files` is unused (kept for the callers' shape).
     """
-    if root is None or not Path(root).exists():
+    del files
+    if not present(root):
         return [], []
-    root = Path(root)
     docs, skipped = [], []
-    for f in files(root):
-        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+    for f, rel, origin, own in layer_files(root):
         try:
             src = read(f, rel)
         except OSError, ValueError:
@@ -579,6 +691,8 @@ def _load_docs(
         if not isinstance(src.data, dict):
             skipped.append(rel)
             continue
+        src.origin, src.own = origin, own
+        mark_file(src, root)
         docs.append(make(src))
     return docs, skipped
 
@@ -873,7 +987,7 @@ def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
     Every tileset file under `root` (R.data_files()), read raw: a file the schema refuses still opens when it is a
     JSON object (its lint says why); the others are skipped.
     """
-    if root is None or not Path(root).is_dir():
+    if not present(root):
         return [], []
     return _load_docs(root, R.data_files, Source.read_tileset, TilesetDoc)
 

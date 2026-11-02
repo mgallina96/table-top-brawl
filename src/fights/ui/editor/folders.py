@@ -234,7 +234,7 @@ class Folders:
     def label(self, rec: object) -> str:
         """A record node's label: marked, then unsaved (written, moved), then the record's own."""
         mark = MARK if any(m is rec for m in self.marks) else ""
-        return mark + ("* " if self.pending(rec) else "") + rec.label
+        return mark + ("* " if self.pending(rec) else "") + self.editor.inherit.label(rec)  # from or overrides
 
     @staticmethod
     def pending(rec: object) -> bool:

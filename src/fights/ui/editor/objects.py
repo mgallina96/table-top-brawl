@@ -1,6 +1,6 @@
 """The editor's object area (editor.py, mode "object"): the common objects' form, lint and summary.
 
-A common object (data/common/objects/*.json, an entry of a file's `objects` list) is what a fighter can pick up,
+A common object (<setting>/common/objects/*.json, an entry of a file's `objects` list) is what a fighter can pick up,
 swing or throw. The form edits its fields (FieldRow, editor/fields.py); the lint and the summary say what it does in
 a fight and which scenarios and sheets use it. New, Copy and Delete of an object, and its JSON, are here too.
 """

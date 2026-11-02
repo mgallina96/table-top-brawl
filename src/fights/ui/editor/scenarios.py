@@ -1,6 +1,6 @@
 """The editor's scenario area (editor.py, mode "scenario"): the scenario form, the placer and the entry list.
 
-A scenario (data/scenarios/*.json) puts presets, slots and objects on a map, with objectives and reinforcement
+A scenario (<setting>/scenarios/*.json) puts presets, slots and objects on a map, with objectives and reinforcement
 waves. The form edits its name, tags, map and briefing; the placer draws it on its map and its keys add, move and
 remove entries; the entry list and the entry fields edit the selected one. New, Copy and Delete of a scenario, its
 JSON and its lint are here too.
