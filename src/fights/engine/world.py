@@ -1,0 +1,1055 @@
+"""Worlds and chronicles: a tree of overworld maps with places to enter, and one playthrough of it as a log of facts.
+
+Engine only (no Textual): the fight screen (ui/fight/world.py) shows the world screen and plays each place as a
+scenario fight; this module decides everything that isn't a turn.
+
+- `load_world(path)`: a world file (schema.World, linted by balance.world_lint()) with its maps and scenarios
+  resolved, the parent of each map and the entry of each place; `world_catalog(folder)`, `find_world()`.
+- The overworld's geometry: `standable()`, `exit_cell()`, `cheapest()` (a move's path), `reachable()`,
+  `seen_around()`, `nearest_standable()`, `arrival()`, `parent_cell()`.
+- The chronicle's state is a plain dict of facts by id (`opening()`); `why_not(state, world, command)` and
+  `apply(state, world, entry)` are one walk of the same checks for `move`, `enter`, `leave`, `place_result` and
+  `reconcile`; `reconcile(state, world)` is the load check; `settle()` is what a fighter keeps from a place.
+- `Chronicle`: a chronicle's folder (`chronicle.commands`, `chronicle.state`, a fight folder per place): start, load
+  (replay, then the load check), refresh (entries another process appended), do (check, append under the lock),
+  undo, the place in progress.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import heapq
+import json
+import os
+import random
+import tempfile
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fights.engine import balance as B
+from fights.engine import campaign as C
+from fights.engine import filenames as FN
+from fights.engine import resolve as R
+from fights.engine import schema as S
+from fights.engine import settings as SET
+from fights.engine import tournament as T
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator, Sequence
+
+# what each field of a world file does (the manual's generated field reference reads this)
+FIELD_HELP = {
+    "name": "The world's name (the world screen's title; --world finds it by name too).",
+    "briefing": "What the world is about, shown on the start menu and the party screen.",
+    "party": "The party the player brings, as a campaign's: `size` and an optional `roster`.",
+    "party.size": "How many fighters the player picks at the start, 1 to 6.",
+    "party.roster": "The fighters to choose from (each a `sheet` or a `creature`); without one, any sheet of the "
+    "fighters folder or common creature. It needs at least `size` entries.",
+    "start": 'Where a chronicle starts: `{"map": a map id, "at": [x, y]}`, a cell to stand on.',
+    "start.map": "The start map's id: the root of the tree of maps.",
+    "start.at": "The party's first cell on the start map.",
+    "maps": "The overworld maps: each map other than the start map is reached by exactly one entry, so they form a "
+    "tree under the start map.",
+    "maps.id": "The map's id (snake_case): unique among the maps, entries and places. A chronicle stores it.",
+    "maps.map": "The map file, by file name, name or path (like --map). An overworld map has no levels; its cells' "
+    "`blocks` and `cost` count, their effects, objects and cover don't.",
+    "maps.turn": "How many half-days one move turn takes on this map: 14 for a region where a turn is a week, 1 for "
+    "a city.",
+    "maps.sight": "How far the party sees on this map, in cells (default 2): the cells within it are seen.",
+    "maps.entries": "The zones of the map that lead down to a child map or into a place.",
+    "entries.id": "The entry's id (snake_case): unique among the maps, entries and places.",
+    "entries.name": "The entry's name, as the world screen shows it.",
+    "entries.zone": "The cells of the entry, `[x1, y1, x2, y2]`: the party enters from any of them.",
+    "entries.to": 'Where it leads: `{"map": a map id}` (down to a child map) or `{"place": a place id}`.',
+    "entries.arrive": "For a map: the party's cell on arrival (default: the child map's first exit cell, else its "
+    "first cell to stand on).",
+    "places": "The places: each a scenario fight, entered from exactly one entry.",
+    "places.id": "The place's id (snake_case): unique among the maps, entries and places.",
+    "places.name": "The place's name (the history keeps it as it was).",
+    "places.scenario": "The place's scenario, by file name, name or path (like --scenario). Every slot of it must be "
+    "on the party's side.",
+    "places.side": "The party's side in the scenario (default: the side of its first slot).",
+    "places.briefing": "What the fight screen says before the place's fight.",
+    "places.win_text": "What the history says when the party wins (default: the outcome's own text).",
+    "places.lose_text": "What the history says when the party loses (default: the outcome's own text).",
+    "places.once": "Done after a win (default true): entering it again is refused. False: it can be played again.",
+    "places.done_text": "What entering a done place says (default: nothing more happens here).",
+}
+STATE_FILE = SET.CHRONICLE_STATE  # in a chronicle's folder: the state after the last entry
+LOG_FILE = "chronicle.commands"  # the header line, then one JSON line per entry
+LOCK_FILE = "chronicle.lock"  # held for one append (or an undo's rewrite)
+FORMAT = "chronicle"
+STATE_VERSION = 1
+LOCK_STALE = 60.0  # seconds after which a lock is a dead writer's, and broken
+LOCK_WAIT = 5.0  # seconds a writer waits for the lock before giving up
+LOCK_POLL = 0.02
+SEED_MAX = 2**31
+PLAYER, DM = "player", "dm"  # who gave a command (an entry's `by`)
+MOVE, ENTER, LEAVE, PLACE_RESULT, RECONCILE = "move", "enter", "leave", "place_result", "reconcile"
+UNDOABLE = (MOVE, ENTER, LEAVE)
+OVER_TEXT = C.PARTY_LOST_TEXT
+DONE_TEXT = "nothing more happens here"
+RECORDED = "the place is recorded: it can't be taken back"
+BEGUN = "the place's fight has begun: it can't be taken back"
+FIXED = "the load check's fix can't be taken back"
+NOTHING = "nothing to undo"
+IN_PLACE = "a place is in progress: its fight comes first"
+WIN, LOSE = S.RESULTS
+NEIGHBOURS = tuple((dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
+HALF_DAYS = 2  # a day is a day and a night
+
+
+class Race(Exception):  # noqa: N818  a lost race, not an error: the writer refreshes and tries again
+    """Another writer appended first: the entry's `seq` isn't the next."""
+
+
+def _read(path: Path, what: str = "world") -> object:
+    """The JSON of a file, a SystemExit naming it when it can't be read."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as e:
+        msg = f"{path}: can't read the {what} ({e})"
+        raise SystemExit(msg) from e
+    except json.JSONDecodeError as e:
+        msg = f"{path}: invalid JSON ({e})"
+        raise SystemExit(msg) from e
+
+
+# ---------------------------------------------------------------------------- world files
+
+
+def find_map(raw: str, base: str | Path | None, maps: str | Path | None = None) -> str | None:
+    """An overworld map a world names, like --map: a file (relative to the world's folder), else by stem or name."""
+    return R.find_scenario(raw, R.MAPS_PATH if maps is None else maps, base)
+
+
+def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: str | Path | None = None) -> dict:
+    """A world file, linted, with its maps and scenarios resolved.
+
+    {name, path, stem, briefing, party: {size, roster: [campaign.entry()] or None}, start: {map, at}, maps: {id:
+    {id, map (absolute), map_name, turn, sight, entries, parent, via}}, order (map ids in file order), places: {id:
+    {id, name, scenario (absolute), scenario_name, side, briefing, win_text, lose_text, once, done_text, map, entry}},
+    entries: {entry id: (map id, entry)}}: `parent` the map holding the entry that leads to it (`via`), a place's
+    `map` and `entry` where it is entered. Any error of balance.world_lint() is a SystemExit naming the file.
+    """
+    path = Path(path).resolve()
+    data = _read(path)
+    if errors := B.world_errors(data, path, maps=maps, scenarios=scenarios):
+        msg = f"{path}: {errors[0]}"
+        raise SystemExit(msg)
+    roster = data["party"].get("roster")
+    out_maps: dict[str, dict] = {}
+    entries: dict[str, tuple[str, dict]] = {}
+    for m in data["maps"]:
+        found = find_map(m["map"], path.parent, maps)
+        grid = R.load_map(found)
+        out_maps[m["id"]] = {
+            "id": m["id"],
+            "map": found,
+            "map_name": grid["name"],
+            "turn": m["turn"],
+            "sight": m.get("sight", S.SIGHT_DEFAULT),
+            "entries": copy.deepcopy(m.get("entries", [])),
+            "parent": None,
+            "via": None,
+        }
+        for e in m.get("entries", []):
+            entries[e["id"]] = (m["id"], copy.deepcopy(e))
+    places: dict[str, dict] = {}
+    for mid, e in entries.values():
+        if "map" in e["to"]:
+            out_maps[e["to"]["map"]] |= {"parent": mid, "via": e["id"]}
+    folder = R.SCENARIOS_PATH if scenarios is None else scenarios
+    for pl in data.get("places", []):
+        found = R.find_scenario(pl["scenario"], folder, path.parent)
+        sc = _read(Path(found), "scenario")
+        mid, e = next((mid, e) for mid, e in entries.values() if e["to"].get("place") == pl["id"])
+        places[pl["id"]] = {
+            "id": pl["id"],
+            "name": pl["name"],
+            "scenario": found,
+            "scenario_name": sc["name"],
+            "side": pl.get("side") or sc["slots"][0]["side"],
+            "briefing": pl.get("briefing"),
+            "win_text": pl.get("win_text"),
+            "lose_text": pl.get("lose_text"),
+            "once": pl.get("once", True),
+            "done_text": pl.get("done_text"),
+            "map": mid,
+            "entry": e["id"],
+        }
+    return {
+        "name": data["name"],
+        "path": str(path),
+        "stem": path.stem,
+        "briefing": data.get("briefing"),
+        "party": {
+            "size": data["party"]["size"],
+            "roster": None if roster is None else [C.entry(r, path.parent) for r in roster],
+        },
+        "start": {"map": data["start"]["map"], "at": list(data["start"]["at"])},
+        "maps": out_maps,
+        "order": [m["id"] for m in data["maps"]],
+        "places": places,
+        "entries": entries,
+    }
+
+
+def world_catalog(folder: str | Path, scenarios: str | Path | None = None) -> list[dict]:
+    """Every world file under `folder` as {path, world, error} (a missing folder raises SystemExit)."""
+    out = []
+    for f in R.data_files(folder):
+        try:
+            out.append({"path": str(f), "world": load_world(f, scenarios=scenarios), "error": None})
+        except SystemExit as e:
+            out.append({"path": str(f), "world": None, "error": str(e)})
+    return out
+
+
+def find_world(arg: str, folder: str | Path) -> str | None:
+    """--world PATH|NAME: a file, else a world of `folder` whose file stem or `name` matches (any case)."""
+    found = FN.find_by_name(arg, folder)
+    return None if found is None else str(found)
+
+
+def grid_of(world: dict, mid: str) -> dict:
+    """The grid of the world's map `mid`."""
+    return R.load_map(world["maps"][mid]["map"])
+
+
+def map_name(world: dict, mid: str) -> str:
+    """The name of the world's map `mid` (its file's), else its id."""
+    m = world["maps"].get(mid)
+    return m["map_name"] if m else mid
+
+
+# ---------------------------------------------------------------------------- the overworld's geometry
+
+
+def cell_of(raw: Sequence[int]) -> tuple[int, int]:
+    """A cell as a tuple (files and the state write lists)."""
+    return (int(raw[0]), int(raw[1]))
+
+
+def standable(grid: dict, cell: Sequence[int]) -> bool:
+    """A cell of the map the party can stand on (on the map, not blocking)."""
+    e = grid["cells"].get(cell_of(cell))
+    return e is not None and not e["blocks"]
+
+
+def exit_cell(grid: dict, cell: Sequence[int]) -> bool:
+    """A cell whose legend entry is tagged `exit`."""
+    e = grid["cells"].get(cell_of(cell))
+    return e is not None and "exit" in e["tags"]
+
+
+def zone_cells(zone: Sequence[int]) -> list[tuple[int, int]]:
+    """A zone's cells ([x1, y1, x2, y2], corners in any order), row by row."""
+    x1, x2 = sorted((zone[0], zone[2]))
+    y1, y2 = sorted((zone[1], zone[3]))
+    return [(x, y) for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)]
+
+
+def in_zone(cell: Sequence[int], zone: Sequence[int]) -> bool:
+    """Whether a cell lies in a zone."""
+    return cell_of(cell) in set(zone_cells(zone))
+
+
+def first_standable(grid: dict, cells: Iterable[tuple[int, int]]) -> tuple[int, int] | None:
+    """The first of `cells` to stand on, or None."""
+    return next((c for c in cells if standable(grid, c)), None)
+
+
+def all_cells(grid: dict) -> list[tuple[int, int]]:
+    """Every cell of a map, row by row."""
+    return [(x, y) for y in range(grid["h"]) for x in range(grid["w"])]
+
+
+def _steps(grid: dict, cell: tuple[int, int]) -> Iterator[tuple[tuple[int, int], int]]:
+    """The cells one step from `cell` the party can enter, with what entering each costs."""
+    for dx, dy in NEIGHBOURS:
+        nxt = (cell[0] + dx, cell[1] + dy)
+        e = grid["cells"].get(nxt)
+        if e is not None and not e["blocks"]:
+            yield nxt, max(int(e["cost"]), 1)
+
+
+def reachable(grid: dict, start: Sequence[int], budget: int | None = None) -> dict[tuple[int, int], int]:
+    """Every cell the party can reach from `start` with what the cheapest path costs (within `budget`)."""
+    start = cell_of(start)
+    best = {start: 0}
+    todo = [(0, start)]
+    while todo:
+        cost, cell = heapq.heappop(todo)
+        if cost > best.get(cell, cost):
+            continue
+        for nxt, step in _steps(grid, cell):
+            total = cost + step
+            if (budget is None or total <= budget) and total < best.get(nxt, total + 1):
+                best[nxt] = total
+                heapq.heappush(todo, (total, nxt))
+    return best
+
+
+def cheapest(grid: dict, start: Sequence[int], goal: Sequence[int]) -> tuple[int, list[tuple[int, int]]] | None:
+    """The cheapest path from `start` to `goal` (each step costing the entered cell's `cost`): (cost, cells), or None.
+
+    The cells run from `start` to `goal`, both included; ties go to the first found in the neighbours' order.
+    """
+    start, goal = cell_of(start), cell_of(goal)
+    best = {start: 0}
+    came: dict[tuple[int, int], tuple[int, int]] = {}
+    todo = [(0, start)]
+    while todo:
+        cost, cell = heapq.heappop(todo)
+        if cell == goal:
+            path = [cell]
+            while path[-1] != start:
+                path.append(came[path[-1]])
+            return cost, path[::-1]
+        if cost > best.get(cell, cost):
+            continue
+        for nxt, step in _steps(grid, cell):
+            total = cost + step
+            if total < best.get(nxt, total + 1):
+                best[nxt], came[nxt] = total, cell
+                heapq.heappush(todo, (total, nxt))
+    return None
+
+
+def seen_around(grid: dict, cells: Iterable[Sequence[int]], sight: int) -> set[tuple[int, int]]:
+    """The cells of the map within `sight` (the grid's distance, walls ignored) of any of `cells`."""
+    out = set()
+    for c in cells:
+        x, y = cell_of(c)
+        for yy in range(max(0, y - sight), min(grid["h"], y + sight + 1)):
+            for xx in range(max(0, x - sight), min(grid["w"], x + sight + 1)):
+                out.add((xx, yy))
+    return out
+
+
+def nearest_standable(grid: dict, cell: Sequence[int]) -> tuple[int, int] | None:
+    """The cell to stand on nearest `cell` by steps over the map (walls crossed), then in row order; None: none."""
+    start = cell_of(cell)
+    if standable(grid, start):
+        return start
+    seen, ring = {start}, [start]
+    while ring:
+        nxt = []
+        for c in ring:
+            for dx, dy in NEIGHBOURS:
+                n = (c[0] + dx, c[1] + dy)
+                if n in grid["cells"] and n not in seen:
+                    seen.add(n)
+                    nxt.append(n)
+        hits = sorted((c for c in nxt if standable(grid, c)), key=lambda c: (c[1], c[0]))
+        if hits:
+            return hits[0]
+        ring = nxt
+    return None
+
+
+def arrival(world: dict, entry: dict) -> tuple[int, int] | None:
+    """Where the party arrives on an entry's child map: its `arrive`, else the first exit cell, else the first free."""
+    grid = grid_of(world, entry["to"]["map"])
+    if entry.get("arrive"):
+        return cell_of(entry["arrive"])
+    cells = all_cells(grid)
+    return next((c for c in cells if exit_cell(grid, c) and standable(grid, c)), None) or first_standable(grid, cells)
+
+
+def parent_cell(world: dict, mid: str) -> tuple[str, tuple[int, int]] | None:
+    """Where leaving map `mid` puts the party: the parent map and the first cell to stand on of its entry's zone."""
+    m = world["maps"].get(mid)
+    if m is None or m["parent"] is None:
+        return None
+    _, e = world["entries"][m["via"]]
+    cell = first_standable(grid_of(world, m["parent"]), zone_cells(e["zone"]))
+    return None if cell is None else (m["parent"], cell)
+
+
+# ---------------------------------------------------------------------------- the clock
+
+
+def day_of(clock: int) -> int:
+    """The day a clock of half-days falls on (clock 0: the morning of day 1)."""
+    return clock // HALF_DAYS + 1
+
+
+def night(clock: int) -> bool:
+    """Whether a clock of half-days is at night (odd)."""
+    return clock % HALF_DAYS == 1
+
+
+def clock_text(clock: int) -> str:
+    """"Day 3, night": the day and the half of it."""
+    return f"Day {day_of(clock)}, {'night' if night(clock) else 'day'}"
+
+
+# ---------------------------------------------------------------------------- the state
+
+
+def opening(world: dict, fighters: list[dict], setting: str) -> dict:
+    """The state a chronicle starts from: the party at the world's start, the cells around it seen, the clock at 0."""
+    start = world["start"]
+    m = world["maps"][start["map"]]
+    seen = seen_around(grid_of(world, start["map"]), [start["at"]], m["sight"])
+    return {
+        "version": STATE_VERSION,
+        "seq": 0,
+        "world": world["stem"],
+        "setting": setting,
+        "fighters": fighters,
+        "party": [f["id"] for f in fighters],
+        "status": {},
+        "dead": [],
+        "at": {"map": start["map"], "cell": list(start["at"])},
+        "clock": 0,
+        "seen": {start["map"]: sorted([list(c) for c in seen])},
+        "done": [],
+        "history": [],
+        "current": None,
+        "over": False,
+    }
+
+
+def living(state: dict) -> list[str]:
+    """The party fighters still in the chronicle (not dead), in party order."""
+    return [f for f in state["party"] if f not in state["dead"]]
+
+
+def entry_at(state: dict, world: dict) -> dict | None:
+    """The entry of the party's map whose zone the party stands in, or None."""
+    m = world["maps"].get(state["at"]["map"])
+    if m is None:
+        return None
+    return next((e for e in m["entries"] if in_zone(state["at"]["cell"], e["zone"])), None)
+
+
+def _see(state: dict, mid: str, cells: Iterable[tuple[int, int]]) -> None:
+    """Add `cells` to what the party has seen of map `mid` (in place, on a state being made)."""
+    have = {cell_of(c) for c in state["seen"].get(mid, [])}
+    have |= set(cells)
+    state["seen"][mid] = sorted([list(c) for c in have])
+
+
+def seen_of(state: dict, mid: str) -> set[tuple[int, int]]:
+    """The cells of map `mid` the party has seen."""
+    return {cell_of(c) for c in state["seen"].get(mid, [])}
+
+
+def place_done(state: dict, place: dict) -> str | None:
+    """Why a place can't be entered again (its done text), or None."""
+    if place["id"] in state["done"]:
+        return place.get("done_text") or DONE_TEXT
+    return None
+
+
+def why_not(state: dict, world: dict, command: dict, pace: int | None = None) -> str | None:
+    """Why `command` can't be applied to `state` in `world` (None: it can).
+
+    `pace` is the party's (needed for a move: pace_of()); `move {to}`, `enter {entry}`, `leave`, `place_result`,
+    `reconcile` (always legal: the DM's fix).
+    """
+    op = command.get("op")
+    if op == RECONCILE:
+        return None
+    if op == PLACE_RESULT:
+        return None if state["current"] is not None else "no place is in progress"
+    if state["over"]:
+        return OVER_TEXT
+    if state["current"] is not None:
+        return IN_PLACE
+    mid = state["at"]["map"]
+    if mid not in world["maps"]:
+        return f"the party's map {mid!r} is gone"
+    grid = grid_of(world, mid)
+    here = state["at"]["cell"]
+    if op == MOVE:
+        return _move_problem(grid, here, command.get("to"), pace)
+    if op == ENTER:
+        return _enter_problem(state, world, command.get("entry"))
+    if op == LEAVE:
+        if not exit_cell(grid, here):
+            return "not on an exit: stand on one to leave"
+        if parent_cell(world, mid) is None:
+            return "this is the world's first map: there is nowhere above it"
+        return None
+    return f"unknown command {op!r}"
+
+
+def _move_problem(grid: dict, here: Sequence[int], to: object, pace: int | None) -> str | None:
+    """why_not() for a move."""
+    if not (isinstance(to, list | tuple) and len(to) == S.XY):
+        return "a move needs a cell"
+    if cell_of(to) == cell_of(here):
+        return "the party is there already"
+    if not standable(grid, to):
+        return f"{to[0]},{to[1]} is not a cell to stand on"
+    found = cheapest(grid, here, to)
+    if found is None:
+        return "no way there"
+    if pace is not None and found[0] > pace:
+        return f"too far: {found[0]} steps, the party covers {pace}"
+    return None
+
+
+def _enter_problem(state: dict, world: dict, eid: object) -> str | None:
+    """why_not() for an enter."""
+    found = world["entries"].get(eid) if isinstance(eid, str) else None
+    if found is None or found[0] != state["at"]["map"]:
+        return f"no entry {eid!r} on this map"
+    _, e = found
+    if not in_zone(state["at"]["cell"], e["zone"]):
+        return f"not at {e['name']}: stand in its zone"
+    if "place" in e["to"]:
+        return place_done(state, world["places"][e["to"]["place"]])
+    if arrival(world, e) is None:
+        return f"{e['name']} leads to a map with no cell to stand on"
+    return None
+
+
+def apply(state: dict, world: dict, entry: dict) -> dict:
+    """The state after `entry` (an entry of the log, or a command checked by why_not()): a new dict.
+
+    No check is made (a replay applies what was legal when it was written); what the world no longer has is skipped,
+    and the load check (reconcile()) says so afterwards.
+    """
+    s = copy.deepcopy(state)
+    s["seq"] = entry.get("seq", s["seq"] + 1)
+    op = entry["op"]
+    if op == MOVE:
+        _apply_move(s, world, entry)
+    elif op == ENTER:
+        _apply_enter(s, world, entry)
+    elif op == LEAVE:
+        found = parent_cell(world, s["at"]["map"])
+        if found is not None:
+            s["at"] = {"map": found[0], "cell": list(found[1])}
+    elif op == PLACE_RESULT:
+        _apply_result(s, world, entry)
+    elif op == RECONCILE:
+        for key, value in entry.get("changes", {}).items():
+            s[key] = copy.deepcopy(value)
+    return s
+
+
+def _apply_move(s: dict, world: dict, entry: dict) -> None:
+    """apply() of a move: the party on `to`, the clock on by the map's turn, the cells along the way seen."""
+    mid = s["at"]["map"]
+    m = world["maps"].get(mid)
+    to = cell_of(entry["to"])
+    if m is None:
+        s["at"]["cell"] = list(to)
+        return
+    grid = grid_of(world, mid)
+    found = cheapest(grid, s["at"]["cell"], to)
+    path = found[1] if found is not None else [to]
+    s["at"]["cell"] = list(to)
+    s["clock"] += m["turn"]
+    _see(s, mid, seen_around(grid, path, m["sight"]))
+
+
+def _apply_enter(s: dict, world: dict, entry: dict) -> None:
+    """apply() of an enter: down to the child map, or into a place (its fight folder and fighters set)."""
+    found = world["entries"].get(entry["entry"])
+    if found is None:
+        return
+    _, e = found
+    if "map" in e["to"]:
+        child = e["to"]["map"]
+        if child not in world["maps"] or (cell := arrival(world, e)) is None:
+            return
+        s["at"] = {"map": child, "cell": list(cell)}
+        _see(s, child, seen_around(grid_of(world, child), [cell], world["maps"][child]["sight"]))
+        return
+    place = world["places"].get(e["to"]["place"])
+    if place is None:
+        return
+    s["current"] = {
+        "place": place["id"],
+        "name": place["name"],
+        "side": place["side"],
+        "folder": f"place{len(s['history']) + 1}_{place['id']}",
+        "fighters": list(entry.get("fighters", [])),
+    }
+
+
+def _apply_result(s: dict, world: dict, entry: dict) -> None:
+    """apply() of a place's result: the party settled, the history, the place done after a win, the end."""
+    cur = s["current"]
+    if cur is None:
+        return
+    result = C.step_result(entry["outcome"], cur["side"])
+    statuses = entry.get("statuses", {})
+    for fid in cur["fighters"]:
+        st = statuses.get(fid)
+        if st is None:
+            continue
+        if R.dead_status(st):
+            s["status"][fid] = copy.deepcopy(st)
+            if fid not in s["dead"]:
+                s["dead"].append(fid)
+        else:
+            s["status"][fid] = settle(st)
+    place = world["places"].get(cur["place"], {})
+    text = place.get("win_text" if result == WIN else "lose_text") or entry["outcome"].get("text") or ""
+    s["history"].append(
+        {
+            "place": cur["place"],
+            "name": cur["name"],
+            "folder": cur["folder"],
+            "result": result,
+            "text": text,
+            "clock": s["clock"],
+            "fighters": list(cur["fighters"]),
+        }
+    )
+    if result == WIN and place.get("once", True) and cur["place"] not in s["done"]:
+        s["done"].append(cur["place"])
+    s["current"] = None
+    if not living(s):
+        s["over"] = True
+
+
+def settle(status: dict) -> dict:
+    """What a fighter keeps from a place: HP, knockdowns and `wounded` as they ended, the held object and the pack.
+
+    Full stamina, no other condition, no position (nothing heals: resting is the rest change's).
+    """
+    s = copy.deepcopy(status)
+    s["stamina"] = s.get("max_stamina", s.get("stamina", 0))
+    wounded = s.get("conditions", {}).get(T.KEPT_WOUND)
+    s["conditions"] = {T.KEPT_WOUND: wounded} if wounded is not None and s.get("knockdowns") else {}
+    s["low_hp_checked"] = False
+    for key in T.RESET_KEYS:
+        s.pop(key, None)
+    return R.drop_grapple_keys(s)
+
+
+# ---------------------------------------------------------------------------- the load check
+
+
+def reconcile(state: dict, world: dict, sheet_ok: dict[str, bool] | None = None) -> tuple[dict, list[str]]:
+    """The fixes a state needs against the world as it is now ({state key: new value}), and the warnings.
+
+    The party's map gone: the start; its cell no longer to stand on: the nearest one; the place in progress gone:
+    dropped; a done place gone: dropped from `done`; seen cells of a map gone, or outside a map now smaller: dropped
+    (no warning). `sheet_ok` ({fighter: their sheet is there}): a missing one is a warning (no fix).
+    """
+    changes: dict = {}
+    warnings: list[str] = []
+    at = state["at"]
+    if at["map"] not in world["maps"]:
+        start = world["start"]
+        changes["at"] = {"map": start["map"], "cell": list(start["at"])}
+        warnings.append(f"the party's map {at['map']!r} is gone: back at the start")
+    else:
+        grid = grid_of(world, at["map"])
+        if not standable(grid, at["cell"]):
+            cell = nearest_standable(grid, at["cell"]) or cell_of(world["start"]["at"])
+            changes["at"] = {"map": at["map"], "cell": list(cell)}
+            x, y = at["cell"]
+            warnings.append(f"the party's cell {x},{y} on {at['map']!r} is blocked: moved to {cell[0]},{cell[1]}")
+    cur = state["current"]
+    if cur is not None and cur["place"] not in world["places"]:
+        changes["current"] = None
+        warnings.append(f"the place {cur['place']!r} is gone: its fight is dropped")
+    gone = [p for p in state["done"] if p not in world["places"]]
+    if gone:
+        changes["done"] = [p for p in state["done"] if p in world["places"]]
+        warnings += [f"done place {p!r} no longer exists" for p in gone]
+    seen = {}
+    for mid, cells in state["seen"].items():
+        if mid not in world["maps"]:
+            continue
+        grid = grid_of(world, mid)
+        seen[mid] = [c for c in cells if 0 <= c[0] < grid["w"] and 0 <= c[1] < grid["h"]]
+    if seen != state["seen"]:
+        changes["seen"] = seen
+    names = {f["id"]: f["name"] for f in state["fighters"]}
+    warnings += [f"{names.get(fid, fid)}'s sheet is missing" for fid, ok in (sheet_ok or {}).items() if not ok]
+    return changes, warnings
+
+
+# ---------------------------------------------------------------------------- pace
+
+
+def base_speed(sheet: dict) -> int:
+    """A sheet's speed without conditions: its `speed`, else 2 + AGI // 3."""
+    return sheet.get("speed") or 2 + sheet["stats"]["AGI"] // 3
+
+
+def pace_of(speeds: Iterable[int]) -> int:
+    """The party's pace: the average of its living fighters' base speeds, rounded half up, at least 1."""
+    values = list(speeds)
+    if not values:
+        return 1
+    return max(1, (2 * sum(values) + len(values)) // (2 * len(values)))
+
+
+# ---------------------------------------------------------------------------- the log
+
+
+def read_log(folder: Path) -> tuple[dict, list[dict]]:
+    """A chronicle's log: (header, entries)."""
+    path = folder / LOG_FILE
+    try:
+        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    except OSError as e:
+        msg = f"{path}: can't read the chronicle ({e})"
+        raise SystemExit(msg) from e
+    try:
+        rows = [json.loads(ln) for ln in lines]
+    except json.JSONDecodeError as e:
+        msg = f"{path}: invalid JSON ({e})"
+        raise SystemExit(msg) from e
+    if not rows or not isinstance(rows[0], dict) or rows[0].get("format") != FORMAT:
+        msg = f"{path}: not a chronicle's log"
+        raise SystemExit(msg)
+    return rows[0], rows[1:]
+
+
+@contextlib.contextmanager
+def locked(folder: Path) -> Iterator[None]:
+    """The chronicle's lock for the block: `chronicle.lock` made exclusively, removed after (a stale one is broken)."""
+    lock = folder / LOCK_FILE
+    waited = 0.0
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            with contextlib.suppress(OSError):
+                if time.time() - lock.stat().st_mtime > LOCK_STALE:
+                    lock.unlink()
+                    continue
+            if waited >= LOCK_WAIT:
+                msg = f"{lock}: another writer holds the chronicle"
+                raise SystemExit(msg) from None
+            time.sleep(LOCK_POLL)
+            waited += LOCK_POLL
+    try:
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            lock.unlink()
+
+
+def _line(row: dict) -> str:
+    """One line of the log."""
+    return json.dumps(row, ensure_ascii=False) + "\n"
+
+
+class Chronicle(T.RunState):
+    """A chronicle in its folder: the log, the state folded from it, who controls whom, the world it plays.
+
+    `header` (the log's first line), `state` (the facts: opening() then apply() of every entry), `entries`,
+    `control` ({fighter: "ai" | "player"}, kept in the state file only: not a fact of the story), `warnings` (the load
+    check's, shown once by the world screen).
+    """
+
+    STATE_FILE = STATE_FILE
+
+    def __init__(self, folder: str | Path, world: dict, header: dict, entries: list[dict]) -> None:
+        """A chronicle of `world` in `folder` with its log's `header` and `entries`, its state replayed."""
+        self.folder = Path(folder)
+        self.world = world
+        self.header = header
+        self.entries: list[dict] = []
+        self.state = copy.deepcopy(header["opening"])
+        self.control: dict[str, str] = {f["id"]: T.PLAYER for f in self.state["fighters"]}
+        self.warnings: list[str] = []
+        for e in entries:
+            self.entries.append(e)
+            self.state = apply(self.state, world, e)
+
+    # ------------------------------------------------------------------ files
+    @classmethod
+    def start(
+        cls,
+        folder: str | Path,
+        world: dict,
+        picks: Iterable[dict],
+        *,
+        seed: int | None = None,
+        setting: str | None = None,
+    ) -> Chronicle:
+        """A new chronicle of `world` in `folder` with the party `picks` (campaign.entry()s), written."""
+        folder = Path(folder)
+        people: list[dict] = []
+        for p in picks:
+            name = B.numbered([*(f["name"] for f in people), p["name"]])[-1]
+            f = {"name": name, "sheet": p.get("sheet"), "creature": p.get("creature")}
+            f["id"] = T.fighter_id(f)
+            people.append(f)
+        setting = setting or SET.active_id()
+        header = {
+            "format": FORMAT,
+            "version": STATE_VERSION,
+            "world": world["stem"],
+            "world_path": world["path"],
+            "world_name": world["name"],
+            "setting": setting,
+            "seed": random.randrange(SEED_MAX) if seed is None else seed,
+            "party": [{"name": f["name"], "sheet": f["sheet"], "creature": f["creature"]} for f in people],
+            "opening": opening(world, people, setting),
+        }
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / LOG_FILE).write_text(_line(header), encoding="utf-8")
+        chron = cls(folder, world, header, [])
+        chron.save()
+        return chron
+
+    @classmethod
+    def load(cls, folder: str | Path, world: dict | None = None) -> Chronicle:
+        """The chronicle in `folder`: the log replayed on the world as it is now, then the load check.
+
+        `world` (load_world()'s) is found from the header when None: its file, else by its uuid stem in R.WORLDS_PATH.
+        A world that fails its lint, or a log that can't be read, is a SystemExit and nothing is written. Each fix of
+        the load check is one `reconcile` entry by the DM; its warnings are in `warnings`.
+        """
+        folder = Path(folder)
+        header, entries = read_log(folder)
+        if world is None:
+            world = load_world(world_file(header))
+        chron = cls(folder, world, header, entries)
+        chron.control |= chron.saved_control()
+        for f in chron.state["fighters"]:
+            if f.get("sheet") and not Path(f["sheet"]).is_file():  # moved since: found again by its uuid name
+                f["sheet"] = str(FN.find_moved(f["sheet"], R.FIGHTERS_PATH) or f["sheet"])
+        changes, warnings = reconcile(chron.state, world, chron.sheets_found())
+        if changes:
+            chron.write({"op": RECONCILE, "by": DM, "changes": changes, "notes": warnings, "rolls": []})
+        else:
+            chron.save()
+        chron.warnings = warnings
+        return chron
+
+    def saved_control(self) -> dict[str, str]:
+        """Who controlled whom, as the state file last said ({} without one)."""
+        try:
+            data = json.loads((self.folder / STATE_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        control = data.get("control") if isinstance(data, dict) else None
+        return {k: v for k, v in (control or {}).items() if v in (T.AI, T.PLAYER)}
+
+    def sheets_found(self) -> dict[str, bool]:
+        """{fighter: their sheet (or creature) can be loaded} for every living party fighter."""
+        out = {}
+        for fid in living(self.state):
+            try:
+                out[fid] = Path(self.sheet_for(fid)).is_file()
+            except (OSError, ValueError, KeyError, SystemExit):
+                out[fid] = False
+        return out
+
+    def to_json(self) -> dict:
+        """The state file: the facts and who controls whom."""
+        return {**self.state, "control": self.control}
+
+    def save(self) -> None:
+        """Write the state file atomically, with the chronicle's own setting."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(self.to_json(), fh, indent=2, ensure_ascii=False)
+        Path(tmp).replace(self.folder / STATE_FILE)
+
+    def fighter_records(self) -> list[dict]:
+        """Every fighter of the chronicle: {id, name, sheet, creature}."""
+        return self.state["fighters"]
+
+    # ------------------------------------------------------------------ the log
+    @property
+    def seq(self) -> int:
+        """The number of the last entry applied."""
+        return self.state["seq"]
+
+    def refresh(self) -> int:
+        """Apply the entries another process appended since this one's `seq`; how many there were."""
+        header, entries = read_log(self.folder)
+        if len(entries) < len(self.entries) or entries[: len(self.entries)] != self.entries:
+            fresh = Chronicle(self.folder, self.world, header, entries)  # the log was rewritten (an undo elsewhere)
+            self.entries, self.state = fresh.entries, fresh.state
+            return len(entries)
+        new = entries[len(self.entries) :]
+        for e in new:
+            self.entries.append(e)
+            self.state = apply(self.state, self.world, e)
+        if new:
+            self.save()
+        return len(new)
+
+    def write(self, entry: dict) -> dict:
+        """Append `entry` as the next one (its `seq` set when it has none); the new state saved.
+
+        Race when its `seq` isn't the next one on disk (another writer was first): nothing is written.
+        """
+        row = {"seq": self.seq + 1, **entry} if "seq" not in entry else dict(entry)
+        if "rolls" not in row:
+            row["rolls"] = []
+        with locked(self.folder):
+            _, on_disk = read_log(self.folder)
+            last = on_disk[-1]["seq"] if on_disk else 0
+            if row["seq"] != last + 1 or last != self.seq:
+                raise Race(row["seq"])
+            with (self.folder / LOG_FILE).open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(_line(row))
+        self.entries.append(row)
+        self.state = apply(self.state, self.world, row)
+        self.save()
+        return row
+
+    def pace(self) -> int:
+        """The party's pace (pace_of() over the living party's base speeds)."""
+        speeds = []
+        for fid in living(self.state):
+            try:
+                speeds.append(base_speed(json.loads(Path(self.sheet_for(fid)).read_text(encoding="utf-8"))))
+            except (OSError, ValueError, KeyError, SystemExit):
+                continue
+        return pace_of(speeds)
+
+    def why_not(self, command: dict) -> str | None:
+        """Why `command` can't be given now (None: it can), after picking up what others appended."""
+        self.refresh()
+        pace = self.pace() if command.get("op") == MOVE else None
+        return why_not(self.state, self.world, command, pace)
+
+    def do(self, command: dict, by: str = PLAYER) -> str | None:
+        """Check `command` and append it (by `by`); the reason when it is refused (nothing appended).
+
+        A lost race refreshes and checks the command again against the new state.
+        """
+        while True:
+            if (why := self.why_not(command)) is not None:
+                return why
+            try:
+                self.write({"op": command["op"], "by": by, **{k: v for k, v in command.items() if k != "op"}})
+            except Race:
+                continue
+            return None
+
+    def undo(self) -> str | None:
+        """Take back the last entry when it is a move, a leave or an enter (not into a begun fight); else why not."""
+        self.refresh()
+        if not self.entries:
+            return NOTHING
+        last = self.entries[-1]
+        if last["op"] == PLACE_RESULT:
+            return RECORDED
+        if last["op"] not in UNDOABLE:
+            return FIXED
+        if last["op"] == ENTER and self.state["current"] is not None and self.place_begun():
+            return BEGUN
+        with locked(self.folder):
+            header, on_disk = read_log(self.folder)
+            if on_disk != self.entries:
+                return "another writer was first: try again"
+            rows = [header, *on_disk[:-1]]
+            fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("".join(_line(r) for r in rows))
+            Path(tmp).replace(self.folder / LOG_FILE)
+        fresh = Chronicle(self.folder, self.world, header, on_disk[:-1])
+        self.entries, self.state = fresh.entries, fresh.state
+        self.save()
+        return None
+
+    # ------------------------------------------------------------------ the party and places
+    @property
+    def party(self) -> list[str]:
+        """The party's fighters (ids, the dead included), in party order."""
+        return self.state["party"]
+
+    @property
+    def dead(self) -> list[str]:
+        """The party's dead."""
+        return self.state["dead"]
+
+    def living(self) -> list[str]:
+        """The party fighters still in the chronicle, in party order."""
+        return living(self.state)
+
+    def fresh(self, fid: str) -> dict:
+        """Fighter `fid`'s status going into their next place: as settled, else their sheet's starting one."""
+        if fid in self.state["status"]:
+            return self.state["status"][fid]
+        return R.fresh_status(json.loads(Path(self.sheet_for(fid)).read_text(encoding="utf-8")))
+
+    def place_folder(self) -> Path | None:
+        """The fight folder of the place in progress, or None."""
+        cur = self.state["current"]
+        return None if cur is None else self.folder / cur["folder"]
+
+    def place_begun(self) -> bool:
+        """The place in progress has a fight saved in its folder."""
+        folder = self.place_folder()
+        return folder is not None and (folder / "fight.settings").exists()
+
+    def place(self) -> dict:
+        """The place in progress, as the world says."""
+        return self.world["places"][self.state["current"]["place"]]
+
+    def place_slots(self, pid: str) -> list[int]:
+        """The indexes of place `pid`'s scenario slots on the party's side."""
+        place = self.world["places"][pid]
+        sc = R.load_scenario(place["scenario"])
+        return [k for k, s in enumerate(sc["slots"]) if s.get("side") == place["side"]]
+
+    def open_place(self) -> dict:
+        """The place in progress's fight opened in its folder, its fighters in the party's slots.
+
+        Each fighter joins with the status they carry (fresh when they have none). Returns {folder, session, scenario
+        (its slots those filled), names (slot order), files, auto (the fighters on the AI)}.
+        """
+        cur = self.state["current"]
+        place = self.place()
+        sc = R.load_scenario(place["scenario"])
+        slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == place["side"]]
+        names = list(cur["fighters"])
+        folder = self.folder / cur["folder"]
+        files = [self.sheet_for(n) for n in names]
+        fight = R.open_fight(folder, sheets=files)
+        for n, path in zip(names, files, strict=True):
+            if n in self.state["status"] and n not in fight.state.fighters:
+                fight.join(R.load(path), self.state["status"][n])
+        return {
+            "folder": folder,
+            "session": fight,
+            "scenario": sc | {"slots": [sc["slots"][k] for k in slots[: len(names)]]},
+            "names": names,
+            "files": files,
+            "auto": {n for n in names if self.control.get(n) == T.AI},
+        }
+
+    def record_place(self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str]) -> str:
+        """The place in progress reached `outcome`: one `place_result` entry; the party's result ("win" or "lose")."""
+        side = self.state["current"]["side"]
+        while True:
+            try:
+                self.write({"op": PLACE_RESULT, "by": PLAYER, "outcome": outcome, "statuses": statuses, "fates": fates})
+                break
+            except Race:
+                self.refresh()
+                if self.state["current"] is None:
+                    break
+        return C.step_result(outcome, side)
+
+
+def world_file(header: dict) -> Path:
+    """The world file a chronicle's header names: its path, else the file of its uuid stem under R.WORLDS_PATH."""
+    raw = header.get("world_path") or f"{header['world']}.json"
+    found = FN.find_moved(raw, R.WORLDS_PATH) if not Path(raw).is_file() else Path(raw)
+    if found is None:
+        found = next(iter(FN.files_named(f"{header['world']}.json", R.WORLDS_PATH)), None)
+    if found is None:
+        msg = f"the world {header.get('world_name', header['world'])!r} is gone"
+        raise SystemExit(msg)
+    return Path(found)

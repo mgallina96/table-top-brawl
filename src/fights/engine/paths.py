@@ -62,6 +62,7 @@ TOURNAMENTS = _in_chain(
     HOME, "tournaments"
 )  # knockout tournaments (schema.Tournament): participants and one scenario per round
 CAMPAIGNS = _in_chain(HOME, "campaigns")  # campaigns (schema.Campaign): a party through a branching line of scenarios
+WORLDS = _in_chain(HOME, "worlds")  # worlds (schema.World): overworld maps and places a chronicle walks
 EXPORTS = DATA / "exports"  # the editor's Export writes readable copies here by default (gitignored)
 LOGS = DATA / "logs"  # fight logs and fight folders (gitignored); the CLI's scratch fight is LOGS / "cli"
 SKILL = ROOT / ".claude" / "skills" / "brawl-character"

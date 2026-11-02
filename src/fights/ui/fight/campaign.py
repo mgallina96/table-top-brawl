@@ -14,7 +14,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, Protocol
 
 from rich.text import Text
 from textual.actions import SkipAction
@@ -51,6 +51,47 @@ CAMPAIGN_CSS = """
 """
 
 
+class StepRun(Protocol):
+    """What a StepApp reports to: a campaign's step, or a world's place (ui/fight/world.py).
+
+    `names` (the run's fighters in the fight, ids in slot order), `side` (theirs), `title` (the run and the fight,
+    before the fight screen's sub-title), `recorded_text` (why undo is refused once recorded).
+    """
+
+    names: list[str]
+
+    @property
+    def side(self) -> str:
+        """The party's side in the fight."""
+        ...
+
+    @property
+    def title(self) -> str:
+        """The run's name and the fight's, for the sub-title."""
+        ...
+
+    @property
+    def recorded_text(self) -> str:
+        """Undo's refusal once the outcome is recorded."""
+        ...
+
+    def name_of(self, fid: str) -> str:
+        """The run's name of fighter `fid`."""
+        ...
+
+    def recorded(self) -> bool:
+        """The outcome is in the run already."""
+        ...
+
+    def record_outcome(self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str]) -> None:
+        """The fight's outcome, the party's statuses and the presets' fates into the run (once)."""
+        ...
+
+    def set_control(self, fid: str, who: str) -> object:
+        """Fighter `fid` played by `who` ("ai" or "player") from now on, saved in the run."""
+        ...
+
+
 @dataclass
 class Step:
     """The step a StepApp plays: the campaign's state, the step's id and its fighters (ids) in slot order."""
@@ -58,16 +99,39 @@ class Step:
     state: C.CampaignState
     sid: str
     names: list[str]
+    recorded_text: str = "The step is recorded: it can't be taken back"
 
     @property
     def record(self) -> dict:
         """The step as the campaign file says (load_campaign()'s)."""
         return self.state.step(self.sid)
 
+    @property
+    def side(self) -> str:
+        """The party's side in the step."""
+        return self.record["side"]
+
+    @property
+    def title(self) -> str:
+        """The campaign and the step's scenario."""
+        return f"{self.state.record['name']} · {self.record['scenario_name']}"
+
+    def name_of(self, fid: str) -> str:
+        """The campaign's name of fighter `fid`."""
+        return self.state.name_of(fid)
+
     def recorded(self) -> bool:
         """Its outcome is in the campaign already (it is no longer the step in progress)."""
         cur = self.state.current
         return cur is None or cur["step"] != self.sid
+
+    def record_outcome(self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str]) -> None:
+        """The step's outcome in the campaign."""
+        self.state.record_step(outcome, statuses, fates)
+
+    def set_control(self, fid: str, who: str) -> object:
+        """A party fighter's control, saved in the campaign."""
+        return self.state.set_control(fid, who)
 
 
 class StepSidesScreen(F.SidesScreen):
@@ -75,7 +139,7 @@ class StepSidesScreen(F.SidesScreen):
 
     def on_input_changed(self, ev: Input.Changed) -> None:
         """A party fighter's side typed: refused (the step decides it); anyone else's goes to the sides screen."""
-        side = self.app.step.record["side"] if ev.input.name in self.app.step.names else None
+        side = self.app.step.side if ev.input.name in self.app.step.names else None
         if side is not None and ev.value.strip() != side:
             ev.prevent_default()
             ev.input.value = side
@@ -105,19 +169,19 @@ class StepApp(F.FightApp):
     ]
     OUTCOME_HINT = "Enter: back to the campaign."
 
-    def __init__(self, *args: object, step: Step, **kw: object) -> None:
-        """The fight of FightApp(*args, **kw) as the campaign step `step`."""
+    def __init__(self, *args: object, step: StepRun, **kw: object) -> None:
+        """The fight of FightApp(*args, **kw) as the campaign step (or the world's place) `step`."""
         super().__init__(*args, **kw)
         self.step = step
 
     def undo_refusal(self) -> str | None:
         """A recorded step can't be taken back (the campaign has moved on)."""
-        return "The step is recorded: it can't be taken back" if self.step.recorded() else None
+        return self.step.recorded_text if self.step.recorded() else None
 
     def update_subtitle(self) -> None:
         """The fight screen's sub-title, after the campaign and the step."""
         super().update_subtitle()
-        self.sub_title = f"{self.step.state.record['name']} · {self.step.record['scenario_name']}  |  {self.sub_title}"
+        self.sub_title = f"{self.step.title}  |  {self.sub_title}"
 
     def party_fighter(self, fid: str) -> dict:
         """A party fighter (by id): in the fight, else (fled) their status as the fight state keeps it."""
@@ -125,12 +189,12 @@ class StepApp(F.FightApp):
         if found is not None:
             return found
         status = dict(self.session.state.fighters.get(fid) or {"hp": 0, "max_hp": 1})
-        return R.Fighter.stub({"_id": fid, "name": self.step.state.name_of(fid)}, status)
+        return R.Fighter.stub({"_id": fid, "name": self.step.name_of(fid)}, status)
 
     def finish(self) -> None:
         """The fight stops: with no outcome and nobody of the party able to act again, the step is lost."""
         if self.sc.outcome is None and T.stalled(self.party_fighter(n) for n in self.step.names):
-            side = self.step.record["side"]
+            side = self.step.side
             self.finish_scenario({"side": side, "result": "lose", "type": "last_side", "text": PARTY_OUT})
             return
         super().finish()
@@ -146,7 +210,7 @@ class StepApp(F.FightApp):
             return
         statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
         fates = OB.preset_fates(self.sc, dict(self.session.state.fighters))
-        self.step.state.record_step(self.sc.outcome, statuses, fates)
+        self.step.record_outcome(self.sc.outcome, statuses, fates)
 
     def action_campaign(self) -> None:
         """Enter after the step's outcome: back to the campaign screen (before it, Enter does what it does)."""
@@ -170,7 +234,7 @@ class StepApp(F.FightApp):
     def note_control(self) -> None:
         """Each party fighter's control (the AI or the player) saved in the campaign when it changed."""
         for n in self.step.names:
-            self.step.state.set_control(n, T.AI if n in self.auto else T.PLAYER)
+            self.step.set_control(n, T.AI if n in self.auto else T.PLAYER)
 
 
 # ---------------------------------------------------------------------------- the campaign screen
@@ -523,13 +587,21 @@ def step_app(state: C.CampaignState, picks: list[str], args: argparse.Namespace)
     """The next step set up as a scenario fight in its own folder (begun in the state), `picks` in its slots."""
     m = state.open_step(picks)
     st = state.step(state.current["step"])
+    head = [f"{state.record['name']}: step {len(state.history) + 1}"] + ([st["briefing"]] if st.get("briefing") else [])
+    return fight_app(m, Step(state, st["id"], m["names"]), head, args)
+
+
+def fight_app(
+    m: dict, step: StepRun, head: list[str], args: argparse.Namespace, *, cls: type[StepApp] = StepApp
+) -> StepApp:
+    """A run's fight set up as a scenario fight: `m` what the run opened ({folder, session, scenario, names, files,
+    auto}), `step` what it reports to, `head` the intro's first lines; a `cls` (StepApp or a subclass)."""
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
     chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
         m["session"], sc, m["files"], m["folder"], grid, env=args.env
     )
-    head = [f"{state.record['name']}: step {len(state.history) + 1}"] + ([st["briefing"]] if st.get("briefing") else [])
-    return StepApp(
+    return cls(
         chars,
         env,
         args.seed,
@@ -547,21 +619,28 @@ def step_app(state: C.CampaignState, picks: list[str], args: argparse.Namespace)
         objectives=OB.defaults(sc),
         waves=sc["waves"],
         scenario_state={"refs": refs},
-        step=Step(state, st["id"], m["names"]),
+        step=step,
         **FT.screen_options(args),
     )
 
 
 def resumed_step_app(state: C.CampaignState, args: argparse.Namespace) -> StepApp:
     """The step in progress going on from its fight folder (fight.settings and fight.state)."""
-    folder = state.step_folder()
+    names = list(state.current["fighters"])
+    return resumed_app(state.step_folder(), Step(state, state.current["step"], names), state.control, args)
+
+
+def resumed_app(
+    folder: Path, step: StepRun, control: dict[str, str], args: argparse.Namespace, *, cls: type[StepApp] = StepApp
+) -> StepApp:
+    """A run's fight going on from its folder: `step` what it reports to, `control` who the run's AI plays."""
     saved = F.load_settings(folder)
     grid = R.load_map(saved["map"])
     session = R.open_fight(folder, grid, saved["sheets"])
     chars = [session.join(R.load(f)) for f in saved["sheets"] if Path(f).is_file()]
-    names = list(state.current["fighters"])
-    auto = (set(saved["auto"]) - set(names)) | {n for n in names if state.control.get(n) == T.AI}
-    return StepApp(
+    names = step.names
+    auto = (set(saved["auto"]) - set(names)) | {n for n in names if control.get(n) == T.AI}
+    return cls(
         chars,
         ",".join(sorted(session.state.env)),
         args.seed,
@@ -578,7 +657,7 @@ def resumed_step_app(state: C.CampaignState, args: argparse.Namespace) -> StepAp
         objectives=saved["objectives"],
         waves=saved["waves"],
         scenario_state=session.state.scenario or saved["scenario_state"] or {"round": saved["round"]},
-        step=Step(state, state.current["step"], names),
+        step=step,
         **FT.screen_options(args) | {"delay": saved["delay"] if args.delay is None else args.delay},
     )
 
