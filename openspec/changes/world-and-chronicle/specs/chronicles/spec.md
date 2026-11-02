@@ -1,0 +1,251 @@
+## ADDED Requirements
+
+### Requirement: The chronicle folder
+
+A chronicle SHALL be one playthrough of a world, played in a folder of the logs folder (`<date>_<time>_chronicle`)
+holding `chronicle.commands` (a header with the format, the world's file stem and name, the setting's name, the seed
+and the party picked, then one JSON line per entry), `chronicle.state` (the state after the last entry, with its
+version and `seq`, written atomically) and one fight folder per place played (`place<N>_<place id>`). The state SHALL
+hold only facts by id: the fighters (`{id, name, sheet, creature}`), the party in order, each fighter's status, who
+controls them, the dead, where the party stands (`{map, cell}`), the clock, the cells seen per map, the places done,
+the history, the place in progress and whether the chronicle is over. It SHALL hold nothing copied from the world file.
+
+#### Scenario: A fresh chronicle
+
+- **WHEN** the Ashford world is started with Aida Grassi and a thug
+- **THEN** the folder has `chronicle.commands` with a header naming Ashford and no entries, and `chronicle.state` with
+  `seq` 0, the party at `region` 4,6, clock 0, and no key holding a map, an entry or a place's fields
+
+#### Scenario: The world is read fresh
+
+- **WHEN** a chronicle is saved, a new place `cellar` is added to the world file with an entry on `town`, and the
+  chronicle is resumed
+- **THEN** the town map offers the `cellar` entry
+
+### Requirement: Commands and the log
+
+Every change to a chronicle SHALL be one command, checked by `why_not()` and applied by `apply()` (one walk of the same
+checks), and appended as one entry `{seq, op, by, ...args, rolls}`: `seq` the next number, `by` `player` or `dm`,
+`rolls` the dice drawn (as in a fight log). The commands SHALL be `move {to}`, `enter {entry}`, `leave`,
+`place_result {outcome, statuses, fates}` and `reconcile {changes}`. A refused command SHALL append nothing and say
+why.
+
+#### Scenario: A move is logged
+
+- **WHEN** the party moves from 4,6 to 6,6 on `region`
+- **THEN** `chronicle.commands` gets the line `{"seq": 1, "op": "move", "by": "player", "to": [6, 6], "rolls": []}`
+  and `chronicle.state` has `seq` 1
+
+#### Scenario: Too far
+
+- **WHEN** the party's pace is 3 and the player asks to move 5 floor cells away
+- **THEN** nothing is appended and the reason is "too far: 5 steps, the party covers 3"
+
+### Requirement: Replay and undo
+
+Folding the log's entries over the opening state SHALL give the saved state. Undo SHALL take back the last entry when
+it is a `move`, a `leave` or an `enter` into a map, by dropping it from the log and replaying; it SHALL refuse a
+`place_result`, a `reconcile`, and an `enter` into a place whose fight folder holds a fight.
+
+#### Scenario: Replaying a day
+
+- **WHEN** a chronicle has three moves and an enter, and its state file is deleted
+- **THEN** loading it rebuilds the same state from the log
+
+#### Scenario: Undo a step
+
+- **WHEN** the last entry is a move from 4,6 to 6,6 that took the clock from 0 to 14, and the player undoes
+- **THEN** the party is at 4,6, the clock is 0, and the log has no such entry
+
+#### Scenario: A fight can't be undone
+
+- **WHEN** the last entry is the `place_result` of the anchor
+- **THEN** undo is refused with "the place is recorded: it can't be taken back"
+
+### Requirement: Another writer
+
+Appending an entry SHALL hold an exclusive lock file (`chronicle.lock`) for one write of one line; a lock older than a
+minute SHALL be broken. A chronicle open in one process SHALL pick up entries another process appended
+(`refresh()`) before it checks a command and on a timer on the world screen. An entry whose `seq` isn't the next
+SHALL be refused, and the writer SHALL refresh and check its command again.
+
+#### Scenario: The DM moved the party
+
+- **WHEN** two chronicle objects are open on the same folder, the second appends a move, and the first refreshes
+- **THEN** the first one's party stands where the move put it and its `seq` matches the log
+
+#### Scenario: A lost race
+
+- **WHEN** both objects are at `seq` 3 and the second appends entry 4 first
+- **THEN** the first one's append of entry 4 is refused, and after its refresh its move is checked against the new state
+
+### Requirement: The load check
+
+Loading a chronicle SHALL replay it, then check it against the world as it is now: the party's map gone puts the
+party on the start map's start cell; the party's cell no longer standable moves it to the nearest standable cell; the
+place in progress gone drops it (the party as before it); a fighter's sheet missing (after a moved-file search) keeps
+the fighter out of slot picks; seen cells outside a map's size are dropped. Each fix SHALL be appended as one
+`reconcile` entry by `dm`, and each SHALL give a warning the world screen shows. A world that fails its lint SHALL
+refuse the load with its first error and leave the chronicle untouched.
+
+#### Scenario: The docks were deleted
+
+- **WHEN** the party stands on the map `docks` and the author removes `docks` and its entry from the world
+- **THEN** loading puts the party at `region` 4,6, appends a `reconcile` entry, and warns "the party's map 'docks' is
+  gone: back at the start"
+
+#### Scenario: A wall where they stood
+
+- **WHEN** the party stands at 7,3 on `town` and the author paints a wall there
+- **THEN** loading moves the party to the nearest standable cell and warns "the party's cell 7,3 on 'town' is blocked:
+  moved to 7,4"
+
+#### Scenario: Nothing to fix
+
+- **WHEN** a chronicle is resumed with the world unchanged
+- **THEN** no `reconcile` entry is appended and no warning is shown
+
+### Requirement: Pace and moving
+
+The party SHALL move as one token on its current map. Its pace SHALL be the average of the living party's base
+speeds (the sheet's `speed`, else 2 + AGI // 3, without conditions), rounded half up, at least 1. A `move` SHALL be
+legal when no place is in progress, the chronicle isn't over, and the cheapest path to `to` on the map (each step
+costing the entered cell's `cost`, blocking cells refused) costs at most the pace. A move SHALL add the map's `turn` to
+the clock whatever its length.
+
+#### Scenario: The fast help the slow
+
+- **WHEN** the living party is Aida Grassi (speed 5) and a thug (AGI 3, no speed: 3)
+- **THEN** the pace is 4
+
+#### Scenario: A week on the road
+
+- **WHEN** the party moves 3 cells on `region` (turn 14) at clock 1
+- **THEN** the clock is 15
+
+### Requirement: The clock
+
+The clock SHALL be a whole number of half-days from 0, the morning of day 1. The day SHALL be `clock // 2 + 1`, and
+it SHALL be night when the clock is odd. Only `move` SHALL advance it in this change; entering, leaving and a place's
+fight SHALL NOT.
+
+#### Scenario: Day and night
+
+- **WHEN** the clock is 5
+- **THEN** the world screen says "Day 3, night"
+
+### Requirement: Seen cells
+
+A chronicle SHALL record, per map, the cells seen: every cell within the map's `sight` (the grid's distance, walls
+ignored) of the party's cell when it arrives on a map and of every cell of a move's path. Seen cells SHALL be facts in the
+state and SHALL NOT limit any command.
+
+#### Scenario: Seen on the way
+
+- **WHEN** the party with sight 2 moves from 4,6 to 6,6
+- **THEN** 8,6 is seen and 9,6 is not
+
+### Requirement: Entering and leaving maps
+
+`enter {entry}` SHALL be legal when the party stands in the entry's zone. Into a map, it SHALL put the party at the
+entry's `arrive`, else on the child map's first exit-tagged cell (row by row), else on its first standable cell, and
+mark the cells around it seen. `leave` SHALL be legal on an exit-tagged cell of any map but the start map, and SHALL
+put the party on the first standable cell of the parent's entry zone. Neither SHALL advance the clock.
+
+#### Scenario: Into the town
+
+- **WHEN** the party stands at 11,4 on `region` and enters `to_town` (arrive 1,8)
+- **THEN** the party is at `town` 1,8 and the clock hasn't moved
+
+#### Scenario: Back out
+
+- **WHEN** the party stands on an exit cell of `town` and leaves
+- **THEN** the party is at `region` 10,3, the first standable cell of the `to_town` zone
+
+#### Scenario: Not at the door
+
+- **WHEN** the party stands outside every entry zone and asks to enter `to_town`
+- **THEN** it is refused with "not at To town: stand in its zone"
+
+### Requirement: Places are fights
+
+`enter` on an entry to a place SHALL be refused when the place is done ("The bar is quiet now.", its `done_text`, or
+"nothing more happens here"). Otherwise the player SHALL fill the scenario's slots on the place's side from the living
+party, nobody twice, and the place SHALL be played as a scenario fight in its own folder of the chronicle that ends at
+its outcome (no `K`); the place in progress SHALL survive a quit and a resume. Its outcome SHALL be recorded as a
+`place_result`: the result for the party as a campaign step's (`win` or `lose`), the history line (the place's name,
+the result, `win_text` or `lose_text` else the outcome's text, the clock, the fighters), the place done after a win
+when `once` holds. The party SHALL stand where it entered from.
+
+#### Scenario: Winning the anchor
+
+- **WHEN** the party enters `bar_door` and wins Bar Brawl
+- **THEN** the history has the anchor won with its `win_text`, the anchor is done, and the party is back at its cell
+  on `town`
+
+#### Scenario: Done is done
+
+- **WHEN** the party enters `bar_door` again after winning it
+- **THEN** it is refused with "The bar is quiet now."
+
+#### Scenario: Quit mid-fight
+
+- **WHEN** the player quits in round 3 of the anchor's fight and resumes the chronicle
+- **THEN** the anchor's fight reopens at round 3
+
+### Requirement: What the party keeps from a place
+
+After a place every party fighter in it SHALL keep their HP, knockdowns and `wounded` as the fight ended, with full
+stamina, no conditions and no position, the object they hold and their pack as the fight ended. A fighter dead at the
+end SHALL be out of the chronicle for good; a fighter who fled SHALL go on. With no party fighter left alive the
+chronicle SHALL be over ("No one is left to go on."), and no command SHALL be legal.
+
+#### Scenario: No free healing
+
+- **WHEN** Aida Grassi (max HP 28) ends the anchor's fight at 6 HP with one knockdown and a bandage with 1 use in her
+  pack
+- **THEN** back on the map she has 6 HP, one knockdown, full stamina and the bandage with 1 use
+
+#### Scenario: Nobody left
+
+- **WHEN** the last living party fighter dies at the anchor
+- **THEN** the chronicle is over and the world screen says "No one is left to go on."
+
+### Requirement: The world screen
+
+`uv run fight --world NAME|PATH` (`--worlds DIR`) SHALL start a chronicle: the party screen (as a campaign's), then
+the world screen. The world screen SHALL show the current map with the party as one token, the map's name, the clock,
+the pace, the party (HP of max, wounds, held object, pack; the dead struck through; who the AI plays), the entries
+seen on this map and the log (moves, arrivals, places and their results, the load check's warnings). In the player
+view unseen cells SHALL be drawn blank and an entry SHALL show only when a cell of its zone is seen. The cursor SHALL
+pick a destination (the reachable cells shaded) and Enter move there; `e` SHALL enter the entry the party stands in,
+`x` leave by the exit it stands on, `u` undo, `a` toggle the highlighted fighter's AI, and ctrl+q quit with the state
+saved. `D` SHALL toggle the DM view: every cell drawn, every entry shown with its id and its place's id and whether it
+is done, and "DM view" in the title. `uv run fight --resume <chronicle folder>` SHALL go back to the world screen, or
+reopen the place in progress.
+
+#### Scenario: The first look
+
+- **WHEN** a chronicle of Ashford is started and its party picked
+- **THEN** the world screen shows `region`, the party at 4,6, "Day 1, day", the pace, and only the cells within 2 of
+  4,6 drawn
+
+#### Scenario: The DM looks
+
+- **WHEN** the player presses `D` on the world screen
+- **THEN** every cell of the map is drawn, the `to_town` entry is labelled with its id, and the title says "DM view"
+
+#### Scenario: Resuming on the town
+
+- **WHEN** a chronicle saved with the party on `town` is resumed
+- **THEN** the world screen opens on `town` with the party where it was
+
+### Requirement: Worlds live in a setting
+
+A chronicle SHALL record the setting it was started in. `--resume` on a chronicle SHALL play it with that setting's
+library, and SHALL refuse with "this chronicle belongs to the setting '<name>', which doesn't exist" when it is gone.
+
+#### Scenario: Resumed in its setting
+
+- **WHEN** a chronicle started in the setting `modern-city` is resumed while another setting is the default
+- **THEN** it loads the world and the sheets from `modern-city`
