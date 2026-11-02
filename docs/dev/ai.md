@@ -42,6 +42,10 @@ horizon and, with more than `SMALL` near, at the nearest enemies, allies and who
 `DUEL` does. Past the cap, `suggest_near()` cuts the playout depth, then the branches. Raising a constant moves the
 benchmarks: run `tests/bench_grid.py --check`.
 
+Path distances (`R.path_steps()`) are searched as far as asked and cached within a cells budget (`R.PATH_CELLS`), so a
+big map costs what the fighters' distances cost, not its area: read a field with `get`, `in` or `[]`, and never
+iterate it or take its length in the AI (that finishes the search over the whole map). See `docs/dev/grid.md`.
+
 ## Playouts: sampled is the default
 
 A move's playout runs `SEARCH_RUNS` seeded runs of the `SEARCH_TOP` best moves, `SEARCH_DEPTH` turns deep, on named

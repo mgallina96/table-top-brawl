@@ -98,3 +98,48 @@ None: an internal change. Rollback is reverting the commit.
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- `path_steps()` already took a footprint (`n`, added after this change was written): footprint fields are lazy too,
+  `PathField` holding both expansions (`_one_bucket()`, `_big_bucket()`, the bodies of the old `_one_steps()` and
+  `_big_steps()`), and `_never()` answers at once for a top-left whose square doesn't stand.
+- A lock (`_PATH_LOCK`, an `RLock` round `path_steps()` and every resumed search): the fight screen runs the AI in a
+  worker thread while the main thread asks `steps_to()` (the roster, the action list), and a field is no longer
+  frozen once made. The fast path (a final cost) takes no lock; it reads `k` before the cost.
+- The running total of cells is a module counter, `path_cells`, so `tests/test_layout.py` lists it with
+  `path_searches` among the engine's allowed caches and counters.
+- Processed buckets are dropped (and all of them once the search is exhausted), so a field holds about its `seen`.
+- `get` and `in` are overridden with a fast path (a final cost is one dict lookup) rather than inherited through
+  `__getitem__`; `__repr__` shows the finished field.
+
+## Results
+
+`.scratch/bigmap.py` (generated nÃ—n maps, `ai.suggest()` shallow then deep in the same process, so the deep run
+reuses the shallow run's fields), milliseconds, before â†’ after:
+
+| map | scene | shallow | deep |
+|---|---|---|---|
+| 50Ã—50 | camps35, 6 | 58 â†’ 49 | 997 â†’ 1033 |
+| 50Ã—50 | melee, 12 | 409 â†’ 303 | 8816 â†’ 7859 |
+| 100Ã—100 | camps35, 12 | 361 â†’ 230 | 5940 â†’ 5668 |
+| 100Ã—100 | melee, 12 | 323 â†’ 189 | 12092 â†’ 11311 |
+| 200Ã—200 | camps35, 6 | 860 â†’ 431 | 324 â†’ 551 |
+| 200Ã—200 | melee, 12 | 1213 â†’ 395 | 11170 â†’ 10206 |
+| 300Ã—300 | camps35, 12 | 2249 â†’ 1053 | 947 â†’ 1958 |
+| 300Ã—300 | melee, 6 | 2390 â†’ 119 | 4141 â†’ 3051 |
+| 300Ã—300 | melee, 12 | 2943 â†’ 355 | 12982 â†’ 12817 |
+| 500Ã—500 | melee, 12 | â€” â†’ 364 | â€” â†’ 9599 |
+| 500Ã—500 | camps35, 12 | â€” â†’ 11570 | â€” â†’ 49703 |
+
+Close fighters (melee) no longer pay for the map's area: 300Ã—300 and 500Ã—500 shallow suggestions cost what 50Ã—50 ones
+do. Fighters far apart (camps35, the spread-out scenes) still search a disc of their distance per goal, as the Risks
+say; their deep run is slower than before where it used to reuse the shallow run's whole-map fields and now resumes
+them further (still within a factor of about 2, and those maps were beyond use before). A goal-directed bound for
+far marches stays a later change.
+
+Peak memory of a field-heavy run at 200Ã—200 (`.scratch/peakmem.py`: 8 shallow suggestions of 12 fighters, then 300
+goals each asked one far cell; `tracemalloc`): before 785 MB (256 whole fields), 103 s; after 112 MB (103 fields within
+`PATH_CELLS`), 29 s.
+
+The AI reference snapshots (`tests/test_frozen_ai.py`) pass unchanged.

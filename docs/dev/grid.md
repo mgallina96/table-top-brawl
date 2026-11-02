@@ -36,8 +36,8 @@ The orderings and edge cases the spec states and the code spreads out. Behaviour
   occupancy, reach or terrain is a bug for a big fighter: read `cells_of()`.
 - A status read without its sheet (`scene_statuses()`, a fighter the scene doesn't hold) gets its size through
   `size_in()` / `cells_in()` from the state's sheets.
-- **Big moves are their own searches** (`_big_search()`, `_big_steps()`, `_big_push_way()`, `_big_drag_paths()`,
-  `_big_land_cells()`, `_big_flank()`) so the 1-cell ones stay exactly as they were. They search top-left cells; a
+- **Big moves are their own searches** (`_big_search()`, `PathField._big_bucket()`, `_big_push_way()`,
+  `_big_drag_paths()`, `_big_land_cells()`, `_big_flank()`) so the 1-cell ones stay exactly as they were. They search top-left cells; a
   step costs the highest `cost` among the cells it newly covers, and a diagonal can't cut between the two corner
   cells `_corners()` names. Big fighters never take stairs: the big searches only use the 8 directions.
 - A drag with a footprint bigger than a cell moves both squares by the same steps (`drag_shift()`): the 1-cell drag
@@ -47,6 +47,19 @@ The orderings and edge cases the spec states and the code spreads out. Behaviour
   `stay_effects()` reads every cell of the footprint; soft ground is the softest cell under it (`soft_cell()`).
 - The AI's path fields take the footprint (`path_steps(grid, goal, n)`): a field for one cell would send a cyclops to
   a gap it can't pass.
+- **Path distance is lazy.** `path_steps()` returns a `PathField`, a resumable bucketed search from the goal: since
+  every entry cost is at least 1, once the buckets below `k` are processed a cell costing at most `k` is final, so a
+  lookup processes buckets only until its cell is final and the next lookup resumes. The answers are those of a
+  whole-map search (the frozen AI snapshots hold that); off-map and blocking non-crossable cells answer at once, but
+  a cell with no path still searches its whole connected group. Iterating, its length and `==` finish the search
+  (`balance.map_regions()` and tests only). The fast path reads `k` before the cost, and the slow path holds
+  `_PATH_LOCK`: the fight screen's AI worker thread and the main thread (`steps_to()` in the roster and the action
+  list) can grow the same field.
+- **The cache is bounded by cells, not fields.** `_PATHS` keeps the fields least recently used first, `path_cells`
+  counts what they hold, and a field that grows on a lookup reports it and becomes the most recent; the oldest go
+  until the total is within `PATH_CELLS`, never the one being read (alone it may exceed it). A dropped field a
+  caller still holds keeps working, uncounted; asking `path_steps()` again starts a new search (`path_searches`
+  counts started searches, a resume isn't one). Tests patch `PATH_CELLS` small with `monkeypatch`.
 
 ## Moving
 
