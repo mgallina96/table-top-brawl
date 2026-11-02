@@ -140,9 +140,30 @@ carried in the pack like anything else; a sheet or a creature starts with some b
 roll of dollars" (100 or more): "Aida Grassi picks up some dollars." A setting may hide `money` and define its own
 object tagged `money` (gold pieces with another bundle).
 
-Money changes hands only by being picked up: a fighter who dies drops their pack on their cell, money merging with any
-already there; one who is only down keeps it. Nobody frisks or robs a living fighter. The AI never values money: in a
-fight it never picks it up.
+Money changes hands by being picked up and by [trading](#value-and-trade): a fighter who dies drops their pack on
+their cell, money merging with any already there; one who is only down keeps it. Nobody frisks or robs a living
+fighter. The AI never values money: in a fight it never picks it up, and it never trades.
+
+### Value and trade
+
+An object's `value` is what it is worth in the setting's currency, a whole number, per unit of a stack (three bandages
+at 4 are worth 12). An object without one is worthless. Money has no value: it is what values are counted in (the
+checks refuse a `value` on an object tagged `money`). Every common object of `base` has one, except money and the
+containers; `modern-city` reads the same numbers as dollars.
+
+A party fighter **trades** in a [peaceful place](worlds.md#peaceful-places) (`T`) with a companion or with someone
+who isn't hostile next to them, and on the [world map](worlds.md#the-world-screen) (`r`) with a companion. The trade
+panel shows the two inventories side by side, each side's held object and pack (worn gear is taken off first), each
+item with its price, and each side's money on top. Moving an item (the arrow towards the other column, or space) puts
+it into the other side's pack; part of a stack asks how many. Between companions everything is free: that is giving,
+and money moves like any stack. With anyone else, taking an item pays its value to them and giving one is paid its
+value by them, from the payer's own money (pack first, then hand); money itself moves only as payment. An item is
+greyed out, and the panel says why, when its payer can't afford it ("can't afford: 8 dollars, Aida Grassi has 5
+dollars"), when it doesn't fit the receiver's pack ("no room: pack 10/10"; a bulky object never fits), or when it is
+worthless on someone else's side ("not for sale": it can be given to them, never taken). Enter closes the panel and
+settles the trade; Escape puts everything back.
+
+![The trade panel: Aida Grassi buying a hip flask at the Lantern](images/trade.svg)
 
 ## Containers and locks
 
@@ -281,6 +302,7 @@ Generated from the editor's object form by `uv run python docs/manual/generate.p
 | `weight` | number | How much it weighs in a pack (at least 1); a pack holds 2 x STR + 2. Empty: derived, shown in the box (light 1, heavy 8, else 1 + its STR requirement, at least 2). |
 | `count` | number | A stack (tag stackable): how many there are (empty = 1). Equal stacks merge in a pack, on a cell and in a container. |
 | `bundle` | number | A stack: how many weigh as one (empty = 1); a stack weighs its weight times count / bundle, rounded up (money: a hundred weigh 1). |
+| `value` | number | What it is worth in the setting's currency, per unit of a stack (0 or more). A trade with someone outside the party pays it; empty: worthless (it can be given, and on someone else's side it is not for sale). Money has none. |
 
 ### Container
 

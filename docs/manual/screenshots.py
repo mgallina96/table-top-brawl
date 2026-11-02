@@ -41,6 +41,7 @@ from fights.engine import settings as SET  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
 from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import world as FW  # noqa: E402  after tests/ is on the path, like the others
+from fights.ui.fight import trade as FTR  # noqa: E402  after tests/ is on the path, like the others
 from fights.engine import world as W  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
@@ -955,7 +956,19 @@ RECIPES += [
         "a peaceful place: Harbor County's Lantern in peace, Aida Grassi at the bar by the barman",
         peace_place,
         steps=[Do(walk_to_the_bar), Wait(lambda app: app.in_peace, "the peace state")],
-    )
+    ),
+    Recipe(
+        "trade",
+        "the trade panel at the Lantern's bar: Aida Grassi buying a hip flask from the barman",
+        peace_place,
+        steps=[
+            Do(walk_to_the_bar),
+            Wait(lambda app: app.in_peace, "the peace state"),
+            Press("T"),
+            Wait(lambda app: isinstance(app.screen, FTR.TradeScreen), "the trade panel"),
+            Press("b", "left"),
+        ],
+    ),
 ]
 RECIPES += [
     Recipe(

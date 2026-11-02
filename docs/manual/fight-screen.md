@@ -23,7 +23,9 @@ fighter. Its action list holds only what peace offers (picking things up, a cont
 patching up), played at once with
 `x`; Enter on the map walks the highlighted fighter to any cell a way leads to, or highlights the party fighter who
 stands there. The footer adds `F` Pick a fight (the whole action list: an attack played from it is the opening blow),
-`L` Leave (a party fighter on an exit cell) and `y` Talk; `Y` highlights the next party fighter. When a fight breaks
+`L` Leave (a party fighter on an exit cell), `y` Talk and `T` Trade (the
+[trade panel](objects.md#value-and-trade) with a companion or a non-hostile someone next to the fighter); `Y`
+highlights the next party fighter. When a fight breaks
 out the screen is an ordinary fight on the same map until things calm down, then in peace again.
 
 ![A peaceful place: the Lantern in peace](images/peace.svg)

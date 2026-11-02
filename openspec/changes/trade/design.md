@@ -122,3 +122,45 @@ None: `value`, a preset's `pack` and the facts' `packs` are optional; old chroni
 ## Open Questions
 
 None: haggling, markups and restocking are `npcs-and-shops`' questions.
+
+## What changed in practice
+
+- **The hooks, matched to money-and-loot's code.** The stack helpers are `resolve.py`'s (`split_stack()`, `add_to()`,
+  `with_count()`, `merged()`, `fits_count()`, `count_of()`, `stackable()`), money is `R.is_money()` with
+  `R.money_carried()`, `R.money_label()` (the panel) and `R.money_words()` (the words), the load is `R.pack_load()` of
+  `R.capacity()`. The money tag's constant is `schema.MONEY` (beside `STACKABLE` and `CONTAINER`).
+- **Money with a `value` is a schema error**, not only a lint one (`GameObject`'s validator, the message naming the
+  object: "money: money has no value: it is what values are counted in"), so a loader refuses it as it refuses the
+  other tag rules; the lint reports it through `schema.check_object()`.
+- **The panel's keys.** The design gave Enter (or the arrow) to move an item and `ctrl+enter`/Done to settle, while the
+  spec says Enter closes and settles. The spec wins: the arrow towards the other column (or space) moves the
+  highlighted item, Enter settles, Escape puts back. `a` and `b` focus the two columns (the panel keys); a stack asks
+  how many on a small `CountScreen` (default all); several partners are picked on a `PartnerScreen`.
+- **`T` in peace shares its key with the fight's target picker** (in a fight `T` still picks the target from a list),
+  with the same two-bindings pattern as `F`. `r` on the world screen was free.
+- **Who is hostile in peace**: the place's `hostile` presets, plus anyone a party fighter provoked during this visit
+  (`provoked_by`, as `facts()` would write them at the next calm), plus an aggressive attitude. A fixture never
+  trades. On the world map both companions must be humanoid too.
+- **What the panel lists**: the hand then the pack, worn gear never. With someone outside the party money stays in the
+  list but greyed ("money moves only as payment"), and each side's total is on top. Payment money goes into the
+  payee's pack with no capacity check (a hundred dollars weigh 1; refusing a sale for the coins' weight would be odd).
+- **"Nothing changed"** is judged by the net exchange (names and counts each way, the money), not by the statuses: a
+  thing bought and put back lands at the end of the pack, which changes the order but writes nothing.
+- **The entries.** A `trade` entry carries `fighter`, `partner` (a party fighter's id, or the preset's id), `who`,
+  `whom`, `preset: true` for a preset (the words say "the barman"), `free: true` between companions, `gave` and `got`
+  (`[{name, count}]`, money as `{name: "money", count, money: true}` between companions), `paid` and `received`; on the
+  world map also `statuses` (both, after the trade), applied like a `use`'s. The fight log's op is `trade` with both
+  statuses (`Session.trade()`), replayed by setting them; peace's undo takes it back with its chronicle entry.
+- **Words**: a count is "a"/"an" for one (none for a name ending in "s": "painkillers"), "two", "a few" up to nine,
+  "some" from ten; a gift of money alone reads "Zoie Ross gives Aida Grassi a few dollars.", any other gift "Aida
+  Grassi gives two bandages to Zoie Ross.".
+- **The place's memory**: `facts()`'s `packs` holds `{holding, pack}` per preset present and alive; `setup()` hands
+  them back as the preset's `pack` and an in-memory `holding` (the scenario file has only `pack`), and
+  `R.preset_status()` starts any preset with an own `pack` or `holding` from them (`scenario_setup()` and the playout
+  both use it). The load check drops the packs of presets the scenario no longer has, with a note.
+- **The editor** has no list editor for a preset: a preset's `pack` is written in the scenario's JSON tab (task 3.4's
+  fallback); the object form has the `value` field.
+- **Content**: values on every base common object (small and big stones 0; money and the containers none), mirrored;
+  the Lantern's barman sells two hip flasks, two moonshines and two painkillers and has 60 dollars. The panel's title
+  names the partner by their fighter name ("Man 1" for the Lantern's barman); only the chronicle's words say "the
+  barman".

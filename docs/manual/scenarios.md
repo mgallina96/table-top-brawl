@@ -100,7 +100,12 @@ take (ctrl+z brings them back).
   from `data/settings/base/common/creatures/`), an `at` cell (for a large or huge one, the top-left cell of its square: the checks
   look at every cell of it), and optionally a `side`, `lethality`, `attitude` (how the AI plays them: aggressive,
   defensive, passive, avoiding or follow, [The AI](ai.md#attitudes)), `auto` (whether the AI plays them; default
-  yes), an `id` that objectives can refer to, and a `greeting` (see [Greetings and triggers](#greetings-and-triggers)).
+  yes), an `id` that objectives can refer to, a `greeting` (see [Greetings and triggers](#greetings-and-triggers)),
+  and a `pack`: a list of object records it carries in this scenario in place of its sheet's or creature's starting
+  pack (equal stacks merge), so a barman can stand behind the bar with drinks and money to sell
+  ([Value and trade](objects.md#value-and-trade)). The checks look at it as at a starting pack (nothing bulky, no more
+  than 2 x STR + 2) and warn about an object in it with no `value` ("barman: hip flask has no value: it is not for
+  sale"). The editor has no field for it: write it in the scenario's JSON tab.
 - `objects`: a common object's `name` and an `at` cell.
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
   `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
