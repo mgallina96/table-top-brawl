@@ -22,6 +22,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Collapsible, Label, Select, Static, Tree
 
 from fights.engine import balance as B
+from fights.engine import difficulty as DF
 from fights.engine import filenames as FN
 from fights.engine import rating as RT
 from fights.engine import resolve as R
@@ -244,23 +245,27 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
         t.append("\nWhat it uses most\n", "bold")
         for aid, share in bd["used"][:8]:
             t.append(f"  {aid[:24]:<25}{share:4.0%}\n")
-    picky = [
-        a.get("id")
-        for a in c.get("actions", [])
-        if any((a.get("requires") or {}).get(k) for k in ("target_tags", "target_tags_any"))
-    ]
-    if picky:
-        t.append(
-            f"\nNot used here: {', '.join(map(str, picky))} (they need a defender tag the reference opponents "
-            "don't have).\n",
-            "yellow",
-        )
+    render_extras(t, r)
     t.append(
         f"\n{r['duels']} duels a rung, fixed seeds, both sides played by the same simple AI: a relative measure, "
         "not how a person would play them. Unsaved common edits count; scene tags don't.\n",
         "dim",
     )
     return t
+
+
+def render_extras(t: Text, r: dict) -> None:
+    """The strength panel's lines after the level: the gated actions, the roster line, the pack figure."""
+    if text := RT.gated_text(r.get("gated") or {"actions": []}):
+        t.append(f"\n{text[0].upper()}{text[1:]}.\n", "yellow")
+    if (ro := r.get("roster")) is not None:
+        t.append("\nRoster  ", "bold").append(RT.roster_text(ro) if ro["of"] else "no other sheet to duel")
+        t.append(f"  ({ro['of']} sheets, {RT.ROSTER_DUELS} duels each)\n", "dim")
+    if (pk := r.get("pack")) is not None:
+        t.append("\nPack  ", "bold").append(f"{pk['text']}", "bold cyan")
+        t.append(f" of it fight like one level-{RT.REFERENCE} person\n")
+    if r.get("extra_progress"):
+        t.append(f"\n{r['extra_progress']}\n", "dim")
 
 
 def start_rating_tracker() -> None:
@@ -716,15 +721,30 @@ class Records:
         if R.fixed(char):  # nothing to play: the reason at once
             return self.show_rating(gen, RT.rate(char))
         pool = copy.deepcopy(self.editor.common_actions())
-        key = json.dumps([char, pool], sort_keys=True, default=str)
+        roster = self.roster_sheets() if self.editor.owner.scope == "sheet" else None
+        key = json.dumps([char, pool, roster], sort_keys=True, default=str)
         if key in self.editor.rating_cache:
             return self.show_rating(gen, self.editor.rating_cache[key])
         box.update(Text("Strength: fighting the ladder...", "dim"))
-        self.editor.run_worker(lambda: self.rating_worker(gen, char, pool, key), thread=True, group="rating")
+        self.editor.run_worker(lambda: self.rating_worker(gen, char, pool, key, roster), thread=True, group="rating")
         return None
 
-    def rating_worker(self, gen: int, char: dict, pool: list[dict], key: str) -> None:
-        """The worker of compute_rating(): the rating's duels, dropped when the edit `gen` is stale."""
+    def roster_sheets(self) -> list[dict]:
+        """The fighters folder's sheets as the editor holds them (unsaved edits count), those that load."""
+        out = []
+        for o in self.editor.sheet_owners():
+            data = o.source.data
+            if isinstance(data, dict) and R.schema.load_error(data) is None:
+                out.append(
+                    {k: copy.deepcopy(v) for k, v in data.items() if k not in ("current_status", "_path", "_id")}
+                )
+        return out
+
+    def rating_worker(self, gen: int, char: dict, pool: list[dict], key: str, roster: list[dict] | None) -> None:
+        """The worker of compute_rating(): the rating's duels, then a sheet's roster line or a creature's pack figure.
+
+        The level is shown as soon as it is known; everything is dropped when the edit `gen` is stale.
+        """
 
         def progress(partial: dict) -> None:
             with contextlib.suppress(RuntimeError):
@@ -735,6 +755,11 @@ class Records:
                 return
             try:
                 r = RT.rate(char, pool, stop=lambda: gen != self.editor.gen, progress=progress, jobs=RATING_JOBS)
+                if r is not None and "error" not in r:
+                    with contextlib.suppress(RuntimeError):
+                        self.editor.call_from_thread(self.show_rating, gen, r)
+                    extra = self.rating_extras(gen, r, char, pool, roster)
+                    r = None if extra is None else r | extra
             except Exception as ex:  # noqa: BLE001  safety net: an own action the engine can't run
                 r = {"error": f"{type(ex).__name__}: {ex}"}
         if r is None:  # superseded by a newer edit
@@ -743,6 +768,27 @@ class Records:
             self.editor.rating_cache[key] = r
         with contextlib.suppress(RuntimeError):
             self.editor.call_from_thread(self.show_rating, gen, r)
+
+    def rating_extras(self, gen: int, r: dict, char: dict, pool: list[dict], roster: list[dict] | None) -> dict | None:
+        """After the level, in the rating's worker: a sheet's roster comparison or a creature's pack figure.
+
+        Progress goes to the panel under the level; None when a newer edit stopped it.
+        """
+
+        def stop() -> bool:
+            return gen != self.editor.gen or not self.editor.is_running
+
+        def say(text: str) -> None:
+            with contextlib.suppress(RuntimeError):
+                self.editor.call_from_thread(self.show_rating, gen, r | {"extra_progress": text})
+
+        if roster is not None:
+            ro = RT.roster(char, roster, pool, stop=stop, jobs=RATING_JOBS,
+                           progress=lambda p: say(f"Roster: dueling... {len(p['members'])} of {p['of']}"))  # fmt: skip
+            return None if ro is None else {"roster": ro}
+        pk = DF.pack(char, pool, stop=stop, jobs=RATING_JOBS,
+                     progress=lambda p: say(f"Pack: groups of 1 to {max(p['groups'])} tried..."))  # fmt: skip
+        return None if pk is None else {"pack": pk}
 
     def show_rating_progress(self, gen: int, partial: dict) -> None:
         """Each finished rung of the rating, while it runs."""

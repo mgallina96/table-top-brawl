@@ -40,6 +40,7 @@ from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor.dialogs import Tick
 from fights.ui.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, slug, whole_file, zone_of
+from fights.ui.editor.scenario_rating import ScenarioRating
 from fights.ui.editor.maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells, stacked_rows
 from fights.ui.ticks import TickList
 
@@ -765,10 +766,19 @@ class ScenarioForm(Vertical):
         Binding("ctrl+y", "scenario_redo", "Redo"),
     ]
 
+    _rating: ScenarioRating | None = None
+
     @property
     def editor(self) -> EditorApp:
         """The editor app: the open scenario, the selected entry, the mode and the other areas."""
         return self.app
+
+    @property
+    def rating(self) -> ScenarioRating:
+        """The difficulty panel (editor/scenario_rating.py)."""
+        if self._rating is None:
+            self._rating = ScenarioRating(self)
+        return self._rating
 
     def on_resize(self, _ev: events.Resize) -> None:
         """A resize: refit the scenario body."""
@@ -782,6 +792,8 @@ class ScenarioForm(Vertical):
             return
         if ev.input.id in ("scn-name", "scn-tags"):
             self.scenario_field_changed(ev.input)
+        elif ev.input.id == "scn-ratefor":  # not the scenario's: who its difficulty is rated for
+            self.rating.schedule()
         elif ev.input.id in ("ent-side", "ent-label", "ent-id"):
             self.entry_field_changed(ev.input)
         elif ev.input.id and ev.input.id[:3] in ("ob-", "wv-"):
@@ -860,6 +872,13 @@ class ScenarioForm(Vertical):
                 compact=True,
                 tooltip="the map, one of the editor's: written relative to the maps "
                 "folder (else to the project, else absolute)",
+            )
+            yield Label("rate for")
+            yield Input(
+                placeholder="fighters' names, comma separated",
+                id="scn-ratefor",
+                compact=True,
+                tooltip="the right panel rates the scenario's difficulty for them (not saved in the scenario)",
             )
         yield TextArea(
             id="scn-briefing",
@@ -2019,7 +2038,8 @@ class ScenarioForm(Vertical):
         )
 
     def scenario_changed(self, *, now: bool = False) -> None:
-        """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary."""
+        """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary; rate it again."""
+        self.rating.schedule()
         return self.editor.debounce("_scenario_timer", self.show_scenario_problems, now=now)
 
     def show_scenario_problems(self) -> None:
@@ -2052,9 +2072,10 @@ class ScenarioForm(Vertical):
         for line in wave_lines(doc.data):
             t.append(f"  {line}\n")
         t.append(
-            "\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario working.\n",
+            "\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario working.",
             "dim",
         )
+        self.rating.render(t)
         box.update(t)
 
     def show_scenario_status(self) -> None:
