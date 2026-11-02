@@ -108,7 +108,15 @@ sides, against reference fighters with every stat at the same value, and finding
 at.
 
 The editor shows it on the right of a sheet or creature: the level and its range, how they do against each reference,
-how they win and lose, and what they use most.
+how they win and lose, and what they use most. Under the level come three more lines:
+
+- **Never usable against the reference opponent**: the character's own actions whose defender requirements a plain
+  medium humanoid with no tags can never meet (a tag, a creature type, a size, a size against yours), each with what
+  it asks for, and their share of the own actions. The duels never see those moves, so the level leaves them out.
+- **Roster** (a sheet): how many of the other sheets of the fighters folder it beats ("beats 7 of 12, 61% of
+  duels"), 20 duels against each, both sides with their own actions; the level doesn't change.
+- **Pack** (a creature): how many copies of it fight like one level-5 person, in groups of 1 to 6 against one
+  reference fighter ("3", or "more than 6").
 
 ![The strength panel](images/editor-strength.svg)
 
@@ -118,9 +126,17 @@ From the command line:
 uv run fights-rating "Pete Rammer"
 uv run fights-rating data/settings/modern-city/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
 uv run fights-rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
+uv run fights-rating "Aida Grassi" --roster data/settings/modern-city/fighters           # and how many of the roster she beats
+uv run fights-rating --creature wolf --pack                         # and how many wolves make one person
+uv run fights-rating "Aida Grassi" --match-tags                     # and the level against opponents with the tags her moves ask for
+uv run fights-rating "Aida Grassi" --map Alley --env blinding       # duels on a map, in a scene
 ```
 
-`-n` sets the duels per rung (more is slower and steadier), `-j` the duels played at once. The rating is a relative
+`-n` sets the duels per rung (more is slower and steadier), `-j` the duels played at once. `--match-tags` walks the
+ladder a second time against reference fighters carrying every tag the character's own actions ask a defender for
+(never one an action of theirs excludes), and prints that level next to the plain one. `--map` and `--env` play every
+duel on that map and with those scene tags (throwing dirt needs `blinding`); without them the arena and no tags, the
+numbers as they always were. A party's level and a scenario's difficulty are in [Scenarios](scenarios.md#how-hard-is-it). The rating is a relative
 measure between sheets played by the same simple AI, not a prediction of how a person would play them. A character
 whose rating is far from their tier ("plays stronger than that by 14") may need their stats or actions looked at.
 

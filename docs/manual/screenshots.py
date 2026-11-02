@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
 from fights import editor as E  # noqa: E402
 from fights import fight as F  # noqa: E402
 from fights.engine import campaign as C  # noqa: E402  after tests/ is on the path, like the others
+from fights.engine import difficulty as DF  # noqa: E402
 from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
@@ -41,6 +42,7 @@ from fights.engine import tournament as T  # noqa: E402
 from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
+from fights.ui.editor import scenario_rating as SR  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 
@@ -317,7 +319,31 @@ def editor(_work: Path) -> E.EditorApp:
         tournaments=R.TOURNAMENTS_PATH,
         campaigns=R.CAMPAIGNS_PATH,
     )
+    SR.ScenarioRating.auto = False  # a scenario's difficulty panel only where a recipe shows it (its runs take minutes)
     return instrumented(app)
+
+
+def editor_rating(work: Path) -> E.EditorApp:
+    """The editor, its scenario form rating the open scenario (the difficulty panel's shot)."""
+    app = editor(work)
+    SR.ScenarioRating.auto = True
+    return app
+
+
+def rate_for(names: str) -> Callable[[E.EditorApp], None]:
+    """Type `names` in the scenario form's "rate for" field."""
+
+    def fn(app: E.EditorApp) -> None:
+        app.main.query_one("#scn-ratefor").value = names
+
+    return fn
+
+
+def rated_for_party(app: E.EditorApp) -> bool:
+    """The scenario panel shows both the level and the whole difficulty for the party typed."""
+    shown = app.scenario_form.rating.shown
+    d = shown.get("difficulty")
+    return bool(shown.get("level")) and d is not None and d.get("runs") == DF.RUNS
 
 
 def instrumented(app: E.EditorApp) -> E.EditorApp:
@@ -739,7 +765,11 @@ RECIPES = [
         steps=[
             Do(open_node(owner_node("Pete Rammer"))),
             Wait(lambda app: app.mode == "sheet" and app.char.get("name") == "Pete Rammer", "Pete's sheet"),
-            Wait(lambda app: app.rating_gen == app.gen, "Pete's rating", timeout=900),
+            Wait(
+                lambda app: app.rating_gen == app.gen and "roster" in (app.last_rating or {}),
+                "Pete's rating and roster line",
+                timeout=900,
+            ),
         ],
     ),
     Recipe(
@@ -822,6 +852,18 @@ RECIPES += [
             ),
             Do(select_entry("objectives", 0)),
             Wait(lambda app: app.entry == ("objectives", 0), "the first objective"),
+        ],
+    ),
+    Recipe(
+        "scenario-difficulty",
+        "Dogs in the Alley in the scenario form, rated for Aida Grassi and Zoie Ross: its level and difficulty",
+        editor_rating,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(scenario_node("Dogs in the Alley"))),
+            Do(rate_for("Aida Grassi, Zoie Ross")),
+            Wait(rated_for_party, "the level and the difficulty", timeout=1800),
         ],
     ),
     Recipe(

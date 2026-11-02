@@ -20,6 +20,16 @@ module docstrings say what each function does; this file keeps the reasons and t
 - **A scenario fight is a normal fight** plus a `ScenarioState`; presets come in through the same `join` /
   `spawn_creature` as any fighter, with their side, lethality and auto-play set by the entry.
 
+- **The playout shares the screen's placement and turn order.** `src/fights/engine/playout.py` owns the zone
+  placement (`place_in_zones()`, `nearest_zone_cell()`), auto-placement (`auto_cell()`), a joiner's and a wave's cell
+  (`entry_cell()`, `wave_cell()`) and the turn order (`roll_initiative()`, `slot_in_order()`); `fight.py` calls them
+  with its Session and widgets. Change a placement or turn-order rule there, once: a copy in the screen would make the
+  difficulty rate a different fight than the one played. The playout's loop mirrors `begin_turn()`, `after_turn()` and
+  `_skip_turns()` (the dead skip without upkeep, a fled fighter leaves the order, the objectives after every turn and at
+  a round's start); a change to that order in the screen needs the same change in `play()`.
+- **A playout writes nothing.** Presets and wave creatures are `R.creature_sheet()`s named as `spawn_creature()` would
+  name them, with ids from their names; the editor's difficulty panel passes its own grid, so unsaved map edits count.
+
 ## Objectives and waves
 
 - `able()` is who counts: in the fight, alive, able to act, not fixed. A fighter who fled is not able but is in

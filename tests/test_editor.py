@@ -2369,3 +2369,98 @@ def test_objective_and_wave_lines():
                      {"when": {"down": "dogs", "count": 2}, "message": "m", "fighters": []}, 3]
     assert E.wave_lines(data) == ['players enter [1, 1, 2, 2]: wolf, cop.json  "Sirens."',
                                   '2 of dogs down: nobody  "m"', "3 (not a wave)"]
+
+
+# --------------------------------------------------------------------------- party-and-scenario-rating: the scenario
+# form's difficulty panel and the strength panel's roster line and pack figure
+
+
+@pytest.fixture
+def quick_ratings(monkeypatch):
+    """Few runs: one playout a rung, a batch of two, one duel a roster member, two skirmishes a pack group."""
+    from fights.engine import difficulty as DF
+
+    monkeypatch.setattr(DF, "SCENARIO_RUNS", 1)
+    monkeypatch.setattr(DF, "RUNS", 2)
+    monkeypatch.setattr(DF, "BATCH", 2)
+    monkeypatch.setattr(DF, "PACK_SKIRMISHES", 2)
+    monkeypatch.setattr(RT, "ROSTER_DUELS", 1)
+
+
+def all_fighters(data: Path) -> None:
+    """Every fixture fighter in the editor's fighters folder."""
+    for f in (paths.DATA / "fighters").glob("*.json"):
+        shutil.copy(f, data / "fighters" / f.name)
+
+
+def panel(app) -> str:
+    return str(app.main.query_one("#stats", Static).render())
+
+
+@pytest.mark.tui_editor
+def test_the_scenario_level_appears(data, scenario_rating, quick_ratings):
+    async def test(app, pilot):
+        app.scenario_form.select_scenario(scndoc(app, "Wolves in the Park"))  # no settled(): the worker runs
+        level = await until(pilot, lambda: app.scenario_form.rating.shown.get("level"), timeout=90, what="the level")
+        assert level["size"] == 3 and level["low"] <= level["level"] <= level["high"] and level["rungs"]
+        assert "for 3" in panel(app) and "Difficulty" in panel(app)
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
+def test_a_scenario_rated_for_a_party(data, scenario_rating, quick_ratings):
+    all_fighters(data)
+
+    async def test(app, pilot):
+        app.scenario_form.select_scenario(scndoc(app, "Dogs in the Alley"))  # no settled(): the rating's worker runs
+        app.main.query_one("#scn-ratefor", Input).value = "Aida Grassi, Zoie Ross"
+        d = await until(pilot, lambda: app.scenario_form.rating.shown.get("difficulty"), timeout=90,
+                        what="the difficulty")
+        assert d["runs"] == 2 and d["band"] in ("trivial", "easy", "hard", "deadly")  # the first batch
+        names = [f["name"] for f in d["fighters"]]
+        assert names[:2] == ["Aida Grassi", "Zoie Ross"] and {"Guard dog 1", "Guard dog 2", "Guard dog 3"} <= set(names)
+        text = panel(app)
+        assert "For Aida Grassi, Zoie Ross" in text and "Guard dog 1" in text and d["band"] in text
+        assert "rate for" not in json.dumps(app.scenario.data).lower()  # not saved in the scenario
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
+def test_rated_for_nobody_by_that_name(data, scenario_rating, quick_ratings, monkeypatch):
+    from fights.engine import difficulty as DF
+
+    monkeypatch.setattr(DF, "scenario_level", lambda *a, **kw: {"error": "skipped"})  # the level isn't the point
+
+    async def test(app, pilot):
+        app.scenario_form.select_scenario(scndoc(app, "Dogs in the Alley"))  # no settled(): the rating's worker runs
+        app.main.query_one("#scn-ratefor", Input).value = "Nobody Atall"
+        await until(pilot, lambda: "Rate for: no fighter named Nobody Atall" in panel(app), timeout=30)
+        assert app.scenario_form.rating.shown.get("difficulty") is None
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
+def test_a_creatures_pack(data, rating, quick_ratings):
+    async def test(app, pilot):
+        app.select_char(owner(app, "creature", "Rat"))
+        await until(pilot, lambda: (app.last_rating or {}).get("pack"), timeout=90, what="the pack figure")
+        assert "Pack" in panel(app) and "level-5 person" in panel(app)
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
+def test_a_sheets_roster_line(data, rating, quick_ratings):
+    all_fighters(data)
+    others = len(list((data / "fighters").glob("*.json"))) - 1
+
+    async def test(app, pilot):
+        app.select_char(owner(app, "sheet", "Aida Grassi"))
+        ro = await until(pilot, lambda: (app.last_rating or {}).get("roster"), timeout=120, what="the roster line")
+        assert ro["of"] == others and 0 <= ro["beats"] <= others
+        assert f"of {others}" in panel(app) and "Roster" in panel(app)
+
+    drive(make_app(data), test)

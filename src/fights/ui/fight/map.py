@@ -16,6 +16,7 @@ from textual import events
 from textual.widgets import OptionList
 
 from fights.engine import ai as AI
+from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.ui.fight.keys import MAP
@@ -53,7 +54,7 @@ if TYPE_CHECKING:
     from fights.ui.mapview import Frame, Look
 
 
-APART_CELLS = 2  # cells: fighters this far from each other (or farther) are apart, out of each other's reach
+APART_CELLS = PO.APART_CELLS  # cells: fighters this far apart (or farther) are out of each other's reach
 
 SIGHT_MEMO = 64  # sight overlays the map pane remembers (emptied when it holds more)
 

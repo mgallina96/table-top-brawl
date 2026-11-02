@@ -522,6 +522,41 @@ Fields: `who` (fighter id).
 
 <!-- end generated -->
 
+## Ratings
+
+`fights-rating` measures sheets, parties and scenarios with fights the AI plays on every side
+([Characters](characters.md#how-strong-are-they), [Scenarios](scenarios.md#how-hard-is-it)).
+
+```bash
+uv run fights-rating "Pete Rammer" --creature wolf --level 5 -n 30 -j 4 --report
+uv run fights-rating "Aida Grassi" --roster data/settings/modern-city/fighters --match-tags --map Alley --env blinding
+uv run fights-rating --creature wolf --pack
+uv run fights-rating --party "Aida Grassi" --party creature:wolf
+uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley" --side players --quick
+uv run fights-rating --scenario "Wolves in the Park" --size 2
+uv run fights-rating --party-status data/logs/my_campaign --scenario "Dogs in the Alley"
+```
+
+| Option | Does |
+| --- | --- |
+| `FILES` | sheets to rate: files or fighters' names |
+| `--creature ID` | rate a common creature (repeatable) |
+| `--level N` | rate a reference fighter with every stat at N (repeatable) |
+| `-n N` | duels per rung (60); the runs of a difficulty (48), the duels against each roster member (20), the skirmishes or runs per rung of a party's (40) or scenario's (16) level |
+| `-j N`, `--jobs N` | fights played at once, in worker processes (the CPU count; the same result for any) |
+| `--report` | one line per sheet: its tier and stat sum next to the level |
+| `--roster DIR` | under each sheet: how many of DIR's sheets it beats |
+| `--match-tags` | the level against reference fighters with the tags its moves ask for, next to the plain one |
+| `--pack` | each creature's pack figure: how many make one level-5 person |
+| `--party NAME` | a party member (repeatable): a sheet's name or file, or `creature:ID`; alone, the party's level |
+| `--party-status DIR` | the party as it is: a campaign folder's living party with its carried statuses |
+| `--scenario NAME` | with a party, its difficulty for them; alone, its level |
+| `--side SIDE` | the scenario's party side (default: the side of its first slot) |
+| `--size N` | the party size a scenario's level is for (default: the party side's slots) |
+| `--quick` | compare the party's level with the scenario's, without playing it |
+| `--map NAME` | duels and skirmishes on this map (default the arena) |
+| `--env TAGS` | scene tags for every fight, comma separated |
+
 ## Campaigns from the command line
 
 The fight screen plays campaigns ([Campaigns](campaigns.md)), not `fights-resolve`: `--campaign NAME` starts one (its

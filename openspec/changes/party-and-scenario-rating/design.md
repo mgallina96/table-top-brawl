@@ -180,3 +180,45 @@ None: new modules and options. The four superseded change folders are removed in
 
 - Should the editor rate a scenario's level automatically, or behind a key? Auto, like the strength panel; revisit if
   it is too slow on big scenarios.
+
+## What changed in practice
+
+- **`party_zone` is not there**: `rest-and-risk` hasn't landed, so the party always fills its side's slots (task 1.5's
+  second half is left for that change). `ai-stances` has: a playout passes the presets' and wave fighters' attitudes
+  to `play_turn()` as the fight screen does (a passive preset never attacks, tested).
+- **The scenario level walks on the scenario's own score.** `rating.walk()` climbs while the score is at least one
+  half, which is right for a character against stronger baselines and backwards for a party of stronger baselines
+  against a fixed scenario. The rung function returns the scenario's score (one minus the party's), so the walk, the
+  big steps and `estimate()` are shared unchanged; the result's `rungs` are turned back into the party's scores, and
+  `beyond` "above" means no party up to level 20 wins it half the time.
+- **The band range** is (the band at `S - e`, the band at `S + e`), printed "hard (deadly to easy)": the spec's
+  "Nobody hurt" scenario (from `easy` to `trivial`) fixes the order, where the design's example read the other way.
+- **Initiative in a playout is the fight screen's key** (total, bonus, tiebreak; `playout.roll_initiative()`, which
+  the screen now calls), not the duel's (total, tiebreak): the playout is the screen's fight. `duel()` is untouched.
+- **What moved from `fight.py`**: `zone_rect`, `in_zone`, `zone_cells`, `level_first`, `pairs`, `nearest_zone_cell`
+  (re-exported by `fight.py` under their old names), `_setup_zones()`'s rule (`place_in_zones()`, taking a `place`
+  callback so the screen places through its Session and the playout on a scene), `auto_cell()`, `entry_cell()`,
+  `start_level()`, `zone_cell()`, `wave_cell()` (its exit fallback a callback), `roll_initiative()`,
+  `slot_in_order()` and `APART_CELLS` (the fight map's constant now reads the engine's). The screen's methods keep
+  their names and delegate. A fighter with neither `at` nor zone is auto-placed at the start of play, in turn order,
+  as the screen's auto-placement does.
+- **The playout's loop** mirrors `begin_turn()` / `after_turn()` / `_skip_turns()`: the dead skip without upkeep, a
+  fighter who flees leaves the order (a wrap makes a round due) and the objectives are checked without an ended turn,
+  and a fight with one fighter alive or nobody able to act ever again ends with no outcome (a draw, as the screen's
+  `finish()`). A wave fighter with no free cell is auto-placed. Its result also carries each fighter's initiative key
+  and the round a wave fighter arrived (the fourth dog's test reads them).
+- **`difficulty()` and `scenario_level()` take a `grid`**: the editor rates the scenario on the map it holds, unsaved
+  edits included. The editor's panel reads preset sheets, creatures and the common actions from disk (the engine's
+  library); only the scenario, its map and the party typed are the editor's. Its cache is keyed by those, not the
+  pool. The "Rate for" field matches the editor's sheets by name (any case), not creatures.
+- **The editor's panel rates the party first**, then the level: the level ladder is the slow part, and a party typed
+  in gets its first answer after one batch, as the spec asks. The rating is switched off in tests by
+  `ScenarioRating.auto` (conftest; the `scenario_rating` fixture turns it on), as `Records.compute_rating` is for the
+  strength panel.
+- **The strength panel's old "Not used here" line** (own actions needing a defender tag) is replaced by the gated
+  report, which also names type, size and size-against-yours requirements; `rate()` returns it as `gated`.
+- **The command line's `-n`** defaults per mode (60 duels a rung, 48 runs, 20 duels a roster member, 40 skirmishes or
+  16 runs a rung); `--party-status` takes the party from the campaign (no `--party` needed); progress is one line per
+  step on stderr, only when it is a terminal.
+- **Defaults**: `SCENARIO_RUNS = 16`, `PARTY_SKIRMISHES = 40`, `PACK_SKIRMISHES = 20` (the design named none).
+- The four superseded change folders were already gone from `main`.

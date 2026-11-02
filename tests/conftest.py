@@ -234,6 +234,22 @@ class SessionTraps:
         return True
 
 
+@pytest.fixture(autouse=True)
+def _no_scenario_rating(request, monkeypatch):
+    """The editor's scenario difficulty panel starts no rating (its playouts would load every editor test that opens
+    a scenario), unless the test asks for it with the `scenario_rating` fixture."""
+    if "scenario_rating" in request.fixturenames:
+        return
+    mod = sys.modules.get("fights.ui.editor.scenario_rating")
+    if mod is not None:
+        monkeypatch.setattr(mod.ScenarioRating, "auto", False)
+
+
+@pytest.fixture
+def scenario_rating():
+    """The editor's scenario form rates the open scenario, as in the app (the tests of its difficulty panel)."""
+
+
 @pytest.fixture
 def fight(_fight):
     """The test's fight: the Session every make_char fighter has joined."""

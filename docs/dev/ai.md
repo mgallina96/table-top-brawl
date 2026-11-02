@@ -121,6 +121,23 @@ moves any pick moves `tests/test_frozen_ai.py`.
   editor rates in a worker thread after a debounce, `RATING_JOBS` processes (and starts multiprocessing's resource
   tracker before Textual owns stderr); editor tests rate only through the `rating` fixture.
 - **Calibration**: `tests/test_rating.py`; `uv run fights-rating --report` lists the roster.
+- **`skirmish()` sits beside `duel()`, never instead of it** (`src/fights/engine/playout.py`). A duel as the
+  one-member case of a skirmish would draw its dice in another order and move every rating on the roster; the two
+  loops share `AI.play_turn()` and the picker, nothing else.
+- **One ladder walk.** `rating.walk()` takes the rung function, so the duel rating, the party level and the scenario
+  level (`src/fights/engine/difficulty.py`) climb, jump and interpolate the same way. A new scale is a new rung
+  function, not a copy of the walk.
+- **Seeds never overlap**: a duel rung `seed + 1000 * L + i`, a scenario level the same (another kind of fight), a
+  difficulty run `seed + i`, a party level `seed + PARTY_SEED + ...`, a pack `seed + PACK_SEED + ...`, a roster
+  `seed + ROSTER_SEED + ...`. A new figure takes a new offset, or two figures share their luck.
+- **Styles and attitudes: neutral in ladders, own in playouts.** Ladders, skirmishes, rosters and packs measure a
+  sheet (`neutral_styles()`, `all_aggressive()`); a scenario playout predicts a fight, so each fighter plays its own
+  style, attitude and lethality, as the fight screen would.
+- **Map and scene tags** reach both the state and the picker (`pick_choose(env=)`): a requirement checked only by the
+  rules and not by `moves()` (or the reverse) would make the AI offer moves the rules refuse. With neither given, a
+  rating is the one it always was (`test_default_unchanged` pins the numbers).
+- **Results in task order** for every parallel figure (`difficulty._played()`): a batch's partial result is then the
+  result of the smaller `n`, and the number of jobs never shows.
 - Lookahead bought no strength in duels at 8 times the cost, which is why the rating uses `choose()`.
 
 ## When the AI changes on purpose

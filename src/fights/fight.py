@@ -85,6 +85,7 @@ from fights.engine import events as EV
 from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
+from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine.steps import query as Q
@@ -318,50 +319,8 @@ def _settings_ids(data: dict, index: dict[str, str]) -> dict:
 # ---------------------------------------------------------------------------- deploy zones and the status order
 
 
-def zone_rect(a: Sequence[int], b: Sequence[int]) -> tuple:
-    """The rectangle (x1, y1, x2, y2) with corners `a` and `b`, any order, x1 <= x2 and y1 <= y2."""
-    return (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
-
-
-def level_first(cells: Iterable[tuple[int, int]], grid: dict, z: int = 0) -> list:
-    """The cells of level `z` among `cells` (auto-placement starts there: FightApp.start_level()), else all of them."""
-    cells = list(cells)
-    return [x for x in cells if R.level_of(x, grid) == z] or cells
-
-
-def pairs(rect: Sequence[int]) -> tuple:
-    """A zone's two corners: (x1, y1), (x2, y2)."""
-    return tuple(rect[:2]), tuple(rect[2:4])
-
-
-def in_zone(cell: tuple[int, int], rect: tuple) -> bool:
-    """The cell lies inside the rectangle (x1, y1, x2, y2), edges included."""
-    return rect[0] <= cell[0] <= rect[2] and rect[1] <= cell[1] <= rect[3]
-
-
-def zone_cells(rect: tuple, grid: dict) -> list:
-    """The cells of the zone a fighter can stand on (not blocking), row by row."""
-    return [
-        (x, y)
-        for y in range(rect[1], rect[3] + 1)
-        for x in range(rect[0], rect[2] + 1)
-        if (x, y) in grid["cells"] and not grid["cells"][(x, y)]["blocks"]
-    ]
-
-
-def nearest_zone_cell(rect: tuple, free: Iterable[tuple[int, int]], n: int = 1) -> tuple | None:
-    """The cell of `free` inside the zone nearest its centre, or None.
-
-    The cell of `free` inside the zone nearest its centre (a side fills its zone outward from the middle,
-    compactly), or None. `n`: the cells are the top-left of an n x n footprint, all of which must be in the zone.
-    """
-    cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
-    inside = [x for x in free if all(in_zone(y, rect) for y in R.square(tuple(x), n))]
-    return min(
-        inside,
-        key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy), x[1], x[0]),
-        default=None,
-    )
+zone_rect, level_first, pairs = PO.zone_rect, PO.level_first, PO.pairs  # the engine's placement rules, re-exported
+in_zone, zone_cells, nearest_zone_cell = PO.in_zone, PO.zone_cells, PO.nearest_zone_cell
 
 
 def parse_zone(text: str) -> tuple[str, tuple]:
@@ -1918,11 +1877,9 @@ class FightApp(App):
         return True
 
     def slot_in_order(self, c: dict, key: tuple) -> None:
-        """`c`, with initiative sort key `key`, put in the turn order after those with a higher one."""
-        pos = next((i for i, n in enumerate(self.order) if self.init_keys[n] < key), len(self.order))
-        self.order.insert(pos, R.fid(c))
-        if pos <= self.turn and len(self.order) > 1:  # keep the current actor on the move
-            self.turn += 1
+        """`c`, with initiative sort key `key`, slotted in the turn order after higher keys (PO.slot_in_order())."""
+        self.init_keys[R.fid(c)] = key
+        self.order, self.turn = PO.slot_in_order(self.order, self.init_keys, R.fid(c), self.turn)
 
     def after_placement(self, unplaced: list[str]) -> None:
         """The start, once the placement screen (if any) is closed.
@@ -1951,26 +1908,8 @@ class FightApp(App):
         return self.auto_cell(c)
 
     def entry_cell(self, c: dict, free: Iterable[tuple[int, int]] | None) -> tuple | None:
-        """Where a joiner's placement cursor starts.
-
-        Where a joiner's placement cursor starts: the free cell nearest an `exit` feature (else the edge of the
-        map), out of everyone's reach when there's such a cell.
-        """
-        if cell := self.zone_cell(c, free or ()):  # their side has a deploy zone: it starts there
-            return cell
-        z = self.start_level(c)
-        free = level_first(free or (), self.grid, z)
-        exits = [x for x, cell in self.grid["cells"].items() if "exit" in cell["tags"]]
-        others = [R.position(o) for o in self.chars if o is not c and R.on_grid(o)]
-        w, h = self.grid["w"], self.grid["h"]
-        top = z * (h + 1)  # the level's first row
-
-        def key(x: tuple[int, int]) -> tuple:
-            near = min((R.cell_dist(x, e) for e in exits), default=None)
-            edge = min(x[0], x[1] - top, w - 1 - x[0], h - 1 - (x[1] - top))
-            return (any(R.cell_dist(x, o) < APART_CELLS for o in others), edge if near is None else near, x[1], x[0])
-
-        return min(free, key=key) if free else None
+        """Where a joiner's placement cursor starts (PO.entry_cell(): their zone, else by an exit, out of reach)."""
+        return PO.entry_cell(c, free, self.chars, self.grid, self.zones, self.sides)
 
     def place_fighter(self, c: dict) -> str:
         """Put an unplaced fighter on the map (auto_cell()'s pick). Returns their id."""
@@ -1978,62 +1917,20 @@ class FightApp(App):
         return R.fid(c)
 
     def auto_cell(self, c: dict) -> tuple:
-        """The cell auto-placement puts an unplaced fighter on.
-
-        They go to the half (west or east) where their side already stands, else the emptier one (west first), near
-        its home column and the middle row, out of everyone's reach when there is room; on their side's zone's level
-        (start_level()), else the ground level. A deploy zone with room left comes first (zone_cell()).
-        """
-        others = [o for o in self.chars if o is not c and R.on_grid(o)]
-        w, h = self.grid["w"], self.grid["h"]
-        free = [x for x in self.grid["cells"] if not R.place_problem(c, x, others, self.grid)]
-        if cell := self.zone_cell(c, free):  # their side has a deploy zone with room left
-            return cell
-        z = self.start_level(c)
-        free = level_first(free, self.grid, z)
-        mid = z * (h + 1) + (h - 1) / 2  # the level's middle row
-
-        def miss(x: tuple[int, int]) -> int:  # the others the cell would put in reach (they start apart)
-            return sum(R.cell_dist(x, R.position(o)) < APART_CELLS for o in others)
-
-        west = [o for o in others if R.position(o)[0] < w / 2]
-        east = [o for o in others if R.position(o)[0] >= w / 2]
-        side = AI.side_of(c, self.sides)
-        if side is not None and any(AI.side_of(o, self.sides) == side for o in west):
-            half = "west"
-        elif side is not None and any(AI.side_of(o, self.sides) == side for o in east):
-            half = "east"
-        else:
-            half = "west" if len(west) <= len(east) else "east"
-        col = 2 if half == "west" else w - 3
-        return min(
-            free,
-            key=lambda x: (miss(x), (x[0] < w / 2) != (half == "west"), abs(x[0] - col), abs(x[1] - mid), x[1], x[0]),
-        )
+        """The cell auto-placement puts an unplaced fighter on (PO.auto_cell(): the engine's rule, as a playout's)."""
+        return PO.auto_cell(c, self.chars, self.grid, self.zones, self.sides)
 
     def start_level(self, c: dict) -> int:
         """The level auto-placement puts `c` on: their side's deploy zone's (a scenario slot's), else the ground (0)."""
-        side = AI.side_of(c, self.sides)
-        rect = self.zones.get(side) if side is not None else None
-        return R.level_of(rect[:2], self.grid) if rect else 0
+        return PO.start_level(c, self.grid, self.zones, self.sides)
 
     def zone_cell(self, c: dict, free: Iterable[tuple[int, int]]) -> tuple | None:
-        """The free cell of c's side's deploy zone nearest its centre.
-
-        The free cell of c's side's deploy zone nearest its centre (so the side fills it outward from the
-        middle, compactly); None without a zone or with the zone full.
-        """
-        side = AI.side_of(c, self.sides)
-        rect = self.zones.get(side) if side is not None else None
-        if rect is None:
-            return None
-        return nearest_zone_cell(rect, free, R.foot(c))
+        """The free cell of c's side's deploy zone nearest its centre (PO.zone_cell()); None without room."""
+        return PO.zone_cell(c, free, self.zones, self.sides)
 
     def roll_initiative(self, c: dict) -> tuple[int, tuple]:
-        """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
-        die = self.dice.roll("initiative", c)
-        bonus = R.initiative_of(c)
-        key = (die + bonus, bonus, self.dice.tiebreak("initiative", c))
+        """Roll d10 + initiative for `c` (PO.roll_initiative()); remembers the sort key for later inserts."""
+        die, key = PO.roll_initiative(c, self.dice)
         self.init_keys[R.fid(c)] = key
         return die, key
 
@@ -2550,34 +2447,9 @@ class FightApp(App):
         return True
 
     def wave_cell(self, entry: dict, c: dict) -> tuple | None:
-        """Where a wave's fighter arrives.
-
-        Where a wave's fighter arrives: its `at` (taken: the nearest free cell, nearest the map's centre on a
-        tie), else the free cell of its `zone` nearest the zone's centre, else by an exit (entry_cell()).
-        """
-        others = [o for o in self.chars if o is not c and R.on_grid(o)]
-        free = [x for x in self.grid["cells"] if not R.place_problem(c, x, others, self.grid)]
-        if not free:
-            return None
-        if entry.get("at") is not None:
-            at = R.to_cell(entry["at"], self.grid)  # a wave is kept as the scenario writes it
-            cx, cy = (self.grid["w"] - 1) / 2, (self.grid["h"] - 1) / 2  # R.spots()' order on a tie
-            z = R.level_of(at, self.grid)  # its own level first
-            return min(
-                free,
-                key=lambda x: (
-                    R.level_of(x, self.grid) != z,
-                    R.cell_dist(x, at),
-                    (x[0] - cx) ** 2 + (x[1] - cy) ** 2,
-                    x[1],
-                    x[0],
-                ),
-            )
-        if entry.get("zone") is not None and (
-            cell := nearest_zone_cell(zone_rect(*pairs(R.zone_to_cells(entry["zone"], self.grid))), free, R.foot(c))
-        ):
-            return cell
-        return self.entry_cell(c, free)
+        """Where a wave's fighter arrives (PO.wave_cell(): its `at`, else its `zone`, else by an exit)."""
+        by_exit = lambda c, free: self.entry_cell(c, free)  # noqa: E731, PLW0108  looked up only when needed
+        return PO.wave_cell(entry, c, self.chars, self.grid, fallback=by_exit)
 
     def bring_wave(self, i: int) -> None:
         """Wave `i` arrives.
@@ -3481,22 +3353,8 @@ def _setup_entries(session: R.Session, placed: list) -> tuple[dict, dict, set]:
 
 
 def _setup_zones(session: R.Session, placed: list, chars: list[dict], grid: dict, zones: dict) -> None:
-    """The entries with a zone placed in it, for scenario_setup().
-
-    scenario_setup(): the entries with a zone placed in it, nearest its centre first (the zone kept as their
-    side's in `zones`).
-    """
-    for c, e in placed:  # the zones once every cell given is taken
-        if e.get("zone") is None:
-            continue
-        rect = zone_rect(e["zone"][:2], e["zone"][2:])
-        zones[e["side"]] = rect
-        free = [x for x in zone_cells(rect, grid) if R.occupant(x, chars) is None]
-        cell = nearest_zone_cell(rect, free)
-        if cell is None:
-            msg = f"the {e['side']} zone is full"
-            raise ValueError(msg)
-        session.place(c, cell)
+    """scenario_setup(): the entries with a zone placed in it (PO.place_in_zones(), the rule a playout follows)."""
+    PO.place_in_zones(placed, chars, grid, zones, session.place)
 
 
 def scenario_stubs(sc: dict, creatures: list[dict] | None = None) -> list[dict]:
