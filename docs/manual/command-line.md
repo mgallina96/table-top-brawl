@@ -529,7 +529,7 @@ Fields: `who` (fighter id).
 
 ```bash
 uv run fights-rating "Pete Rammer" --creature wolf --level 5 -n 30 -j 4 --report
-uv run fights-rating "Aida Grassi" --roster data/fighters --match-tags --map Alley --env blinding
+uv run fights-rating "Aida Grassi" --roster data/settings/modern-city/fighters --match-tags --map Alley --env blinding
 uv run fights-rating --creature wolf --pack
 uv run fights-rating --party "Aida Grassi" --party creature:wolf
 uv run fights-rating --party "Aida Grassi" --party "Zoie Ross" --scenario "Dogs in the Alley" --side players --quick

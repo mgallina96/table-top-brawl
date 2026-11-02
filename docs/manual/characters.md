@@ -126,7 +126,7 @@ From the command line:
 uv run fights-rating "Pete Rammer"
 uv run fights-rating data/settings/modern-city/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
 uv run fights-rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
-uv run fights-rating "Aida Grassi" --roster data/fighters           # and how many of the roster she beats
+uv run fights-rating "Aida Grassi" --roster data/settings/modern-city/fighters           # and how many of the roster she beats
 uv run fights-rating --creature wolf --pack                         # and how many wolves make one person
 uv run fights-rating "Aida Grassi" --match-tags                     # and the level against opponents with the tags her moves ask for
 uv run fights-rating "Aida Grassi" --map Alley --env blinding       # duels on a map, in a scene
