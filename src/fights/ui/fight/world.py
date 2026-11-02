@@ -186,8 +186,34 @@ def purse_text(chron: W.Chronicle) -> str:
     return f"Purse: {R.money_label(total)}"
 
 
+def zone_words(zone: list[int]) -> str:
+    """A zone as the ways-in pane says it: "3,2" for one cell, "19,4-19,6" for more."""
+    x1, y1, x2, y2 = zone
+    return f"{x1},{y1}" + (f"-{x2},{y2}" if (x1, y1) != (x2, y2) else "")
+
+
+def roads_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
+    """The road ends on the party's map: those with a seen cell (DM view: all, labelled `<road id> → <other map>`)."""
+    s = chron.state
+    mid = s["at"]["map"]
+    seen = W.seen_of(s, mid)
+    here = W.road_at(s, chron.world)
+    out = Text()
+    for r in chron.world.get("roads", {}).values():
+        for k, end in enumerate(r["ends"]):
+            if end["map"] != mid or (not dm and not any(c in seen for c in W.zone_cells(end["zone"]))):
+                continue
+            out.append("> " if here == (r, k) else "  ", "bold yellow")
+            out.append(r["name"], "bold")
+            out.append(f"  {zone_words(end['zone'])}", "dim")
+            if dm:
+                out.append(f"\n    {r['id']} → {r['ends'][1 - k]['map']}", "magenta")
+            out.append("\n")
+    return out
+
+
 def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
-    """The entries of the party's map: those with a seen cell (DM view: all, with their ids and places' ids)."""
+    """The entries and road ends of the party's map: those with a seen cell (DM view: all, with their ids)."""
     s = chron.state
     m = chron.world["maps"].get(s["at"]["map"])
     seen = W.seen_of(s, s["at"]["map"])
@@ -198,8 +224,7 @@ def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
             continue
         out.append("> " if e is here else "  ", "bold yellow")
         out.append(e["name"], "bold")
-        x1, y1, x2, y2 = e["zone"]
-        out.append(f"  {x1},{y1}" + (f"-{x2},{y2}" if (x1, y1) != (x2, y2) else ""), "dim")
+        out.append(f"  {zone_words(e['zone'])}", "dim")
         pid = e["to"].get("place")
         if dm:
             target = f"place {pid}" if pid else f"map {e['to']['map']}"
@@ -208,6 +233,7 @@ def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
         elif pid in s["done"]:
             out.append("  done", "dim")
         out.append("\n")
+    out.append_text(roads_text(chron, dm=dm))
     return out or Text("No way in seen on this map.", style="dim")
 
 
@@ -215,7 +241,7 @@ def entry_line(chron: W.Chronicle, row: dict) -> Text | None:
     """One log entry as the world screen's log says it (None: nothing to say)."""
     op = row["op"]
     who = "DM: " if row.get("by") == W.DM and op != W.RECONCILE else ""
-    plain = {W.LEAVE: "left by the exit", W.WAIT: "waited", W.SLEEP: "slept"}
+    plain = {W.LEAVE: "left by the exit", W.WAIT: "waited", W.SLEEP: "slept", W.ROAD: f"took {row.get('name')}"}
     if op in plain:
         return Text(who + plain[op])
     if op == W.MOVE:
@@ -280,8 +306,9 @@ class WorldApp(PanelKeys, App):
 
     The arrows move the cursor over the map (the cells the party reaches this turn shaded) and Enter moves there; `e`
     enters the entry the party stands in (a place: the slot screen first, whose Enter ends the app with (scenario path,
-    sheet paths) and `entering` the entry), `x` leaves by the exit, `u` undoes the last move, enter or leave, `a`
-    hands the highlighted fighter to the AI or takes them back, `D` toggles the DM view, ctrl+q quits (saved).
+    sheet paths) and `entering` the entry) or takes the road whose end it stands in, `x` leaves by the exit, `u`
+    undoes the last move, enter, road or leave, `a` hands the highlighted fighter to the AI or takes them back, `D`
+    toggles the DM view, ctrl+q quits (saved).
     """
 
     HELP_GROUP = "World"
@@ -420,12 +447,12 @@ class WorldApp(PanelKeys, App):
         self.command({"op": W.MOVE, "to": list(self.cursor)})
 
     def action_enter_entry(self) -> None:
-        """`e`: down into the map the party stands at the way into, or the slot screen for a place."""
+        """`e`: down into the map the party stands at the way into, the slot screen for a place, or along a road."""
         if self.busy():
             return
         here = W.entry_at(self.chron.state, self.chron.world)
         if here is None:
-            self.say("not at a way in: stand in an entry's zone")
+            self.take_road()
             return
         if "map" in here["to"]:
             self.command({"op": W.ENTER, "entry": here["id"]})
@@ -445,6 +472,14 @@ class WorldApp(PanelKeys, App):
             return
         self.entering = here["id"]
         self.push_screen(screen)
+
+    def take_road(self) -> None:
+        """`e` outside every entry's zone: the road whose end the party stands in, else why not."""
+        road = W.road_at(self.chron.state, self.chron.world)
+        if road is None:
+            self.say("not at a way in: stand in an entry's zone or at a road's end")
+        else:
+            self.command({"op": W.ROAD, "road": road[0]["id"]})
 
     def slot_screen(self, pid: str) -> F.SlotScreen | None:
         """The slot screen for place `pid`: its party slots (as many as the living party fills), the living party."""

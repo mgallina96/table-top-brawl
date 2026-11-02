@@ -33,11 +33,11 @@ First comes the party screen, as for a [campaign](campaigns.md#picking-the-party
   ("Purse: 42 dollars"); each fighter's own money shows on their line with what they carry.
 - **The party** (`p`): each fighter with HP of max, wounds, what they hold and carry, and who plays them; the dead are
   struck through. `a` hands the highlighted fighter to the AI or takes them back.
-- **Ways in**: the entries of this map the party has seen; `>` marks the one the party stands in.
+- **Ways in**: the entries and road ends of this map the party has seen; `>` marks the one the party stands in.
 - **The log** (`l`): the briefing, every move, every way in and out, each rest, encounter and place's result in a
   line of words and, after a load, what the world no longer had.
 
-The keys: Enter moves, `e` enters the entry the party stands in, `x` leaves by the exit the party stands on, `w` waits,
+The keys: Enter moves, `e` enters the entry the party stands in (or takes the road whose end it stands in), `x` leaves by the exit the party stands on, `w` waits,
 `s` sleeps, `t` tends the party, `u` takes back the last command, `D` toggles the **DM view**, and ctrl+q quits
 (everything is saved as it happens).
 
@@ -99,6 +99,14 @@ An **entry** is a zone of the map. Standing in it, `e` goes down into the map it
 district from the city), arriving at the entry's arrival cell, or into a **place**. On a map below the start, standing
 on a cell tagged `exit` (a road out of town), `x` goes back up to the map above, at the entry that led down.
 
+A **road** links two maps side by side, such as two cities on the same coast: walking out of one city's east gate
+leads into the next city's west gate without going up to the county. Standing in either end's zone, `e` takes the road
+to the other end. Most roads are a seam between neighbouring maps and take no time; a long road (a week along the
+cliffs) is a long turn of its own: it may meet an encounter on the way, and the party sleeps the nights. Either way the
+party arrives at the far end. A road doesn't change the way up: `x` from a city reached by a road still goes up to the
+map that city lies in. In Harbor County the coast road leaves Harbor City by its east edge and comes into Gull Cove
+from the west.
+
 ### Places
 
 A place is a [scenario](scenarios.md) fight. Entering it opens the slot screen with the living party; the fight is played
@@ -156,6 +164,7 @@ the bar, in reach from the gap in the counter. Dogs in the Alley has a locked lo
 ### The DM view
 
 `D` shows everything: every cell of the map, every entry with its id, where it leads and whether its place is done,
+every road end labelled with the road's id and the map it leads to ("coast_road → cove"),
 the risk as a heat (no colour for `0`, warmer for higher digits) with the cursor cell's area and chance in the info
 pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows; the commands are the same.
 
@@ -163,7 +172,7 @@ pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows;
 
 Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
 and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
-the last move, wait, sleep, tending, enter or leave; a place's result can't be taken back (nor a peaceful place's
+the last move, wait, sleep, tending, enter, road or leave; a place's result can't be taken back (nor a peaceful place's
 calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter. The start menu's Resume lists chronicles with the world's
 name and where and when the party is ("Ashford Town, day 3, night"), and `uv run fight --resume <folder>` goes back to
 the world screen, or into the place in progress.
@@ -200,10 +209,23 @@ A world file names its maps and places by ids:
 }
 ```
 
+A road is a world-level list beside the maps and places:
+
+```json
+"roads": [{"id": "coast_road", "name": "Coast road",
+           "ends": [{"map": "harbor", "zone": [19, 4, 19, 6], "arrive": [18, 5]},
+                    {"map": "cove", "zone": [0, 2, 0, 4], "arrive": [1, 3]}]}]
+```
+
+Each end is a zone to stand in on its map and the cell where the party lands coming from the other end. `turn` (the
+half-days the crossing takes, default 0), `risk` (a digit, default 0) and `encounters` (a table, default the
+destination map's) make a long road.
+
 - **Overworld maps** are ordinary [map files](maps.md), drawn in the map editor. On them only `blocks` and `cost` count;
   cell effects, objects and cover don't, and a map with levels is refused. A cell tagged `exit` is a way back up.
 - **The maps are a tree** under the start map: every other map is reached by exactly one entry, and no entry leads back
-  up to the start map or above. Each place is reached by exactly one entry.
+  up to the start map or above. Each place is reached by exactly one entry. Roads aren't entries and add no way up:
+  they link maps across the tree without changing it.
 - **Ids** are what a chronicle keeps: renaming a map file or a scenario never breaks one; renaming an id does, and the
   load check says so.
 - **Risk and encounters** live in the overworld map file (`risk`, `areas`, `encounters`: see
@@ -219,7 +241,10 @@ with no cell to stand on; an `arrive` or a start that isn't a cell to stand on; 
 errors, or has slots off the party's side; a roster smaller than the party; a cell with risk and no encounter table;
 an encounter whose scenario isn't found, has errors, has no slot, or has no party zone or one with fewer than six free
 cells (a party can be six); an area glyph with no legend entry; a peaceful place whose scenario's map has no exit
-("tavern: a peaceful place needs an exit to leave by"). They warn about a map below the start with no exit
+("tavern: a peaceful place needs an exit to leave by"); a road with an end on a map that doesn't exist, both ends
+on one map, an end's zone off its map, with no cell to stand on or over an entry or another road's end ("roads:
+coast_road: end 1 overlaps entry bar_door on harbor"), an `arrive` that isn't a cell to stand on, or a long risky road
+with no table (its own or both ends' maps'). They warn about a map below the start with no exit
 (the party couldn't leave it), two entries whose zones overlap, an area painted on no cell, and, on a short-turn map,
 a table with risk on its cells and nothing for the night, and about `once` or `done_text` on a peaceful place (it is
 never done).
@@ -228,8 +253,11 @@ never done).
 
 The editor's **Worlds** section edits a world in a form: its name, briefing, party size and roster, its start (a map and
 a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `turn`, `sight`, and its entries: id,
-name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`) and its places one at a time (id, name, a scenario, side, the
-texts, `once`, `peace`). Saving runs the checks; an error blocks the save. See [The editor](editor.md#worlds).
+name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`), its places one at a time (id, name, a scenario, side, the
+texts, `once`, `peace`) and its roads one at a time (id, name, `turn`, `risk`, the encounter table as a line of text,
+and both ends: a map, a zone, an arrival). Every cell and zone has a **pick** button beside it that opens the map in a
+picker: Enter (or a click) picks a cell, a zone takes two corners or a mouse drag, Esc cancels. Saving runs the checks;
+an error blocks the save. See [The editor](editor.md#worlds).
 
 ### Fields
 
@@ -267,5 +295,15 @@ texts, `once`, `peace`). Saving runs the checks; an error blocks the save. See [
 | `places.once` | Done after a win (default true): entering it again is refused. False: it can be played again. |
 | `places.done_text` | What entering a done place says (default: nothing more happens here). |
 | `places.peace` | The place opens in peace (default false): no initiative, the party walks, talks, picks things up and tends itself until someone starts a fight on the same map; the fight calms down back to peace, and the party leaves by an exit cell. A peaceful place is never done (`once` and `done_text` mean nothing) and remembers its dead, its gone, who holds a grudge and what lies on its floor. |
+| `roads` | Roads between two maps that need not be parent and child (two neighbouring cities): each is taken both ways, from either end's zone to the other end's `arrive`. Roads are not entries: the maps stay a tree, and leaving a map reached by a road goes up to its tree parent. |
+| `roads.id` | The road's id (snake_case): unique among the maps, entries, places and roads. |
+| `roads.name` | The road's name, as the world screen shows it. |
+| `roads.ends` | The road's two ends, each `{map, zone, arrive}`, on two different maps. |
+| `roads.turn` | How many half-days the crossing takes (default 0: a seam between neighbour maps). Above 1, the crossing is a long turn: it rolls for an encounter against `risk` and sleeps the nights. |
+| `roads.risk` | The chance of an encounter on a long crossing, a digit 0 to 9 (ten times it in percent; default 0). |
+| `roads.encounters` | The long crossing's encounter table, as a map's (default: the destination map's own table). |
+| `ends.map` | The map id this end is on. |
+| `ends.zone` | The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not overlap an entry or another road end on the same map. |
+| `ends.arrive` | Where the party lands on this end's map when it comes from the other end, a cell to stand on. |
 
 <!-- end generated -->

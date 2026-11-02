@@ -81,6 +81,7 @@ from fights.ui import mapview as MV
 from fights.ui.panels import panel_bindings
 from fights.engine import tilesets as T
 from fights.ui.editor.legend import LegendDetailScreen  # re-exported
+from fights.ui.editor.mappick import MapPickScreen, PickMap  # re-exported
 from fights.ui.editor.maps import (  # re-exported: editor.MapPainter, editor.LegendPanel, ...
     FIGHT_SETTINGS,
     MAX_SIDE,

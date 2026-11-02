@@ -154,6 +154,34 @@ Code: `src/fights/engine/world.py` (no Textual), `src/fights/ui/fight/world.py` 
   with the run's dice), so a scenario's difficulty is what a world's encounter with it is. The fight screen's
   scenario play ignores it; the world opens an encounter with one slot per fighter at its rolled cell.
 
+## Roads
+
+Code: the `road` op in `src/fights/engine/world.py` (`road_at()`, `road_end()`, `plan_road()`), the checks in
+`balance._world_roads()`, the map picker in `src/fights/ui/editor/mappick.py`; behaviour in the `world-roads` spec.
+
+- **Why roads aren't entries.** The tree (every map but the start reached by exactly one entry) is what `leave`, the
+  load check's fallback and the DM view stand on. An entry has one owner and one target; a road has two equal ends,
+  and making it an entry (or a "named exit" pointing at another map's entry) would give a map a second way in and
+  blur `leave`'s way up. So a road is a world-level list that adds no parent: a map reached by a road still leaves to
+  its tree parent.
+- **The seam default.** `turn` defaults to 0: neighbour maps of the same scale meet at a seam, and the walk is already
+  paid on the maps. Taking the turn of the map left instead would cost a city's half-day for crossing a street, and a
+  week for one step between two region maps.
+- **A long crossing is a long turn** (`turn` above 1): the encounter is rolled against the road's own `risk`, picked
+  from the road's table else the destination map's default (`roll_encounter(table=...)`, so no area), and the
+  nights' sleep follows unless the encounter was lost; the entry carries it as a long-turn move does, so
+  `_after_turn()` and `told()` handle both. The party is moved before the encounter begins: it is at the far end
+  whatever the result.
+- **The entry logs the end it left by** (`from`, and the road's `name` for `told()`): replay doesn't depend on the
+  zone the party stood in, and a road removed from the world is skipped (the load check has nothing to fix: no state
+  field names a road).
+- **`e` is never ambiguous**: the lint refuses a road end over an entry's zone or another road end on the same map,
+  so the world screen tries the entry first and the road second.
+- **Dragging is two picks.** `FittedMap` turns a mouse drag into `pick(first)` then `pick(second)` while `drags()`
+  says so (the placer while it marks a zone, the picker in zone mode), so a drag goes through exactly the code Enter
+  on each corner does. Textual sends a `Click` after any release on the widget pressed: the click after a drag is
+  swallowed (`dragged`). The pilot's mouse release sends no click, so a test drags through `tests/tui.py`'s `drag()`.
+
 ## Peaceful places
 
 Code: `src/fights/engine/peace.py` (the rules, no Textual), `src/fights/ui/fight/peace.py` (`PeaceApp`, `TalkScreen`),
@@ -193,5 +221,7 @@ the chronicle's ops in `src/fights/engine/world.py`; behaviour in the `peace-mod
 `tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
 `tests/tavern.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
 `tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
+`tests/test_roads.py` (no Textual, a coast world written into tmp_path), `tests/test_road_screens.py`,
+`tests/test_editor_roads.py` (the road form, the map picker, the drags);
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

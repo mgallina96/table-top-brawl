@@ -334,6 +334,9 @@ level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 | `<`, `>` | the level on the left, on the right (a map with levels) |
 | `v` | the overview |
 
+While a zone is being marked (`z`, `y`, `x`), a mouse drag marks it too: press the button on one corner and release it
+on the opposite one, exactly as Enter on each. Releasing on the cell you pressed is a click.
+
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's
 side, lethality, attitude, AI, `id` (what objectives call it; renaming it renames it in the objectives), greeting and
 answers (what they say in a peaceful place, and the answers: `Two beers.; Or what? > fight`); an objective's type,
@@ -375,8 +378,18 @@ size and roster, its start (a map among its maps and a cell typed `x,y`), then i
 map list, added or removed) with the id, a map file picked from the maps folder (one with errors or levels is dimmed),
 `turn`, `sight` and a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
 arrival cell `x,y`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
-win, lose and done texts, `once`, `peace`: the place opens in peace). Saving refuses a world with errors (a map reached by two entries, say) and shows
-its warnings beside a summary of its maps and where each entry leads. [Worlds](worlds.md#making-one) says what the
+win, lose and done texts, `once`, `peace`: the place opens in peace), then its roads one at a time (picked in the
+road list, added or removed) with the id, name, `turn`, `risk`, the encounter table as a line of text (`Road Ambush
+x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival).
+Saving refuses a world with errors (a map reached by two entries, a road's end over an entry's zone, say) and shows
+its warnings beside a summary of its maps, where each entry leads and the maps each road links.
+
+Every cell and zone of the form has a **pick** button beside it: the start cell (on the start map), an entry's zone
+(on its own map) and arrival (on the map it leads to), a road end's zone and arrival (on that end's map). It opens the
+map in the **map picker**, with the world's entries and road ends on that map shaded and numbered and their labels
+listed under it ("bar_door → place anchor", "coast_road → cove"). For a cell, Enter or a click picks the cursor's
+cell; for a zone, Enter on one corner and then on the opposite one, or a mouse drag from one to the other; Esc
+cancels and leaves the field as it was. What is picked is written into the field, which you can still type in. [Worlds](worlds.md#making-one) says what the
 checks are.
 
 ## Tilesets

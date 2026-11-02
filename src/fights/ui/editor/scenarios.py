@@ -170,8 +170,9 @@ class ScenarioPlacer(FittedMap):
     left / right): its cells are the engine's (every level stacked), written as the files write them (written(),
     written_zone()). The owner (the app) fills `grid`, `rows`, `stubs`, `objects`, `zones` and `selected` and answers
     the keys: f / s / o add a preset, a slot or an object on the cursor, Enter or a click move the selected entry
-    there, z marks the selected slot's zone (Enter on two corners, Esc cancels), c clears the slot's cell and zone,
-    Delete removes the entry. `v` is MapView's overview (`z` is the zone here).
+    there, z marks the selected slot's zone (Enter on two corners, or a mouse drag from one to the other; Esc
+    cancels), c clears the slot's cell and zone, Delete removes the entry. `v` is MapView's overview (`z` is the zone
+    here).
     """
 
     HELP_GROUP = "Scenario"
@@ -218,6 +219,10 @@ class ScenarioPlacer(FittedMap):
     def written_zone(self, a: tuple[int, int], b: tuple[int, int]) -> list:
         """The zone with corners `a` and `b` as the file writes it: corners sorted, the level 5th above the ground."""
         return R.zone_from_cells([min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])], self.grid)
+
+    def drags(self) -> bool:
+        """A mouse drag marks the zone while one is being marked (z, y, x); otherwise a click moves the entry."""
+        return self.zoning
 
     def zone_preview(self) -> list:
         """The cells of the zone being marked (from its first corner to the cursor)."""

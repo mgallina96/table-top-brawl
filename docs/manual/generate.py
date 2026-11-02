@@ -46,6 +46,7 @@ from fights.ui.editor import dialogs as editor_dialogs
 from fights.ui.editor import docs as editor_docs
 from fights.ui.editor import legend as editor_legend
 from fights.ui.editor import maps as editor_maps
+from fights.ui.editor import mappick as editor_mappick
 from fights.ui.editor import scenarios as editor_scenarios
 from fights.ui.editor import tiles as editor_tiles
 from fights.ui.editor import tournaments as editor_tournaments
@@ -187,6 +188,7 @@ EDITOR_MODULES = (
     E,
     editor_docs,
     editor_maps,
+    editor_mappick,
     editor_scenarios,
     editor_tiles,
     editor_dialogs,
@@ -200,6 +202,7 @@ EDITOR_SCREENS = [
     ("The map painter", ["MapPainter"]),
     ("The map form", ["MapForm"]),
     ("The scenario placer", ["ScenarioPlacer"]),
+    ("The map picker (the world form's pick buttons)", ["PickMap"]),
     ("The scenario form", ["ScenarioForm"]),
     ("The tileset form", ["TilesetForm"]),
     (
@@ -436,7 +439,7 @@ def campaign_fields_section() -> list[str]:
 
 
 def world_fields_section() -> list[str]:
-    """The `world-fields` section: the fields of a world file, its party, start, maps, entries and places."""
+    """The `world-fields` section: the fields of a world file, its party, start, maps, entries, places and roads."""
     names = [
         *S.WORLD_FIELDS,
         *(f"party.{k}" for k in S.PARTY_FIELDS),
@@ -444,6 +447,8 @@ def world_fields_section() -> list[str]:
         *(f"maps.{k}" for k in S.WORLD_MAP_FIELDS),
         *(f"entries.{k}" for k in S.WORLD_ENTRY_FIELDS),
         *(f"places.{k}" for k in S.PLACE_FIELDS),
+        *(f"roads.{k}" for k in S.ROAD_FIELDS),
+        *(f"ends.{k}" for k in S.ROAD_END_FIELDS),
     ]
     if missing := sorted(n for n in names if n not in W.FIELD_HELP):
         msg = f"generate.py: world fields with no help in world.FIELD_HELP: {missing}"

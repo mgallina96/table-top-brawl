@@ -1,6 +1,6 @@
 {
   "name": "Harbor County",
-  "briefing": "A river county and its harbor city: dogs in the back alleys, wolves in the park after dark.",
+  "briefing": "A river county, its harbor city and a fishing cove down the coast: dogs in the back alleys, wolves in the park after dark.",
   "party": {
     "size": 2
   },
@@ -32,6 +32,23 @@
           },
           "arrive": [
             1,
+            6
+          ]
+        },
+        {
+          "id": "to_the_cove",
+          "name": "Gull Cove",
+          "zone": [
+            20,
+            2,
+            21,
+            3
+          ],
+          "to": {
+            "map": "cove"
+          },
+          "arrive": [
+            6,
             6
           ]
         }
@@ -83,6 +100,13 @@
           }
         }
       ]
+    },
+    {
+      "id": "cove",
+      "map": "Gull Cove",
+      "turn": 1,
+      "sight": 4,
+      "entries": []
     }
   ],
   "places": [
@@ -110,6 +134,40 @@
       "peace": true,
       "briefing": "Low light, a jukebox nobody feeds and a bouncer by the door. Nobody looks up when you come in.",
       "lose_text": "The bouncer throws you out on the street."
+    }
+  ],
+  "roads": [
+    {
+      "id": "coast_road",
+      "name": "The coast road",
+      "ends": [
+        {
+          "map": "city",
+          "zone": [
+            19,
+            5,
+            19,
+            7
+          ],
+          "arrive": [
+            18,
+            6
+          ]
+        },
+        {
+          "map": "cove",
+          "zone": [
+            0,
+            3,
+            0,
+            5
+          ],
+          "arrive": [
+            1,
+            4
+          ]
+        }
+      ]
     }
   ]
 }

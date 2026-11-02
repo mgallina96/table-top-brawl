@@ -1,0 +1,41 @@
+{
+  "name": "Gull Cove",
+  "rows": [
+    "##############",
+    "#............#",
+    "#..####......#",
+    "R..####...~~~#",
+    "R.........~~~#",
+    "R.......~~~~~#",
+    "#.......~~~~~#",
+    "######E#######"
+  ],
+  "legend": {
+    "#": {
+      "name": "the cliffs",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true
+    },
+    ".": {
+      "name": "the cove's lanes",
+      "tags": []
+    },
+    "~": {
+      "name": "the cove",
+      "tags": [],
+      "blocks": true
+    },
+    "R": {
+      "name": "the coast road",
+      "tags": []
+    },
+    "E": {
+      "name": "the lane up to the county",
+      "tags": [
+        "exit"
+      ]
+    }
+  }
+}
