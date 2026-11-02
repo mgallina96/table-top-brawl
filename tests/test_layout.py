@@ -28,7 +28,7 @@ GLOBALS = {
     "ai.py": {"_CACHE", "_NEUTRAL_STYLES", "_MARCH", "_WORK"},
     "balance.py": {"_BUILDER", "_FEATURE_TAGS"},
     "expect.py": {"_CACHE"},
-    "resolve.py": {"path_searches"},
+    "resolve.py": {"path_searches", "path_cells"},
 }
 PACKAGE = paths.ROOT / "src" / "fights"
 BIN = Path(sys.executable).parent  # the venv's scripts folder: where uv sync installs the entry points
