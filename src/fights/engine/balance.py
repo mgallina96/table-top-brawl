@@ -2392,11 +2392,20 @@ def _campaign_library_errors() -> list[str]:
     return out
 
 
+def _world_library_errors() -> list[str]:
+    """library_errors(): every world lints clean, warnings too."""
+    out = []
+    for f in _files(R.WORLDS_PATH):
+        errors, warnings = world_lint(_read(f), f, creatures=R.common_creatures())
+        out += [f"{f.name}: {m}" for m in errors + warnings]
+    return out
+
+
 def library_errors() -> list[str]:
     """Every error the loaders and the lint find in the active library (resolve's folders), each naming its file.
 
     The common pools first (nothing else is read when they fail); the sheets, maps, scenarios and tilesets; then,
-    once those are clean, the tournaments and campaigns that name them.
+    once those are clean, the tournaments, campaigns and worlds that name them.
     """
     out = common_library_errors()
     if out:
@@ -2404,7 +2413,7 @@ def library_errors() -> list[str]:
     pool = R.common_actions()
     out += _sheet_library_errors(pool) + _map_library_errors(pool) + _scenario_library_errors()
     out += _tileset_library_errors()
-    return out or _tournament_library_errors() + _campaign_library_errors()
+    return out or _tournament_library_errors() + _campaign_library_errors() + _world_library_errors()
 
 
 def setting_errors(data: str | Path | None = None) -> tuple[list[str], list[str]]:

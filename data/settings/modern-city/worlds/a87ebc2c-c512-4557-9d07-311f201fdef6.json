@@ -1,0 +1,94 @@
+{
+  "name": "Harbor County",
+  "briefing": "A river county and its harbor city: dogs in the back alleys, wolves in the park after dark.",
+  "party": {
+    "size": 2
+  },
+  "start": {
+    "map": "county",
+    "at": [
+      3,
+      9
+    ]
+  },
+  "maps": [
+    {
+      "id": "county",
+      "map": "Harbor County",
+      "turn": 14,
+      "sight": 3,
+      "entries": [
+        {
+          "id": "to_the_city",
+          "name": "Harbor City",
+          "zone": [
+            15,
+            2,
+            17,
+            4
+          ],
+          "to": {
+            "map": "city"
+          },
+          "arrive": [
+            1,
+            6
+          ]
+        }
+      ]
+    },
+    {
+      "id": "city",
+      "map": "Harbor City",
+      "turn": 1,
+      "sight": 4,
+      "entries": [
+        {
+          "id": "alley_mouth",
+          "name": "The back alley",
+          "zone": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "to": {
+            "place": "back_alley"
+          }
+        },
+        {
+          "id": "park_gate",
+          "name": "The park",
+          "zone": [
+            14,
+            4,
+            14,
+            4
+          ],
+          "to": {
+            "place": "the_park"
+          }
+        }
+      ]
+    }
+  ],
+  "places": [
+    {
+      "id": "back_alley",
+      "name": "The back alley",
+      "scenario": "Dogs in the Alley",
+      "briefing": "Three guard dogs, off the chain, between you and the avenue.",
+      "win_text": "The dogs slink off and the alley is yours.",
+      "lose_text": "The dogs keep the alley.",
+      "done_text": "The alley is quiet; the dogs are gone."
+    },
+    {
+      "id": "the_park",
+      "name": "The park",
+      "scenario": "Wolves in the Park",
+      "win_text": "The wardens came in time.",
+      "lose_text": "You left the park to the wolves.",
+      "done_text": "The park is calm now."
+    }
+  ]
+}

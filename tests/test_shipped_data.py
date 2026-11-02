@@ -32,6 +32,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine import tilesets as T
+from fights.engine import world as W
 
 SKILL_REFS = paths.SKILL / "references"
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "data"  # the tests' own flat data root
@@ -44,6 +45,7 @@ KIND_PATH = {  # a kind (settings.KINDS) -> the module constant activate() sets 
     "scenarios": (R, "SCENARIOS_PATH"),
     "tournaments": (R, "TOURNAMENTS_PATH"),
     "campaigns": (R, "CAMPAIGNS_PATH"),
+    "worlds": (R, "WORLDS_PATH"),
     "tiles": (T, "TILES_PATH"),
     "actions": (R, "COMMON_PATH"),
 }
@@ -151,6 +153,13 @@ def test_every_shipped_campaign_loads(path):
     """A shipped campaign loads as the fight screen loads it (its steps' scenarios and sheets the setting's)."""
     record = C.load_campaign(path, R.SCENARIOS_PATH)
     assert record["steps"] and all(st["scenario_name"] for st in record["steps"])
+
+
+@pytest.mark.parametrize("path", kind_files(SET.default_id(paths.SHIPPED) or "", "worlds"), ids=lambda p: p.stem)
+def test_every_shipped_world_loads(path):
+    """A shipped world loads as the fight screen loads it (its maps and places' scenarios the setting's)."""
+    world = W.load_world(path)
+    assert world["maps"] and all(p["scenario_name"] for p in world["places"].values())
 
 
 @pytest.mark.parametrize("folder", ["actions", "objects"])
