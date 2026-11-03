@@ -24,8 +24,8 @@ from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
 from fights.present.fight.logic import FightLogic
 from fights.present.fight.parts import ButtonPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
-from fights.present.map.state import MapState
-from fights.present.presenter import WARNING, Presenter, Program
+from fights.present.map.state import MAP_BINDINGS, MapState
+from fights.present.presenter import WARNING, KeysPresenter, Presenter, Program
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -225,10 +225,20 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.exit(None)
 
+    def key_rows(self) -> list[tuple[str, list[tuple[str, str]]]]:
+        """The keys screen's groups, as fight.key_rows() builds them (but the Command palette row: no palette here)."""
+        out = []
+        for name, bindings in FK.KEY_GROUPS:
+            group = KY.binding_rows(bindings)
+            if name == "Map":
+                group += [("", FK.MAP_SUBLINE), *KY.binding_rows(MAP_BINDINGS)]
+            out.append((name, group))
+        return out
+
     def action_keys(self) -> None:
-        """`?`: the keys screen."""
+        """`?`: the keys screen (KeysPresenter, drawn as FightApp's KeysScreen), the fight's groups and the map's."""
         if self.ctx is not None:
-            self.ctx.show_keys()
+            self.ctx.push(KeysPresenter(self.key_rows()))
 
     def action_copy_log(self) -> None:
         """ctrl+c copies the text selected in the log (it never quits: that's ctrl+q)."""

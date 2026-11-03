@@ -323,3 +323,27 @@ def test_a_turn_in_chromium(chromium, tmp_path):
         page.mouse.click((x + 1) * cw, (y + 0.5) * lh)
         poll(page, lambda: fp.dest is not None)
         assert fp.dest == (ax, ay + 1)
+
+
+@pytest.mark.tui_fight
+def test_the_keys_screen_has_the_fight_screens_groups(tmp_path):
+    """`?` opens the keys screen with FightApp's groups and rows (the Command palette row, Textual's only, left out)."""
+    import asyncio
+
+    from fights.present.presenter import KeysPresenter
+    from tui import start
+
+    app = F.FightApp(**setup_of(tmp_path))
+    want = {}
+
+    async def go():
+        async with app.run_test(size=SIZE) as pilot:
+            await start(app, pilot)
+            want["rows"] = F.key_rows(app)
+
+    asyncio.run(go())
+    h = Harness(FightProgram(setup_of(tmp_path)), SIZE)
+    h.press("question_mark")
+    assert isinstance(h.presenter, KeysPresenter)
+    palette = [(name, [r for r in rows if r[1] != "Command palette"]) for name, rows in want["rows"]]
+    assert h.presenter.groups == palette

@@ -1215,7 +1215,7 @@ class MapPickScreen(ModalScreen):
 KEY_GROUPS: list[tuple[str, list[Binding]]] = [
     (name, [textual_binding(b) for b in group]) for name, group in FK.KEY_GROUPS
 ]
-MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
+MAP_SUBLINE = FK.MAP_SUBLINE  # the Map group's rows after it are MapView's own keys
 
 
 def binding_rows(app: App, bindings: Iterable[Binding]) -> list[tuple[str, str]]:

@@ -16,6 +16,7 @@ DETAILS = Panel("detailbox", "Details", "D")
 LOG = Panel("log|strip", "Log", "N")
 
 FIGHT_PANELS = (ACTIONS, MAP, SIDE, DETAILS, LOG)
+MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
 
 
 # The fight screen's keys, by what they are for (the keys screen, ?, lists them in this order). FightApp.BINDINGS is
