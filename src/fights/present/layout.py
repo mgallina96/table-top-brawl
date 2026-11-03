@@ -83,6 +83,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
 }
 DEFAULTS["selection"] = DEFAULTS["options"] | {"text-wrap": "nowrap"}
 COMPACT = {"border-top": "none", "border-bottom": "none"}  # a compact button's edges
+COMPACT_FIELD = {"border": "none", "height": "1", "padding": "0"}  # Input.-textual-compact
+COMPACT_TICK = {"border": "none", "padding": "0"}  # ToggleButton.-textual-compact
+COMPACT_CURRENT = {"border": "none", "padding": "0 1 0 0"}  # Select.-textual-compact > SelectCurrent
+COMPACT_CLASS = "-textual-compact"  # a compact choice's overlay carries it (OptionList.-textual-compact)
+COMPACT_OVERLAY = {"border": "none", "padding": "0"}  # its options aren't padded either
 DEFAULTS["map"] = {}
 DEFAULTS["log"] = {"overflow-y": "scroll", "background": "$surface", "color": "$foreground"}  # RichLog's
 DEFAULTS["grid"] = {"width": "1fr", "height": "1fr", "layout": "grid"}
@@ -524,7 +529,7 @@ class Node:
 
     def option_lines(self, option: K.Option, width: int) -> list[Text]:
         """An option's label as lines at `width` cells (its box's room taken off for a selection list)."""
-        width -= self.left_gutter + (2 if self.kind == "overlay" else 0)  # SelectOverlay: each option padded 0 1
+        width -= self.left_gutter + 2 * overlay_pad(self)  # SelectOverlay: each option padded 0 1 (compact: 0)
         return wrap(as_text(option.label), width, wraps=self.styles.wraps)
 
     @property
@@ -980,6 +985,13 @@ EDITOR_KINDS: dict[type, str] = {
 }
 
 
+def overlay_pad(node: Node) -> int:
+    """The cells each side of an overlay's options: 1 (SelectOverlay's `padding: 0 1`), 0 when compact; else 0."""
+    if node.kind != "overlay":
+        return 0
+    return 0 if node.comp is not None and COMPACT_CLASS in node.comp.classes.split() else 1
+
+
 def tree_depths(tree: K.Tree) -> list[tuple[K.TreeNode, int]]:
     """The shown nodes of `tree` in order, each with its depth (0: a top node)."""
     out: list[tuple[K.TreeNode, int]] = []
@@ -1006,7 +1018,10 @@ def part(kind: str, comp: K.Component, rules: dict[str, str], children: list[Nod
 
 def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
     """The node of an editor component and the widgets Textual composes it of (its parts)."""
-    rules = DEFAULTS[kind] | star | c.style
+    rules = DEFAULTS[kind] | star
+    if isinstance(c, K.Checkbox) and c.compact:
+        rules |= COMPACT_TICK
+    rules |= c.style
     node = Node(kind, c, Styles(rules), name=c.id)
     hidden = {"display": "none"}
     if isinstance(c, K.Tabs):
@@ -1031,9 +1046,8 @@ def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
         label = DEFAULTS["sellabel"] | c.parts.get("label", {})
         if c.value != K.BLANK:
             label |= {"color": "$foreground"} | c.parts.get("label-value", {})
-        current = part(
-            "selcur", c, DEFAULTS["selcur"], [part("sellabel", c, label), part("selarrow", c, DEFAULTS["selarrow"])]
-        )
+        cur = DEFAULTS["selcur"] | (COMPACT_CURRENT if c.compact else {})
+        current = part("selcur", c, cur, [part("sellabel", c, label), part("selarrow", c, DEFAULTS["selarrow"])])
         node.children = [current]
     return node
 
@@ -1063,6 +1077,8 @@ def build(c: K.Component, host: dict[str, str] | None = None) -> Node | None:
     rules = DEFAULTS[kind] | star
     if isinstance(c, K.Button) and c.compact:
         rules |= COMPACT  # `border: none !important`
+    if isinstance(c, K.Input) and c.compact:
+        rules |= COMPACT_FIELD
     if isinstance(c, K.Pane) and "pane" in c.classes.split():
         rules |= PANE_STYLE
     rules |= c.style
@@ -1175,13 +1191,15 @@ def overlays(laid: list[Laid], size: tuple[int, int], scroll: dict[str, int]) ->
             continue
         if lay.clip is not None and not lay.clip.contains(lay.region.x, lay.region.y):
             continue
-        listing = K.OptionList(options=comp.overlay, id=comp.id)
-        node = Node("overlay", listing, Styles(DEFAULTS["overlay"] | {"scrollbar-size-vertical": str(SCROLLBAR_SIZE)}))
+        listing = K.OptionList(options=comp.overlay, id=comp.id, classes=COMPACT_CLASS if comp.compact else "")
+        rules = DEFAULTS["overlay"] | {"scrollbar-size-vertical": str(SCROLLBAR_SIZE)}
+        node = Node("overlay", listing, Styles(rules | (COMPACT_OVERLAY if comp.compact else {})))
         node.part = "overlay"
         width = lay.content.width
         _, h, _ = node.box_model((width, size[1]), Fraction(width), Fraction(size[1]))
         height = int(h)
-        y = min(lay.region.y + SELECT_OVERLAY_TOP, max(0, size[1] - height))
+        top = 1 if comp.compact else SELECT_OVERLAY_TOP  # under its SelectCurrent: one row when compact
+        y = min(lay.region.y + top, max(0, size[1] - height))
         region = Rect(lay.content.x, y, width, height)
         before = len(out)
         place(node, region, out, None, scroll)

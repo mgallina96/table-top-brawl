@@ -526,6 +526,8 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: 
                 node.comp.style if node.comp is not None else {}
             ):
                 rules["border"] = "tall $border"
+            if isinstance(node.comp, K.Input) and node.comp.compact:
+                rules["border"] = "none"  # `border: none !important`
     if node.pane is not None and "pane" in node.pane.classes.split() and focus_within(node, state):
         rules["border"] = L.PANE_FOCUS_BORDER
     if node.kind == "log" and focus:
@@ -551,7 +553,8 @@ def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus
     kind = node.kind
     if kind in {"tree", "checkbox", "code"} and focus:
         rules["background-tint"] = TINT
-        if kind != "tree" and "border" not in (node.comp.style if node.comp is not None else {}):
+        compact = isinstance(node.comp, K.Checkbox) and node.comp.compact  # `border: none !important`
+        if kind != "tree" and not compact and "border" not in (node.comp.style if node.comp is not None else {}):
             rules["border"] = "tall $border"
     elif kind == "collapsible" and focus_within(node, state):
         rules["background-tint"] = TINT  # Collapsible:focus-within
@@ -571,9 +574,11 @@ def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus
     elif kind == "selcur" and node.comp is not None and state.focused == node.comp.id:
         comp = node.comp
         if not (isinstance(comp, K.Select) and comp.expanded):  # an open choice's focus is its overlay's
-            rules.update({"border": "tall $border", "background-tint": TINT})
+            compact = isinstance(comp, K.Select) and comp.compact  # `border: none !important`
+            rules.update({"border": "none" if compact else "tall $border", "background-tint": TINT})
     elif kind == "overlay" and focus:
-        rules.update({"background-tint": TINT, "border": "tall $border"})
+        compact = node.comp is not None and L.COMPACT_CLASS in node.comp.classes.split()
+        rules.update({"background-tint": TINT, "border": "none" if compact else "tall $border"})
 
 
 # ============================================================================ drawing
@@ -1198,9 +1203,8 @@ def draw_checkbox(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L
     if on:
         label |= parts.get("label-on", {})
     cells = [composed(st, button).cell(ch) for ch in ("[x]" if on else "[ ]")]
-    if comp.label:
-        look = composed(st, label)
-        cells += [look.cell(ch) for ch in f" {comp.label} "]
+    look = composed(st, label)
+    cells += [look.cell(ch) for ch in f" {comp.label} "]  # the label padded a cell each side, even an empty one
     c = lay.content
     if len(cells) > c.width:  # text-overflow: ellipsis
         cells = [*cells[: max(0, c.width - 1)], cells[min(len(cells), c.width) - 1]._replace(char="…")]
@@ -1227,8 +1231,9 @@ def draw_overlay(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.
     highlighted = state.highlights.get(comp.id or "")
     c = lay.content
     offset = 0 if highlighted is None else max(0, highlighted - c.height + 1)
-    listing = K.OptionList(options=comp.options, highlighted=highlighted, id=comp.id)
+    listing = K.OptionList(options=comp.options, highlighted=highlighted, id=comp.id, classes=comp.classes)
     rows = option_rows(lay.node, c.width)
+    pad = L.overlay_pad(lay.node)
     for y in range(c.height):
         at = offset + y
         if at >= len(rows):
@@ -1238,7 +1243,8 @@ def draw_overlay(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.
             st, state, L.Node("overlay", listing, lay.node.styles, part="overlay"), index, listing.options[index]
         )
         text = Text(line.plain, style="dim") if index == 0 and comp.options[0].id == K.BLANK else line
-        grid.write(c.x, c.y + y, [look.cell(" "), *text_cells(text, look, c.width - 2), look.cell(" ")], clip)
+        side = [look.cell(" ")] * pad
+        grid.write(c.x, c.y + y, [*side, *text_cells(text, look, c.width - 2 * pad), *side], clip)
     if lay.scrollbar is not None:
         draw_scrollbar(grid, lay, offset, clip)
 

@@ -419,6 +419,7 @@ class Input(Component):
     value: str = ""
     placeholder: str = ""
     type: str = "text"
+    compact: bool = False  # no border, one row (Input(compact=True))
 
     @property
     def focusable(self) -> bool:
@@ -442,6 +443,7 @@ class Select(Component):
     prompt: str = "Select"
     allow_blank: bool = True
     expanded: bool = False
+    compact: bool = False  # its current value without a border (Select(compact=True))
 
     @property
     def focusable(self) -> bool:
@@ -466,6 +468,7 @@ class Checkbox(Component):
 
     label: str = ""
     value: bool = False
+    compact: bool = False  # no border, no padding (Checkbox(compact=True))
 
     @property
     def focusable(self) -> bool:
