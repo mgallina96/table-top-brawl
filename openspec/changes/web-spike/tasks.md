@@ -33,8 +33,8 @@
 
 - [ ] 3.1 `web/client/`: Vite + TypeScript + Svelte 5 project; `npm run build` writes `src/fights/web/static/` and
   `static/build.json` (the sources' hash); the bundle committed; a test that the hash matches `web/client/src/`
-- [ ] 3.2 Cascadia Mono (the woff2 from Microsoft's cascadia-code release, not the system copy) and its licence in
-  the bundle; `src/fights/web/theme.py` writing `theme.css` from Textual's
+- [ ] 3.2 Fira Code (the woff2 from the tonsky/FiraCode release, not a system copy) and its licence in the bundle,
+  ligatures on in the panes; `src/fights/web/theme.py` writing `theme.css` from Textual's
   `textual-dark` variables
 - [ ] 3.3 The shell: measure a cell, send the size on load and resize, place the panes in cells, borders and border
   titles as Textual's, spans as `<span>`s, keys sent (with the browser's own left alone), the session id in session

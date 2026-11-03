@@ -19,7 +19,7 @@ screen, the Textual baseline benchmarks, and a go or no-go.
   presenter in Python built from the engine's replay and the fight screen's drawing functions, and the client in
   `web/client/` (TypeScript, Vite, Svelte 5) whose built bundle is committed under `src/fights/web/static/`, so
   running it never needs Node.
-- **The look**: Cascadia Mono bundled, layout in cells (the client measures how many fit the window and the server lays
+- **The look**: Fira Code bundled (the user's terminal font), one theme (`textual-dark`, the `dark` tileset), layout in cells (the client measures how many fit the window and the server lays
   them out with `screen_layout()`), Textual's theme tokens exported to CSS variables, borders and border titles as
   Textual draws them, the map drawn cell by cell on a canvas from the same `map_text()` output the Textual map shows.
 - **A first presenter seam**: the roster's lines become a pure function of the fight (`roster_text()`), which the

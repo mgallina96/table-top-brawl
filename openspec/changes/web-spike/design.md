@@ -45,8 +45,8 @@ only for working on the client. The served page is the bundle, so a stale bundle
 that the bundle's recorded source hash matches `web/client/src/` (the build writes `static/build.json` with it).
 
 **One presenter for the replay, in `src/fights/web/replay.py`.** It holds the states (opening, then one per entry,
-built once with `apply_entry()`), the entry shown, the size in cells, the tileset (`dark`, as the Textual app on a
-dark theme) and the side colours (given out as `FightApp` does, by `palette_of()` and `side_color()`). `view()` returns
+built once with `apply_entry()`), the entry shown, the size in cells, the tileset (`dark`: v3 has one theme, Textual's
+`textual-dark` with the `dark` tileset) and the side colours (given out as `FightApp` does, by `palette_of()` and `side_color()`). `view()` returns
 the panes as plain data; `handle(event)` returns the next view or a patch. It never touches a `Session` that writes.
 It is the seed of `ui-presenters-core`, not its design.
 
@@ -70,7 +70,7 @@ and `patch` (entry, the panes that changed, the map cells that changed) and `err
 id, token), `key` (Textual's key names: `left`, `right`, `home`, `end`), `resize` (cols, rows) and `click` (pane,
 cell; no-op in the replay, there to exercise the path). Versioned so wave 2 can change it.
 
-**Cells in the browser.** The client measures one character of Cascadia Mono at the page's font size (a hidden span),
+**Cells in the browser.** The client measures one character of Fira Code at the page's font size (a hidden span),
 works out how many columns and rows fit the window, sends them, and places every pane absolutely in cell units
 (`left: Xch`, `top: calc(Y * var(--line))`). Borders are drawn as Textual draws them by default (a round border in the
 panel's colour, the title on the top edge), with CSS borders sized to half a cell so a pane's content starts on the
@@ -80,8 +80,13 @@ same cell it does in Textual.
 `textual-dark` theme for its CSS variables (`App.get_css_variables()` on an unmounted app with that theme) and writes
 them to `web/client/src/theme.css`. Only the tokens the panes use are kept.
 
-**Cascadia Mono** (SIL OFL), as Windows Terminal draws Textual today on this machine; its box-drawing and block glyphs
-cover the tilesets. The licence ships beside the font in the bundle.
+**Fira Code** (SIL OFL), the font the user's terminal draws Textual in today, so the reference and the web viewer
+match; its box-drawing and block glyphs cover the tilesets. Ligatures stay on in the HTML panes, as the terminal draws
+them; the map is drawn cell by cell on the canvas, so no ligature can join two cells (the tilesets' glyph pairs have
+none to join). The licence ships beside the font in the bundle.
+
+**One theme.** v3 has a single theme: `textual-dark` with the `dark` tileset. No light theme, no theme switching;
+the spike exports and draws only that one.
 
 **The LAN token.** `--lan` binds `0.0.0.0` and makes a token with `secrets.token_urlsafe(16)`, printed in the URL;
 `hello` must carry it or the socket is closed with code 4401. Localhost asks for none.

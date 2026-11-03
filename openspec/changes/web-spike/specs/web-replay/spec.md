@@ -109,8 +109,8 @@ the last entry.
 
 ### Requirement: The client draws it in the browser
 
-The client SHALL draw the panes in HTML in the bundled Cascadia Mono, sized and placed in cells (one cell: one
-character wide, one line high), with Textual's theme tokens as CSS variables and borders and border titles as the
+The client SHALL draw the panes in HTML in the bundled Fira Code, sized and placed in cells (one cell: one
+character wide, one line high), with the one theme's tokens (Textual's `textual-dark`) as CSS variables and borders and border titles as the
 fight screen draws them; the map SHALL be drawn on a canvas, cell by cell. It SHALL send the window's size in cells
 on load and on every resize, and every key press that isn't the browser's own.
 

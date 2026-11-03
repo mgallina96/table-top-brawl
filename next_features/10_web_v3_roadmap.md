@@ -22,6 +22,9 @@ parity. Images, layers and the rest come in v3.x, on top of a front end already 
   peace, the DM app and the editor. It ships when all of it is at parity.
 - **The Textual UI is the reference until parity, then deleted.** It runs side by side with the web version for
   comparison, screen by screen, and is removed at the cut-over. Only one front end is ever developed further.
+- **One theme** (2026-11-03): Textual's `textual-dark` with the `dark` tileset. The light theme, the `light` tileset
+  and theme switching go at the cut-over; a single look makes designing the graphics far simpler.
+- **Fira Code**, the font the terminal draws the game in today (SIL OFL), with its ligatures.
 - **No terminal emulation.** No xterm.js and no textual-serve: the client is HTML and CSS for the panels and a canvas
   for the map.
 
@@ -160,10 +163,11 @@ implementers at `-n 8` at most).
 - Image tilesets: a tile gains an `image` (sprite) beside its glyph; glyphs stay the fallback.
 - Portraits and icons: in the fight's roster sidebar, the party pane, NPC dialogue.
 - Real layers: fog of war, the risk heat, the DM's overlays, threat and sight as transparent layers over the tiles.
+- Day and night as tilesets: the game's clock (day, night) picks the tileset the world and its places are drawn with,
+  reusing the tilesets feature, in place of a UI theme.
 - Smooth motion between cells, proportional fonts in the prose panels (narration, briefings, dialogue).
 
 ## Open questions for the spike
 
 - The client framework: Svelte 5 or Preact.
-- The font, and its licence for bundling (JetBrains Mono and Cascadia Mono are both OFL).
 - Whether the built bundle is committed (proposed) or built by CI.
