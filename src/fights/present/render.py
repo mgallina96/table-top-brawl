@@ -447,6 +447,8 @@ class DrawState:
     selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # a log's, by id
     highlights: dict[str, int | None] = field(default_factory=dict)  # each open choice's overlay highlight, by id
     field_selected: str | None = None  # the text field whose whole text is selected
+    focus_path: set[int] | None = None  # the laid-out nodes holding the focus, by id() (draw() fills it)
+    rules: dict[int, dict[str, str]] = field(default_factory=dict)  # each node's effective rules, once a draw
 
 
 # ============================================================================ the styles of a node
@@ -518,7 +520,25 @@ def has_focus(node: L.Node, state: DrawState) -> bool:
 
 def focus_within(node: L.Node, state: DrawState) -> bool:
     """Whether `node` or something inside it has the focus."""
+    if state.focus_path is not None:
+        return id(node) in state.focus_path
     return any(has_focus(n, state) for n in node.walk())
+
+
+def focus_path(root: L.Node, state: DrawState) -> set[int]:
+    """The nodes that have the focus or hold one that has it, by id() (what focus_within() asks)."""
+    out: set[int] = set()
+
+    def visit(node: L.Node) -> bool:
+        inside = has_focus(node, state)
+        for c in node.children:
+            inside = visit(c) or inside
+        if inside:
+            out.add(id(node))
+        return inside
+
+    visit(root)
+    return out
 
 
 def hovered(node: L.Node, state: DrawState) -> bool:
@@ -528,7 +548,9 @@ def hovered(node: L.Node, state: DrawState) -> bool:
 
 def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: PLR0912  one case per widget kind
     """A node's CSS rules with the pseudo-classes that apply now (:focus, :focus-within, :hover, a variant)."""
-    rules = dict(node.styles.rules)
+    if (done := state.rules.get(id(node))) is not None:
+        return done
+    rules = state.rules[id(node)] = dict(node.styles.rules)
     focus = has_focus(node, state)
     if node.kind == "button":
         variant = node.comp.variant if isinstance(node.comp, K.Button) else "default"
@@ -613,6 +635,9 @@ def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus
         if not (isinstance(comp, K.Select) and comp.expanded):  # an open choice's focus is its overlay's
             compact = isinstance(comp, K.Select) and comp.compact  # `border: none !important`
             rules.update({"border": "none" if compact else "tall $border", "background-tint": TINT})
+    elif kind == "sellabel" and isinstance(node.comp, K.Select) and node.comp.value != K.BLANK:
+        looks = {k: v for k, v in node.comp.parts.get("label-value", {}).items() if k in L.LOOK_KEYS}
+        rules.update({"color": "$foreground"} | looks)  # SelectCurrent.-has-value Static#label
     elif kind == "overlay" and focus:
         compact = node.comp is not None and L.COMPACT_CLASS in node.comp.classes.split()
         rules.update({"background-tint": TINT, "border": "none" if compact else "tall $border"})
@@ -625,6 +650,8 @@ def draw(layout: L.Layout, state: DrawState, program: Program | None = None) -> 
     """The cells of `layout` drawn with `state` (the dialog's backdrop over `state.beneath` when it's a modal)."""
     cols, rows = layout.size
     grid = Grid(cols, rows)
+    state.focus_path = focus_path(layout.root, state)
+    state.rules = {}
     parents: dict[int, L.Node] = {}
     for n in layout.root.walk():
         for c in n.children:
@@ -1446,14 +1473,22 @@ MAP_KIND = "map"  # the layout's kind of a kit Map
 
 
 def footer_keys(
-    presenter: Presenter, program_bindings: Iterable[KY.Binding], focused_kind: str | None
+    presenter: Presenter,
+    program_bindings: Iterable[KY.Binding],
+    focused_kind: str | None,
+    view: K.Component | None = None,
 ) -> list[tuple[str, str]]:
-    """The footer's keys as (key shown, description): footer_bindings()'."""
-    return [(KY.key_display(b), b.description) for b in footer_bindings(presenter, program_bindings, focused_kind)]
+    """The footer's keys as (key shown, description): footer_bindings()' (`view`: the presenter's, when drawn)."""
+    return [
+        (KY.key_display(b), b.description) for b in footer_bindings(presenter, program_bindings, focused_kind, view)
+    ]
 
 
 def footer_bindings(
-    presenter: Presenter, program_bindings: Iterable[KY.Binding], focused_kind: str | None
+    presenter: Presenter,
+    program_bindings: Iterable[KY.Binding],
+    focused_kind: str | None,
+    view: K.Component | None = None,
 ) -> list[KY.Binding]:
     """The bindings Textual's Footer shows, in its order.
 
@@ -1467,7 +1502,7 @@ def footer_bindings(
         from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
 
         chain.append(list(MAP_BINDINGS))
-    chain.extend(KY.scoped_chain(presenter))  # the panes holding the focus, innermost first
+    chain.extend(KY.scoped_chain(presenter, view))  # the panes holding the focus, innermost first
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
     if presenter.MODAL:
@@ -1601,7 +1636,7 @@ def draw_screen(
         toasts=list(toasts or []),
         title=title,
         sub_title=sub,
-        footer_keys=footer_keys(top, program.BINDINGS, focused.node.kind if focused is not None else None),
+        footer_keys=footer_keys(top, program.BINDINGS, focused.node.kind if focused is not None else None, view),
         palette=program.PALETTE,
         beneath=beneath,
         mouse=st.mouse,

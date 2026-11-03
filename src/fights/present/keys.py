@@ -148,12 +148,15 @@ def binding_for(bindings: Iterable[Binding], key: str, *, priority: bool | None 
     return next((b for b in bindings if key in b.keys and (priority is None or b.priority == priority)), None)
 
 
-def scoped_chain(presenter: Presenter) -> list[list[Binding]]:
-    """The bindings of the panes holding the focused component, the innermost first (what Textual's chain holds)."""
+def scoped_chain(presenter: Presenter, root: K.Component | None = None) -> list[list[Binding]]:
+    """The bindings of the panes holding the focused component, the innermost first (what Textual's chain holds).
+
+    `root`: the presenter's view when the caller has it.
+    """
     cid = presenter.focused
     if not cid:
         return []
-    root = presenter.view()
+    root = presenter.view() if root is None else root
     up = K.parents(root)
     node = K.find(root, cid)
     out = []
@@ -164,12 +167,15 @@ def scoped_chain(presenter: Presenter) -> list[list[Binding]]:
     return out
 
 
-def scoped_binding(presenter: Presenter, component: K.Component, key: str) -> Binding | None:
+def scoped_binding(
+    presenter: Presenter, component: K.Component, key: str, root: K.Component | None = None
+) -> Binding | None:
     """The binding on `key` of the innermost pane holding `component` that binds it, or None.
 
     A pane's bindings act while the focus is inside it, the innermost first (a Textual widget's own BINDINGS).
+    `root`: the presenter's view when the caller has it.
     """
-    root = presenter.view()
+    root = presenter.view() if root is None else root
     up = K.parents(root)
     node = K.find(root, component.id) if component.id else None
     while node is not None:

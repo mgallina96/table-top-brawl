@@ -11,6 +11,8 @@ import sys
 from starlette.testclient import TestClient
 
 from fights import editor as E
+from fights.present import layout as L
+from fights.present import render as RD
 from fights.present.editor import presenter as EP
 from fights.web import host as H
 from fights.web import server as SV
@@ -94,3 +96,26 @@ def test_a_map_is_not_here_yet_in_the_tab(data):
     shown = regions(view) if view["type"] == "view" else regions(s.view_message())
     assert any("Maps aren't in the web version yet" in text_of(r) for r in shown.values())
     assert not s.toasts
+
+
+def test_the_layout_is_kept_while_nothing_moves(data):
+    """The web host lays the editor out again only when something laid out changes: a typed character keeps the
+    layout (its nodes drawing the new value), a section opened lays it out anew; both draw what a fresh layout does."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    p.focused = "f-name"
+    s.handle({"type": "text", "text": "y"})  # the first edit marks the record unsaved: the title and the tree change
+    first = s.layout()
+    s.handle({"type": "text", "text": "z"})
+    kept = s.layout()
+    assert kept is first
+    fresh = L.lay_out(p.view(), *SIZE, scroll=s.top.state.scroll)
+    assert kept.rects == fresh.rects
+    grid, _ = s.draw()
+    states = {id(f.presenter): f.state for f in s.stack}
+    again, _ = RD.draw_screen([p], s.program, SIZE, states, layout=fresh)
+    assert grid.text() == again.text() and any("z" in row for row in grid.text())
+    p.focused = "sec-requirements"
+    s.handle({"type": "key", "key": "enter"})
+    assert s.layout() is not kept

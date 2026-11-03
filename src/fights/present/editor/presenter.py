@@ -884,12 +884,18 @@ class EditorPresenter(Presenter):
     def confirm(self, text: str, yes: str, go: object) -> None:
         """A yes / cancel question; `go()` on yes."""
         if self.ctx is not None:
-            self.ctx.push(ConfirmPresenter(text, yes), lambda ok: go() if ok else None)  # type: ignore[operator]
+            self.ctx.push(ConfirmPresenter(text, yes), lambda ok: self.answered(go if ok else None))
 
     def ask(self, asks: list[Ask], heading: str, check: object, done: object) -> None:
         """A dialog asking for `asks`; `done(values)` once `check(values)` has no objection."""
         if self.ctx is not None:
-            self.ctx.push(AskPresenter(asks, heading, check), lambda v: done(v) if v else None)  # type: ignore[operator]
+            self.ctx.push(AskPresenter(asks, heading, check), lambda v: self.answered(lambda: done(v) if v else None))
+
+    def answered(self, then: object) -> None:
+        """A dialog's answer: `then()` (None: nothing), and the view built again."""
+        if then is not None:
+            then()  # type: ignore[operator]
+        self.touch()
 
     def action_export(self) -> None:
         """Export (ctrl+e): not in the web version yet."""
@@ -1000,8 +1006,43 @@ class EditorPresenter(Presenter):
 
     # ------------------------------------------------------------------ the view
 
+    # ------------------------------------------------------------------ the view, built once per change
+
+    def touch(self) -> None:
+        """The state changed: the next view() builds the screen again."""
+        self.version = getattr(self, "version", 0) + 1
+
+    def handle(self, event: EV.Event) -> bool:
+        """Presenter.handle(), the view built again after it (whatever the event changed)."""
+        self.touch()
+        try:
+            return super().handle(event)
+        finally:
+            self.touch()
+
+    @property
+    def focused(self) -> str | None:
+        """The id of the focused component (Presenter's)."""
+        return Presenter.focused.fget(self)  # type: ignore[attr-defined]
+
+    @focused.setter
+    def focused(self, target: str | None) -> None:
+        """Presenter's, the view built again after (the help line and the footer follow the focus)."""
+        Presenter.focused.fset(self, target)  # type: ignore[attr-defined]
+        self.touch()
+
     def view(self) -> K.Root:
-        """The editor's screen (EditorApp.compose())."""
+        """The editor's screen (EditorApp.compose()), built once per change of the state (touch())."""
+        version = getattr(self, "version", 0)
+        cached = getattr(self, "cached_view", None)
+        if cached is not None and cached[0] == version:
+            return cached[1]
+        root = self.build_view()
+        self.cached_view = (version, root)
+        return root
+
+    def build_view(self) -> K.Root:
+        """The editor's screen, built from the state."""
         self.index.clear()
         tree_pane = K.Pane(title=TREE.title, key=TREE.key, body=(self.tree(),), classes="")
         tools = K.Grid(

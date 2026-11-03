@@ -101,6 +101,7 @@ class Frame:
     state: RD.ScreenState = field(default_factory=RD.ScreenState)
     highlights: dict[str, int | None] = field(default_factory=dict)  # each list's highlight last drawn
     cursors: dict[str, int] = field(default_factory=dict)  # each text field's cursor
+    layouts: L.LayoutCache = field(default_factory=L.LayoutCache)  # its last layout, kept while nothing moves
 
 
 class WebContext:
@@ -638,7 +639,8 @@ class Session:
     def layout(self) -> L.Layout:
         """The top screen laid out at the session's size."""
         frame = self.top
-        return L.lay_out(frame.presenter.view(), *self.size, modal=frame.presenter.MODAL, scroll=frame.state.scroll)
+        view = frame.presenter.view()
+        return frame.layouts.lay_out(view, *self.size, modal=frame.presenter.MODAL, scroll=frame.state.scroll)
 
     def draw(self) -> tuple[RD.Grid, L.Layout]:
         """The screen drawn at the session's size, and its layout."""
