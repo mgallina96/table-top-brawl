@@ -61,6 +61,7 @@ class TestSeededDice:
             "attack", "defense", "damage", "heal", "nerve", "pass_out", "yield", "hold_damage", "resist",
             "cell_check", "cell_damage", "fall_check", "fall_damage", "initiative", "spread", "use", "use_check",
             "gear_check", "mend_check", "encounter", "encounter_pick", "camp_cell", "lock_check", "roam", "roam_spawn",
+            "haggle",
         }
 
     def test_recording(self, jab_pair):
