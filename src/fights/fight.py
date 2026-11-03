@@ -388,6 +388,10 @@ class FightDialog(PresenterModal):
         self.fight_changed()
         return taken
 
+    def on_resize(self, ev: events.Resize) -> None:
+        """The screen's size, to the dialog's presenter (the map picker's preview, placement's window)."""
+        self.deliver(EV_P.Resized(ev.size.width, ev.size.height))
+
     def after_map(self) -> None:
         """The dialog's map acted (a cell picked): its events, then the fight screen below drawn again."""
         super().after_map()
@@ -895,6 +899,7 @@ class FightApp(PresenterApp):
 
     def push_dialog(self, base: type[PresenterModal], dialog: Presenter, done: Callable[..., None]) -> None:
         """The fight dialog `dialog` drawn as a `base` screen; `done(its answer)`, then the fight drawn again."""
+        dialog.handle(EV_P.Resized(self.size.width, self.size.height))  # its first view at the screen's size
         self.push_screen(dialog_screen(base, dialog), self.after_dialog(done))
 
     def open_map_pick(self, done: Callable[[str | None], None]) -> None:
@@ -1042,6 +1047,10 @@ class ViewScreen(PresenterScreen):
             raise AttributeError(name)
         return getattr(made, name)
 
+    def on_resize(self, ev: events.Resize) -> None:
+        """The screen's size, to the presenter (its panes' arithmetic)."""
+        self.deliver(EV_P.Resized(ev.size.width, ev.size.height))
+
     def on_mount(self) -> None:
         """The app's tileset for a presenter given none (a campaign's slot screen draws with the campaign's)."""
         if getattr(self.presenter, "tileset", "") is None and getattr(self.app, "tileset", None) is not None:
@@ -1067,6 +1076,12 @@ class SlotScreen(ViewScreen):
     PRESENTER = Slots
     HELP_GROUP = Slots.HELP_GROUP
     BINDINGS: ClassVar[list[BindingType]] = screen_bindings(Slots)
+
+    def action_present(self, key: str) -> None:
+        """A binding of the slots': Enter in an open list is the list's (it picks; Textual's overlay holds its highlight)."""
+        if key == "enter" and any(w.expanded for w in self.query(Select)):
+            raise SkipAction
+        super().action_present(key)
 
     def picks(self) -> list:
         """The sheet path picked in each slot (Select.NULL when empty, as the native screen's Selects said)."""
