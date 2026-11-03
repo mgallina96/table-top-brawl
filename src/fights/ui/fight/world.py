@@ -6,7 +6,8 @@ with the party as one token, fog over what the party hasn't seen, the clock, the
 a place picks its fighters on the campaign's slot screen; the place is played as a `PlaceApp` (the campaign's
 `StepApp` reporting to the chronicle through `PlaceStep`), then the world screen again, one app at a time. `--resume`
 on a chronicle's folder calls `resume_world()`: the world screen, or the place in progress. The chronicle is the
-engine's `Chronicle` (src/fights/engine/world.py).
+engine's `Chronicle` (src/fights/engine/world.py). `j` opens the journal (`JournalScreen`): the arcs started, their
+story so far, what is pending where; the entries to a place with a pending arc step are marked on the map.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from textual.widgets import Footer, Header, OptionList, Static
 from textual.widgets.option_list import Option
 
 from fights import fight as F
+from fights.engine import arcs as AR
 from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
@@ -48,6 +50,7 @@ DM_TITLE = "Brawl · DM view"
 TOKEN = ("@@", "bold reverse")  # the party on the map
 GROUP_STYLE = "bold red"  # a roaming group's token on the map
 GROUP_STYLE_OUT = "dim red"  # one the player doesn't see (the DM view: beaten, asleep)
+STORY_MARK = ("!!", "bold magenta")  # an entry into a place where an arc's step is pending
 REFRESH = 1.0  # seconds between two looks for entries another process appended
 WORLD_CSS = """
 #worldpanes { height: 1fr; }
@@ -60,6 +63,8 @@ WORLD_CSS = """
 #wmsg { height: 1; color: $warning; padding: 0 1; }
 TendScreen { align: center middle; }
 #tendlist { width: 70; height: auto; max-height: 20; border: round $warning; }
+JournalScreen { align: center middle; }
+#journalbox { width: 90; height: auto; max-height: 90%; border: round $warning; background: $surface; padding: 0 1; }
 """
 
 
@@ -125,8 +130,10 @@ class PlaceApp(FC.StepApp):
             return
         statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
         fates = OB.preset_fates(self.sc, dict(self.session.state.fighters))
-        npcs = self.step.chron.npc_facts(self.session.state, self.sc.refs, self.sc.fled, self.step.names)
-        self.step.chron.record_place(self.sc.outcome, statuses, fates, npcs=npcs)
+        chron = self.step.chron
+        arc_step = (chron.state["current"] or {}).get("arc")  # an arc's step: the place's people aren't in it
+        npcs = None if arc_step else chron.npc_facts(self.session.state, self.sc.refs, self.sc.fled, self.step.names)
+        chron.record_place(self.sc.outcome, statuses, fates, npcs=npcs)
 
 
 # ---------------------------------------------------------------------------- what the world screen shows
@@ -150,7 +157,7 @@ def world_map_text(
     grid = W.grid_of(chron.world, mid)
     party = W.cell_of(chron.state["at"]["cell"])
     overlay = MV.heat_overlay(grid) if dm else None
-    marks = {**group_marks(chron, dm=dm), party: TOKEN}
+    marks = {**story_marks(chron, dm=dm), **group_marks(chron, dm=dm), party: TOKEN}
     homes = {c for g in W.groups_of(chron.world, mid) for c in W.zone_cells(g["home"])} if dm else ()
     drawn = MV.map_text(grid, [], shade=shade, cursor=cursor, marks=marks, tileset=tileset, overlay=overlay, zone=homes)
     if dm:
@@ -162,6 +169,21 @@ def world_map_text(
             out.append("\n")
         for x in range(grid["w"]):
             out.append_text(line[2 * x : 2 * x + 2] if (x, y) in seen else Text("  "))
+    return out
+
+
+def story_marks(chron: W.Chronicle, *, dm: bool = False) -> dict[tuple[int, int], tuple[str, str]]:
+    """The entries of the party's map into a place with an arc step pending: their first cell (when seen) marked."""
+    s = chron.state
+    m = chron.world["maps"].get(s["at"]["map"])
+    places = AR.pending_places(s, chron.world)
+    seen = W.seen_of(s, s["at"]["map"])
+    out = {}
+    for e in m["entries"] if m else []:
+        if e["to"].get("place") in places:
+            cell = W.zone_cells(e["zone"])[0]
+            if dm or cell in seen:
+                out[cell] = STORY_MARK
     return out
 
 
@@ -296,6 +318,7 @@ def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
     seen = W.seen_of(s, s["at"]["map"])
     out = Text()
     here = W.entry_at(s, chron.world)
+    stories = AR.pending_places(s, chron.world)
     for e in m["entries"] if m else []:
         if not dm and not any(c in seen for c in W.zone_cells(e["zone"])):
             continue
@@ -303,6 +326,8 @@ def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
         out.append(e["name"], "bold")
         out.append(f"  {zone_words(e['zone'])}", "dim")
         pid = e["to"].get("place")
+        if pid in stories:
+            out.append(f"  {STORY_MARK[0]} {AR.arc_of(chron.world, stories[pid][0])['name']}", STORY_MARK[1])
         if dm:
             target = f"place {pid}" if pid else f"map {e['to']['map']}"
             done = "  done" if pid in s["done"] else ""
@@ -360,7 +385,7 @@ def log_text(chron: W.Chronicle) -> Text:
                 won = h["result"] == "win"
                 out.append(f"{h['name']}: {'won' if won else 'lost'}", "bold green" if won else "bold red")
                 out.append(f"  ({W.clock_text(h['clock'])})\n", "dim")
-                if h.get("text"):
+                if h.get("text") and not h.get("arc"):  # an arc step's text is in its words below
                     out.append(f"   {h['text']}\n")
         else:
             line = entry_line(chron, row)
@@ -410,6 +435,7 @@ class WorldApp(PanelKeys, App):
         Binding("r", "trade", "Trade"),
         Binding("u", "undo", "Undo"),
         Binding("a", "toggle", "AI or you"),
+        Binding("j", "journal", "Journal"),
         Binding("D", "dm", "DM view"),
         Binding("ctrl+q", "quit", "Quit", priority=True),
         Binding("question_mark", "keys", "Keys"),
@@ -549,7 +575,7 @@ class WorldApp(PanelKeys, App):
         if why is not None:
             self.say(why)
             return
-        peaceful = self.chron.world["places"][here["to"]["place"]].get("peace")
+        peaceful = self.chron.fight_at(here["to"]["place"])["peace"]  # an arc's step there: a straight fight
         screen = None if peaceful else self.slot_screen(here["to"]["place"])
         if (screen is None and not peaceful) or not any(self.chron.sheets_found().values()):
             self.say("nobody of the party can go in")
@@ -576,9 +602,9 @@ class WorldApp(PanelKeys, App):
         living = [n for n in chron.living() if found.get(n)]
         if not living:
             return None
-        place = chron.world["places"][pid]
-        sc = R.load_scenario(place["scenario"])
-        mine = [s for s in sc["slots"] if s.get("side") == place["side"]][: len(living)]
+        fight = chron.fight_at(pid)  # the place's own scenario, or the arc step pending there
+        sc = R.load_scenario(fight["scenario"])
+        mine = [s for s in sc["slots"] if s.get("side") == fight["side"]][: len(living)]
         options = [(chron.name_of(n), str(Path(chron.sheet_for(n)).resolve())) for n in living]
         given = [p for _, p in options[: len(mine)]]
         return F.SlotScreen(sc | {"slots": mine}, options, given, back=True)
@@ -672,6 +698,11 @@ class WorldApp(PanelKeys, App):
         self.chron.set_control(fid, T.PLAYER if self.chron.control.get(fid) == T.AI else T.AI)
         self.draw()
 
+    def action_journal(self) -> None:
+        """`j`: the journal (the arcs started, their story so far, what is pending where)."""
+        if not self.busy():
+            self.push_screen(JournalScreen(journal_text(self.chron, dm=self.dm)))
+
     def action_dm(self) -> None:
         """`D`: the DM view (every cell, every entry with its ids) on or off."""
         if self.busy():
@@ -688,6 +719,92 @@ class WorldApp(PanelKeys, App):
         if getattr(self.screen, "HELP_GROUP", None) and self.screen is not self.screen_stack[0]:
             groups.insert(0, (self.screen.HELP_GROUP, F.binding_rows(self, type(self.screen).BINDINGS)))
         self.push_screen(F.KeysScreen(groups))
+
+
+def journal_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
+    """The journal: per arc started (the world's order), its name, its story so far, then what is next or its end.
+
+    What is next: the pending step's briefing, its place's name and, with a deadline, the night it is due; a stalled
+    arc says so. The DM view adds the arc's and the steps' ids.
+    """
+    s, world = chron.state, chron.world
+    have = AR.states(s)
+    order = [a["id"] for a in AR.arcs_of(world) if a["id"] in have] + [a for a in have if AR.arc_of(world, a) is None]
+    out = Text()
+    for aid in order:
+        st, arc = have[aid], AR.arc_of(world, aid)
+        out.append((arc or {}).get("name", aid), "bold underline")
+        out.append(f"  [{aid}]\n" if dm else "\n", "magenta")
+        for h in st.get("history") or []:
+            out.append_text(journal_row(world, h, dm=dm))
+        out.append_text(journal_next(chron, arc, st, dm=dm))
+        out.append("\n")
+    return out or Text("No story has started yet.", style="dim")
+
+
+def journal_row(world: dict, h: dict, *, dm: bool = False) -> Text:
+    """One step of an arc's story in the journal: its place, how it went, its text (a skipped join's note)."""
+    place = world["places"].get(h.get("place") or "", {}).get("name") or h.get("place") or "?"
+    how = {"win": ("won", "green"), "lose": ("lost", "red")}.get(h.get("result"), ("too late", "yellow"))
+    out = Text("  ")
+    out.append(place, "bold").append(f": {how[0]}", how[1])
+    out.append(f"  ({W.clock_text(h['clock'])})" if h.get("clock") is not None else "", "dim")
+    out.append(f"  [{h['step']}]" if dm else "", "magenta")
+    out.append("\n")
+    if h.get("text"):
+        out.append(f"    {h['text']}\n", "italic")
+    if h.get("note"):
+        out.append(f"    {h['note']}\n", "yellow")
+    return out
+
+
+def journal_next(chron: W.Chronicle, arc: dict | None, st: dict, *, dm: bool = False) -> Text:
+    """What an arc's journal says after its story: its end, stalled, or the next step, its place and its deadline."""
+    out = Text()
+    if st.get("ending") is not None:
+        won = st.get("result") == "win"
+        out.append("  Over: " + ("won" if won else "lost"), "bold green" if won else "bold red")
+        out.append(f"  [{st['ending']}]\n" if dm else "\n", "magenta")
+        if st.get("text"):
+            out.append(f"    {st['text']}\n", "italic")
+        return out
+    if st.get("stalled") or arc is None:
+        out.append("  Stalled: the story can't go on until the world has it again", "bold yellow")
+        out.append(f"  [step {st.get('step')}]\n" if dm else "\n", "magenta")
+        return out
+    step = AR.step_of(arc, st["step"]) or {}
+    pid = arc["places"].get(st["step"])
+    out.append("  Next: ", "bold").append(step.get("briefing") or "the story goes on")
+    out.append(f"  [{st['step']}]\n" if dm else "\n", "magenta")
+    out.append("    At ", "dim").append(chron.world["places"].get(pid, {}).get("name", pid or "?"), "bold")
+    due = AR.due(arc, st)
+    if due is not None:
+        out.append(f", until the night of day {W.day_of(due - 1)}", "yellow")
+    out.append("\n")
+    return out
+
+
+class JournalScreen(ModalScreen):
+    """The journal: the world's stories as the party knows them; Escape or `j` closes it."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close"), Binding("j", "dismiss", "Close")]
+    HELP_GROUP = "Journal"
+
+    def __init__(self, text: Text) -> None:
+        """The screen of the journal's `text` (journal_text())."""
+        super().__init__()
+        self.text = text
+
+    def compose(self) -> ComposeResult:
+        """One scroll area around the journal."""
+        with VerticalScroll(id="journalbox"):
+            yield Static(self.text, id="journaltext")
+
+    def on_mount(self) -> None:
+        """The box titled and focused."""
+        box = self.query_one("#journalbox", VerticalScroll)
+        box.border_title = "Journal"
+        box.focus()
 
 
 def tend_choices(chron: W.Chronicle, fid: str) -> list[tuple[str, dict]]:
@@ -750,7 +867,12 @@ def place_app(chron: W.Chronicle, args: argparse.Namespace) -> FC.StepApp:
     m = chron.open_place()
     place = chron.place()
     cur = chron.state["current"]
-    head = [f"{chron.world['name']}: {place['name']}"] + ([place["briefing"]] if place.get("briefing") else [])
+    briefing = place.get("briefing")
+    if cur.get("arc"):  # an arc's step: its story's name and its own briefing
+        arc = AR.arc_of(chron.world, cur["arc"]) or {}
+        briefing = (AR.step_of(arc, cur["step"]) or {}).get("briefing")
+        place = place | {"name": f"{place['name']} ({arc.get('name', cur['arc'])})"}
+    head = [f"{chron.world['name']}: {place['name']}"] + ([briefing] if briefing else [])
     step = PlaceStep(chron, cur["folder"], m["names"])
     if not m.get("peace"):
         return FC.fight_app(m, step, head, args, cls=PlaceApp)
@@ -823,6 +945,8 @@ def enter_command(chron: W.Chronicle, entry: str, picked: tuple) -> dict:
     if picked == ("peace",):
         found = chron.sheets_found()
         place = chron.world["places"][chron.world["entries"][entry][1]["to"]["place"]]
+        if not chron.fight_at(place["id"])["peace"]:  # an arc's step pending there now: everyone, in a fight
+            return {"op": W.ENTER, "entry": entry, "fighters": [n for n in chron.living() if found.get(n)]}
         fighters = [n for n in chron.living() if found.get(n)]
         return {"op": W.ENTER, "entry": entry, "fighters": fighters, "peace": True, "name": place["name"]}
     by_sheet = {str(Path(chron.sheet_for(n)).resolve()): n for n in chron.living()}
