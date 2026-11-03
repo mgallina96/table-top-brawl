@@ -25,7 +25,11 @@ from fights.engine import trade as TR
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from textual.app import ComposeResult
+
+    from fights.engine.npcs import Prices
 
 LISTS = ("tradeleft", "traderight")
 TRADE_CSS = """
@@ -42,6 +46,8 @@ CountScreen, PartnerScreen { align: center middle; }
 #partners { width: 60; height: auto; max-height: 16; border: round $warning; }
 """
 HINT = "→/← or space: move the item across · Enter: done · Esc: put everything back"
+SHOP_HINT = HINT + " · h: haggle"
+NO_SHOP = "only a shopkeeper haggles"
 
 
 def item_line(deal: TR.Deal, k: int, item: TR.Item) -> Text:
@@ -60,7 +66,7 @@ def item_line(deal: TR.Deal, k: int, item: TR.Item) -> Text:
         elif o.get("value") is None:
             out.append("  " + (TR.NOT_FOR_SALE if not deal.sides[k].party else "worthless"), "dim")
         else:
-            out.append(f"  {R.money_label(TR.price(o))}", "yellow")
+            out.append(f"  {R.money_label(deal.unit_price(k, o) * R.count_of(o))}", "yellow")
     if deal.problem(k, item, 1) is not None:
         out.stylize("dim")
     return out
@@ -77,21 +83,31 @@ class TradeScreen(PanelKeys, ModalScreen):
         Binding("right", "shift(1)", "Move to the right", show=False),
         Binding("left", "shift(-1)", "Move to the left", show=False),
         Binding("space", "move", "Move the item across"),
+        Binding("h", "haggle", "Haggle (a shopkeeper, once a visit)"),
         *panel_bindings(PANELS),
     ]
     CSS = TRADE_CSS
 
-    def __init__(self, deal: TR.Deal, title: str | None = None) -> None:
-        """The panel for `deal` (side 0 on the left), titled `title` (default: the two names)."""
+    def __init__(
+        self,
+        deal: TR.Deal,
+        title: str | None = None,
+        haggle: Callable[[], tuple[str, Prices | None]] | None = None,
+    ) -> None:
+        """The panel for `deal` (side 0 on the left), titled `title` (default: the two names).
+
+        `haggle` (a shop's): `h` calls it; it answers what to say and, when the haggle met, the visit's new prices.
+        """
         super().__init__()
         self.deal = deal
         self.title_text = title or f"{deal.sides[0].name} trades with {deal.sides[1].name}"
         self.message = ""
+        self.haggle = haggle
 
     def compose(self) -> ComposeResult:
         """The two columns (money over items), the balance and the status line."""
         with Vertical(id="tradebox"):
-            yield Static(HINT, classes="dim")
+            yield Static(SHOP_HINT if self.haggle is not None else HINT, classes="dim")
             with Horizontal(id="tradecols"):
                 for k, lid in enumerate(LISTS):
                     with Vertical(classes="tradecol"):
@@ -193,6 +209,17 @@ class TradeScreen(PanelKeys, ModalScreen):
             return
         why = self.deal.move(k, item, n)
         self.message = why or ""
+        self.draw()
+
+    def action_haggle(self) -> None:
+        """`h`: haggle with the shopkeeper (the caller writes the roll); a good one lowers the prices for the visit."""
+        if self.haggle is None:
+            self.say(NO_SHOP)
+            return
+        said, prices = self.haggle()
+        if prices is not None:
+            self.deal.prices = prices
+        self.message = said
         self.draw()
 
     def action_done(self) -> None:

@@ -24,7 +24,9 @@ from textual.widgets import Button, OptionList, Static
 from textual.widgets.option_list import Option
 
 from fights import fight as F
+from fights.engine import dialogue as DL
 from fights.engine import events as EV
+from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import peace as PC
 from fights.engine import resolve as R
@@ -46,7 +48,8 @@ NO_EXIT = "stand a party fighter on an exit to leave"
 NOBODY = "nobody to talk to here: stand next to someone with something to say"
 NO_TRADER = "nobody to trade with here: stand next to a companion or someone who isn't hostile"
 PEACE_HINT = "x act · y talk · T trade · F fight · L leave"
-UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK, W.TRADE)  # the chronicle's entries undo in peace takes back with the fight's
+UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK, W.TRADE, W.HAGGLE)  # the chronicle's entries undo in peace takes back
+SAID = (W.TALK, W.HAGGLE)  # the chronicle's entries whose fight entry is a narrator's `say` (or a talk's trade)
 UNDONE_OPS = ("place", "act", "trade")  # the fight log's entries undo in peace takes back
 PEACE_KEYS = 5  # the first bindings of PeaceApp: its own group on the keys screen
 FIGHT_HINT = "x: the opening blow · F: back"
@@ -69,23 +72,34 @@ def _how_many(e: EV.Event) -> dict:
 
 
 class TalkScreen(ModalScreen):
-    """A preset's greeting and its choices: Enter takes one, Escape says nothing."""
+    """A preset's greeting, or a node of an NPC's dialogue, and its choices: Enter takes one, Escape says nothing.
+
+    A choice that can't be taken (`reasons`, an NPC's: what it needs isn't carried, an effect can't apply) is greyed
+    out with its reason and can't be picked.
+    """
 
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "back", "Say nothing")]
     HELP_GROUP = "Talk"
 
-    def __init__(self, who: str, greeting: dict) -> None:
-        """The talk with `who` (their name) and their `greeting` ({text, choices})."""
+    def __init__(self, who: str, greeting: dict, reasons: list[str | None] | None = None) -> None:
+        """The talk with `who` (their name) and their `greeting` ({text, choices}; a dialogue's node as one)."""
         super().__init__()
         self.who = who
         self.greeting = greeting
         self.choices = PC.choices(greeting)
+        self.reasons = reasons or [None] * len(self.choices)
 
     def compose(self) -> ComposeResult:
-        """The greeting's text over its choices."""
+        """The greeting's text over its choices (those that can't be taken greyed, with why)."""
         with Vertical(id="talkbox"):
             yield Static(Text.assemble((f"{self.who}: ", "bold"), f'"{self.greeting.get("text", "")}"'), id="talktext")
-            yield OptionList(*(Option(c["text"], id=str(k)) for k, c in enumerate(self.choices)), id="talkchoices")
+            options = []
+            for k, (c, why) in enumerate(zip(self.choices, self.reasons, strict=False)):
+                label = Text(c["text"])
+                if why:
+                    label.append(f"  ({why})", "italic")
+                options.append(Option(label, id=str(k), disabled=bool(why)))
+            yield OptionList(*options, id="talkchoices")
 
     def on_mount(self) -> None:
         """The choices focused, the box titled."""
@@ -140,6 +154,17 @@ class PeaceApp(FC.StepApp):
         self.opening = False  # the action being played is the opening blow
         self.kept_turn_no = 0  # the turn count the fight goes on from (peace shows a turn for the panels' sake)
         self.grudge: str | None = None  # a fresh visit's hostile preset: the fight starts at once (place_app() sets it)
+        self.talk: DL.Talk | None = None  # the dialogue with an NPC under way
+
+    @property
+    def npc_ids(self) -> set[str]:
+        """The ids of `sc.refs` that are the world's people at home here (npcs-and-shops)."""
+        return self.step.chron.npcs_here(self.sc.refs)
+
+    def npc_of(self, fid: str) -> dict | None:
+        """The world's NPC record of fighter `fid` when it is one of this place's people, else None."""
+        nid = next((p for p, f in self.sc.refs.items() if f == fid and p in self.npc_ids), None)
+        return NP.by_id(self.step.chron.world).get(nid) if nid is not None else None
 
     # ------------------------------------------------------------------ the peace state
     @property
@@ -157,7 +182,9 @@ class PeaceApp(FC.StepApp):
         """The fight's start: in peace, everyone placed and no initiative; else the fight's own start."""
         if not self.sc.peace:
             if self.grudge is not None:  # a fresh visit someone remembers: its `brawl`, then the fight's start
-                row = self.write_peace(W.BRAWL, how=PC.GRUDGE, preset=self.grudge)
+                npc = NP.by_id(self.step.chron.world).get(self.grudge)
+                whom = {"npc": True, "whom": npc["name"]} if npc is not None else {}
+                row = self.write_peace(W.BRAWL, how=PC.GRUDGE, preset=self.grudge, **whom)
                 self.intro += W.told(row, None)[0]
                 self.grudge = None
             super().start()
@@ -362,18 +389,108 @@ class PeaceApp(FC.StepApp):
             self.notify("Pick a fight: an attack played now is the opening blow", severity="warning")
         self.actions.rebuild_actions()
 
+    def talk_targets(self, c: dict) -> list[tuple[str, dict]]:
+        """Whom `c` can talk to: the presets with a greeting, the people with a dialogue (up, next to them)."""
+        out = PC.talk_targets(c, self.chars, self.place_sc, NP.without(self.sc.refs, self.npc_ids), self.grid)
+        world = NP.by_id(self.step.chron.world)
+        for nid in sorted(self.npc_ids):
+            o = next((x for x in self.chars if R.fid(x) == self.sc.refs[nid]), None)
+            if world[nid].get("dialogue") and o is not None and PC.up(o) and R.band_between(c, o, self.grid) != "apart":
+                out.append((nid, o))
+        return out
+
     def action_talk(self) -> None:
-        """`y` in peace: talk to the one next to the highlighted fighter with a greeting (the target if several)."""
+        """`y` in peace: talk to the one next to the highlighted fighter with something to say (the target if several)."""
         if not self.sc.peace:
             raise SkipAction
         c = self.actor
-        targets = PC.talk_targets(c, self.chars, self.place_sc, self.sc.refs, self.grid)
+        targets = self.talk_targets(c)
         if R.fid(c) not in self.party or not targets:
             self.notify(NOBODY, severity="warning")
             return
         pid, o = next((t for t in targets if R.fid(t[1]) == self.target_id), targets[0])
+        if pid in self.npc_ids:
+            self.start_dialogue(c, pid, o)
+            return
         g = PC.greeting(self.place_sc, pid) or {}
         self.push_screen(TalkScreen(o["name"], g), lambda k: self.talked(R.fid(c), pid, o, g, k))
+
+    # ------------------------------------------------------------------ dialogue (npcs-and-shops)
+    def start_dialogue(self, c: dict, nid: str, o: dict) -> None:
+        """A talk with the NPC `nid` (fighter `o`): its dialogue from the start node."""
+        npc = NP.by_id(self.step.chron.world)[nid]
+        me = TR.Trader(c.sheet, R.st(c), party=True)
+        them = TR.Trader(o.sheet, R.st(o), party=False)
+        living = [n for n in self.step.chron.living()]
+        self.talk = DL.Talk(
+            self.step.chron, npc, me, them, R.fid(o), [self.step.chron.name_of(n) for n in living], warn=self.warn
+        )
+        self.show_node()
+
+    def warn(self, text: str) -> None:
+        """A dialogue's warning: in the log and on screen."""
+        self.log_line(f"! {text}", "yellow")
+        self.notify(text, severity="warning")
+
+    def show_node(self) -> None:
+        """The talk's node on the talk screen, its choices greyed with their reasons."""
+        t = self.talk
+        if t is None:
+            return
+        rows = t.choices()
+        node = {"text": t.reply["line"], "choices": [{"text": ch["text"]} for ch, _ in rows]}
+        self.push_screen(TalkScreen(t.npc["name"], node, [why for _, why in rows]), self.dialogue_chosen)
+
+    def dialogue_chosen(self, k: int | None) -> None:
+        """A choice of the dialogue taken: its entry (the statuses that changed, the talk), then what follows."""
+        t = self.talk
+        if t is None or k is None:
+            self.talk = None
+            return
+        c, played = t.take(k)
+        if isinstance(played, str):
+            self.notify(played, severity="warning")
+            self.show_node()
+            return
+        me, them = self.by_id(R.fid(t.me.sheet)), self.by_id(t.npc_fid)
+        if played.moved:
+            self.session.trade({R.fid(me): played.fighter, R.fid(them): played.npc})
+            seq = self.session.seq
+        else:
+            seq = self.session.seq + 1  # the narrator's line written next is the talk's fight entry
+        row = self.step.chron.peace_do(W.TALK, fight_seq=seq, **t.fields(c, played))
+        self.log_line(f'{t.npc["name"]}: "{t.reply["line"]}"', "italic")
+        self.log_line(f'{t.me.name}: "{c["text"]}"', "italic")
+        for words in W.told(row, None)[0]:
+            self.log_strip.log_news(words)
+        if played.join:
+            self.join_party(t.npc_fid)
+        more = t.go_on(c, played)
+        self.refresh_status()
+        if more:
+            self.show_node()
+            return
+        self.talk = None
+        if played.trade:
+            self.open_trade(me, them)
+        elif played.fight:
+            self.attitudes[R.fid(them)] = PC.AGGRESSIVE
+            self.brawl(PC.GREETING, fighter=R.fid(me), preset=t.npc["id"])
+        else:
+            self.show_turn_start()
+
+    def join_party(self, fid: str) -> None:
+        """Fighter `fid` (an NPC) joins the party: on its side, played by the player, left with the party."""
+        self.party.append(fid)
+        if fid not in self.step.names:
+            self.step.names.append(fid)
+        self.set_side(fid, self.step.side)
+        self.attitudes.pop(fid, None)
+        self.auto.discard(fid)
+        self.step.set_control(fid, "player")
+        here = [n for n in self.order if n not in self.party]
+        self.order = [n for n in self.order if n in self.party] + here
+        self.save_settings()
 
     def talked(self, fid: str, pid: str, o: dict, g: dict, k: int | None) -> None:
         """The talk closed with choice `k` (None: nothing said): a `talk` entry, then what the choice does."""
@@ -418,11 +535,30 @@ class PeaceApp(FC.StepApp):
         self.push_screen(FTR.PartnerScreen(choices), lambda fid: fid and self.open_trade(c, self.by_id(fid)))
 
     def open_trade(self, c: dict, o: dict) -> None:
-        """The trade panel between `c` and `o`, settled when it closes with Enter."""
+        """The trade panel between `c` and `o`, settled when it closes with Enter (a shopkeeper's: at its prices)."""
         a = TR.Trader(c.sheet, R.st(c), party=True)
         b = TR.Trader(o.sheet, R.st(o), party=R.fid(o) in self.party)
-        deal = TR.Deal(a, b)
-        self.push_screen(FTR.TradeScreen(deal), lambda done: done and self.settle_trade(deal, c, o))
+        npc = self.npc_of(R.fid(o)) if R.fid(o) not in self.party else None
+        shop = (npc or {}).get("shop")
+        haggled = bool(((self.step.chron.state["current"] or {}).get("haggled") or {}).get((npc or {}).get("id")))
+        deal = TR.Deal(a, b, NP.Prices.of(shop, haggled=haggled) if shop else None)
+        haggle = (lambda: self.haggle(c, npc)) if shop else None
+        self.push_screen(FTR.TradeScreen(deal, haggle=haggle), lambda done: done and self.settle_trade(deal, c, o))
+
+    def haggle(self, c: dict, npc: dict) -> tuple[str, NP.Prices | None]:
+        """`h` in a shop's panel: the haggle entry written at once; (what to say, the visit's prices when it met)."""
+        chron = self.step.chron
+        why = chron.why_not({"op": W.HAGGLE, "fighter": R.fid(c), "npc": npc["id"]})
+        if why is not None:
+            return why, None
+        row, why = chron.haggle(R.fid(c), npc["id"], fight_seq=self.session.seq + 1)
+        if row is None:
+            return why or "", None
+        words = W.told(row, None)[0]
+        for line in words:
+            self.log_strip.log_news(line)
+        self.log_line(f"   haggle: {row['roll']} + WIT = {row['total']} vs {row['dc']}", "dim")
+        return " ".join(words), NP.Prices.of(npc["shop"], haggled=True) if row["met_dc"] else None
 
     def settle_trade(self, deal: TR.Deal, c: dict, o: dict) -> None:
         """A closed panel with something moved: one `trade` entry in the fight's log and one in the chronicle."""
@@ -430,7 +566,10 @@ class PeaceApp(FC.StepApp):
         self.session.trade({R.fid(c): mine, R.fid(o): theirs})
         pid = next((p for p, f in self.sc.refs.items() if f == R.fid(o)), None)
         partner = R.fid(o) if pid is None or R.fid(o) in self.party else pid
-        fields = TR.entry_fields(deal, c, o, partner, preset=partner == pid and pid is not None)
+        npc = partner in self.npc_ids
+        fields = TR.entry_fields(deal, c, o, partner, preset=partner == pid and pid is not None and not npc)
+        if npc:
+            fields["npc"] = True
         row = self.write_peace(W.TRADE, **fields)
         for words in W.told(row, None)[0]:
             self.log_strip.log_news(words)
@@ -500,13 +639,18 @@ class PeaceApp(FC.StepApp):
         return False
 
     def place_facts(self) -> dict:
-        """The place's facts as the fight leaves them (what it remembered before included)."""
+        """The place's facts as the fight leaves them (what it remembered before included; its people never)."""
         before = self.step.chron.place_facts(self.step.chron.state["current"]["place"])
-        return PC.facts(self.session.state, self.sc.refs, self.sc.fled, self.party, before)
+        refs = NP.without(self.sc.refs, self.npc_ids)
+        return PC.facts(self.session.state, refs, self.sc.fled, self.party, before)
+
+    def npc_facts(self) -> dict:
+        """What became of the place's people, as the fight leaves them (npcs.facts())."""
+        return self.step.chron.npc_facts(self.session.state, self.sc.refs, self.sc.fled, self.party)
 
     def calm_down(self) -> None:
         """The fight calms down: a `calm` entry, the party's fled fighters back by an exit, the peace state."""
-        row = self.step.chron.peace_do(W.CALM, facts=self.place_facts())
+        row = self.step.chron.peace_do(W.CALM, facts=self.place_facts(), npcs=self.npc_facts())
         state = self.session.state
         for n in self.party:
             if n in state.present or n not in state.fighters or R.dead_status(state.fighters[n]):
@@ -530,7 +674,7 @@ class PeaceApp(FC.StepApp):
             return
         statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
         fates = OB.preset_fates(self.sc, dict(self.session.state.fighters))
-        self.step.chron.record_place(self.sc.outcome, statuses, fates, facts=self.place_facts())
+        self.step.chron.record_place(self.sc.outcome, statuses, fates, facts=self.place_facts(), npcs=self.npc_facts())
 
     # ------------------------------------------------------------------ leaving
     def on_exit_cell(self) -> bool:
@@ -554,7 +698,7 @@ class PeaceApp(FC.StepApp):
     def leave_place(self) -> None:
         """The party leaves the place: a `leave_place` entry (statuses, facts), back to the map."""
         statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
-        row = self.step.chron.peace_do(W.LEAVE_PLACE, statuses=statuses, facts=self.place_facts())
+        row = self.step.chron.peace_do(W.LEAVE_PLACE, statuses=statuses, facts=self.place_facts(), npcs=self.npc_facts())
         for words in W.told(row, None)[0]:
             self.log_strip.log_news(words)
         self.exit("campaign")
@@ -589,7 +733,7 @@ class PeaceApp(FC.StepApp):
         if (why := self.undo_refusal()) is not None:
             return self.notify(why, severity="warning")
         entries, mark = self.session.entries, self.peace_mark()
-        talks = [e["fight_seq"] - 1 for e in self.step.chron.entries if e["op"] == W.TALK and e.get("fight_seq")]
+        talks = [e["fight_seq"] - 1 for e in self.step.chron.entries if e["op"] in SAID and e.get("fight_seq")]
         found = [i for i in range(mark + 1, len(entries)) if entries[i]["op"] in UNDONE_OPS]
         found += [i for i in talks if mark < i < len(entries) and entries[i]["op"] == "say"]
         idx = max(found, default=None)

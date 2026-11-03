@@ -27,6 +27,8 @@ from textual.widgets import Footer, Header, OptionList, Static
 from textual.widgets.option_list import Option
 
 from fights import fight as F
+from fights.engine import npcs as NP
+from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import rest as RS
 from fights.engine import tournament as T
@@ -116,6 +118,15 @@ class PlaceApp(FC.StepApp):
         Binding("enter", "campaign", "Back to the map", show=False, priority=True),
     ]
     OUTCOME_HINT = "Enter: back to the map."
+
+    def record_step(self) -> None:
+        """The place's outcome in the chronicle (once), with what became of the people of the place (npcs-and-shops)."""
+        if self.step.recorded():
+            return
+        statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
+        fates = OB.preset_fates(self.sc, dict(self.session.state.fighters))
+        npcs = self.step.chron.npc_facts(self.session.state, self.sc.refs, self.sc.fled, self.step.names)
+        self.step.chron.record_place(self.sc.outcome, statuses, fates, npcs=npcs)
 
 
 # ---------------------------------------------------------------------------- what the world screen shows
@@ -222,11 +233,23 @@ def info_text(chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] |
         out.append(f"\nrisk at {cursor[0]},{cursor[1]}: {cursor_risk(chron, cursor)}", "magenta")
     if cursor is not None and (group := cursor_group(chron, cursor, dm=dm)) is not None:
         out.append(f"\n{group}", "bold red")
+    if dm and (people := dm_people_text(chron)):
+        out.append(f"\n{people}", "magenta")
     if s["over"]:
         out.append(f"\n\n{W.OVER_TEXT}", "bold red")
     elif s["current"] is not None:
         out.append(f"\nIn {s['current']['name']}", "yellow")
     return out
+
+
+def dm_people_text(chron: W.Chronicle) -> str:
+    """The DM's view of the world's people (npcs-and-shops): the flags set, each NPC's fate ("" when neither)."""
+    s, out = chron.state, []
+    if s.get("flags"):
+        out.append("flags: " + ", ".join(s["flags"]))
+    for nid, npc in NP.by_id(chron.world).items():
+        out.append(f"{npc['name']}: {NP.fate(s, nid) or 'at home'}")
+    return "\n".join(out)
 
 
 def purse_text(chron: W.Chronicle) -> str:
