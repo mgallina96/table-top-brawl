@@ -121,7 +121,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/dialogue.py", BOTH),  # the talk screen's dialogue, the editor's world lint
     ("src/fights/engine/arcs.py", BOTH),  # a world's stories: the world screen's journal, the editor's world lint
     ("src/fights/engine/dm.py", frozenset({FIGHT})),  # the DM's commands: the world screen's DM menu and DM app
-    ("src/fights/dmcli.py", frozenset()),  # fights-world: a command line, no screen
+    ("src/fights/dmcli.py", frozenset({FIGHT})),  # fights-world: the DM commands the world screen shows
     ("tests/arcs_world.py", BOTH),  # the arc tests' town (its screens' tests too)
     ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
     ("tests/panel_check.py", BOTH),  # the panel-key tests' helper
