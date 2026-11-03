@@ -11,6 +11,7 @@ act on. Nothing in it draws: the Textual editor keeps it as `app.model` and read
 from __future__ import annotations
 
 import copy
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -446,6 +447,44 @@ class EditorModel:
         """The fighter a scenario preset's `sheet` names (the model's), or None."""
         bases, at = self.scenario_sheet_bases, self.sheet_owner_at
         return _resolve_in(doc, raw, bases, at, search=self.fighters_root)  # type: ignore[return-value]
+
+    def scenario_map_bases(self) -> tuple:
+        """Where a scenario's map is looked for (not its own folder): the maps folder, then the project."""
+        return tuple(R.scenario_map_bases()) if self.maps_root is None else (self.maps_root, paths.ROOT)
+
+    def map_doc_at(self, p: str | Path) -> MapDoc | None:
+        """The map held at file `p` (or that a move not saved yet takes from there), or None."""
+        key = Path(p).resolve()
+        return next((d for d in self.maps if _at(d.source, key)), None)
+
+    def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
+        """The map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
+        raw = doc.data.get("map")
+        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at, own=False, search=self.maps_root)  # type: ignore[return-value]
+
+    @staticmethod
+    def ref_to(path: Path, base: Path | None, folder: Path) -> str:
+        """How a scenario writes a file: relative to `base` when it is inside it, else to the scenario's folder."""
+        path = path.resolve()
+        if base is not None:
+            try:
+                return path.relative_to(Path(base).resolve()).as_posix()
+            except ValueError:
+                pass
+        return Path(os.path.relpath(path, folder.resolve())).as_posix()
+
+    def map_ref(self, mdoc: MapDoc) -> str:
+        """How a scenario names map `mdoc`: relative to the first of its map folders holding it, else absolute."""
+        path = mdoc.source.path.resolve()
+        for base in self.scenario_map_bases():  # a map is never found from the scenario's folder
+            if base is not None and path.is_relative_to(Path(base).resolve()):
+                return path.relative_to(Path(base).resolve()).as_posix()
+        return str(path)
+
+    def sheet_ref(self, folder: Path, o: Owner) -> str:
+        """How a scenario in `folder` names the sheet of `o`."""
+        base = None if self.fighters_root is None else Path(self.fighters_root).parent
+        return self.ref_to(o.source.path, base, folder)
 
     @staticmethod
     def used_by(names: list[str], what: str) -> str:

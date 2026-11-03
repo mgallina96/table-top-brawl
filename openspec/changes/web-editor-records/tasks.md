@@ -38,16 +38,17 @@
 - [x] 2.2 `EditorModel`: the records of every kind, the open record, the trash, `gen`, the caches, `unsaved()`,
   `blocking_errors()` with the map-side lint hook, `save()`, `target_kind()`, `used_by()`, `scenarios_naming()`,
   the scenario lookups the record half uses (`preset_owner()` moved beside it)
-- [ ] 2.3 `Folders` and `LinkRewriter` by `(kind, rel)` and by record; `Inherit` on the model; the tree's nodes and
+- [x] 2.3 `Folders` and `LinkRewriter` by `(kind, rel)` and by record; `Inherit` on the model; the tree's nodes and
   labels computed from the model (`fights.present.editor.tree`), with the ids design.md lists
-  (part 4: `Inherit` on the model, done; `Folders` and `LinkRewriter` still on `TreeNode`s)
+  (part 5: `FolderModel` and `LinkRewriter` in `fights.present.editor.moves`; the Textual `Folders` is
+  `FolderModel` with the tree's nodes)
 - [x] 2.4 `codec`: `to_parts()`, `from_parts()` and `canon()` per field kind, every rule of `FieldRow.read()`,
   `write()` and `canon()`; the step lists' state (add at the slot, the stash, the allowed kinds, the margins, the
   titles); the condition lists' rows
-- [ ] 2.5 The record areas' logic on the model: an action's, a sheet's, a creature's and an object's field changes,
+- [x] 2.5 The record areas' logic on the model: an action's, a sheet's, a creature's and an object's field changes,
   the sections switched off and on, the visibility rules, the checks, the figures' and the rating's workers with
   `gen` and progress, New / Copy / Delete of actions, fighters, creatures and objects, Export, apply JSON
-  (part 4: actions, sheets and creatures in `fights.present.editor.records`, done; objects left)
+  (part 5: objects in `fights.present.editor.objects`, Export in `fights.present.editor.export`)
 
 ## 3. The editor presenter
 
@@ -56,10 +57,11 @@
   `#problems`, `#stats`, footer); the forms generated from the field specs as design.md's table maps them, the
   sections cached; the bindings (`ctrl+s`, `ctrl+n` and its second key, `ctrl+e`, `ctrl+q`, Esc out of a field,
   `t` `F` `n` `i`), the tree's `m` and Esc scoped to `#left`
-  (part 4: done for actions, sheets and creatures, held to `EditorApp` cell for cell; objects left)
-- [ ] 3.2 The dialogs as modal presenters from the same `Ask` specs (New fighter, creature, object, Export, Folder,
+  (part 4: done for actions, sheets and creatures, held to `EditorApp` cell for cell; part 5: objects, the folder
+  tools, `m` and Esc on the model)
+- [x] 3.2 The dialogs as modal presenters from the same `Ask` specs (New fighter, creature, object, Export, Folder,
   Rename), the folder picker for Move, the confirmation with its yes label
-  (part 4: New fighter, New creature and the confirmation; Export, Folder, Rename and Move left)
+  (part 5: New object, Export, Folder, Rename, `FolderPickPresenter`; Enter in a dialog's field creates)
 - [ ] 3.3 The map-side kinds: a `Native` per form in `#forms`, the not-here-yet text for the web, the notifications
   for New, Copy, Delete, Export and `--open`; the tree's operations on every kind
 
@@ -91,9 +93,9 @@
 
 - [x] 6.1 `uv run editor --web` (`--port`, `--lan`, `--no-browser`): the model built as `main()` builds it,
   `EditorProgram` on the web host; the exit shown in the tab
-- [ ] 6.2 Code regions in the host and the protocol (one minor version up): text, version, focus, kept keys out;
+- [x] 6.2 Code regions in the host and the protocol (one minor version up): text, version, focus, kept keys out;
   `edit` in, applied or dropped by version
-- [ ] 6.3 The client: CodeMirror 6 in a code region (Fira Code, a line per row, one cell per character, no wrap, the
+- [x] 6.3 The client: CodeMirror 6 in a code region (Fira Code, a line per row, one cell per character, no wrap, the
   `css` text-area theme's colours from `theme.json`), `edit` after each transaction, the kept keys sent on, focus
   following the view; the guard for `ctrl+e` and `ctrl+q`; Vitest for the edits' encoding and the kept keys; rebuild
   and commit the bundle, its size recorded

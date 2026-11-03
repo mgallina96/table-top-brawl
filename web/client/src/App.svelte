@@ -5,6 +5,7 @@
   // knows nothing of components: every cell is the server's.
   import { onMount, tick } from "svelte";
   import Region from "./Region.svelte";
+  import { CodeRegion } from "./code";
   import { COPY_FAILED, pageClipboard, writeClipboard } from "./clipboard";
   import { CellGrid, MapCanvas, type Metrics } from "./grid";
   import { MoveCoalescer, cellAt, keyMessage, modifiers } from "./input";
@@ -23,6 +24,7 @@
   const canvases = new Map<string, HTMLCanvasElement>();
   const maps = new Map<string, { grid: CellGrid; canvas: MapCanvas }>();
   const players = new Map<string, Player>();
+  const codes = new Map<string, CodeRegion>();
   let metrics: Metrics | null = null;
   let socket: WebSocket | null = null;
   let size: [number, number] = [0, 0];
@@ -64,6 +66,23 @@
       destroy() {
         if (canvases.get(id) === el) canvases.delete(id);
         maps.delete(id);
+      },
+    };
+  }
+
+  /** A code region's editor mounts itself in its element (and follows the region's `code`). */
+  function codeFor(el: HTMLElement, region: RegionData) {
+    const id = region.id;
+    const ed = new CodeRegion(el, region.code!, send);
+    codes.set(id, ed);
+    ed.update(region.code!);
+    return {
+      update(r: RegionData) {
+        if (r.code) ed.update(r.code);
+      },
+      destroy() {
+        if (codes.get(id) === ed) codes.delete(id);
+        ed.destroy();
       },
     };
   }
@@ -148,6 +167,10 @@
     for (const r of msg.regions) {
       byId.set(r.id, r);
       whole.add(r.id);
+    }
+    for (const [id, code] of Object.entries(msg.code ?? {})) {
+      const r = byId.get(id);
+      if (r) byId.set(id, { ...r, code });
     }
     for (const [id, y, line] of msg.rows) {
       const r = byId.get(id);
@@ -267,6 +290,19 @@
   <span class="measure" bind:this={measureEl}>{"0".repeat(200)}</span>
   {#each regions as region (region.id)}
     <Region {region} />
+    {#if region.code}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        use:codeFor={region}
+        class="code"
+        data-code={region.id}
+        onmousedown={(ev) => ev.stopPropagation()}
+        onmouseup={(ev) => ev.stopPropagation()}
+        style="left:{region.box[0] + region.code.at[0]}ch;top:calc({region.box[1] +
+          region.code.at[1]} * var(--line));width:{region.code.size[0]}ch;height:calc({region.code
+          .size[1]} * var(--line))"
+      ></div>
+    {/if}
     {#if region.map}
       <canvas
         use:canvasFor={region.id}

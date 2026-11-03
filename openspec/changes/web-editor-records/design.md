@@ -320,3 +320,21 @@ Fourth pass (2026-11-03, part 4 of N):
   done: the drawing is about 8 ms of a key.
 - **Dialogs on the kit**: `AskPresenter` and `ConfirmPresenter` (`MODAL`); Enter in a field creates. A choice's
   `arrow` part exists for `AskScreen .askline Static`, which reaches inside a Select.
+
+Fifth pass (2026-11-03, part 5 of N):
+
+- **Folders on the model.** `FolderModel` (`fights.present.editor.moves`) holds the staged folders, the marks, where
+  New goes and the moves, and saves them (with `LinkRewriter`, which asks the model's `scenario_map()`, `map_ref()`
+  and `sheet_ref()`, moved there from `ScenarioForm`). Its operations answer why they can't instead of notifying;
+  the Textual `Folders` subclasses it with the tree's nodes and the Textual dialogs, the presenter draws its own.
+- **Objects and Export on the model** (`fights.present.editor.objects`, `fights.present.editor.export`): the presenter
+  opens an object in its form (`form-object`, the weight's derived hint as the field's placeholder), and New, Copy,
+  Delete, apply JSON and Export of a fighter work in the browser; Folder, Rename, Delete of a folder, `m`, Esc and
+  Move (`FolderPickPresenter`) work on every one-file kind.
+- **Enter in a dialog's field** creates in every host: `AskPresenter` binds `enter` (the router reaches the
+  presenter's bindings after a text field passes the key), and the adapter turns Input.Submitted into that key.
+- **A view built by a host before the presenter's start** (the adapter's compose()) has no record open: the action
+  form is empty until `mounted()` opens the first action.
+- **Code regions** (6.2, 6.3): as decided; the text's cells are blanked with their background kept, and the client
+  says `focus` when the editor takes it, so a click needs no cell hit-testing inside CodeMirror.
+

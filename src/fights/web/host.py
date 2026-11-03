@@ -43,14 +43,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from concurrent.futures import ThreadPoolExecutor
 
-PROTOCOL = "1.2"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client; 1.2: `copy`
+PROTOCOL = "1.3"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client; 1.2: `copy`;
+# 1.3: a code region (`code` on a region and in a patch; `edit` and `focus` from the client)
 WHEEL_LINES = 3  # a wheel turn scrolls three lines, as Textual's
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
 TOOLTIP = "tooltip"  # the region of a map's tooltip, painted over the map's canvas
 MODIFIERS = ("shift", "ctrl", "alt")
-REGION_KINDS = frozenset({"header", "footer", "static", "button", "options", "selection", "input", "map", "log"})
+REGION_KINDS = frozenset(
+    {"header", "footer", "static", "button", "options", "selection", "input", "map", "log", "code"}
+)
+CODE_KEPT = ("escape",)  # the keys a code region sends on (with the program's priority bindings), not its editor's
 SCREEN = "screen"  # the region of the screen's own cells
 COVERED = RD.Cell(" ", "#000000", "#000000")  # a screen cell under a component's region (never seen)
 EDIT_KEYS = frozenset({"left", "right", "home", "end", "delete", "backspace"})
@@ -352,6 +356,7 @@ class Session:
         kind = msg.get("type")
         if self.exited and kind != "resize":
             return self.exit_message()
+        changed = True
         if kind == "key" and isinstance(msg.get("key"), str):
             self.cut_short = self.cut_short or self.playing()
             self.presenter.input_seen()  # a running motion ends (MotionDone) before the key is answered
@@ -359,13 +364,46 @@ class Session:
         elif kind == "text" and isinstance(msg.get("text"), str):
             self.text(msg["text"])
         elif kind == "mouse" and isinstance(msg.get("cell"), list) and len(msg["cell"]) == 2:  # noqa: PLR2004  x, y
-            if not self.mouse(str(msg.get("action")), int(msg["cell"][0]), int(msg["cell"][1]), msg):
-                return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
+            changed = self.mouse(str(msg.get("action")), int(msg["cell"][0]), int(msg["cell"][1]), msg)
         elif kind == "resize":
             self.resize(msg.get("cols", self.size[0]), msg.get("rows", self.size[1]))
+        elif kind in ("edit", "focus") and isinstance(msg.get("id"), str):
+            changed = self.code_message(msg)
         else:
             return {"type": "error", "message": f"unknown message {kind!r}"}
+        if not changed:
+            return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
         return self.frame()
+
+    def code_message(self, msg: dict) -> bool:
+        """A code region's `edit` (its changes) or `focus` (a click into it); whether anything changed."""
+        cid = msg["id"]
+        if msg["type"] == "edit":
+            changes = msg.get("changes")
+            return isinstance(changes, list) and self.code_edit(cid, msg.get("version"), changes)
+        if self.presenter.focused == cid or K.find(self.presenter.view(), cid) is None:
+            return False
+        self.presenter.handle(EV.Focused(cid))
+        return True
+
+    def code_edit(self, cid: str, version: object, changes: list) -> bool:
+        """A code region's `edit`: its changes applied to the code editor's text (Changed), unless it is stale.
+
+        `changes` are `[from, to, inserted]` in the text the client edited (CodeMirror's, in the order it gives
+        them, each against the text before the edit); an edit of an older version (the presenter set a new text
+        since) is dropped. Whether anything was applied.
+        """
+        comp = K.find(self.presenter.view(), cid)
+        if not isinstance(comp, K.CodeEditor) or version != comp.version:
+            return False
+        text = self.presenter.values.get(cid, comp.text)
+        text = text if isinstance(text, str) else comp.text
+        try:
+            text = apply_changes(text, changes)
+        except TypeError, ValueError:
+            return False
+        self.presenter.handle(EV.Changed(cid, text))
+        return True
 
     def exit_message(self) -> dict:
         """What the tab is told once the program ended."""
@@ -717,6 +755,9 @@ class Session:
                     region["exact"] = 1
                     if isinstance(inner.comp, K.Map):  # the canvas paints the map: its rows never change for it
                         cells = under_canvas(cells, laid.content, r)
+                if isinstance(inner.comp, K.CodeEditor) and (laid := by_node.get(id(inner))) is not None:
+                    region["code"] = self.code_region(inner.comp, laid, r, cells)
+                    cells = under_code(cells, laid.content, r)
             region["lines"] = self.lines(name, list(r), cells, cut)
             out[name] = region
         tip = RD.tooltip_at(layout, self.top.state.mouse, (grid.cols, grid.rows))
@@ -726,6 +767,32 @@ class Session:
             out[TOOLTIP] = {"id": TOOLTIP, "box": list(r), "lines": rows}
         self.cut = cut
         return out
+
+    def code_region(self, comp: K.CodeEditor, lay: L.Laid, region: L.Rect, cells: list[list[RD.Cell]]) -> dict:
+        """A code region's `code`: where its text goes in the region, its text and version, its focus, its colours.
+
+        The colours are the drawn cells' (the cursor line's on the first row, the text's on the others), so the
+        client's editor looks as Textual's TextArea; `keep`: the keys it sends on (Esc, the priority bindings).
+        """
+        c = lay.content
+        at = [c.x - region.x, c.y - region.y]
+        first = cells[at[1]][at[0]] if 0 <= at[1] < len(cells) and 0 <= at[0] < len(cells[at[1]]) else COVERED
+        y2 = at[1] + 1
+        plain = cells[y2][at[0]] if y2 < len(cells) and 0 <= at[0] < len(cells[y2]) else first
+        priority = [b.key for b in (*self.program.BINDINGS, *self.presenter.BINDINGS) if b.priority]
+        text = self.presenter.values.get(comp.id or "", comp.text)
+        return {
+            "id": comp.id,
+            "at": at,
+            "size": [c.width, c.height],
+            "text": text if isinstance(text, str) else comp.text,
+            "version": comp.version,
+            "focus": 1 if self.presenter.focused == comp.id else 0,
+            "keep": sorted({*CODE_KEPT, *(k for b in priority for k in b.split(","))}),
+            "fg": plain.fg,
+            "bg": plain.bg,
+            "line": first.bg,
+        }
 
     def lines(self, rid: str, box: list, rows: list[list[RD.Cell]], cut: dict) -> list[list]:
         """A region's rows as spans, a row the same as last frame's taking its spans again (no new strings)."""
@@ -875,6 +942,37 @@ def under_canvas(rows: list[list[RD.Cell]], content: L.Rect, region: L.Rect) -> 
     return out
 
 
+def under_code(rows: list[list[RD.Cell]], content: L.Rect, region: L.Rect) -> list[list[RD.Cell]]:
+    """A region's rows with a code editor's text blanked (the client's editor draws it), the background kept.
+
+    Each blanked cell takes the background of the text's own colour (the second row's), so a typed character
+    touches no row; the client's editor draws the cursor line.
+    """
+    out = []
+    plain = None
+    y2 = content.y - region.y + 1
+    if 0 <= y2 < len(rows) and 0 <= content.x - region.x < len(rows[y2]):
+        plain = rows[y2][content.x - region.x]
+    for y, row in enumerate(rows):
+        if content.y <= region.y + y < content.bottom:
+            a, b = max(0, content.x - region.x), max(0, min(len(row), content.right - region.x))
+            fill = [RD.Cell(" ", (plain or c).fg, (plain or c).bg) for c in row[a:b]]
+            row = [*row[:a], *fill, *row[b:]]  # noqa: PLW2901  the row as sent
+        out.append(row)
+    return out
+
+
+def apply_changes(text: str, changes: list) -> str:
+    """`text` with a client's changes `[from, to, inserted]` made (each against `text` as it was; none overlap)."""
+    spans = sorted(((int(a), int(b), str(ins)) for a, b, ins in changes), key=lambda c: c[0], reverse=True)
+    for a, b, ins in spans:
+        if not 0 <= a <= b <= len(text):
+            msg = f"a change {a}..{b} outside the text"
+            raise ValueError(msg)
+        text = text[:a] + ins + text[b:]
+    return text
+
+
 def play_message(rid: str, start: list, frames: list, after: list) -> dict:
     """A `play` message: the frames as the cells each changes, their milliseconds, the cells after the last.
 
@@ -904,6 +1002,7 @@ def diff(old: dict[str, dict], new: dict[str, dict]) -> dict:
     rows: list[list] = []
     whole: list[dict] = []
     cells: dict[str, list[list]] = {}
+    code: dict[str, dict] = {}
     for rid, region in new.items():
         before = old.get(rid)
         if before is None or before["box"] != region["box"] or before.get("exact") != region.get("exact"):
@@ -912,13 +1011,18 @@ def diff(old: dict[str, dict], new: dict[str, dict]) -> dict:
         for y, (a, b) in enumerate(zip(before["lines"], region["lines"], strict=True)):
             if a != b:
                 rows.append([rid, y, b])
+        if "code" in region and before.get("code") != region["code"]:
+            code[rid] = region["code"]
         if "map" in region:
             cells[rid] = map_diff(before.get("map"), region["map"])
             if cells[rid] is None:
                 whole.append(region)
                 del cells[rid]
     remove = [rid for rid in old if rid not in new]
-    return {"type": "patch", "rows": rows, "regions": whole, "remove": remove, "cells": cells}
+    out = {"type": "patch", "rows": rows, "regions": whole, "remove": remove, "cells": cells}
+    if code:
+        out["code"] = code
+    return out
 
 
 def map_diff(old: dict | None, new: dict) -> list[list] | None:
@@ -943,6 +1047,8 @@ def apply(view: dict, patch: dict) -> dict:
         regions[r["id"]] = r
     for rid, y, line in patch.get("rows", ()):
         regions[rid]["lines"][y] = line
+    for rid, code in patch.get("code", {}).items():
+        regions[rid] = {**regions[rid], "code": code}
     for rid, changed in patch.get("cells", {}).items():
         grid = regions[rid]["map"]["cells"]
         for x, y, *cell in changed:

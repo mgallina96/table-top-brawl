@@ -106,6 +106,28 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - A log region (`kind` `log`) is cut like a list's; its selection is drawn by the renderer on
   `$screen-selection-background` over the screen's background, the text keeping its colour.
 
+## Code regions (web-editor-records)
+
+- **The one region the client edits.** A `kit.CodeEditor` (the editor's JSON tab) is cut as a region of its own
+  (kind `code`) whose `code` (protocol 1.3) carries where the text starts in the region and its size in cells, the
+  text and its version, whether it has the focus, the keys it sends on (`keep`: Esc and the program's and the
+  presenter's priority bindings) and its colours, read from the drawn cells (the text's, the cursor line's
+  `$boost`). The text's cells go blanked (`under_code()`: the background kept), so a typed character changes no row;
+  a patch carries `code` only for a region whose `code` changed.
+- **The server owns the text.** The client (`web/client/src/code.ts`, CodeMirror 6: `@codemirror/state`, `view`,
+  `commands`) mounts an editor there (Fira Code, a line per row, a character per cell, no wrapping, no gutter, the
+  cursor line as Textual's TextArea draws it) and sends `edit` (the version it edited, the changes `[from, to,
+  inserted]` each against the text before it, CodeMirror's order) after each transaction; the host applies them
+  (`apply_changes()`) and gives the presenter `Changed(id, text)`. Apply JSON reads the presenter's text. A new text
+  from the presenter raises the version: the client replaces its document, and an `edit` of an older version is
+  dropped. A focus inside the editor sends `focus` (the presenter's focus moves there); the server's focus moving
+  away blurs it. A kept key is sent as a `key` and kept from the editor; the others are the editor's (undo,
+  selection, copy and paste included), never the page's.
+- **The bundle** grew from 50 kB to 313 kB (105 kB gzipped) with CodeMirror's state, view and commands.
+- Tests: `tests/test_web_editor_code.py` (the region, an edit, a stale edit, a new version, the client's focus; in
+  Chromium, a punctuation key typed into the editor and each line's characters on the region's cells), Vitest's
+  `web/client/test/code.test.ts` (the edits' encoding, the kept keys).
+
 ## The layout engine and the renderer
 
 - **Ports, not imitations.** `layout.py` is Textual 8.2's arithmetic for the kit's style subset: the vertical and

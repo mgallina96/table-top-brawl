@@ -27,22 +27,25 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.editor import codec as CD
+from fights.present.editor import export as PX
 from fights.present.editor import forms as FM
+from fights.present.editor import moves as MV
+from fights.present.editor import objects as PO
 from fights.present.editor import records as PR
 from fights.present.editor import steps as PS
 from fights.present.editor import tree as TR
+from fights.present.editor.dialogs import Ask
 from fights.present.editor.docs import get_path, sorted_actions
 from fights.present.editor.fields import FORMS, SECTIONS
-from fights.present.editor.folders import KINDS, ROOT_ATTR, disk_dirs
+from fights.present.editor.folders import KINDS, RECORD_LISTS, ROOT_ATTR
 from fights.present.editor.inherit import Inherit
 from fights.present.editor.model import ERRORS_SHOWN, SaveHooks
-from fights.present.presenter import ERROR, WARNING, Presenter, Program
+from fights.present.presenter import ERROR, INFO, WARNING, Presenter, Program
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from fights.present.editor.dialogs import Ask
-    from fights.present.editor.docs import Owner
+    from fights.present.editor.docs import ObjectDoc, Owner
     from fights.present.editor.fields import Field
     from fights.present.editor.model import EditorModel
 
@@ -51,7 +54,6 @@ HELP_START = "Hover or focus a field to see what it does."
 NOT_HERE = "{} aren't in the web version yet: run `uv run editor` for them"
 NOT_HERE_DO = "{} isn't in the web version yet: run `uv run editor` for it"
 KIND_WORDS = {
-    "object": ("Objects", "object"),
     "map": ("Maps", "map"),
     "scenario": ("Scenarios", "scenario"),
     "tournament": ("Tournaments", "tournament"),
@@ -210,8 +212,11 @@ class EditorPresenter(Presenter):
         super().__init__()
         self.model = model
         self.inherit = Inherit(model)
-        self.dirs = {k: disk_dirs(self.root(k)) for k in KINDS}  # each one-file kind's folders, as on disk
-        self.marks: list = []
+        if not isinstance(model.folders, MV.FolderModel):  # the folders, the marks, the moves (the model's unsaved)
+            model.folders = MV.FolderModel(model)
+        self.folders: MV.FolderModel = model.folders
+        self.highlighted_ref: tuple | None = None  # the tree node last highlighted: (kind, record, ...)
+        self.new_file: object | None = None  # the creatures or objects file last highlighted: where New puts one
         self.fields: dict[str, FM.FieldState] = {}  # the open record's fields, by path
         self.steps: dict[str, list[dict[str, FM.FieldState]]] = {}  # the action's step blocks' fields, per list
         self.step_stash: dict[str, dict[str, dict]] = {}  # a step removed this session, per list
@@ -235,6 +240,16 @@ class EditorPresenter(Presenter):
     def templates(self) -> list[dict]:
         """The common objects as the editor holds them (a holding, a pack read against them)."""
         return self.model.object_templates()
+
+    @property
+    def dirs(self) -> dict[str, set[str]]:
+        """Each one-file kind's folders as the editor holds them (the folders')."""
+        return self.folders.dirs
+
+    @property
+    def marks(self) -> list:
+        """The records marked for Move (the folders')."""
+        return self.folders.marks
 
     @property
     def mode(self) -> str:
@@ -325,6 +340,23 @@ class EditorPresenter(Presenter):
         self.show_json()
         self.changed(recompute=True)
 
+    def open_object(self, doc: ObjectDoc) -> None:
+        """Open a common object in the form (ObjectForm.select_object())."""
+        m = self.model
+        m.owner = m.new_owner = None
+        m.action, m.map, m.object, m.char = None, None, doc, doc.obj
+        m.mode, m.new_kind = "object", "object"
+        self.not_here = None
+        self.fields = {
+            f.path: FM.field_state(f, get_path(doc.obj, f.path), FM.slug(f.path), self.templates())
+            for _, fs in FORMS["object"]
+            for f in fs
+        }
+        self.steps = {}
+        self.sub_title = f"object: {doc.name} ({doc.source.rel})"
+        self.show_json()
+        self.changed(recompute=True)
+
     def open_not_here(self, kind: str) -> None:
         """A record of a kind not moved yet highlighted: nothing opens, the form and the JSON say so."""
         self.model.new_kind = kind
@@ -334,7 +366,7 @@ class EditorPresenter(Presenter):
         """The open record was deleted: nothing in the middle panel edits it any more."""
         m = self.model
         m.owner = m.char = m.action = None
-        m.map = None
+        m.map = m.object = None
         m.gen += 1  # a rating or stats worker still running for it drops its result
         if m.new_owner is not None and m.new_owner not in m.owners:
             m.new_owner = None
@@ -367,14 +399,28 @@ class EditorPresenter(Presenter):
             return
         kind = ref[0]
         m = self.model
+        self.highlighted_ref = ref
         if kind == "folder":
+            self.folders.highlight_folder(ref[1], ref[2])
             m.new_kind = ref[1]
             return
         if kind == "group":
+            one = {"sheet": "fighter"}.get(ref[1], ref[1])
+            if one in KINDS:
+                self.folders.highlight_group(one)
+            else:
+                self.folders.folder_at = None
             m.new_kind = GROUP_KIND[ref[1]]
             return
+        self.folders.highlight_record(ref[1] if kind in ("owner", *KINDS) else None)
         if kind == "file":
             m.new_kind = "creature" if ref[1].kind == "creatures" else "object"
+            self.new_file = ref[1]
+            return
+        if kind == "object":
+            if ref[1] is not None and ref[1] is not m.object:
+                self.open_object(ref[1])
+            m.new_kind = "object"
             return
         if kind == "action":
             if ref[2] is not m.action:
@@ -403,13 +449,138 @@ class EditorPresenter(Presenter):
         self.refs = builder.refs
         return K.Tree(id="tree", nodes=nodes, cursor=self.cursors.get("tree"), style=TREE_STYLE)
 
+    def cursor_record(self) -> object | None:
+        """The one-file record (a fighter, map, scenario, ...) under the tree's cursor, else None."""
+        ref = self.refs.get(self.cursors.get("tree") or "")
+        if ref is None or ref[0] not in ("owner", *KINDS):
+            return None
+        rec = ref[1]
+        return rec if self.folders.kind_of(rec) is not None else None
+
     def action_mark(self) -> None:
-        """m: marking records for Move (the tree's operations aren't in the web version yet)."""
-        self.notify(NOT_HERE_DO.format("Marking"), WARNING)
+        """m: mark or unmark the highlighted record for Move (marks of another kind cleared first)."""
+        rec = self.cursor_record()
+        if rec is None:
+            self.notify(MV.MARKABLE, timeout=4)
+            return
+        self.folders.toggle_mark(rec)
 
     def action_clear_marks(self) -> None:
         """Esc in the tree: no record marked."""
-        self.marks.clear()
+        self.folders.marks = []
+
+    # ------------------------------------------------------------------ the folders
+
+    def new_folder(self) -> None:
+        """New folder: ask its name; it goes in the folder highlighted (the kind's root on its group or a record)."""
+        place = self.folders.new_folder_place()
+        if place is None:
+            self.notify(MV.HIGHLIGHT_KIND, WARNING)
+            return
+        kind, parent, heading = place
+
+        def done(v: dict) -> None:
+            rel = self.folders.add_folder(kind, parent, v["name"])
+            self.folders_changed(kind, TR.folder_id(kind, rel))
+
+        self.ask(
+            [Ask("name", placeholder="its name (act_one)")],
+            heading,
+            lambda v: self.folders.name_problem(kind, parent, v["name"]),
+            done,
+        )
+
+    def rename_folder(self) -> None:
+        """Rename: ask a new name for the folder highlighted; its records move with it."""
+        if self.folders.folder_at is None:
+            self.notify(MV.HIGHLIGHT_FOLDER, WARNING)
+            return
+        kind, old = self.folders.folder_at
+
+        def done(v: dict) -> None:
+            new, why = self.folders.rename(kind, old, v["name"])
+            if why is not None:
+                self.notify(why, ERROR)
+            elif new is not None:
+                self.folders_changed(kind, TR.folder_id(kind, new))
+
+        self.ask(
+            [Ask("name", default=old.rpartition("/")[2])],
+            f"Rename the folder {old!r}",
+            lambda v: self.folders.rename_check(kind, old, v["name"]),
+            done,
+        )
+
+    def delete_folder(self) -> bool:
+        """Delete on a folder node: once confirmed, its records and subfolders move up; True when it was one."""
+        if self.folders.folder_at is None or not str(self.cursors.get("tree") or "").startswith("folder:"):
+            return False
+        kind, rel = self.folders.folder_at
+        question, why = self.folders.delete_question(kind, rel)
+        if why is not None:
+            self.notify(why, ERROR)
+            return True
+        into = rel.rpartition("/")[0]
+
+        def go() -> None:
+            if (clash := self.folders.regroup(kind, rel, into)) is not None:
+                self.notify(clash, ERROR)
+                return
+            self.folders.folder_at = None
+            self.folders_changed(kind, TR.folder_id(kind, into))
+
+        self.confirm(question, "Delete folder", go)
+        return True
+
+    def move(self) -> None:
+        """Move: ask the target folder, then move the marked records (or the highlighted one) there."""
+        recs = self.folders.moving(self.cursor_record())
+        if not recs:
+            self.notify(MV.NOTHING_TO_MOVE, WARNING)
+            return
+        kind = self.folders.kind_of(recs[0]) or ""
+
+        def got(rel: object) -> None:
+            if not isinstance(rel, str):
+                return
+            if (clash := self.folders.move_into(kind, recs, rel)) is not None:
+                self.notify(clash, ERROR)
+                return
+            self.open_folder(kind, rel)
+            self.folders_changed(kind, self.record_node_id(recs[0]))
+            self.notify(MV.moved_note(len(recs), rel), timeout=4)
+
+        if self.ctx is not None:
+            self.ctx.push(FolderPickPresenter(self.folders.move_rows(recs)), lambda v: self.answered(lambda: got(v)))
+
+    def record_node_id(self, rec: object) -> str:
+        """The tree node id of a one-file record (a fighter's owner node, a map's leaf, ...)."""
+        kind = self.folders.kind_of(rec)
+        return TR.owner_id(rec) if kind == "fighter" else TR.doc_id(kind or "", rec)  # type: ignore[arg-type]
+
+    def open_folder(self, kind: str, rel: str) -> None:
+        """Folder `rel` of `kind` shown open in the tree, its parents and its group too."""
+        tree_open = self.expanded.setdefault("tree", set())
+        tree_open.add(TR.group_id(TR.GROUP_OF_KIND.get(kind, kind)))
+        while rel:
+            tree_open.add(TR.folder_id(kind, rel))
+            rel = rel.rpartition("/")[0]
+
+    def folders_changed(self, kind: str, cursor: str) -> None:
+        """After a folder operation or a move: the folder's parents open, the cursor on `cursor`, the lint."""
+        if cursor.startswith("folder:"):
+            self.open_folder(kind, cursor.split(":", 2)[2].rpartition("/")[0])
+        else:
+            self.open_folder(kind, "")
+        self.cursor_to(cursor)
+        if self.model.mode in ("sheet",):
+            self.changed(recompute=False)
+
+    def cursor_to(self, nid: str) -> None:
+        """The tree's cursor put on `nid` by the editor, highlighted as if the user had moved it there."""
+        self.cursors["tree"] = nid
+        self.tree()  # the refs of the tree as it is now
+        self.on_node_highlighted(EV.NodeHighlighted("tree", nid))
 
     # ------------------------------------------------------------------ editing a field
 
@@ -453,6 +624,30 @@ class EditorPresenter(Presenter):
             self.action_field_changed(st)
         elif self.model.mode in ("sheet", "creature"):
             self.char_field_changed(st)
+        elif self.model.mode == "object":
+            self.object_field_changed(st)
+
+    def object_field_changed(self, st: FM.FieldState) -> None:
+        """An object field: written into the object (unsaved), then its lint and summary."""
+        doc = self.model.object
+        if doc is None:
+            return
+        try:
+            new = st.value(self.templates())
+        except ValueError:  # half typed
+            return
+        f = st.f
+        cleared = PO.apply_object_field(doc, f.path, new, CD.canon(f, get_path(doc.obj, f.path)))
+        if cleared is None:
+            return
+        for head in cleared:
+            for p, fs in self.fields.items():
+                if p.startswith(f"{head}."):
+                    self.fields[p] = FM.field_state(fs.f, None, FM.slug(p), self.templates())
+        if f.path == "name":
+            self.sub_title = f"object: {doc.name} ({doc.source.rel})"
+        self.show_json()
+        self.changed(recompute=True)
 
     def action_field_changed(self, st: FM.FieldState) -> None:
         """An action field: written into the action (unsaved), then its lint and figures."""
@@ -585,6 +780,10 @@ class EditorPresenter(Presenter):
         elif m.mode in ("sheet", "creature") and m.owner is not None:
             self.problems = PR.lint_text(*m.char_problems(m.owner))
             delay, name = RATING_DELAY, RATING
+        elif m.mode == "object" and m.object is not None:
+            self.problems = PR.lint_text(*PO.object_problems(m, m.object))
+            self.stats = PO.object_summary(m, m.object)
+            return
         else:
             return
         if recompute and self.ctx is not None:
@@ -711,9 +910,9 @@ class EditorPresenter(Presenter):
             "copy": self.action_copy,
             "delete": self.action_delete,
             "export": self.action_export,
-            "folder": lambda: self.notify(NOT_HERE_DO.format("Folder"), WARNING),
-            "rename": lambda: self.notify(NOT_HERE_DO.format("Rename"), WARNING),
-            "move": lambda: self.notify(NOT_HERE_DO.format("Move"), WARNING),
+            "folder": self.new_folder,
+            "rename": self.rename_folder,
+            "move": self.move,
             "apply": self.apply_json,
         }
         if cid in tools:
@@ -753,8 +952,33 @@ class EditorPresenter(Presenter):
             )
         elif kind == "creature":
             self.new_creature()
+        elif kind == "object":
+            self.new_object()
         else:
             self.new_action()
+
+    def new_object(self) -> None:
+        """New object: ask its name and file, then add it."""
+        m = self.model
+        if not m.objects_root.is_dir():
+            self.notify("No objects folder (--objects)", ERROR)
+            return
+        nf = self.new_file
+        here = nf if getattr(nf, "kind", None) == "objects" else (m.object.source if m.object is not None else None)
+        self.ask(
+            PO.new_object_asks(m, here),  # type: ignore[arg-type]
+            PO.NEW_OBJECT_HEADING,
+            lambda v: PO.check_new_object(m, v),
+            lambda v: self.add_object({"name": v["name"], "tags": []}, PO.new_object_source(m, v)),
+        )
+
+    def add_object(self, obj: dict, src: object, after: ObjectDoc | None = None) -> None:
+        """An object added (after `after`), unsaved, opened, the cursor on it."""
+        doc = PO.add_object(self.model, obj, src, after)  # type: ignore[arg-type]
+        tree_open = self.expanded.setdefault("tree", set())
+        tree_open.update({TR.group_id("object"), f"file:object:{doc.source.path}"})
+        self.open_object(doc)
+        self.cursors["tree"] = f"object:{doc.source.path}:{doc.name}"
 
     def new_fighter(self, v: dict) -> None:
         """The New fighter dialog's answer: the sheet, in the highlighted folder, opened."""
@@ -819,6 +1043,11 @@ class EditorPresenter(Presenter):
             self.opened_new(o)
         elif kind == "creature" and m.mode == "creature" and m.owner is not None:
             self.add_creature(PR.creature_copy(m, m.owner), m.owner.source, after=m.owner)
+        elif kind == "object":
+            if m.mode != "object" or m.object is None:
+                self.notify("Open an object to copy it", WARNING)
+                return
+            self.add_object(PO.object_copy(m, m.object), m.object.source, after=m.object)
         elif kind in ("fighter", "creature"):
             self.notify(f"Open a {kind} to copy it", WARNING)
         elif m.action is not None and m.owner is not None:
@@ -828,12 +1057,23 @@ class EditorPresenter(Presenter):
             self.shown_new(m.owner, a)
 
     def action_delete(self) -> None:
-        """Delete: the highlighted kind of record (asked first), else the open action."""
-        if self.kind_not_here("Delete"):
+        """Delete: the highlighted folder (its records move up), else the highlighted kind of record (asked first)."""
+        if self.delete_folder() or self.kind_not_here("Delete"):
             return
         m = self.model
         kind = m.target_kind()
         o = m.owner
+        if kind == "object":
+            doc = m.object if m.mode == "object" else None
+            if doc is None:
+                self.notify("Open an object to delete it", WARNING)
+                return
+            users = PO.scenarios_naming_object(m, doc.name)
+            self.confirm_delete(
+                f"Delete the object {doc.name!r} from {doc.source.rel}?" + m.used_by(users, "it"),
+                lambda: self.drop_object(doc),
+            )
+            return
         if kind == "fighter":
             if m.mode != "sheet" or o is None:
                 self.notify("Open a fighter to delete it", WARNING)
@@ -855,6 +1095,11 @@ class EditorPresenter(Presenter):
         elif m.action is not None and o is not None:
             a = m.action
             self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", lambda: self.drop_action(o, a))
+
+    def drop_object(self, doc: ObjectDoc) -> None:
+        """An object deleted (its file rewritten on ctrl+s)."""
+        if PO.drop_object(self.model, doc) and self.model.object is doc:
+            self.clear_panel()
 
     def drop_owner(self, o: Owner) -> None:
         """A fighter or a creature deleted (its file on ctrl+s)."""
@@ -898,8 +1143,24 @@ class EditorPresenter(Presenter):
         self.touch()
 
     def action_export(self) -> None:
-        """Export (ctrl+e): not in the web version yet."""
-        self.notify(NOT_HERE_DO.format("Export"), WARNING)
+        """Export (ctrl+e): a readable copy of the open fighter (the map-side kinds aren't here yet)."""
+        if self.kind_not_here("Export"):
+            return
+        found = PX.export_source(self.model)
+        if found is None:
+            self.notify(PX.ONLY_FILES, WARNING)
+            return
+        name, src = found
+
+        def done(v: dict) -> None:
+            text, ok = PX.do_export(src, v["folder"], name)
+            self.notify(text, INFO if ok else ERROR)
+
+        if self.ctx is not None:
+            self.ctx.push(
+                AskPresenter(PX.export_asks(), PX.export_heading(name), PX.check_export, create="Export"),
+                lambda v: self.answered(lambda: done(v) if v else None),
+            )
 
     # ------------------------------------------------------------------ the JSON
 
@@ -931,6 +1192,15 @@ class EditorPresenter(Presenter):
             m.owner.label = str(m.char.get("name") or "?")
             self.mark_dirty()
             self.open_char(m.owner)
+        elif m.mode == "object" and m.object is not None:
+            if not isinstance(new, dict):
+                self.notify("an object is a JSON object", ERROR)
+                return
+            doc = m.object
+            doc.obj.clear()
+            doc.obj.update(new)
+            doc.source.dirty = True
+            self.open_object(doc)
         else:
             return
         self.notify("JSON applied")
@@ -944,8 +1214,10 @@ class EditorPresenter(Presenter):
             more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
             self.notify("Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, ERROR, 8)
             return
-        m.saving = SaveHooks(self.inherit, None, None)
+        m.saving = SaveHooks(self.inherit, self.folders, None)
         saved = m.save()
+        for text in self.folders.kept:
+            self.notify(text, WARNING, 8)
         if not saved:
             self.notify("Nothing to save")
             return
@@ -953,7 +1225,6 @@ class EditorPresenter(Presenter):
         for d in m.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         m.peer_cache.clear()
-        self.dirs = {k: disk_dirs(self.root(k)) for k in KINDS}
         self.notify("Saved " + ", ".join(saved))
 
     def action_quit_safely(self) -> None:
@@ -1011,6 +1282,14 @@ class EditorPresenter(Presenter):
     def touch(self) -> None:
         """The state changed: the next view() builds the screen again."""
         self.version = getattr(self, "version", 0) + 1
+
+    def run_action(self, action: str) -> None:
+        """Presenter.run_action() (a pane's scoped binding comes here), the view built again after it."""
+        self.touch()
+        try:
+            super().run_action(action)
+        finally:
+            self.touch()
 
     def handle(self, event: EV.Event) -> bool:
         """Presenter.handle(), the view built again after it (whatever the event changed)."""
@@ -1093,7 +1372,8 @@ class EditorPresenter(Presenter):
         """The id of the form the switcher shows."""
         if self.not_here is not None:
             return "form-notyet"
-        return {"action": "form", "sheet": "form-sheet", "creature": "form-creature"}.get(self.model.mode, "form")
+        modes = {"action": "form", "sheet": "form-sheet", "creature": "form-creature", "object": "form-object"}
+        return modes.get(self.model.mode, "form")
 
     def form(self) -> K.Component:
         """The open record's form."""
@@ -1112,7 +1392,28 @@ class EditorPresenter(Presenter):
                     self.section(f"sec-{m.mode}-{FM.slug(title.lower())}", title, rows, collapsed=title == "Reasons")
                 )
             return K.Pane(id=f"form-{m.mode}", body=tuple(body), scroll=True, classes="", style=FORM_STYLE)
+        if m.mode == "object" and m.object is not None:
+            return self.object_form(m.object)
         return K.Pane(id="form", body=(), scroll=True, classes="", style=FORM_STYLE)
+
+    def object_form(self, doc: ObjectDoc) -> K.Pane:
+        """An object's form (ObjectForm): what it does in a fight, then its fields by section (Reasons closed)."""
+        body: list[K.Component] = [
+            K.Static(Text(PO.object_words(doc.obj), "dim"), id="info-object", classes="info", style=INFO)
+        ]
+        hint = PO.weight_hint(doc.obj)
+        for title, fs in FORMS["object"]:
+            rows = []
+            for f in fs:
+                row = FM.field_row(self.fields[f.path], self.index, self.templates())
+                if f.path == "weight" and hint:  # the derived weight, as a hint
+                    wid = self.fields[f.path].cid()
+                    for c in K.walk(row):
+                        if isinstance(c, K.Input) and c.id == wid:
+                            c.placeholder = hint
+                rows.append(row)
+            body.append(self.section(f"sec-object-{FM.slug(title.lower())}", title, rows, collapsed=title == "Reasons"))
+        return K.Pane(id="form-object", body=tuple(body), scroll=True, classes="", style=FORM_STYLE)
 
     def section(
         self, sid: str, title: str, rows: list[K.Component], *, collapsed: bool, shown: bool = True
@@ -1273,6 +1574,13 @@ class RefBuilder(TR.TreeBuilder):
             return ("action", o, a)
         if kind == "noactions":
             return ("noactions", self.owner_by_key(rest))
+        if kind == "object":
+            path, _, name = rest.rpartition(":")
+            doc = next((d for d in m.objects if str(d.source.path) == path and d.name == name), None)
+            return ("object", doc)
+        if kind in RECORD_LISTS:
+            doc = next((d for d in getattr(m, RECORD_LISTS[kind]) if str(d.source.path) == rest), None)
+            return (kind, doc)
         return (kind, None)
 
     def owner_by_key(self, key: str) -> Owner | None:
@@ -1297,6 +1605,46 @@ ASKCHOICE = {
 }  # with the editor's own looks (EditorApp.CSS reaches the dialogs too)
 CONFIRMBOX = {"width": "64", "height": "auto", "border": "thick $warning", "background": "$surface", "padding": "1 2"}
 CONFIRMROW = {"height": "3", "margin": "1 0 0 0"}
+
+
+PICKBOX = {"width": "64", "height": "24", "border": "thick $primary", "background": "$surface", "padding": "1 2"}
+
+
+class FolderPickPresenter(Presenter):
+    """Move's folder picker (FolderPickScreen): the folders by path, the root first, the one they're in dimmed.
+
+    Enter or a click pops the folder's rel ("" the root); Esc pops None.
+    """
+
+    MODAL = True
+    BINDINGS = (KY.Binding("escape", "cancel", "Cancel"),)
+    PREFIX = "dir:"
+
+    def __init__(self, rows: list[tuple[str, str, bool]]) -> None:
+        """The picker over `rows`: (label, folder rel, pickable)."""
+        super().__init__()
+        self.rows = rows
+        self.highlighted["picklist"] = next((i for i, (_, _, ok) in enumerate(rows) if ok), None)
+        self.focused = "picklist"
+
+    def view(self) -> K.Root:
+        """The title and the list."""
+        options = tuple(K.Option(self.PREFIX + rel, label, disabled=not ok) for label, rel, ok in self.rows)
+        lst = K.OptionList(
+            id="picklist", options=options, highlighted=self.highlighted.get("picklist"), style={"height": "1fr"}
+        )
+        box = K.Column(K.Static(MV.PICK_TITLE), lst, id="pickbox", style=PICKBOX)
+        return K.Root(box, style=DIALOG)
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter or a click: the folder picked."""
+        if self.ctx is not None and event.option.startswith(self.PREFIX):
+            self.ctx.pop(event.option.removeprefix(self.PREFIX))
+
+    def action_cancel(self) -> None:
+        """Esc: popped with None."""
+        if self.ctx is not None:
+            self.ctx.pop(None)
 
 
 class ConfirmPresenter(Presenter):
@@ -1336,7 +1684,10 @@ class AskPresenter(Presenter):
     """A dialog asking for its `asks` (AskScreen): Create (or Enter in a field) once `check()` agrees, or Cancel."""
 
     MODAL = True
-    BINDINGS = (KY.Binding("escape", "cancel", "Cancel"),)
+    BINDINGS = (
+        KY.Binding("escape", "cancel", "Cancel"),
+        KY.Binding("enter", "submit", "Create", show=False),  # Enter in a field (Input.Submitted in Textual)
+    )
 
     def __init__(self, asks: list[Ask], heading: str, check: object, create: str = "Create") -> None:
         """The dialog's rows, its heading, `check(values)` (why they're refused, or None), the Create label."""
@@ -1442,3 +1793,7 @@ class AskPresenter(Presenter):
         """Esc: popped with None."""
         if self.ctx is not None:
             self.ctx.pop(None)
+
+    def action_submit(self) -> None:
+        """Enter in a field: Create."""
+        self.create()

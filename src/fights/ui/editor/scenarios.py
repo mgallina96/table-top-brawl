@@ -9,7 +9,6 @@ JSON and its lint are here too.
 from __future__ import annotations
 
 import copy
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
@@ -36,7 +35,7 @@ from textual.widgets.option_list import Option
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import paths
-from fights.present.editor.model import _at, _resolve_in  # re-exported
+from fights.present.editor.model import EditorModel, _at, _resolve_in  # re-exported
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor.dialogs import Tick
@@ -1049,7 +1048,7 @@ class ScenarioForm(Vertical):
 
     def scenario_map_bases(self) -> tuple:
         """Where a scenario's map is looked for (not its own folder): the editor's maps folder, then the project."""
-        return R.scenario_map_bases() if self.editor.maps_root is None else (self.editor.maps_root, paths.ROOT)
+        return self.editor.model.scenario_map_bases()
 
     def scenario_sheet_bases(self) -> tuple:
         """... and a preset's sheet: the folder holding the editor's fighters folder, then the project."""
@@ -1057,8 +1056,7 @@ class ScenarioForm(Vertical):
 
     def map_doc_at(self, p: str | Path) -> MapDoc | None:
         """The map the editor holds at file `p` (or that a move not saved yet takes from there), or None."""
-        key = Path(p).resolve()
-        return next((d for d in self.editor.maps if _at(d.source, key)), None)
+        return self.editor.model.map_doc_at(p)
 
     def sheet_owner_at(self, p: str | Path) -> Owner | None:
         """The sheet the editor holds at file `p` (or that a move not saved yet takes from there), or None."""
@@ -1066,36 +1064,21 @@ class ScenarioForm(Vertical):
 
     def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
         """The editor's map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
-        raw = doc.data.get("map")
-        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at, own=False, search=self.editor.maps_root)
+        return self.editor.model.scenario_map(doc)
 
     def preset_owner(self, doc: ScenarioDoc, raw: object) -> Owner | None:
         """The fighter a preset's `sheet` names (the editor's), or None."""
         return self.editor.model.preset_owner(doc, raw)
 
-    @staticmethod
-    def ref_to(path: Path, base: Path | None, folder: Path) -> str:
-        """How a scenario writes a file: relative to `base` when it is inside it, else to the scenario's folder."""
-        path = path.resolve()
-        if base is not None:
-            try:
-                return path.relative_to(Path(base).resolve()).as_posix()
-            except ValueError:
-                pass
-        return Path(os.path.relpath(path, folder.resolve())).as_posix()
+    ref_to = staticmethod(EditorModel.ref_to)  # how a scenario writes a file (the model's)
 
     def map_ref(self, mdoc: MapDoc) -> str:
         """How a scenario names map `mdoc`: relative to the first of its map folders holding it, else absolute."""
-        path = mdoc.source.path.resolve()
-        for base in self.scenario_map_bases():  # a map is never found from the scenario's folder
-            if base is not None and path.is_relative_to(Path(base).resolve()):
-                return path.relative_to(Path(base).resolve()).as_posix()
-        return str(path)
+        return self.editor.model.map_ref(mdoc)
 
     def sheet_ref(self, folder: Path, o: Owner) -> str:
         """How a scenario in `folder` names the sheet of `o`."""
-        base = None if self.editor.fighters_root is None else Path(self.editor.fighters_root).parent
-        return self.ref_to(o.source.path, base, folder)
+        return self.editor.model.sheet_ref(folder, o)
 
     def creature_templates(self) -> list:
         """Every creature template the editor holds."""
