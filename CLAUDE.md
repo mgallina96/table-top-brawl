@@ -30,6 +30,8 @@ package-qualified with short aliases (`from fights.engine import resolve as R`).
 
 - `src/fights/fight.py`, `src/fights/editor.py`: the two Textual apps; their areas are `src/fights/ui/fight/` and
   `src/fights/ui/editor/`, shared drawing in `src/fights/ui/`.
+- `src/fights/present/`: presenters (a screen's state, keys and view in plain Python; the start menu so far), drawn
+  in Textual by `src/fights/ui/presenter_host.py` and tested in `tests/present.py`'s harness (`docs/dev/presenters.md`).
 - `src/fights/web/`: the web spike (a read-only replay viewer: server, presenter, the committed client bundle); its
   client's sources are in `web/client/` (`docs/dev/web.md`).
 - `src/fights/engine/`: the rules and everything else free of Textual; `paths.py` is the single source of every
@@ -83,8 +85,8 @@ Every flag of every command is in `docs/manual/command-line.md`.
 - Editing base's common actions or objects (`data/settings/base/common/actions/`, `objects/`): mirror the folder into
   the skill's `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks); other
   settings' common files aren't mirrored.
-- `src/fights/engine/` never imports Textual; `ui/editor/` and `ui/fight/` never import each other or their app
-  (`tests/test_layout.py` checks).
+- `src/fights/engine/` never imports Textual; `ui/editor/` and `ui/fight/` never import each other or their app;
+  `src/fights/present/` imports neither Textual, `fights.ui` nor `fights.web` (`tests/test_layout.py` checks).
 - The frozen AI snapshots are a tripwire: after an intended change to the AI's decisions, refreeze them with one
   command (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under `-n`). No
   justification, no roster rerating, no strength or speed gate (the benchmarks in `tests/bench_*.py` are on demand).

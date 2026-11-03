@@ -112,3 +112,53 @@ the look check: shot after the change and compared with the committed SVGs once 
 
 None for data or players. In the code: the start menu moves in one change; every other screen keeps working natively
 and moves in its wave.
+
+## What changed in practice
+
+- **web-spike's verdict** is a provisional go with the look's sign-off still pending; task 0.1 went on (as asked) and
+  kept the spike's names: a presenter has `view()` and `handle(event)`, like its `Replay`.
+- **Names.** The binding row is `keys.Binding` (Textual's fields plus `parse_key()`), since `Key` is the event. The
+  view's root is a kit `Root` (it carries the screen's own style, `align: center middle` for the home and the
+  dialogs). A `Focused(target)` event was added (a host reports a focus it moved itself: a click, Tab in Textual);
+  `ctx.push(presenter, on_result)` takes a callback or a str token, answered as `Result(token, value)`.
+- **The style subset grew** by `min-height`, `max-height` and `background` (the Load and question boxes), and every
+  component carries `classes`: the app's `.pane` rule still draws a pane's border and its focus colour.
+- **A pane holding one list and no id is drawn as that list** with the border and title, as the screens always drew
+  them (`#menu` is both the list and the pane); any other pane is a container, a scroll pane when `scroll` (it takes
+  the focus, as Textual's VerticalScroll does).
+- **Up and down wrap**, as Textual's OptionList does (`find_next_enabled`); "no wrap" holds for the page keys. The
+  requirement is equality with Textual, and the parity tests check it. A list built with options starts on its first
+  enabled option and Textual reports that highlight after mount, so presenters set it in their constructor
+  (`FighterPick` included: its card shows the first sheet, as it did).
+- **The menu's data moved** to `fights.present.start.runs` (`saved_runs()`, `run_label()`, the summaries, `Choice`,
+  the constants), re-exported from `fights.ui.fight.start`: a presenter may not import `fights.ui`, so they couldn't
+  stay there. `save_row()` moved to `fights.present.saves`; the native Load screen imports it.
+- **`fights.present` imports `fights.fight`** for `sheet_options()`, `sheet_card()`, `scenario_entries()`,
+  `map_file()` and the folder options. The rule `test_layout.py` checks is the direct imports (Textual, `fights.ui`,
+  `fights.web`, lazy and TYPE_CHECKING ones included); `fights.fight` still loads Textual, so a web process that
+  imports a presenter pays for it until a later wave moves those helpers.
+- **The adapter makes one screen class per presenter class** (`MenuScreen` for `Menu`): its CSS generated from the
+  first view (rules by id, scoped to the class as a screen's CSS is), its bindings mapped to `present('<key>')`, a
+  panel key kept as `focus_panel('id')` (the panel-key checks read that action), its `PANELS` and `HELP_GROUP`
+  copied. Styles are read once per class; a later change of `display` is applied by the redraw.
+- **The program.** `StartMenu` (a `Program`) holds the folders, settings, saved runs and note; each presenter gets it
+  in its constructor. The setting picker makes the setting active itself (an error stays on its message line) and
+  pops with its id; the home's callback records it and its setting line is read live from the active setting.
+- **The keys screen**: `fights.present.presenter.KeysPresenter` for the harness and a host without its own;
+  `StartApp` keeps the fight screen's `KeysScreen` (`keys_screen()`), so the look is unchanged.
+- **The Load and question presenters** live in `fights.present.saves`, outside the manual's key reference: the native
+  `LoadScreen` and `SureScreen` (still the world's) document the same keys there, and the reference is unchanged.
+- **The harness has no layout**: a list's page is the size's rows less five (header, footer, message line, border)
+  until `web-shell`'s layout engine; the home's "buttons centred under the title" check stays in a `tui_fight` test
+  (`test_the_home_draws_as_before`).
+- **The pictures.** The `start_menu` recipe started its cup unseeded, so `start-resume` changed on every run (the
+  draw); it now uses the recipes' `SEED`, and `start-resume` was shot again on the code before the change (its own
+  commit). After the change both shots are byte-identical once Textual's ids are normalised;
+  `test_the_same_pictures` (in `test_shipped_data.py`, since the recipes read the shipped data, in a subprocess)
+  checks it.
+- **Tests.** `test_start_menu.py` keeps its 20 tests on the harness (the menu in the harness, what it starts in
+  Textual, through `fight.main()`), plus `test_the_home_draws_as_before` and `test_nothing_to_resume`;
+  `test_start_menu_settings.py` its 5 plus `test_a_screens_result`; `test_saves_screens.py`'s two start-menu tests
+  plus `test_a_chronicles_saves_from_the_start_menu` (the file's marker moved onto each Textual test). The campaign's
+  and world's start-menu tests and `test_panel_keys_fight.py`'s stay in Textual (`scripted_tui()`), proving the
+  adapter with the presenter checks.

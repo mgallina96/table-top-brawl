@@ -30,6 +30,8 @@ The doc map, one file per area:
 - [scenarios.md](scenarios.md): objectives, waves, tournaments
 - [testing.md](testing.md): tiers, fixtures, named rolls, TUI helpers, snapshots, benchmarks
 - [web.md](web.md): the web spike (the browser replay viewer): its layout, building the client, what bit
+- [presenters.md](presenters.md): screens as presenters (kit, keys, focus, context), the Textual adapter, the
+  harness, the recipe for moving a screen
 
 ## The model
 
@@ -88,13 +90,15 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `engine/world.py` | worlds (overworld maps, entries, places) and chronicles: the log of facts, its commands, the load check |
 | `ui/mapview.py`, `ui/ticks.py` | the map widget and the shared timers |
 | `ui/fight/`, `ui/editor/` | the areas of the fight screen and of the editor |
+| `present/` | presenters: the component kit, behaviours, keys and focus, `Presenter` and its context; `present/start/` the start menu |
+| `ui/presenter_host.py` | the Textual adapter: a presenter drawn with native widgets (`PresenterScreen`, `PresenterApp`) |
 | `fight.py`, `editor.py` | the two Textual apps |
 | `web/` | the web spike: the browser replay viewer's server, presenter and spans (`fights-web`), the built client in `web/static/`; the client's sources are `web/client/` at the root |
 
 Import rules, all checked by `tests/test_layout.py`: `engine/` never imports Textual (a fresh interpreter proves it);
 `ui/editor/` never imports `fights.ui.fight` or `fights.fight`, nor the reverse (any import, lazy or
-`TYPE_CHECKING` too); code both apps need goes in `ui/` itself or the engine; no path is built from a module's
-`__file__`. There is no complexity or coupling gate (pyscn is an on-demand tool).
+`TYPE_CHECKING` too); code both apps need goes in `ui/` itself or the engine; `present/` imports neither Textual,
+`fights.ui` nor `fights.web`, and the engine imports nothing of it; no path is built from a module's `__file__`. There is no complexity or coupling gate (pyscn is an on-demand tool).
 
 Library use, from the repository root: `session = R.open_fight(folder)`, `session.join(R.load(path))`,
 `session.act(R.Command(actor, action, target, ...), dice)` plays and logs one turn (resolve then cleanup).

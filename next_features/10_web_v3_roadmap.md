@@ -108,7 +108,7 @@ implementers at `-n 8` at most).
 | Wave | Change | What it does | Needs |
 |------|--------|--------------|-------|
 | 0 | `web-spike` | One read-only screen end to end: replaying a fight folder on the fight screen (server, protocol, client, canvas map, font, theme, `←` / `→` stepping). The Textual baseline benchmarks. Go or no-go on look and speed, and the framework choice. **Done (2026-11-03): provisional go, the look waits for its sign-off** (see "Wave 0: the verdict"). | - |
-| 1 | `ui-presenters-core` | The presenter framework in Python (component tree, key routing with binding groups, panel keys, focus and Esc rules, timers on a clock, workers), the Textual adapter, the presenter test harness; the start menu moved onto it in Textual | spike |
+| 1 | `ui-presenters-core` | The presenter framework in Python (component tree, key routing with binding groups, panel keys, focus and Esc rules, timers on a clock, workers), the Textual adapter, the presenter test harness; the start menu moved onto it in Textual. **Done (2026-11-03)**: `src/fights/present/`, `ui/presenter_host.py`, `tests/present.py`, the start menu's shots unchanged (`docs/dev/presenters.md`) | spike |
 | 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity | 1 |
 | 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
@@ -130,7 +130,7 @@ implementers at `-n 8` at most).
 
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
-| start menu | | | | | |
+| start menu | yes (wave 1) | | yes (wave 1: the harness; a few `tui_fight` adapter tests) | | |
 | fight, pickers, slots | | | | | |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
