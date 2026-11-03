@@ -23,8 +23,8 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 9    | `dm-tools`                               | done (2026-11-03)             | all the above                           |
 | 10   | `save-games`                             | done (2026-11-03)             | world-and-chronicle (after dm-tools)    |
 
-Every change in the plan is built and merged (2026-11-03). Their open
-questions are answered then.
+Every change in the plan is built, merged and archived (2026-11-03): PRs #93 to #107. What each implementer
+decided on its own is in its archived design.md, "What changed in practice".
 
 ## Decisions taken (2026-11-02)
 
