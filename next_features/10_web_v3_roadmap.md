@@ -110,7 +110,7 @@ implementers at `-n 8` at most).
 | 0 | `web-spike` | One read-only screen end to end: replaying a fight folder on the fight screen (server, protocol, client, canvas map, font, theme, `←` / `→` stepping). The Textual baseline benchmarks. Go or no-go on look and speed, and the framework choice. **Done (2026-11-03): provisional go, the look waits for its sign-off** (see "Wave 0: the verdict"). | - |
 | 1 | `ui-presenters-core` | The presenter framework in Python (component tree, key routing with binding groups, panel keys, focus and Esc rules, timers on a clock, workers), the Textual adapter, the presenter test harness; the start menu moved onto it in Textual. **Done (2026-11-03)**: `src/fights/present/`, `ui/presenter_host.py`, `tests/present.py`, the start menu's shots unchanged (`docs/dev/presenters.md`) | spike |
 | 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity. **Done (2026-11-03)**: `src/fights/web/host.py`, protocol v1, `fights.present.layout` and `fights.present.render` held cell for cell to Textual by `tests/test_layout_engine.py` and `tests/test_render_parity.py`, `fight --web`, the replay on the host; the look signed off (2026-11-03); the key's p95 to measure again on the Windows machine (see "Wave 2: the numbers") | 1 |
-| 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts | 2 |
+| 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts. **Done (2026-11-03)**: `fights.present.map` (the drawing, `MapState`, `describe_cell()`), `MapView` a shell over it, the kit's `Map`, protocol 1.1 (`play`, the mouse's modifiers), the replay viewer's map interactive and animated, held to Textual by `tests/test_map_parity.py`; the look waits for its sign-off (see "Wave 3: the numbers") | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
 | 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5 | 4 |
 | 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app; the last of wave 5: no start-menu choice left "not in the web version yet", `web-fight`'s compatibility layer (`HOOKS`, `FIGHT_STATE`) deleted | 4, `web-campaign-tournament` |
@@ -206,6 +206,19 @@ write) against the web 15.4 / 23.3 key to paint (13.4 / 22.0 to the start of tha
 replay, measured there too, read 36 / 52 against its 15 / 17 on Windows: the VM is the slower part); to measure again
 on the machine that measured wave 0 before the cut-over. The look: the side-by-side page
 (`.scratch/web-shell/parity.html`, made by the change) waits for the user's sign-off.
+
+## Wave 3: the numbers (2026-11-03)
+
+`tests/bench_ui.py -n 20 --map` in the cloud VM (Linux, 4 CPUs, headless Chromium), median / p95 in ms, on the
+fixture fight's alley (the replay at entry 3, the map focused): a cursor move, Textual 49 / 64 (to its last write)
+against the web 53 / 106 key to paint (the server's handle() 14 / 30); a pan 45 / 59 against 47 / 63 (14 / 33); the
+overview's toggle 44 / 125 against 40 / 61 (11 / 22). An animation's painted frames in Chromium: 83 / 100 between
+two (Aida's step: one frame of MOVE_STEP, 50 ms, then the after-cells), so the frames hold their time but land on
+the VM's display frames late; a `play` is 313 bytes. Key to paint: the web as fast as Textual on that machine,
+past the frame's budget at p95 on both (the VM is the slower part, as in wave 2); the server's share is the host
+laying out and drawing the whole screen per key. To measure again on the machine of wave 0 before the cut-over. The
+look: the side-by-side page (`.scratch/web-mapview/parity.html` and its `pair-N.png`, made by the change) waits for
+the user's sign-off.
 
 ## Open questions for the spike (closed 2026-11-03)
 
