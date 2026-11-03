@@ -1,0 +1,140 @@
+# ui-presenters Specification
+
+## Purpose
+Presenters: a screen's state, keys and view in Python, free of Textual and the web; the component kit and its
+behaviours held equal to Textual's; key routing and focus; the context; the Textual adapter and the test harness.
+## Requirements
+### Requirement: Presenters own a screen, free of Textual and the web
+
+A screen moved onto presenters SHALL keep its state, its keys and what it shows in a `Presenter` of `fights.present`:
+`BINDINGS` and `PANELS` as data, `view()` returning a tree of kit components (each with an id), and `handle(event)`
+for every key, click, highlight, selection, timer and finished worker. The package `fights.present` SHALL import
+neither Textual, nor `fights.ui`, nor `fights.web`, and the engine SHALL import nothing of it
+(`tests/test_layout.py`).
+
+#### Scenario: A presenter that imports Textual
+
+- **WHEN** a module of `fights.present` imports `textual`
+- **THEN** `tests/test_layout.py` fails naming that module
+
+### Requirement: The context a presenter is given
+
+A presenter SHALL act on the world only through the context its host gives it: push a presenter's screen (with a
+callback for its result), pop its own screen with a result, exit the app with a result, notify (a message and a
+severity), set the screen's message line, set and cancel a timer, run a worker (its result coming back as an event),
+and show the keys screen for its bindings. The Textual adapter and the harness SHALL both provide every one of them.
+
+#### Scenario: A screen's result
+
+- **WHEN** the home presenter pushes the setting picker and the picker pops with the setting `base`
+- **THEN** the home's callback receives `base`, and the home's setting line reads "setting: Base"
+
+### Requirement: The component kit
+
+The kit SHALL hold, as plain data: `Pane` (a border, a title and the panel key shown in it), `Row` and `Column`,
+`Static` (Rich `Text`), `Button` (label, variant), `OptionList` (options with id, Rich label and disabled; the
+highlighted index), `SelectionList` (as an option list, each option also selected or not), `Header` (title and
+sub-title) and `Footer` (the bindings it shows). Each component SHALL carry its layout as a subset of Textual CSS
+(`width`, `height`, `min-width`, `max-width`, `margin`, `padding`, `align`, `text-align`, `dock`, `display`,
+`color`, `text-style`, `border`), which the Textual adapter applies as styles.
+
+#### Scenario: A pane's title
+
+- **WHEN** the New menu's view is built
+- **THEN** its list is a `Pane` with the title "New (m)" holding an `OptionList` whose options are New fight, New
+  scenario, New tournament, New campaign and New world
+
+### Requirement: Behaviours equal to Textual's
+
+The kit's interactive components SHALL carry their own behaviour in Python, equal to Textual's for the same keys:
+an option list's `up`, `down`, `home`, `end`, `pageup` and `pagedown` (disabled options skipped; `up` and `down` wrap round the list as Textual's do, the page keys stop at the ends), `enter`
+selecting the highlighted option; a selection list's `space` toggling the highlighted option; a button's `enter`
+pressing it. A parity test SHALL drive Textual's widget and the kit's behaviour with the same keys and find the same
+highlight and selection after each one.
+
+#### Scenario: Thirty options, one disabled
+
+- **WHEN** an option list of 30 options whose third is disabled gets `down`, `down`, `pagedown`, `end`, `up`, `home`
+  in a pane 10 lines high, in Textual and in the kit
+- **THEN** after each key the highlighted index is the same in both, and the third option is never highlighted
+
+#### Scenario: Ticking a fighter
+
+- **WHEN** a selection list of three fighters gets `down`, `space`, `space`, `down`, `space` in Textual and in the kit
+- **THEN** after each key the selected ids are the same in both, ending with the third fighter selected only
+
+### Requirement: Keys go where Textual sends them
+
+A key SHALL go first to the focused component's own behaviour, then to the presenter's bindings, then to the app's
+(`ctrl+q`, `?`); a text field SHALL take every printable key before any binding sees it. Tab and shift+Tab SHALL move
+the focus through the focusable components in the order of the view. A `PANELS` row's key SHALL focus that pane's
+widget, and one whose pane isn't shown SHALL notify "The <title> pane isn't shown now". Esc in a text field SHALL
+move the focus to the pane that holds it.
+
+#### Scenario: Focusing the details
+
+- **WHEN** the New menu is shown with the list focused and `d` is pressed
+- **THEN** the Details pane has the focus, and `m` gives it back to the list
+
+#### Scenario: A letter in a text field
+
+- **WHEN** a presenter with a text field focused and a binding on `q` gets `q`
+- **THEN** the field's value ends with "q" and the binding doesn't run
+
+### Requirement: Timers and workers through the context
+
+A presenter SHALL set timers and run workers only through its context. In the harness the clock SHALL move only
+when the test advances it, and a worker SHALL run when the test lets it, its result arriving as an event.
+
+#### Scenario: A timer that falls due
+
+- **WHEN** a presenter sets a timer of 2 seconds and the harness advances 1.9 seconds, then 0.1
+- **THEN** the timer's event arrives after the second advance only
+
+### Requirement: The Textual adapter
+
+`PresenterScreen` and `PresenterApp` SHALL draw a presenter with Textual's native widgets (one per kit component,
+by id), apply each component's layout as styles, forward the widgets' events and the keys to the presenter, and
+redraw from its view after each event, changing only the widgets whose component changed. A native Textual app SHALL
+be able to push a `PresenterScreen` and get its result.
+
+#### Scenario: The highlight follows the presenter
+
+- **WHEN** the start menu runs in Textual, Resume is opened and `down` is pressed
+- **THEN** the Textual list's highlighted option is the presenter's highlighted option, the second run
+
+### Requirement: The presenter harness
+
+`tests/present.py` SHALL run a presenter with no Textual app at a size in cells: press keys, click a component,
+read the view and find a component by id, read the notifications and the message line, own the clock and the
+workers, and give each pushed screen's result back. A test on the harness SHALL carry no `tui_*` marker.
+
+#### Scenario: The New menu in the harness
+
+- **WHEN** a test runs the start menu's home in the harness at 160×45 and presses `n`, `down`, `enter`
+- **THEN** the harness's app exits with the start menu's choice for New scenario, and no Textual app was started
+
+### Requirement: The start menu runs on presenters, as before
+
+The start menu SHALL run on presenters through the Textual adapter, with every key, message and result of the
+`fight-screen` start-menu requirements unchanged: the home, the New and Resume lists, the setting picker, the fighter
+picker, the tournament, campaign and world pickers, and the Load screen it opens with `l` on a chronicle. The manual's
+`start-menu` and `start-resume` screenshots, shot again, SHALL be the same as before the change (their generated ids
+aside).
+
+#### Scenario: Nothing to resume
+
+- **WHEN** the home is shown with no saved run and `r` is pressed
+- **THEN** the message line reads "nothing to resume yet" and the home stays
+
+#### Scenario: The same pictures
+
+- **WHEN** `docs/manual/screenshots.py --only start-menu start-resume` runs after the change
+- **THEN** both SVGs equal the committed ones once their generated ids are normalised
+
+#### Scenario: A chronicle's saves from the start menu
+
+- **WHEN** Resume is open on a chronicle with a quick-save, `l` is pressed and then Esc
+- **THEN** the Load screen listed the quick-save, and after Esc the Resume list is back with the chronicle still
+  highlighted
+

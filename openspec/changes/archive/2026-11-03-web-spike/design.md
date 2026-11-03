@@ -141,7 +141,7 @@ None: a new command beside the existing ones; nothing the Textual apps do change
 
 ## What changed in practice
 
-### The verdict (provisional: criterion 1 waits for the user's sign-off)
+### The verdict: go (the look signed off by the user, 2026-11-03)
 
 Measured on this machine (Windows 11, Chromium from Playwright 1.64, headless), on the fixture fight
 (`tests/web_fight.py`: Dogs in the Alley, four entries) at 160x45 cells, 50 runs each, with `tests/bench_ui.py`.
@@ -157,7 +157,7 @@ Milliseconds, median / p95:
 | Server: `handle()` for a step / a resize | | 4.7 / 6.3, 4.7 / 6.3 |
 | Server: JSON of a patch / a whole view | | 0.05 / 0.12, 0.17 / 0.25 |
 
-1. **Look: pending the user's sign-off** on `.scratch/web-spike/parity.html` (the manual's `fight` recipe, Textual's
+1. **Look: signed off by the user** (2026-11-03; the HP and stamina bars' text looks a bit off, for `web-shell`) on `.scratch/web-spike/parity.html` (the manual's `fight` recipe, Textual's
    SVG shot in Chromium beside the viewer's PNG of the same fight folder at the same 12.2 x 24.4 px cells, with a
    flip and a difference mode). As far as I can see the header line, the borders and titles, the roster and the map
    match cell for cell (characters, colours, places). Differences by design: the header's sub-title, the footer's
@@ -176,7 +176,7 @@ Milliseconds, median / p95:
    --no-browser` served the page and the client from the committed bundle (checked by hand; the hash test keeps the
    bundle in step with `web/client/src/`).
 
-Provisional verdict: **go**, once the look is signed off. The roadmap's open questions: **Svelte 5** held up (no
+Verdict: **go**. The roadmap's open questions: **Svelte 5** held up (no
 friction; one JS of 45 kB, 18 kB gzipped; Preact not tried) and the **committed bundle** stays (the hash test catches a
 stale one).
 

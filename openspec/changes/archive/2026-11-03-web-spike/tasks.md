@@ -50,8 +50,8 @@
   resize, serialise; browser start-up, key to paint, resize), median and p95 over 50 runs, a JSON of the results
 - [x] 4.2 The parity page: run the manual's `fight` recipe, open its fight folder in the viewer at 160×45 in
   Playwright, shoot it, write `.scratch/web-spike/parity.html` with the Textual SVG and the web PNG side by side
-- [x] 4.3 Run both; send the parity page to the user for sign-off (look); record the numbers (the page is written;
-  the sign-off itself is the user's, pending)
+- [x] 4.3 Run both; send the parity page to the user for sign-off (look); record the numbers (signed off by the user,
+  2026-11-03)
 
 ## 5. The verdict and docs
 

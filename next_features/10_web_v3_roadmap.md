@@ -181,14 +181,15 @@ Chromium, in milliseconds, median / p95:
 | a resize | | 20.4 / 22.0 |
 | server work per step | | 4.7 / 6.3 (`handle()`), 0.05 / 0.12 (the patch's JSON) |
 
-1. Look: **pending the sign-off** on the side-by-side page (`tests/bench_ui.py --parity --shipped` writes it).
+1. Look: **signed off** (2026-11-03) on the side-by-side page (`tests/bench_ui.py --parity --shipped` writes it); one
+   note: the text in the HP and stamina bars looks a bit off against the TUI, taken up by `web-shell`.
 2. Step speed: **met at one frame**: a key's answer is painted on the next frame (p95 15.6 ms to its start, 17.1 ms
    just after its paint; a 60 Hz frame is 16.7 ms and Chromium aligns input to frames).
 3. Start-up: **met** (faster than Textual's).
 4. Resize: **met** (p95 22 ms, bar 50).
 5. No Node to run it: **met** (a fresh clone, `uv sync`, the committed bundle).
 
-Provisional verdict: **go**, once the look is signed off. What the later waves inherit: colours resolved on the
+Verdict: **go** (2026-11-03). What the later waves inherit: colours resolved on the
 server exactly as Textual draws them (`MONOKAI`, `dim` at 66%), borders drawn as box characters in the font, a cell of
 Fira Code's advance by twice that, side colours given out as at the fight's start, one gradient per line for the
 backgrounds (no seams), the map's cells cut straight from `map_text()`'s spans. Details: `docs/dev/web.md` and the
