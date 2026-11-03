@@ -168,22 +168,19 @@ def _effect(e: Mapping, me: TR.Trader, them: TR.Trader, sides: Sides, out: Playe
         return _give(e, them, me, sides.record, out)
     if kind == TAKE:
         return _take(e, me, them, out)
+    if kind == JOIN and sides.living >= PARTY_MAX:
+        return PARTY_FULL
+    result: dict = {"effect": kind}
     if kind == JOIN:
-        if sides.living >= PARTY_MAX:
-            return PARTY_FULL
         out.join = True
-        rec = NP.record(sides.record, sides.npc_fid)
-        out.results.append({"effect": JOIN, "npc": sides.record["id"], "fighter": rec})
-        return None
-    if kind == REVEAL_PLACE:
-        out.results.append({"effect": REVEAL_PLACE, "place": e["place"], **sides.reveal(e["place"])})
-        return None
-    if kind == SET_FLAG:
-        out.results.append({"effect": SET_FLAG, "flag": e["flag"]})
-        return None
+        result |= {"npc": sides.record["id"], "fighter": NP.record(sides.record, sides.npc_fid)}
+    elif kind == REVEAL_PLACE:
+        result |= {"place": e["place"], **sides.reveal(e["place"])}
+    elif kind == SET_FLAG:
+        result["flag"] = e["flag"]
     out.trade |= kind == TRADE
     out.fight |= kind == START_FIGHT
-    out.results.append({"effect": kind})
+    out.results.append(result)
     return None
 
 
@@ -250,7 +247,8 @@ def _choice_problems(c: object, ctx: Ctx) -> list[str]:
     """validate() of one choice."""
     if errs := S.errors(S.DialogueChoice, c):
         return errs
-    assert isinstance(c, dict)
+    if not isinstance(c, dict):  # the schema says so already: for the type checker
+        return ["a choice must be an object"]
     known = ctx.known
     objects, places, nodes = known.get("objects"), known.get("places"), known.get("nodes")
     has = {n.lower() for n in [*(i["name"] for i in ctx.npc.get("carry") or []), *(ctx.npc.get("stock") or [])]}
@@ -289,9 +287,7 @@ def checked_reply(provider: Provider, ctx: Ctx, warn: Callable[[str], None]) -> 
 
 def items_of(status: Mapping) -> list[dict]:
     """What a status carries as the context says it: [{name, count}], the hand then the pack, money aside."""
-    return [
-        {"name": x.obj["name"], "count": R.count_of(x.obj)} for x in TR.items(status) if not R.is_money(x.obj)
-    ]
+    return [{"name": x.obj["name"], "count": R.count_of(x.obj)} for x in TR.items(status) if not R.is_money(x.obj)]
 
 
 # --------------------------------------------------------------------------- the lint
@@ -352,9 +348,9 @@ class Talk:
         npc: Mapping,
         me: TR.Trader,
         them: TR.Trader,
+        *,
         npc_fid: str,
         party: Sequence[str],
-        *,
         provider: Provider | None = None,
         warn: Callable[[str], None] = lambda _w: None,
     ) -> None:

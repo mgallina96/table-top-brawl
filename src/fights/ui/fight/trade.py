@@ -89,10 +89,7 @@ class TradeScreen(PanelKeys, ModalScreen):
     CSS = TRADE_CSS
 
     def __init__(
-        self,
-        deal: TR.Deal,
-        title: str | None = None,
-        haggle: Callable[[], tuple[str, Prices | None]] | None = None,
+        self, deal: TR.Deal, title: str | None = None, haggle: Callable[[], tuple[str, Prices | None]] | None = None
     ) -> None:
         """The panel for `deal` (side 0 on the left), titled `title` (default: the two names).
 

@@ -131,3 +131,40 @@ Nothing to migrate: a chronicle without `flags` or `npcs` loads with none; a wor
 
 - Should a missed haggle ever raise prices (a margin of 5 or more)? Left out for now.
 - Should NPCs have day and night homes (the barman home at night)? Later, with schedules.
+
+## What changed in practice
+
+Decided while implementing (autonomous run: the option closest to the design, recorded here).
+
+- **The hooks, matched to merged code.** Trade's `Deal` gained a shop mode (`Deal(a, b, prices)`, side 1 the shop):
+  moves carry no payment, `payment()` is the net exchange at the shop's prices (by object name, as trade's
+  `exchange()` counts it), `problem()` checks the running net, `statuses()` pays it once. Without `prices` a deal is
+  exactly trade's (per-move payment), so companions and non-shop NPCs are unchanged. Prices are `npcs.Prices`
+  (Fractions, so 10 × 1.1 is 11, not 12). The place's `packs` and `R.preset_status()` still serve plain presets; an
+  NPC's entry is built by `npcs.setup()` with its carry as the entry's `pack`/`holding` (the same path).
+- **Effect shape**: each effect is `{"effect": kind, ...args}` (as a step is `{"step": ...}`); `take` is
+  `{object, count}` or `{money}`.
+- **A `pronoun` field on an NPC** (he, she, it, they; default they): the spec's messages say "he doesn't have it"
+  and "he won't haggle again today", and nothing else knew an NPC's pronoun.
+- **Validation's `give`**: "only of what the NPC carries" would turn the authored "He has none left" into silence, so
+  validation accepts a `give` of what the NPC carries *or stocks*; the count is play()'s check (greyed, "he doesn't
+  have it"). A katana neither carried nor stocked fails validation (the lying provider).
+- **The talk screen is the peace-mode `TalkScreen`, grown** (greyed choices with their reason, `disabled`), not a new
+  screen; the outline lives in the world form's NPC section (`ui/editor/npcs.py`, `NpcSection`), under the shop
+  block, rather than literally beside the JSON tab; the lint's messages are the problems pane's, live as before.
+- **An NPC's fighter id** is its sheet's stem when the names agree, else `<place folder>/<slug of its name>.json`
+  (`npcs.sheet_file()`), so a joined NPC's id is what the chronicle's `fighter_id()` gives it; its id in the scenario's
+  `refs` is the NPC id (a place's own facts never list it: `NP.without()`).
+- **Entries**: `talk` with an NPC carries `npc`, `whom`, `node`, `line`, `choice` (the text) and `effects` (results:
+  `{effect: give, object, count}`, `{effect: take, money}`, `{effect: reveal_place, place, name, seen: [{map,
+  cells}]}`, `{effect: join, npc, fighter}`); a greeting's talk keeps peace-mode's fields. `haggle` carries `fighter`,
+  `who`, `npc`, `whom`, `roll`, `total`, `dc` and **`met_dc`** (not `met`: roaming-encounters made an entry's `met`
+  mean an encounter, which undo refuses). The visit's haggles are `current.haggled` ({npc: met}).
+- **`npcs` facts** are written by `calm`, `leave_place` and `place_result` (an `npcs` field), and a straight place's
+  `PlaceApp.record_step()` writes them too. A shop's `shop.day` is set when the party enters; the restock happens in
+  `apply()` of that `enter` (lazy, as designed).
+- **Haggle in the fight log**: the chronicle entry, then the narrator's `say` (its `fight_seq`), so peace's undo takes
+  both back; a talk that moved objects writes the fight's `trade` op first (its `fight_seq`).
+- **Fixtures**: the test library's painkillers are worth 5 and it gained a hip flask worth 3 (the spec's prices).
+- **Content**: Vince and Dez are creatures (`man`, `thug`) as the presets were; Dez's one node keeps the preset's
+  two lines ("Understood." ends, "Or what?" starts a fight).

@@ -16,11 +16,12 @@ from typing import TYPE_CHECKING
 
 from fights.engine import peace as PC
 from fights.engine import resolve as R
-from fights.engine.npcs import Prices
 from fights.engine.state import Fighter, copy_status
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping, Sequence
+
+    from fights.engine.npcs import Prices
 
 HUMANOID = "humanoid"
 HAND, PACK = "holding", "pack"  # where an item is: the hand or the pack

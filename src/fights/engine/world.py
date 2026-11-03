@@ -157,8 +157,8 @@ FIELD_HELP = {
     "nodes.line": "What the NPC says (at most 400 characters are shown).",
     "nodes.choices": "The player's answers (at most six are shown); none: one that ends the talk.",
     "choices.text": "What the player says.",
-    "choices.needs": "What the choice needs: `flags` and `not_flags` (else it is hidden), `items` (`[{object, count}]`) "
-    "and `money` (else it is greyed out with the reason).",
+    "choices.needs": "What the choice needs: `flags` and `not_flags` (else it is hidden), `items` "
+    "(`[{object, count}]`) and `money` (else it is greyed out with the reason).",
     "choices.effects": "What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take "
     "{object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `end`.",
     "choices.go": "The node the talk goes on to (absent: the talk ends after the effects).",
@@ -175,8 +175,8 @@ FIELD_HELP = {
     "shop.markup": "The shop sells at value times this, rounded up (at least 1, default 1.5).",
     "shop.discount": "The shop buys at value times this, rounded down (0 to 1, default 0.5).",
     "shop.money": "The shop's money: what it starts with, and what it is back to every new day.",
-    "shop.stock": "What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count every "
-    "new day, the others are sold for good.",
+    "shop.stock": "What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count "
+    "every new day, the others are sold for good.",
     "shop.haggle_dc": "What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8).",
     "stock.object": "The object sold (by name, from the setting's objects).",
     "stock.count": "How many the shop has (at least 1).",
@@ -420,7 +420,9 @@ def _npc(raw: dict, base: Path) -> dict:
     """An NPC as loaded: its record, its sheet made absolute (like a roster's, C.entry())."""
     out = copy.deepcopy(raw)
     if out.get("sheet"):
-        out["sheet"] = str(R.resolve_scenario_path(out["sheet"], base, R.scenario_sheet_bases(), search=R.FIGHTERS_PATH))
+        out["sheet"] = str(
+            R.resolve_scenario_path(out["sheet"], base, R.scenario_sheet_bases(), search=R.FIGHTERS_PATH)
+        )
     return out
 
 
@@ -711,10 +713,9 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     op = command.get("op")
     if op == RECONCILE:
         return None
-    if op == HAGGLE:
-        return _place_op_problem(state, op) or _haggle_problem(state, world, command)
     if op == PLACE_RESULT or op in PEACE_OPS or (op == TRADE and state["current"] is not None):
-        return _place_op_problem(state, op)
+        why = _place_op_problem(state, op)
+        return why if why is not None or op != HAGGLE else _haggle_problem(state, world, command)
     if state["over"]:
         return OVER_TEXT
     if state["current"] is not None:
@@ -860,11 +861,8 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
         _apply_result(s, world, entry)
     elif op == CALM:
         _keep_facts(s, entry)
-    elif op == TALK:
+    elif op in (TALK, HAGGLE):
         _apply_talk(s, entry)
-    elif op == HAGGLE:
-        if s["current"] is not None:
-            s["current"].setdefault("haggled", {})[entry["npc"]] = bool(entry.get("met_dc"))
     elif op == LEAVE_PLACE:
         _apply_leave_place(s, entry)
     elif op == RECONCILE:
@@ -989,7 +987,11 @@ def _begin_met(s: dict, met: dict) -> None:
 
 
 def _apply_talk(s: dict, entry: dict) -> None:
-    """apply() of a talk: its effects' results that are the chronicle's (flags set, cells seen, who joined)."""
+    """apply() of a talk (its effects' results that are the chronicle's: flags, cells seen, who joined) or a haggle."""
+    if entry["op"] == HAGGLE:
+        if s["current"] is not None:
+            s["current"].setdefault("haggled", {})[entry["npc"]] = bool(entry.get("met_dc"))
+        return
     for r in entry.get("effects") or []:
         kind = r.get("effect")
         if kind == DL.SET_FLAG and r["flag"] not in s.setdefault("flags", []):
@@ -1996,14 +1998,14 @@ class Chronicle(T.RunState):
         }
 
     def npcs_here(self, refs: dict[str, str]) -> set[str]:
-        """The NPC ids among a place's `refs` (its scenario's ids -> fighter ids): the people of the place in progress."""
+        """The NPC ids among a place's `refs` (its scenario's ids -> fighter ids): the place in progress's people."""
         cur = self.state["current"] or {}
         return NP.ids_here(refs, self.world, cur.get("place"))
 
     def npc_facts(self, state: object, refs: dict[str, str], fled: Iterable[str], party: Iterable[str]) -> dict:
         """The NPC facts a fight state leaves for the people of the place in progress (npcs.facts())."""
         here = self.npcs_here(refs)
-        return NP.facts(state, refs, fled, list(party), here, self.state.get("npcs"))  # type: ignore[arg-type]
+        return NP.facts(state, refs, fled, list(party), npcs=here, before=self.state.get("npcs"))  # type: ignore[arg-type]
 
     def place_facts(self, pid: str) -> dict | None:
         """What the peaceful place `pid` remembers (its facts), or None before its first visit."""
@@ -2116,10 +2118,8 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     op, enc, met = row["op"], row.get("encounter"), row.get("met")
     if op == TRADE:
         return TR.told(row), owed
-    if op == TALK and row.get("npc"):
-        return _told_talk(row), owed
     if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
-        return [words], owed
+        return (_told_talk(row) if op == TALK and row.get("npc") else [words]), owed
     out = []
     if op == ROAD:
         out.append(TOLD["road"].format(road=PC.place_words(row.get("name") or "the road")))

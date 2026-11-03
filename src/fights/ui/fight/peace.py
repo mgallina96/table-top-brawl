@@ -400,7 +400,7 @@ class PeaceApp(FC.StepApp):
         return out
 
     def action_talk(self) -> None:
-        """`y` in peace: talk to the one next to the highlighted fighter with something to say (the target if several)."""
+        """`y` in peace: talk to the one next to the highlighted fighter with something to say (the target first)."""
         if not self.sc.peace:
             raise SkipAction
         c = self.actor
@@ -421,10 +421,8 @@ class PeaceApp(FC.StepApp):
         npc = NP.by_id(self.step.chron.world)[nid]
         me = TR.Trader(c.sheet, R.st(c), party=True)
         them = TR.Trader(o.sheet, R.st(o), party=False)
-        living = [n for n in self.step.chron.living()]
-        self.talk = DL.Talk(
-            self.step.chron, npc, me, them, R.fid(o), [self.step.chron.name_of(n) for n in living], warn=self.warn
-        )
+        party = [self.step.chron.name_of(n) for n in self.step.chron.living()]
+        self.talk = DL.Talk(self.step.chron, npc, me, them, npc_fid=R.fid(o), party=party, warn=self.warn)
         self.show_node()
 
     def warn(self, text: str) -> None:
@@ -698,7 +696,9 @@ class PeaceApp(FC.StepApp):
     def leave_place(self) -> None:
         """The party leaves the place: a `leave_place` entry (statuses, facts), back to the map."""
         statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
-        row = self.step.chron.peace_do(W.LEAVE_PLACE, statuses=statuses, facts=self.place_facts(), npcs=self.npc_facts())
+        row = self.step.chron.peace_do(
+            W.LEAVE_PLACE, statuses=statuses, facts=self.place_facts(), npcs=self.npc_facts()
+        )
         for words in W.told(row, None)[0]:
             self.log_strip.log_news(words)
         self.exit("campaign")

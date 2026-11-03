@@ -128,8 +128,9 @@ class NpcSection(Vertical):
                 with Horizontal(classes="tnline"):
                     yield Label(label)
                     yield Input(id=wid, compact=True, tooltip=hint)
-            for wid, label, (_, values) in ((w, k, SELECTS[w]) for w, k in (("wd-nattitude", "attitude"),
-                                                                           ("wd-npronoun", "pronoun"))):
+            for wid, label, (_, values) in (
+                (w, k, SELECTS[w]) for w, k in (("wd-nattitude", "attitude"), ("wd-npronoun", "pronoun"))
+            ):
                 with Horizontal(classes="tnline"):
                     yield Label(label)
                     yield Select([(v, v) for v in values], id=wid, prompt="(default)", compact=True)
@@ -299,8 +300,12 @@ class NpcSection(Vertical):
             k += 1
         place = next((p for p in self.form.doc.places() if isinstance(p.get("id"), str)), {})
         creature = next(iter(c.get("id") for c in self.form.editor.scenario_form.creature_templates()), "man")
-        new = {"id": f"npc{k}", "name": f"Npc {k}", "creature": creature,
-               "home": {"place": place.get("id", ""), "preset": "barman"}}
+        new = {
+            "id": f"npc{k}",
+            "name": f"Npc {k}",
+            "creature": creature,
+            "home": {"place": place.get("id", ""), "preset": "barman"},
+        }
         self.at_npc = len(self.npcs())
         self.form.edit(lambda d: d.setdefault("npcs", []).append(copy.deepcopy(new)))
         self.refresh_npcs()

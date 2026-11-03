@@ -62,7 +62,7 @@ def talk(chron, session, refs, who=AIDA, nid="vince", **kw) -> DL.Talk:
     them = session.state.fighters[refs[nid]]
     a = TR.Trader(session.state.defs.sheets[who], dict(me), party=True)
     b = TR.Trader(session.state.defs.sheets[refs[nid]], dict(them), party=False)
-    return DL.Talk(chron, npc, a, b, refs[nid], [chron.name_of(f) for f in chron.living()], **kw)
+    return DL.Talk(chron, npc, a, b, npc_fid=refs[nid], party=[chron.name_of(f) for f in chron.living()], **kw)
 
 
 def say(chron: W.Chronicle, t: DL.Talk, text: str) -> DL.Played:
