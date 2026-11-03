@@ -21,6 +21,7 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 8    | `arcs`                                   | full artifacts                | npcs-and-shops                          |
 | 8    | `night-that-matters`                     | full artifacts                | npcs-and-shops (roaming optional)       |
 | 9    | `dm-tools`                               | full artifacts                | all the above                           |
+| 10   | `save-games`                             | full artifacts                | world-and-chronicle (after dm-tools)    |
 
 Every change now has full artifacts; the autonomous run builds them in this order (two per wave where listed). Its open
 questions are answered then.
