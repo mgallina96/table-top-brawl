@@ -356,6 +356,7 @@ class Session:
         kind = msg.get("type")
         if self.exited and kind != "resize":
             return self.exit_message()
+        changed = True
         if kind == "key" and isinstance(msg.get("key"), str):
             self.cut_short = self.cut_short or self.playing()
             self.presenter.input_seen()  # a running motion ends (MotionDone) before the key is answered
@@ -363,20 +364,27 @@ class Session:
         elif kind == "text" and isinstance(msg.get("text"), str):
             self.text(msg["text"])
         elif kind == "mouse" and isinstance(msg.get("cell"), list) and len(msg["cell"]) == 2:  # noqa: PLR2004  x, y
-            if not self.mouse(str(msg.get("action")), int(msg["cell"][0]), int(msg["cell"][1]), msg):
-                return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
+            changed = self.mouse(str(msg.get("action")), int(msg["cell"][0]), int(msg["cell"][1]), msg)
         elif kind == "resize":
             self.resize(msg.get("cols", self.size[0]), msg.get("rows", self.size[1]))
-        elif kind == "edit" and isinstance(msg.get("id"), str) and isinstance(msg.get("changes"), list):
-            if not self.code_edit(msg["id"], msg.get("version"), msg["changes"]):
-                return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
-        elif kind == "focus" and isinstance(msg.get("id"), str):
-            if self.presenter.focused == msg["id"] or K.find(self.presenter.view(), msg["id"]) is None:
-                return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
-            self.presenter.handle(EV.Focused(msg["id"]))
+        elif kind in ("edit", "focus") and isinstance(msg.get("id"), str):
+            changed = self.code_message(msg)
         else:
             return {"type": "error", "message": f"unknown message {kind!r}"}
+        if not changed:
+            return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
         return self.frame()
+
+    def code_message(self, msg: dict) -> bool:
+        """A code region's `edit` (its changes) or `focus` (a click into it); whether anything changed."""
+        cid = msg["id"]
+        if msg["type"] == "edit":
+            changes = msg.get("changes")
+            return isinstance(changes, list) and self.code_edit(cid, msg.get("version"), changes)
+        if self.presenter.focused == cid or K.find(self.presenter.view(), cid) is None:
+            return False
+        self.presenter.handle(EV.Focused(cid))
+        return True
 
     def code_edit(self, cid: str, version: object, changes: list) -> bool:
         """A code region's `edit`: its changes applied to the code editor's text (Changed), unless it is stale.
