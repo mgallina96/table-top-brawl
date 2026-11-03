@@ -666,6 +666,16 @@ def select_entry(kind: str, i: int) -> Callable[[E.EditorApp], None]:
     return fn
 
 
+def world_on_city(app: E.EditorApp) -> None:
+    """Harbor County's world form on its city map, The Lantern's door selected and the placer in view."""
+    form = app.world_form
+    form.select_world(next(d for d in app.worlds if d.name == "Harbor County"))
+    form.show_map(1, ("entry", "lantern_door"))
+    form.placer.cursor = (9, 1)
+    form.placer.focus()
+    form.call_after_refresh(form.scroll_to_widget, form.placer, animate=False, top=True)
+
+
 # --------------------------------------------------------------------------- recipes
 
 
@@ -985,6 +995,24 @@ RECIPES += [
             Wait(lambda app: app.mode == "campaign" and app.campaign.name == "Night Shift", "the campaign"),
             Do(lambda app: setattr(app.main.query_one("#cp-step", Select), "value", "1")),
             Wait(lambda app: app.campaign_form.at == 1, "the park step"),
+        ],
+    ),
+    Recipe(
+        "editor-world",
+        "the editor's world form on Harbor County's city map, The Lantern selected on the world placer",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(world_on_city),
+            Wait(
+                lambda app: (
+                    app.mode == "world"
+                    and app.world_form.selection == ("entry", "lantern_door")
+                    and app.world_form.placer.grid is not None
+                ),
+                "the city map with The Lantern selected",
+            ),
         ],
     ),
 ]

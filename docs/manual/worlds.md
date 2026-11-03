@@ -477,20 +477,25 @@ with a dot (only an arc's flags have one).
 
 ### In the editor
 
-The editor's **Worlds** section edits a world in a form: its name, briefing, party size and roster, its start (a map and
-a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `turn`, `sight`, `night_sight`, and its entries: id,
-name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`), its places one at a time (id, name, a scenario, side, the
-texts, `once`, `peace`), each map's groups one at a time (id, name, a scenario, home, `at`, `count`, `pace`,
-`sight`, `respawn`, `when`, `chase`) and its roads one at a time (id, name, `turn`, `risk`, the encounter table as a line of text,
-and both ends: a map, a zone, an arrival), and its people one at a time (id, name, sheet or creature, home, attitude,
-pronoun, where they are at night, and a shop: markup, discount, money, haggle dc, the stock as one line,
+The editor's **Worlds** section edits a world in a form: its name, briefing, party size and roster, its start, its
+maps one at a time (id, a map file picked from the maps, `turn`, `sight`, `night_sight`) and, under the map shown's
+fields, the **world placer**: the map drawn with its entries, road ends and group homes numbered, a list beside it,
+and the details of what is selected under them. A location is made in one gesture: `p` on the placer, mark its zone
+(Enter on two corners, or a drag), pick a scenario, and the place and the entry into it exist, linked; `m` makes a map
+below the same way (pick a map file), `r` a road to another of the world's maps, `g` a roaming group, `s` puts the
+start on the cursor. Enter or a click selects what lies on a cell, and its fields show under the list (an entry with
+its place's id, name, scenario, side, texts, `once` and `peace`; a road with its `turn`, `risk`, encounter table and
+both ends; a group with its home, `at`, `count`, `pace`, `sight`, `respawn`, `when` and `chase`). `z` marks the
+selected zone again, Delete takes it off the map (a place or a map whose entry is deleted stays in the world, listed
+as **unplaced**, and `z` puts it back on any map), `>` and `<` go down and up the tree of maps. Renaming a place or a
+map renames it wherever the world names it. Then its people one at a time (id, name, sheet or creature, home,
+attitude, pronoun, where they are at night, and a shop: markup, discount, money, haggle dc, the stock as one line,
 `painkillers x2; hip flask x3 daily`, and its hours). A dialogue is written in the JSON tab; the form shows its
 outline (each node, its line's first words, its answers and where they go). Its stories come last, one at a time: an
 id, a campaign picked from the campaigns, how it starts (talk, begin, a flag or entering a place, with the flag's name
-or the place's id) and a row per step of the campaign with the place it happens at. Every cell and zone has a
-**pick** button beside it that opens the map in a
-picker: Enter (or a click) picks a cell, a zone takes two corners or a mouse drag, Esc cancels. Saving runs the checks;
-an error blocks the save. See [The editor](editor.md#worlds).
+or the place's id) and a row per step of the campaign with the place it happens at. Every cell and zone typed has a
+**pick** button beside it that opens the map in a picker: Enter (or a click) picks a cell, a zone takes two corners
+or a mouse drag, Esc cancels. Saving runs the checks; an error blocks the save. See [The editor](editor.md#worlds).
 
 ### Fields
 

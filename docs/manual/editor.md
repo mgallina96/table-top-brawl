@@ -376,34 +376,69 @@ and where it can go.
 ## Worlds
 
 Select a world under Worlds (`--worlds DIR`, default `data/settings/modern-city/worlds/`): its name, briefing, party
-size and roster, its start (a map among its maps and a cell typed `x,y`), then its maps one at a time (picked in the
-map list, added or removed) with the id, a map file picked from the maps folder (one with errors or levels is dimmed),
-`turn`, `sight`, night sight, a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
-arrival cell `x,y`) and its roaming groups one at a time (picked in the group list, `+ group` or `remove`: id, name,
-a scenario picked from the scenarios, home `x1,y1,x2,y2`, `at`, `count`, `pace`, `sight`, `respawn`, `when` and
-`chase`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
-win, lose and done texts, `once`, `peace`: the place opens in peace), then its roads one at a time (picked in the
-road list, added or removed) with the id, name, `turn`, `risk`, the encounter table as a line of text (`Road Ambush
-x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival),
-then its people one at a time (picked in the NPC list, `+ NPC` or `remove`: id, name, sheet or creature, home place
+size and roster, its start (a map among its maps and a cell typed `x,y`, or `s` on the world placer), then its maps
+one at a time (picked in the map list, added or removed) with the id (renaming it renames it where the world uses it:
+the entries into it, the start, the road ends), a map file picked from the maps folder (one with errors or levels is
+dimmed), `turn`, `sight` and night sight, and the **world placer** of the map shown; then its people and its stories.
+
+The world placer draws the map shown (with its unsaved edits) and what lies on it: every entry's zone, every road
+end's zone and every group's home shaded and numbered on its first cell, the start cell as `@@` on the start map.
+Beside it (above it when the map is too wide for both) a list names each numbered thing: an entry by its name and
+where it leads (`1 The Anchor → place anchor`, `2 To town → map town`), a road end by the road and the other end's
+map (`coast_road → cove`), a group by its name (`group the wolves`). A map with no file yet says "Pick the map's file
+first". The keys of the placer:
+
+| Key | Does |
+| --- | --- |
+| `p` | a place: mark its zone, pick its scenario; the place and the entry into it are made together (ids from the scenario's name: `dogs_in_the_alley`, `dogs_in_the_alley_door`) |
+| `m` | a map below: mark the zone of the way down, pick the map file; the world map and its entry are made together (`night_alley`, `to_night_alley`) |
+| `r` | a road: mark its end on this map, choose the map at the other end, then pick the far end's zone and arrival there |
+| `g` | a group: mark its home, pick its scenario |
+| `s` | the world's start on the cursor's cell of this map |
+| Enter, a click | select what lies on the cell (again: the next thing there); while marking, a corner |
+| `z` | mark the selected thing's zone again (an entry's zone, a road end's zone, a group's home); for a selected unplaced place or map, a way into it here |
+| Delete | take the selected thing off the map: an entry (its place or map stays in the world, unplaced), a road, a group |
+| `>`, `<` | down into the map the selected entry leads to; up to the map above, its entry selected |
+| `v` | the overview |
+| Esc | cancel a marking |
+
+A zone is marked with Enter on one corner and Enter on the opposite one (twice on one cell: a one-cell zone), or a
+mouse drag from one corner to the other; the line above the placer says what is being marked and what Enter does next.
+Esc at any step (the marking, a picker) makes nothing. Highlighting a row of the list selects that thing too.
+
+The selected thing's zone is drawn highlighted, and its fields show under the placer and the list. An entry into a
+place shows the entry (id, name, zone) and the place's own fields: id (renaming it renames it in its entry, the
+people's homes and the stories), name, scenario, side, briefing, win, lose and done texts, `once`, `peace` (the place
+opens in peace), and **remove place**, which removes the place and its entry for good. An entry into a map shows the
+entry (id, name, zone, arrival) and the map it leads to. A road end shows the road: id, name, `turn`, `risk`, the
+encounter table as a line of text (`Road Ambush x2 night; Wolves in the Park`, as an area's) and a row per end (a map
+among the world's maps, its zone, its arrival). A group shows its id, name, scenario, home `x1,y1,x2,y2`, `at`,
+`count`, `pace`, `sight`, `respawn`, `when` and `chase`. With nothing selected the details list the keys. Every field
+edits the world at once, and the checks' messages show as you type.
+
+Under the list, **Unplaced** names the places and the maps (but the start map) no entry leads to: a place whose entry
+was deleted, say. Select one there and press `z` on the map to put a way into it; an unplaced place's details are its
+fields and remove place. Deleting an entry is also how a place moves to another map: Delete, show the other map, `z`.
+
+![The world placer](images/editor-world.svg)
+
+Then its people one at a time (picked in the NPC list, `+ NPC` or `remove`: id, name, sheet or creature, home place
 and preset, or home cell and side, attitude, pronoun, where they are at night, and a shop block: markup, discount,
 money, haggle dc, the stock as one line, `painkillers x2; hip flask x3 daily`, and its hours (day, night or always);
-`no shop` removes it), then its stories one at a time
-(picked in the arc list, `+ arc` or `remove`: id, a campaign picked from the campaigns, how it starts, and one row
-per step of the campaign with a place picked from the world's places; a step left without one is an error: "arcs:
-night_shift: step 'mezzanine' has no place"). A dialogue is edited in the JSON tab; the form shows its outline, and
-the checks' messages show as you type.
-Saving refuses a world with errors (a map reached by two entries, a road's end over an entry's zone, say) and shows
-its warnings beside a summary of its maps, where each entry leads and the maps each road links.
+`no shop` removes it), then its stories one at a time (picked in the arc list, `+ arc` or `remove`: id, a campaign
+picked from the campaigns, how it starts, and one row per step of the campaign with a place picked from the world's
+places; a step left without one is an error: "arcs: night_shift: step 'mezzanine' has no place"). A dialogue is
+edited in the JSON tab; the form shows its outline. Saving refuses a world with errors (a map reached by two entries,
+a road's end over an entry's zone, say) and shows its warnings beside a summary of its maps, where each entry leads
+and the maps each road links.
 
-Every cell and zone of the form has a **pick** button beside it: the start cell (on the start map), an entry's zone
-(on its own map) and arrival (on the map it leads to), a road end's zone and arrival (on that end's map), a group's
-home and `at` (on the map shown). It opens the
-map in the **map picker**, with the world's entries and road ends on that map shaded and numbered and their labels
-listed under it ("bar_door → place anchor", "coast_road → cove"). For a cell, Enter or a click picks the cursor's
-cell; for a zone, Enter on one corner and then on the opposite one, or a mouse drag from one to the other; Esc
-cancels and leaves the field as it was. What is picked is written into the field, which you can still type in. [Worlds](worlds.md#making-one) says what the
-checks are.
+Every cell and zone typed in the form has a **pick** button beside it: the start cell (on the start map); in the
+details an entry's zone (on its own map) and arrival (on the map it leads to), a road end's zone and arrival (on that
+end's map), a group's home and `at` (on the map shown). It opens the map in the **map picker**, with the world's
+entries, road ends and group homes on that map shaded and numbered as on the placer and listed under it. For a cell,
+Enter or a click picks the cursor's cell; for a zone, Enter on one corner and then on the opposite one, or a mouse
+drag from one to the other; Esc cancels and leaves the field as it was. What is picked is written into the field,
+which you can still type in. [Worlds](worlds.md#making-one) says what the checks are.
 
 ## Tilesets
 
