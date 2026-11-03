@@ -141,6 +141,15 @@ it starts FightApp). Two fight folders built alike are compared: build each with
 command line (its own `--logs`), never one session shared by both. A motion on the web host waits for its timer,
 which a test runs by hand (`maps["map"].on_timer("motion")`, then `drain_maps()`).
 
+Part 3 made `FightApp` the adapter over `FightPresenter`, so the 415 tests above now drive the presenter through the
+Textual adapter; still none has moved to the harness (the counts stand). What changed in them is the screen's
+geometry, not its behaviour: the map's, the log's and the strip's borders are their panes' (`#mappane`, `#logpane`,
+`#strippane`: measure, click and read titles there; `outer()` and `panel_check.title_of()` know it), the map's state
+and text are `app.part("map")` (`render()` included), a motion plays on `MapState.play`, and a widget focused by
+hand needs `settled()` before a key (Textual's `focus()` lands on its next turn). The new dialogs' tests: the target
+list, the scene tags, the add-object screen and the roster in the harness (`tests/test_web_fight.py`), their cells
+under the adapter against the renderer (`test_fight_parity.py::test_the_dialogs`).
+
 ## Benchmarks
 
 Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and

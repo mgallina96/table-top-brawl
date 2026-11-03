@@ -293,3 +293,38 @@ Part 2 (the setup, the areas, the fight's logic shared, the fight presenter on t
 - **Speed**: the web host's share of a key on the fight (18 ms median for a list move) is under the map's (30 ms),
   so region caching waits; routing a key now builds one view, not three (`focused_component()` from the parts).
 
+
+Part 3 (FightApp on the presenter, as the design intends; the user chose to finish it):
+
+- **FightApp is a PresenterApp over FightPresenter.** One screen, `FightScreen`, draws the presenter through the
+  Textual adapter (its CSS made from the presenter's first view, per app, as a screen class is; `AUTO_FOCUS` the log,
+  as FightApp's first focus was). The app keeps the fight's Textual bindings (`KEY_GROUPS`) rather than the screen
+  taking the presenter's: `PeaceApp` picks between two `F` and two `T` bindings with `check_action()`, the subclass
+  apps add priority bindings, and the keys screen reads `app.BINDINGS`; so the screen has no bindings and the app's
+  actions are forwarded to the presenter. The dialogs stay `ModalScreen`s in Textual for now, pushed by FightApp's
+  `open_*()` (hooks); their presenters are the next step (3.2).
+- **`HOOKS` and `FIGHT_STATE` are computed, not listed.** `FIGHT_STATE` is every `FightLogic` method and property
+  (plus a few of the presenter's): FightApp gets a forwarder for each, which calls the presenter's own and draws the
+  screen. The hooks are the methods an app's class defines over those names (`fight_hooks()`: FightApp's dialogs, a
+  subclass app's overrides, a test's patch of `FightApp.log_line`), handed to the presenter when it is built (so
+  `setup_fight()` already calls them); an override's `super()` is the forwarder. Any other name the presenter holds is
+  forwarded by `__getattr__` and `__setattr__`; a name it hasn't stays on the app, which is where a test's own
+  attributes land. An unlisted write isn't refused (the design's "raises in tests"): with every presenter name
+  forwarded there is no list to check against; the one clash found (a test's `app.timers`) was the presenter's
+  internal name, now `pending_timers`.
+- **Drawn after outside calls.** A call from outside the screen's events (a test's `app.action_act()`, a native
+  dialog's `self.app.join()`) draws the screen at once; a read of an area (`app.actions.set_target(...)`) draws it
+  once the handler is done; a dialog's result draws it after its callback. Inside an event the screen draws at its
+  end, as any presenter's.
+- **The adapter learned what the fight needs**, generally: a component's style keys that changed since the first
+  view go on the widget inline (the sizes `screen_layout()` gives, the big map's `display: none`, a row turned
+  column); a list's highlight queued before the list moved on is dropped, and a highlight is set back on the widget
+  only when the view moved it (the old TurnBox's rule); the focus is pushed to a widget only when the presenter
+  moved it (a widget focused from outside is on its way to the presenter); a `MapView` over a presenter's state keeps
+  the presenter's own drawing of it (`redraw`) and takes `c` / `[` / `]`'s cells from the state.
+- **The panes changed the tests' geometry, not the screen's**: the map's, the log's and the strip's borders are
+  their panes' (`#mappane`, `#logpane`, `#strippane`), so the tests that measured, clicked or read titles "inside the
+  border" go through the pane, and the map's state and text are `app.part("map")` (with `render()`). The parity
+  tests and the thirteen fight shots are the proof the screen didn't change: shot with this branch and with
+  origin/main's code, every cell and its style are equal (the committed SVGs already differed from main's own output
+  for most of them before this change).

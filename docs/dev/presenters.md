@@ -62,20 +62,27 @@ widget and `behave` with the same keys and compare after each one. A new behavio
 - One screen class per presenter class (`screen_class()`, named `<Presenter>Screen`, modal when `MODAL`): its `CSS`
   is generated from the first view's styles (`#id { ... }` rules, the root's style on the screen), its `BINDINGS`
   are the presenter's mapped to `present('<key>')` (a panel key keeps `focus_panel('id')`, which the panel-key checks
-  read), its `PANELS` and `HELP_GROUP` are the presenter's. Styles are read once per class: a component that hides
-  later says so with `display`, which the redraw applies.
+  read), its `PANELS` and `HELP_GROUP` are the presenter's. Styles are read once per class; a style key that changes
+  later (the fight's column widths for the terminal, the big map's `display: none`) goes on the widget inline at the
+  redraw (`restyle()`; a key dropped is `initial`), and a `Row` turned `Column` changes its layout. An app that
+  draws one presenter per instance with sizes of its own (FightApp) makes its screen class per instance.
 - A `Pane` holding one list and no id is drawn as that list with the border (as the screens always drew it); any
   other pane is a `Vertical`, or a `VerticalScroll` when `scroll`. The app's CSS keeps `.pane`'s border and focus.
 - **Redraw by id**: after each event the view is built again and compared component by component; a widget is
   touched only where its component changed, and a value the widget already has is never set back (so a highlight the
-  user just moved isn't fought). A structural change is a new screen, never a remount inside one.
+  user just moved isn't fought: a list's highlight is set only when the view moved it, and one the list reported
+  before it moved on is dropped; the focus is pushed to a widget only when the presenter moved it). A structural
+  change is a new screen, never a remount inside one.
 - Native messages become events: OptionHighlighted and SelectionHighlighted are `Highlighted`, OptionSelected
   is `Selected`, SelectedChanged is a `Toggled` per option that differs from the view, `Button.Pressed` is
-  `Pressed`, a focus change is recorded quietly. Timers go through `app.set_timer` (so `ManualTimers` still holds
+  `Pressed`, Enter in a field is the key `enter` (the presenter's binding answers it, as on the web host), a focus
+  change is recorded quietly. A `MapView` over a presenter's `MapState` keeps the presenter's own drawing of it
+  (the state's `redraw`) and takes `c` / `[` / `]`'s cells from the state the view set. Timers go through `app.set_timer` (so `ManualTimers` still holds
   them), workers are thread workers of the screen.
 - `PresenterApp` runs a `Program`; `StartApp` keeps its constructor, `run()` returning a `Choice`, `app.ready`,
   `app.message`, and the fight screen's `KeysScreen` (`keys_screen()`). A native app pushes `screen_for(presenter)`
-  with a callback like any screen.
+  with a callback like any screen. `FightApp` is one too, over `FightPresenter`, with the compatibility layer its
+  subclass apps need (forwarded state, hooks: [ui.md](ui.md)).
 
 ## The harness
 
@@ -124,11 +131,14 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   static's, a button's, a log's, and `MapPart`, a MapView's interface over the presenter's MapState) stand for
   FightApp's widgets, its view lays them out with `screen_layout()`'s sizes and FightApp.CSS as styles (the ids kept:
   `side`, `status`, `mappane` around the `map`, `strippane`, `work`, `turn`, `actions`, `detailbox`, `logpane` around
-  the `log`), the AI's pick is the worker `ai` and the delay the timer `auto`. Why not the adapter: FightApp keeps its
-  own widgets (the reference, and the 415 tests and the subclass apps unchanged), and the parity test holds the
-  presenter's cells to that reference directly. The footer shows a focused map's own keys (MapView's) first, as
+  the `log`), the AI's pick is the worker `ai` and the delay the timer `auto`. Part 3: FightApp is a `PresenterApp`
+  over FightPresenter (the adapter draws it; the subclass apps run through forwarded state and hooks, see
+  [ui.md](ui.md)), and the parity tests compare the adapter's cells with the renderer's. The dialogs
+  (`fights.present.fight.screens`): `TargetPick`, `SceneTags` and `Spawn` are drawn by the adapter in FightApp
+  (`F.TargetScreen`, `F.EnvScreen`, `F.SpawnScreen` are their screens) and pushed by the fight presenter on the web;
+  `RosterDialog` only on the web and in the harness so far (FightApp keeps its `RosterScreen`). The footer shows a focused map's own keys (MapView's) first, as
   Textual's does. A border title is Textual markup in FightApp (`[cost]` is a tag and goes): the presenter reads its
-  titles the same way (`markup_plain()`). `focused_component()` is built from the parts for the list, the selectors,
+  titles the same way (`markup_plain()`), and gives them to the adapter as written (`markup_titles`). `focused_component()` is built from the parts for the list, the selectors,
   the map and the logs, so routing a key builds no extra view.
 - `web-editor-records` (wave 6, first part): the editor's kit (`Grid`, `Select`, `Checkbox`, `Tree` with its
   `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native`), a component's `tooltip`, an

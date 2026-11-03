@@ -4,18 +4,36 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
 
 ## Structure
 
-- **The fight's logic is Textual-free** (`web-fight`): `FightLogic` (`fights.present.fight.logic`) is the turn flow,
-  the order, the AI's turns, the roster, the scenario, the settings; `FightApp` is `FightLogic` plus Textual's `App`
-  with its own widgets and CSS (compose, the theme, `check_action`, the keys screen, the clipboard of a selection),
-  and `FightPresenter` (`fights.present.fight.screen`) is `FightLogic` plus `Presenter`, drawn by the kit. What the
-  logic touches on a screen goes through the host's side, named on `FightLogic` (`part(id)`, `apply_layout()`,
-  `later()`, `in_worker()`, the dialogs' `open_*()`): in `FightApp` a part is the widget of that id, in the presenter a
-  stand-in of `fights.present.fight.parts` that the view reads. The areas (`TurnPanel`, `Board`, `AutoPlay`,
-  `LogStrip`, `Undo`, `RosterPanel`) are plain controllers in `fights.present.fight`; `ui/fight/*.py` keep the
-  widgets (`TurnBox`, `ActionList`, `RosterPane`, `StripLog`, the log pane) and re-export every moved name. A
-  subclass app (`MatchApp`, `StepApp`, `PlaceApp`, `PeaceApp`) overrides `FightLogic`'s methods as it overrode
-  `FightApp`'s. A test that patches a moved module's constant patches `fights.present.fight.<module>` (`AUTO_ROUNDS`,
-  `STRIP_KEEP`, the board's `map_text`).
+- **The fight is drawn from its presenter** (`web-fight`): `FightLogic` (`fights.present.fight.logic`) is the turn
+  flow, the order, the AI's turns, the roster, the scenario, the settings; `FightPresenter`
+  (`fights.present.fight.screen`) is `FightLogic` plus `Presenter`, and `FightApp` is a `PresenterApp` whose one
+  screen (`FightScreen`) draws that presenter through the Textual adapter, as the browser and the harness do. What
+  the logic touches on a screen goes through the host's side named on `FightLogic` (`part(id)`, `apply_layout()`,
+  `later()`, `in_worker()`, the dialogs' `open_*()`); the parts (`fights.present.fight.parts`) are what the view
+  reads. `FightApp` keeps Textual's side: the fight's Textual bindings (`KEY_GROUPS`, so an owner's `BINDINGS` and
+  `check_action()` join them as before), the theme's tileset, the keys screen, the dialogs (still `ModalScreen`s,
+  pushed by its `open_*()`), the clipboard of a selection.
+- **The compatibility layer for the subclass apps.** `MatchApp`, `StepApp`, `PlaceApp` and `PeaceApp` (and the
+  tests) still read and write the fight on the app: `FightApp` forwards every `FightLogic` name (`FIGHT_STATE`: a
+  forwarder per method and property, which draws the screen after the call) and any other name the presenter holds
+  (`__getattr__`, `__setattr__`: `app.over = False` lands on the presenter; a name the presenter hasn't stays on the
+  app). A method the app's class defines over one of `FightLogic`'s is a hook (`fight_hooks()`): the presenter is
+  built with it and calls the app's override, whose `super()` reaches the forwarder and so the presenter's own code
+  (`HOOK_DATA`: the class data an owner sets, `OUTCOME_HINT`). `app.query()` looks in the fight's screen
+  (`_get_dom_base()`), so `query_one("#actions")` is the adapter's list. Pitfalls: a test or a subclass that sets a
+  name the presenter also uses for its own (`timers`, say) writes the presenter's: the presenter's internals have
+  long names (`pending_timers`, `pending_jobs`); a write to a widget the presenter draws (`#act`'s `disabled`) is lost
+  at the next draw, so the subclass apps write the part (`self.part("act").disabled`); "a dialog is up" is
+  `dialog_open()`, not the screen stack's length (the fight's screen is over the default one). Wave 5 turns each
+  subclass app into a presenter subclass and drops the layer.
+- **The map, the log and the strip are in panes**: the border, its title and the focus colour are the pane's
+  (`#mappane`, `#logpane`, `#strippane`), the widget inside (`#map`, `#log`, `#strip`) has none; a test that measures
+  or clicks "inside the border" goes through the pane. The map's state is the presenter's `MapState`
+  (`app.part("map")`: the window, the cursor, the title and the text Board draws, `render()`), which the adapter's
+  `MapView` shows; in `FightApp` a motion's frames are stepped on the app's timers (`whole_motion` off), as before.
+  The border titles reach Textual as written (`markup_titles`: `[cost]` is Textual markup, with its own look).
+  A test that patches a moved module's constant patches `fights.present.fight.<module>` (`AUTO_ROUNDS`, `STRIP_KEEP`,
+  the board's `map_text`).
 - Two apps on the engine: `src/fights/fight.py` (`FightApp`, the pickers and modal screens, `ScenarioApp`) and `src/fights/editor.py` (`EditorApp`). Each hands its work to **areas**, plain objects or widgets built in `__init__` and reached as attributes: `app.board`, `app.actions`, `app.roster`, `app.log_strip`, `app.autoplay` for the fight screen (`src/fights/ui/fight/`), `app.map_form`, `app.records`, ... for the editor (`src/fights/ui/editor/`). Tests call `app.<area>.<method>()`.
 - Code both apps need lives in `src/fights/ui/` itself (`mapview.py`, `ticks.py`, `presenter_host.py`: the adapter that draws a presenter) or in the engine; the two area packages never import each other or the other app (`tests/test_layout.py`). The engine never imports Textual.
 - `fight.py` re-exports the names it held before the split (`F.Selector`, `F.StripLog`, ...). A test that patches a constant patches the module that reads it now (`fights.ui.fight.log.STRIP_KEEP`, `fights.ui.fight.auto.AUTO_ROUNDS`), not the re-export.
@@ -29,12 +47,12 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
 
 ## The fight screen
 
-- **Where its logic lives (web-fight, in progress).** The Textual-free parts have moved to `fights.present`: the setup's helpers (`fights.present.fight.setup`: zones, misfits, the scenario's fighters, the sheets loaded, the fight's folder, the map picker's preview), the scenario screens' helpers (`fights.present.scenario`), the words (`fights.present.fight.text`), the layout, the panel table and the roster's drawing (`layout.py`, `keys.py`, `roster.py` there). `fights.fight` and `ui/fight/{text,layout,keys,roster}.py` re-export every name (the old modules copy the new one's namespace, private names included), so `F.scenario_setup` is the moved object; `tests/test_fight_setup.py` checks every `F.<name>` a module of `src/` reads. The turn panel's `Selector` and the log's `SelectableLog` are in `ui/widgets.py` (the adapter draws the kit's `Selector` and `Log` with them). The fight presenter, its areas as controllers and `FightApp` as a `PresenterApp` are the change's second part.
+- **Where its logic lives (web-fight, in progress).** The Textual-free parts have moved to `fights.present`: the setup's helpers (`fights.present.fight.setup`: zones, misfits, the scenario's fighters, the sheets loaded, the fight's folder, the map picker's preview), the scenario screens' helpers (`fights.present.scenario`), the words (`fights.present.fight.text`), the layout, the panel table and the roster's drawing (`layout.py`, `keys.py`, `roster.py` there). `fights.fight` and `ui/fight/{text,layout,keys,roster}.py` re-export every name (the old modules copy the new one's namespace, private names included), so `F.scenario_setup` is the moved object; `tests/test_fight_setup.py` checks every `F.<name>` a module of `src/` reads. The turn panel's `Selector` and the log's `SelectableLog` are in `ui/widgets.py` (the adapter draws the kit's `Selector` and `Log` with them). The fight presenter and its areas are `fights.present.fight` (see the first item).
 - **Layout.** `screen_layout()` (`fights.present.fight.layout`) is the arithmetic of the layout as a plain function of the terminal's size; `FightApp.layout()` calls it. Keep it pure: the tests and the manual's screenshots feed it sizes.
 - **Keys.** Bindings are declared in named groups (`KEY_GROUPS`) and `FightApp.BINDINGS` is the flattened table, so a new key goes in a group. The footer shows only the spec's keys; the manual's key reference is generated from the groups.
 - **The log.** Every log line goes to the fight folder's `log.txt` (never trimmed); the narrator's lines also go to `narration.txt` through `NarrationLog`, the one place a narrator line is kept. The big map's strip keeps the last 200 lines of each kind, each stamped with `session.seq` so an undo can drop what came after the kept entries.
 - **Turn bookkeeping.** The order, the actor, the turn number, the round and the scenario's progress are the state's `turns` and `scenario`, written by `Undo.sync_turns()` at the top of every `save_settings()`, and with `begin=True` when a turn starts. A resume reads them back (no new initiative roll); a fight saved before them is rolled as before.
-- **Undo** (`u` / `ctrl+z`): the engine takes the last played turn back (`Session.undo_turn()`, see [engine.md](engine.md)); the screen then restores what it keeps beside the state: the picks, summaries, the AI's notes, the held callouts, the narration file's last paragraph (`NarrationLog.take_back()`, atomic, keeps the file's newlines) and the strip's summaries stamped after the kept entries. Refused while the AI is thinking, in a recorded tournament match (`FightApp.undo_refusal()`), and with nothing to take back. Auto-play is cancelled first and left paused. Not undone: the delay, lethality, zones, the AI's memory, the dice generator, spawned creature sheets.
+- **Undo** (`u` / `ctrl+z`): the engine takes the last played turn back (`Session.undo_turn()`, see [engine.md](engine.md)); the screen then restores what it keeps beside the state: the picks, summaries, the AI's notes, the held callouts, the narration file's last paragraph (`NarrationLog.take_back()`, atomic, keeps the file's newlines) and the strip's summaries stamped after the kept entries. Refused while the AI is thinking, in a recorded tournament match (`FightLogic.undo_refusal()`, a hook `MatchApp` overrides), and with nothing to take back. Auto-play is cancelled first and left paused. Not undone: the delay, lethality, zones, the AI's memory, the dice generator, spawned creature sheets.
 - **Mid-fight roster.** Leaving takes the fighter off the map and out of the order (the turn index adjusts); a joiner rolls initiative and slots in (`slot_in_order()`, also used by a resume that finds someone missing from the saved order).
 - **The AI plays off the UI thread.** `think()` runs in a worker and `thought()` lands the result; undo, quit and a roster change must cancel or ignore a result that arrives late. A fight whose AI plays itself is never idle, so tests wait with `until()`.
 - **Tournaments.** The engine side is in [scenarios.md](scenarios.md). On screen, `TournamentApp` builds a match app per match from the record (`saved_match()` rebuilds one on resume from the match's recorded fighters and sides); a finished match's result is recorded once, which is why undo is refused in it.
