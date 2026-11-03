@@ -98,3 +98,11 @@ main {
   background: var(--warning);
   color: var(--background);
 }
+
+/* a code region's editor (CodeMirror), over the region's blanked text: a character per cell, a line per row */
+.code {
+  position: absolute;
+  overflow: hidden;
+  user-select: text;
+  cursor: text;
+}
