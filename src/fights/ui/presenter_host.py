@@ -117,6 +117,25 @@ def stylesheet(root: K.Root, screen_name: str) -> str:
     return out
 
 
+ROW_LAYOUT = {K.Row: "horizontal", K.Column: "vertical"}  # a row turned column (or back) keeps its widget
+
+
+def restyle(w: Widget, old: K.Component, new: K.Component) -> None:
+    """The style keys that changed since the last view, inline on `w` (a key dropped: `initial`).
+
+    The stylesheet is the first view's; a view whose sizes or display change with the state (the fight's columns
+    for the terminal, its big map) gets the difference as inline styles, the widget left as it is otherwise. A row
+    that became a column (or back) changes its layout.
+    """
+    if type(old) is not type(new) and type(new) in ROW_LAYOUT:
+        w.styles.layout = ROW_LAYOUT[type(new)]  # type: ignore[index]
+    if old.style == new.style:
+        return
+    changed = {k: v for k, v in new.style.items() if old.style.get(k) != v}
+    changed |= dict.fromkeys(old.style.keys() - new.style.keys(), "initial")
+    w.set_styles(" ".join(f"{k}: {v};" for k, v in changed.items()))
+
+
 def pane_titles(root: K.Root) -> dict[str, tuple[str, str]]:
     """The border title and subtitle each pane gives its widget, by the widget's id."""
     out = {}
@@ -453,7 +472,9 @@ class PresenterHost:
         return wid if wid is not None and self.widgets.get(wid) is widget else None
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
-        """A list's highlight moved."""
+        """A list's highlight moved (one queued before the list moved on, by the view or a key, is dropped)."""
+        if ev.option_list.highlighted != ev.option_index:
+            return
         if (wid := self.known(ev.option_list)) is not None:
             self.deliver(EV.Highlighted(wid, ev.option.id, ev.option_index))
 
@@ -492,6 +513,12 @@ class PresenterHost:
         """A field's value changed."""
         if (wid := self.known(ev.input)) is not None and self.presenter.values.get(wid) != ev.value:
             self.deliver(EV.Changed(wid, ev.value))
+
+    def on_input_submitted(self, ev: Input.Submitted) -> None:
+        """Enter in a field: the key to the presenter (its binding for Enter answers it, as on the web host)."""
+        if self.known(ev.input) is not None:
+            ev.stop()
+            self.deliver(EV.Key("enter"))
 
     def action_scoped(self, action: str) -> None:
         """A pane's own binding (pane_class()): the presenter runs `action`, then the view is drawn again."""
@@ -652,10 +679,15 @@ class PresenterHost:
         self.sync_focus()
 
     def sync_focus(self) -> None:
-        """Focus the presenter's focused component when the widget focused is another."""
+        """Focus the presenter's focused component when the widget focused is another.
+
+        Only when the presenter moved its focus since the last time (or nothing has it): a widget focused from
+        outside (a click, `widget.focus()`) is on its way to the presenter (DescendantFocus) and is left alone.
+        """
         want = self.presenter.focused
         focused = self.focused  # type: ignore[attr-defined]
-        if want is None or (focused is not None and focused.id == want):
+        moved, self.focus_synced = want != getattr(self, "focus_synced", None), want
+        if want is None or (focused is not None and focused.id == want) or (focused is not None and not moved):
             return
         w = self.widgets.get(want) or next(iter(self.query(f"#{want}")), None)  # type: ignore[attr-defined]
         if isinstance(w, Collapsible):
@@ -669,6 +701,8 @@ class PresenterHost:
         """Bring widget `w` from component `old` to `new` (only what differs, only what the widget doesn't have)."""
         if old is not None and old.shown != new.shown:
             w.display = new.shown
+        if old is not None:
+            restyle(w, old, new)
         if isinstance(w, (PresenterSelector, PresenterLog)):
             w.bring(new)  # type: ignore[arg-type]  # each widget's own component
         elif isinstance(new, K.Static) and isinstance(w, Static):
@@ -777,8 +811,9 @@ class PresenterHost:
             for o in new.options:
                 if (o.id in new.selected) != (o.id in have):
                     (w.select if o.id in new.selected else w.deselect)(o.id)
-        if new.highlighted != w.highlighted and new.highlighted is not None:
-            w.highlighted = new.highlighted
+        moved = old is None or old.highlighted != new.highlighted or before != new.options
+        if moved and new.highlighted != w.highlighted and new.highlighted is not None:
+            w.highlighted = new.highlighted  # not set back when only the widget moved (its event is on its way)
 
 
 class PresenterSelect(Select):
@@ -898,9 +933,18 @@ class PresenterMap(MapView):
             host.after_map()
 
         state.emit = emit
-        state.redraw = host.after_map
+        drawn = state.redraw  # the presenter's own drawing of the map (the fight's Board), first
+
+        def redraw() -> None:
+            if drawn is not None:
+                drawn()
+            host.after_map()
+
+        state.redraw = redraw
         self.can_focus = comp.can_focus
         self.describe = self.tooltip_of
+        self.actor_cell = lambda: state.actor  # `c` and `[` / `]` go where the presenter's view put them
+        self.fighter_cells = lambda: list(state.fighters or ())
         self.shown: K.Map | None = None
         self.show(None, comp)
 
