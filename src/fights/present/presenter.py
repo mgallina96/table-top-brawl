@@ -304,12 +304,18 @@ class Presenter:
     # ------------------------------------------------------------------ keys and focus
 
     def press(self, key: str) -> bool:
-        """Run this presenter's binding on `key`; False when it has none."""
+        """Run this presenter's binding on `key`; False when it has none, or its action stepped aside (KY.Skip)."""
         binding = KY.binding_for(self.BINDINGS, key)
         if binding is None:
             return False
-        self.run_action(binding.action)
+        try:
+            self.run_action(binding.action)
+        except KY.Skip:
+            return False
         return True
+
+    def key_seen(self, key: str) -> None:
+        """A key reached the screen, before it is routed (a binding or not): the bracket's pause while armed."""
 
     def run_action(self, action: str) -> None:
         """Run `action` (`name(args)`): this presenter's `action_<name>`."""

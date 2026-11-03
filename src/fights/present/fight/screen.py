@@ -220,10 +220,10 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.push(FD.TargetPick(self.actions.target_items(), self.target_id), done)
 
-    def open_sides(self, done: Callable[[], None]) -> None:
-        """The sides screen (Sides), then `done()`."""
+    def open_sides(self, done: Callable[[], None], sides: FD.Sides | None = None) -> None:
+        """The sides screen (`sides`, None: the fight's Sides, nothing locked), then `done()`."""
         if self.ctx is not None:
-            self.ctx.push(FD.Sides(self), lambda _: done())
+            self.ctx.push(sides or FD.Sides(self), lambda _: done())
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""

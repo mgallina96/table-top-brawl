@@ -136,8 +136,9 @@ def key_groups(
     app_bindings: Iterable[Binding],
     display: Callable[[Binding], str] = key_display,
 ) -> list[tuple[str, list[tuple[str, str]]]]:
-    """The keys screen's groups: the presenter's keys (when it has a HELP_GROUP), then the program's."""
-    groups = [(app_group or "", binding_rows(app_bindings, display))]
+    """The keys screen's groups: the presenter's keys (when it has a HELP_GROUP), then the program's (if any)."""
+    app_bindings = tuple(app_bindings)
+    groups = [(app_group or "", binding_rows(app_bindings, display))] if app_bindings else []
     if presenter.HELP_GROUP:
         groups.insert(0, (presenter.HELP_GROUP, binding_rows(presenter.BINDINGS, display)))
     return groups
@@ -185,6 +186,10 @@ def scoped_binding(
     return None
 
 
+class Skip(Exception):  # noqa: N818  Textual's name for it is SkipAction
+    """An action steps aside (Textual's SkipAction): the key goes on as if the binding weren't there."""
+
+
 def route(  # noqa: PLR0911  one return per step of Textual's order
     presenter: Presenter, app_bindings: Iterable[Binding], key: str, page: int = BH.DEFAULT_PAGE
 ) -> str | bool:
@@ -193,10 +198,10 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
     `page`: the focused list's page in lines (its `pageup` / `pagedown`).
     """
     app_bindings = tuple(app_bindings)
+    presenter.key_seen(key)
     if (b := binding_for(app_bindings, key, priority=True)) is not None:
         return b.action
-    if binding_for(presenter.BINDINGS, key, priority=True) is not None:
-        presenter.handle(EV.Key(key))
+    if binding_for(presenter.BINDINGS, key, priority=True) is not None and presenter.handle(EV.Key(key)):
         return True
     component = presenter.focused_component()
     if component is not None:
@@ -215,8 +220,7 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
         if (scoped := scoped_binding(presenter, component, key)) is not None:
             presenter.run_action(scoped.action)
             return True
-    if binding_for(presenter.BINDINGS, key) is not None:
-        presenter.handle(EV.Key(key))
+    if binding_for(presenter.BINDINGS, key) is not None and presenter.handle(EV.Key(key)):
         return True
     if (b := binding_for(app_bindings, key)) is not None:
         return b.action

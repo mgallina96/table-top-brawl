@@ -644,14 +644,15 @@ class FightApp(PresenterApp):
 
     PANELS = FIGHT_PANELS  # the panel keys (ui/fight/keys.py); the bindings are in KEY_GROUPS
     CSS = FIGHT_CSS
+    PRESENTER: ClassVar[type[FightPresenter]] = FightPresenter  # the presenter class an app builds (MatchFight ...)
     # declare a new key in KEY_GROUPS
     BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  FightSetup's fields, one keyword each
         self,
-        chars: list[dict],
-        env: str,
-        seed: int | None,
+        chars: list[dict] | None = None,
+        env: str = "",
+        seed: int | None = None,
         log_path: Path | None = None,
         creature_dir: Path | None = None,
         *,
@@ -676,8 +677,22 @@ class FightApp(PresenterApp):
         objectives: list | None = None,
         waves: list | None = None,
         scenario_state: dict | None = None,
+        presenter: FightPresenter | None = None,
+        presenter_args: dict | None = None,
     ) -> None:
-        """Set up the fight of `chars` (the sheets loaded), with the options of the command line (FightSetup's)."""
+        """Set up the fight of `chars` (the sheets loaded), with the options of the command line (FightSetup's).
+
+        `presenter`: a fight presenter built already (a flow's match or step), drawn as it is, the app's hooks given
+        to it; else one of `PRESENTER` is built from the arguments, with `presenter_args` (a match's, a step's).
+        """
+        self._redraw_due = False
+        if presenter is not None:
+            for name, fn in fight_hooks(self).items():
+                setattr(presenter, name, fn)
+            for name, value in owner_data(type(self)).items():
+                setattr(presenter, name, value)
+            self.adopt(presenter)
+            return
         setup = FightSetup(
             chars=chars,
             env=env,
@@ -706,8 +721,13 @@ class FightApp(PresenterApp):
             waves=waves,
             scenario_state=scenario_state,
         )
-        self._redraw_due = False
-        fight = FightPresenter(setup, hooks=fight_hooks(self), owner_data=owner_data(type(self)))
+        fight = self.PRESENTER(
+            setup, hooks=fight_hooks(self), owner_data=owner_data(type(self)), **(presenter_args or {})
+        )
+        self.adopt(fight)
+
+    def adopt(self, fight: FightPresenter) -> None:
+        """The app drawing `fight`: its motions frame by frame on the app's timers, its titles read as markup."""
         fight.maps["map"].whole_motion = False  # a motion's frames drawn one by one, on the app's timers, as before
         fight.markup_titles = True  # Textual reads the border titles' markup, as it did
         super().__init__(_OneFight(fight))
@@ -918,9 +938,9 @@ class FightApp(PresenterApp):
         """The target list (TargetScreen)."""
         self.push_dialog(TargetScreen, FD.TargetPick(self.actions.target_items(), self.target_id), done)
 
-    def open_sides(self, done: Callable[[], None]) -> None:
-        """The sides screen (SidesScreen), then `done()`."""
-        self.push_dialog(SidesScreen, FD.Sides(self.fight), lambda _: done())
+    def open_sides(self, done: Callable[[], None], sides: FD.Sides | None = None) -> None:
+        """The sides screen (SidesScreen) of `sides` (None: the fight's, nothing locked), then `done()`."""
+        self.push_dialog(SidesScreen, sides or FD.Sides(self.fight), lambda _: done())
 
     def open_spawn(self) -> None:
         """The add-object screen (SpawnScreen)."""
@@ -932,24 +952,25 @@ class FightApp(PresenterApp):
 
 
 def _forwarded(name: str, impl: object) -> object:
-    """FightApp's forwarder of the presenter's `name`: its own implementation (FightPresenter's), then a redraw.
+    """FightApp's forwarder of the presenter's `name`: the presenter's class's own implementation, then a redraw.
 
-    An owner's override's super() lands here, so it reaches the presenter's own code, not the override again.
+    An owner's override's super() lands here, so it reaches the presenter's own code (a MatchFight's, a StepFight's
+    override, else FightPresenter's), not the override again.
     """
     if isinstance(impl, property):
 
         def get(self: FightApp) -> object:
             self.redraw_soon()  # what it gives (an area) may be acted on
-            return impl.fget(self.fight)  # type: ignore[misc]
+            return getattr(type(self.fight), name).fget(self.fight)
 
         def put(self: FightApp, value: object) -> None:
-            impl.fset(self.fight, value)  # type: ignore[misc]
+            getattr(type(self.fight), name).fset(self.fight, value)
             self.redraw_soon()
 
         return property(get, put if impl.fset is not None else None, doc=impl.__doc__)
 
     def forward(self: FightApp, *args: object, **kw: object) -> object:
-        out = impl(self.fight, *args, **kw)  # type: ignore[operator]
+        out = getattr(type(self.fight), name)(self.fight, *args, **kw)
         self.redrawn()
         return out
 
@@ -995,15 +1016,27 @@ FIGHT_STATE = frozenset(FORWARDERS)  # the names FightApp forwards to its presen
 HOOK_DATA = ("OUTCOME_HINT",)  # the class data an owner may set for the presenter to read
 
 
+MORE_FORWARDERS: dict[str, object] = {}  # the forwarders of a presenter subclass's own hooks (StepFight.HOOKS)
+
+
+def forward_hooks(cls: type[FightApp]) -> None:
+    """`cls` forwards its presenter class's own HOOKS (StepFight's `record_step` ...): an override's super() lands."""
+    for name in getattr(cls.PRESENTER, "HOOKS", ()):
+        fn = _forwarded(name, getattr(cls.PRESENTER, name))
+        MORE_FORWARDERS[name] = fn
+        setattr(cls, name, fn)
+
+
 def fight_hooks(app: FightApp) -> dict[str, Callable[..., object]]:
     """The presenter's methods that `app`'s class defines: its hooks, called by the presenter instead of its own.
 
-    FightApp's dialogs, a subclass app's overrides, a test's patch (FightPresenter's `hooks`).
+    FightApp's dialogs, a subclass app's overrides (of FightLogic's names and of its presenter class's HOOKS), a
+    test's patch (FightPresenter's `hooks`).
     """
     out = {}
-    for name in HOOKABLE:
+    for name in (*HOOKABLE, *getattr(type(app).PRESENTER, "HOOKS", ())):
         own = next((k.__dict__[name] for k in type(app).__mro__ if name in k.__dict__), None)
-        if own is not None and own is not FORWARDERS.get(name):
+        if own is not None and own is not FORWARDERS.get(name) and own is not MORE_FORWARDERS.get(name):
             out[name] = getattr(app, name)
     return out
 
