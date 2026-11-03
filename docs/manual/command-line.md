@@ -642,8 +642,20 @@ to a web front end: the screens the menu leads to (a fight, a scenario, a tourna
 run) aren't in the browser yet, and choosing one says so ("New fight isn't in the web version yet: run `uv run
 fight` for it") and leaves the menu as it was.
 
-- It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...), and nothing
-  to play: `fight --web` with sheets or `--resume` is refused.
+- It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...).
+- **A fight in the browser.** Given something to play, `fight --web` plays that fight in the tab instead of opening
+  the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` with every slot
+  filled by the sheets given, with `fight`'s other options (`--map`, `--place`, `--zone`, `--auto-place`, `--seed`,
+  `--auto`, `--delay`, `--motion`, `--callouts`, `--env`, `--tiles`, `--no-log`). The fight screen is the terminal's,
+  cell for cell, with its keys and the mouse (a click on the map, the selectors' halves, the log's text selected and
+  copied with ctrl+c; `s` copies the summary to the browser's clipboard); ctrl+q ends it. Each new tab starts a fight
+  of its own (a new fight folder). Not there yet: the map picker (without `--map`, `--place` or `--zone` the fight
+  is on the default arena), placement (everyone is placed automatically), the roster, sides, add-object, target list
+  and scene tags screens, and the slot screen: each says "<what> isn't in the web version yet: run `uv run fight`
+  for it".
+- With `--tournament`, `--campaign`, `--world`, `--dm`, `--resume` of a tournament's, campaign's or chronicle's
+  folder, or a `--scenario` whose slots the sheets don't fill, `fight --web` prints "<what> isn't in the web version
+  yet: run `uv run fight` for it" and exits with status 1.
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.
 - `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is
@@ -657,6 +669,7 @@ fight` for it") and leaves the menu as it was.
 uv run fight --web
 uv run fight --web --port 8766 --no-browser
 uv run fight --web --lan --logs data/logs
+uv run fight --web "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3
 ```
 
 ## The replay viewer in the browser

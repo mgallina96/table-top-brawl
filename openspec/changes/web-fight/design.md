@@ -254,3 +254,42 @@ Part 1 (the components, the clipboard, the Textual-free helpers; the fight prese
   layout reads it). The setup functions that read `fights.fight`'s patched constants (`DELAY`, `FIGHTERS_PATH`,
   `LOG_DIR`: `_default_settings()`, `run_scenario()`, `_main_fight()`, `apply_setting()`) stay in `fight.py` until
   `FightSetup` (part 2) takes them.
+
+Part 2 (the setup, the areas, the fight's logic shared, the fight presenter on the web host):
+
+- **FightApp is not a PresenterApp: it and the presenter share FightLogic.** The fight's logic moved out of `FightApp`
+  into `FightLogic` (`fights.present.fight.logic`), which `FightApp` (with Textual's `App`, its own widgets and CSS)
+  and `FightPresenter` (with `Presenter`, drawn by the kit) both are. What the logic touches on a screen is named on
+  `FightLogic` as the host's side (`part(id)`, `apply_layout()`, `later()`, `in_worker()`, `copy_text()`, the dialogs'
+  `open_*()`). One logic, run by both front ends, as the design intends; but the Textual fight keeps its own widgets
+  instead of the adapter's. Why: the 415 `tui_fight` tests and the four subclass apps run on it unchanged (a subclass
+  overrides `FightLogic`'s methods as it did `FightApp`'s, so `HOOKS` and the `FIGHT_STATE` forwarding aren't
+  needed), and the parity test holds the presenter's cells to the real fight screen rather than to an adapter's
+  copy of it. The cost: the tests aren't on the harness yet (section 4), and the dialogs are still FightApp's
+  `ModalScreen`s; the presenter says "<what> isn't in the web version yet" for them (placement places everyone
+  automatically, the map picker leaves the fight on the map given, else the arena).
+- **The areas draw to parts.** `TurnPanel`, `Board`, `AutoPlay`, `LogStrip`, `Undo` and `RosterPanel` are
+  Textual-free (`fights.present.fight`); where they reached a widget they now reach `fight.part(id)`, which is the
+  widget in Textual and a stand-in of `fights.present.fight.parts` on the presenter, with the widget's interface
+  (a selector's `set_items()`, the list's `set_options()` and `highlighted`, a static's `update()`, a MapView's over
+  the presenter's MapState). The widgets stay in `ui/fight/` (`TurnBox`, `ActionList`, `RosterPane`, `StripLog`).
+  `KEY_GROUPS` are kit Bindings (`fights.present.fight.keys`); `fights.fight.KEY_GROUPS` is the same as Textual's.
+- **The catalog of maps is `map_catalog`** on `FightLogic` (`FightApp.maps` reads it): a presenter's `maps` are its
+  MapStates.
+- **The view keeps the ids** but wraps the map and the log in panes for their borders (`mappane`, `logpane`,
+  `strippane`): a kit Map or Log carries no border title. The map's text is cut into its cells (a kit Map, its
+  padding as the offset) and the legend and off-screen lines under them (`mapfoot`), so the canvas holds cells only.
+- **Parity found three renderer gaps**, fixed there: an option list's line cut short gets its ellipsis
+  (`text-overflow`, or the label's own overflow); a focused map's own bindings come first in the footer; a border
+  title is Textual markup (`Action (a)  [cost]` shows without `[cost]`, as FightApp's does). A headless Textual
+  measures a log line against an 80-column console, so a long line wraps there at 80 where the kit wraps at the
+  log's width: the parity test leaves the dry run's long line out.
+- **ctrl+q is the fight's own `close_fight`** (the log closed, the round written to narration.txt), not the hosts'
+  `quit`, which would end the program without closing the fight.
+- **`fight --web` with a fight** builds the setup once from the command line (errors before anything is served); each
+  further tab gets a new setup (a fight folder of its own). A scenario with slots left needs the slot screen and is
+  refused as not here yet. The start menu's New fight and Resume still say not here yet (the play loop, 6.1, is
+  part 3).
+- **Speed**: the web host's share of a key on the fight (18 ms median for a list move) is under the map's (30 ms),
+  so region caching waits; routing a key now builds one view, not three (`focused_component()` from the parts).
+

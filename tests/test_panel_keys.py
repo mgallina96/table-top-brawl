@@ -115,6 +115,7 @@ ONE_PANEL = {
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
 TABLES = {
     "FightApp": {"actions": "a", "map": "m", "side": "F", "detailbox": "D", "log|strip": "N"},
+    "FightPresenter": {"actions": "a", "map": "m", "side": "F", "detailbox": "D", "log|strip": "N"},
     "ScenarioPickScreen": {"scnlist": "s", "scnbrief": "b"},
     "FighterPick": {"picksheets": "f", "pickcreatures": "c", "pickcard": "s"},
     "TournamentPick": {"tourlist": "t", "toursum": "s"},
