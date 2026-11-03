@@ -240,7 +240,9 @@ class SaveKeys:
 
     def dialog_up(self) -> None:
         """A screen over the host (a dialog, the Load screen, the slot screen) has the keys: SkipAction."""
-        if len(self.screen_stack) > 1:  # type: ignore[attr-defined]  # the host is an App
+        # a fight app (its screen is over the default one) says it; another app (the world screen): its stack
+        up = self.dialog_open() if hasattr(self, "fight") else len(self.screen_stack) > 1  # type: ignore[attr-defined]
+        if up:
             raise SkipAction
 
     def action_quick_save(self) -> None:
@@ -290,7 +292,7 @@ class FightSaves(SaveKeys):
 
     def save_say(self, text: str) -> None:
         """A line in the fight's log pane (not its log file: saving writes nothing to the story)."""
-        self.query_one("#log", RichLog).write(Text(text, style="bold yellow"))  # type: ignore[attr-defined]
+        self.part("log").write(Text(text, style="bold yellow"))  # type: ignore[attr-defined]  # the presenter's log
 
     def before_save(self) -> None:
         """The fight's settings (its round, its turn) written first, so the save holds the fight as it is."""

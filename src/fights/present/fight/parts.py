@@ -128,6 +128,7 @@ class LogPart(Part):
         super().__init__(owner, pid)
         self.buffer = K.LogBuffer(max_lines=max_lines)
         self.rows: int | None = None
+        self.bottom = True  # scrolled to its last line, as the host says (a host that scrolls it tells)
 
     def write(self, text: Text | str, scroll_end: bool | None = None) -> None:  # noqa: ARG002, FBT001  RichLog.write()'s signature
         """Append `text`."""
@@ -141,8 +142,8 @@ class LogPart(Part):
         """To the last line (the host's Log follows the end)."""
 
     def at_bottom(self) -> bool:
-        """At its last line (the host's Log follows the end)."""
-        return True
+        """At its last line (as the host said: the Textual adapter tells; the others follow the end)."""
+        return self.bottom
 
     def set_rows(self, rows: int) -> None:
         """The strip's height in rows (its border's included)."""
@@ -210,3 +211,7 @@ class MapPart(Part):
     def update(self, text: Text) -> None:
         """Show `text` (the map pane's whole content)."""
         self.text = text
+
+    def render(self) -> Text:
+        """What the pane shows (MapView.render()'s): the map, its legend and the off-screen line."""
+        return self.text

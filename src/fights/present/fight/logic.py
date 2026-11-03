@@ -1657,6 +1657,10 @@ class FightLogic:
         """`text` to the clipboard."""
         raise NotImplementedError
 
+    def open_map_pick(self, done: Callable[[str | None], None]) -> None:
+        """The map picker of `map_catalog`; `done(the map picked, None: the default arena)`."""
+        raise NotImplementedError
+
     def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:
         """The placement screen for the fighters `ids` (`entry`: joiners, by an exit), then `done()`."""
         raise NotImplementedError

@@ -242,17 +242,17 @@ class MatchApp(F.FightApp):
     # ------------------------------------------------------------------ a high-risk match's extra round
     def start_aftermath(self, outcome: dict, *, next_up: bool, again: bool) -> None:
         """The outcome logged, then the extra rounds: each from the next fighter up to the one who just acted."""
-        self.OUTCOME_HINT = aftermath_start(self.match.high_risk)
+        hint, self.OUTCOME_HINT = self.OUTCOME_HINT, aftermath_start(self.match.high_risk)
         super().finish_scenario(outcome, next_up=next_up, again=again)
-        del self.OUTCOME_HINT
+        self.OUTCOME_HINT = hint
         start = self.turn + (1 if self.next_up else 0)
         self.sc.aftermath = [self.order[(start + k) % len(self.order)] for k in range(len(self.order))]
         self.sc.aftermath_cycle = list(self.sc.aftermath)
         self.sc.aftermath_left = self.match.high_risk - 1
         self.sc.done = True  # no objective is checked again
         self.over = False
-        self.query_one("#act", Button).disabled = False
-        self.query_one("#dry", Button).disabled = False
+        self.part("act").disabled = False
+        self.part("dry").disabled = False
         self.save_settings()
         self.begin_turn()
 
@@ -315,8 +315,8 @@ class MatchApp(F.FightApp):
         msg = f"{aftermath_end(self.match.high_risk)} {self.OUTCOME_HINT}"
         self.log_line(msg, "bold green")
         self.notify(msg, timeout=10)
-        self.query_one("#act", Button).disabled = True
-        self.query_one("#dry", Button).disabled = True
+        self.part("act").disabled = True
+        self.part("dry").disabled = True
         self.save_settings()
         self.refresh_status()
         self.record_match()

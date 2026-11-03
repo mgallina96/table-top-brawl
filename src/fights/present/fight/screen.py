@@ -20,6 +20,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present.fight import keys as FK
+from fights.present.fight import screens as FD
 from fights.present.fight.layout import DETAIL_STACKED
 from fights.present.fight.log import STRIP_KEEP
 from fights.present.fight.logic import FightLogic
@@ -34,7 +35,15 @@ if TYPE_CHECKING:
 
 SIZE = (160, 45)  # the screen's size until the host says (Resized)
 NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # a dialog the presenter has no screen for
-HOME_FROM = ("side", "detailbox", "log", "targets", "pool", "compel")  # Esc goes back to the actions from these
+HOME_FROM = (
+    "side",
+    "detailbox",
+    "log",
+    "targets",
+    "pool",
+    "compel",
+    "strip",
+)  # Esc goes back to the actions from these
 TITLE = "Brawl"
 
 
@@ -47,7 +56,7 @@ class _Timer:
 
     def stop(self) -> None:
         """It won't be called."""
-        if self.fight.timers.pop(self.name, None) is not None and self.fight.ctx is not None:
+        if self.fight.pending_timers.pop(self.name, None) is not None and self.fight.ctx is not None:
             self.fight.ctx.cancel(self.name)
 
 
@@ -77,9 +86,25 @@ class FightPresenter(FightLogic, Presenter):
     PANELS = FK.FIGHT_PANELS
     HELP_GROUP = None
 
-    def __init__(self, setup: FightSetup, size: tuple[int, int] = SIZE) -> None:
-        """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise."""
+    def __init__(
+        self,
+        setup: FightSetup,
+        size: tuple[int, int] = SIZE,
+        *,
+        hooks: dict[str, Callable[..., object]] | None = None,
+        owner_data: dict[str, object] | None = None,
+    ) -> None:
+        """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise.
+
+        `hooks`: the methods of an owner app that overrides FightLogic's (FightApp's dialogs, a tournament match's
+        finish()...), called instead of the presenter's own from the start; `owner_data`: its class data
+        (`OUTCOME_HINT`).
+        """
         Presenter.__init__(self)
+        for name, fn in (hooks or {}).items():
+            setattr(self, name, fn)
+        for name, value in (owner_data or {}).items():
+            setattr(self, name, value)
         args = dict(**setup)
         if args["delay"] is None:
             args["delay"] = DELAY
@@ -88,8 +113,8 @@ class FightPresenter(FightLogic, Presenter):
         self.sizes: dict = {}
         self.started = False
         self.is_running = True
-        self.timers: dict[str, Callable[[], None]] = {}
-        self.workers: dict[str, Callable[[object], None]] = {}
+        self.pending_timers: dict[str, Callable[[], None]] = {}
+        self.pending_jobs: dict[str, Callable[[object], None]] = {}
         self.tooltip: str | None = None
         state = self.add_map("map", MapState("map"))
         self.parts = {
@@ -147,14 +172,14 @@ class FightPresenter(FightLogic, Presenter):
 
     def later(self, seconds: float, name: str, fn: Callable[[], None]) -> _Timer:
         """`fn()` in `seconds`: the context's timer `name` (one per name: a new one replaces it)."""
-        self.timers[name] = fn
+        self.pending_timers[name] = fn
         if self.ctx is not None:
             self.ctx.set_timer(seconds, name)
         return _Timer(self, name)
 
     def in_worker(self, name: str, job: Callable[[], object], done: Callable[[object], None]) -> None:
         """`job()` as the context's worker `name`; `done(result)` when its WorkerDone comes."""
-        self.workers[name] = done
+        self.pending_jobs[name] = done
         if self.ctx is not None:
             self.ctx.run_worker(job, name)
 
@@ -176,38 +201,47 @@ class FightPresenter(FightLogic, Presenter):
         self.not_here("Placement")
         done()
 
-    def open_scene_tags(self, done: Callable[[str | None], None]) -> None:  # noqa: ARG002  the host's signature
-        """No scene tags dialog yet."""
-        self.not_here("The scene tags dialog")
+    def open_map_pick(self, done: Callable[[str | None], None]) -> None:
+        """No map picker yet: the fight is on the map given (the arena when none is), and the fight says so."""
+        self.not_here("The map picker")
+        done(self.map_path)
 
-    def open_target_pick(self, done: Callable[[str | None], None]) -> None:  # noqa: ARG002  the host's signature
-        """No target list yet (t steps through the targets)."""
-        self.not_here("The target list")
+    def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
+        """The scene tags dialog (SceneTags); `done(the tags typed, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.SceneTags(self.env_text, self.grid.get("tags") or ()), done)
+
+    def open_target_pick(self, done: Callable[[str | None], None]) -> None:
+        """The target list (TargetPick); `done(the id picked, None: cancelled)`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.TargetPick(self.actions.target_items(), self.target_id), done)
 
     def open_sides(self, done: Callable[[], None]) -> None:  # noqa: ARG002  the host's signature
         """No sides screen yet."""
         self.not_here("The sides screen")
 
     def open_spawn(self) -> None:
-        """No add-object screen yet."""
-        self.not_here("The add-object screen")
+        """The add-object screen (Spawn)."""
+        if self.ctx is not None:
+            self.ctx.push(FD.Spawn(self))
 
     def open_roster(self) -> None:
-        """No roster screen yet."""
-        self.not_here("The roster screen")
+        """The roster screen (RosterDialog): who leaves, who joins, the creatures spawned."""
+        if self.ctx is not None:
+            self.ctx.push(FD.RosterDialog(self))
 
     # ------------------------------------------------------------------ the start and the end
 
     def mounted(self) -> None:
-        """The screen is up: the map given (no map picker yet: the arena when none is), then the fight's start."""
+        """The screen is up: laid out, then the map picker (with a catalog of maps) or the fight's start."""
         if self.started:
             return
         self.started = True
-        if self.map_catalog is not None:
-            self.use_map(self.map_path)
-            self.not_here("The map picker")
         self.fit_map()
-        self.start()
+        if self.map_catalog is not None:
+            self.open_map_pick(self.picked)
+        else:
+            self.start()
 
     def close(self) -> None:
         """The fight is left: the round so far to the narration log, the log file closed, its timers dropped."""
@@ -215,7 +249,7 @@ class FightPresenter(FightLogic, Presenter):
         if self.log_file:
             self.log_file.close()
             self.log_file = None
-        for name in list(self.timers):
+        for name in list(self.pending_timers):
             _Timer(self, name).stop()
         self.is_running = False
 
@@ -254,8 +288,14 @@ class FightPresenter(FightLogic, Presenter):
         self.action_focus_panel(wid)
 
     def action_home_pane(self) -> None:
-        """Esc: back to the action list from the fighters, the details, the log and the one-line choices."""
-        if self.focused in HOME_FROM:
+        """Esc: back to the action list from the fighters, the details, the log and the one-line choices.
+
+        From the big map's log strip it goes back to the map (whose own Esc leaves the big map).
+        """
+        if self.focused == "strip":
+            if self.parts["map"].display:
+                self.focused = "map"
+        elif self.focused in HOME_FROM:
             self.focused = "actions"
 
     # ------------------------------------------------------------------ events
@@ -295,15 +335,20 @@ class FightPresenter(FightLogic, Presenter):
         """Act or Dry run pressed."""
         self.actions.pressed(event.target)
 
+    def on_click(self, event: EV.Click) -> None:
+        """A click on the roster: a fighter's line makes them the target."""
+        if event.target == "status" and event.cell is not None:
+            self.roster.roster_click(event.cell[1])
+
     def on_timer(self, event: EV.Timer) -> None:
         """A `later()` timer fell due: its call."""
-        fn = self.timers.pop(event.name, None)
+        fn = self.pending_timers.pop(event.name, None)
         if fn is not None:
             fn()
 
     def on_worker_done(self, event: EV.WorkerDone) -> None:
         """A worker ended: its `done()` with the result (an error as the result: the AI's job reports its own)."""
-        done = self.workers.pop(event.name, None)
+        done = self.pending_jobs.pop(event.name, None)
         if done is not None:
             done(event.error if event.error is not None else event.result)
 
@@ -340,6 +385,15 @@ class FightPresenter(FightLogic, Presenter):
 
     # ------------------------------------------------------------------ the view
 
+    markup_titles = False  # the host reads a border title as Textual markup (FightApp's adapter): given as written
+
+    def title_of(self, title: object) -> str:
+        """A border title for the view: as Textual shows it (its markup read: `[cost]` goes).
+
+        As written for a host that reads the markup itself (Textual's adapter: the look is the markup's own).
+        """
+        return str(title or "") if self.markup_titles else markup_plain(title)
+
     def focused_component(self) -> K.Component | None:
         """The focused component, built alone for the parts a key is routed to (the whole view otherwise).
 
@@ -365,7 +419,7 @@ class FightPresenter(FightLogic, Presenter):
         hide = {"display": "none"} if big else {}
         p = self.parts
         side = K.Pane(
-            title=markup_plain(p["side"].border_title),
+            title=self.title_of(p["side"].border_title),
             body=(K.Static(p["status"].text, id="status", style={"width": "1fr", "height": "auto"}),),
             id="side",
             scroll=True,
@@ -421,8 +475,8 @@ class FightPresenter(FightLogic, Presenter):
         shown = m.display and (self.expanded or self.pane_shown())
         height = "1fr" if self.expanded else str(sizes["map"])
         return K.Pane(
-            title=markup_plain(m.border_title),
-            subtitle=markup_plain(m.border_subtitle),
+            title=self.title_of(m.border_title),
+            subtitle=self.title_of(m.border_subtitle),
             body=(
                 K.Map(
                     text=Text("\n").join(grid),
@@ -445,7 +499,7 @@ class FightPresenter(FightLogic, Presenter):
         return K.Pane(
             title=FK.LOG.title,
             key=FK.LOG.key,
-            body=(K.Log(buffer=s.buffer, wrap=True, id="strip", style={"height": "1fr"}),),
+            body=(K.Log(buffer=s.buffer, wrap=True, follow=K.FOLLOW_BOTTOM, id="strip", style={"height": "1fr"}),),
             id="strippane",
             style={
                 "height": str(s.rows or 5),
@@ -465,8 +519,8 @@ class FightPresenter(FightLogic, Presenter):
         turn = K.Column(
             p["targets"].component(),
             K.Pane(
-                title=markup_plain(acts.border_title),
-                subtitle=markup_plain(acts.border_subtitle),
+                title=self.title_of(acts.border_title),
+                subtitle=self.title_of(acts.border_subtitle),
                 body=(
                     K.OptionList(
                         options=tuple(acts.options),
@@ -495,7 +549,7 @@ class FightPresenter(FightLogic, Presenter):
             style={"width": "1fr" if stacked else str(sizes["turn"]), "height": "1fr"},
         )
         box = K.Pane(
-            title=markup_plain(p["detailbox"].border_title),
+            title=self.title_of(p["detailbox"].border_title),
             body=(K.Static(p["detail"].text, id="detail"),),
             id="detailbox",
             scroll=True,
