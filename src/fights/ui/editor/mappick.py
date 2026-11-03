@@ -5,11 +5,15 @@ about (a world's entries and road ends on that map) shaded and numbered, their l
 Enter or a click picks the cursor's cell; in zone mode Enter on two opposite corners picks the zone (corners sorted),
 and so does a mouse drag from one corner to the other; Esc cancels. The screen is dismissed with `[x, y]`,
 `[x1, y1, x2, y2]` or None. The world form opens it beside each of its cells and zones (ui/editor/worlds.py).
+
+A `Mark` is one numbered thing on a map (a world's entry, road end or group home): its label, its zone, and what it
+is (`kind` and `key`). `mark_cells()`, `mark_numbers()`, `marks_at()` and `describe_marks()` number and describe a
+map's marks alike for the picker and the world placer (ui/editor/world_placer.py).
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, NamedTuple
 
 from rich.text import Text
 from textual.binding import Binding, BindingType
@@ -29,6 +33,51 @@ MARK_STYLE = "bold black on yellow"  # the number on a labelled zone's first cel
 XY = 2  # a cell's length: [x, y]
 
 
+class Mark(NamedTuple):
+    """One numbered thing on a map: its label, its zone [x1, y1, x2, y2], its kind and its key (ids)."""
+
+    label: str
+    zone: list[int]
+    kind: str = ""
+    key: tuple = ()
+
+
+def as_marks(marks: Sequence[Mark | tuple[str, list[int]]] | None) -> list[Mark]:
+    """Marks given as Marks or as (label, zone) pairs, as Marks."""
+    return [m if isinstance(m, Mark) else Mark(*m) for m in marks or []]
+
+
+def zone_cells(z: Sequence[int]) -> list[tuple[int, int]]:
+    """Every cell of the zone [x1, y1, x2, y2]."""
+    return rect_cells((z[0], z[1]), (z[2], z[3]))
+
+
+def mark_cells(marks: Sequence[Mark]) -> set[tuple[int, int]]:
+    """The cells of every mark's zone."""
+    return {c for m in marks for c in zone_cells(m.zone)}
+
+
+def mark_numbers(marks: Sequence[Mark]) -> dict[tuple[int, int], tuple[str, str]]:
+    """Each mark's number (from 1) on its zone's first cell, as map_text()'s `marks` takes them."""
+    out: dict[tuple[int, int], tuple[str, str]] = {}
+    for k, m in reversed(list(enumerate(marks, 1))):  # two on one cell: the first one's number shows
+        z = m.zone
+        out[min(z[0], z[2]), min(z[1], z[3])] = (f"{k:<2}"[:2], MARK_STYLE)
+    return out
+
+
+def marks_at(marks: Sequence[Mark], cell: tuple[int, int]) -> list[int]:
+    """The indices of the marks whose zone holds `cell`, in order."""
+    return [k for k, m in enumerate(marks) if cell in zone_cells(m.zone)]
+
+
+def describe_marks(marks: Sequence[Mark], cell: tuple[int, int] | None) -> str | None:
+    """The hover tooltip of a map with marks: the cell, and the labels of the marks holding it."""
+    if cell is None:
+        return None
+    return ", ".join([f"{cell[0]},{cell[1]}", *(marks[k].label for k in marks_at(marks, cell))])
+
+
 def sorted_zone(a: Sequence[int], b: Sequence[int]) -> list[int]:
     """The zone with corners `a` and `b`, corners sorted: [x1, y1, x2, y2] with x1 <= x2 and y1 <= y2."""
     return [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
@@ -40,13 +89,13 @@ class PickMap(FittedMap):
     HELP_GROUP = "Map picker"
     BINDINGS: ClassVar[list[BindingType]] = [Binding("enter", "pick", "Pick"), Binding("escape", "clear", "Cancel")]
 
-    def __init__(self, data: dict, marks: list[tuple[str, list[int]]], *, zone: bool, **kw: object) -> None:
-        """The map of record `data`; `marks`: (label, zone) pairs shaded and numbered; `zone`: two corners to pick."""
+    def __init__(self, data: dict, marks: Sequence[Mark | tuple[str, list[int]]], *, zone: bool, **kw: object) -> None:
+        """The map of record `data`; `marks`: shaded and numbered; `zone`: two corners to pick."""
         super().__init__(**kw)
         self.grid = paint_grid(data)
         self.rows = stacked_rows(data) if self.grid is not None else []
         self.shade = set(self.grid["cells"]) if self.grid is not None else set()
-        self.marks = marks
+        self.marks = as_marks(marks)
         self.zone_mode = zone
         self.moved = lambda: None  # the screen's hint, redrawn with the map
 
@@ -56,20 +105,15 @@ class PickMap(FittedMap):
 
     def marked(self) -> set[tuple[int, int]]:
         """The cells of every labelled zone."""
-        return {c for _, z in self.marks for c in rect_cells((z[0], z[1]), (z[2], z[3]))}
+        return mark_cells(self.marks)
 
     def numbers(self) -> dict[tuple[int, int], tuple[str, str]]:
         """Each labelled zone's number on its first cell (map_text()'s `marks`)."""
-        return {
-            (min(z[0], z[2]), min(z[1], z[3])): (f"{k:<2}"[:2], MARK_STYLE) for k, (_, z) in enumerate(self.marks, 1)
-        }
+        return mark_numbers(self.marks)
 
     def describe_cell(self, cell: tuple[int, int] | None) -> str | None:
         """The hover tooltip: the cell, and the labels of the zones holding it."""
-        if cell is None:
-            return None
-        names = [label for label, z in self.marks if cell in rect_cells((z[0], z[1]), (z[2], z[3]))]
-        return ", ".join([f"{cell[0]},{cell[1]}", *names])
+        return describe_marks(self.marks, cell)
 
     def draw(self) -> None:
         """The map, the labelled zones, the zone being marked, the cursor."""
@@ -109,7 +153,7 @@ class MapPickScreen(ModalScreen[list | None]):
         self,
         title: str,
         data: dict,
-        marks: list[tuple[str, list[int]]] | None = None,
+        marks: Sequence[Mark | tuple[str, list[int]]] | None = None,
         *,
         zone: bool = False,
         at: Sequence[int] | None = None,
@@ -118,7 +162,7 @@ class MapPickScreen(ModalScreen[list | None]):
         super().__init__()
         self.title_text = title
         self.data = data
-        self.marks = list(marks or [])
+        self.marks = as_marks(marks)
         self.zone = zone
         self.at = tuple(at[:2]) if at is not None and len(at) >= XY else None
 
@@ -145,7 +189,7 @@ class MapPickScreen(ModalScreen[list | None]):
         view.moved = self.show_hint
         view.describe = view.describe_cell
         labels = Text()
-        for k, (label, z) in enumerate(self.marks, 1):
+        for k, (label, z, *_) in enumerate(self.marks, 1):
             labels.append(f"{k:<2}", MARK_STYLE).append(f" {label}  {z[0]},{z[1]}-{z[2]},{z[3]}\n")
         self.query_one("#mp-marks", Static).update(labels)
         view.focus()
