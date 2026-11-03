@@ -23,9 +23,11 @@ def test_straight_to_the_bar(data):
     async def test(app, pilot):
         await until(pilot, lambda: app.mode == "world" and app.world_form.opened is not None, what="the world form")
         assert app.world.name == "Ashford"
-        assert app.main.query_one("#wd-pid", Input).value == "anchor"
-        assert app.world_form.opened == ("place", "anchor")
-        assert app.main.query_one("#wd-placebox").has_class("opened")
+        form = app.world_form
+        assert form.opened == ("place", "anchor")
+        assert form.query_one("#wd-mid", Input).value == "town" and form.selection == ("entry", "bar_door")
+        assert form.query_one("#wd-pid", Input).value == "anchor" and form.query_one("#wd-placebox").display
+        assert form.query_one("#wd-placebox").has_class("opened")
 
     drive(opened(data, "world:Ashford/anchor"), test)
 
@@ -35,6 +37,7 @@ def test_an_entry_shows_its_map(data):
         await until(pilot, lambda: app.world_form.opened is not None, what="the world form")
         assert app.world_form.opened == ("entry", "bar_door")
         assert app.main.query_one("#wd-mid", Input).value == "town"
+        assert app.world_form.query_one("#wd-eid", Input).value == "bar_door"
 
     drive(opened(data, "world:Ashford/bar_door"), test)
 

@@ -10,7 +10,7 @@ from textual.widgets import Input
 
 from fights.ui.editor import scenarios as ES
 from test_editor import data, drive, make_app, open_scenario, select_entry  # noqa: F401  (fixtures)
-from test_editor_worlds import open_world, wdoc
+from test_editor_worlds import open_world, select_at, wdoc
 from tui import press, settled, until
 
 pytestmark = pytest.mark.tui_editor
@@ -25,6 +25,7 @@ def test_a_peaceful_place(data):
 
     async def test(app, pilot):
         await open_world(app, pilot)
+        await select_at(app, pilot, 1, (3, 2))  # the Anchor's door on the town
         app.main.query_one("#wd-peace").value = True
         await settled(pilot)
         app.action_save()
@@ -35,6 +36,7 @@ def test_a_peaceful_place(data):
 
     async def back(app, pilot):
         await open_world(app, pilot)
+        await select_at(app, pilot, 1, (3, 2))
         assert app.main.query_one("#wd-peace").value is True
         app.main.query_one("#wd-peace").value = False
         await settled(pilot)

@@ -1,5 +1,6 @@
-"""The editor's roaming groups (the `roaming-encounters` change), from the editor spec's scenario "A pack for the
-woods": a map's groups in the world form, their fields, New and Delete, the lint live.
+"""The editor's roaming groups (the `roaming-encounters` change, made on the world placer by `world-map-canvas`), from
+the editor spec's scenario "A pack for the woods": a map's groups made with `g` on the placer, their fields in the
+details, Delete, the lint live.
 
 Driven headless on test_editor's copies in tmp_path (`data`): the fixtures' Ashford, whose region map gets the group;
 the copy of Wolves in the Park is given a party zone (an encounter's fight needs one)."""
@@ -9,13 +10,13 @@ from __future__ import annotations
 import json
 
 import pytest
-from textual.widgets import Button, Input, OptionList, Select
+from textual.widgets import Button, Input, Select
 
 from fights.ui.editor.campaigns import StepScenarioPickScreen
 from fights.ui.editor.mappick import MapPickScreen
 from fights.ui.ticks import Tick
 from test_editor import data, drive, make_app  # noqa: F401  (fixtures)
-from test_editor_worlds import open_world, type_in, wdoc
+from test_editor_worlds import drag_on, open_world, pick_option, show_map, type_in, wdoc
 from tui import press, settled, until
 
 pytestmark = pytest.mark.tui_editor
@@ -30,31 +31,31 @@ def woods(data):
     return data
 
 
+async def make_wolves(app, pilot, a, b) -> None:
+    """g on the region from `a` to `b` (a drag), Wolves in the Park picked."""
+    await show_map(app, pilot, 0)
+    await press(pilot, "g")
+    await drag_on(app, pilot, a, b)
+    await pick_option(app, pilot, StepScenarioPickScreen, "wolves_in_the_park")
+
+
 def test_a_pack_for_the_woods(woods):
     path = woods / "worlds" / "ashford.json"
 
     async def test(app, pilot):
         doc = await open_world(app, pilot)
-        assert app.main.query_one("#wd-mid", Input).value == "region"
-        assert not app.main.query_one("#wd-groupbox").display
-        app.main.query_one("#wd-gadd", Button).press()
-        await until(pilot, lambda: app.main.query_one("#wd-groupbox").display)
-        await type_in(pilot, app.main.query_one("#wd-gid", Input), "wolves")
-        await type_in(pilot, app.main.query_one("#wd-gname", Input), "the wolves")
-        await type_in(pilot, app.main.query_one("#wd-ghome", Input), "10,2,14,5")
-        await type_in(pilot, app.main.query_one("#wd-gcount", Input), "2")
-        await type_in(pilot, app.main.query_one("#wd-grespawn", Input), "7")
-        app.main.query_one("#wd-gwhen", Select).value = "night"
+        form = app.world_form
+        assert not form.query_one("#wd-groupbox").display
+        await make_wolves(app, pilot, (10, 2), (14, 5))
+        assert form.query_one("#wd-groupbox").display
+        await type_in(pilot, form.query_one("#wd-gname", Input), "the wolves")
+        await type_in(pilot, form.query_one("#wd-gcount", Input), "2")
+        await type_in(pilot, form.query_one("#wd-grespawn", Input), "7")
+        form.query_one("#wd-gwhen", Select).value = "night"
         await settled(pilot)
-        app.main.query_one("#wd-gscenario", Button).press()
-        await until(pilot, lambda: isinstance(app.screen, StepScenarioPickScreen))
-        ol = app.screen.query_one("#picklist", OptionList)
-        ol.highlighted = ol.get_option_index("wolves_in_the_park")
-        await press(pilot, "enter")
-        await until(pilot, lambda: not isinstance(app.screen, StepScenarioPickScreen))
-        assert str(app.main.query_one("#wd-gscenario").label) == "Wolves in the Park"
-        assert not [e for e in app.world_form.world_problems(doc)[0] if "wolves" in e]
-        assert "maps: region: group wolves: home overlaps entry to_town" in app.world_form.world_problems(doc)[1]
+        assert str(form.query_one("#wd-gscenario").label) == "Wolves in the Park"
+        assert not [e for e in form.world_problems(doc)[0] if "wolves" in e]
+        assert "maps: region: group wolves_in_the_park: home overlaps entry to_town" in form.world_problems(doc)[1]
         app.action_save()
         await until(pilot, lambda: not wdoc(app).source.dirty)
 
@@ -62,7 +63,7 @@ def test_a_pack_for_the_woods(woods):
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["maps"][0]["groups"] == [
         {
-            "id": "wolves",
+            "id": "wolves_in_the_park",
             "name": "the wolves",
             "scenario": "wolves_in_the_park",
             "home": [10, 2, 14, 5],
@@ -78,27 +79,28 @@ def test_a_group_s_fields_and_delete(woods):
     before = json.loads(path.read_text(encoding="utf-8"))
 
     async def test(app, pilot):
-        doc = await open_world(app, pilot)
+        await open_world(app, pilot)
         form = app.world_form
-        form.add_group()
-        await settled(pilot)
-        assert form.group()["id"] == "group"
-        await type_in(pilot, app.main.query_one("#wd-gat", Input), "1,1")
-        app.main.query_one("#wd-gchase", Tick).value = False
+        await make_wolves(app, pilot, (2, 2), (4, 4))
+        await type_in(pilot, form.query_one("#wd-gid", Input), "pack")
+        assert form.selection == ("group", "pack") and form.group()["id"] == "pack"
+        await type_in(pilot, form.query_one("#wd-gat", Input), "1,1")
+        form.query_one("#wd-gchase", Tick).value = False
         await settled(pilot)
         assert form.group()["at"] == [1, 1] and form.group()["chase"] is False
-        await type_in(pilot, app.main.query_one("#wd-gat", Input), "")
-        app.main.query_one("#wd-gchase", Tick).value = True
+        await type_in(pilot, form.query_one("#wd-gat", Input), "")
+        form.query_one("#wd-gchase", Tick).value = True
         await settled(pilot)
         assert "at" not in form.group() and "chase" not in form.group()
-        assert any("groups.scenario" in e for e in form.world_problems(doc)[0])  # no scenario yet: the lint says so
-        app.main.query_one("#wd-pickhome", Button).press()
+        form.query_one("#wd-pickhome", Button).press()
         await until(pilot, lambda: isinstance(app.screen, MapPickScreen))
         await press(pilot, "escape")
         await until(pilot, lambda: not isinstance(app.screen, MapPickScreen))
-        app.main.query_one("#wd-gremove", Button).press()
-        await until(pilot, lambda: not app.main.query_one("#wd-groupbox").display)
-        assert "groups" not in doc.data["maps"][0]
+        form.placer.focus()
+        await settled(pilot)
+        await press(pilot, "delete")
+        assert not form.query_one("#wd-groupbox").display and form.selection is None
+        assert "groups" not in app.world.data["maps"][0]
         app.action_save()
         await settled(pilot)
 
