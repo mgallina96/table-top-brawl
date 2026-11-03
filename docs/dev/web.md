@@ -90,6 +90,17 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   keys moved is kept until then). A step forward's frames keep the shading the entry before showed
   (`frame_shade`), so each frame changes the movers only.
 
+## The clipboard (web-fight)
+
+- **`copy` (protocol 1.2)**: a presenter's `ctx.copy(text)` queues `{"type": "copy", "text": ...}` with the `play`
+  messages, sent before the frame. The client (`web/client/src/clipboard.ts`) writes it with
+  the Clipboard API in a secure context, else (a `--lan` page over plain http) through a hidden text
+  area and execCommand("copy"); when both are refused its status line says "Copy failed: the browser
+  refused the clipboard" (the client has no toast of its own: the server draws them).
+- `ctrl+c` is a guarded key now (the log's selection is copied by the server's presenter, not the browser).
+- A log region (`kind` `log`) is cut like a list's; its selection is drawn by the renderer on
+  `$screen-selection-background` over the screen's background, the text keeping its colour.
+
 ## The layout engine and the renderer
 
 - **Ports, not imitations.** `layout.py` is Textual 8.2's arithmetic for the kit's style subset: the vertical and

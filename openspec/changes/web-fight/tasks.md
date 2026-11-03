@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [ ] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md`, `docs/dev/testing.md`,
+- [x] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md`, `docs/dev/testing.md`,
   `src/fights/present/`, `src/fights/ui/presenter_host.py`, `src/fights/web/host.py`, `tests/present.py` and what
   `web-shell` and `web-mapview` shipped (`fights.present.layout`, `fights.present.render`, `fights.present.map`,
   `MapState`, the `Map` component); match this change's names to them
@@ -8,42 +8,42 @@
   `panes.py`, `roster.py`, `undo.py`, `layout.py`, `keys.py`, `text.py`) and the fight-app parts of `campaign.py`,
   `tournament.py`, `world.py`, `peace.py` and `saves.py`; list every binding, message, toast and result of the fight's
   screens and every attribute and method the four subclass apps read, write or override (`FIGHT_STATE`, `HOOKS`)
-- [ ] 0.3 Count the `tui_fight` tests per screen (`uv run pytest --collect-only -q -m tui_fight`) and check them
+- [x] 0.3 Count the `tui_fight` tests per screen (`uv run pytest --collect-only -q -m tui_fight`) and check them
   against the design's counts (375, 10, 12, 14, 4); record them in `docs/dev/testing.md`
 
 ## 1. The new components
 
-- [ ] 1.1 `fights.present.kit`: `Select`, `Checkbox`, `Log` (with `LogBuffer`), `Selector`; the focus style;
+- [x] 1.1 `fights.present.kit`: `Select`, `Checkbox`, `Log` (with `LogBuffer`), `Selector`; the focus style;
   `STYLE_KEYS` gains `content-align`, `border-top`, `text-wrap`, `text-overflow`, `scrollbar-size-vertical`,
   `scrollbar-gutter`; the events they report
-- [ ] 1.2 `fights.present.behave`: the select's open, move, pick and close; the checkbox's toggle; the log's scroll,
+- [x] 1.2 `fights.present.behave`: the select's open, move, pick and close; the checkbox's toggle; the log's scroll,
   following and mouse selection; the selector's steps and click halves
-- [ ] 1.3 The context: `notify(..., timeout)`, `copy(text)`; the adapter, the web host and the harness provide them
-- [ ] 1.4 The adapter draws them (`Select`, `Tick`, and in `src/fights/ui/widgets.py` the `Selector` and the
+- [x] 1.3 The context: `notify(..., timeout)`, `copy(text)`; the adapter, the web host and the harness provide them
+- [ ] 1.4 (part 1: the adapter draws `Selector` and `Log` with `ui/widgets.py`'s widgets and applies the focus styles; `Select` and `Tick` in the adapter come with `web-editor-records` part 2) The adapter draws them (`Select`, `Tick`, and in `src/fights/ui/widgets.py` the `Selector` and the
   `RichLog` subclass for `Log`, with `SelectableLog`'s and `StripLog`'s code moved there and re-exported); applies the
   focus styles
-- [ ] 1.5 `fights.present.layout` and `fights.present.render`: the new style keys, the theme's `$boost`,
+- [ ] 1.5 (part 1: the style keys, the theme's forms, the log with its selection, the selector, the focus styles; the select's closed line and overlay with `web-editor-records` part 2) `fights.present.layout` and `fights.present.render`: the new style keys, the theme's `$boost`,
   `$text-muted` and alpha forms, the select (closed and its overlay), the checkbox, the log (wrapping, the selection's
   background), the selector, the focus styles
-- [ ] 1.6 The harness: typing, a log's lines and selection, a select opened and picked, the clipboard, notifications
+- [x] 1.6 The harness: typing, a log's lines and selection, a select opened and picked, the clipboard, notifications
   with their timeouts, workers held until let run
-- [ ] 1.7 Tests, one per scenario: the turn panel's components, a toast that stays longer, a copy in the harness,
+- [ ] 1.7 (part 1: picking a lethality, the selector's halves, a log scrolled up, a copy in the harness and on the web host, in `tests/test_kit_fight.py`; the turn panel's components and a toast that stays longer need the fight presenter) Tests, one per scenario: the turn panel's components, a toast that stays longer, a copy in the harness,
   picking a lethality, the selector's halves, a log scrolled up holds its place (the parity tests in
   `tests/test_presenters.py`, `tui_fight` where they drive Textual)
 
 ## 2. The fight's logic out of Textual
 
-- [ ] 2.1 The setup: `fights.present.fight.setup` (`FightSetup` and the command line's paths: `_main_fight()`,
+- [ ] 2.1 (part 1: the helpers moved and re-exported; `FightSetup` and the split of `_main_fight()`, `run_scenario()`, `_main_scenario()`, `main_picker()` left) The setup: `fights.present.fight.setup` (`FightSetup` and the command line's paths: `_main_fight()`,
   `run_scenario()`, `_main_scenario()`, `main_picker()`, their helpers, `scenario_setup()`, `load_settings()`,
   `misfits()`, ...) and `fights.present.scenario` (`scenario_map()`, `scenario_briefing()`, `bottom_rows()`, ...);
   `fight.py` builds a setup and runs `FightApp(**setup)`; everything re-exported from `fights.fight`
-- [ ] 2.2 The areas as Textual-free controllers in `fights.present.fight` (`board.py`, `turn.py`, `roster.py`,
+- [ ] 2.2 (part 1: `text.py`, `layout.py`, `keys.py` and the roster's drawing moved; `board`, `turn`, `log`, `auto`, `undo` left, with the presenter) The areas as Textual-free controllers in `fights.present.fight` (`board.py`, `turn.py`, `roster.py`,
   `log.py`, `auto.py`, `undo.py`, `text.py`, `layout.py`, `keys.py` with `KEY_GROUPS` and `FIGHT_PANELS` as
   `keys.Binding` rows), with the same names and methods; `ui/fight/*.py` re-export them
-- [ ] 2.3 `tests/test_layout.py`: `fights.present.fight`, `fights.present.scenario` and `fights.present.loop` under the
+- [x] 2.3 `tests/test_layout.py`: `fights.present.fight`, `fights.present.scenario` and `fights.present.loop` under the
   presenters' import rule; `fights.web` imports nothing of `fights.ui` (the replay viewer reads `screen_layout()`,
   `roster_text()`, the panels and `SUMMARY_STYLE` from `fights.present.fight`); `tests/select.py` taught the new paths
-- [ ] 2.4 Tests, one per scenario: the old names still work (a test listing every `F.` name `src/` imports)
+- [x] 2.4 Tests, one per scenario: the old names still work (a test listing every `F.` name `src/` imports)
 
 ## 3. The fight on presenters, in Textual
 
@@ -95,9 +95,9 @@
 - [ ] 6.2 `fight --web` with a fight's target (sheets, `--creature`, `--resume` of a fight folder, `--scenario`) as
   the program's first screen; the not-here-yet line and status 1 for the others; the start menu's New fight, New
   scenario and fight Resume through the loop, setup errors as the menu's note
-- [ ] 6.3 Protocol "1.2": `copy` in the host and the server; the client writes the clipboard (the fallback for a
+- [x] 6.3 Protocol "1.2": `copy` in the host and the server; the client writes the clipboard (the fallback for a
   page that isn't a secure context, the warning when refused); Vitest for the fallback; rebuild and commit the bundle
-- [ ] 6.4 The key guard: `ctrl+z`, `ctrl+c` and `ctrl+r` forwarded and prevented outside a text field; the audit
+- [ ] 6.4 (part 1: `ctrl+c` guarded; the fight's bindings' audit comes with the fight in the browser) The key guard: `ctrl+z`, `ctrl+c` and `ctrl+r` forwarded and prevented outside a text field; the audit
   passes for the fight's bindings
 - [ ] 6.5 Tests, one per scenario (`tests/test_web_fight.py`): two sheets in a tab, a scenario's slots first, a
   tournament on the command line, two sheets and a wolf in the browser, a fight then the menu in the browser, the cup

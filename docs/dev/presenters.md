@@ -135,3 +135,16 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   first line; `space` with no cursor toggles the last line (index -1); `enter` selects and toggles (the tree's auto expand).
   The editor's documents, field specs, step specs and the value codec (`codec.to_parts()` / `from_parts()` /
   `canon()`, which `FieldRow` now runs on) are in `fights.present.editor`, re-exported by `fights.ui.editor`.
+- `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
+  `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
+  the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`
+  appends; a host wraps the new texts at its width with RichLog's rule, a line never narrower than `min_width`, and
+  keeps them: `LogBuffer.wrapped()`; `follow` is `FOLLOW_END`, `FOLLOW_BOTTOM` or `FOLLOW_NONE`). A log's scroll is
+  the host's (`render.follow_logs()` before a draw; a focused log takes `behave.LOG_SCROLL_KEYS`); its mouse
+  selection too (`render.select_down()` / `select_move()` / `select_up()`), reaching the presenter as
+  `events.TextSelected` (`Presenter.text_selected`). Any component's `focus_style` (the adapter's `#id:focus`). The
+  style keys `border-top`, `text-wrap`, `text-overflow`, `scrollbar-size-vertical`, `scrollbar-gutter`.
+  `ctx.copy(text)` in every host (the adapter: `copy_to_clipboard()`; the web host: a `copy` message; the harness:
+  `Harness.clipboard`). The harness reads a log (`log_lines()`, `log_scroll()`, `selection()`) and turns the wheel
+  over any scrolling component. Parity: `tests/test_kit_fight.py`. Pitfall: Textual's scrollbar has no thumb while the
+  lines fit (its window virtual size), so the renderer counts the window as the least virtual height.

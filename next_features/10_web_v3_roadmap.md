@@ -220,6 +220,14 @@ laying out and drawing the whole screen per key. To measure again on the machine
 look: the side-by-side page (`.scratch/web-mapview/parity.html` and its `pair-N.png`, made by the change) waits for
 the user's sign-off.
 
+## Wave 4: in progress (2026-11-03)
+
+`web-fight` part 1 is in: the kit's `Selector` and `Log` with their parity tests, focus styles, the fight's style
+keys, `ctx.copy()` in every host with protocol 1.2's `copy`, and the fight's Textual-free helpers (the setup's, the
+scenario screens', the words, the layout, the panel table, the roster's drawing) in `fights.present`. The fight
+presenter, `FightApp` on it, the dialogs, the scenario screens, the tests moved to the harness, the fight in the
+browser and its numbers are part 2.
+
 ## Open questions for the spike (closed 2026-11-03)
 
 - The client framework: **Svelte 5** (it held up: no friction, one JS of 45 kB, 18 kB gzipped; Preact not needed).
