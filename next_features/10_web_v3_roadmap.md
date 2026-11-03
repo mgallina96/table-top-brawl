@@ -1,0 +1,169 @@
+# The web roadmap (v3)
+
+Moving the game from Textual to a real web front end: real DOM and canvas in the browser, not a terminal emulated in
+it. The reason: a terminal looks different on every machine and can't do layers, images or icons, and the game has
+outgrown it. Every step is an OpenSpec change in `openspec/changes/`. This note keeps the order, the decisions behind
+it and the rules the migration follows.
+
+**The rule above all the others:** v3.0 looks and behaves exactly like the Textual version (the same screens, panels,
+keys, glyphs, colours and words) and performs at least as well. Nothing new is designed until every screen is at
+parity. Images, layers and the rest come in v3.x, on top of a front end already proven equal.
+
+## Decisions (2026-11-03)
+
+- **Thin client.** Python keeps every bit of screen logic: selection, the editor's state machines, undo bookkeeping,
+  the AI worker, the forms generated from `FIELDS`. It moves out of Textual into **presenters**. A TypeScript client
+  only draws what the presenters describe and sends back keys, clicks and typing. The screens keep asking the engine
+  directly, and most of today's ~28k UI lines carry over.
+- **A local server, LAN optional.** `uv run fight` starts a server on localhost and opens a browser tab. A flag lets
+  other devices on the network join with a token, so the DM app and the players can sit at different laptops or
+  tablets. Nothing is hosted on the internet.
+- **Everything, in waves.** v3.0 covers the start menu, fights, scenarios and slots, campaigns, tournaments, the world,
+  peace, the DM app and the editor. It ships when all of it is at parity.
+- **The Textual UI is the reference until parity, then deleted.** It runs side by side with the web version for
+  comparison, screen by screen, and is removed at the cut-over. Only one front end is ever developed further.
+- **No terminal emulation.** No xterm.js and no textual-serve: the client is HTML and CSS for the panels and a canvas
+  for the map.
+
+## The shape
+
+```
+engine/            unchanged: rules, sessions, chronicles, narration, AI
+presenters/        Python, no Textual, no web: a screen's state, its keys -> commands, its view model
+  ├─ Textual adapter   draws a presenter with today's widgets (until v3.0, so nothing breaks mid-way)
+  └─ web server        Starlette + websockets: one session per tab, view + patches out, events in
+                          └─ TypeScript client: components for the widgets we use, the map on a canvas
+```
+
+- **Presenters** replace the Textual "areas". Each screen has a presenter with `view()` (a tree of components:
+  panels, lists, inputs, rich text, the map) and `handle(event)` (a key, a click on a component or a cell, typing, a
+  resize, a timer). Like the engine, they are pure enough to test without an app: most of today's TUI tests already
+  call `app.<area>.<method>()` and press keys, and they move to the presenters, faster and no longer flaky.
+- **Rich `Text` stays the currency for words.** Presenters keep building `rich.text.Text`; the protocol sends it as
+  spans (text, fg, bg, bold, dim, italic, underline, reverse, strike) and the client draws spans. All of today's
+  styling code (roster lines, log, narration, summaries, tooltips) carries over unchanged.
+- **The map is a cell grid.** `map_text()` and `draw_cell()` already compose each cell from the tileset (glyph pair,
+  fg, bg, attributes) and the layers. The server sends cells and diffs per frame, and the client draws them on a
+  canvas with a glyph cache. The `Viewport`, overview, levels, cursor and marks stay in Python.
+- **Animation plays on the client.** `build_animation()` and `callout_specs()` already return frames and callouts from
+  the events. The server sends them once with their timings, and the client plays them with `requestAnimationFrame`:
+  smoother than today, with no round trip per frame.
+- **The protocol** (versioned): on connect, the whole view; then patches keyed by component id. From the client: keys
+  under Textual's names (`enter`, `ctrl+s`, `<`), so `BINDINGS`, `KEY_GROUPS` and `PANELS` carry over as data; clicks
+  (component, cell); typing; resize in cells, so `screen_layout()` keeps its arithmetic. Reconnecting gets the
+  session back.
+- **The look.** A bundled monospace font, so every machine draws the same thing. Layout in cell units (1 cell = 1ch
+  × line height). Textual's theme tokens (`$primary`, `$surface`, `$panel`, ...) exported once to CSS variables.
+  Borders, border titles with their panel key, focus and hover as Textual draws them.
+- **The client** is TypeScript built with Vite, on a small component set that mirrors the widgets in use (counted
+  2026-11-03): Static 30, Button 24, Input 22, OptionList 19, Select 19, Label 16, Checkbox/Tick 11,
+  ContentSwitcher 9, Header and Footer 6, Tree 6, Collapsible 4, SelectionList/TickList 4, TextArea 3 (CodeMirror for
+  the JSON tab), RichLog 3, TabbedContent 2, DataTable 1, about 24 modal screens, plus tooltips, notifications and
+  the help screen. Framework: Svelte 5 proposed, decided in the spike.
+- **Running it.** `uv run fight` and `uv run editor` start the server and open the browser. The built client is
+  committed under `src/fights/web/static/`, so `uv sync && uv run fight` never needs Node; Node is only for working on
+  the client. The command-line tools (`fights-resolve`, `fights-rating`, `fights-balance`, the DM CLI) don't change.
+- **Table play.** Each tab or device is its own session. The DM app and the players' world screen already share a
+  chronicle through its log file and lock; v3.0 keeps that, and the server may push "the chronicle changed" in place
+  of polling.
+
+## How we know it is at parity
+
+A screen is **at parity** when all four hold:
+
+1. **It looks the same.** The manual's screenshot recipes (`docs/manual/screenshots.py`, 38 images) gain a web mode
+   (Playwright) that shoots the same recipe at the same size in cells, on the same fixture data and seed. A side-by-side
+   page puts each Textual shot next to its web shot, and you sign each pair off. Font rendering may differ by pixels;
+   the cell layout, the words and the colours may not.
+2. **It behaves the same.** Its tests run on the presenters (the same scenarios as today's `tui_fight` and
+   `tui_editor` tests, at least as many per screen), and a Playwright smoke test per screen drives keys and clicks
+   through the browser.
+3. **It is as fast.** It stays within the budget below on the benchmarks of wave 0.
+4. **Its keys are all there.** The key audit (below) passes for its bindings.
+
+The frozen snapshots (AI, narration, steps) don't move: the engine doesn't change.
+
+## Performance budget
+
+Wave 0 measures today's Textual app first (`tests/bench_ui.py`, on demand like the other benchmarks): start-up to
+first paint, key to repaint for a map cursor move, a fight turn with its animation, a world move, opening the editor
+and its biggest tree and forms. The web version must match or beat each one, with these targets on localhost:
+
+- key to paint on a cursor move: one frame (≤ 16 ms) at p95;
+- animations at 60 fps;
+- start-up no slower than Textual's;
+- the editor's tree and forms no slower than Textual's.
+
+How: patches rather than whole views, the map diffed by cell on a canvas with a glyph cache, presenters that rebuild
+only what changed, and a binary encoding only if the measurements ask for it.
+
+## The order
+
+Each line is an OpenSpec change unless noted. From wave 4 on, two can run at once where they share few files (two
+implementers at `-n 8` at most).
+
+| Wave | Change | What it does | Needs |
+|------|--------|--------------|-------|
+| 0 | `web-spike` | One read-only screen end to end: replaying a fight folder on the fight screen (server, protocol, client, canvas map, font, theme, `←` / `→` stepping). The Textual baseline benchmarks. Go or no-go on look and speed, and the framework choice. | - |
+| 1 | `ui-presenters-core` | The presenter framework in Python (component tree, key routing with binding groups, panel keys, focus and Esc rules, timers on a clock, workers), the Textual adapter, the presenter test harness; the start menu moved onto it in Textual | spike |
+| 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity | 1 |
+| 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts | 2 |
+| 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
+| 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps) | 4 |
+| 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app | 4 |
+| 6 | `web-editor-records` | The editor shell (tree, folders, generated forms, the JSON tab, the checks pane, New / Copy / Delete, saving), actions, sheets, creatures, objects, step lists | 2 |
+| 7 | `web-editor-maps` | Maps (painter, legend, layers, levels), tilesets, scenarios (placer, rating), tournaments, campaigns, worlds (placer, NPCs, arcs), the map picker | 3, 6 |
+| 8 | `v3-cutover` | The web becomes the default; the screenshots and the manual come from the web client; the Textual apps, the adapter and the `textual` dependency are deleted; `docs/dev/ui.md` becomes the web's, `test_layout.py`'s rules and CLAUDE.md are updated. Tag `v3.0` | all |
+
+## Rules while it lasts
+
+- **Features keep coming, into presenters.** A screen already on presenters takes new features there, and both front
+  ends get them. A screen not yet moved takes them in Textual as today and moves with them.
+- **The engine isn't touched** by the migration beyond a hook a presenter needs. Presenters import neither Textual
+  nor the web server; `test_layout.py` checks it.
+- **Data doesn't change.** Fight folders, chronicles and saves open in either front end, since both drive the same
+  `Session`.
+- **The parity table** (below) is updated by each change; a screen leaves Textual only when its row is all ticked.
+
+| Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
+|--------|-----------|--------------------|---------------------|---------------|-------|
+| start menu | | | | | |
+| fight, pickers, slots | | | | | |
+| campaign, party | | | | | |
+| tournament, match | | | | | |
+| world, place, peace, trade, talk, journal, saves | | | | | |
+| DM view, DM app | | | | | |
+| editor: records | | | | | |
+| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | | | | | |
+
+## Risks
+
+- **Textual's look is its compositor's** (borders, padding, scrollbars, focus and hover) → cell-unit CSS, the theme
+  tokens exported, the side-by-side review; differences in a glyph's pixels are accepted, differences in cell
+  layout are not.
+- **The browser keeps some keys**: `ctrl+w`, `ctrl+t` and `ctrl+n` can't be caught; `F5` (quick-save) and `ctrl+l`
+  (load) clash with reload and the address bar but can be caught in a tab → the key audit in wave 2 lists every
+  binding, and one the browser won't give up gets a second key, documented. A desktop window (pywebview) on the same
+  server stays the fallback.
+- **Pulling the logic out of Textual is the bulk of the work** (`query_one`, reactives, `mount` in the area code) → one
+  screen at a time, with the adapter keeping the Textual version working throughout.
+- **Moving about 1,270 TUI tests** → per screen, counted before and after; `tests/tui.py` and the `tui_*` markers give
+  way to the presenter harness and a `web` marker for the Playwright smoke tests.
+- **Two toolchains** → Node only for client work, the built bundle committed, the client's tests (Vitest) run
+  only when the client changes.
+- **The LAN** → bound to localhost by default; `--lan` prints a URL with a token.
+- **Python building big views** (the editor's lists, a large map at two characters per cell) → patches and
+  incremental views, measured from wave 0.
+
+## After v3.0 (ideas, not changes yet)
+
+- Image tilesets: a tile gains an `image` (sprite) beside its glyph; glyphs stay the fallback.
+- Portraits and icons: in the fight's roster sidebar, the party pane, NPC dialogue.
+- Real layers: fog of war, the risk heat, the DM's overlays, threat and sight as transparent layers over the tiles.
+- Smooth motion between cells, proportional fonts in the prose panels (narration, briefings, dialogue).
+
+## Open questions for the spike
+
+- The client framework: Svelte 5 or Preact.
+- The font, and its licence for bundling (JetBrains Mono and Cascadia Mono are both OFL).
+- Whether the built bundle is committed (proposed) or built by CI.

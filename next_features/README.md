@@ -9,5 +9,6 @@ These notes stay here because they aren't changes to build:
 |---------------------------------------------------------------------------|------------------------------------------------------------------|
 | [Balance review of the data](08_balance_review.md): fear, tier mismatches | design decisions about the data (costs, tiers), not behaviour    |
 | [The overworld roadmap](09_overworld_roadmap.md): order, decisions, ideas | the plan across many changes and the ideas that aren't changes yet |
+| [The web roadmap (v3)](10_web_v3_roadmap.md): decisions, shape, parity, order | the plan across many changes; each wave becomes a change when it starts |
 
 When one of them turns into work, make it a change (`/opsx:propose`) and delete the note.
