@@ -33,6 +33,7 @@ from fights.engine import resolve as R
 from fights.engine import trade as TR
 from fights.engine import world as W
 from fights.ui.fight import campaign as FC
+from fights.ui.fight import saves as FSV
 from fights.ui.fight import trade as FTR
 from fights.ui.fight.text import is_self
 
@@ -116,7 +117,7 @@ class TalkScreen(ModalScreen):
         self.dismiss(None)
 
 
-class PeaceApp(FC.StepApp):
+class PeaceApp(FSV.FightSaves, FC.StepApp):
     """The fight screen for a peaceful place of a world: the peace state, the fight that breaks out, the calm.
 
     The step (`step`) is the world's `PlaceStep`: its `chron` takes the visit's entries. Enter after a loss goes back
@@ -140,6 +141,7 @@ class PeaceApp(FC.StepApp):
         Binding("F", "focus_pane('side')", "Fighters (in a fight)", show=False),  # F's own key outside peace
         Binding("T", "pick_target", "Choose the target from a list (in a fight)", show=False),  # T outside peace
         Binding("enter", "campaign", "Back to the map", show=False, priority=True),
+        *FSV.SAVE_BINDINGS,
     ]
     HELP_GROUP = PEACE_GROUP
     CSS = F.FightApp.CSS + PEACE_CSS
@@ -725,7 +727,7 @@ class PeaceApp(FC.StepApp):
 
     def action_leave_place(self) -> None:
         """`L` in peace: the whole party leaves when one of it stands on an exit."""
-        if not self.sc.peace:
+        if not self.sc.peace or len(self.screen_stack) > 1:  # a dialog's own L (a save's name)
             raise SkipAction
         if not self.on_exit_cell():
             self.notify(NO_EXIT, severity="warning")
@@ -801,4 +803,4 @@ class PeaceApp(FC.StepApp):
         groups = F.key_rows(self, own)
         at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
         groups.insert(at, (PEACE_GROUP, F.binding_rows(self, type(self).BINDINGS[:PEACE_KEYS])))
-        self.push_screen(F.KeysScreen(groups))
+        self.push_screen(F.KeysScreen(FSV.with_saves(self, groups)))

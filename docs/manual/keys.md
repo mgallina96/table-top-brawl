@@ -130,6 +130,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `⏎` | Open or start |
+| `l` | A chronicle's saves |
 | `esc` | Back |
 | `m` | Focus New |
 | `d` | Focus Details |
@@ -314,6 +315,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `M` | DM menu |
 | `R` | Overlay |
 | `E` | Edit the world |
+| `f5` | Quick-save |
+| `f9` | Quick-load |
+| `^s` | Save as (a name) |
+| `^l` | Load a save |
 | `^q` | Quit |
 | `?` | Keys |
 | `m` | Focus Map |
@@ -340,6 +345,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `R` | Overlay |
 | `E` | Edit the world |
 | `j` | Journal |
+| `f5` | Quick-save |
+| `f9` | Quick-load |
+| `^s` | Save as (a name) |
+| `^l` | Load a save |
 | `^q` | Quit |
 | `?` | Keys |
 | `m` | Focus Map |
@@ -370,12 +379,37 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `F` | Fighters (in a fight) |
 | `T` | Choose the target from a list (in a fight) |
 | `⏎` | Back to the map |
+| `f5` | Quick-save |
+| `f9` | Quick-load |
+| `^s` | Save as (a name) |
+| `^l` | Load a save |
 
 ### Talk
 
 | Keys | What they do |
 | --- | --- |
 | `esc` | Say nothing |
+
+### Load
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Load it |
+| `d` | Delete a named save |
+| `esc` | Back |
+
+### Save as
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Save nothing |
+
+### Question
+
+| Keys | What they do |
+| --- | --- |
+| `y` | Yes |
+| `n` `esc` | No |
 
 ## The editor
 

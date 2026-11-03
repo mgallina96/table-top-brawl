@@ -66,6 +66,7 @@ from fights.ui.fight import campaign as FC
 from fights.ui.fight import world as FW
 from fights.ui.fight import peace as FP
 from fights.ui.fight import dm as FD
+from fights.ui.fight import saves as FSV
 from fights.ui import mapview as MV
 
 if TYPE_CHECKING:
@@ -155,7 +156,8 @@ FIGHT_MODULES = (
     FP,
     FS,
     FD,
-)  # fight.py and the fight screen's widget modules with keys (bracket, campaign, world, peace, menu, DM)
+    FSV,
+)  # fight.py and the fight screen's widget modules with keys (bracket, campaign, world, peace, menu, DM, saves)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "StartApp",
     "HomeScreen",
@@ -189,6 +191,9 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "DMFormScreen",
     "PeaceApp",
     "TalkScreen",
+    "LoadScreen",
+    "NameScreen",
+    "SureScreen",
 ]
 EDITOR_MODULES = (
     E,

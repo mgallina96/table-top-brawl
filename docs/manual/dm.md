@@ -96,6 +96,12 @@ While the players are in a fight, the DM app says "the party is in" the place: t
 commands that touch the party wait for its end. A DM's encounter spawned while the players are on the world screen
 starts on their screen at once.
 
+Saves ([Worlds: saving and loading](worlds.md#saving-and-loading)) follow one rule at the table: the DM decides the
+timeline. The players can still save (`F5`, `ctrl+s`) but not load while the DM app is open ("the DM is at the
+table: ask them to load"); the DM app has `F5`, `F9`, `ctrl+s` and `ctrl+l` and loads in place, while the party is on
+the map ("the party is in a place: load when they are back on the map" otherwise). The players' world screen follows
+within a second, saying "The DM loaded a save.", and opens the place or the fight the save holds.
+
 ## fights-world
 
 `uv run fights-world <chronicle folder>` gives the DM's commands on the command line, for scripts and for a DM

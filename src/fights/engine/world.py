@@ -962,6 +962,7 @@ def _apply_turn(s: dict, world: dict, entry: dict) -> None:
     A group met begins its fight; else a long turn's encounter or sleep (_after_turn()), a sleep's (_apply_sleep()).
     """
     op = entry["op"]
+    before = s["clock"]
     if op != ROAD and entry.get("groups") is not None:  # the map's tokens after the command
         s.setdefault("groups", {})[s["at"]["map"]] = copy.deepcopy(entry["groups"])
     if op != SLEEP:
@@ -972,6 +973,8 @@ def _apply_turn(s: dict, world: dict, entry: dict) -> None:
         _apply_sleep(s, entry)
     else:
         _after_turn(s, entry)
+    if (s.get("current") or {}).get("kind") == ENCOUNTER:  # begun now: the clock its command began at (save-games)
+        s["current"]["clock_before"] = before
 
 
 def _apply_move(s: dict, world: dict, entry: dict) -> None:
@@ -1552,6 +1555,7 @@ class Chronicle(T.RunState):
         self.control: dict[str, str] = {f["id"]: T.PLAYER for f in self.state["fighters"]}
         self.warnings: list[str] = []
         self.dice: D.Dice | None = None  # the dice of the next commands (tests script them); None: the seed's
+        self.rewound = False  # refresh() found the log rewound elsewhere (an undo, a load): the screen says so
         for e in entries:
             self.entries.append(e)
             self.state = apply(self.state, world, e)
@@ -1605,6 +1609,21 @@ class Chronicle(T.RunState):
         header, entries = read_log(folder)
         if world is None:
             world = load_world(world_file(header))
+        chron = cls.from_disk(folder, world, header, entries)
+        for f in chron.state["fighters"]:
+            if f.get("sheet") and not Path(f["sheet"]).is_file():  # moved since: found again by its uuid name
+                f["sheet"] = str(FN.find_moved(f["sheet"], R.FIGHTERS_PATH) or f["sheet"])
+        changes, warnings = reconcile(chron.state, world, chron.sheets_found())
+        if changes:
+            chron.write({"op": RECONCILE, "by": DM, "changes": changes, "notes": warnings, "rolls": []})
+        else:
+            chron.save()
+        chron.warnings = warnings
+        return chron
+
+    @classmethod
+    def from_disk(cls, folder: Path, world: dict, header: dict, entries: list[dict]) -> Chronicle:
+        """The chronicle as its files hold it: the state file trusted when it matches the log, the rest replayed."""
         saved = _saved_state(folder, entries)
         if saved is None:
             chron = cls(folder, world, header, entries)
@@ -1615,15 +1634,6 @@ class Chronicle(T.RunState):
                 chron.entries.append(e)
                 chron.state = apply(chron.state, world, e)
         chron.control |= chron.saved_control()
-        for f in chron.state["fighters"]:
-            if f.get("sheet") and not Path(f["sheet"]).is_file():  # moved since: found again by its uuid name
-                f["sheet"] = str(FN.find_moved(f["sheet"], R.FIGHTERS_PATH) or f["sheet"])
-        changes, warnings = reconcile(chron.state, world, chron.sheets_found())
-        if changes:
-            chron.write({"op": RECONCILE, "by": DM, "changes": changes, "notes": warnings, "rolls": []})
-        else:
-            chron.save()
-        chron.warnings = warnings
         return chron
 
     def world_path(self) -> Path:
@@ -1700,11 +1710,21 @@ class Chronicle(T.RunState):
         return self.state["seq"]
 
     def refresh(self) -> int:
-        """Apply the entries another process appended since this one's `seq`; how many there were."""
+        """Apply the entries another process appended since this one's `seq`; how many there were.
+
+        A log rewound elsewhere (an undo, or a save loaded: a shorter log, other entries or another header) reopens
+        the chronicle from its files (from_disk()) and sets `rewound`.
+        """
         header, entries = read_log(self.folder)
-        if len(entries) < len(self.entries) or entries[: len(self.entries)] != self.entries:
-            fresh = Chronicle(self.folder, self.world, header, entries)  # the log was rewritten (an undo elsewhere)
-            self.entries, self.state = fresh.entries, fresh.state
+        if len(entries) < len(self.entries) or entries[: len(self.entries)] != self.entries or header != self.header:
+            fresh = Chronicle.from_disk(self.folder, self.world, header, entries)
+            self.header, self.entries, self.state, self.control = (
+                fresh.header,
+                fresh.entries,
+                fresh.state,
+                fresh.control,
+            )
+            self.rewound = True
             return len(entries)
         new = entries[len(self.entries) :]
         for e in new:
@@ -1730,10 +1750,30 @@ class Chronicle(T.RunState):
                 raise Race(row["seq"])
             with (self.folder / LOG_FILE).open("a", encoding="utf-8", newline="\n") as fh:
                 fh.write(_line(row))
+        before = self.state
         self.entries.append(row)
         self.state = apply(self.state, self.world, row)
         self.save()
+        self.autosave_after(before, row)
         return row
+
+    def autosave_after(self, before: dict, row: dict) -> None:
+        """The day's autosave when the entry `row` ended a command on a later day's day half (save-games).
+
+        A command whose encounter is still to be fought autosaves when its result settles it, from the clock the
+        command began at; the load check's (and a DM's) `reconcile` never autosaves, nor do undo and replay (they
+        don't write()).
+        """
+        if row["op"] == RECONCILE or self.is_encounter():
+            return
+        start = before["clock"]
+        cur = before.get("current") or {}
+        if cur.get("kind") == ENCOUNTER:  # this entry settled the encounter its command met
+            start = cur.get("clock_before", start)
+        from fights.engine import saves as SV  # noqa: PLC0415  saves imports this module
+
+        if SV.autosave_due(start, self.state["clock"]):
+            SV.save(self.folder, SV.AUTO, world=self.world)
 
     def arc_facts(self, row: dict) -> dict:
         """What a new entry brings about for the world's arcs, as facts for it ({}: nothing).
