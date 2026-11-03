@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fights.present.events import Event
+    from fights.present.map.state import MapState
+
+MAP_TIMER = "map:"  # a map's timer is named "map:<id>:<kind>" (its Timer event goes to the map's MapState)
 
 INFO, WARNING, ERROR = "information", "warning", "error"  # a notification's severity, as Textual names them
 
@@ -77,7 +80,8 @@ class Presenter:
         """No context until a host pushes it; nothing highlighted, ticked, typed or focused."""
         self.ctx: Context | None = None
         self.message = ""  # the message line (ctx.say() sets it)
-        self.focused: str | None = None
+        self.maps: dict[str, MapState] = {}  # each map's state, by the id of its `kit.Map`
+        self._focused: str | None = None
         self.highlighted: dict[str, int | None] = {}
         self.selected: dict[str, list[str]] = {}
         self.values: dict[str, str] = {}
@@ -85,6 +89,78 @@ class Presenter:
         self.expanded: dict[str, set[str]] = {}  # each tree's open nodes
         self.opened: dict[str, bool] = {}  # each section's (open: True) and choice's overlay (open: True)
         self.size: tuple[int, int] | None = None
+
+    # ------------------------------------------------------------------ the focus and the maps
+
+    @property
+    def focused(self) -> str | None:
+        """The id of the focused component (None: none)."""
+        return getattr(self, "_focused", None)
+
+    @focused.setter
+    def focused(self, target: str | None) -> None:
+        """Move the focus to `target`: a map left loses its cursor, a map reached puts it on its home (MapView's)."""
+        old = getattr(self, "_focused", None)
+        self._focused = target
+        if old == target:
+            return
+        maps = getattr(self, "maps", {})
+        if old in maps:
+            maps[old].blur()
+        if target in maps:
+            maps[target].focus()
+        self.drain_maps()
+
+    def add_map(self, cid: str, state: MapState) -> MapState:
+        """Keep `state` as the state of the map `cid`: its notices as toasts, its timers on the context's clock.
+
+        Its motion runs on one timer for the whole (`whole_motion`: the host plays the frames, or none are drawn).
+        """
+        state.id = cid
+        state.notice = self.notify
+        state.whole_motion = True
+
+        def timer(seconds: float, kind: str) -> _MapTimer:
+            name = f"{MAP_TIMER}{cid}:{kind}"
+            if self.ctx is not None:
+                self.ctx.set_timer(seconds, name)
+            return _MapTimer(self, name)
+
+        state.set_timer = timer
+        self.maps[cid] = state
+        return state
+
+    def drain_maps(self) -> None:
+        """Hand the events the maps gave to `handle()` (MapPicked, MotionDone ...), until none are left."""
+        for _ in range(100):  # an event's hook may act on a map again; never forever
+            events = [e for m in getattr(self, "maps", {}).values() for e in m.take()]
+            if not events:
+                return
+            for event in events:
+                self.handle(event)
+
+    def input_seen(self) -> None:
+        """A key or a mouse press: every map's motion finishes (MotionDone first) and its held callouts go.
+
+        The hosts call it before they answer the input, as the fight screen's input_seen() does.
+        """
+        maps = list(getattr(self, "maps", {}).values())
+        for state in maps:
+            state.finish_motion()
+        self.drain_maps()  # MotionDone: the presenter may hold the turn's callouts now ...
+        for state in maps:
+            state.clear_callouts()  # ... which the input clears, as on the fight screen
+        self.drain_maps()
+
+    def map_timer(self, name: str) -> bool:
+        """A Timer event named for a map: its MapState's timer fell due (True), else False."""
+        if not name.startswith(MAP_TIMER):
+            return False
+        cid, _, kind = name.removeprefix(MAP_TIMER).rpartition(":")
+        if (state := self.maps.get(cid)) is not None:
+            state.on_timer(kind)
+            self.drain_maps()
+        return True
 
     # ------------------------------------------------------------------ the host's side
 
@@ -123,8 +199,9 @@ class Presenter:
                 self.on_changed(event)
             case EV.Focused(target):
                 self.focused = target
-            case EV.Timer():
-                self.on_timer(event)
+            case EV.Timer(name):
+                if not self.map_timer(name):
+                    self.on_timer(event)
             case EV.WorkerDone():
                 self.on_worker_done(event)
             case EV.WorkerProgress():
@@ -143,6 +220,15 @@ class Presenter:
                 self.on_result(event)
             case EV.Click():
                 self.on_click(event)
+            case (
+                EV.MapPicked()
+                | EV.MapCleared()
+                | EV.FighterClicked()
+                | EV.ZoneMarked()
+                | EV.CellHovered()
+                | EV.MotionDone()
+            ):
+                self.on_map(event)
         return True
 
     # ------------------------------------------------------------------ hooks
@@ -200,6 +286,9 @@ class Presenter:
 
     def on_click(self, event: EV.Click) -> None:
         """A click on a component the host has no behaviour for (a map's cell)."""
+
+    def on_map(self, event: EV.MapEvent) -> None:
+        """A map's event (MapPicked, MapCleared, FighterClicked, ZoneMarked, CellHovered, MotionDone)."""
 
     # ------------------------------------------------------------------ keys and focus
 
@@ -270,6 +359,19 @@ class Presenter:
     def list_state(self, cid: str) -> int | None:
         """The highlighted index of list `cid` (None: nothing highlighted yet)."""
         return self.highlighted.get(cid)
+
+
+class _MapTimer:
+    """A map's timer on a presenter's context: `stop()` cancels it."""
+
+    def __init__(self, presenter: Presenter, name: str) -> None:
+        """The timer `name` of `presenter`."""
+        self.presenter, self.name = presenter, name
+
+    def stop(self) -> None:
+        """Cancel it."""
+        if self.presenter.ctx is not None:
+            self.presenter.ctx.cancel(self.name)
 
 
 class Program:

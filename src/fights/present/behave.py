@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from fights.present.events import Event
+    from fights.present.map.state import MapState
 
 DEFAULT_PAGE = 10  # a list's page in lines when the host can't measure it
 INTEGER_PATTERN = re.compile(r"[-+]?(?:\d*|\d+_)*")  # textual.widgets._input._RESTRICT_TYPES["integer"], 8.2
@@ -450,3 +451,47 @@ def click(component: K.Component, option: str | None = None) -> list[Event]:
             out.append(EV.Selected(component.id or "", option, index))
         return out
     return []
+
+
+def map_key(state: MapState | None, key: str) -> list[Event] | None:
+    """A focused map's answer to `key`: MapView's binding on it done by its MapState, the events it gave.
+
+    None when the map binds no such key (it goes on to the presenter) or the presenter keeps no state for it.
+    """
+    from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
+
+    if state is None:
+        return None
+    binding = next((b for b in MAP_BINDINGS if key in b.keys), None)
+    if binding is None:
+        return None
+    state.act(binding.action)
+    return state.take()
+
+
+def map_mouse(
+    state: MapState, action: str, at: tuple[int, int] | None, *, direction: int = 1, shift: bool = False
+) -> list[Event]:
+    """The mouse on a map, as MapView answers it: the events its MapState gave.
+
+    `at`: the mouse's place in the map's content (characters, lines; None: off it), turned into a map cell as
+    MapView.cell_at() does. `move` hovers the cell (CellHovered when it changed), `leave` clears it, `down` / `up` a
+    press and its release (a drag marks a zone while the state's `drags`), `click` picks the cell (the click after a
+    drag swallowed), `wheel` pans WHEEL rows (`shift`: columns) in `direction` (1 down, -1 up).
+    """
+    from fights.present.map import draw as MD  # noqa: PLC0415  map.state imports keys, which imports this
+
+    cell = state.cell_at(*at) if at is not None else None
+    if action == "move":
+        state.hover_at(cell)
+    elif action == "leave":
+        state.hover_at(None)
+    elif action == "down":
+        state.press(cell)
+    elif action == "up":
+        state.release(cell)
+    elif action == "click" and not state.swallow():
+        state.click(cell)
+    elif action == "wheel":
+        state.wheel(direction * MD.WHEEL, shift=shift)
+    return state.take()

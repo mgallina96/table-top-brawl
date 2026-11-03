@@ -3,9 +3,10 @@
 A presenter's `view()` returns a `Root` holding components, each with an id (the host finds its widget by it) and its
 layout as a small subset of Textual CSS (`STYLE_KEYS`), which the Textual adapter applies as a stylesheet keyed by id.
 Containers: `Row`, `Column` and `Pane` (a border, a title and the panel key shown in it). Leaves: `Static` (Rich text),
-`Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer` and `MapCells` (a map the web client draws on a
-canvas). The editor's (`web-editor-records`): `Grid`, `Select`, `Checkbox`, `Tree`, `Tabs`, `Switcher`,
-`Collapsible`, `CodeEditor` and `Native` (a native widget's slot in Textual); any component may carry a tooltip.
+`Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer`, `Map` (a map as drawn, with its MapState on the
+presenter) and `MapCells` (a map's cells the web client draws on a canvas). The editor's (`web-editor-records`):
+`Grid`, `Select`, `Checkbox`, `Tree`, `Tabs`, `Switcher`, `Collapsible`, `CodeEditor` and `Native` (a native
+widget's slot in Textual); any component may carry a tooltip.
 A component with the class `exact` is painted by the web client glyph by glyph on the cell grid. The
 interactive components' state (the highlighted option, the ticked ones, a field's value) is part of them: the
 presenter holds it and the view says it.
@@ -148,6 +149,7 @@ class Pane(Component):
     title: str = ""
     key: str = ""
     body: tuple[Component, ...] = ()
+    subtitle: str = ""  # in the bottom edge, on the right (Textual's border_subtitle)
     scroll: bool = False
     bindings: tuple = ()  # keys.Binding rows that act while the focus is inside the pane (a widget's BINDINGS)
     classes: str = field(default=PANE_CLASS, kw_only=True)
@@ -490,6 +492,31 @@ class MapCells(Component):
 
     cells: list = field(default_factory=list)
     offset: tuple[int, int] = (0, 0)
+
+
+@dataclass
+class Map(Component):
+    """A map as its presenter drew it: the Rich `text` of its cells, starting `offset` (characters, lines) in.
+
+    `cell_width`: two characters a cell (the detail view), one in the overview. `offset`: the padding (and rulers)
+    before the first cell, so a host turns a mouse cell into a map cell as MapView.cell_at() does (with the
+    presenter's MapState of the same id, `Presenter.maps`). `tooltip`: the hovered cell's words (None: none), drawn
+    as Textual's tooltip at the mouse. `frames`: while a motion plays (`motion` counts them), each frame's drawn text
+    and its milliseconds; `text` is then the state after the last. A focused map takes its keys first
+    (`fights.present.behave.map_key()`).
+    """
+
+    text: Text | str = ""
+    cell_width: int = 2
+    offset: tuple[int, int] = (0, 0)
+    frames: tuple[tuple[Text, int], ...] = ()
+    motion: int = 0
+    can_focus: bool = True
+
+    @property
+    def focusable(self) -> bool:
+        """A map takes the focus (unless `can_focus` is off)."""
+        return self.can_focus
 
 
 @dataclass

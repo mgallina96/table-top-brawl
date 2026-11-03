@@ -109,6 +109,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
     ("src/fights/present/*", frozenset({FIGHT})),
     ("src/fights/present/editor/*", frozenset({EDITOR})),  # the editor's documents, specs and codec (FieldRow runs on it)
+    ("src/fights/present/map/*", BOTH),  # the map's drawing and MapState: the fight's MapView and the editor's maps
+    ("tests/test_map_state.py", frozenset({FIGHT})),  # a map in the Textual adapter
+    ("tests/test_map_parity.py", frozenset({FIGHT})),  # the map drawn by both, cell for cell
+    ("tests/map_fixture.py", frozenset({FIGHT})),
     ("src/fights/ui/presenter_host.py", frozenset({FIGHT})),
     ("tests/present.py", frozenset({FIGHT})),
     # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())

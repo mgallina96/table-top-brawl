@@ -63,6 +63,7 @@ HEADER_ICON = "⭘"
 HEADER_ICON_WIDTH, HEADER_CLOCK_WIDTH = 8, 10
 PALETTE_KEY = ("ctrl+p", "palette")  # the footer's command palette key, docked right (Textual's App)
 TOAST_WIDTH, TOAST_TIMEOUT = 60, 5.0  # Toast { width: 60; max-width: 50% }; App.notify()'s default timeout
+TOOLTIP_MAX, TOOLTIP_PAD = 40, 2  # Tooltip { max-width: 40; padding: 1 2; margin: 1 0; offset-x: -50% }
 TOAST_RACK_BAR = 2  # the toast rack's scrollbar column (overflow-y: scroll; its own size, not the host's)
 TICK_BOX = 3  # a selection list's box: [x] / [ ]
 # the keys a focused widget binds itself (Textual 8.2's BINDINGS, in order): they shadow the screen's in the footer
@@ -402,6 +403,7 @@ class DrawState:
     footer_keys: list[tuple[str, str]] = field(default_factory=list)  # (key shown, description)
     palette: bool = True  # the footer's command palette key
     beneath: Grid | None = None  # the screen under a dialog
+    mouse: tuple[int, int] | None = None  # the mouse's cell (a map's tooltip is drawn under it)
 
 
 # ============================================================================ the styles of a node
@@ -527,6 +529,7 @@ def draw(layout: L.Layout, state: DrawState, program: Program | None = None) -> 
             chain.insert(0, parents[id(chain[0])])
         draw_node(grid, lay, Styled(chain, state), state)
     draw_toasts(grid, state)
+    draw_tooltip(grid, layout, state)
     return grid
 
 
@@ -565,6 +568,8 @@ def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:
         draw_options(grid, lay, st, state, clip)
     elif kind == "input":
         draw_input(grid, lay, st, state, clip)
+    elif kind == "map":
+        draw_map(grid, lay, st, clip)
     if lay.scrollbar is not None:
         draw_scrollbar(grid, lay, state.scroll.get(node.name or "", 0), clip)
 
@@ -640,6 +645,10 @@ def draw_border(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None: 
                 cells.append(char(bottom, 2, 2))  # type: ignore[arg-type]
             else:
                 cells.append(char(bottom, 2, 1))  # type: ignore[arg-type]
+        subtitle = lay.node.pane.subtitle if lay.node.pane is not None else ""
+        if subtitle:  # the border's subtitle, on the right (border-subtitle-align: right)
+            look = border_look(bottom, st, 0)
+            cells = with_title(cells, subtitle, look, left is not None, right is not None, align="right")
         grid.write(r.x, r.bottom - 1, cells, clip)
     first = r.y + (1 if top is not None else 0)
     last = r.bottom - (1 if bottom is not None else 0)
@@ -650,8 +659,15 @@ def draw_border(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None: 
             grid.put(r.right - 1, y, char(right, 1, 2), clip)  # type: ignore[arg-type]
 
 
-def with_title(edge: list[Cell], title: str, look: Look, left: bool, right: bool) -> list[Cell]:  # noqa: FBT001
-    """A top edge with the title written after its first line character (textual._border.render_row)."""
+def with_title(  # noqa: PLR0917  textual._border.render_row()'s arguments
+    edge: list[Cell],
+    title: str,
+    look: Look,
+    left: bool,  # noqa: FBT001  render_row()'s corners
+    right: bool,  # noqa: FBT001  render_row()'s corners
+    align: str = "left",
+) -> list[Cell]:
+    """An edge with the title after its first line character, or before its last (`align` right; render_row())."""
     width = len(edge)
     corners = int(left) + int(right)
     reserved = 2 * corners
@@ -670,6 +686,9 @@ def with_title(edge: list[Cell], title: str, look: Look, left: bool, right: bool
     if not space:
         return edge[:1] + [look.cell(c) for c in plain][: width - corners] + edge[-1:]
     start = 1 if left else 0
+    if align == "right":
+        end = width - (1 if right else 0) - 1
+        return edge[: end - len(plain)] + [look.cell(c) for c in plain] + edge[end:]
     return edge[: start + 1] + [look.cell(c) for c in plain] + edge[start + 1 + len(plain) :]
 
 
@@ -685,6 +704,67 @@ def draw_static(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     inner = c if clip is None else c.intersection(clip)
     for i, line in enumerate(lines[: c.height]):
         grid.write(c.x, c.y + i, text_cells(line, look, c.width, align), inner)
+
+
+def draw_map(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> None:
+    """A Map as MapView (a Static) shows it: its text's lines from its offset (the padding), none wrapped."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.Map):
+        return
+    c = lay.content
+    inner = c if clip is None else c.intersection(clip)
+    ox, oy = comp.offset
+    for i, line in enumerate(L.as_text(comp.text).split("\n", allow_blank=True)):
+        if oy + i >= c.height:
+            break
+        grid.write(c.x + ox, c.y + oy + i, text_cells(line, st.look), inner)
+
+
+def tooltip_box(text: str, mouse: tuple[int, int], size: tuple[int, int]) -> tuple[L.Rect, list[Text]]:
+    """Where Textual's Tooltip goes for the mouse at `mouse` on a screen of `size`, and its text's lines.
+
+    Under the mouse (margin 1 0), half its width to the left (offset-x: -50%), kept on the screen (constrain: inside
+    inflect: above the mouse when it doesn't fit below).
+    """
+    lines = L.wrap(L.as_text(text), TOOLTIP_MAX - 2 * TOOLTIP_PAD)
+    width = min(TOOLTIP_MAX, max((ln.cell_len for ln in lines), default=0) + 2 * TOOLTIP_PAD)
+    height = len(lines) + 2
+    cols, rows = size
+    x, y = mouse[0] + round(-0.5 * width), mouse[1] + 1
+    if y + height + 1 > rows:  # inflect: the margin's room under it is off the screen
+        y -= height + 1
+    x = max(min(x, cols - width), 0)
+    y = max(min(y, rows - 1 - height), 1)  # inside the screen less the margin
+    return L.Rect(x, y, width, height), lines
+
+
+def tooltip_at(
+    layout: L.Layout, mouse: tuple[int, int] | None, size: tuple[int, int]
+) -> tuple[L.Rect, list[Text]] | None:
+    """The tooltip of the map under `mouse` (its `tooltip`): its rectangle and lines; None: none shows."""
+    if mouse is None:
+        return None
+    lay = next((lay for lay in layout.at(*mouse) if isinstance(lay.node.comp, K.Map)), None)
+    if lay is None or not isinstance(lay.node.comp, K.Map) or not lay.node.comp.tooltip:
+        return None
+    return tooltip_box(lay.node.comp.tooltip, mouse, size)
+
+
+def draw_tooltip(grid: Grid, layout: L.Layout, state: DrawState) -> L.Rect | None:
+    """The tooltip of the map under the mouse (a Map's `tooltip`), over everything; its rectangle (None: none)."""
+    tip = tooltip_at(layout, state.mouse, (grid.cols, grid.rows))
+    if tip is None:
+        return None
+    box, lines = tip
+    back = Colour.parse("$background") + Colour.parse("$panel")
+    look = Look(back + Colour.parse("$foreground"), back)
+    for i in range(box.height):
+        row = [look.cell(" ")] * box.width
+        if 1 <= i <= len(lines):
+            pad = [look.cell(" ")] * TOOLTIP_PAD
+            row = [*pad, *text_cells(lines[i - 1], look, box.width - 2 * TOOLTIP_PAD), *pad]
+        grid.write(box.x, box.y + i, row)
+    return box
 
 
 def draw_button(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> None:
@@ -942,6 +1022,7 @@ class ScreenState:
 
     hover: tuple[str, int | None] | None = None
     scroll: dict[str, int] = field(default_factory=dict)
+    mouse: tuple[int, int] | None = None  # the mouse's cell, while it is over the screen
 
 
 def header_titles(view: K.Root, program: Program) -> tuple[str, str]:
@@ -987,5 +1068,6 @@ def draw_screen(
         footer_keys=footer_keys(top, program.BINDINGS, focused.node.kind if focused is not None else None),
         palette=program.PALETTE,
         beneath=beneath,
+        mouse=st.mouse,
     )
     return draw(layout, state), layout

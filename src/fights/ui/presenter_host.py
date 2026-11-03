@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from rich.text import Text
 from textual.app import App
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -25,7 +26,9 @@ from textual.worker import Worker, WorkerState
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
+from fights.present import layout as L
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.ui.mapview import MapView
 from fights.ui.ticks import TickList
 
 if TYPE_CHECKING:
@@ -69,14 +72,14 @@ def stylesheet(root: K.Root, screen_name: str) -> str:
     return out
 
 
-def pane_titles(root: K.Root) -> dict[str, str]:
-    """The border title each pane gives its widget, by the widget's id."""
+def pane_titles(root: K.Root) -> dict[str, tuple[str, str]]:
+    """The border title and subtitle each pane gives its widget, by the widget's id."""
     out = {}
     for c in K.walk(root):
         if isinstance(c, K.Pane):
             wid = c.body[0].id if c.is_list else c.id
             if wid is not None:
-                out[wid] = c.border_title
+                out[wid] = (c.border_title, c.subtitle)
     return out
 
 
@@ -203,6 +206,7 @@ class PresenterHost:
                 kids = [x for x in (self.build(b) for b in c.body) if x is not None]
                 w = (VerticalScroll if c.scroll else Vertical)(*kids, id=c.id, classes=c.classes)
             w.border_title = c.border_title
+            w.border_subtitle = c.subtitle or None
             return w
         if isinstance(c, (K.Row, K.Column)):
             kids = [x for x in (self.build(b) for b in c.children) if x is not None]
@@ -222,6 +226,8 @@ class PresenterHost:
             w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type)  # type: ignore[arg-type]
         elif isinstance(c, K.Native):
             w = self.native(c)
+        elif isinstance(c, K.Map):
+            w = PresenterMap(self, c)
         else:
             return None
         if c.tooltip is not None:
@@ -359,10 +365,12 @@ class PresenterHost:
             w = self.widgets.get(cid)
             if w is not None:
                 self.update(w, old.get(cid), comp)
-        for wid, title in pane_titles(new).items():
+        for wid, (title, subtitle) in pane_titles(new).items():
             w = self.widgets.get(wid) or next(iter(self.query(f"#{wid}")), None)  # type: ignore[attr-defined]
             if w is not None and w.border_title != title:
                 w.border_title = title
+            if w is not None and (w.border_subtitle or "") != subtitle:
+                w.border_subtitle = subtitle or None
         self.sync_header(new)
         self.last = new
         self.sync_focus()
@@ -393,6 +401,13 @@ class PresenterHost:
             self.update_list(w, old if isinstance(old, K.OptionList) else None, new)
         elif isinstance(new, K.Input) and isinstance(w, Input) and w.value != new.value:
             w.value = new.value
+        elif isinstance(new, K.Map) and isinstance(w, PresenterMap):
+            w.show(old if isinstance(old, K.Map) else None, new)
+
+    def after_map(self) -> None:
+        """A map acted: its events to the presenter, then the view again."""
+        self.presenter.drain_maps()
+        self.redraw()
 
     def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:
         """An option list (or selection list) brought to `new`: its options, its ticks, its highlight."""
@@ -419,6 +434,51 @@ class PresenterHost:
                     (w.select if o.id in new.selected else w.deselect)(o.id)
         if new.highlighted != w.highlighted and new.highlighted is not None:
             w.highlighted = new.highlighted
+
+
+def padded(comp: K.Map) -> Text:
+    """A Map's text as MapView shows it: its offset's blank lines and characters before it."""
+    ox, oy = comp.offset
+    out = Text("\n" * oy)
+    lines = L.as_text(comp.text).split("\n", allow_blank=True)
+    out.append_text(Text("\n").join(Text(" " * ox) + line for line in lines))
+    return out
+
+
+class PresenterMap(MapView):
+    """A presenter's `kit.Map`: a MapView over the presenter's MapState, its events handed to the presenter."""
+
+    def __init__(self, host: PresenterHost, comp: K.Map) -> None:
+        """The map `comp` of `host`'s presenter (its MapState: `presenter.maps[comp.id]`)."""
+        super().__init__(id=comp.id, classes=comp.classes)
+        self.host = host
+        cid = comp.id or ""
+        state = host.presenter.maps.get(cid) or host.presenter.add_map(cid, self.state)
+        self.state = state
+        outbox = state.outbox
+
+        def emit(event: Event) -> None:
+            outbox.append(event)
+            host.after_map()
+
+        state.emit = emit
+        state.redraw = host.after_map
+        self.can_focus = comp.can_focus
+        self.describe = self.tooltip_of
+        self.shown: K.Map | None = None
+        self.show(None, comp)
+
+    def tooltip_of(self, _cell: tuple) -> str | None:
+        """The tooltip the presenter set for the hovered cell (CellHovered has been handled by now)."""
+        return self.shown.tooltip if self.shown is not None else None
+
+    def show(self, old: K.Map | None, new: K.Map) -> None:
+        """Draw `new` (only what changed from `old`)."""
+        self.shown = new
+        if old is None or old.text != new.text or old.offset != new.offset:
+            self.update(padded(new))
+        if old is None or old.tooltip != new.tooltip:
+            self.tooltip = new.tooltip
 
 
 PANEL_ACTION = "focus_panel"  # a panel key keeps its action: the panel-key checks read it as one

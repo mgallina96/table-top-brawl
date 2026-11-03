@@ -174,10 +174,11 @@ class Harness:
         return max(1, laid.content.height) if laid is not None else BH.DEFAULT_PAGE
 
     def press(self, *keys: str) -> None:
-        """Press `keys` one after the other (an exited app takes no more)."""
+        """Press `keys` one after the other (an exited app takes no more); a map's motion finishes first."""
         for key in keys:
             if self.exited:
                 raise AssertionError(f"the app has exited: {key!r} pressed after")
+            self.presenter.input_seen()
             outcome = KY.route(self.presenter, self.program.BINDINGS, key, self.page())
             if outcome == "quit":
                 self.exited, self.return_value = True, None
@@ -198,8 +199,77 @@ class Harness:
         for event in events:
             self.presenter.handle(event)
 
+    # ------------------------------------------------------------------ the mouse on a map
+
+    def draw_state(self) -> RD.ScreenState:
+        """The top presenter's drawing state (made on first use)."""
+        return self.draw_states.setdefault(id(self.presenter), RD.ScreenState())
+
+    def map_at(self, x: int, y: int) -> tuple[str, tuple[int, int]] | None:
+        """The map (its id) under screen cell (x, y), and the cell's place in its content; None: no map there."""
+        for lay in self.layout().at(x, y):
+            if isinstance(lay.node.comp, K.Map) and lay.node.name:
+                return lay.node.name, (x - lay.content.x, y - lay.content.y)
+        return None
+
+    def map_mouse(self, action: str, x: int, y: int, **kw) -> None:
+        """The mouse `action` at screen cell (x, y) on the map there: its state's answer handed to the presenter."""
+        hit = self.map_at(x, y)
+        if hit is None:
+            return
+        state = self.presenter.maps[hit[0]]
+        for event in BH.map_mouse(state, action, hit[1], **kw):
+            self.presenter.handle(event)
+
+    def mouse_down(self, x: int, y: int, *, shift: bool = False, ctrl: bool = False, alt: bool = False) -> None:
+        """The mouse goes down at (x, y): a motion finishes, the map there takes the focus, the press starts."""
+        del shift, ctrl, alt  # a press reads none of them yet
+        self.presenter.input_seen()
+        hit = self.map_at(x, y)
+        self.pressed = hit[0] if hit is not None else None
+        if hit is not None and self.find(hit[0]).focusable:
+            self.presenter.handle(EV.Focused(hit[0]))
+        self.map_mouse("down", x, y)
+
+    def mouse_up(self, x: int, y: int, *, shift: bool = False, ctrl: bool = False, alt: bool = False) -> None:
+        """The mouse goes up at (x, y): the release, then a click when it is on the map it went down on."""
+        del shift, ctrl, alt
+        self.map_mouse("up", x, y)
+        hit = self.map_at(x, y)
+        if hit is not None and hit[0] == getattr(self, "pressed", None):
+            self.map_mouse("click", x, y)
+        self.pressed = None
+
+    def mouse_move(self, x: int, y: int, *, shift: bool = False, ctrl: bool = False, alt: bool = False) -> None:
+        """The mouse moves to (x, y): the map there hovers its cell; a map left loses its hovered cell."""
+        del shift, ctrl, alt
+        self.draw_state().mouse = (x, y)
+        hit = self.map_at(x, y)
+        for cid, state in self.presenter.maps.items():
+            if (hit is None or hit[0] != cid) and state.hover is not None:
+                for event in BH.map_mouse(state, "leave", None):
+                    self.presenter.handle(event)
+        self.map_mouse("move", x, y)
+
+    def wheel(self, x: int, y: int, direction: int = 1, *, shift: bool = False, ctrl: bool = False,
+              alt: bool = False) -> None:
+        """The wheel turns at (x, y) (1 down, -1 up; `shift`: sideways on a map)."""
+        del ctrl, alt
+        self.map_mouse("wheel", x, y, direction=direction, shift=shift)
+
+    def map_cell(self, cid: str, x: int, y: int) -> tuple[int, int]:
+        """The screen cell of character `x`, line `y` of map `cid`'s content."""
+        laid = self.layout().of(cid)
+        if laid is None:
+            raise AssertionError(f"no map {cid!r} laid out")
+        return laid.content.x + x, laid.content.y + y
+
     def click_at(self, x: int, y: int) -> None:
         """A click at cell (x, y): on the topmost component there that takes clicks (a list's option under it)."""
+        if self.map_at(x, y) is not None:
+            self.mouse_down(x, y)
+            self.mouse_up(x, y)
+            return
         layout = self.layout()
         for lay in layout.at(x, y):
             node = lay.node

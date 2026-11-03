@@ -136,6 +136,18 @@ def test_a_presenter_that_imports_textual(tmp_path):
                                          "fights.present.start.bad: textual.widgets.Static"]
 
 
+def test_the_map_is_under_the_presenters_rule(tmp_path):
+    """fights.present.map (the map's drawing, MapState) is checked as every presenter module is: a module of it that
+    imports the Textual widget fails, and the real package imports none."""
+    assert (PACKAGE / "present" / "map" / "state.py").is_file()
+    folder = tmp_path / "fights" / "present" / "map"
+    folder.mkdir(parents=True)
+    (folder / "bad.py").write_text("from fights.ui.mapview import MapView\n", encoding="utf-8")
+    assert present_imports(tmp_path) == ["fights.present.map.bad: fights.ui.mapview",
+                                         "fights.present.map.bad: fights.ui.mapview.MapView"]
+    assert not [m for m in present_imports() if m.startswith("fights.present.map")]
+
+
 def test_the_web_host_imports_no_textual_app():
     """fights.web.host (the web host) imports neither Textual nor the apps nor the replay (which draws with the fight
     screen's Textual-side functions): a web start menu loads no Textual (tests/test_web_shell.py's fresh interpreter
