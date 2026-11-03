@@ -123,7 +123,11 @@ def object_problems(model: EditorModel, doc: ObjectDoc) -> tuple[list, list]:
     """balance.lint_object() against the other objects' names, and a rename that scenarios still name."""
     others = [d.obj.get("name") for d in model.objects if d is not doc]
     errors, warnings = B.lint_object(doc.obj, others)
-    if not doc.new and doc.obj.get("name") != doc.orig_name and (users := scenarios_naming_object(model, doc.orig_name)):
+    if (
+        not doc.new
+        and doc.obj.get("name") != doc.orig_name
+        and (users := scenarios_naming_object(model, doc.orig_name))
+    ):
         warnings.append(
             f"renamed: {', '.join(users)} still {'names' if len(users) == 1 else 'name'} "
             f"{doc.orig_name!r} (their lint shows it)"

@@ -152,8 +152,7 @@ class ObjectForm(VerticalScroll):
                 self.add_object({"name": v["name"], "tags": []}, PO.new_object_source(self.editor.model, v))
 
         self.editor.push_screen(
-            NewObjectScreen(self.check_new_object, PO.new_object_asks(self.editor.model, here)),
-            done,
+            NewObjectScreen(self.check_new_object, PO.new_object_asks(self.editor.model, here)), done
         )
         return None
 
