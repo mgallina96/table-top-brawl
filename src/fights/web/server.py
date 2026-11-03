@@ -214,19 +214,36 @@ def start_menu(args: argparse.Namespace) -> Program:
     )
 
 
-def serve_start_menu(args: argparse.Namespace) -> int:
-    """`fight --web`: the start menu served to every tab until interrupted (each tab a menu of its own)."""
-    return serve(lambda: start_menu(args), port=args.port, lan=args.lan, browser=not args.no_browser)
+def play_loop(p: argparse.ArgumentParser, args: argparse.Namespace) -> Program:
+    """The play loop of `fight --web` for a new tab: the start menu and the fights it opens (PlayLoop)."""
+    from fights.present.loop import PlayLoop  # noqa: PLC0415  what `fight --web` serves
+
+    return PlayLoop(p, args)
+
+
+def serve_start_menu(args: argparse.Namespace, p: argparse.ArgumentParser | None = None) -> int:
+    """`fight --web`: the start menu served to every tab until interrupted (each tab a loop of its own).
+
+    With `p` (fight's parser) the menu's fights, scenarios and fight folders play in the tab (the play loop); without
+    it, the menu alone (what leaves it says it isn't here yet).
+    """
+    make = (lambda: play_loop(p, args)) if p is not None else (lambda: start_menu(args))
+    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
 def serve_fight(args: argparse.Namespace, first: object, again: Callable[[], object]) -> int:
     """`fight --web` with a fight: `first` (its FightSetup) for the first tab, a new one (`again()`) for each other."""
     from fights.present.fight.screen import FightProgram  # noqa: PLC0415  the fight only when one is played
+    from fights.present.fight.setup import SlotsToFill  # noqa: PLC0415
+    from fights.present.loop import ScenarioFight  # noqa: PLC0415
 
     setups = [first]
 
     def make() -> Program:
-        return FightProgram(setups.pop() if setups else again())  # type: ignore[arg-type]
+        setup = setups.pop() if setups else again()
+        if isinstance(setup, SlotsToFill):
+            return ScenarioFight(setup)
+        return FightProgram(setup)  # type: ignore[arg-type]
 
     return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
 

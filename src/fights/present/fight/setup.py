@@ -780,17 +780,27 @@ def web_elsewhere(args: argparse.Namespace) -> str | None:
     return None
 
 
-def web_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSetup | str:
+@dataclass
+class SlotsToFill:
+    """`fight --web --scenario` with fewer sheets than slots: the slot screen first, then the fight (loop.py's)."""
+
+    p: argparse.ArgumentParser
+    args: argparse.Namespace
+    sc: dict
+    files: list[str]
+
+
+def web_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSetup | SlotsToFill | str:
     """The fight `fight --web` plays from its command line (sheets, --creature, --resume, --scenario), or what not.
 
-    A str: what it can't play yet (WEB_NOT_HERE's subject; a scenario whose slots aren't all given needs the slot
-    screen).
+    A scenario whose slots the sheets given don't fill: its slot screen first (SlotsToFill). A str: what it can't
+    play yet (WEB_NOT_HERE's subject).
     """
     if (what := web_elsewhere(args)) is not None:
         return what
     if args.scenario:
         sc = scenario_given(p, scenario_file(p, args), list(args.files))
         if len(args.files) < len(sc["slots"]):
-            return "The slot screen"
+            return SlotsToFill(p, args, sc, list(args.files))
         return scenario_fight_setup(p, args, sc, list(args.files))
     return fight_setup(p, args)

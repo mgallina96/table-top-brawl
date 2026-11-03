@@ -64,14 +64,17 @@ class StartMenu(Program):
         note: str = "",
         given: set[str] | frozenset[str] = frozenset(),
         only_menu: bool = False,
+        refuse: Callable[[Choice], str | None] | None = None,
     ) -> None:
         """The menu over the folders given (--logs, --fighters, ...); `note` on the home's message line.
 
         `given`: the folders the command line gave (fight.FOLDER_OPTIONS' keys): another setting picked keeps them.
         `only_menu`: the host shows the menu's own screens only (the web host, until the other screens move):
-        choosing something that would leave the menu says so (NOT_HERE) and leaves the menu as it was.
+        choosing something that would leave the menu says so (NOT_HERE) and leaves the menu as it was. `refuse`:
+        the host plays some choices (the web's play loop): what a choice opens that it can't, else None.
         """
         self.only_menu = only_menu
+        self.refuse = refuse
         self.settings = RN.known_settings()
         self.given = set(given)
         self.folders: dict[str, str | Path] = {
@@ -99,9 +102,22 @@ class StartMenu(Program):
                 return ""
         return f"setting: {active.name}"
 
-    def not_here(self, presenter: Presenter, what: str) -> bool:
+    def only_menu_here(self, presenter: Presenter, what: str) -> bool:
         """With `only_menu`: tell the user `what` isn't in this host yet (a warning) and answer True; else False."""
         if not self.only_menu:
+            return False
+        presenter.notify(NOT_HERE.format(what), WARNING)
+        return True
+
+    def not_here(self, presenter: Presenter, choice: Choice) -> bool:
+        """`choice` opens what this host can't play yet: say so (a warning) and answer True; else False.
+
+        With `only_menu` nothing leaves the menu; with `refuse`, what it names.
+        """
+        what = LEAVING.get(choice.kind, choice.kind) if self.only_menu else None
+        if what is None and self.refuse is not None:
+            what = self.refuse(choice)
+        if what is None:
             return False
         presenter.notify(NOT_HERE.format(what), WARNING)
         return True
@@ -135,7 +151,7 @@ class Picker(Presenter):
 
     def exit(self, choice: Choice) -> None:
         """End the app with `choice` (a host with the menu only: says it isn't there yet, and stays)."""
-        if self.menu.not_here(self, LEAVING.get(choice.kind, choice.kind)):
+        if self.menu.not_here(self, choice):
             return
         if self.ctx is not None:
             self.ctx.exit(choice)
@@ -663,7 +679,7 @@ class Menu(Picker):
         """Enter: open or start the highlighted entry."""
         self.say("")
         key = self.highlighted_id()
-        if key in RN.NEW and self.menu.not_here(self, RN.NEW[key][0]):
+        if key in RN.NEW and self.menu.only_menu_here(self, RN.NEW[key][0]):
             return
         if key == "new_fight":
             sheets = F.sheet_options(self.menu.folders["fighters"])

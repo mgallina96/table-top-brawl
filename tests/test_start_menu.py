@@ -24,6 +24,10 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tournament as T
 from fights.present import keys as KY
+from fights.present import scenario as SC
+from fights.present.fight import screens as FD
+from fights.present.fight.screen import FightPresenter
+from fights.present.loop import PlayLoop
 from fights.present.presenter import KeysPresenter
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
@@ -346,26 +350,29 @@ def test_newest_first(monkeypatch, tmp_path):
     assert "Back Alley Cup" in shown["detail"] and "Aida Grassi" in shown["detail"]
 
 
-@pytest.mark.tui_fight
+def play_loop(monkeypatch, tmp_path, *extra) -> Harness:
+    """`fight --web`'s play loop (fights.present.loop) on the harness, with argv()'s command line: the menu, what it
+    opens, the menu again, all presenters."""
+    argv(monkeypatch, tmp_path, *extra)
+    p = F.parser()
+    args = p.parse_args(sys.argv[1:])
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    return Harness(PlayLoop(p, args), SIZE)
+
+
 def test_going_on_with_a_fight(monkeypatch, tmp_path):
     folder = fight_folder(tmp_path / "logs", "2026-10-22_090000", "aida_grassi", "pete_rammer", scenario=str(DOGS),
                           scenario_name="Dogs in the Alley", scenario_state={"round": 4}, round=4)
-    shown = {}
-
-    def pick(h):
-        highlight(h, "run0")
-        h.press("enter")
-
-    async def fight(app, pilot):
-        await until(pilot, lambda: app.ready)
-        shown["fight"] = (app.creature_dir, app.round_no, app.scenario_name, sorted(c["name"] for c in app.chars))
-        await press(pilot, "ctrl+q")
-
-    seen = scripted(monkeypatch, [pick, fight, quit_menu])
-    argv(monkeypatch, tmp_path)
-    assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, F.FightApp, FS.StartApp]
-    assert shown["fight"] == (folder, 4, "Dogs in the Alley", ["Aida Grassi", "Pete Rammer"])
+    h = play_loop(monkeypatch, tmp_path)
+    highlight(h, "run0")
+    h.press("enter")
+    fight = h.presenter
+    assert isinstance(fight, FightPresenter) and fight.ready
+    assert (fight.creature_dir, fight.round_no, fight.scenario_name, sorted(c["name"] for c in fight.chars)) == (
+        folder, 4, "Dogs in the Alley", ["Aida Grassi", "Pete Rammer"])
+    h.press("ctrl+q")
+    assert isinstance(h.presenter, PS.Home) and not h.exited
 
 
 def test_a_broken_folder(monkeypatch, tmp_path):
@@ -404,28 +411,29 @@ def new_fight(h, sheets, wolves=0) -> PS.FighterPick:
     return picker
 
 
-@pytest.mark.tui_fight
 def test_two_sheets_and_a_wolf(monkeypatch, tmp_path):
-    shown = {}
+    """web-fight, "Two sheets and a wolf, in the browser": New fight, two sheets and a wolf, the map picker, then the
+    fight with the three, placement first for them."""
+    h = play_loop(monkeypatch, tmp_path)
+    new_fight(h, ["aida_grassi", "zoie_ross"], wolves=1)
+    assert isinstance(h.presenter, FD.MapPick)
+    h.highlight("picklist", next(f"m{i}" for i, m in enumerate(h.presenter.catalog) if m["path"].endswith("alley.json")))
+    h.press("enter")
+    fight = h.screens[-2] if isinstance(h.presenter, FD.Placement) else h.presenter
+    names = [c["name"] for c in fight.chars]
+    assert names[:2] == ["Aida Grassi", "Zoie Ross"] and names[2].startswith("Wolf") and len(names) == 3
+    assert fight.grid["name"] == "Night Alley"
 
-    def pick(h):
-        new_fight(h, ["aida_grassi", "zoie_ross"], wolves=1)
 
-    async def fight(app, pilot):
-        shown["map picker"] = isinstance(app.screen, F.MapPickScreen)
-        await press(pilot, "escape")  # the default map
-        await until(pilot, lambda: app.ready)
-        shown["names"] = [c["name"] for c in app.chars]
-        await until(pilot, lambda: (app.creature_dir / F.SETTINGS).exists())
-        await press(pilot, "ctrl+q")
-
-    seen = scripted(monkeypatch, [pick, fight, quit_menu])
-    argv(monkeypatch, tmp_path)
-    assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, F.FightApp, FS.StartApp]
-    assert shown["map picker"]
-    assert shown["names"][:2] == ["Aida Grassi", "Zoie Ross"] and shown["names"][2].startswith("Wolf")
-    assert len(shown["names"]) == 3
+def test_two_sheets_and_a_wolf_placed(monkeypatch, tmp_path):
+    """Without --auto-place the placement screen comes first, for the three."""
+    h = play_loop(monkeypatch, tmp_path)
+    h.program.args.auto_place = False
+    new_fight(h, ["aida_grassi", "zoie_ross"], wolves=1)
+    h.press("escape")  # the default arena
+    assert isinstance(h.presenter, FD.Placement) and len(h.presenter.names) == 3
+    h.press("a")
+    assert isinstance(h.presenter, FightPresenter) and all(R.position(c) for c in h.presenter.chars)
 
 
 def test_not_enough_fighters(monkeypatch, tmp_path):
@@ -530,6 +538,7 @@ def test_an_unusable_tournament(monkeypatch, tmp_path):
 
 @pytest.mark.tui_fight
 def test_a_fight_then_the_menu(monkeypatch, tmp_path):
+    """The terminal's menu() loop: a fight from the menu in Textual (FightApp), then the menu again (the adapter's)."""
     shown = {}
 
     def pick(h):
@@ -557,75 +566,78 @@ def test_a_fight_then_the_menu(monkeypatch, tmp_path):
     assert Path(shown["path"]) == shown["folder"]
 
 
-@pytest.mark.tui_fight
+def test_a_fight_then_the_menu_in_the_loop(monkeypatch, tmp_path):
+    """web-fight, "A fight then the menu, in the browser": ctrl+q on the fight brings the home back, the fight at the
+    top of its Resume list."""
+    h = play_loop(monkeypatch, tmp_path)
+    new_fight(h, ["aida_grassi", "zoie_ross"])
+    h.press("escape")  # the default map
+    fight = h.presenter
+    assert isinstance(fight, FightPresenter) and (fight.creature_dir / F.SETTINGS).exists()
+    h.press("ctrl+q")
+    assert isinstance(h.presenter, PS.Home) and not h.exited and fight.log_file is None
+    open_list(h, FS.RESUME_MENU)
+    assert menu_prompts(h)[0].startswith("Aida Grassi, Zoie Ross\n")
+    highlight(h, "run0")
+    assert Path(h.presenter.current_run()["path"]) == fight.creature_dir
+    h.press("ctrl+q")
+    assert h.exited
+
+
 def test_two_fights_in_a_row(monkeypatch, tmp_path):
     """Two new fights from the menu, one after the other: the second is its own fight, nothing of the first."""
     shown = []
-
-    def first(h):
-        new_fight(h, ["aida_grassi", "zoie_ross"])
-
-    def second(h):
-        new_fight(h, ["pete_rammer", "lola_corredor"])
-
-    async def inside(app, pilot):
-        await press(pilot, "escape")
-        await until(pilot, lambda: app.ready)
-        await until(pilot, lambda: (app.creature_dir / F.SETTINGS).exists())
+    h = play_loop(monkeypatch, tmp_path)
+    for sheets in (["aida_grassi", "zoie_ross"], ["pete_rammer", "lola_corredor"]):
+        new_fight(h, sheets)
+        h.press("escape")
+        app = h.presenter
         session = app.session
         if not shown:  # something on the first fight's ground
             session.set_ground([*session.state.ground, {"name": "beer bottle", "tags": ["light"], "at": [1, 1]}])
         shown.append({"folder": app.creature_dir, "open": session.folder, "names": [c["name"] for c in app.chars],
                       "statuses": set(session.state.fighters), "pool": list(session.state.ground)})
-        await press(pilot, "ctrl+q")
-
-    seen = scripted(monkeypatch, [first, inside, second, inside, quit_menu])
-    argv(monkeypatch, tmp_path)
-    assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, F.FightApp, FS.StartApp, F.FightApp, FS.StartApp]
+        h.press("ctrl+q")
     one, two = shown
     assert one["folder"] != two["folder"] and two["open"] == two["folder"]
     assert two["names"] == ["Pete Rammer", "Lola Corredor"]
     assert two["statuses"] <= {"pete_rammer", "lola_corredor"} and two["pool"] == []  # by id
 
 
-@pytest.mark.tui_fight
+def test_the_cup_still_waits(monkeypatch, tmp_path):
+    """web-fight, "The cup still waits": in the loop, New tournament's Back Alley Cup says it isn't here yet."""
+    h = play_loop(monkeypatch, tmp_path)
+    highlight(h, "new_tournament")
+    h.press("enter")
+    assert isinstance(h.presenter, PS.TournamentPick)
+    cup = next(i for i, t in enumerate(h.options("tourlist")) if t.startswith("Back Alley Cup"))
+    h.highlight("tourlist", h.option_ids("tourlist")[cup])
+    h.press("enter")
+    assert h.notifications[-1] == ("New tournament isn't in the web version yet: run `uv run fight` for it", "warning")
+    assert isinstance(h.presenter, PS.TournamentPick) and not h.exited
+
+
 def test_picking_and_filling_a_scenario(monkeypatch, tmp_path):
-    """The scenarios spec: no arguments, "New scenario", Wolves in the Park, its three slots filled."""
-    shown = {}
-
-    def pick(h):
-        highlight(h, "new_scenario")
-        h.press("enter")
-
-    async def scenario(app, pilot):
-        screen = app.screen
-        assert isinstance(screen, F.ScenarioPickScreen)
-        ol = screen.query_one("#scnlist", OptionList)
-        ol.highlighted = next(i for i in range(ol.option_count)
-                              if str(ol.get_option_at_index(i).prompt).startswith("Wolves in the Park"))
-        await settled(pilot)
-        await press(pilot, "enter")
-        slots = app.screen
-        for i, name in enumerate(("aida_grassi", "zoie_ross", "pete_rammer")):
-            slots.query_one(f"#slot{i}", Select).value = fighter(name)
-            await settled(pilot)
-        await press(pilot, "enter")
-
-    async def fight(app, pilot):
-        await until(pilot, lambda: app.ready)
-        shown["map"] = app.grid["name"]
-        shown["names"] = [c["name"] for c in app.chars]
-        shown["scenario"] = app.scenario_name
-        await press(pilot, "ctrl+q")
-
-    seen = scripted(monkeypatch, [pick, scenario, fight, quit_menu])
-    argv(monkeypatch, tmp_path)
-    assert F.main() == 0
-    assert [type(a) for a in seen] == [FS.StartApp, F.ScenarioApp, F.FightApp, FS.StartApp]
-    assert shown["map"] == "City Park" and shown["scenario"] == "Wolves in the Park"
-    assert {"Aida Grassi", "Zoie Ross", "Pete Rammer"} <= set(shown["names"])
-    assert sum(n.startswith("Wolf") for n in shown["names"]) == 4
+    """The scenarios spec: no arguments, "New scenario", Wolves in the Park, its three slots filled (the loop)."""
+    h = play_loop(monkeypatch, tmp_path)
+    highlight(h, "new_scenario")
+    h.press("enter")
+    assert isinstance(h.presenter, SC.ScenarioPick)
+    h.highlight("scnlist", next(f"e{i}" for i, e in enumerate(h.presenter.entries)
+                                if (e.get("scenario") or {}).get("name") == "Wolves in the Park"))
+    h.press("enter")
+    assert isinstance(h.presenter, SC.Slots)
+    for i, name in enumerate(("aida_grassi", "zoie_ross", "pete_rammer")):
+        h.pick(f"slot{i}", fighter(name))
+    h.press("enter")
+    fight = h.presenter
+    assert isinstance(fight, FightPresenter)
+    names = [c["name"] for c in fight.chars]
+    assert fight.grid["name"] == "City Park" and fight.scenario_name == "Wolves in the Park"
+    assert {"Aida Grassi", "Zoie Ross", "Pete Rammer"} <= set(names)
+    assert sum(n.startswith("Wolf") for n in names) == 4
+    h.press("ctrl+q")
+    assert isinstance(h.presenter, PS.Home)
 
 
 def test_no_usable_scenario(monkeypatch, tmp_path):

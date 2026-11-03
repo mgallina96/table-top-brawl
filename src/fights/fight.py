@@ -1445,7 +1445,7 @@ def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
 
     if first is None:
-        return WEB.serve_start_menu(args)
+        return WEB.serve_start_menu(args, p)
     return WEB.serve_fight(args, first, lambda: web_setup(p, args))
 
 

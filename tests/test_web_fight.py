@@ -77,11 +77,23 @@ def test_a_tournament_on_the_command_line(monkeypatch, tmp_path, served, capsys)
     assert served == []
 
 
-def test_a_scenario_with_slots_to_fill_waits(monkeypatch, tmp_path, served, capsys):
-    """A scenario whose slots the sheets don't fill needs the slot screen, which isn't on the web yet."""
-    assert web_main(monkeypatch, tmp_path, "--scenario", "Dogs in the Alley") == 1
-    assert "The slot screen isn't in the web version yet" in capsys.readouterr().err
-    assert served == []
+def test_a_scenarios_slots_first(monkeypatch, tmp_path, served):
+    """web-fight, "A scenario's slots first": the slot screen of Dogs in the Alley, its two slots; filled, the fight."""
+    from fights.present.scenario import Slots
+
+    assert web_main(monkeypatch, tmp_path, "--scenario", "Dogs in the Alley") == 0
+    session = WH.Session(served[0](), SIZE)
+    slots = session.presenter
+    assert isinstance(slots, Slots) and slots.sub_title() == "Dogs in the Alley: fill the slots"
+    assert [s["label"] for s in slots.sc["slots"]] == ["First in", "Second in"]
+    for i, name in enumerate(("Aida Grassi", "Zoie Ross")):  # each slot's choice reports its pick
+        slots.handle(EV.Changed(f"slot{i}", next(p for n, p in slots.options if n == name)))
+    key(session, "enter")
+    fight = session.presenter
+    assert isinstance(fight, FightPresenter) and fight.scenario_name == "Dogs in the Alley"
+    assert {"Aida Grassi", "Zoie Ross"} <= {c["name"] for c in fight.chars}
+    key(session, "ctrl+q")
+    assert session.exited
 
 
 def test_a_fight_is_here(tmp_path):
@@ -207,14 +219,53 @@ def test_quit_closes_the_fight(tmp_path):
     assert h.exited and fp.log_file is None and not fp.panes_up()
 
 
-def test_a_dialog_not_here_yet(tmp_path):
-    """The dialog that isn't a presenter yet: g says so and changes nothing."""
-    fp = FightPresenter(setup_of(tmp_path))
-    h = Harness(fp, SIZE)
-    for k, what in (("g", "The sides screen"),):
-        h.press(k)
-        assert h.notifications[-1] == (f"{what} isn't in the web version yet: run `uv run fight` for it", "warning")
-    assert len(h.screens) == 1
+def test_the_sides_screen_in_the_harness(tmp_path):
+    """g: the sides screen (Sides), a side typed, a lethality picked, the AI box ticked; Esc logs and saves them."""
+    from fights.present.fight.screens import Sides
+
+    h = Harness(FightProgram(setup_of(tmp_path)), SIZE)
+    fp = h.presenter
+    h.press("g")
+    sides = h.presenter
+    assert isinstance(sides, Sides) and h.focused == "side0"
+    first = sides.ids[0]
+    h.set_field("side0", "cops")
+    h.click("leth0")
+    assert h.find("leth0").expanded
+    h.press("down", "enter")
+    assert not h.find("leth0").expanded and fp.lethal[first] == h.find("leth0").value
+    h.tick("ai0")
+    h.press("escape")
+    assert h.presenter is fp and fp.sides[first] == "cops" and first in fp.auto
+    assert any(line.startswith("Sides:") and "cops" in line for line in fp.parts["log"].buffer.plain)
+
+
+def test_the_map_picker_and_placement_in_the_harness(tmp_path):
+    """A fresh fight with no map given: the map picker (MapPick), then placement (Placement) on the room picked."""
+    from fights.present.fight.screens import MapPick, Placement
+
+    p = F.parser()
+    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--logs", str(tmp_path / "logs"), "--seed", "3"])
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    setup = FS.fight_setup(p, args)
+    setup.placement = True
+    h = Harness(FightProgram(setup), SIZE)
+    picker = h.presenter
+    assert isinstance(picker, MapPick) and "Pick the room" in h.text("pickhead")
+    alley = next(f"m{i}" for i, m in enumerate(picker.catalog) if m["path"].endswith("alley.json"))
+    h.highlight("picklist", alley)
+    assert "Night Alley" in picker.shown.plain
+    h.press("enter")
+    place = h.presenter
+    assert isinstance(place, Placement) and h.focused == "placemap"
+    assert h.title("placepane").startswith("Night Alley")
+    first = place.current
+    h.press("enter")
+    assert R.position(first) is not None and place.current is not first
+    h.press("a")
+    fight = h.presenter
+    assert isinstance(fight, FightPresenter) and all(R.position(c) for c in fight.chars)
 
 
 def test_the_target_list_in_the_harness(tmp_path):

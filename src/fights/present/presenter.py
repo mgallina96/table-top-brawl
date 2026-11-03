@@ -404,6 +404,13 @@ class Program:
         """The presenter the app opens on."""
         raise NotImplementedError
 
+    def next(self, value: object) -> Presenter | None:  # noqa: ARG002  a program that goes on reads it
+        """What follows once the program's screens ended with `value` (a host asks on every exit); None: the end.
+
+        A program that goes on (the web's play loop: the menu, its fight, the menu again) answers its next screen.
+        """
+        return None
+
 
 KEYS_HINT = "Keys. Esc, ? or q close (in a text field, Esc leaves it first)"
 KEYS_BOX = {
