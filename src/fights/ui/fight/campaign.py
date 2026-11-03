@@ -26,6 +26,7 @@ from textual.widgets import Footer, Header, OptionList, Static
 from textual.widgets.option_list import Option
 
 from fights import fight as F
+from fights.present.fight import screens as FD
 from fights.engine import campaign as C
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
@@ -135,24 +136,10 @@ class Step:
 
 
 class StepSidesScreen(F.SidesScreen):
-    """The sides screen in a step: a party fighter's side can't change; the AI toggles go to the campaign at once."""
+    """The sides screen in a step: a party fighter's side can't change; the AI toggles go to the campaign at once.
 
-    def on_input_changed(self, ev: Input.Changed) -> None:
-        """A party fighter's side typed: refused (the step decides it); anyone else's goes to the sides screen."""
-        side = self.app.step.side if ev.input.name in self.app.step.names else None
-        if side is not None and ev.value.strip() != side:
-            ev.prevent_default()
-            ev.input.value = side
-            self.app.notify(SIDES_LOCKED, severity="warning")
-
-    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """The AI checkbox toggled: kept for this fight and, for a party fighter, saved in the campaign."""
-        ev.prevent_default()
-        if ev.value:
-            self.app.auto.add(ev.checkbox.name)
-        else:
-            self.app.auto.discard(ev.checkbox.name)
-        self.app.note_control()
+    The Sides presenter with the locked sides and the control saved (note_control()) after each AI toggle.
+    """
 
 
 class StepApp(F.FightApp):
@@ -229,7 +216,13 @@ class StepApp(F.FightApp):
 
     def action_sides(self) -> None:
         """`g`: the sides screen, with the party's sides locked."""
-        self.push_screen(StepSidesScreen(), lambda _: self.after_sides())
+        sides = FD.Sides(
+            self.fight,
+            locked=dict.fromkeys(self.step.names, self.step.side),
+            locked_note=SIDES_LOCKED,
+            on_ai=self.note_control,
+        )
+        self.push_dialog(StepSidesScreen, sides, lambda _: self.after_sides())
 
     def note_control(self) -> None:
         """Each party fighter's control (the AI or the player) saved in the campaign when it changed."""

@@ -37,7 +37,7 @@ from fights.engine.fightfiles import (
     sheet_name,
 )
 from fights.present.map.draw import legend_text, overview_text, standing
-from fights.present.scenario import scenario_stubs
+from fights.present.scenario import preset_names, scenario_stubs, text_lines  # re-exported: F.text_lines
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -112,11 +112,6 @@ def file_note(path: str, folder: str | Path | None = None) -> str:
     return "" if FN.is_uuid_name(path) else f"  {map_file(path, folder)}"
 
 
-def text_lines(text: str, width: int) -> int:
-    """How many rows `text` takes wrapped at `width` columns (one per line at least)."""
-    return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
-
-
 def map_preview(
     entry: dict,
     chars: list[dict],
@@ -165,12 +160,6 @@ SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"
 def find_scenario(arg: str, folder: str | Path) -> str | None:
     """--scenario PATH|NAME: a file, else a scenario of `folder` whose file stem or `name` matches (any case)."""
     return R.find_scenario(arg, folder)
-
-
-def preset_names(sc: dict) -> list[str]:
-    """The names of the sheets a scenario's presets bring (creatures get unique names when spawned), NPCs' too."""
-    named = [f["name"] for f in sc["fighters"] if f.get("npc")]
-    return named + [n for f in sc["fighters"] if f.get("sheet") and not f.get("npc") and (n := sheet_name(f["sheet"]))]
 
 
 def scenario_setup(

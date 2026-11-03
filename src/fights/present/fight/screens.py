@@ -15,19 +15,27 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
+from fights.engine import ai as AI
+from fights.engine import playout as PO
 from fights.engine import resolve as R
+from fights.engine.fightfiles import map_file
+from fights.engine.state import copy_status
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present.fight.setup import sheet_files
+from fights.present import layout as L
+from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import obj_details, obj_label
-from fights.present.presenter import Presenter
+from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
+from fights.present.map.state import MapState
+from fights.present.presenter import WARNING, Presenter
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from fights.present.fight.logic import FightLogic
 
+SCREEN = (160, 45)  # a dialog's screen until the host says (Resized)
 DIALOG = {"align": "center middle"}  # a dialog's screen: its box in the middle
 LIST_FOCUS = {"border": "round $warning"}  # FightApp's `OptionList:focus` (its CSS for the fight's screens)
 
@@ -505,3 +513,613 @@ def creature_summary(fight: FightLogic, tpl: dict) -> Text:
     else:
         out.append("No creature folder for this fight", "red")
     return out
+
+
+# ---------------------------------------------------------------------------- the map picker
+
+PICK_HINT = "Pick the room: Enter starts on the highlighted map, Esc on the default one"
+
+
+class MapPick(Presenter):
+    """The room for a fresh fight: the maps of the folder with a preview of the highlighted one.
+
+    The maps of the folder (a catalog, R.map_catalog()) listed with their size and file, a preview of the highlighted
+    one (map_preview()), the default arena preselected. Enter (or a click) on a usable map closes with its path; on a
+    broken one it says why and stays. Esc closes with the preselected map. ctrl+q (the app's) quits.
+    """
+
+    HELP_GROUP = "Map pick"
+    MODAL = True
+    BINDINGS = (KY.Binding("escape", "default", "Take the default map"),)
+    LIST = "picklist"
+
+    def __init__(self, fight: FightLogic, maps: list[dict], folder: str | Path | None = None) -> None:
+        """The picker over the catalog `maps` of `fight`, files shown relative to `folder`."""
+        super().__init__()
+        self.fight = fight
+        self.catalog = list(maps)  # not `maps`: a presenter's maps are its MapStates
+        self.folder = folder
+        default = str(R.default_map_path().resolve())
+        usable = [i for i, m in enumerate(self.catalog) if m.get("grid") is not None]
+        self.default = next(
+            (i for i in usable if str(Path(self.catalog[i]["path"]).resolve()) == default),
+            usable[0] if usable else None,
+        )
+        self.highlighted[self.LIST] = self.default
+        self.message = ""  # the status line (a broken map's "can't use")
+        self.shown: Text | None = None  # the preview as last drawn
+        self.drawn: tuple | None = None  # (index, columns, rows) the preview was drawn for
+        self.focused = self.LIST
+
+    def label(self, m: dict) -> Text:
+        """A map's line in the list: name, size and file (not a uuid one; a broken one: unusable)."""
+        file = map_file(m["path"], self.folder)
+        if m.get("grid") is None:
+            return Text(f"{file}  unusable", style="dim")
+        g = m["grid"]
+        return Text(f"{g['name']}  {g['w']}x{g['h']}{file_note(m['path'], self.folder)}")
+
+    @property
+    def current(self) -> dict | None:
+        """The highlighted catalog entry, or None."""
+        i = self.highlighted.get(self.LIST)
+        return self.catalog[i] if i is not None and 0 <= i < len(self.catalog) else None
+
+    def preview_size(self) -> tuple[int, int]:
+        """The preview pane's size in characters (columns, rows), as the screen lays it out."""
+        cols, rows = self.size or SCREEN
+        lay = L.lay_out(self.frame(Text("")), cols, rows, modal=True).of("pickpreview")
+        if lay is None:
+            return 1, 1
+        return max(1, lay.content.width), max(1, lay.content.height)
+
+    def preview(self) -> Text:
+        """The highlighted map's preview at the pane's size (drawn again only when either changed)."""
+        i = self.highlighted.get(self.LIST)
+        cols, rows = self.preview_size()
+        if self.drawn != (i, cols, rows):
+            m = self.current
+            self.drawn = (i, cols, rows)
+            self.shown = (
+                None
+                if m is None
+                else map_preview(m, self.fight.chars, cols, rows, self.folder, tileset=self.fight.tileset)
+            )
+        return self.shown or Text("")
+
+    def view(self) -> K.Root:
+        """The hint, the list beside the preview, and the message line."""
+        return self.frame(self.preview())
+
+    def frame(self, preview: Text) -> K.Root:
+        """The screen with `preview` in the preview pane."""
+        return K.Root(
+            K.Column(
+                K.Static(PICK_HINT, id="pickhead", style={"height": "1", "color": "$text-muted"}),
+                K.Row(
+                    K.OptionList(
+                        id=self.LIST,
+                        options=tuple(K.Option(f"m{i}", self.label(m)) for i, m in enumerate(self.catalog)),
+                        highlighted=self.highlighted.get(self.LIST),
+                        style={"width": "40", "border": "round $secondary"},
+                        focus_style=LIST_FOCUS,
+                    ),
+                    K.Static(
+                        preview,
+                        id="pickpreview",
+                        style={"width": "1fr", "height": "1fr", "border": "round $secondary", "padding": "0 1"},
+                    ),
+                    id="pickpanes",
+                    style={"height": "1fr"},
+                ),
+                K.Static(self.message, id="pickmsg", style={"height": "auto", "color": "$warning"}),
+                id="pickbox",
+                style=box("95%", "90%"),
+            ),
+            style=DIALOG,
+        )
+
+    def say(self, text: str) -> None:
+        """Show `text` on the message line."""
+        self.message = text
+
+    def on_highlighted(self, event: EV.Highlighted) -> None:
+        """A map highlighted: the message line cleared (its preview follows)."""
+        if event.target == self.LIST:
+            self.say("")
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter on a map: closed with its path (a broken one says why)."""
+        if event.target != self.LIST or not event.option:
+            return
+        m = self.catalog[int(event.option[1:])]
+        if m.get("grid") is None:
+            self.say(f"can't use {map_file(m['path'], self.folder)}: {m['error']}")
+            return
+        if self.ctx is not None:
+            self.ctx.pop(m["path"])
+
+    def action_default(self) -> None:
+        """`escape`: closed with the preselected map."""
+        if self.ctx is not None:
+            self.ctx.pop(self.catalog[self.default]["path"] if self.default is not None else None)
+
+
+# ---------------------------------------------------------------------------- placement
+
+MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
+FOOT_MARK = "▒▒"  # the placement screen: a big fighter's footprint under the cursor (its cells but the cursor's)
+PLACE_MAP = "placemap"
+
+
+class Placement(Presenter):
+    """Put fighters on the map one by one, or a side at once in a deploy zone.
+
+    The cursor moves over the free cells, Enter (or a click) places the current one, `a` auto-places the rest, `u`
+    undoes the last one, Esc auto-places the rest. `z` starts a deploy zone: Enter on one corner and on the opposite
+    one places every unplaced fighter of the current one's side in that rectangle (the fight keeps it as the side's
+    zone; both corners on one level), `u` undoes the group, Esc cancels the zone. The map is a window like the fight
+    screen's (one level of a map with levels: `<` / `>`, its title naming it). `entry`: joiners, the cursor starts by
+    an exit (or in their side's zone). Closed with the ids placed by hand.
+    """
+
+    HELP_GROUP = "Placing"
+    MODAL = True
+    BINDINGS = (
+        KY.Binding("a", "auto", "Auto-place the rest"),
+        KY.Binding("u", "undo", "Undo"),
+        KY.Binding("z", "zone", "Zone for the side"),
+        KY.Binding("escape", "escape", "Auto-place the rest", show=False),
+    )
+
+    def __init__(self, fight: FightLogic, names: list[str], *, entry: bool = False) -> None:
+        """The screen of `fight` for the fighters `names` (their ids); `entry`: they are joiners."""
+        super().__init__()
+        self.fight = fight
+        self.names = list(names)
+        self.entry = entry
+        # (ids placed, everyone's status before, the zones before), for undo: one fighter, or a zone's group
+        self.done: list[tuple[list, dict, dict]] = []
+        self.zone_mode = False  # z: the cursor marks a zone's corners
+        self.corner: tuple | None = None  # the zone's first corner, once marked
+        self.note: Text | str = ""
+        self.closed = False
+        self.map = self.add_map(PLACE_MAP, MapState(PLACE_MAP))
+        self.map.on_z = self.action_zone
+        self.map.grid = fight.grid
+        self.map.window = Viewport.whole(fight.grid)
+        self.map.fighters = []
+
+    def placed(self) -> set:
+        """The ids placed so far (by hand or in a zone)."""
+        return {n for d in self.done for n in d[0]}
+
+    @property
+    def current(self) -> dict | None:
+        """The next fighter to place, or None when everyone is placed."""
+        left = [n for n in self.names if n not in self.placed()]
+        return self.fight.by_id(left[0]) if left else None
+
+    def mounted(self) -> None:
+        """The window fitted, the first fighter to place, the map focused."""
+        self.fit_window()
+        self.start()
+        if not self.closed:
+            self.focused = PLACE_MAP
+
+    def handle(self, event: EV.Event) -> bool:
+        """The base's handling; a new size fits the window again."""
+        taken = super().handle(event)
+        if isinstance(event, EV.Resized):
+            self.fit_window()
+        return taken
+
+    def fit_window(self) -> None:
+        """The window for the screen: the box takes up to 90% of the width; the header, messages and legend the rest."""
+        w, h = self.size or (0, 0)
+        if w and h and self.map.window is not None:
+            self.map.window.fit(self.fight.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
+
+    def free(self, c: dict) -> set:
+        """The cells `c` can be placed on (the top-left of their footprint)."""
+        f = self.fight
+        return {x for x in f.grid["cells"] if not R.place_problem(c, x, f.chars, f.grid)}
+
+    def reachable_cells(self, c: dict) -> set:
+        """The cells the cursor may go to: where `c` fits; for a big fighter every free cell (a refusal is said)."""
+        if R.foot(c) == 1:
+            return self.free(c)
+        grid = self.fight.grid
+        return {x for x, e in grid["cells"].items() if not e["blocks"] and not R.occupant(x, self.fight.chars, c)}
+
+    def footprint(self, c: dict) -> dict:
+        """The marks of a big fighter's footprint under the cursor: green where it fits, red where it is refused."""
+        view = self.map
+        if R.foot(c) == 1 or view.cursor is None or self.zone_mode:
+            return {}
+        ok = not R.place_problem(c, view.cursor, self.fight.chars, self.fight.grid)
+        style = "bold green" if ok else "bold red"
+        return {x: (FOOT_MARK, style) for x in R.square(tuple(view.cursor), R.foot(c)) if x != tuple(view.cursor)}
+
+    def finish(self) -> None:
+        """Closed with the ids placed by hand (the fight auto-places whoever is left)."""
+        if self.closed:
+            return
+        self.closed = True
+        if self.ctx is not None:
+            self.ctx.pop(sorted(self.placed(), key=self.names.index))
+
+    def start(self) -> None:
+        """The map set up for the next fighter to place; everyone placed: done."""
+        c = self.current
+        if c is None:
+            self.finish()
+            return
+        view = self.map
+        self.zone_mode, self.corner = False, None
+        view.shade = self.reachable_cells(c)
+        fits = self.free(c)
+        view.cursor = view.home = self.fight.entry_cell(c, fits) if self.entry else self.fight.suggest_cell(c)
+        view.reveal(view.cursor)
+
+    def zone_shown(self, c: dict) -> set:
+        """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
+        view, f = self.map, self.fight
+        if self.zone_mode and self.corner is not None and view.cursor is not None:
+            if R.level_of(self.corner, f.grid) != R.level_of(view.cursor, f.grid):
+                return {self.corner}  # a zone stays on one level: the corner alone
+            rect = PO.zone_rect(self.corner, view.cursor)
+        else:
+            side = AI.side_of(c, f.sides)
+            rect = f.zones.get(side) if side is not None else None
+        if rect is None:
+            return set()
+        return {(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)}
+
+    def head(self, c: dict) -> str:
+        """The header line: whom to place and the keys (in zone mode: the corner to mark)."""
+        f = self.fight
+        if self.zone_mode:
+            head = (
+                f"Zone for {f.side_label(c)}: Enter on {'the opposite corner' if self.corner else 'one corner'}"
+                f"{f' (from {R.fmt_cell(self.corner)})' if self.corner else ''}, Esc cancels"
+            )
+        else:
+            n, i = len(self.names), len(self.placed()) + 1
+            head = (
+                f"Place {c['name']} ({f.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
+                "Enter or a click places, z zone for the side, a auto-places the rest, u undoes the last one, "
+                "Esc = auto-place the rest"
+            )
+        if R.leveled(f.grid):
+            head += ", < / > the level on the left / right"
+        return head
+
+    def drawn(self, c: dict) -> tuple[Text, Text]:
+        """The map's cells and what goes under them (the legend, the off-screen line)."""
+        f, view = self.fight, self.map
+        win = view.window  # (z is the zone here, not the overview)
+        with R.seen_traps(f.traps):
+            cells = map_text(
+                f.grid,
+                f.chars,
+                sides=f.sides,
+                colors=f.side_colors,
+                auto=f.auto,
+                shade=view.shade,
+                cursor=view.cursor,
+                ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in f.chars]),
+                objects=f.session.state.ground,
+                window=win,
+                zone=self.zone_shown(c),
+                tileset=f.tileset,
+                marks=self.footprint(c),
+            )
+            foot = legend_text(
+                f.grid,
+                f.chars,
+                f.sides,
+                f.side_colors,
+                max(2 * win.cols, 24),
+                objects=f.session.state.ground,
+                tileset=f.tileset,
+                level=view.level,
+            )
+        if counts := offscreen(win, f.chars, f.sides):
+            foot.append("\n")
+            foot.append_text(offscreen_text(counts, f.side_colors))
+        return cells, foot
+
+    def map_title(self) -> str:
+        """The map pane's title: the map's name (and level) and the cursor's cell."""
+        cursor = self.map.cursor
+        return self.fight.board.map_title(self.map) + (f"  {R.fmt_cell(cursor, self.fight.grid)}" if cursor else "")
+
+    def view(self) -> K.Root:
+        """The header, the map (its cells over the legend) and the message line."""
+        c = self.current
+        if c is None:
+            cells, foot, head = Text(""), Text(""), ""
+        else:
+            cells, foot = self.drawn(c)
+            head = self.head(c)
+        return K.Root(
+            K.Column(
+                K.Static(Text(head), id="placehead", style={"width": "auto", "max-width": "70"}),
+                K.Pane(
+                    title=self.map_title() if c is not None else "",
+                    body=(
+                        K.Map(text=cells, id=PLACE_MAP, style={"width": "auto", "height": "auto"}),
+                        K.Static(foot, id="placefoot", style={"width": "auto", "height": "auto"}),
+                    ),
+                    id="placepane",
+                    style={"width": "auto", "height": "auto"},
+                ),
+                K.Static(self.note, id="placemsg"),
+                id="placebox",
+                style=box("auto", "auto", **{"max-width": "90%"}),
+            ),
+            style=DIALOG,
+        )
+
+    def say(self, text: str = "", style: str = "red") -> None:
+        """Show `text` on the message line (empty: clear it)."""
+        self.note = Text(text, style=style) if text else ""
+
+    def on_map(self, event: EV.MapEvent) -> None:
+        """Enter or a click on a cell: placed there; Esc on the map: as the screen's Esc."""
+        match event:
+            case EV.MapPicked(_, cell):
+                self.place(cell)
+            case EV.MapCleared():
+                self.action_escape()
+            case EV.ZoneMarked(_, a, b):
+                for corner in (a, b):  # both corners picked, as Enter on each
+                    self.map.cursor = corner
+                    self.place(corner)
+
+    def place(self, cell: tuple[int, int]) -> None:
+        """Enter or a click on `cell`: the current fighter goes there (in zone mode: a corner is marked)."""
+        c, f = self.current, self.fight
+        if c is None:
+            return
+        if self.zone_mode:
+            self.mark_corner(tuple(cell))
+            return
+        snap = {R.fid(x): copy_status(R.st(x)) for x in f.chars}
+        try:
+            f.session.place(c, cell)
+        except ValueError as e:
+            self.say(str(e))
+            return
+        self.done.append(([R.fid(c)], snap, dict(f.zones)))
+        f.log_line(f"{c['name']} placed at {R.fmt_cell(cell)}")
+        f.refresh_status()  # the fight screen behind shows them on the map
+        self.say()
+        self.start()
+
+    def action_zone(self) -> None:
+        """z: mark a deploy zone for the current fighter's side (z again, or Esc, cancels)."""
+        c = self.current
+        if c is None:
+            return
+        if self.zone_mode:
+            self.action_escape()
+            return
+        if AI.side_of(c, self.fight.sides) is None:
+            self.say(f"{c['name']} is on their own: zones are for a side (g sets sides)")
+            return
+        self.zone_mode, self.corner = True, None
+        self.map.shade = {x for x, cell in self.fight.grid["cells"].items() if not cell["blocks"]}
+        self.say("")
+
+    def mark_corner(self, cell: tuple[int, int]) -> None:
+        """A zone corner on `cell`: the first one is kept, the second places the side's unplaced fighters."""
+        if self.corner is None:
+            self.corner = cell
+            return
+        c, f = self.current, self.fight
+        if R.level_of(cell, f.grid) != R.level_of(self.corner, f.grid):
+            first = R.level_name(R.level_of(self.corner, f.grid), f.grid)
+            self.say(f"a zone stays on one level: its first corner is on {first}")
+            return
+        side = AI.side_of(c, f.sides)
+        rect = PO.zone_rect(self.corner, cell)
+        group = [n for n in self.names if n not in self.placed() and AI.side_of(f.by_id(n), f.sides) == side]
+        room = [x for x in PO.zone_cells(rect, f.grid) if not any(R.position(o) == x for o in f.chars if R.on_grid(o))]
+        if len(room) < len(group):
+            self.corner = None
+            self.say(f"the zone holds {len(room)} free cells for {len(group)} fighters: mark a bigger one")
+            return
+        snap = {R.fid(x): copy_status(R.st(x)) for x in f.chars}
+        zones_before = dict(f.zones)
+        f.zones[side] = rect
+        for n in group:
+            f.place_fighter(f.by_id(n))
+        self.done.append((group, snap, zones_before))
+        f.log_line(
+            f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: "
+            + ", ".join(f"{f.by_id(n)['name']} at {R.fmt_cell(R.position(f.by_id(n)))}" for n in group)
+        )
+        f.refresh_status()
+        self.say()
+        self.start()
+
+    def action_undo(self) -> None:
+        """`u`: undo the last placement (one fighter, or a zone's group)."""
+        if self.zone_mode:
+            self.action_escape()
+            return
+        if not self.done:
+            self.say("nothing to undo")
+            return
+        f = self.fight
+        ids, snap, zones = self.done.pop()
+        for x in f.chars:  # back as they were, the ranges the placement changed included
+            if R.fid(x) in snap and R.st(x) != snap[R.fid(x)]:
+                f.session.set_status(x, snap[R.fid(x)])
+        f.zones.clear()
+        f.zones.update(zones)
+        f.log_line(f"{', '.join(f.by_id(i)['name'] for i in ids)} taken off the map again")
+        f.refresh_status()
+        self.start()
+
+    def action_escape(self) -> None:
+        """Esc: cancel the zone being marked, else auto-place the rest."""
+        if self.zone_mode:
+            self.zone_mode, self.corner = False, None
+            c = self.current
+            if c is not None:
+                self.map.shade = self.free(c)
+            self.say("zone cancelled", style="")
+            return
+        self.action_auto()
+
+    def action_auto(self) -> None:
+        """`a`: closed; the fight auto-places whoever is left."""
+        self.finish()
+
+
+# ---------------------------------------------------------------------------- the sides
+
+SIDES_HELP = (
+    "Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
+    "enemy (unconscious, down, dead). Attitude: how the AI plays them (aggressive, defensive, passive, "
+    "avoiding, follow). AI: the AI plays their turns. Esc closes."
+)
+
+
+class Sides(Presenter):
+    """Who is on which side in this fight, how far and how the AI plays each one (lethality, attitude), and who.
+
+    Starts from the sheets' `side` / `lethality` / `attitude`; changes last for this fight only. `locked`: the
+    fighters whose side can't change (a match's participants, a step's party: their side), refused with
+    `locked_note`; `on_ai()`: called after an AI box is toggled (the tournament or campaign saves who plays whom).
+    """
+
+    HELP_GROUP = "Sides"
+    MODAL = True
+    BINDINGS = (KY.Binding("escape", "close", "Close"),)
+
+    def __init__(
+        self,
+        fight: FightLogic,
+        *,
+        locked: dict[str, str] | None = None,
+        locked_note: str = "",
+        on_ai: Callable[[], None] | None = None,
+    ) -> None:
+        """The sides screen of `fight`: a row per fighter, the first side field focused."""
+        super().__init__()
+        self.fight = fight
+        self.locked = dict(locked or {})
+        self.locked_note = locked_note
+        self.on_ai = on_ai
+        self.ids = [R.fid(c) for c in fight.chars]
+        for i, c in enumerate(fight.chars):
+            self.values[f"side{i}"] = AI.side_of(c, fight.sides) or ""
+        self.focused = "side0" if self.ids else None
+
+    def row(self, i: int, c: dict) -> K.Row:
+        """Fighter `c`'s row (the `i`th): their name, side, lethality, attitude and AI box."""
+        f = self.fight
+        return K.Row(
+            K.Static(c["name"], id=f"name{i}", style={"width": "28"}),
+            K.Input(
+                id=f"side{i}",
+                value=self.values[f"side{i}"],
+                placeholder="on their own",
+                compact=True,
+                style={"width": "1fr"},
+            ),
+            K.Select(
+                id=f"leth{i}",
+                options=tuple((x, x) for x in AI.LETHALITY),
+                value=AI.lethality_of(c, f.lethal),
+                allow_blank=False,
+                compact=True,
+                expanded=self.opened.get(f"leth{i}", False),
+                style={"width": "18"},
+            ),
+            K.Select(
+                id=f"att{i}",
+                options=tuple((x, x) for x in AI.ATTITUDES),
+                value=AI.attitude_of(c, f.attitudes),
+                allow_blank=False,
+                compact=True,
+                expanded=self.opened.get(f"att{i}", False),
+                style={"width": "18"},
+            ),
+            K.Checkbox(id=f"ai{i}", label="AI", value=R.fid(c) in f.auto, compact=True, style={"width": "10"}),
+            id=f"siderow{i}",
+            style={"height": "1", "margin": "0 0 1 0"},
+        )
+
+    def view(self) -> K.Root:
+        """The help line and one row per fighter: side, lethality, attitude and AI."""
+        return K.Root(
+            K.Pane(
+                body=(
+                    K.Static(SIDES_HELP, id="sideshelp", style={"color": "$text-muted", "margin": "0 0 1 0"}),
+                    *(self.row(i, c) for i, c in enumerate(self.fight.chars)),
+                ),
+                id="sides",
+                scroll=True,
+                classes="",
+                style={
+                    "width": "110",
+                    "height": "auto",
+                    "max-height": "90%",
+                    "border": "thick $primary",
+                    "background": "$surface",
+                    "padding": "0 1",
+                },
+            ),
+            style=DIALOG,
+        )
+
+    def fid_of(self, cid: str, prefix: str) -> str | None:
+        """The fighter id of component `cid` of a row (`prefix` its kind: side, leth, att, ai), else None."""
+        rest = cid[len(prefix) :]
+        if not cid.startswith(prefix) or not rest.isdigit():
+            return None
+        i = int(rest)
+        return self.ids[i] if i < len(self.ids) else None
+
+    def on_changed(self, event: EV.Changed) -> None:
+        """A side typed (refused for a locked one), a lethality or an attitude picked: kept for this fight."""
+        f = self.fight
+        if (fid := self.fid_of(event.target, "side")) is not None:
+            side = self.locked.get(fid)
+            if side is not None and event.value.strip() != side:
+                self.values[event.target] = side
+                self.notify(self.locked_note, WARNING)
+                return
+            f.set_side(fid, event.value.strip())
+        elif (fid := self.fid_of(event.target, "att")) is not None:
+            if event.value == AI.attitude_of(f.by_id(fid), {}):  # the sheet's own is no override: kept out
+                f.attitudes.pop(fid, None)
+            else:
+                f.attitudes[fid] = event.value
+        elif (fid := self.fid_of(event.target, "leth")) is not None:
+            f.lethal[fid] = event.value
+
+    def on_toggled(self, event: EV.Toggled) -> None:
+        """The AI box toggled: the AI plays the fighter or not."""
+        if (fid := self.fid_of(event.target, "ai")) is None:
+            return
+        if event.on:
+            self.fight.auto.add(fid)
+        else:
+            self.fight.auto.discard(fid)
+        if self.on_ai is not None:
+            self.on_ai()
+
+    def action_close(self) -> None:
+        """`escape`: closed."""
+        if self.ctx is not None:
+            self.ctx.pop(None)
+
+    def leave_field(self) -> None:
+        """Esc in a side field: closed, as the screen's Esc (the field isn't in a pane to go back to)."""
+        self.action_close()

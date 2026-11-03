@@ -4,8 +4,8 @@
 side done through the presenter's context: its parts (fights.present.fight.parts) stand for the widgets, its view
 lays them out as FightApp's compose() and CSS do with screen_layout()'s sizes, the AI's pick is the context's worker
 `ai`, the delay before an auto turn its timer `auto`, `s` and ctrl+c copy through it. The dialogs (placement, the
-sides, the roster, the add-object screen, the target list, the scene tags, the map picker) aren't presenters yet:
-the fight says so, and placement and the map picker fall back to auto-placement and the map given.
+sides, the roster, the add-object screen, the target list, the scene tags, the map picker) are the presenters of
+fights.present.fight.screens, pushed through the context.
 """
 
 from __future__ import annotations
@@ -196,15 +196,19 @@ class FightPresenter(FightLogic, Presenter):
         """Say that a screen of the fight isn't on presenters yet."""
         self.notify(NOT_HERE.format(what), severity=WARNING)
 
-    def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:  # noqa: ARG002  the host's signature
-        """No placement screen yet: everyone in `ids` is placed automatically (`done()`), and the fight says so."""
-        self.not_here("Placement")
-        done()
+    def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:
+        """The placement screen (Placement) for `ids`, then `done()` (whoever is left is auto-placed)."""
+        if self.ctx is not None:
+            self.ctx.push(FD.Placement(self, ids, entry=entry), lambda _placed: done())
+        else:
+            done()
 
     def open_map_pick(self, done: Callable[[str | None], None]) -> None:
-        """No map picker yet: the fight is on the map given (the arena when none is), and the fight says so."""
-        self.not_here("The map picker")
-        done(self.map_path)
+        """The map picker (MapPick) over the catalog; `done(the map picked)`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.MapPick(self, self.map_catalog or [], self.maps_folder), done)
+        else:
+            done(self.map_path)
 
     def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
         """The scene tags dialog (SceneTags); `done(the tags typed, None: cancelled)`."""
@@ -216,9 +220,10 @@ class FightPresenter(FightLogic, Presenter):
         if self.ctx is not None:
             self.ctx.push(FD.TargetPick(self.actions.target_items(), self.target_id), done)
 
-    def open_sides(self, done: Callable[[], None]) -> None:  # noqa: ARG002  the host's signature
-        """No sides screen yet."""
-        self.not_here("The sides screen")
+    def open_sides(self, done: Callable[[], None]) -> None:
+        """The sides screen (Sides), then `done()`."""
+        if self.ctx is not None:
+            self.ctx.push(FD.Sides(self), lambda _: done())
 
     def open_spawn(self) -> None:
         """The add-object screen (Spawn)."""

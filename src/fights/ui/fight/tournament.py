@@ -27,6 +27,7 @@ from textual.widgets import Button, Footer, Header, OptionList, Static
 from textual.widgets.option_list import Option
 
 from fights import fight as F
+from fights.present.fight import screens as FD
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import tournament as T
@@ -116,24 +117,10 @@ def stage_title(state: T.TournamentState, si: int) -> str:
 
 
 class MatchSidesScreen(F.SidesScreen):
-    """The sides screen in a match: the AI toggles go to the tournament at once; a participant's side can't change."""
+    """The sides screen in a match: the AI toggles go to the tournament at once; a participant's side can't change.
 
-    def on_input_changed(self, ev: Input.Changed) -> None:
-        """A participant's side typed: refused (the slots decide it); anyone else's goes to the sides screen."""
-        side = self.app.match.sides.get(ev.input.name)
-        if side is not None and ev.value.strip() != side:
-            ev.prevent_default()
-            ev.input.value = side
-            self.app.notify(SIDES_LOCKED, severity="warning")
-
-    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """The AI checkbox toggled: kept for this fight and, for a participant, saved in the tournament at once."""
-        ev.prevent_default()
-        if ev.value:
-            self.app.auto.add(ev.checkbox.name)
-        else:
-            self.app.auto.discard(ev.checkbox.name)
-        self.app.note_control()
+    The Sides presenter with the locked sides and the control saved (note_control()) after each AI toggle.
+    """
 
 
 class MatchApp(F.FightApp):
@@ -364,7 +351,8 @@ class MatchApp(F.FightApp):
 
     def action_sides(self) -> None:
         """`g`: the sides screen, with the participants' sides locked."""
-        self.push_screen(MatchSidesScreen(), lambda _: self.after_sides())
+        sides = FD.Sides(self.fight, locked=dict(self.match.sides), locked_note=SIDES_LOCKED, on_ai=self.note_control)
+        self.push_dialog(MatchSidesScreen, sides, lambda _: self.after_sides())
 
     def note_control(self) -> None:
         """Each fighter's control (the AI or the player) saved in the tournament when it changed."""

@@ -721,7 +721,7 @@ RECIPES = [
         steps=[
             Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
             Wait(
-                lambda app: app.screen.query_one("#scnmap").border_title.startswith("City Park"),
+                lambda app: (app.screen.query_one("#scnmappane").border_title or "").startswith("City Park"),
                 "the map and briefing of Wolves in the Park",
             ),
         ],
@@ -737,7 +737,7 @@ RECIPES = [
             Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
             Do(fill_slots("Aida Grassi", "Zoie Ross")),
             Wait(
-                lambda app: str(app.screen.query_one("#slotcard").content).startswith("Aida Grassi"),
+                lambda app: str(app.screen.query_one("#slotcardtext").content).startswith("Aida Grassi"),
                 "the Fighter pane on the first slot",
             ),
         ],
