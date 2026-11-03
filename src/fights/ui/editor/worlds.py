@@ -121,6 +121,7 @@ class WorldForm(GroupFields, VerticalScroll):
     at_map = 0  # the map the form shows (an index into `maps`)
     at_place = 0  # the place the form shows
     at_road = 0  # the road the form shows
+    opened: tuple[str, str] | None = None  # what editor --open showed: (place | entry | npc, its id)
 
     @property
     def editor(self) -> EditorApp:
@@ -282,6 +283,43 @@ class WorldForm(GroupFields, VerticalScroll):
         ed.show_json()
         ed.sub_title = f"world: {doc.source.rel}"
         self.world_changed(now=True)
+
+    def open_record(self, rid: str) -> str | None:
+        """The open world's place, entry or NPC `rid` shown and highlighted (editor --open); why not, or None.
+
+        A place: the place shown; an entry: its map shown and its row; an NPC: the NPC shown. The highlighted part is
+        scrolled to and outlined, and `opened` says what it is ((kind, id)).
+        """
+        places = [p.get("id") for p in self.doc.places()]
+        entries = [
+            (k, e.get("id"))
+            for k, m in enumerate(self.doc.maps())
+            for e in m.get("entries") or []
+            if isinstance(e, dict)
+        ]
+        npcs = [n.get("id") for n in self.query_one(NpcSection).npcs()]
+        if rid in places:
+            self.at_place = places.index(rid)
+            kind, box = "place", "#wd-placebox"
+        elif rid in (e for _, e in entries):
+            self.at_map = next(k for k, e in entries if e == rid)
+            kind, box = "entry", "#wd-mapbox"
+        elif rid in npcs:
+            self.query_one(NpcSection).at_npc = npcs.index(rid)
+            kind, box = "npc", "#wd-npcbox"
+        else:
+            return f"{self.data.get('name', self.doc.name)} has no place, entry or NPC {rid!r}"
+        self.refresh_form()
+        self.opened = (kind, rid)
+        target = self.query_one(box)
+        if kind == "entry":
+            target = next(
+                (r for r in self.query(".wdentry") if r.query(Input) and r.query(Input)[0].value == rid), target
+            )
+        target.add_class("opened")
+        target.styles.outline = ("round", "orange")
+        self.call_after_refresh(self.scroll_to_widget, target, top=True)
+        return None
 
     def refresh_form(self) -> None:
         """Every widget from the open world's data."""
