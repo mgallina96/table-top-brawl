@@ -346,6 +346,39 @@ def test_an_edit_is_unsaved_and_its_error_blocks_the_save():
     assert any(e.startswith(f"{o.label}.{a['id']}: ") for e in errors)
 
 
+def test_the_model_saves_without_the_app(tmp_path):
+    """save() writes the changed common file (and its mirror), removes a deleted sheet's file, and leaves nothing
+    unsaved; a map's saved file is forgotten through the hook."""
+    import shutil
+
+    common, fighters, maps = tmp_path / "common", tmp_path / "fighters", tmp_path / "maps"
+    shutil.copytree(R.COMMON_PATH, common)
+    shutil.copytree(R.FIGHTERS_PATH, fighters)
+    shutil.copytree(R.MAPS_PATH, maps)
+    mirror = tmp_path / "refs" / "common_actions"
+    mirror.mkdir(parents=True)
+    m = PM.EditorModel(common, R.COMMON_CREATURES_PATH, fighters, mirror, maps, scenarios=None,
+                       objects=R.COMMON_OBJECTS_PATH, tilesets=T.TILES_PATH, logs=None, tournaments=None,
+                       campaigns=None, worlds=None)
+    forgotten = []
+    m.saving = PM.SaveHooks(forget_map=forgotten.append)
+    o = next(o for o in m.owners if o.scope == "common" and any(a.get("id") == "haymaker" for a in o.actions))
+    next(a for a in o.actions if a["id"] == "haymaker")["cost"] = 4
+    o.source.dirty = True
+    sheet = m.sheet_owners()[0]
+    m.owners.remove(sheet)
+    m.trash.append(sheet)
+    m.maps[0].source.dirty = True
+    saved = m.save()
+    assert o.source.rel in saved and f"{sheet.source.rel} (deleted)" in saved and m.maps[0].source.rel in saved
+    on_disk = json.loads(o.source.path.read_text(encoding="utf-8"))
+    assert next(a["cost"] for a in on_disk["actions"] if a["id"] == "haymaker") == 4
+    assert (mirror / o.source.rel).read_text(encoding="utf-8") == o.source.path.read_text(encoding="utf-8")
+    assert not sheet.source.path.exists()
+    assert forgotten == [m.maps[0].source.path]
+    assert m.unsaved() == set() and m.trash == []
+
+
 def test_the_other_kinds_lint_through_their_hooks():
     m = model()
     doc = m.maps[0]

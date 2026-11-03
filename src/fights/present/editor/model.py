@@ -10,6 +10,8 @@ act on. Nothing in it draws: the Textual editor keeps it as `app.model` and read
 
 from __future__ import annotations
 
+import copy
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +19,7 @@ from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
+from fights.engine import tilesets as T
 from fights.present.editor.docs import (
     load_campaigns,
     load_maps,
@@ -27,6 +30,7 @@ from fights.present.editor.docs import (
     load_tournaments,
     load_worlds,
     whole_file,
+    write_atomic,
 )
 
 if TYPE_CHECKING:
@@ -85,6 +89,19 @@ def _resolve_in(
 def _at(src: Source, key: Path) -> bool:
     """Whether a record's file is `key` (resolved), or was until a move that ctrl+s hasn't made yet."""
     return src.path.resolve() == key or (src.moved_from is not None and src.moved_from.resolve() == key)
+
+
+@dataclass
+class SaveHooks:
+    """What a save asks of the editor around the model: the setting's side, the folders' moves, a map file read anew.
+
+    `inherit`: before_save(), after_save(), remove_inherited(source) (fights.ui.editor.inherit.Inherit);
+    `folders`: before_save(saved), after_save(saved) (Folders); `forget_map`: a saved or removed map file's path.
+    """
+
+    inherit: object | None = None
+    folders: object | None = None
+    forget_map: Callable[[Path], None] | None = None
 
 
 def root_of(folder: str | Path) -> Path:
@@ -147,6 +164,7 @@ class EditorModel:
         self.open_at: str | None = None  # --open world:NAME[/ID]: shown once the editor is up
         self.folders: object | None = None  # the folders and marks (its unsaved() joins the model's)
         self.lint_hooks: dict[str, Callable[[object], tuple[list, list]]] = {}  # list name -> its records' lint
+        self.saving = SaveHooks()  # what save() asks of the editor around it
 
     def reset_open(self) -> None:
         """Nothing open: the action form shown empty, nothing to put a new record next to."""
@@ -232,6 +250,88 @@ class EditorModel:
         if self.folders is not None:
             out |= self.folders.unsaved()  # type: ignore[attr-defined]  # moved files, folders made or removed
         return out | {r.source.rel for r in self.pending_deletes()}
+
+    # ------------------------------------------------------------------ saving
+
+    def save(self) -> list[str]:
+        """Write every changed file and remove the deleted ones (the caller checked blocking_errors()).
+
+        The relative paths written or removed, in order (a removed one says so).
+        """
+        hooks = self.saving
+        inherit, folders = hooks.inherit, hooks.folders
+        if inherit is not None:
+            inherit.before_save()  # type: ignore[attr-defined]  # inherited records' changes: the own folder, or hide
+        saved: list[str] = []
+        for r in self.pending_deletes():
+            self.remove_file(r)
+            saved.append(f"{r.source.rel} (deleted)")
+        sources = [*self.entry_sources(), *(o.source for o in self.owners if o.scope == "sheet")]
+        self.trash.clear()
+        if folders is not None:
+            folders.before_save(saved)  # type: ignore[attr-defined]  # new folders, links rewritten, moved copied
+        for src in sources:
+            if not src.dirty:
+                continue
+            self.save_source(src)
+            src.dirty = False
+            saved.append(src.rel)
+        for o in self.owners:
+            o.new = False
+        self.save_docs(saved)
+        if folders is not None:
+            folders.after_save(saved)  # type: ignore[attr-defined]  # moved files' old copies, emptied folders go
+        if inherit is not None:
+            inherit.after_save()  # type: ignore[attr-defined]  # dropped overrides come back; hides take effect
+        return saved
+
+    def save_docs(self, saved: list[str]) -> None:
+        """save(): the unsaved maps, scenarios, tournaments, campaigns, worlds and tilesets written, into `saved`."""
+        for d in self.maps:
+            if d.source.dirty:
+                self.save_source(d.source)
+                d.source.dirty, d.new = False, False
+                saved.append(d.source.rel)
+        for d in [*self.scenarios, *self.tournaments, *self.campaigns, *self.worlds, *self.tilesets]:
+            if d.source.dirty:
+                self.save_source(d.source)
+                d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
+                saved.append(d.source.rel)
+
+    def save_source(self, src: Source) -> None:
+        """Write `src` to its file (and to the mirror for a common actions or objects file)."""
+        data = self.sheet_to_save(src) if src.kind == "sheet" else src.data
+        text = src.text(data)
+        write_atomic(src.path, text)
+        if src.kind == "common" and self.mirror:
+            write_atomic(Path(self.mirror) / src.rel, text)
+        if src.kind == "objects" and self.objects_mirror:
+            write_atomic(Path(self.objects_mirror) / src.rel, text)
+        if src.kind == "map" and self.saving.forget_map is not None:  # the next load_map() reads the new file
+            self.saving.forget_map(src.path)
+        if src.kind == "tileset":  # the engine and the map drawing load the saved file from now on
+            T.forget(src.path)
+
+    def sheet_to_save(self, src: Source) -> dict:
+        """A sheet as the editor holds it (a definition only; a leftover `current_status` written back as loaded)."""
+        o = next(x for x in self.owners if x.source is src)
+        data = {k: v for k, v in src.data.items() if k not in ("_path", "_id")}
+        o.orig_name = data.get("name", o.orig_name)
+        return data
+
+    def remove_file(self, r: object) -> None:
+        """A deleted sheet's, map's, scenario's or tileset's file removed (an inherited one hidden instead)."""
+        src = r.source  # type: ignore[attr-defined]
+        inherit = self.saving.inherit
+        if inherit is not None and inherit.remove_inherited(src):  # type: ignore[attr-defined]
+            return
+        src.path.unlink(missing_ok=True)
+        if src.moved_from is not None:  # moved, then deleted: the file is still where it was
+            src.moved_from.unlink(missing_ok=True)
+        if src.kind == "map" and self.saving.forget_map is not None:
+            self.saving.forget_map(src.path)
+        if src.kind == "tileset":
+            T.forget(src.path)
 
     # ------------------------------------------------------------------ lint
 

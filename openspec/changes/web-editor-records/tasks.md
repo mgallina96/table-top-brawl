@@ -35,7 +35,7 @@
 - [x] 2.1 `fights.present.editor`: the pure half of `ui/editor/docs.py` (`Source`, `Owner`, `ObjectDoc`, the loaders,
   `get_path()`, `set_path()`, `sorted_actions()`, `numbered()`, `write_atomic()`), the field specs from `fields.py`,
   `step_fields()` and `allowed_kinds()` from `steps.py`, re-exported where they were (a test lists the names)
-- [ ] 2.2 `EditorModel`: the records of every kind, the open record, the trash, `gen`, the caches, `unsaved()`,
+- [x] 2.2 `EditorModel`: the records of every kind, the open record, the trash, `gen`, the caches, `unsaved()`,
   `blocking_errors()` with the map-side lint hook, `save()`, `target_kind()`, `used_by()`, `scenarios_naming()`,
   the scenario lookups the record half uses (`preset_owner()` moved beside it)
 - [ ] 2.3 `Folders` and `LinkRewriter` by `(kind, rel)` and by record; `Inherit` on the model; the tree's nodes and

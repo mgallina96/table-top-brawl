@@ -155,7 +155,7 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_who,
     _summary_zones,
 )
-from fights.present.editor.model import ERRORS_SHOWN, MODE_KIND, EditorModel, root_of
+from fights.present.editor.model import ERRORS_SHOWN, MODE_KIND, EditorModel, SaveHooks, root_of
 from fights.ui.editor.folders import Folders
 from fights.ui.editor.inherit import Inherit
 from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
@@ -1169,25 +1169,8 @@ class EditorApp(App):
             return self.notify(
                 "Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, severity="error", timeout=8
             )
-        self.inherit.before_save()  # inherited records' changes go to the active setting's own folder, or hide
-        saved = []
-        for r in self.pending_deletes():
-            self.remove_file(r)
-            saved.append(f"{r.source.rel} (deleted)")
-        sources = [*self.entry_sources(), *(o.source for o in self.owners if o.scope == "sheet")]
-        self.trash.clear()
-        self.folders.before_save(saved)  # new folders, links to moved files rewritten, moved files copied
-        for src in sources:
-            if not src.dirty:
-                continue
-            self.save_source(src)
-            src.dirty = False
-            saved.append(src.rel)
-        for o in self.owners:
-            o.new = False
-        self._save_docs(saved)
-        self.folders.after_save(saved)  # the moved files' old copies and the emptied folders go
-        self.inherit.after_save()  # dropped overrides bring the inherited record back; hides take effect
+        self.model.saving = SaveHooks(self.inherit, self.folders, self.map_form.forget_map_file)
+        saved = self.model.save()
         if not saved:
             return self.notify("Nothing to save")
         R.reload_library()  # the engine rereads the folders
@@ -1197,59 +1180,6 @@ class EditorApp(App):
         self.show_dirty()
         self.notify("Saved " + ", ".join(saved))
         return None
-
-    def _save_docs(self, saved: list) -> None:
-        """action_save(): the unsaved maps, scenarios and tilesets, written; their files added to `saved`."""
-        for d in self.maps:
-            if d.source.dirty:
-                self.save_source(d.source)
-                d.source.dirty, d.new = False, False
-                saved.append(d.source.rel)
-        for d in [*self.scenarios, *self.tournaments, *self.campaigns, *self.worlds, *self.tilesets]:
-            if d.source.dirty:
-                self.save_source(d.source)
-                d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
-                saved.append(d.source.rel)
-
-    def save_source(self, src: Source) -> None:
-        """Write `src` to its file (and to the mirror for a common actions or objects file)."""
-        data = src.data
-        if src.kind == "sheet":
-            data = self.sheet_to_save(src)
-        text = src.text(data)
-        write_atomic(src.path, text)
-        if src.kind == "common" and self.mirror:
-            write_atomic(Path(self.mirror) / src.rel, text)
-        if src.kind == "objects" and self.objects_mirror:
-            write_atomic(Path(self.objects_mirror) / src.rel, text)
-        if src.kind == "map":  # the next load_map() reads the new file; nothing that refers to the map is touched
-            self.map_form.forget_map_file(src.path)
-        if src.kind == "tileset":  # the engine and the map drawing load the saved file from now on
-            T.forget(src.path)
-
-    def sheet_to_save(self, src: Source) -> dict:
-        """Everything the editor holds, as it holds it.
-
-        Everything the editor holds, as it holds it: a sheet is only a definition (a fight's state lives in its
-        own fight.state). A `current_status` left over from before fight states is written back as loaded.
-        """
-        o = next(x for x in self.owners if x.source is src)
-        data = {k: v for k, v in src.data.items() if k not in ("_path", "_id")}
-        o.orig_name = data.get("name", o.orig_name)
-        return data
-
-    def remove_file(self, r: Owner | MapDoc | ScenarioDoc | TilesetDoc) -> None:
-        """ctrl+s on a deleted sheet, map, scenario or tileset: its file goes, and so do the caches that know it."""
-        src = r.source
-        if self.inherit.remove_inherited(src):  # an inherited record is hidden in the setting, its file kept
-            return
-        src.path.unlink(missing_ok=True)
-        if src.moved_from is not None:  # moved, then deleted: the file is still where it was
-            src.moved_from.unlink(missing_ok=True)
-        if isinstance(r, MapDoc):
-            self.map_form.forget_map_file(src.path)
-        if isinstance(r, TilesetDoc):
-            T.forget(src.path)
 
     def action_quit_safely(self) -> None:
         """ctrl+q: quit, asking first when changes aren't saved."""
