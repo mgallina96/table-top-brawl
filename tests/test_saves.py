@@ -147,10 +147,11 @@ def test_an_ambush_autosaves_when_settled(tmp_path):
 
 def test_a_long_turns_encounter_autosaves_when_settled(tmp_path):
     region = read("maps/ashford_region.json")
-    region["risk"] = ["9" * 16 for _ in region["rows"]]
+    region["risk"] = ["." * 16 for _ in region["rows"]]
+    region["risk"][6] = "....9006" + "." * 8  # as test_rest's road: 20% from 4,6 to 7,6
     region["encounters"] = [{"scenario": "Road Ambush"}]
     chron = start(tmp_path, world=world_with(tmp_path, region_map=region))
-    assert do(chron, {"op": W.MOVE, "to": [6, 6]}, {"encounter": 1, "encounter_pick": 1, "camp_cell": 1}) is None
+    assert do(chron, {"op": W.MOVE, "to": [7, 6]}, {"encounter": 20, "encounter_pick": 1, "camp_cell": 1}) is None
     assert chron.is_encounter() and chron.state["clock"] == 14 and autos(chron) == []
     chron.record_place(WIN, {AIDA_ID: chron.fresh(AIDA_ID)}, {})
     assert autos(chron) == ["auto-day8"]

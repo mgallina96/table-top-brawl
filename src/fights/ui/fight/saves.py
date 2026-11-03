@@ -243,16 +243,24 @@ class SaveKeys:
         self.save_say(SV.saved_words(meta))
         return meta
 
+    def dialog_up(self) -> None:
+        """A screen over the host (a dialog, the Load screen, the slot screen) has the keys: SkipAction."""
+        if len(self.screen_stack) > 1:  # type: ignore[attr-defined]  # the host is an App
+            raise SkipAction
+
     def action_quick_save(self) -> None:
         """F5: the quick-save slot overwritten."""
+        self.dialog_up()
         self.save_now(SV.QUICK)
 
     def action_save_as(self) -> None:
         """ctrl+s: a name asked, then a named save."""
+        self.dialog_up()
         self.push_screen(NameScreen(), lambda name: self.save_now(SV.NAMED, name) if name else None)  # type: ignore[attr-defined]
 
     def action_quick_load(self) -> None:
         """F9: the quick-save loaded ("no quick-save yet" without one; refused while a DM is at the table)."""
+        self.dialog_up()
         if (why := self.load_refusal()) is not None:
             self.save_say(why)
             return
@@ -263,6 +271,7 @@ class SaveKeys:
 
     def action_load_screen(self) -> None:
         """ctrl+l: the Load screen; the save picked there loaded."""
+        self.dialog_up()
         screen = LoadScreen(self.save_folder(), self.load_refusal)
         self.push_screen(screen, lambda sid: self.load_save(sid) if sid else None)  # type: ignore[attr-defined]
 
