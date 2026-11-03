@@ -132,12 +132,12 @@ implementers at `-n 8` at most).
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
 | start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
-| fight, pickers, slots | the fight screen (wave 4 part 2); pickers, slots, dialogs: no | the fight screen: cells equal Textual's (test_fight_parity); the page waits for sign-off | no (the logic shared: the 415 `tui_fight` tests run it) | yes (a turn in Chromium) | see "Wave 4" |
+| fight, pickers, slots | the fight screen (wave 4 part 2); pickers, slots, dialogs: no | the fight screen: cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03) | no (the logic shared: the 415 `tui_fight` tests run it) | yes (a turn in Chromium) | see "Wave 4" |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
 | world, place, peace, trade, talk, journal, saves | | | | | |
 | DM view, DM app | | | | | |
-| editor: records | | | | | |
+| editor: records | actions, fighters, creatures (wave 6 part 4); objects, folders: no | actions, fighters, creatures: cells equal Textual's (test_editor_parity); the side-by-side page signed off (2026-11-03) | partly (`tests/test_editor_presenter.py`) | yes (`tests/test_web_editor.py`) | see wave 6 |
 | editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | | | | | |
 
 ## Risks
@@ -251,8 +251,8 @@ last write, the web host's handle() of the key, Chromium's key to the next paint
 
 The web is faster than headless Textual on every row and its server share for a list move (18 ms median) is under
 the map's (30 ms in wave 3), so no region caching yet; key to paint is past the frame's budget (16.7 ms at p95) on
-both, as in waves 2 and 3 on this VM. The look: `.scratch/web-fight/parity.html` and its `pair-N.png`, for the user's
-sign-off.
+both, as in waves 2 and 3 on this VM. The look: `.scratch/web-fight/parity.html` and its `pair-N.png`, signed off
+(2026-11-03).
 
 ## Open questions for the spike (closed 2026-11-03)
 
