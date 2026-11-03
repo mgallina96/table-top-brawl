@@ -109,7 +109,7 @@ implementers at `-n 8` at most).
 |------|--------|--------------|-------|
 | 0 | `web-spike` | One read-only screen end to end: replaying a fight folder on the fight screen (server, protocol, client, canvas map, font, theme, `←` / `→` stepping). The Textual baseline benchmarks. Go or no-go on look and speed, and the framework choice. **Done (2026-11-03): provisional go, the look waits for its sign-off** (see "Wave 0: the verdict"). | - |
 | 1 | `ui-presenters-core` | The presenter framework in Python (component tree, key routing with binding groups, panel keys, focus and Esc rules, timers on a clock, workers), the Textual adapter, the presenter test harness; the start menu moved onto it in Textual. **Done (2026-11-03)**: `src/fights/present/`, `ui/presenter_host.py`, `tests/present.py`, the start menu's shots unchanged (`docs/dev/presenters.md`) | spike |
-| 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity. **Done (2026-11-03)**: `src/fights/web/host.py`, protocol v1, `fights.present.layout` and `fights.present.render` held cell for cell to Textual by `tests/test_layout_engine.py` and `tests/test_render_parity.py`, `fight --web`, the replay on the host; the look waits for its sign-off (see "Wave 2: the numbers") | 1 |
+| 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity. **Done (2026-11-03)**: `src/fights/web/host.py`, protocol v1, `fights.present.layout` and `fights.present.render` held cell for cell to Textual by `tests/test_layout_engine.py` and `tests/test_render_parity.py`, `fight --web`, the replay on the host; the look signed off (2026-11-03); the key's p95 to measure again on the Windows machine (see "Wave 2: the numbers") | 1 |
 | 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
 | 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5 | 4 |
@@ -131,7 +131,7 @@ implementers at `-n 8` at most).
 
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
-| start menu | yes (wave 1) | cells equal Textual's (wave 2's parity tests); the side-by-side page waits for the sign-off | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
+| start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
 | fight, pickers, slots | | | | | |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
