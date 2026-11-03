@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from conftest import Dice, ScriptedDice, common, initiative, state_of
 from textual.widgets import Button, OptionList
-from tui import ManualTimers, press, settled, start, until
+from fight_harness import HarnessFight, RecordingFight, fight_app, ManualTimers, press, settled, start, until
 
 from fights import fight as F
 from fights.engine import resolve as R
@@ -23,7 +23,7 @@ JAB = {"attack": 9, "defense": 5, "damage": 3}  # a hit for 3
 SIDES = {"A": "players", "B": "dogs", "C": "players"}
 
 
-class App(F.FightApp):
+class App(HarnessFight):
     """FightApp that keeps what it logged and notified."""
 
     def __init__(self, *args, **kw):
@@ -35,9 +35,9 @@ class App(F.FightApp):
         self.logged.append(text)
         super().log_line(text, style)
 
-    def notify(self, message, *, severity="information", **kw):
+    def notify(self, message, severity="information", timeout=None):
         self.notes.append((message, severity))
-        super().notify(message, severity=severity, **kw)
+        super().notify(message, severity, timeout)
 
 
 def place(*placements):

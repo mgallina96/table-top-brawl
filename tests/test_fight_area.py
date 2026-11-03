@@ -14,7 +14,7 @@ from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from test_fight import choose, drive, on_map
-from tui import settled, until
+from fight_harness import settled, until
 
 pytestmark = pytest.mark.tui_fight
 

@@ -18,7 +18,7 @@ from textual.widgets import OptionList
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from conftest import ScriptedDice, action, common, initiative, saved_status, rec, tweak
-from tui import settled, start
+from fight_harness import settled, start
 
 HIT = {"attack": 6, "defense": 5}
 MISS = {"attack": 1, "defense": 10}
@@ -405,7 +405,6 @@ def drive(chars, test, init=()):
     return app
 
 
-@pytest.mark.tui_fight
 class TestTUI:
     def test_choose_picker_and_forced_target(self, make_char):
         a = make_char("A", initiative=9, actions=[{k: v for k, v in compel_action(target="choose", turns=2).items() if k != "source"}])

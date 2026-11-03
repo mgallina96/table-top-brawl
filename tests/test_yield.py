@@ -15,7 +15,7 @@ from textual.widgets import OptionList
 
 from fights.engine import resolve as R
 from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature, rec, put
-from tui import settled, start
+from fight_harness import settled, start
 
 HIT = (6, 5)
 MISS = {"attack": 1, "defense": 10}
@@ -140,7 +140,6 @@ class TestWantsToYield:
         assert "B is no longer compelled" in ev["flags"] and "B:steadied" not in ev["flags"]
 
 
-@pytest.mark.tui_fight
 class TestLogWording:
     def test_steadying_check_is_logged_as_such(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
@@ -257,7 +256,6 @@ async def flee_now(app, pilot, target):
     await settled(pilot)
 
 
-@pytest.mark.tui_fight
 class TestTUI:
     def test_fleeing_the_last_rival_ends_the_fight_and_they_can_come_back(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
@@ -271,11 +269,11 @@ class TestTUI:
             assert app.logged[-1] == (
                 "Fight over: B is the last one in the fight. Press f to bring in a fighter and go on."
             )
-            app.push_screen(__import__("fights.fight", fromlist=["RosterScreen"]).RosterScreen())
+            app.open_roster()
             await settled(pilot)
             roster = app.screen
             assert any(c["name"] == "A" for c, _ in roster.candidates())
-            app.pop_screen()
+            app.screen.ctx.pop(None)
             app.dice = ScriptedDice({"initiative": 5})
             assert app.join(a["_path"], reset=True) is None
             assert not app.over and {c["name"] for c in app.chars} == {"A", "B"}
@@ -306,13 +304,13 @@ class TestTUI:
             app.action_act()
             await settled(pilot)
             assert app.over and [c["name"] for c in app.chars] == ["Wolf 1"]
-            app.push_screen(F.RosterScreen())
+            app.open_roster()
             await settled(pilot)
             assert {c["name"] for c, _ in app.screen.candidates()} == {"Luz", "Irina"}
             ol = app.screen.query_one("#rosterlist", OptionList)
             rows = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
             assert "join:  Luz  (luz.json)" in rows and "join:  Irina  (irina.json)" in rows
-            app.pop_screen()
+            app.screen.ctx.pop(None)
             app.dice = ScriptedDice({"initiative": 5})
             assert app.join(str(sheets / "irina.json"), reset=True) is None  # the fight goes on
             assert not app.over

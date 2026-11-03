@@ -27,7 +27,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import narration as N
 from conftest import use_grid, Dice, ScriptedDice, common, initiative, Ground, made, rec
-from tui import press, settled, start, until
+from fight_harness import HarnessFight, RecordingFight, fight_app, press, settled, start, until
 
 BAR = paths.MAPS / "bar.json"
 PLATE_CELL = (20, 1)
@@ -339,7 +339,7 @@ class TestHiddenTraps:
 # =========================================================================== the fight screen
 
 
-class App(F.FightApp):
+class App(HarnessFight):
     """FightApp that keeps what it logged and every animation it played (with when it started and ended)."""
 
     def __init__(self, *args, **kw):
@@ -353,7 +353,7 @@ class App(F.FightApp):
         super().log_line(text, style)
 
     def after_turn(self, ev, actor):
-        self.ended.append(time.monotonic())
+        self.ended.append(self.harness.now)  # the harness's clock: the motion's frames fall due on it
         super().after_turn(ev, actor)
 
 
@@ -386,7 +386,7 @@ def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
     real = MS.MapState.play  # the motion plays on the map's state (the presenter's; the widget draws it)
 
     def spy(view, anim, done=None):
-        app.played.append((time.monotonic(), M.Animation(anim)))
+        app.played.append((app.harness.now if app.harness else 0.0, M.Animation(anim)))
         real(view, anim, done)
 
     async def go():
@@ -412,9 +412,8 @@ async def dash(app, pilot, to=(6, 4)):
 
 
 class TestScreen:
-    @pytest.mark.tui_fight
     def test_off_by_default(self, scene):
-        assert F.FightApp(scene, "", None).motion is False
+        assert fight_app(scene, "", None).motion is False
 
         async def t(app, pilot):
             await dash(app, pilot)
@@ -423,7 +422,6 @@ class TestScreen:
 
         run(App(scene, "", None), t)
 
-    @pytest.mark.tui_fight
     def test_a_dash_plays_and_ends_on_the_real_state(self, scene, quick, monkeypatch):
         seen = []
         real = F.map_text
@@ -449,7 +447,6 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True), t)
 
-    @pytest.mark.tui_fight
     def test_a_key_finishes_it_and_still_does_its_job(self, scene, slow):
         async def t(app, pilot):
             await dash(app, pilot)
@@ -463,7 +460,6 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True), t)
 
-    @pytest.mark.tui_fight
     def test_a_click_finishes_it(self, scene, slow):
         async def t(app, pilot):
             await dash(app, pilot)
@@ -475,7 +471,6 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True), t)
 
-    @pytest.mark.tui_fight
     def test_dry_runs_are_not_animated(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
@@ -484,7 +479,6 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True), t)
 
-    @pytest.mark.tui_fight
     def test_not_with_the_map_hidden(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
@@ -497,7 +491,6 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True), t)
 
-    @pytest.mark.tui_fight
     def test_the_ai_waits_for_the_motion(self, scene, monkeypatch):
         """B (AI-played) is resolved no earlier than A's animation plus the delay after A's turn was resolved."""
         monkeypatch.setattr(MD, "MOVE_STEP", 0.06)
@@ -507,7 +500,7 @@ class TestScreen:
 
         def spy(*a, **kw):
             out = real(*a, **kw)
-            resolved.append((time.monotonic(), out[1].actor))
+            resolved.append((app.harness.now, out[1].actor))
             return out
 
         monkeypatch.setattr(R, "step", spy)
@@ -524,7 +517,6 @@ class TestScreen:
 
         run(app, t)
 
-    @pytest.mark.tui_fight
     def test_step_finishes_and_plays(self, scene, slow):
         async def t(app, pilot):
             app.auto_paused = True
@@ -538,7 +530,6 @@ class TestScreen:
 
         run(App(scene, "", None, motion=True, auto={"B"}), t)
 
-    @pytest.mark.tui_fight
     def test_z_toggles_it(self, scene):
         async def t(app, pilot):
             assert not app.motion and "motion" not in app.sub_title

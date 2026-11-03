@@ -294,12 +294,13 @@ Presenter.query_one = query_one
 Presenter.query = query
 
 
-class RecordingFight(FightPresenter):
-    """FightPresenter that keeps what it logged and notified (`logged`, `notes`), as the old RecordingApp did."""
+class HarnessFight(FightPresenter):
+    """FightPresenter built from FightApp's arguments, with what the tests read off the app (a test's own subclass).
+
+    A motion's frames are drawn one by one on the harness's clock, as FightApp draws them (`whole_motion` off).
+    """
 
     def __init__(self, chars, env="", seed=None, log_path=None, creature_dir=None, **kw) -> None:
-        self.logged: list[str] = []
-        self.notes: list[tuple[str, str]] = []
         self.harness: Harness | None = None
         if kw.get("delay") is None:
             from fights import fight as F  # noqa: PLC0415  its DELAY, which tests patch
@@ -307,16 +308,15 @@ class RecordingFight(FightPresenter):
             kw["delay"] = F.DELAY
         setup = FightSetup(chars=chars, env=env, seed=seed, log_path=log_path, creature_dir=creature_dir, **kw)
         super().__init__(setup)
-
-    def log_line(self, text, style=""):
-        self.logged.append(text)
-        super().log_line(text, style)
-
-    def notify(self, text, severity="information", timeout=None):
-        self.notes.append((text, severity))
-        super().notify(text, severity, timeout)
+        self.maps["map"].whole_motion = False
 
     # ------------------------------------------------------------------ what the tests read off the app
+    @property
+    def clipboard(self) -> str:
+        """The text copied last (App.clipboard's place: the harness's clipboard)."""
+        h = self.harness
+        return h.clipboard[-1] if h is not None and h.clipboard else ""
+
     @property
     def screen(self):
         """The presenter on top (a dialog's, or this one)."""
@@ -331,7 +331,7 @@ class RecordingFight(FightPresenter):
         harness_for(self).run_workers()
 
     @contextlib.asynccontextmanager
-    async def run_test(self, size=SIZE, **_kw):
+    async def run_test(self, size=SIZE, **_kw):  # noqa: ANN201
         """App.run_test()'s shape: the fight pushed on a Harness of `size`, its pilot yielded."""
         h = harness_for(self, size)  # its workers wait for the test's start() (or settled())
         try:
@@ -339,6 +339,23 @@ class RecordingFight(FightPresenter):
         finally:
             if self.is_running:  # the app's unmount: the round to the narration log, the log file closed
                 self.close()
+
+
+class RecordingFight(HarnessFight):
+    """HarnessFight that keeps what it logged and notified (`logged`, `notes`), as the old RecordingApp did."""
+
+    def __init__(self, *args, **kw) -> None:
+        self.logged: list[str] = []
+        self.notes: list[tuple[str, str]] = []
+        super().__init__(*args, **kw)
+
+    def log_line(self, text, style=""):
+        self.logged.append(text)
+        super().log_line(text, style)
+
+    def notify(self, text, severity="information", timeout=None):
+        self.notes.append((text, severity))
+        super().notify(text, severity, timeout)
 
 
 def fight_app(chars, env="", seed=None, **kw) -> RecordingFight:
@@ -359,6 +376,33 @@ class HarnessPilot:
 
     async def press(self, *keys: str) -> None:
         self.harness.press(*(key_name(k) for k in keys))
+
+    def at(self, widget=None, offset=(0, 0)) -> tuple[int, int]:
+        """The screen cell `offset` from `widget`'s top-left corner (a View, or '#id'; None: the screen's)."""
+        if widget is None:
+            return offset
+        if isinstance(widget, str):
+            widget = query_one(self.harness.presenter, widget)
+        region = widget.region
+        return region.x + offset[0], region.y + offset[1]
+
+    async def mouse_down(self, widget=None, offset=(0, 0), **kw) -> bool:
+        self.harness.mouse_down(*self.at(widget, offset), **kw)
+        return True
+
+    async def mouse_up(self, widget=None, offset=(0, 0), **kw) -> bool:
+        self.harness.mouse_up(*self.at(widget, offset), **kw)
+        return True
+
+    async def hover(self, widget=None, offset=(0, 0)) -> bool:
+        self.harness.mouse_move(*self.at(widget, offset))
+        return True
+
+    async def click(self, widget=None, offset=(0, 0), **_kw) -> bool:
+        if isinstance(widget, str):
+            return await click(self, widget, offset)
+        self.harness.click_at(*self.at(widget, offset))
+        return True
 
     async def pause(self, *_args) -> None:
         self.harness.run_workers()

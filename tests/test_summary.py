@@ -12,10 +12,11 @@ import pytest
 from textual.widgets import OptionList
 
 from fights import fight as F
+from fights.present.fight.screen import FightPresenter
 from fights.engine import narration as N
 from fights.engine import resolve as R
 from conftest import ScriptedDice, action, common, initiative, rec, put
-from tui import press, settled, start
+from fight_harness import press, settled, start
 
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
 
@@ -130,7 +131,6 @@ class TestWording:
         assert text == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."
 
 
-@pytest.mark.tui_fight
 class TestTUI:
     def drive(self, chars, test, init=()):
         from test_fight import RecordingApp
@@ -150,13 +150,13 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1, current={"hp": 0, "conditions": {"down": None}})
         c = make_char("C", initiative=0)
         styles = []
-        orig = F.FightApp.log_line
+        orig = FightPresenter.log_line
 
         def spy(self, text, style=""):
             styles.append((text, style))
             orig(self, text, style)
 
-        monkeypatch.setattr(F.FightApp, "log_line", spy)
+        monkeypatch.setattr(FightPresenter, "log_line", spy)
 
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
@@ -176,6 +176,23 @@ class TestTUI:
 
         self.drive([a, b, c], t, init=(1, 1, 1))
 
+    def textual_drive(self, chars, test, init=()):
+        """drive() on FightApp under the adapter: the log's mouse selection is Textual's (the adapter's tests)."""
+        from test_fight import TextualApp
+        from tui import start as tstart
+
+        app = TextualApp(chars, "", None)
+        app.dice = initiative(chars, init)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await tstart(app, pilot)
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app
+
+    @pytest.mark.tui_fight
     def test_log_text_can_be_selected_and_copied(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
@@ -200,8 +217,9 @@ class TestTUI:
             assert app.clipboard == "[A covers"
             assert app.is_running and app.screen.get_selected_text() is None
 
-        self.drive([a, b], t, init=(1, 1))
+        self.textual_drive([a, b], t, init=(1, 1))
 
+    @pytest.mark.tui_fight
     def test_selection_starting_past_a_short_line(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
@@ -220,7 +238,7 @@ class TestTUI:
                 log.render_line(y)
             assert app.screen.get_selected_text().endswith("a")
 
-        self.drive([a, b], t, init=(1, 1))
+        self.textual_drive([a, b], t, init=(1, 1))
 
     def test_s_copies_the_latest_summary(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
