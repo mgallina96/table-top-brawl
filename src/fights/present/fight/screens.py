@@ -28,7 +28,7 @@ from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import obj_details, obj_label
 from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
 from fights.present.map.state import MapState
-from fights.present.presenter import WARNING, Presenter
+from fights.present.presenter import WARNING, KeysPresenter, Presenter
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -38,6 +38,29 @@ if TYPE_CHECKING:
 SCREEN = (160, 45)  # a dialog's screen until the host says (Resized)
 DIALOG = {"align": "center middle"}  # a dialog's screen: its box in the middle
 LIST_FOCUS = {"border": "round $warning"}  # FightApp's `OptionList:focus` (its CSS for the fight's screens)
+
+
+KEYS = KY.Binding("question_mark", "keys", "Keys", show=False)  # a dialog's ?: its keys, then the fight's
+
+
+class FightDialog(Presenter):
+    """A dialog over the fight (`fight`, its FightLogic): `?` shows its keys first, then the fight's (FightApp's).
+
+    In Textual the app's own `?` answers first (a priority binding); in a text field `?` is typed.
+    """
+
+    MODAL = True
+    fight: FightLogic
+
+    def action_keys(self) -> None:
+        """`?`: the keys screen, this dialog's keys first, then the fight screen's groups."""
+        own = [b for b in self.BINDINGS if b is not KEYS]
+        groups = [(self.HELP_GROUP or "", KY.binding_rows(own))]
+        rows = getattr(self.fight, "key_rows", None)
+        if callable(rows):
+            groups += rows()
+        if self.ctx is not None:
+            self.ctx.push(KeysPresenter(groups))
 
 
 def box(width: str, height: str, **more: str) -> dict[str, str]:
@@ -178,12 +201,12 @@ class SceneTags(Presenter):
         self.action_cancel()
 
 
-class Spawn(Presenter):
+class Spawn(FightDialog):
     """n: pick a common object and drop an instance of it on the ground (the shared pool)."""
 
     HELP_GROUP = "Add object"
     MODAL = True
-    BINDINGS = (KY.Binding("escape", "close", "Close"),)
+    BINDINGS = (KY.Binding("escape", "close", "Close"), KEYS)
     LIST, FIELD = "spawnlist", "spawncell"
 
     def __init__(self, fight: FightLogic) -> None:
@@ -273,7 +296,7 @@ ROSTER_HINT = (
 )
 
 
-class RosterDialog(Presenter):
+class RosterDialog(FightDialog):
     """f: add or remove fighters mid-fight.
 
     Enter on a fighter makes them leave, Enter on a sheet from the sheets folders (or a path typed below) brings it
@@ -289,6 +312,7 @@ class RosterDialog(Presenter):
         KY.Binding("ctrl+r", "toggle_reset", "Toggle reset", show=False),
         KY.Binding("enter", "join_path", "Join the path", show=False),
         *KY.panel_bindings(ROSTER_PANELS),
+        KEYS,
     )
     LIST, FIELD = "rosterlist", "rosterpath"
 
@@ -520,7 +544,7 @@ def creature_summary(fight: FightLogic, tpl: dict) -> Text:
 PICK_HINT = "Pick the room: Enter starts on the highlighted map, Esc on the default one"
 
 
-class MapPick(Presenter):
+class MapPick(FightDialog):
     """The room for a fresh fight: the maps of the folder with a preview of the highlighted one.
 
     The maps of the folder (a catalog, R.map_catalog()) listed with their size and file, a preview of the highlighted
@@ -530,7 +554,7 @@ class MapPick(Presenter):
 
     HELP_GROUP = "Map pick"
     MODAL = True
-    BINDINGS = (KY.Binding("escape", "default", "Take the default map"),)
+    BINDINGS = (KY.Binding("escape", "default", "Take the default map"), KEYS)
     LIST = "picklist"
 
     def __init__(self, fight: FightLogic, maps: list[dict], folder: str | Path | None = None) -> None:
@@ -547,7 +571,7 @@ class MapPick(Presenter):
         )
         self.highlighted[self.LIST] = self.default
         self.message = ""  # the status line (a broken map's "can't use")
-        self.shown: Text | None = None  # the preview as last drawn
+        self.preview_text: Text | None = None  # the preview as last drawn
         self.drawn: tuple | None = None  # (index, columns, rows) the preview was drawn for
         self.focused = self.LIST
 
@@ -580,12 +604,18 @@ class MapPick(Presenter):
         if self.drawn != (i, cols, rows):
             m = self.current
             self.drawn = (i, cols, rows)
-            self.shown = (
+            self.preview_text = (
                 None
                 if m is None
                 else map_preview(m, self.fight.chars, cols, rows, self.folder, tileset=self.fight.tileset)
             )
-        return self.shown or Text("")
+        return self.preview_text or Text("")
+
+    @property
+    def shown(self) -> Text | None:
+        """The preview of the highlighted map, as drawn (None: none highlighted)."""
+        self.preview()
+        return self.preview_text
 
     def view(self) -> K.Root:
         """The hint, the list beside the preview, and the message line."""
@@ -652,7 +682,7 @@ FOOT_MARK = "▒▒"  # the placement screen: a big fighter's footprint under th
 PLACE_MAP = "placemap"
 
 
-class Placement(Presenter):
+class Placement(FightDialog):
     """Put fighters on the map one by one, or a side at once in a deploy zone.
 
     The cursor moves over the free cells, Enter (or a click) places the current one, `a` auto-places the rest, `u`
@@ -670,6 +700,7 @@ class Placement(Presenter):
         KY.Binding("u", "undo", "Undo"),
         KY.Binding("z", "zone", "Zone for the side"),
         KY.Binding("escape", "escape", "Auto-place the rest", show=False),
+        KEYS,
     )
 
     def __init__(self, fight: FightLogic, names: list[str], *, entry: bool = False) -> None:
@@ -989,7 +1020,7 @@ SIDES_HELP = (
 )
 
 
-class Sides(Presenter):
+class Sides(FightDialog):
     """Who is on which side in this fight, how far and how the AI plays each one (lethality, attitude), and who.
 
     Starts from the sheets' `side` / `lethality` / `attitude`; changes last for this fight only. `locked`: the
@@ -999,7 +1030,7 @@ class Sides(Presenter):
 
     HELP_GROUP = "Sides"
     MODAL = True
-    BINDINGS = (KY.Binding("escape", "close", "Close"),)
+    BINDINGS = (KY.Binding("escape", "close", "Close"), KEYS)
 
     def __init__(
         self,

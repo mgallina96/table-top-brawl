@@ -376,7 +376,7 @@ class FightDialog(PresenterModal):
     """
 
     def __getattr__(self, name: str) -> object:
-        """A name the screen hasn't: its presenter's (`screen.current`, `screen.shown`), as the native screen had them."""
+        """A name the screen hasn't: its presenter's (`screen.current`, `screen.shown`), as the native screen's."""
         presenter = self.__dict__.get("presenter")
         if presenter is None or name.startswith("_"):
             raise AttributeError(name)
@@ -405,25 +405,33 @@ def shown_bindings(presenter: type[Presenter]) -> list[BindingType]:
     return [b for b in screen_bindings(presenter) if b.show]
 
 
+def dialog_bindings(presenter: type[Presenter], *leave: str) -> list[BindingType]:
+    """A dialog presenter's bindings as Textual's, as the native screen declared them (the key reference's rows).
+
+    Its `?` is left out (FightApp's own answers it), and the keys `leave` (an Enter the native field submitted).
+    """
+    return [b for b in screen_bindings(presenter) if b.key not in {"question_mark", *leave}]
+
+
 class PlacementScreen(FightDialog):
     """Placing fighters (fights.present.fight.screens.Placement) as FightApp draws it."""
 
     HELP_GROUP = FD.Placement.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.Placement)  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Placement)  # the key reference's rows
 
 
 class MapPickScreen(FightDialog):
     """The map picker (MapPick) as FightApp draws it."""
 
     HELP_GROUP = FD.MapPick.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.MapPick)  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.MapPick)  # the key reference's rows
 
 
 class SidesScreen(FightDialog):
     """The sides screen (Sides) as FightApp draws it: each row's widgets named after its fighter's id."""
 
     HELP_GROUP = FD.Sides.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.Sides)  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Sides)  # the key reference's rows
 
     def on_mount(self) -> None:
         """Each row's field, selects and box carry its fighter's id as their name, as the native screen's did."""
@@ -438,7 +446,7 @@ class RosterScreen(FightDialog):
 
     HELP_GROUP = FD.RosterDialog.HELP_GROUP
     PANELS = FD.RosterDialog.PANELS
-    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.RosterDialog)  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.RosterDialog, "enter")  # the key reference's rows
 
 
 class TargetScreen(FightDialog):
@@ -459,7 +467,7 @@ class SpawnScreen(FightDialog):
     """n's add-object screen (Spawn) as FightApp draws it."""
 
     HELP_GROUP = FD.Spawn.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.Spawn)  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Spawn)  # the key reference's rows
 
 
 def dialog_screen(base: type[PresenterModal], presenter: Presenter) -> PresenterModal:
