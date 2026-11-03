@@ -5,9 +5,15 @@ each entry (session.apply_entry(), the engine's replay), the narrator's line of 
 settings (who the AI plays). `ReplayProgram` is what the web host runs for a tab; its one presenter, `Replay`, holds
 the entry shown and the side colours given out (as FightApp gives them: the roster first, then the map, kept for the
 session), and its view is the fight screen's panes as kit components with explicit sizes in cells (the layout engine
-only places them): the header, the roster, the map (a `MapCells` region the client draws on its canvas), the turn
-panel's border, the details, the log and the footer. `left` / `right` step one entry, `home` / `end` go to the
-opening and the last one.
+only places them): the header, the roster, the map (a `kit.Map` the client draws on its canvas), the turn panel's
+border, the details, the log and the footer. `left` / `right` step one entry, `home` / `end` go to the opening and
+the last one.
+
+The map is interactive: `m` or a click focuses it, and its MapState then takes the map's keys (the cursor over the
+actor's free move, the pans, `z` the overview, `<` / `>` the levels), the pane's subtitle says the cursor's cell
+and what is there, hovering a cell shows its words as a tooltip; Esc gives the keys back. `right` onto a played turn
+plays its animation (build_animation() from the state before the entry to the state after, the outcome re-resolved
+from the recorded dice) and then holds its callouts, as the fight screen does with callouts on.
 
 The layout is the fight screen's own arithmetic (screen_layout()), the roster is roster_text() (the Textual
 RosterPane's function) and the map is map_text() for the window the layout gives: the same functions the Textual
@@ -17,7 +23,7 @@ screen calls, so the two can't drift.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from rich.text import Text
@@ -30,12 +36,27 @@ from fights.engine.state import Command, Defs, FightState
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
+from fights.present.map import (
+    MapState,
+    Viewport,
+    build_animation,
+    callout_frames,
+    callout_specs,
+    describe_cell,
+    map_text,
+    offscreen,
+    offscreen_text,
+    overview_text,
+    palette_of,
+    place_callouts,
+    side_color,
+)
+from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 from fights.ui.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
 from fights.ui.fight.layout import screen_layout
-from fights.ui.fight.roster import roster_text
+from fights.ui.fight.roster import roster_text, side_words
 from fights.ui.fight.text import SUMMARY_STYLE
-from fights.ui.mapview import Viewport, map_text, offscreen, offscreen_text, palette_of
 from fights.ui.panels import title_with_key
 from fights.web import spans as SP
 
@@ -47,6 +68,7 @@ SETTINGS = "fight.settings"  # the fight screen's settings file in the folder (r
 LOG_KEEP = 200  # the log pane keeps the last lines, as the fight screen's strip does
 DETAIL_SHARE = 0.4  # the details' share of the work row when stacked under the turn panel (fight.py's DETAIL_STACKED)
 TURN_TOP = 1  # the turn panel's first row holds the target selector: the action list's border starts under it
+MAP_ID = "mapcells"  # the map component's id (the pane's is MAP's, "map")
 
 
 @dataclass
@@ -58,6 +80,7 @@ class ReplayData:
     states: list[FightState]  # the opening, then the state after each entry
     lines: list[list[Text]]  # the log lines each entry adds (the narrator's line of a played turn)
     auto: frozenset[str] = frozenset()
+    outcomes: list = field(default_factory=list)  # each entry's re-resolved outcome (None: not a played turn)
 
     @classmethod
     def load(cls, folder: str | Path) -> ReplayData:
@@ -71,12 +94,14 @@ class ReplayData:
         grid = R.load_map(head["map"]) if head.get("map") and Path(head["map"]).is_file() else R.default_grid()
         sheets = {i: R.load(p) for i, p in head.get("sheets", {}).items()}
         state = S.state_from_record(head["opening"], Defs(sheets, R.library(), grid), S.COMMANDS)
-        states, lines = [state], [[]]
+        states, lines, outcomes = [state], [[]], [None]
         for e in entries:
-            lines.append(_entry_lines(state, e))
+            out = _outcome(state, e)
+            outcomes.append(out)
+            lines.append([Text(f"[{N.summary(out)}]", style=SUMMARY_STYLE)] if out is not None else [])
             state = S.apply_entry(state, e)
             states.append(state)
-        return cls(folder, entries, states, lines, _auto(folder))
+        return cls(folder, entries, states, lines, _auto(folder), outcomes)
 
     @property
     def count(self) -> int:
@@ -93,17 +118,20 @@ def _auto(folder: Path) -> frozenset[str]:
     return frozenset(data.get("auto") or ())
 
 
-def _entry_lines(before: FightState, e: dict) -> list[Text]:
-    """The log lines entry `e` adds: a played turn's narrator line (a `say` entry goes to narration.txt, not here)."""
+def _outcome(before: FightState, e: dict) -> object | None:
+    """A played turn's outcome, re-resolved from its recorded dice (None: not an `act`, or it doesn't resolve).
+
+    Its narrator's line is the log line the entry adds (a `say` entry goes to narration.txt, not here).
+    """
     if e["op"] != "act":
-        return []
+        return None
     command = Command.from_record(e["command"], before.defs.grid)
     dice = S.ReplayDice(e.get("dice", []), f"replay: entry {e.get('n')}")
     try:
         _state, out = (R.resolve if e.get("cleanup") is False else R.step)(before, command, dice)
     except KeyError, ValueError, S.ReplayError, D.UnscriptedRoll:
-        return []
-    return [Text(f"[{N.summary(out)}]", style=SUMMARY_STYLE)]
+        return None
+    return out
 
 
 def _pane(width: int, height: int, border: str, padding: str) -> dict[str, str]:
@@ -119,6 +147,7 @@ class Replay(Presenter):
         KY.Binding("right", "step(1)", "Forward"),
         KY.Binding("home", "opening", "Opening"),
         KY.Binding("end", "last", "Last"),
+        KY.Binding("m", f"focus_panel({MAP_ID!r})", "Map", show=False),
     )
 
     def __init__(self, data: ReplayData, entry: int = -1, size: tuple[int, int] = DEFAULT_SIZE) -> None:
@@ -128,7 +157,12 @@ class Replay(Presenter):
         self.entry = data.count if entry < 0 else entry
         self.size = size
         self.colors: dict = {}
-        self.shown: tuple[tuple, K.Root] | None = None  # the last view, with the entry and size it shows
+        self.shown: tuple[tuple, dict] | None = None  # the last view's panes but the map, with the entry and size
+        self.tooltip: str | None = None  # the hovered cell's words
+        self.calls: list = []  # the callouts of the turn being animated (held once its motion is done)
+        self.frame_shade: set = set()  # the shading the client shows when a motion starts (its frames keep it)
+        self.map_at: tuple | None = None  # the entry and size the map's state was set for
+        self.add_map(MAP_ID, MapState())
         self.give_colours()
 
     def handle(self, event: EV.Event) -> bool:
@@ -205,13 +239,32 @@ class Replay(Presenter):
             auto=self.data.auto,
         )
 
-    def map_text(self, chars: list, actor: dict | None) -> tuple[Text, Viewport]:
-        """The state shown drawn in the layout's window by mapview's map drawing, the actor's free move shaded."""
+    def traps(self) -> dict:
+        """The fight's traps at the entry shown, as the map's drawing sees them."""
+        traps = self.state().traps
+        return {"spent": traps.spent, "revealed": traps.revealed}
+
+    def shade(self, chars: list, actor: dict | None) -> set:
+        """The actor's free move (the cells the map's cursor may go to)."""
+        state = self.state()
+        if actor is None or not R.on_grid(actor):
+            return set()
+        return set(R.reachable(actor, chars, state.defs.grid, state.sides))
+
+    def map_text(
+        self, chars: list, actor: dict | None, win: Viewport | None = None, frame: object = None
+    ) -> tuple[Text, Viewport]:
+        """The state shown drawn in the window (the layout's, by default), the actor's free move shaded.
+
+        With the map focused, its cursor; a motion's `frame`: that frame, without the shading, with its callouts.
+        """
         state = self.state()
         grid = state.defs.grid
-        win = self.window(actor)
-        shade = R.reachable(actor, chars, grid, state.sides) if actor is not None and R.on_grid(actor) else ()
-        with R.seen_traps({"spent": state.traps.spent, "revealed": state.traps.revealed}):
+        win = self.window(actor) if win is None else win
+        m = self.maps[MAP_ID]
+        shade = self.frame_shade if frame is not None else self.shade(chars, actor)  # frames: the shading shown
+        calls = frame.calls if frame is not None else m.held  # type: ignore[attr-defined]
+        with R.seen_traps(self.traps()):
             text = map_text(
                 grid,
                 chars,
@@ -220,9 +273,12 @@ class Replay(Presenter):
                 actor=actor,
                 auto=self.data.auto,
                 shade=shade,
+                cursor=m.cursor if self.focused == MAP_ID and frame is None else None,
                 objects=state.ground,
                 window=win,
                 tileset=TILESET,
+                frame=frame,  # type: ignore[arg-type]
+                callouts=place_callouts(calls, grid, win) if calls else None,
             )
         return text, win
 
@@ -261,10 +317,21 @@ class Replay(Presenter):
         key = (self.entry, self.size)
         if self.shown is None or self.shown[0] != key:
             self.shown = (key, self.build())
-        return self.shown[1]
+        parts = self.shown[1]
+        chars, actor, sizes = parts["chars"], parts["actor"], parts["sizes"]
+        column = K.Column(
+            self._map(chars, actor, sizes, parts["right"]),
+            parts["work"],
+            id="right",
+            style={"width": str(parts["right"]), "height": str(sizes["main"])},
+        )
+        body = K.Column(
+            K.Row(parts["roster"], column, id="top", style={"height": str(sizes["main"])}), parts["log"], id="body"
+        )
+        return K.Root(K.Header(title=TITLE, sub_title=self.subtitle()), body, K.Footer())
 
-    def build(self) -> K.Root:
-        """The view of the entry shown at the size."""
+    def build(self) -> dict:
+        """The panes of the entry shown at the size but the map (built for each view: its state moves)."""
         chars = self.state().scene()
         actor = self.actor(chars)
         sizes = self.layout()
@@ -277,33 +344,98 @@ class Replay(Presenter):
             id="side",
             style=_pane(side, main, "$secondary", "0 1 0 1"),
         )
-        column = K.Column(
-            self._map(chars, actor, sizes, right),
-            self._work(sizes, right),
-            id="right",
-            style={"width": str(right), "height": str(main)},
-        )
-        body = K.Column(
-            K.Row(roster, column, id="top", style={"height": str(main)}), self._log(cols, sizes["log"]), id="body"
-        )
-        return K.Root(K.Header(title=TITLE, sub_title=self.subtitle()), body, K.Footer())
+        return {
+            "chars": chars,
+            "actor": actor,
+            "sizes": sizes,
+            "right": right,
+            "roster": roster,
+            "work": self._work(sizes, right),
+            "log": self._log(cols, sizes["log"]),
+        }
+
+    def sync_map(self, chars: list, actor: dict | None) -> MapState:
+        """The map's state for the entry shown and the size: its window on the actor, the free move, the fighters.
+
+        Set again only when the entry or the size changed (the window the map's keys moved is kept till then).
+        """
+        m = self.maps[MAP_ID]
+        if self.map_at == (self.entry, self.size):
+            return m
+        self.map_at = (self.entry, self.size)
+        grid = self.state().defs.grid
+        cols, rows = self.layout()["window"]
+        m.grid = grid
+        m.window = self.window(actor)
+        m.pad = (cols - m.window.cols, (rows - m.window.rows) // 2)  # a map smaller than the window, centred
+        m.shade = self.shade(chars, actor)
+        m.home = m.actor = R.position(actor) if actor is not None and R.on_grid(actor) else None
+        by_id = {R.fid(c): c for c in chars}
+        m.fighters = [R.position(by_id[i]) for i in self.order(chars) if i in by_id and R.on_grid(by_id[i])]
+        m.jumped = None
+        m.cursor = None
+        if self.focused == MAP_ID:
+            m.focus()
+        return m
 
     def _map(self, chars: list, actor: dict | None, sizes: dict, width: int) -> K.Pane:
-        """The map pane: its border and title, the window's cells and where they sit, the off-screen line."""
-        text, win = self.map_text(chars, actor)
+        """The map pane: its border, title and subtitle (the cursor's cell), the map, the off-screen line."""
+        m = self.sync_map(chars, actor)
         cols, rows = sizes["window"]
-        offset = (cols - win.cols, (rows - win.rows) // 2)  # a map smaller than the window, centred (fit_window())
-        counts = offscreen(win, chars, self.state().sides, actor)
+        focused = self.focused == MAP_ID
+
+        def detail(frame: object) -> Text:
+            return self.map_text(chars, actor, m.window, frame)[0]
+
+        def overview() -> tuple[Text, int]:
+            state = self.state()
+            return overview_text(
+                state.defs.grid,
+                chars,
+                sides=state.sides,
+                colors=self.colors,
+                actor=actor,
+                window=m.window,
+                cursor=m.ov_cursor,
+                cols=2 * cols,
+                rows=rows,
+                tileset=TILESET,
+            )
+
+        comp = map_component(m, detail, overview, focused=focused, tooltip=self.tooltip, style={"height": str(rows)})
+        counts = offscreen(m.window, chars, self.state().sides, actor)
         foot = offscreen_text(counts, self.colors, 2 * cols) if counts else Text("")
         return K.Pane(
             title=title_with_key(MAP, title=self.state().defs.grid["name"]),
-            body=(
-                K.MapCells(cells=SP.cells(text), offset=offset, id="mapcells", style={"height": str(rows)}),
-                K.Static(foot, id="mapfoot"),
-            ),
+            body=(comp, K.Static(foot, id="mapfoot")),
             id="map",
             style=_pane(width, sizes["map"], "$primary", "0 1"),
+            subtitle=self.map_subtitle(chars) if focused else "",
         )
+
+    def map_subtitle(self, chars: list) -> str:
+        """The map pane's subtitle while it is focused: the cursor's cell and what is there (the fight screen's)."""
+        m = self.maps[MAP_ID]
+        if m.overview:
+            s = m.ov_scale
+            return f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells" + (
+                " (braille)" if getattr(s, "mode", "half") == "braille" else ""
+            )
+        if m.cursor is None:
+            return ""
+        sub = "go to " + R.fmt_cell(m.cursor)
+        if what := self.describe(chars, m.cursor, short=True):
+            sub += f" · {what}"
+        return sub
+
+    def describe(self, chars: list, cell: tuple, *, short: bool = False) -> str | None:
+        """What a cell of the map is (describe_cell(), the fight screen's words)."""
+        state = self.state()
+        sides = state.sides
+        with R.seen_traps(self.traps()):
+            return describe_cell(
+                state.defs.grid, cell, chars, state.ground, self.traps(), lambda c: side_words(c, sides), short=short
+            )
 
     def _work(self, sizes: dict, right: int) -> K.Component:
         """The turn panel (its action list's border) and the details, side by side or stacked, under the map."""
@@ -347,8 +479,64 @@ class Replay(Presenter):
         self.size = (max(MIN_SIZE[0], int(cols)), max(MIN_SIZE[1], int(rows)))
 
     def action_step(self, by: int) -> None:
-        """← and →: one entry back or on."""
+        """← and →: one entry back or on; on onto a played turn plays its animation (then holds its callouts)."""
+        was = self.entry
         self.show(self.entry + by)
+        if by == 1 and self.entry == was + 1:
+            self.animate()
+
+    def animate(self) -> None:
+        """The animation of the entry just stepped onto, when it played a turn (none otherwise)."""
+        out = self.data.outcomes[self.entry] if self.entry < len(self.data.outcomes) else None
+        if out is None:
+            return
+        before = self.data.states[self.entry - 1].scene()
+        chars = self.state().scene()
+        grid = self.state().defs.grid
+        m = self.sync_map(chars, self.actor(chars))
+        anim = build_animation(out, before, chars, grid, tileset=TILESET, objects=self.state().ground)
+        self.calls = self.turn_callouts(out, before, chars)
+        self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only
+        self.frame_shade = self.shade(before, self.actor(before))
+        self.entry += 1
+        callout_frames(anim, self.calls)
+        m.play(anim)
+
+    def turn_callouts(self, out: object, before: list, chars: list) -> list:
+        """The callouts of the played turn shown, as the fight screen gives them.
+
+        callout_specs(): the actor's and the target's cells as they ended, the hit in the actor's side colour.
+        """
+        entry = self.data.entries[self.entry - 1]
+        actor_id = entry["command"]["actor"]
+        actor = next((c for c in before if R.fid(c) == actor_id), None)
+        if actor is None:
+            return []
+
+        def cell(fid: str | None) -> tuple | None:
+            c = next((x for x in chars if R.fid(x) == fid), None)
+            if c is None:
+                return None
+            return R.position(c) or (tuple(R.st(c)["died_at"]) if R.st(c).get("died_at") else None)
+
+        try:
+            action = R.find_action(actor, entry["command"]["action"])
+        except KeyError, ValueError:
+            action = None
+        colour = side_color(actor, self.state().sides, self.colors, palette_of(TILESET))
+        return callout_specs(out, cell(actor_id), cell(getattr(out, "target", None)), colour, action)  # type: ignore[arg-type]
+
+    def on_map(self, event: EV.MapEvent) -> None:
+        """The map's events: a hovered cell's words, Esc giving the keys back, the held callouts after a motion."""
+        m = self.maps[MAP_ID]
+        if isinstance(event, EV.CellHovered):
+            chars = self.state().scene()
+            self.tooltip = None if event.cell is None else self.describe(chars, event.cell)
+        elif isinstance(event, EV.MapCleared):
+            self.focused = None  # Esc: the keys back to the viewer (← and → step again)
+        elif isinstance(event, EV.MotionDone) and self.calls:
+            calls, self.calls = self.calls, []
+            m.hold_callouts(calls)
 
     def action_opening(self) -> None:
         """Home: the opening."""

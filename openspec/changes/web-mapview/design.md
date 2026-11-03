@@ -140,3 +140,33 @@ state's.
 ## Migration Plan
 
 None for data. The Textual widgets keep their behaviour; the web viewer's map gains its keys.
+
+## What changed in practice
+
+- **One drawing module, not three.** The drawing half of `ui/mapview.py` is mutually dependent (map_text() needs the
+  Viewport and the callouts, the overview needs the side colours, the callouts need the Viewport), so it moved whole
+  to `fights.present.map.draw`; `state.py` holds `MapState` and `MAP_BINDINGS`, `describe.py` `describe_cell()` (with
+  `out_label()` and `risk_text()`, re-exported by `ui/fight/text.py`), `view.py` `map_component()` (a MapState drawn
+  as a `kit.Map`, a motion's frames drawn once). `ui/mapview.py` re-exports by copying the drawing module's
+  namespace, private names included (`M._mix`).
+- **Patched constants.** `test_motion.py` and `test_callouts.py` patched `MOVE_STEP`, `FLASH`, `CALLOUT_HOLD` ... on
+  `fights.ui.mapview`; they now patch `fights.present.map.draw`, the module that reads them (the house rule in
+  `docs/dev/ui.md`). Their assertions are unchanged.
+- **FittedMap's blur.** Textual runs a handler of every class in the MRO, so FittedMap's `on_blur` was followed by
+  MapView's: the editor's maps did drop their cursor on blur. `MapState.keep_cursor` exists for presenters, and
+  FittedMap leaves it off to keep its behaviour. The anchor is dropped on every level change (a MapView that isn't
+  a FittedMap never sets one), so no flag is needed for it.
+- **Events through an outbox.** MapState gives its events to `emit` (by default its `outbox`); a presenter drains its
+  maps' outboxes (`Presenter.drain_maps()`) after a key, a mouse event or a map timer. Its timers go through the
+  context as `Timer("map:<id>:<kind>")`, so the harness's clock and the web loop run them unchanged.
+- **The tooltip's width.** Textual 8.2's Tooltip has `max-width: 40`, not 60.
+- **`Pane.subtitle`** was added to the kit (the map's cursor line is the pane's border subtitle, right-aligned as
+  Textual draws it), drawn by the renderer and set by the adapter.
+- **`Presenter.focused` is a property**: a map focused or left by any path (a click, Tab, a panel key, a hook)
+  runs MapState's focus() / blur(), as MapView's on_focus / on_blur.
+- **A motion's after-cells.** The server sends `play` before the patch and takes that map's cells out of the patch.
+  The cells the frames touched are sent again only when a key or a press cut the motion short (a motion that ends
+  on its timer leaves the client on its after-cells already); the client finishes a motion only on a message with
+  non-empty cells for that map (every patch carries an entry per map region, empty when nothing changed).
+- **The viewer's frames keep the shading of the entry before**, so each frame changes the walker's cells only; the
+  after-cells bring the new entry's shading.

@@ -1,13 +1,15 @@
 <script lang="ts">
   // The web client: measure a cell, connect (hello with the session id, the token and the size), paint the regions
-  // the server sends (a map region's cells on a canvas), send keys, typed text, the mouse as cells and resizes, and
-  // reconnect when the socket drops. It knows nothing of components: every cell is the server's.
+  // the server sends (a map region's cells on a canvas, its motion's frames played on the display's frames), send
+  // keys, typed text, the mouse as cells (with its modifiers) and resizes, and reconnect when the socket drops. It
+  // knows nothing of components: every cell is the server's.
   import { onMount, tick } from "svelte";
   import Region from "./Region.svelte";
   import { CellGrid, MapCanvas, type Metrics } from "./grid";
-  import { MoveCoalescer, cellAt, keyMessage } from "./input";
-  import { BAD_TOKEN, type Region as RegionData, type ServerMessage } from "./protocol";
-  import { drawn, keySent, resizeSent, timings } from "./timing";
+  import { MoveCoalescer, cellAt, keyMessage, modifiers } from "./input";
+  import { Player } from "./player";
+  import { BAD_TOKEN, type CellPatch, type PlayFrame, type Region as RegionData, type ServerMessage } from "./protocol";
+  import { drawn, framePainted, keySent, resizeSent, timings } from "./timing";
 
   const FONT = "'Fira Code', monospace";
   const SESSION_KEY = "fights-session";
@@ -19,11 +21,13 @@
 
   const canvases = new Map<string, HTMLCanvasElement>();
   const maps = new Map<string, { grid: CellGrid; canvas: MapCanvas }>();
+  const players = new Map<string, Player>();
   let metrics: Metrics | null = null;
   let socket: WebSocket | null = null;
   let size: [number, number] = [0, 0];
   let ended = false;
-  const moves = new MoveCoalescer((cell) => send({ type: "mouse", action: "move", cell }));
+  let held = {}; // the modifiers of the last mouse move
+  const moves = new MoveCoalescer((cell) => send({ type: "mouse", action: "move", cell, ...held }));
 
   function measure(): Metrics {
     const r = measureEl!.getBoundingClientRect();
@@ -78,12 +82,40 @@
       }
       m.grid.set(r.map.cells);
       const bg = r.lines[r.map.at[1]]?.[0]?.[1]?.bg ?? "#121212";
-      m.canvas.setup(metrics, r.map.frame[0], r.map.frame[1], r.map.offset, bg);
+      m.canvas.setup(metrics, r.map.frame[0], r.map.frame[1], r.map.offset, bg, r.map.width ?? 2);
       m.canvas.drawAll(m.grid);
     }
   }
 
+  /** Finish the motion playing on map `id` (a message touches its cells): the grid as the server holds it. */
+  function settle(id: string): void {
+    players.get(id)?.finish();
+  }
+
+  /** A `play`: the region's frames on the display's frames, then the cells after the last. */
+  function play(id: string, frames: PlayFrame[], after: CellPatch[]): void {
+    const m = maps.get(id);
+    if (!m) return;
+    let player = players.get(id);
+    if (!player) {
+      player = new Player(
+        (cells) => {
+          const now = maps.get(id);
+          if (now) now.canvas.drawCells(now.grid, now.grid.apply(cells));
+        },
+        (fn) => requestAnimationFrame(fn),
+        framePainted,
+      );
+      players.set(id, player);
+    }
+    player.play(frames, after);
+  }
+
   async function onMessage(msg: ServerMessage): Promise<void> {
+    if (msg.type === "play") {
+      play(msg.region, msg.frames, msg.after);
+      return;
+    }
     if (msg.type === "error") {
       console.warn("server:", msg.message);
       return;
@@ -95,6 +127,7 @@
       return;
     }
     if (msg.type === "view") {
+      for (const id of players.keys()) settle(id);
       if (msg.session) sessionStorage.setItem(SESSION_KEY, msg.session);
       regions = msg.regions;
       await tick();
@@ -102,6 +135,8 @@
       drawn("view");
       return;
     }
+    const touched = Object.entries(msg.cells).filter(([, c]) => c.length).map(([id]) => id);
+    for (const id of [...touched, ...msg.regions.map((r) => r.id), ...msg.remove]) settle(id);
     const byId = new Map(regions.map((r) => [r.id, r]));
     for (const id of msg.remove) byId.delete(id);
     const whole = new Set<string>();
@@ -183,11 +218,12 @@
 
   function onMouse(action: "down" | "up", ev: MouseEvent): void {
     const at = cell(ev);
-    if (at) send({ type: "mouse", action, cell: at, button: ev.button });
+    if (at) send({ type: "mouse", action, cell: at, button: ev.button, ...modifiers(ev) });
   }
 
   function onMove(ev: MouseEvent): void {
     const at = cell(ev);
+    held = modifiers(ev);
     if (at) moves.move(at);
   }
 
@@ -195,7 +231,7 @@
     const at = cell(ev);
     if (!at || !ev.deltaY) return;
     ev.preventDefault();
-    send({ type: "mouse", action: "wheel", cell: at, dy: ev.deltaY > 0 ? 1 : -1 });
+    send({ type: "mouse", action: "wheel", cell: at, dy: ev.deltaY > 0 ? 1 : -1, ...modifiers(ev) });
   }
 
   onMount(() => {

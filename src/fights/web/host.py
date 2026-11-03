@@ -36,16 +36,19 @@ from fights.present import kit as K
 from fights.present import layout as L
 from fights.present import render as RD
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.web import spans as SP
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from concurrent.futures import ThreadPoolExecutor
 
-PROTOCOL = 1
+PROTOCOL = "1.1"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client
 WHEEL_LINES = 3  # a wheel turn scrolls three lines, as Textual's
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
+TOOLTIP = "tooltip"  # the region of a map's tooltip, painted over the map's canvas
+MODIFIERS = ("shift", "ctrl", "alt")
 REGION_KINDS = frozenset({"header", "footer", "static", "button", "options", "selection", "input", "map"})
 SCREEN = "screen"  # the region of the screen's own cells
 COVERED = RD.Cell(" ", "#000000", "#000000")  # a screen cell under a component's region (never seen)
@@ -73,6 +76,18 @@ def spans_of(cells: list[RD.Cell]) -> list[list]:
             out.append([c.char, style_of(c)])
         last = c
     return out
+
+
+@dataclass(frozen=True)
+class Mouse:
+    """A mouse message as the host read it: the action, the cell, the wheel's direction, the modifiers."""
+
+    action: str
+    cell: tuple[int, int]
+    direction: int = 1
+    shift: bool = False
+    ctrl: bool = False
+    alt: bool = False
 
 
 @dataclass
@@ -165,6 +180,11 @@ class Session:
         self.screen_key: tuple | None = None
         self.used = clock()
         self.press_at: tuple[str, int | None] | None = None
+        self.mouse_seen: Mouse | None = None  # the last mouse message, as read
+        self.plays: list[dict] = []  # `play` messages to send before the next frame's
+        self.motions: dict[str, int] = {}  # each map region's motion last sent as a `play`
+        self.played: dict[str, set[tuple[int, int]]] = {}  # the cells a region's frames touched, while they may show
+        self.cut_short = False  # a key or a press ended a motion: the next patch sends the cells its frames touched
         self.push(program.first(), None, None)
 
     @staticmethod
@@ -302,7 +322,19 @@ class Session:
     def changed(self) -> None:
         """Something changed with no message from the tab: what to draw goes out (when a tab is connected)."""
         if self.send is not None:
-            self.send(self.frame())
+            main = self.frame()
+            for play in self.take_plays():
+                self.send(play)
+            self.send(main)
+
+    def take_plays(self) -> list[dict]:
+        """The `play` messages the last frame made (they go out before it), and none kept."""
+        out, self.plays = self.plays, []
+        return out
+
+    def playing(self) -> bool:
+        """Whether a map of the top presenter is playing a motion."""
+        return any(state.playing for state in self.presenter.maps.values())
 
     # ------------------------------------------------------------------ messages in
 
@@ -315,6 +347,8 @@ class Session:
         if self.exited and kind != "resize":
             return self.exit_message()
         if kind == "key" and isinstance(msg.get("key"), str):
+            self.cut_short = self.cut_short or self.playing()
+            self.presenter.input_seen()  # a running motion ends (MotionDone) before the key is answered
             self.key(msg["key"])
         elif kind == "text" and isinstance(msg.get("text"), str):
             self.text(msg["text"])
@@ -402,16 +436,65 @@ class Session:
                 rows = RD.option_rows(node, lay.content.width)
                 at = y - lay.content.y + self.top.state.scroll.get(node.name, 0)
                 return lay, rows[at][0] if 0 <= at < len(rows) else None
-            if isinstance(node.comp, (K.Button, K.OptionList, K.Input, K.Footer)) or (
+            if isinstance(node.comp, (K.Button, K.OptionList, K.Input, K.Footer, K.Map)) or (
                 node.comp is not None and (node.comp.focusable or isinstance(node.comp, K.MapCells))
             ):
                 return lay, None
         return None
 
-    def mouse(self, action: str, x: int, y: int, msg: dict) -> bool:  # noqa: PLR0911  one answer per action
+    def map_mouse(self, lay: L.Laid, action: str, x: int, y: int, ev: Mouse) -> bool:
+        """The mouse on a map (fights.present.behave.map_mouse()): its events to the presenter; whether any came."""
+        state = self.presenter.maps.get(lay.node.name or "")
+        if state is None:
+            return False
+        at = (x - lay.content.x, y - lay.content.y)
+        events = BH.map_mouse(state, action, at, direction=ev.direction, shift=ev.shift)
+        for event in events:
+            self.presenter.handle(event)
+        return bool(events) or action not in {"move", "leave"}
+
+    def leave_maps(self, keep: str | None) -> bool:
+        """The mouse left every map but `keep`: their hovered cells go (CellHovered None); whether one had one."""
+        left = False
+        for cid, state in self.presenter.maps.items():
+            if cid != keep and state.hover is not None:
+                for event in BH.map_mouse(state, "leave", None):
+                    self.presenter.handle(event)
+                left = True
+        return left
+
+    def mouse(self, action: str, x: int, y: int, msg: dict) -> bool:  # noqa: PLR0911, PLR0912  one answer per action
         """A mouse event at cell (x, y); whether the screen may have changed."""
+        ev = Mouse(action, (x, y), 1 if msg.get("dy", 1) > 0 else -1, *(bool(msg.get(m)) for m in MODIFIERS))
+        self.mouse_seen = ev
+        if action == "down":
+            self.cut_short = self.cut_short or self.playing()
+            self.presenter.input_seen()  # a press ends a running motion first, as on the fight screen
         hit = self.hit(x, y)
         state = self.top.state
+        on_map = hit is not None and isinstance(hit[0].node.comp, K.Map)
+        if action == "move":
+            state.mouse = (x, y)
+            moved = self.leave_maps(hit[0].node.name if on_map else None)
+            if on_map:
+                moved = self.map_mouse(hit[0], "move", x, y, ev) or moved
+            if moved:
+                return True
+        if action == "wheel" and on_map:
+            return self.map_mouse(hit[0], "wheel", x, y, ev)
+        if action == "down" and on_map:
+            name = hit[0].node.name or ""
+            self.press_at = (name, None)
+            if hit[0].node.comp.focusable:
+                self.presenter.handle(EV.Focused(name))
+            self.map_mouse(hit[0], "down", x, y, ev)
+            return True
+        if action == "up" and on_map:
+            pressed, self.press_at = self.press_at, None
+            self.map_mouse(hit[0], "up", x, y, ev)
+            if pressed is not None and pressed[0] == (hit[0].node.name or ""):
+                self.map_mouse(hit[0], "click", x, y, ev)
+            return True
         if action == "move":
             hover = None
             if hit is not None and hit[0].node.kind in {"options", "selection", "button"}:
@@ -551,15 +634,23 @@ class Session:
         }
         for name, lay in boxes:
             r = lay.region if lay.clip is None else lay.region.intersection(lay.clip)
-            rows = self.lines(name, list(r), [grid.cells[y][r.x : r.right] for y in range(r.y, r.bottom)], cut)
-            region: dict = {"id": name, "box": list(r), "lines": rows}
+            cells = [grid.cells[y][r.x : r.right] for y in range(r.y, r.bottom)]
+            region: dict = {"id": name, "box": list(r)}
             for inner in lay.node.walk():
                 if inner.comp is not None and "exact" in inner.comp.classes.split():
                     region["exact"] = 1
-                if isinstance(inner.comp, K.MapCells) and (laid := by_node.get(id(inner))) is not None:
+                if isinstance(inner.comp, (K.MapCells, K.Map)) and (laid := by_node.get(id(inner))) is not None:
                     region["map"] = map_region(laid, r)
                     region["exact"] = 1
+                    if isinstance(inner.comp, K.Map):  # the canvas paints the map: its rows never change for it
+                        cells = under_canvas(cells, laid.content, r)
+            region["lines"] = self.lines(name, list(r), cells, cut)
             out[name] = region
+        tip = RD.tooltip_at(layout, self.top.state.mouse, (grid.cols, grid.rows))
+        if tip is not None:
+            r = tip[0]
+            rows = self.lines(TOOLTIP, list(r), [grid.cells[y][r.x : r.right] for y in range(r.y, r.bottom)], cut)
+            out[TOOLTIP] = {"id": TOOLTIP, "box": list(r), "lines": rows}
         self.cut = cut
         return out
 
@@ -592,8 +683,43 @@ class Session:
         old, self.sent = self.sent, regions
         if old is None or key != self.screen_key:
             self.screen_key = key
+            self.motions = {rid: r["map"].get("motion", 0) for rid, r in regions.items() if "map" in r}
+            self.played.clear()
+            drop_frames(regions)
             return self.view_message(regions)
-        return diff(old, regions)
+        patch = diff(old, regions)
+        self.motion_messages(old, regions, patch)
+        drop_frames(regions)
+        return patch
+
+    def motion_messages(self, old: dict[str, dict], new: dict[str, dict], patch: dict) -> None:
+        """A map region's new motion as a `play` (its after-cells moved out of `patch`); a motion over: its cells.
+
+        The frames' cells are the ones each frame changes from the one before (the first from the cells the client
+        holds); `after` the cells that differ from the last frame. A motion cut short (a key, a press) leaves the
+        client maybe on a frame: the next patch holds every cell its frames touched.
+        """
+        for rid, region in new.items():
+            m = region.get("map")
+            if m is None:
+                continue
+            motion = m.get("motion", 0)
+            if motion and motion != self.motions.get(rid) and "frames" in m and old.get(rid, {}).get("map"):
+                start = old[rid]["map"]["cells"]
+                self.plays.append(play_message(rid, start, m["frames"], m["cells"]))
+                self.played[rid] = {(x, y) for f in self.plays[-1]["frames"] for x, y, *_ in f["cells"]}
+                patch["cells"].pop(rid, None)  # the play's `after` holds them
+            elif not motion and (touched := self.played.pop(rid, None)) and self.cut_short:
+                have = {(c[0], c[1]) for c in patch["cells"].get(rid, [])}
+                extra = [
+                    [x, y, *m["cells"][y][x]]
+                    for x, y in sorted(touched, key=lambda c: (c[1], c[0]))
+                    if (x, y) not in have and y < len(m["cells"]) and x < len(m["cells"][y])
+                ]
+                if extra and rid not in {r["id"] for r in patch["regions"]}:
+                    patch["cells"].setdefault(rid, []).extend(extra)
+            self.motions[rid] = motion
+        self.cut_short = False
 
     def view_message(self, regions: dict[str, dict] | None = None) -> dict:
         """A whole `view` (the regions drawn now)."""
@@ -612,18 +738,69 @@ def map_region(lay: L.Laid, region: L.Rect) -> dict:
     """A map's cells for the client's canvas, by row.
 
     `at`: where the canvas's frame starts in `region` (characters, lines); `offset`: the first cell's place in the
-    frame; `frame`: its width in characters and height in lines.
+    frame; `frame`: its width in characters and height in lines; `width`: a cell's characters (2, or 1 in the
+    overview). A `kit.Map` playing a motion adds `motion` and its `frames` (each `[ms, cells]`).
     """
     comp = lay.node.comp
-    cells = comp.cells if isinstance(comp, K.MapCells) else []
-    offset = comp.offset if isinstance(comp, K.MapCells) else (0, 0)
     c = lay.content
-    return {
-        "at": [c.x - region.x, c.y - region.y],
-        "offset": list(offset),
-        "frame": [c.width, c.height],
-        "cells": cells,
+    out: dict = {"at": [c.x - region.x, c.y - region.y], "frame": [c.width, c.height]}
+    if isinstance(comp, K.Map):
+        out |= {"offset": list(comp.offset), "width": comp.cell_width, "cells": map_cells(comp.text, comp.cell_width)}
+        if comp.frames:
+            out["motion"] = comp.motion
+            out["frames"] = [[ms, map_cells(text, comp.cell_width)] for text, ms in comp.frames]
+        return out
+    return out | {
+        "offset": list(comp.offset) if isinstance(comp, K.MapCells) else [0, 0],
+        "cells": comp.cells if isinstance(comp, K.MapCells) else [],
     }
+
+
+def drop_frames(regions: dict[str, dict]) -> None:
+    """A motion's frames off the regions (a `play` carries them; the regions keep the motion's number)."""
+    for region in regions.values():
+        if "map" in region:
+            region["map"].pop("frames", None)
+
+
+def map_cells(text: object, width: int) -> list:
+    """A map's drawn text as rows of `[glyph, fg, bg, flags]` (spans.cells())."""
+    return SP.cells(L.as_text(text), width=width)  # type: ignore[arg-type]
+
+
+def under_canvas(rows: list[list[RD.Cell]], content: L.Rect, region: L.Rect) -> list[list[RD.Cell]]:
+    """A region's rows with the map's content blanked (the canvas covers it), so a map's change touches no row."""
+    out = []
+    for y, row in enumerate(rows):
+        if content.y <= region.y + y < content.bottom:
+            a, b = max(0, content.x - region.x), max(0, min(len(row), content.right - region.x))
+            row = [*row[:a], *[COVERED] * (b - a), *row[b:]]  # noqa: PLW2901  the row as sent
+        out.append(row)
+    return out
+
+
+def play_message(rid: str, start: list, frames: list, after: list) -> dict:
+    """A `play` message: the frames as the cells each changes, their milliseconds, the cells after the last.
+
+    Each frame as the cells it changes from the one before (`start`: what the client shows), its ms,
+    and `after`: the cells that differ from the last frame.
+    """
+    out = []
+    before = start
+    for ms, cells in frames:
+        out.append({"ms": ms, "cells": grid_diff(before, cells)})
+        before = cells
+    return {"type": "play", "region": rid, "frames": out, "after": grid_diff(before, after)}
+
+
+def grid_diff(a: list, b: list) -> list[list]:
+    """The cells of `b` that differ from `a` (the same shape), as `[x, y, glyph, fg, bg, flags]`."""
+    return [
+        [x, y, *cell]
+        for y, row in enumerate(b)
+        for x, cell in enumerate(row)
+        if y >= len(a) or x >= len(a[y]) or a[y][x] != cell
+    ]
 
 
 def diff(old: dict[str, dict], new: dict[str, dict]) -> dict:
@@ -650,8 +827,8 @@ def diff(old: dict[str, dict], new: dict[str, dict]) -> dict:
 
 def map_diff(old: dict | None, new: dict) -> list[list] | None:
     """The map cells that changed, as `[x, y, glyph, fg, bg, flags]` (None: send the map whole)."""
-    same = ("at", "offset", "frame")
-    if old is None or any(old[k] != new[k] for k in same) or len(old["cells"]) != len(new["cells"]):
+    same = ("at", "offset", "frame", "width")
+    if old is None or any(old.get(k) != new.get(k) for k in same) or len(old["cells"]) != len(new["cells"]):
         return None
     out = []
     for y, (a, b) in enumerate(zip(old["cells"], new["cells"], strict=True)):

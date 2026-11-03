@@ -114,7 +114,10 @@ class Server:
                     msg = json.loads(raw)
                 except ValueError:
                     msg = None
-                out.put_nowait(session.handle(msg))
+                answer = session.handle(msg)
+                for play in session.take_plays():  # a motion's frames first: the patch after it holds no map cell
+                    out.put_nowait(play)
+                out.put_nowait(answer)
         except WebSocketDisconnect:
             return
         finally:

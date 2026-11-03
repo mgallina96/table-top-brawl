@@ -95,3 +95,16 @@ export class MoveCoalescer {
     });
   }
 }
+
+/** The modifiers a mouse message carries (protocol 1.1): only those held, so a plain event stays as small. */
+export function modifiers(ev: { shiftKey: boolean; ctrlKey: boolean; altKey: boolean }): {
+  shift?: true;
+  ctrl?: true;
+  alt?: true;
+} {
+  const out: { shift?: true; ctrl?: true; alt?: true } = {};
+  if (ev.shiftKey) out.shift = true;
+  if (ev.ctrlKey) out.ctrl = true;
+  if (ev.altKey) out.alt = true;
+  return out;
+}

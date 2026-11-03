@@ -134,10 +134,11 @@ def flags_of(wire: dict) -> int:
     return sum(bit for key, bit in FLAG_BITS.items() if wire.get(key))
 
 
-def cells(text: Text, fg: str | None = None, bg: str | None = None) -> list[list[list]]:
+def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int = CELL) -> list[list[list]]:
     """The map's `text` (map_text(): two characters per cell) as rows of `[glyph, fg, bg, flags]`.
 
-    A cell takes the style of its first character (map_text() styles a cell's two characters alike).
+    A cell takes the style of its first character (map_text() styles a cell's two characters alike); `width`: the
+    characters a cell holds (1 in the overview).
     """
     fg = fg or theme()["foreground"]
     bg = bg or theme()["background"]
@@ -154,7 +155,7 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None) -> list[list
             if not pending:
                 first = wire
             pending += ch
-            if len(pending) == CELL:
+            if len(pending) == width:
                 rows[-1].append([pending, first["fg"], first["bg"], flags_of(first)])
                 pending = ""
     return rows

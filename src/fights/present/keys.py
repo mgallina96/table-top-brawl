@@ -181,7 +181,10 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
         if isinstance(component, K.Input) and key == ESCAPE:
             presenter.leave_field()
             return True
-        answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""))
+        if isinstance(component, K.Map):  # a focused map's keys come first, as MapView's bindings do in Textual
+            answer = BH.map_key(presenter.maps.get(component.id or ""), key)
+        else:
+            answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""))
         if answer is not None:
             for event in answer:
                 presenter.handle(event)

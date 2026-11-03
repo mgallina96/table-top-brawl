@@ -17,6 +17,7 @@ import pytest
 
 from fights import fight as F
 from fights.ui import mapview as M
+from fights.present.map import draw as MD  # the module that reads the motion and callout constants
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
@@ -320,7 +321,7 @@ def scene(make_char, ground):
 @pytest.fixture
 def hold(monkeypatch):
     def set_hold(seconds):
-        monkeypatch.setattr(M, "CALLOUT_HOLD", seconds)
+        monkeypatch.setattr(MD, "CALLOUT_HOLD", seconds)
     return set_hold
 
 
@@ -447,8 +448,8 @@ class TestScreen:
     def test_with_motion_timed_then_held_then_a_key(self, make_char, ground, hold, monkeypatch):
         hold(30)
         for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
-            monkeypatch.setattr(M, name, 30)
-        monkeypatch.setattr(M, "MOVE_MAX", 300)
+            monkeypatch.setattr(MD, name, 30)
+        monkeypatch.setattr(MD, "MOVE_MAX", 300)
         chars = put([make_char("A", initiative=5), make_char("B", initiative=1)], [(2, 4), (6, 4)])
 
         async def t(app, pilot):
@@ -472,7 +473,7 @@ class TestScreen:
     def test_a_key_during_the_motion_clears_them_too(self, make_char, ground, hold, monkeypatch):
         hold(30)
         for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
-            monkeypatch.setattr(M, name, 30)
+            monkeypatch.setattr(MD, name, 30)
         chars = put([make_char("A", initiative=5), make_char("B", initiative=1)], [(2, 4), (6, 4)])
 
         async def t(app, pilot):

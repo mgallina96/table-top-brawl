@@ -384,6 +384,8 @@ class Node:
             if not comp.options:
                 return 0
             return max(text_width(o.label) for o in comp.options) + 2 + self.left_gutter
+        if isinstance(comp, K.Map):  # a MapView is a Static showing its text after the padding
+            return comp.offset[0] + text_width(comp.text)
         return container[0]
 
     @property
@@ -407,6 +409,8 @@ class Node:
         comp = self.comp
         if isinstance(comp, K.Static):
             return len(wrap(as_text(comp.text), width, wraps=self.styles.wraps))
+        if isinstance(comp, K.Map):
+            return comp.offset[1] + len(as_text(comp.text).plain.split("\n"))
         if isinstance(comp, K.Button):
             return len(comp.label.splitlines()) or 1
         if isinstance(comp, K.OptionList):
@@ -764,7 +768,7 @@ def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911  one case per comp
             return "options"
         case K.Input():
             return "input"
-        case K.MapCells():
+        case K.MapCells() | K.Map():
             return "map"
     return None
 

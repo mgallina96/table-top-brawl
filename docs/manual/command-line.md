@@ -663,10 +663,20 @@ uv run fight --web --lan --logs data/logs
 
 `uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen draws it, one entry of
 its log at a time: the roster, the map, the log of the narrator's lines, the header saying which entry is shown. It
-only reads the folder, never writes it. Nothing can be played in it yet.
+only reads the folder, never writes it. Nothing can be played in it yet, but its map answers the keys and the mouse.
 
 - `←` / `→` step one entry back and forward, `home` goes to the opening and `end` to the last entry. A fight opens at
-  its last entry; reloading the page keeps the entry you were on.
+  its last entry; reloading the page keeps the entry you were on. `→` onto a played turn plays its animation on the
+  map, then shows its callouts for a moment (a key or a click ends both at once); `←` never animates.
+- `m` (or a click on the map) puts the keys on the map, as on the fight screen's map: the arrows (or `h` `j` `k` `l`)
+  move the cursor over the cells the fighter whose turn it is can reach, and the line under the map says the cell
+  and what is there; `H` `J` `K` `L` (or shift+arrows) and PgUp / PgDn move the window, as the wheel does (with
+  shift: sideways); `c` centres it again, `[` / `]` go to the previous / next fighter, `<` / `>` change level on a
+  map with levels, and `z` opens the overview (the arrows move the window there, Enter or a click goes there, `z`
+  or Esc come back). Enter changes nothing: the viewer never writes. Esc gives the keys back to stepping; `home` and
+  `end` step either way.
+- Hovering a cell of the map says what it is in a tooltip (its terrain and what it does, who stands there, what lies
+  on the ground), with the fight screen's words.
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.
 - `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is

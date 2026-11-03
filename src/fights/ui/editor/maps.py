@@ -201,12 +201,13 @@ def open_glyphs(legend: dict) -> set:
 
 
 class FittedMap(MV.MapView):
-    """A MapView whose window fits its content size and whose cursor stays put when it loses the focus.
+    """A MapView whose window fits its content size: the map painter, the scenario placer and the map pickers.
 
-    A MapView whose window fits its own content size (refitted on resize) and whose cursor stays where it was when
-    it loses the focus: the map painter, the scenario placer and the world form's map picker. Subclasses set `grid`
-    and draw in draw(). While drags() says so, a mouse drag from one cell to another picks both corners of a zone, as
-    Enter on each would (pick()); a release on the cell pressed is a click.
+    A MapView whose window fits its own content size (refitted on resize): the map painter, the scenario placer and
+    the world form's map picker. Subclasses set `grid` and draw in draw(). While drags() says so, a mouse drag from
+    one cell to another picks both corners of a zone, as Enter on each would (pick()); a release on the cell pressed
+    is a click (MapState.press() / release(); a shape or zone begun is dropped on a level change, MapState's
+    `anchor`).
     """
 
     ALLOW_SELECT = False  # a drag marks a zone: the map's characters are never selected as text
@@ -216,47 +217,14 @@ class FittedMap(MV.MapView):
         super().__init__(*args, **kw)
         self.window = MV.Viewport()
         self.redraw = self.draw
-        self.anchor: tuple | None = None  # where a shape or a zone being drawn starts
-        self.pressed: tuple | None = None  # the cell the mouse went down on, while a drag marks a zone
-        self.dragged = False  # a drag was just applied: the click Textual sends after its release is swallowed
+        self.anchor = None  # where a shape or a zone being drawn starts (the state's)
 
     def drags(self) -> bool:
         """Whether a mouse drag marks a zone now (by default never: the painter's strokes are keys only)."""
         return False
 
-    def on_mouse_down(self, ev: events.MouseDown) -> None:
-        """The mouse down on a cell while a drag marks a zone: the first corner, kept until the release."""
-        self.dragged = False
-        self.pressed = self.cell_at(ev) if self.drags() and not self.overview else None
-
-    def on_mouse_up(self, ev: events.MouseUp) -> None:
-        """The release on another cell than the one pressed: both corners picked, as Enter on each (pick())."""
-        start, self.pressed = self.pressed, None
-        cell = self.cell_at(ev)
-        if start is None or cell is None or cell == start:
-            return
-        self.dragged = True
-        self.anchor = None  # a corner Enter took before the drag is dropped: the drag gives both
-        for corner in (start, cell):
-            self.cursor = corner
-            self.pick(corner)
-
-    def on_click(self, ev: events.Click) -> None:
-        """The click after a drag's release: swallowed (the drag picked already); any other goes on to MapView."""
-        if self.dragged:
-            self.dragged = False
-            ev.prevent_default()
-            ev.stop()
-
     def draw(self) -> None:
         """Draw the map (each subclass draws its own)."""
-
-    def show_level(self, z: int) -> bool:
-        """MapView.show_level(), dropping a shape or zone begun on the level left. True when the level changed."""
-        changed = super().show_level(z)
-        if changed:
-            self.anchor = None
-        return changed
 
     def fit(self) -> None:
         """Fit the window to the content size and keep the cursor in view (once laid out)."""
@@ -278,11 +246,6 @@ class FittedMap(MV.MapView):
     def on_resize(self, _ev: events.Resize) -> None:
         """A resize: fit the window again and redraw."""
         self.fit()
-        self.draw()
-
-    def on_blur(self) -> None:  # the cursor stays where it was (MapView drops it)
-        """The focus leaves the map: the overview closes, the cursor stays."""
-        self.overview = False
         self.draw()
 
 

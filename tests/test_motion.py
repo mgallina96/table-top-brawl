@@ -20,6 +20,7 @@ import pytest
 from fights import fight as F
 from fights.ui.fight import map as FM
 from fights.ui import mapview as M
+from fights.present.map import draw as MD  # the module that reads the motion and callout constants
 from fights.engine import events as EV
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -358,15 +359,15 @@ class App(F.FightApp):
 @pytest.fixture
 def quick(monkeypatch):
     for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
-        monkeypatch.setattr(M, name, 0.001)
+        monkeypatch.setattr(MD, name, 0.001)
 
 
 @pytest.fixture
 def slow(monkeypatch):
     """An animation that doesn't end on its own during the test."""
     for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
-        monkeypatch.setattr(M, name, 30)
-    monkeypatch.setattr(M, "MOVE_MAX", 300)
+        monkeypatch.setattr(MD, name, 30)
+    monkeypatch.setattr(MD, "MOVE_MAX", 300)
 
 
 @pytest.fixture
@@ -498,8 +499,8 @@ class TestScreen:
     @pytest.mark.tui_fight
     def test_the_ai_waits_for_the_motion(self, scene, monkeypatch):
         """B (AI-played) is resolved no earlier than A's animation plus the delay after A's turn was resolved."""
-        monkeypatch.setattr(M, "MOVE_STEP", 0.06)
-        monkeypatch.setattr(M, "FLASH", 0.06)
+        monkeypatch.setattr(MD, "MOVE_STEP", 0.06)
+        monkeypatch.setattr(MD, "FLASH", 0.06)
         resolved = []
         real = R.step
 

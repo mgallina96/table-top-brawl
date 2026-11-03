@@ -107,6 +107,13 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   minimal text field, the router, focus and panel keys, timers and workers, the adapter, the harness, and the start
   menu with its Load screen and question. The world screen and the places keep the native `LoadScreen` until
   `web-world`; both lists are built on `fights.present.saves.save_row()`.
+- `web-mapview` (wave 3): `fights.present.map` (the map's drawing, moved out of `ui/mapview.py`, which re-exports
+  it; `MapState`, MapView's state and actions; `describe_cell()`), the kit's `Map` (the drawn text, its cell width,
+  offset, tooltip and a motion's frames) and the map's events (`MapPicked`, `MapCleared`, `FighterClicked`,
+  `ZoneMarked`, `CellHovered`, `MotionDone`), `Presenter.add_map()` / `maps` (a map's timers are the context's,
+  named `map:<id>:<kind>`; its notices toasts), `focused` as a property (a map focused or left runs MapState's
+  focus() / blur()), `input_seen()`, `behave.map_key()` and `map_mouse()` (the router sends a focused map its keys
+  first), `Pane.subtitle`, and the harness's mouse (`mouse_down/up/move()`, `wheel()`, `map_cell()`).
 - `web-shell` (wave 2): the layout engine and the renderer (held equal to Textual by the parity tests), the harness's
   rectangles, `kit.MapCells` and the `exact` class (for the web client), `Program.PALETTE`, `StartMenu(only_menu=
   True)` (a host with the menu's screens only), `KeysPresenter` drawn as the fight screen's keys screen, the helpers

@@ -45,6 +45,12 @@ A **panel** is a focusable widget that is more than one control; the controls (`
 
 ## Drawing the map
 
+- **Where it lives.** The drawing and the widget's logic are Textual-free, in `fights.present.map` (`draw.py`: the
+  drawing, the window, the overview, motion and callouts; `state.py`: `MapState`, the keys, the mouse, the motion
+  and the held callouts on a clock it is given; `describe.py`: a cell in words). `ui/mapview.py`'s `MapView` is a
+  shell over a `MapState` (its fields are the state's, its actions forward, the state's events become its
+  callbacks) and re-exports every name of the drawing. A test that patches a motion or callout constant patches
+  `fights.present.map.draw`.
 - `map_text()` draws the pane; `draw_cell()` draws one cell from a **tile** (`engine/tilesets.py`; `ascii` reads glyphs from the map file because the engine's grid keeps none). A tileset's glyphs must be single-width (wcwidth), which the loader checks.
 - Layers, in order: terrain tile, light (a dark map's unlit cells are dimmed, in the fight only; the painter shows them as they are), objects, fighters (a label from the name's first letters), overlays (threat and sight, off by default so the frozen drawing is unchanged), the turn's marks (move path, `to` and `then` destination, shaded cells), the cursor. Each layer is a pure function over the grid, so the editor's painter and the onion skin reuse them.
 - **Motion and callouts are display only.** The engine has already applied the turn. `build_animation()` is given the state before and after and the turn's events (`Moved`, `Fled`, push and landing slides, the move after the action) and returns frames; `callout_specs()` turns the same events into short words, never numbers. Neither may write to the state, and both are skipped on a dry run and when the map isn't showing.
