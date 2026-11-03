@@ -533,6 +533,6 @@ class TestScenarios:
         a = make_char("A")
         fight.place(a, (10, 5))
         app = SimpleNamespace(chars=[a, devil], grid=g)
-        cell = F.FightApp.wave_cell(app, {"at": [10, 5]}, devil)
+        cell = F.FightLogic.wave_cell(app, {"at": [10, 5]}, devil)
         assert R.place_problem(devil, cell, [a, devil], g) is None
         assert R.foot_dist(R.square(cell, 2), ((10, 5),), stairs=False) == 1  # the nearest free square

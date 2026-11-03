@@ -70,7 +70,10 @@ def title_of(app, panel) -> str:
     if (tab := tab_of(app, panel)) is not None:
         return str(tab.label)
     w = widget_of(app, panel)
-    return str(w.border_title or "") if w is not None else ""
+    if w is None:
+        return ""
+    # a presenter's map or log draws its border (and title) on the pane that holds it
+    return str(w.border_title or (w.parent.border_title if w.parent is not None else "") or "")
 
 
 def keys_of(binding) -> list[str]:

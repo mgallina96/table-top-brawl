@@ -348,7 +348,7 @@ async def jab(app, pilot, *rolls, target="B"):
 
 
 def shown(app) -> str:
-    return str(app.query_one("#map", F.MapView).render())
+    return str(app.part("map").render())
 
 
 class TestScreen:
@@ -359,7 +359,7 @@ class TestScreen:
         async def t(app, pilot):
             await jab(app, pilot, 6, 4, 1)
             await press(pilot, "x")
-            assert app.query_one("#map", F.MapView).held == () and "hit" not in shown(app)
+            assert app.part("map").held == () and "hit" not in shown(app)
 
         run(App(scene, "", None), t)
 
@@ -370,7 +370,7 @@ class TestScreen:
         async def t(app, pilot):
             await jab(app, pilot, 6, 4, 1)
             app.action_act()
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert texts(view.held) == {"actor": "jab", "target": "hit"}
             assert "jab" in shown(app) and "hit" in shown(app) and app.actor["name"] == "B"
             await until(pilot, lambda: view.held == () and "hit" not in shown(app), what="the hold to end")
@@ -385,7 +385,7 @@ class TestScreen:
             await jab(app, pilot, 1, 10)
             app.action_act()
             await settled(pilot)
-            assert texts(app.query_one("#map", F.MapView).held)["target"] == "miss" and "miss" in shown(app)
+            assert texts(app.part("map").held)["target"] == "miss" and "miss" in shown(app)
 
         run(App(scene, "", None, callouts=True), t)
 
@@ -396,7 +396,7 @@ class TestScreen:
         async def t(app, pilot):
             await jab(app, pilot, 6, 4, 1)
             app.action_act()
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.held
             await press(pilot, "t")
             assert view.held == () and "hit" not in shown(app)
@@ -410,7 +410,7 @@ class TestScreen:
         async def t(app, pilot):
             await jab(app, pilot, 6, 4, 1)
             app.action_act()
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await jab_back(app, pilot)
             app.action_act()
             await settled(pilot)
@@ -426,7 +426,7 @@ class TestScreen:
             await jab(app, pilot, 6, 4, 1)
             app.action_dry_run()
             await settled(pilot)
-            assert app.query_one("#map", F.MapView).held == () and "hit" not in shown(app)
+            assert app.part("map").held == () and "hit" not in shown(app)
 
         run(App(scene, "", None, callouts=True), t)
 
@@ -440,7 +440,7 @@ class TestScreen:
             await jab(app, pilot, 6, 4, 1)
             app.action_act()
             await settled(pilot)
-            assert app.query_one("#map", F.MapView).held == ()
+            assert app.part("map").held == ()
 
         run(App(scene, "", None, callouts=True), t)
 
@@ -457,7 +457,7 @@ class TestScreen:
             app.board.map_pick((5, 4))
             await settled(pilot)
             app.action_act()
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.playing and [s[0] for s in view.frame_now.calls] == ["actor"]  # stepping: the actor's only
             assert "jab" in shown(app) and "hit" not in shown(app)
             view.finish_motion()  # as the end of the animation: then the hold
@@ -481,7 +481,7 @@ class TestScreen:
             app.board.map_pick((5, 4))
             await settled(pilot)
             app.action_act()
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.playing
             await press(pilot, "t")
             assert not view.playing and view.held == () and app.actor["name"] == "B"

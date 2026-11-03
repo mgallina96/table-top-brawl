@@ -224,13 +224,13 @@ class PeaceApp(FSV.FightSaves, FC.StepApp):
         self.turn_no = max(1, self.turn_no)  # the panels and the map show the highlighted fighter as the actor
         self.dest, self.away, self.away_mode, self.then, self.then_mode, self.aim = None, None, False, None, False, None
         self.save_settings()
-        self.query_one("#act", Button).disabled = False
-        self.query_one("#dry", Button).disabled = False
+        self.part("act").disabled = False
+        self.part("dry").disabled = False
         self.log_line(f"In peace: {', '.join(self.by_id(n)['name'] for n in party)} can walk about.", "bold green")
         self.show_turn_start()
         self.update_subtitle()
         self.refresh_bindings()
-        self.query_one("#actions", OptionList).focus()
+        self.part("actions").focus()
 
     def save_settings(self, *, sync: bool = True) -> None:
         """In peace only the scenario's state goes to the fight's state (no turn order); else as any fight."""
@@ -727,7 +727,7 @@ class PeaceApp(FSV.FightSaves, FC.StepApp):
 
     def action_leave_place(self) -> None:
         """`L` in peace: the whole party leaves when one of it stands on an exit."""
-        if not self.sc.peace or len(self.screen_stack) > 1:  # a dialog's own L (a save's name)
+        if not self.sc.peace or self.dialog_open():  # a dialog's own L (a save's name)
             raise SkipAction
         if not self.on_exit_cell():
             self.notify(NO_EXIT, severity="warning")

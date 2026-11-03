@@ -254,6 +254,13 @@ the map's (30 ms in wave 3), so no region caching yet; key to paint is past the 
 both, as in waves 2 and 3 on this VM. The look: `.scratch/web-fight/parity.html` and its `pair-N.png`, signed off
 (2026-11-03).
 
+Part 3 is in: `FightApp` is a `PresenterApp` drawing `FightPresenter` through the adapter (one drawing of the fight
+screen), its subclass apps on forwarded state and hooks (`FIGHT_STATE`, `fight_hooks()`); the thirteen fight shots
+come out cell for cell as main's; the target list, the scene tags and the add-object screen are presenters in both
+front ends, the roster in the browser. Left: the map picker, placement, the sides screen, the scenario picker and the
+slot screen as presenters, the tests moved to the harness (none yet), the play loop, the browser parity page of the
+new screens.
+
 ## Open questions for the spike (closed 2026-11-03)
 
 - The client framework: **Svelte 5** (it held up: no friction, one JS of 45 kB, 18 kB gzipped; Preact not needed).

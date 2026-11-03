@@ -67,6 +67,10 @@ ONE_PANEL = {
     "PresenterApp": "the Textual adapter's app: its presenters carry the keys",
     "PresenterScreen": "the Textual adapter's screen: its presenter's PANELS are copied onto each screen class",
     "PresenterModal": "the Textual adapter's dialog screen, likewise",
+    "FightScreen": "FightApp's screen of the fight presenter: the app carries the fight's panels (FightApp's row)",
+    "TargetPick": "one panel, the list",
+    "SceneTags": "one panel, the tags field",
+    "Spawn": "one panel, the object list",
     "KeysPresenter": "one scroll area",
     "LoadSaves": "one panel, the chronicle's saves (the start menu's Load screen)",
     "Sure": "a yes-or-no question, no panel",
@@ -130,6 +134,7 @@ TABLES = {
     "WorldApp": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "PartyScreen": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
+    "RosterDialog": {"rosterlist": "l", "rostersummary": "d"},
     "TradeScreen": {"tradeleft": "a", "traderight": "b"},
     "EditorApp": {
         "tree": "t",

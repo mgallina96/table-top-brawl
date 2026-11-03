@@ -261,7 +261,18 @@ from fights.present.fight.logic import (  # re-exported: F.new_dice, F.MAP_MIN_R
     new_dice,
 )
 from fights.ui.fight.keys import FIGHT_PANELS
-from fights.ui.presenter_host import textual_binding
+from fights.present import events as EV_P
+from fights.present.fight import screens as FD
+from fights.present.fight.screen import FightPresenter
+from fights.present.presenter import Presenter, Program
+from fights.ui.presenter_host import (
+    PresenterApp,
+    PresenterModal,
+    PresenterScreen,
+    screen_bindings,
+    stylesheet,
+    textual_binding,
+)
 from fights.ui.panels import Panel, PanelKeys, focus_panel, hidden_message, panel_bindings, title_with_key
 from fights.ui.fight.panes import (  # re-exported: F.RightPane
     RightPane,
@@ -333,6 +344,7 @@ if TYPE_CHECKING:
     from fights.engine.events import Outcome
     from collections.abc import Callable, Iterable, Sequence
 
+    from textual.dom import DOMNode
     from textual.selection import Selection
 
 LOG_DIR = paths.LOGS
@@ -651,160 +663,41 @@ class PlacementScreen(ModalScreen):
         self.dismiss(sorted(self.placed(), key=self.names.index))  # the app auto-places whoever is left
 
 
-class SpawnScreen(ModalScreen):
-    """Pick a common object and drop an instance of it on the ground (the shared pool)."""
+class TargetScreen(PresenterModal):
+    """T's target list (fights.present.fight.screens.TargetPick) as FightApp draws it (dialog_screen())."""
 
-    HELP_GROUP = "Add object"
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
-    CSS = """
-    SpawnScreen { align: center middle; }
-    #spawnbox { width: 90%; height: 80%; max-width: 110; border: round $primary; background: $surface; padding: 0 1; }
-    #spawnrow { height: 1fr; }
-    #spawnlist { width: 1fr; }
-    #spawninfo { width: 1fr; padding: 0 1; }
-    #spawncell { height: 3; }
-    #spawnmsg { height: 1; }
-    """
-
-    def compose(self) -> ComposeResult:
-        """The object list, its details, the cell field and the message line."""
-        with Vertical(id="spawnbox"):
-            yield Static("Add an object to the ground: Enter adds one, Esc closes")
-            with Horizontal(id="spawnrow"):
-                yield OptionList(
-                    *[Option(obj_label(o), id=f"c{i}") for i, o in enumerate(R.common_objects())], id="spawnlist"
-                )
-                yield Static(id="spawninfo")
-            yield Input(placeholder="cell X,Y (blank: the free cell nearest the actor)", id="spawncell")
-            yield Static(id="spawnmsg")
-
-    def on_mount(self) -> None:
-        """The object list focused, the first one highlighted."""
-        self.query_one("#spawnlist", OptionList).focus()
-        self.query_one("#spawnlist", OptionList).highlighted = 0
-
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
-        """An object highlighted: its details are shown."""
-        if ev.option is not None:
-            self.query_one("#spawninfo", Static).update(obj_details(R.common_objects()[int(ev.option.id[1:])]))
-
-    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter on an object: one is added on the cell typed (blank: the free cell nearest the actor)."""
-        tpl = R.common_objects()[int(ev.option.id[1:])]
-        text = self.query_one("#spawncell", Input).value.strip()
-        at = None
-        if text:  # blank: the free cell nearest the actor
-            try:
-                at = R.parse_cell(text)
-            except SystemExit as e:
-                return self.query_one("#spawnmsg", Static).update(str(e))
-            cell = self.app.grid["cells"].get(at)
-            if cell is None or cell["blocks"]:
-                return self.query_one("#spawnmsg", Static).update(f"{R.fmt_cell(at)} isn't a floor cell of the map")
-        n = self.app.spawn(tpl, at)
-        self.query_one("#spawnmsg", Static).update(
-            f"Added {tpl['name']} at {R.fmt_cell(self.app.session.state.ground[-1]['at'])} ({n} on the ground)"
-        )
-        return None
+    HELP_GROUP = FD.TargetPick.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = [
+        b for b in screen_bindings(FD.TargetPick) if b.show
+    ]  # the key reference's rows
 
 
-class TargetScreen(ModalScreen[str | None]):
-    """T: the target from a list (nearest first), filtered by what is typed; Enter picks, Esc cancels."""
+class EnvScreen(PresenterModal):
+    """e's scene tags (SceneTags) as FightApp draws it."""
 
-    HELP_GROUP = "Choose target"
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
-    CSS = """
-    TargetScreen { align: center middle; }
-    #tgtbox { width: 60; height: 80%; border: round $primary; background: $surface; padding: 0 1; }
-    #tgtlist { height: 1fr; }
-    """
-
-    def __init__(self, items: list, current: str | None) -> None:
-        """Set up the list of `items` ([(name, label)]) with `current` highlighted."""
-        super().__init__()
-        self.items, self.current = items, current
-
-    def compose(self) -> ComposeResult:
-        """The hint, the filter field and the list."""
-        with Vertical(id="tgtbox"):
-            yield Static("Target: type to filter, Enter picks, Esc cancels")
-            yield Input(placeholder="name", id="tgtfilter")
-            yield OptionList(id="tgtlist")
-
-    def on_mount(self) -> None:
-        """The full list, the filter focused."""
-        self.fill("")
-        self.query_one("#tgtfilter", Input).focus()
-
-    def fill(self, text: str) -> None:
-        """The list filtered by `text` (any case), keeping the current target highlighted."""
-        ol = self.query_one("#tgtlist", OptionList)
-        ol.clear_options()
-        shown = [(i, label) for i, label in self.items if text.lower() in label.plain.lower()]
-        ol.add_options([Option(label, id=i) for i, label in shown])
-        ids = [i for i, _ in shown]
-        ol.highlighted = ids.index(self.current) if self.current in ids else 0 if ids else None
-
-    def on_input_changed(self, ev: Input.Changed) -> None:
-        """The filter changed: the list follows it."""
-        self.fill(ev.value)
-
-    def on_input_submitted(self, _ev: Input.Submitted) -> None:
-        """Enter in the filter: the highlighted target is picked."""
-        ol = self.query_one("#tgtlist", OptionList)
-        if ol.highlighted is not None:
-            self.dismiss(ol.get_option_at_index(ol.highlighted).id)
-
-    def on_key(self, ev: events.Key) -> None:
-        """`up` and `down` in the filter move the list."""
-        if ev.key in ("up", "down"):  # the arrows move the list while the filter has the focus
-            ol = self.query_one("#tgtlist", OptionList)
-            ol.action_cursor_up() if ev.key == "up" else ol.action_cursor_down()
-            ev.stop()
-
-    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter on a target: it is picked."""
-        self.dismiss(ev.option.id)
-
-    def action_cancel(self) -> None:
-        """`escape`: closed without a pick."""
-        self.dismiss(None)
+    HELP_GROUP = FD.SceneTags.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = [
+        b for b in screen_bindings(FD.SceneTags) if b.show
+    ]  # the key reference's rows
 
 
-class EnvScreen(ModalScreen[str | None]):
-    """e: the fight's scene tags (comma-separated; the map's own come on top). Enter applies, Esc cancels."""
+class SpawnScreen(PresenterModal):
+    """n's add-object screen (Spawn) as FightApp draws it."""
 
-    HELP_GROUP = "Scene tags"
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
-    CSS = """
-    EnvScreen { align: center middle; }
-    #envbox { width: 70; height: auto; border: round $primary; background: $surface; padding: 0 1; }
-    #envmap { color: $text-muted; }
-    """
+    HELP_GROUP = FD.Spawn.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = [b for b in screen_bindings(FD.Spawn) if b.show]  # the key reference's rows
 
-    def __init__(self, value: str, map_tags: Iterable[str]) -> None:
-        """Set up the field with `value`, the map's own tags (`map_tags`) shown under it."""
-        super().__init__()
-        self.value, self.map_tags = value, list(map_tags)
 
-    def compose(self) -> ComposeResult:
-        """The hint, the tags field and the map's own tags."""
-        with Vertical(id="envbox"):
-            yield Static("Scene tags, comma-separated (wall, blinding): Enter applies, Esc cancels")
-            yield Input(self.value, placeholder="wall,blinding", id="envinput")
-            yield Static("The map's own: " + (", ".join(self.map_tags) or "none"), id="envmap")
-
-    def on_mount(self) -> None:
-        """The tags field focused."""
-        self.query_one("#envinput", Input).focus()
-
-    def on_input_submitted(self, ev: Input.Submitted) -> None:
-        """Enter in the field: the tags typed are applied."""
-        self.dismiss(ev.value)
-
-    def action_cancel(self) -> None:
-        """`escape`: closed without a change."""
-        self.dismiss(None)
+def dialog_screen(base: type[PresenterModal], presenter: Presenter) -> PresenterModal:
+    """`presenter`'s screen in FightApp: a class of `base`'s (TargetScreen, ...) with its bindings and its CSS."""
+    attrs = {
+        "CSS": stylesheet(presenter.view(), base.__name__),
+        "BINDINGS": screen_bindings(type(presenter)),
+        "HELP_GROUP": presenter.HELP_GROUP,
+        "PANELS": presenter.PANELS,
+        "__module__": __name__,
+    }
+    return type(base.__name__, (base,), attrs)(presenter)
 
 
 class RosterScreen(PanelKeys, ModalScreen):
@@ -1297,37 +1190,98 @@ class KeysScreen(ModalScreen):
                 yield Static(text, classes="keygroup")
 
 
-HOME_FROM = ("side", "detailbox", "log")  # the panes Esc returns from, to the action list
+HOME_FROM = ("side", "detailbox", "log", "strip")  # the panes Esc leaves: to the action list (the strip: the map)
 
 
-class FightApp(FightLogic, App):
-    """The fight screen in Textual: FightLogic (fights.present.fight.logic) drawn with the screen's own widgets."""
+FIGHT_CSS = """
+* { scrollbar-size-vertical: 1; }
+Selector { height: 1; padding: 0 1; background: $boost; }
+Selector:focus { background: $primary 40%; }
+OptionList:focus { border: round $warning; }
+#side:focus-within, #mappane:focus-within, #detailbox:focus-within, #logpane:focus-within { border: round $warning; }
+#logpane:focus-within { background-tint: $foreground 5%; }
+"""  # what FightApp's CSS gave every screen (its dialogs' lists and selectors); the fight screen's own is the view's
+
+# the presenter's names FightApp keeps as Textual's (or its own), never forwarded
+APP_OWN = frozenset({"BINDINGS", "HELP_GROUP", "PANELS", "action_keys", "focused", "on_timer", "handle", "press"})
+
+
+class FightScreen(PresenterScreen):
+    """FightPresenter drawn in FightApp: no bindings of its own (the app's answer the keys, as before)."""
+
+    AUTO_FOCUS = "#log"  # FightApp's first focus (behind a map picker or placement): the presenter's from the start
+
+    def on_click(self, ev: events.Click) -> None:
+        """A click on the roster (#status): its line, to the presenter (a fighter's line makes them the target)."""
+        w = ev.widget
+        if w is not None and w.id == "status" and self.known(w) is not None:
+            off = ev.get_content_offset(w)
+            if off is not None:
+                self.deliver(EV_P.Click("status", None, (off.x, off.y)))
+
+    delivering = 0  # an event is being handed to the presenter (the screen is drawn at its end)
+
+    def deliver(self, event: EV_P.Event) -> bool:
+        """Hand `event` to the presenter, then draw (a forwarded call meanwhile waits for that draw)."""
+        self.delivering += 1
+        try:
+            taken = self.presenter.handle(event)
+        finally:
+            self.delivering -= 1
+        self.redraw()
+        return taken
+
+    def redraw(self) -> None:
+        """The view drawn again; Act and Dry run disabled as their parts are (the view's #controls are hidden)."""
+        super().redraw()
+        for pid in ("act", "dry"):
+            w, part = self.widgets.get(pid), self.presenter.parts[pid]  # type: ignore[attr-defined]
+            if w is not None and w.disabled != part.disabled:
+                w.disabled = part.disabled
+
+    def on_mount(self) -> None:
+        """The big map's log strip tells the presenter when it is scrolled (it follows only at the bottom)."""
+        if (w := self.widgets.get("strip")) is not None:
+            self.watch(w, "scroll_y", self.strip_moved, init=False)
+
+    def strip_moved(self) -> None:
+        """The strip was scrolled: at its bottom or not, to the presenter (LogStrip.strip_scrolled())."""
+        w, fight = self.widgets["strip"], self.presenter
+        fight.parts["strip"].bottom = w.scroll_y >= w.max_scroll_y  # type: ignore[attr-defined]
+        fight.log_strip.strip_scrolled()  # type: ignore[attr-defined]
+        self.redraw()
+
+    def on_resize(self, ev: events.Resize) -> None:
+        """The screen's new size: the presenter lays the fight out again (EV.Resized)."""
+        self.deliver(EV_P.Resized(ev.size.width, ev.size.height))
+
+
+class _OneFight(Program):
+    """FightApp's program: the fight presenter it built."""
+
+    TITLE = "Brawl"
+
+    def __init__(self, fight: FightPresenter) -> None:
+        """The program of `fight`."""
+        self.fight = fight
+
+    def first(self) -> FightPresenter:
+        """The fight."""
+        return self.fight
+
+
+class FightApp(PresenterApp):
+    """The fight screen in Textual: FightPresenter (fights.present.fight.screen) drawn by the Textual adapter.
+
+    The presenter holds the fight (FightLogic's state and areas); FightApp forwards them (`app.board`, `app.over = ...`,
+    `app.begin_turn()`: FIGHT_STATE, and any name of the presenter's), keeps the fight's Textual bindings (KEY_GROUPS,
+    as before: an owner's own BINDINGS and check_action() join them) and the dialogs (ModalScreens). A subclass app (a
+    tournament's match, a campaign's step, a place) overrides FightLogic's methods on the app as before: the presenter
+    calls those overrides (its hooks, fight_hooks()), and an override's super() reaches the presenter's own.
+    """
 
     PANELS = FIGHT_PANELS  # the panel keys (ui/fight/keys.py); the bindings are in KEY_GROUPS
-
-    CSS = """
-    #main { height: 1fr; }
-    #side { width: 51; height: 1fr; border: round $secondary; padding: 0 0 0 1; scrollbar-gutter: stable; }
-    #status { width: 1fr; height: auto; }
-    #right { width: 1fr; height: 1fr; }
-    #map { width: 1fr; height: 1fr; border: round $primary; padding: 0 1; }
-    #map:focus, #side:focus, #detailbox:focus, #log:focus { border: round $warning; }
-    .-expanded #side, .-expanded #work, .-expanded #log { display: none; }
-    * { scrollbar-size-vertical: 1; }
-    Selector { height: 1; padding: 0 1; background: $boost; }
-    Selector:focus { background: $primary 40%; }
-    #actions { height: 1fr; min-height: 5; border: round $primary; text-wrap: nowrap; text-overflow: ellipsis; }
-    #detailbox { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
-    #work { height: 1fr; }
-    #turn { width: 44; height: 1fr; }
-    OptionList:focus { border: round $warning; }
-    #controls { display: none; }
-    #controls Button { height: 1; min-width: 0; border: none; margin: 0 1 0 0; padding: 0 1; }
-    #log { height: 11; border: round $secondary; }
-    #strip { display: none; height: 5; background: $surface; padding: 0 1; border-top: solid $secondary; }
-    #strip:focus { background: $boost; border-top: solid $warning; }
-    #stripnote { display: none; height: 1; color: $warning; padding: 0 1; }
-    """
+    CSS = FIGHT_CSS
     # declare a new key in KEY_GROUPS
     BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
 
@@ -1362,13 +1316,12 @@ class FightApp(FightLogic, App):
         scenario_state: dict | None = None,
     ) -> None:
         """Set up the fight of `chars` (the sheets loaded), with the options of the command line (FightSetup's)."""
-        super().__init__()
-        self.setup_fight(
-            chars,
-            env,
-            seed,
-            log_path,
-            creature_dir,
+        setup = FightSetup(
+            chars=chars,
+            env=env,
+            seed=seed,
+            log_path=log_path,
+            creature_dir=creature_dir,
             sides=sides,
             lethal=lethal,
             attitudes=attitudes,
@@ -1391,27 +1344,125 @@ class FightApp(FightLogic, App):
             waves=waves,
             scenario_state=scenario_state,
         )
-        self.right = RightPane(self, id="right")  # the map, the log strip, the turn panel (ui/fight/panes.py)
+        self._redraw_due = False
+        fight = FightPresenter(setup, hooks=fight_hooks(self), owner_data=owner_data(type(self)))
+        fight.maps["map"].whole_motion = False  # a motion's frames drawn one by one, on the app's timers, as before
+        fight.markup_titles = True  # Textual reads the border titles' markup, as it did
+        super().__init__(_OneFight(fight))
+        self.fight = fight
 
-    # ------------------------------------------------------------------ layout
+    # ------------------------------------------------------------------ the presenter's state, forwarded
+    def __getattr__(self, name: str) -> object:
+        """A name the app hasn't: the fight presenter's (its state and areas)."""
+        fight = self.__dict__.get("fight")
+        if fight is None or name.startswith("__"):
+            raise AttributeError(name)
+        try:
+            got = getattr(fight, name)
+        except AttributeError:
+            msg = f"{type(self).__name__!r} object has no attribute {name!r}"
+            raise AttributeError(msg) from None
+        self.redraw_soon()  # an area reached from outside (app.actions.set_target(...)) may change what is shown
+        return got
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """A name of the presenter's state goes to the presenter (and the screen is drawn again); others to the app."""
+        fight = self.__dict__.get("fight")
+        if fight is not None and name in vars(fight) and name not in APP_OWN and not hasattr(App, name):
+            setattr(fight, name, value)
+            self.redraw_soon()
+            return
+        super().__setattr__(name, value)
+
+    @property
+    def ready(self) -> bool:
+        """The fight has started (its map and log fit): the presenter's `ready` (for tests)."""
+        fight = self.__dict__.get("fight")
+        return bool(fight is not None and fight.ready)
+
+    @ready.setter
+    def ready(self, value: bool) -> None:
+        """The adapter's "the first screen is up" is not the fight's start: kept apart."""
+        self.__dict__["screen_up"] = value
+
+    @property
+    def sub_title(self) -> str:
+        """The header's sub-title: the presenter's."""
+        fight = self.__dict__.get("fight")
+        return fight.sub_title if fight is not None else self.__dict__.get("_sub_title", "")
+
+    @sub_title.setter
+    def sub_title(self, value: str) -> None:
+        """The header's sub-title, given to the presenter (its view's header)."""
+        fight = self.__dict__.get("fight")
+        if fight is None:
+            self.__dict__["_sub_title"] = value
+        else:
+            fight.sub_title = value
+            self.redraw_soon()
+
     @property
     def maps(self) -> list | None:
         """The map picker's maps (FightLogic.map_catalog; None: no picker)."""
-        return self.map_catalog
+        return self.fight.map_catalog
 
     @maps.setter
     def maps(self, value: list | None) -> None:
         """The map picker's maps."""
-        self.map_catalog = value
+        self.fight.map_catalog = value
 
-    def compose(self) -> ComposeResult:
-        """The header, the sidebar (roster), the map and its strip, the turn panel, the details and the log."""
-        yield Header()
-        with Horizontal(id="main"):
-            yield RosterPane(id="side")
-            yield self.right
-        yield log_pane()
-        yield Footer()
+    @property
+    def fight_screen(self) -> FightScreen | None:
+        """The screen drawing the fight (None before it is up)."""
+        return next((s for s in self.screen_stack if isinstance(s, FightScreen)), None)
+
+    def _get_dom_base(self) -> DOMNode:
+        """app.query() looks in the fight's screen (FightApp's widgets were the default screen's before)."""
+        return self.fight_screen or super()._get_dom_base()
+
+    def dialog_open(self) -> bool:
+        """A screen is up over the fight's (a dialog, the keys screen)."""
+        return self.screen is not self.fight_screen
+
+    def redraw_soon(self) -> None:
+        """The fight screen drawn again once the current handler is done (once, however often it is asked)."""
+        if self.__dict__.get("_redraw_due", True) or not self.is_running:
+            return
+        self._redraw_due = True
+        self.call_later(self._redraw)
+
+    def redrawn(self) -> None:
+        """After a call from outside the screen's events: the screen drawn now (inside one, at its end).
+
+        A test's app.action_act(), a dialog's app.join(): the widgets then say what the presenter does.
+        """
+        screen = self.fight_screen
+        if screen is not None and not screen.delivering and screen.is_attached and self.is_running:
+            screen.redraw()
+        else:
+            self.redraw_soon()
+
+    def _redraw(self) -> None:
+        """The fight screen drawn from the presenter's state."""
+        self._redraw_due = False
+        screen = self.fight_screen
+        if screen is not None and screen.is_attached:
+            screen.redraw()
+
+    # ------------------------------------------------------------------ Textual's side
+    def on_mount(self, event: events.Mount) -> None:
+        """The tileset for the theme, the presenter's size, then the fight's screen (its start: FightPresenter's).
+
+        PresenterApp's own on_mount isn't run (prevent_default): this one pushes the fight's screen.
+        """
+        event.prevent_default()
+        self.title = "Brawl"
+        self.pick_tiles()  # no argument: at the start
+        if not self.tiles:
+            self.theme_changed_signal.subscribe(self, self.pick_tiles)
+        self.fight.size = tuple(self.size)
+        attrs = {"CSS": stylesheet(self.fight.view(), "FightScreen"), "__module__": __name__}
+        self.push_screen(type("FightScreen", (FightScreen,), attrs)(self.fight))
 
     def pick_tiles(self, *_: object) -> None:
         """The tileset: --tiles, else `light` on a light theme and `dark` otherwise.
@@ -1428,110 +1479,30 @@ class FightApp(FightLogic, App):
             if _:  # the theme changed (the signal's callback), not the start
                 self.board.refresh_map()
 
-    def on_mount(self) -> None:
-        """Lay the screen out, then the map picker or the fight's start."""
-        self.title = "Brawl"
-        self.pick_tiles()  # no argument: at the start
-        if not self.tiles:
-            self.theme_changed_signal.subscribe(self, self.pick_tiles)
-        self.fit_map()  # the columns, the details' side and the log for the terminal (the map's window once it has one)
-        if self.maps is not None:
-            self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.picked)
-        else:
-            self.start()
-
-    def part(self, pid: str) -> object | None:
-        """The widget drawn under the id `pid` (what the areas draw to: fights.present.fight.owner), None if none."""
-        if not self.screen_stack:
-            return None
-        found = self.screen_stack[0].query(f"#{pid}")
-        return found.first() if found else None
-
-    def has_focus(self, pid: str) -> bool:
-        """The widget drawn under the id `pid` has the focus."""
-        return self.focused is not None and self.focused is self.part(pid)
-
-    def show_expanded(self, *, on: bool) -> None:
-        """The big map in (`on`) or out: the screen's `-expanded` class hides the sidebar, the work row and the log."""
-        self.screen_stack[0].set_class(on, "-expanded")
-
-    def after_refresh(self, fn: Callable[[], None]) -> None:
-        """`fn()` once the screen has been drawn again."""
-        self.call_after_refresh(fn)
-
-    def later(self, seconds: float, name: str, fn: Callable[[], None]) -> object:  # noqa: ARG002  the owner's signature (the presenter names its timers)
-        """`fn()` in `seconds`, on the app's clock (a Timer: stop() cancels it)."""
-        return self.set_timer(seconds, fn)
-
-    def in_worker(self, name: str, job: Callable[[], object], done: Callable[[object], None]) -> None:
-        """`job()` in a thread worker (group `name`); `done(result)` on the app's thread once it ends."""
-
-        def work() -> None:
-            got = job()
-            with contextlib.suppress(Exception):  # the app is closing: nobody is waiting for it
-                self.call_from_thread(done, got)
-
-        self.run_worker(work, thread=True, group=name, exit_on_error=False)
-
     def on_unmount(self) -> None:
         """The app closes: the round in progress goes to the narration log, the log file is closed."""
-        self.log_strip.narration.write()
-        if self.log_file:
-            self.log_file.close()
-            self.log_file = None
+        self.fight.close()
 
     def dark_theme(self) -> bool:
         """The theme is a dark one (the roster's backgrounds)."""
         return self.current_theme.dark if self.current_theme else True
 
-    def fit_log(self) -> None:
-        """The log's height (layout()), the roster's cap and the details' height in the sidebar."""
-        if not self.size.height or not self.panes_up():
-            return
-        self.query_one("#log").styles.height = self.layout()["log"]
-
-    def on_resize(self, _ev: events.Resize) -> None:
-        """The terminal was resized: the screen is laid out again once App has the new size."""
-        # this handler runs before App's own, which records the new size: lay out once it has
-        self.call_later(self.fit_resized)
-
-    def fit_resized(self) -> None:
-        """The layout for the terminal's new size: columns, details, map window, the table's cap, the log."""
-        self.fit_map()
-
-    def panes_up(self) -> bool:
-        """The fight's widgets are mounted.
-
-        The fight's widgets are mounted: False once the app is tearing down, when queued events (a highlight
-        from a rebuilt list) and timers (an auto turn) can still land.
-        """
-        return self.is_running and bool(self.screen_stack) and bool(self.screen_stack[0].query("#actions"))
-
     # ------------------------------------------------------------------ actions
-    def action_focus_pane(self, wid: str) -> None:
-        """Focus the pane `wid` (`log|strip`: the log, or the strip under the big map); a hidden pane says so."""
-        if not focus_panel(self, wid):
-            self.notify(hidden_message(next(p for p in FIGHT_PANELS if p.id == wid)), severity="warning")
-
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         """Esc returns to the actions only from the fighters, the details, the log and the one-line choices."""
         if action == "home_pane":
             return isinstance(self.focused, Selector) or getattr(self.focused, "id", None) in HOME_FROM
         return super().check_action(action, parameters)
 
-    def action_home_pane(self) -> None:
-        """Esc: the focus goes back to the action list."""
-        self.action_focus_pane("actions")
-
-    # ------------------------------------------------------------------ motion
     async def on_event(self, event: events.Event) -> None:
         """Any key or click finishes a running animation first, then does what it does.
 
         Any key or click finishes a running animation first, then does what it does (a click is seen here
         before the screen gets it, and again when it bubbles back up: by then nothing plays).
         """
-        if isinstance(event, (events.Key, events.MouseDown)):
+        if isinstance(event, (events.Key, events.MouseDown)) and "fight" in self.__dict__:
             self.board.input_seen()
+            self.redraw_soon()
         await super().on_event(event)
 
     def action_keys(self) -> None:
@@ -1547,62 +1518,134 @@ class FightApp(FightLogic, App):
         self.push_screen(KeysScreen(key_rows(self, own)))
 
     def action_copy_log(self) -> None:
-        """ctrl+c copies the text selected in the log (it never quits: that's ctrl+q)."""
-        if self.screen.get_selected_text():
-            self.screen.action_copy_text()
+        """ctrl+c copies the text selected in the log (FightPresenter's), then the selection goes, as before."""
+        had = self.fight.text_selected.get("log", "")
+        FightPresenter.action_copy_log(self.fight)
+        if had:
             self.screen.clear_selection()
-            self.notify("Copied")
-        else:
-            self.notify("Select some log text to copy (ctrl+q quits)")
+            self.fight.text_selected["log"] = ""
 
-    def screen_size(self) -> tuple[int, int]:
-        """The terminal's (columns, rows)."""
-        return self.size
+    # ------------------------------------------------------------------ the dialogs (the presenter's hooks)
+    def after_dialog(self, done: Callable[..., None]) -> Callable[..., None]:
+        """`done` for a dialog's result, then the fight screen drawn (the result changed the fight)."""
 
-    def apply_layout(self, sizes: dict) -> None:
-        """screen_layout()'s sizes on the widgets: the sidebar's width, the work row, the map's height, the log's."""
-        self.query_one("#side").styles.width = sizes["side"]
-        work, turn, box = self.query_one("#work"), self.query_one("#turn"), self.query("#detailbox")
-        stacked = sizes["stacked"]  # a narrow right column: the details under the turn panel, not beside it
-        work.styles.layout = "vertical" if stacked else "horizontal"
-        turn.styles.width = "1fr" if stacked else sizes["turn"]
-        turn.styles.height = "1fr"
-        if box:
-            box.first().styles.height = f"{int(100 * DETAIL_STACKED)}%" if stacked else "1fr"
-        self.query_one("#map", MapView).styles.height = "1fr" if self.expanded else sizes["map"]
-        self.fit_log()
+        def answered(*value: object) -> None:
+            done(*value)
+            self.redrawn()
 
-    def show_sub_title(self, text: str) -> None:
-        """The header's sub-title."""
-        self.sub_title = text
+        return answered
 
-    def copy_text(self, text: str) -> None:
-        """`text` to the terminal's clipboard."""
-        self.copy_to_clipboard(text)
+    def open_map_pick(self, done: Callable[[str | None], None]) -> None:
+        """The map picker (MapPickScreen), then `done(the map picked)`."""
+        self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.after_dialog(done))
 
     def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:
         """The placement screen (PlacementScreen) for `ids`, then `done()`."""
-        self.push_screen(PlacementScreen(ids, entry=entry), lambda _: done())
+        self.push_screen(PlacementScreen(ids, entry=entry), self.after_dialog(lambda _: done()))
 
     def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
         """The scene tags dialog (EnvScreen)."""
-        self.push_screen(EnvScreen(self.env_text, self.grid.get("tags") or ()), done)
+        dialog = FD.SceneTags(self.env_text, self.grid.get("tags") or ())
+        self.push_screen(dialog_screen(EnvScreen, dialog), self.after_dialog(done))
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:
         """The target list (TargetScreen)."""
-        self.push_screen(TargetScreen(self.actions.target_items(), self.target_id), done)
+        dialog = FD.TargetPick(self.actions.target_items(), self.target_id)
+        self.push_screen(dialog_screen(TargetScreen, dialog), self.after_dialog(done))
 
     def open_sides(self, done: Callable[[], None]) -> None:
         """The sides screen (SidesScreen), then `done()`."""
-        self.push_screen(SidesScreen(), lambda _: done())
+        self.push_screen(SidesScreen(), self.after_dialog(lambda _: done()))
 
     def open_spawn(self) -> None:
         """The add-object screen (SpawnScreen)."""
-        self.push_screen(SpawnScreen())
+        self.push_screen(dialog_screen(SpawnScreen, FD.Spawn(self.fight)), self.after_dialog(lambda _: None))
 
     def open_roster(self) -> None:
         """The roster screen (RosterScreen)."""
-        self.push_screen(RosterScreen())
+        self.push_screen(RosterScreen(), self.after_dialog(lambda _: None))
+
+
+def _forwarded(name: str, impl: object) -> object:
+    """FightApp's forwarder of the presenter's `name`: its own implementation (FightPresenter's), then a redraw.
+
+    An owner's override's super() lands here, so it reaches the presenter's own code, not the override again.
+    """
+    if isinstance(impl, property):
+
+        def get(self: FightApp) -> object:
+            self.redraw_soon()  # what it gives (an area) may be acted on
+            return impl.fget(self.fight)  # type: ignore[misc]
+
+        def put(self: FightApp, value: object) -> None:
+            impl.fset(self.fight, value)  # type: ignore[misc]
+            self.redraw_soon()
+
+        return property(get, put if impl.fset is not None else None, doc=impl.__doc__)
+
+    def forward(self: FightApp, *args: object, **kw: object) -> object:
+        out = impl(self.fight, *args, **kw)  # type: ignore[operator]
+        self.redrawn()
+        return out
+
+    forward.__name__ = forward.__qualname__ = name
+    forward.__doc__ = getattr(impl, "__doc__", None)
+    return forward
+
+
+FORWARD_MORE = (
+    "close",
+    "not_here",
+    "action_close_fight",
+    "action_copy_log",
+    "key_rows",
+    "action_focus_pane",
+    "action_home_pane",
+    "open_map_pick",
+)
+
+
+def _forward_names() -> dict[str, object]:
+    """The presenter's names FightApp forwards: FightLogic's methods and properties, and the presenter's few more."""
+    names = {**vars(FightLogic), **{n: vars(FightPresenter)[n] for n in FORWARD_MORE}}
+    return {
+        n: _forwarded(n, v if isinstance(v, property) else getattr(FightPresenter, n))
+        for n, v in names.items()
+        if not n.startswith("__")
+        and n not in APP_OWN
+        and n not in vars(FightApp)
+        and (callable(v) or isinstance(v, property))
+    }
+
+
+FORWARDERS = _forward_names()
+for _name, _fn in FORWARDERS.items():
+    setattr(FightApp, _name, _fn)
+HOOKABLE = tuple(
+    n
+    for n, v in {**vars(FightLogic), **{n: vars(FightPresenter)[n] for n in FORWARD_MORE}}.items()
+    if callable(v) and not n.startswith("__") and n not in APP_OWN
+)
+FIGHT_STATE = frozenset(FORWARDERS)  # the names FightApp forwards to its presenter (its state: any instance name too)
+HOOK_DATA = ("OUTCOME_HINT",)  # the class data an owner may set for the presenter to read
+
+
+def fight_hooks(app: FightApp) -> dict[str, Callable[..., object]]:
+    """The presenter's methods that `app`'s class defines: its hooks, called by the presenter instead of its own.
+
+    FightApp's dialogs, a subclass app's overrides, a test's patch (FightPresenter's `hooks`).
+    """
+    out = {}
+    for name in HOOKABLE:
+        own = next((k.__dict__[name] for k in type(app).__mro__ if name in k.__dict__), None)
+        if own is not None and own is not FORWARDERS.get(name):
+            out[name] = getattr(app, name)
+    return out
+
+
+def owner_data(cls: type) -> dict[str, object]:
+    """The class data of HOOK_DATA a subclass app sets (a match's OUTCOME_HINT), for the presenter."""
+    return {n: getattr(cls, n) for n in HOOK_DATA if hasattr(cls, n)}
 
 
 # ---------------------------------------------------------------------------- scenarios

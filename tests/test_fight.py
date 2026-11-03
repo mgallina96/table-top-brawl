@@ -344,6 +344,24 @@ class TestAct:
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
+    def test_a_jab_as_before(self, duo, fight):
+        """fight-screen spec, "A jab as before": under the adapter (FightApp's screen draws FightPresenter), x on jab
+        logs the jab's lines, B is up, and the fight's log and state hold the jab and its damage."""
+        fight.set_range(*duo, "striking")
+
+        async def t(app, pilot):
+            assert isinstance(app.screen, F.FightScreen) and app.screen.presenter is app.fight
+            await choose(app, pilot, "jab", "B")
+            await press(pilot, "x")
+            assert "   attack 15 (d10 9 + TEC 5 + 1 to hit) vs defense 10 (d10 5 + AGI 5)" in app.logged
+            assert app.actor["name"] == "B" and app.turn == 1
+            log = (fight.folder / "fight.commands").read_text(encoding="utf-8").splitlines()
+            act = next(e for e in map(json.loads, reversed(log)) if e.get("op") == "act")
+            assert (act["command"]["actor"], act["command"]["action"], act["command"]["target"]) == ("A", "jab", "B")
+            assert fight.state.fighters["B"]["hp"] < 20 and on_disk(duo[1])["hp"] == fight.state.fighters["B"]["hp"]
+
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
+
     def test_turn_wraps(self, duo):
         async def t(app, pilot):
             for _ in range(2):
@@ -3066,7 +3084,7 @@ class TestMapPane:
                       (make_char("Dario", initiative=1, side="street"), 5, 3))
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             assert view.display  # wide terminal: shown
             assert "the wall" not in str(view.render())  # no legend in the pane: hovering a cell says what it is
             assert app.board.describe_cell((0, 0)) == "the wall (blocks)" and app.board.describe_cell((4, 9)) == "the door"
@@ -3095,10 +3113,10 @@ class TestMapPane:
         app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             assert not view.display  # under 100 columns: hidden
             await press(pilot, "m")
-            assert view.display and app.focused is view
+            assert view.display and app.focused is app.query_one("#map")
             await press(pilot, "m")
             assert not view.display and app.focused is app.query_one("#actions", OptionList)
 
@@ -3112,7 +3130,7 @@ class TestMapPane:
             await choose(app, pilot, "close_in", "B")
             app.action_act()
             await settled(pilot)
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             plain = str(view.render())
             row = plain.splitlines()[4 + view.pad[1]]  # the arena is centred in the pane's frame
             assert row.index("A ") + 2 == row.index("B ")  # A's label right next to B's now
@@ -3129,9 +3147,9 @@ class TestDestination:
         chars = self.chars(make_char)
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             await press(pilot, "m")
-            assert app.focused is view and view.cursor == (2, 4)
+            assert app.focused is app.query_one("#map") and view.cursor == (2, 4)
             assert view.shade == set(R.reachable(app.actor, app.chars, app.grid))
             for _ in range(6):
                 await press(pilot, "right")
@@ -3159,7 +3177,7 @@ class TestDestination:
         fight.save()
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             await until(pilot, lambda: app.actor is not None and app.actor["name"] == "A")
             assert R.band_between(app.actor, app.by_name("B")) == "clinch"
             await press(pilot, "m")
@@ -3188,10 +3206,10 @@ class TestDestination:
         chars = self.chars(make_char)
 
         async def t(app, pilot):
-            px, py = app.query_one("#map", F.MapView).pad  # the arena centred in the frame
-            await click(pilot, "#map", offset=(2 + px + 2 * 3, 1 + py + 4))  # border + padding, then cell 3,4
+            px, py = mapv(app).pad  # the arena centred in the frame
+            await click(pilot, "#mappane", offset=(2 + px + 2 * 3, 1 + py + 4))  # border + padding, then cell 3,4
             assert app.dest == (3, 4)
-            await click(pilot, "#map", offset=(2 + px + 2 * 8, 1 + py + 8))  # out of reach: nothing
+            await click(pilot, "#mappane", offset=(2 + px + 2 * 8, 1 + py + 8))  # out of reach: nothing
             assert app.dest == (3, 4)
 
         drive(chars, t, init=(5, 5))
@@ -3254,7 +3272,7 @@ class TestDestination:
             await settled(pilot)
             assert "   A moves 2,4 -> 4,4" in app.logged
             assert R.position(chars[0]) == (2, 4) and on_disk(chars[0])["position"] == [2, 4]
-            assert app.query_one("#map", F.MapView).border_subtitle.startswith("dry run")
+            assert mapv(app).border_subtitle.startswith("dry run")
             assert app.dest == (4, 4)  # still chosen for the real act
 
         drive(chars, t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 10}))
@@ -3269,9 +3287,9 @@ class TestDestination:
             assert not app.away_mode  # jab doesn't slip away
             await choose(app, pilot, "spin")
             await press(pilot, "w")
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             cells = app.board.away_cells()
-            assert app.away_mode and app.focused is view and view.shade == set(cells)
+            assert app.away_mode and app.focused is app.query_one("#map") and view.shade == set(cells)
             assert (2, 3) in cells
             view.cursor = (2, 3)
             await press(pilot, "enter")
@@ -3295,7 +3313,7 @@ class TestDestination:
             assert best["to"] is not None and app.dest == tuple(best["to"])
             assert R.cell_dist(app.dest, R.position(chars[1])) == 1 and app.dest in app.board.shade_cells_for_dest()
             assert app.target_id == "B" and app.actions.check(app.selected_action(), real=True) is None
-            assert app.query_one("#map", F.MapView).home == app.dest  # the map shows it
+            assert mapv(app).home == app.dest  # the map shows it
             assert "[moves next to B" in app.ai_note["lines"][0]
             assert not any(line.startswith("[ACT]") for line in app.logged)
             assert on_disk(chars[0])["position"] == [2, 4]  # nothing moved
@@ -3328,8 +3346,8 @@ class TestThenMove:
         async def t(app, pilot):
             await choose(app, pilot, "jab", "B")
             await press(pilot, "W")
-            view = app.query_one("#map", F.MapView)
-            assert app.then_mode and app.focused is view and view.cursor == (3, 2)
+            view = mapv(app)
+            assert app.then_mode and app.focused is app.query_one("#map") and view.cursor == (3, 2)
             assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, sides=app.sides, grid=app.grid)
             view.cursor = (4, 1)
             await press(pilot, "enter")
@@ -3349,7 +3367,7 @@ class TestThenMove:
         async def t(app, pilot):
             await choose(app, pilot, "jab", "B")
             await press(pilot, "W")
-            app.query_one("#map", F.MapView).cursor = (4, 1)
+            mapv(app).cursor = (4, 1)
             await press(pilot, "enter")
             assert app.then == (4, 1)
             await press(pilot, "W")
@@ -3375,7 +3393,7 @@ class TestThenMove:
         async def t(app, pilot):
             await choose(app, pilot, "shove", "B")
             await press(pilot, "W")
-            app.query_one("#map", F.MapView).cursor = (4, 4)
+            mapv(app).cursor = (4, 4)
             await press(pilot, "enter")
             assert app.then == (4, 4)
             await until(pilot, lambda: "Then moves to 4,4" in self.detail(app))
@@ -3391,7 +3409,7 @@ class TestThenMove:
         async def t(app, pilot):
             await choose(app, pilot, "guard")
             await press(pilot, "W")
-            app.query_one("#map", F.MapView).cursor = (2, 7)
+            mapv(app).cursor = (2, 7)
             await press(pilot, "enter")
             assert app.then == (2, 7)
             app.board.map_pick((4, 4))  # two cells of the speed spent before: 2,7 is three more away
@@ -3456,9 +3474,8 @@ class TestPlacement:
             view = screen.query_one("#placemap", F.MapView)
             assert "·" in str(view.content) and R.fmt_cell(view.cursor) in str(view.border_title)
             # the fight screen behind it too: everyone in the table, nobody's turn yet
-            fight = app.screen_stack[0]
-            assert len(roster_of(app)) == 2 and "▶" not in fight.app.roster_text.plain
-            back = fight.query_one("#map", F.MapView)
+            assert len(roster_of(app)) == 2 and "▶" not in app.roster_text.plain
+            back = app.query_one("#map", F.MapView)
             assert "·" in str(back.content) and not back.shade
             await press(pilot, "enter")
             assert "A" in str(back.content)
@@ -3713,7 +3730,7 @@ class TestTheDeadOnTheMap:
             await settled(pilot)
             assert R.dead(b) and R.position(b) is None and R.st(b)["died_at"] == [4, 4]
             assert on_disk(b)["died_at"] == [4, 4]
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             plain = str(view.render())
             px, py = view.pad  # the arena centred in the pane's frame
             assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
@@ -3734,7 +3751,7 @@ class TestTheDeadOnTheMap:
             app.action_dry_run()
             await settled(pilot)
             assert not R.dead(b) and R.position(b) == (4, 4) and "died_at" not in R.st(b)  # nothing changed
-            view = app.query_one("#map", F.MapView)
+            view = mapv(app)
             plain = str(view.render())
             px, py = view.pad
             assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
@@ -3769,7 +3786,7 @@ class TestTheDeadOnTheMap:
             await press(pilot, "enter")
             assert app.grid["name"] == "Warehouse"
             assert "died_at" not in R.st(b) and F.bodies(app.grid, app.chars) == {}
-            assert "dead" not in str(app.query_one("#map", F.MapView).render())
+            assert "dead" not in str(mapv(app).render())
             assert R.position(b) is None and not R.needs_cell(b)  # placed nowhere on the new map either
             assert not any("B at" in line for line in app.logged)
 
@@ -3802,7 +3819,7 @@ class TestFeaturesInTheApp:
             assert cell_text(text, app.grid, 5, 4) == "· "
             assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, objects=fight.state.ground).plain
             assert "object" not in F.legend_text(app.grid, app.chars, None, {}, 30).plain
-            assert "∘" in str(app.query_one("#map", F.MapView).render())
+            assert "∘" in str(mapv(app).render())
 
         drive([a, b], t, init=(5, 5), tiles="ascii")
 
@@ -3888,8 +3905,8 @@ class TestFeaturesInTheApp:
             assert "land behind the thrower" in str(app.query_one("#detail", Static).render())
             await press(pilot, "w")
             cells = app.board.away_cells()
-            assert app.away_mode and (2, 4) in cells and (3, 3) in cells and app.query_one("#map", F.MapView).shade == set(cells)
-            view = app.query_one("#map", F.MapView)
+            assert app.away_mode and (2, 4) in cells and (3, 3) in cells and mapv(app).shade == set(cells)
+            view = mapv(app)
             view.cursor = (3, 3)
             await press(pilot, "enter")
             assert app.away == (3, 3)
@@ -3950,8 +3967,9 @@ async def wait_turn(app, pilot):
     await settled(pilot)
 
 
-def mapv(app) -> F.MapView:
-    return app.query_one("#map", F.MapView)
+def mapv(app):
+    """The map's part (FightPresenter's MapView stand-in: its state, title, display and text, as Board draws them)."""
+    return app.part("map")
 
 
 def centred(win, cell) -> bool:
@@ -4002,7 +4020,7 @@ class TestMapWindow:
         async def t(app, pilot):
             view = mapv(app)
             await press(pilot, "m")
-            assert app.focused is view and view.cursor == (25, 25)
+            assert app.focused is app.query_one("#map") and view.cursor == (25, 25)
             view.window.y0 = 25 - (view.window.rows - 3)  # 2 cells between the cursor and the bottom edge
             await press(pilot, "down")
             assert view.cursor == (25, 26)
@@ -4020,7 +4038,7 @@ class TestMapWindow:
             view.window.clamp()
             assert (view.window.x0, view.window.y0) == (10, 10)
             app.board.refresh_map()
-            await click(pilot, "#map", offset=(2 + 2, 1 + 5))  # border + padding, then the content's column 2, row 5
+            await click(pilot, "#mappane", offset=(2 + 2, 1 + 5))  # border + padding, then the content's column 2, row 5
             assert app.dest == (11, 15)
 
         run_app(big_app(chars), t, size=(120, 35))
@@ -4058,9 +4076,9 @@ class TestMapWindow:
             view = mapv(app)
             x0, y0 = view.window.x0, view.window.y0
             notch = SimpleNamespace(shift=False, stop=lambda: None)  # what the wheel's events carry
-            view.on_mouse_scroll_down(notch)
+            app.query_one("#map").on_mouse_scroll_down(notch)  # the widget hears the wheel; the state pans
             assert (view.window.x0, view.window.y0) == (x0, y0 + 3) and not view.follow
-            view.on_mouse_scroll_up(SimpleNamespace(shift=True, stop=lambda: None))
+            app.query_one("#map").on_mouse_scroll_up(SimpleNamespace(shift=True, stop=lambda: None))
             assert (view.window.x0, view.window.y0) == (x0 - 3, y0 + 3)  # columns
 
         run_app(big_app(chars), t, size=(120, 35))
@@ -4103,7 +4121,8 @@ class TestMapWindow:
             red = text.plain.rindex("■")
             col = app.side_colors["red"]
             rgb = "rgb({},{},{})".format(*(int(col[i:i + 2], 16) for i in (1, 3, 5)))
-            assert any(s.start <= red < s.end and rgb in str(s.style) for s in text.spans)  # the red square
+            # the red square, in the side's colour (the part's Rich text names it in hex, Textual's Content in rgb)
+            assert any(s.start <= red < s.end and (rgb in str(s.style) or col in str(s.style)) for s in text.spans)
 
         run_app(big_app(chars), t, size=(120, 35))
 
@@ -4114,11 +4133,11 @@ class TestMapWindow:
             view = mapv(app)
             normal = (view.window.cols, view.window.rows)
             await press(pilot, "M")
-            assert app.expanded and app.focused is view
+            assert app.expanded and app.focused is app.query_one("#map")
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
-            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - 1) and view.size.width > 100
+            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - 1) and app.query_one("#mappane").size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
             assert app.query_one("#work").size.height > 0
@@ -4181,7 +4200,7 @@ class TestMapWindow:
             assert not view.overview and centred(view.window, target) and not view.follow
             await press(pilot, "z")
             assert view.overview
-            await click(pilot, "#map", offset=(2 + 3, 1 + 2))  # the character at 3,2 of the content
+            await click(pilot, "#mappane", offset=(2 + 3, 1 + 2))  # the character at 3,2 of the content
             cell = F.overview_cell(view.ov_scale, 3, 2)
             assert not view.overview and centred(view.window, cell) and app.dest is None  # no destination picked
 
@@ -4204,9 +4223,12 @@ class TestMapWindow:
         run_app(big_app(chars, tiles="ascii"), t, size=(120, 35))  # half blocks
 
 
+BOXED = {"#map": "#mappane", "#log": "#logpane"}  # the map's and the log's borders are their panes'
+
+
 def outer(app, selector) -> tuple[int, int]:
     """A widget's size with its border and padding (what the layout gives it); (0, 0) when not displayed."""
-    w = app.query_one(selector)
+    w = app.query_one(BOXED.get(selector, selector))
     return (w.outer_size.width, w.outer_size.height) if w.display else (0, 0)
 
 
@@ -4268,7 +4290,7 @@ class TestLayout:
             assert box.region.y > turn.region.y  # under the turn panel: too narrow to sit beside it
             assert "Usable now" in str(app.query_one("#detail", Static).render())
             await press(pilot, "m")  # the map shown anyway, focused, over the turn panel
-            assert app.focused is mapv(app) and outer(app, "#map") == (54, 10)
+            assert app.focused is app.query_one("#map") and outer(app, "#map") == (54, 10)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(90, 30))
 
@@ -4292,7 +4314,7 @@ class TestLayout:
             assert not mapv(app).display and outer(app, "#work") == (144, 42)
             assert text == str(app.query_one("#detail", Static).render())  # the same details, never moved
             await press(pilot, "m")
-            assert app.focused is mapv(app) and outer(app, "#map") == (144, 13)
+            assert app.focused is app.query_one("#map") and outer(app, "#map") == (144, 13)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
 
@@ -4323,9 +4345,9 @@ class TestLayout:
             lines = str(view.render()).split("\n")
             assert len(lines) == 10 + 1 and lines[0] == " " * 60 + "##" * 10
             assert lines[2][60 + 4:60 + 6] == "A "  # A at 2,2
-            await click(pilot, "#map", offset=(2 + 60 + 2, 1 + 1))  # border + padding, then the cell 1,1
+            await click(pilot, "#mappane", offset=(2 + 60 + 2, 1 + 1))  # border + padding, then the cell 1,1
             assert app.dest == (1, 1)
-            await click(pilot, "#map", offset=(2 + 3, 1 + 1))  # left of the arena: nothing
+            await click(pilot, "#mappane", offset=(2 + 3, 1 + 1))  # left of the arena: nothing
             assert app.dest == (1, 1)
 
         app = RecordingApp(chars, "", None, tiles="ascii")
@@ -4437,6 +4459,7 @@ class TestTurnPanel:
         async def t(app, pilot):
             sel = app.query_one("#targets", F.Selector)
             sel.focus()
+            await settled(pilot)  # focus() lands on Textual's next turn
             await press(pilot, "right")
             assert app.target_id == "B"
             await press(pilot, "left")
@@ -4855,7 +4878,7 @@ class TestKeys:
             from textual.widgets._footer import FooterKey
             assert app.screen.query(FooterKey).filter(".-command-palette")  # Textual's palette entry stays
             await press(pilot, "m")
-            assert app.focused is app.query_one("#map", F.MapView)
+            assert app.focused is app.query_one("#map")
             assert footer_keys(app) == FOOTER_KEYS | {"enter", "escape", "c", "z"}
 
         run_app(RecordingApp(chars, "", None), t, size=(120, 40))
@@ -5534,7 +5557,7 @@ class TestTrapsOnScreen:
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
                 assert app.actor is a
-                pane = str(app.query_one("#map", F.MapView).render())
+                pane = str(mapv(app).render())
                 assert "pp" not in pane and "plate" not in pane
                 app.board.map_pick(PLATE)
                 await settled(pilot)
@@ -5546,7 +5569,7 @@ class TestTrapsOnScreen:
                 await settled(pilot)
                 assert any("sprung" in line for line in app.logged)  # the dry run did walk onto it
                 assert trap_dict(fight) == {"spent": set(), "revealed": set()}  # ... and it stuck to nothing
-                assert "pp" not in str(app.query_one("#map", F.MapView).render())
+                assert "pp" not in str(mapv(app).render())
                 app.dice = ScriptedDice({"cell_check": 1, "cell_damage": 2})
                 app.action_act()
                 await settled(pilot)
@@ -5754,7 +5777,7 @@ class TestOverlaysInTheApp:
             await settled(pilot)
             lines = map_lines(app)
             assert lines[0].startswith("  0 1 2 3 4 5") and lines[1].startswith("20") and lines[2].startswith("21")
-            await click(pilot, "#map", offset=(2 + view.pad[0] + 2 + 2 * (12 - 10), 1 + view.pad[1] + 1 + (21 - 20)))
+            await click(pilot, "#mappane", offset=(2 + view.pad[0] + 2 + 2 * (12 - 10), 1 + view.pad[1] + 1 + (21 - 20)))
             assert app.dest == (12, 21)
             await press(pilot, "R")
             assert view.ruler == (0, 0) and (view.window.cols, view.window.rows) == plain
@@ -5777,8 +5800,9 @@ class TestOverlaysInTheApp:
 # =========================================================================== the expanded map's log strip
 
 
-def strip(app) -> F.StripLog:
-    return app.query_one("#strip", F.StripLog)
+def strip(app):
+    """The log strip's pane (its top border and its rows; the log in it is #strip)."""
+    return app.query_one("#strippane")
 
 
 async def played(app, pilot, n: int) -> list[str]:
@@ -5820,7 +5844,7 @@ class TestStrip:
             assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + 1
             await press(pilot, "b")
             assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
-            assert view.size.height + strip(app).size.height <= app.size.height - 2  # header and footer
+            assert app.query_one("#mappane").size.height + strip(app).size.height <= app.size.height - 2  # header and footer
 
         run_app(big_app(chars), t, size=(200, 55))
 
@@ -5896,8 +5920,8 @@ class TestStrip:
         async def t(app, pilot):
             await press(pilot, "M")
             await played(app, pilot, 8)
-            log = strip(app)
-            await until(pilot, lambda: log.max_scroll_y > 0 and log.at_bottom(), what="a strip to scroll")
+            log = app.query_one("#strip")  # the log in the strip's pane
+            await until(pilot, lambda: log.max_scroll_y > 0 and log.scroll_y >= log.max_scroll_y, what="a strip to scroll")
             log.scroll_to(y=0, animate=False)
             await until(pilot, lambda: not app.strip_following, what="the strip to hold")
             await played(app, pilot, 2)
@@ -5915,11 +5939,11 @@ class TestStrip:
     def test_esc_gives_the_focus_back_to_the_map(self, duo):
         async def t(app, pilot):
             await press(pilot, "M")
-            strip(app).focus()
+            app.query_one("#strip").focus()
             await settled(pilot)
-            assert app.focused is strip(app)
+            assert app.focused is app.query_one("#strip")
             await press(pilot, "escape")
-            assert app.focused is mapv(app) and app.expanded
+            assert app.focused is app.query_one("#map") and app.expanded
 
         drive(duo, t, init=(1, 1))
 
@@ -6775,7 +6799,7 @@ class TestPack:
             sel = app.query_one("#pool", F.Selector)
             await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i0", "i1"])
             assert sel.title == "Item"
-            sel.set_items(sel.items, "i1")
+            app.part("pool").set_items(sel.items, "i1")  # the selector's part: the widget is drawn from it
             app.action_act()
             await until(pilot, lambda: app.actor["name"] == "B")
             assert last_command(app)["item"] == 1

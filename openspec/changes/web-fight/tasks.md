@@ -19,15 +19,15 @@
 - [x] 1.2 `fights.present.behave`: the select's open, move, pick and close; the checkbox's toggle; the log's scroll,
   following and mouse selection; the selector's steps and click halves
 - [x] 1.3 The context: `notify(..., timeout)`, `copy(text)`; the adapter, the web host and the harness provide them
-- [ ] 1.4 (part 1: the adapter draws `Selector` and `Log` with `ui/widgets.py`'s widgets and applies the focus styles; `Select` and `Tick` in the adapter come with `web-editor-records` part 2) The adapter draws them (`Select`, `Tick`, and in `src/fights/ui/widgets.py` the `Selector` and the
+- [x] 1.4 (part 3: `Select` and `Tick` drawn by `web-editor-records` parts 2 and 3, reused) (part 1: the adapter draws `Selector` and `Log` with `ui/widgets.py`'s widgets and applies the focus styles; `Select` and `Tick` in the adapter come with `web-editor-records` part 2) The adapter draws them (`Select`, `Tick`, and in `src/fights/ui/widgets.py` the `Selector` and the
   `RichLog` subclass for `Log`, with `SelectableLog`'s and `StripLog`'s code moved there and re-exported); applies the
   focus styles
-- [ ] 1.5 (part 1: the style keys, the theme's forms, the log with its selection, the selector, the focus styles; the select's closed line and overlay with `web-editor-records` part 2) `fights.present.layout` and `fights.present.render`: the new style keys, the theme's `$boost`,
+- [x] 1.5 (part 3: the select's closed line and overlay and the checkbox came with `web-editor-records` parts 2 and 3, reused) (part 1: the style keys, the theme's forms, the log with its selection, the selector, the focus styles; the select's closed line and overlay with `web-editor-records` part 2) `fights.present.layout` and `fights.present.render`: the new style keys, the theme's `$boost`,
   `$text-muted` and alpha forms, the select (closed and its overlay), the checkbox, the log (wrapping, the selection's
   background), the selector, the focus styles
 - [x] 1.6 The harness: typing, a log's lines and selection, a select opened and picked, the clipboard, notifications
   with their timeouts, workers held until let run
-- [ ] 1.7 (part 1: picking a lethality, the selector's halves, a log scrolled up, a copy in the harness and on the web host, in `tests/test_kit_fight.py`; the turn panel's components and a toast that stays longer need the fight presenter) Tests, one per scenario: the turn panel's components, a toast that stays longer, a copy in the harness,
+- [x] 1.7 (part 3: the turn panel's components and a toast that stays longer in `tests/test_web_fight.py`) (part 1: picking a lethality, the selector's halves, a log scrolled up, a copy in the harness and on the web host, in `tests/test_kit_fight.py`; the turn panel's components and a toast that stays longer need the fight presenter) Tests, one per scenario: the turn panel's components, a toast that stays longer, a copy in the harness,
   picking a lethality, the selector's halves, a log scrolled up holds its place (the parity tests in
   `tests/test_presenters.py`, `tui_fight` where they drive Textual)
 
@@ -51,17 +51,17 @@
   view with the widget ids and `screen_layout()`'s sizes, the expanded map, the hidden map, `BINDINGS` from
   `KEY_GROUPS`, `PANELS`, every action; the AI's worker (`"ai"`) and the delay's timer (`"auto"`) through the context;
   the motion through the map's `play()` and `MotionDone`; `s` and ctrl+c through `copy()`
-- [ ] 3.2 The dialogs' presenters (`fights.present.fight.screens`): `MapPick`, `Placement`, `RosterDialog`, `Sides`,
+- [ ] 3.2 (part 3: `TargetPick`, `SceneTags`, `Spawn` drawn by the adapter in FightApp and pushed by the presenter on the web, with parity; `RosterDialog` on the web and in the harness, FightApp keeps its RosterScreen; `MapPick`, `Placement`, `Sides` (its compact `Select` and `Checkbox` aren't in the kit yet) and the keys screen left) The dialogs' presenters (`fights.present.fight.screens`): `MapPick`, `Placement`, `RosterDialog`, `Sides`,
   `Spawn`, `TargetPick`, `SceneTags`; the keys screen through `KeysPresenter` with `key_rows()`'s groups
 - [ ] 3.3 `ScenarioPick` and `Slots` (`fights.present.scenario`), the panes' arithmetic in the view; `ScenarioApp` a
   `PresenterApp` with its constructor and `run()`; `CampaignApp` pushes `screen_for(Slots(...))`
-- [ ] 3.4 (part 2: replaced by FightLogic shared by FightApp and FightPresenter, see design.md; HOOKS and FIGHT_STATE not needed; the subclass apps' tests run unchanged) `FightApp` a `PresenterApp` over `FightPresenter`, constructor, `run()`, `ready` and the attributes kept;
+- [x] 3.4 (part 3: FightApp a PresenterApp over FightPresenter through the adapter; FIGHT_STATE and the hooks computed, see design.md; the dialogs still ModalScreens) (part 2: replaced by FightLogic shared by FightApp and FightPresenter, see design.md; HOOKS and FIGHT_STATE not needed; the subclass apps' tests run unchanged) `FightApp` a `PresenterApp` over `FightPresenter`, constructor, `run()`, `ready` and the attributes kept;
   `FIGHT_STATE` forwarded (an unlisted write raises in tests); `HOOKS` called on an owner that overrides them; an
   owner's `BINDINGS` and `HELP_GROUP` joined; `MatchApp`, `StepApp`, `PlaceApp`, `PeaceApp` and `FightSaves` changed
   only where they reached a widget the presenter now draws
-- [ ] 3.5 (part 2: KEY_GROUPS kit Bindings, fights.fight.KEY_GROUPS Textual's: generate.py's key reference unchanged) `docs/manual/generate.py`: `FIGHT_MODULES` and `FIGHT_OTHER` learn the presenters' modules and names; `uv run
+- [x] 3.5 (part 3: `uv run python docs/manual/generate.py` leaves the key reference unchanged: the dialogs' screens in `fights.fight` declare their shown keys) (part 2: KEY_GROUPS kit Bindings, fights.fight.KEY_GROUPS Textual's: generate.py's key reference unchanged) `docs/manual/generate.py`: `FIGHT_MODULES` and `FIGHT_OTHER` learn the presenters' modules and names; `uv run
   python docs/manual/generate.py` leaves the key reference unchanged
-- [ ] 3.6 Tests, one per scenario: a jab as before (`tui_fight`), a tournament match's undo is still refused, the slot
+- [x] 3.6 (part 3: "a jab as before" is `TestAct::test_a_jab_as_before`; the match's refused undo and the campaign's slot screen (still native) green as they are, with every subclass app's screens' tests) Tests, one per scenario: a jab as before (`tui_fight`), a tournament match's undo is still refused, the slot
   screen from a campaign; the tournament, campaign, world, peace, saves, DM, night, NPC, trade, roam, rest, money,
   arcs and road screens' `tui_fight` tests green as they are
 

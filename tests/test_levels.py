@@ -909,9 +909,9 @@ class TestScenario:
         a, dog = make_char("A"), make_char("Dog")
         put(g, (a, up(g, 8, 3)))  # on the wave's cell
         fake = SimpleNamespace(grid=g, chars=[a, dog], entry_cell=lambda c, free: None)
-        cell = F.FightApp.wave_cell(fake, {"at": [8, 3, 1]}, dog)
+        cell = F.FightLogic.wave_cell(fake, {"at": [8, 3, 1]}, dog)
         assert R.level_of(cell, g) == 1 and R.cell_dist(cell, up(g, 8, 3)) == 1
-        cell = F.FightApp.wave_cell(fake, {"zone": [1, 1, 2, 2, 1]}, dog)
+        cell = F.FightLogic.wave_cell(fake, {"zone": [1, 1, 2, 2, 1]}, dog)
         assert R.from_cell(cell, g)[2:] == [1] and R.from_cell(cell, g)[0] in (1, 2)
 
     def test_deploy_zones_keep_their_level(self, g, tmp_path):
@@ -1060,24 +1060,24 @@ class TestFallOnScreen:
 class TestAutoPlacement:
     def fake(self, g, chars, zones):
         app = SimpleNamespace(grid=g, chars=chars, sides={c["name"]: c.get("side") for c in chars}, zones=zones)
-        app.zone_cell = lambda c, free: F.FightApp.zone_cell(app, c, free)
-        app.start_level = lambda c: F.FightApp.start_level(app, c)
+        app.zone_cell = lambda c, free: F.FightLogic.zone_cell(app, c, free)
+        app.start_level = lambda c: F.FightLogic.start_level(app, c)
         return app
 
     def test_a_slot_upstairs(self, g, make_char):
         """A scenario's slot zone on the mezzanine: the fighter auto-placed there."""
         red, blue = make_char("Red", side="red"), make_char("Blue", side="blue")
         app = self.fake(g, [red, blue], {"blue": R.zone_to_cells([1, 1, 3, 3, 1], g)})
-        assert R.level_of(F.FightApp.auto_cell(app, blue), g) == 1
-        assert R.level_of(F.FightApp.auto_cell(app, red), g) == 0  # no zone: the ground level
+        assert R.level_of(F.FightLogic.auto_cell(app, blue), g) == 1
+        assert R.level_of(F.FightLogic.auto_cell(app, red), g) == 0  # no zone: the ground level
 
     def test_a_full_zone_keeps_its_level(self, g, make_char):
         blues = [make_char(f"Blue {i}", side="blue") for i in range(3)]
         app = self.fake(g, blues, {"blue": R.zone_to_cells([8, 4, 8, 4, 1], g)})
         for c in blues:
-            R.place_scene(c, F.FightApp.auto_cell(app, c), [o for o in blues if R.on_grid(o)], g)
+            R.place_scene(c, F.FightLogic.auto_cell(app, c), [o for o in blues if R.on_grid(o)], g)
         assert {R.level_of(R.position(c), g) for c in blues} == {1}
-        assert F.FightApp.entry_cell(app, blues[0], [(2, 2), up(g, 2, 2)]) == up(g, 2, 2)
+        assert F.FightLogic.entry_cell(app, blues[0], [(2, 2), up(g, 2, 2)]) == up(g, 2, 2)
 
 
 class LoftApp(F.FightApp):
@@ -1123,7 +1123,7 @@ class TestFightScreen:
         a, b, _ = placed_on_loft(make_char, up(g, 2, 2), (2, 2))
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert app.actor["name"] == "A" and view.level == 1
             assert str(view.border_title) == "Two Level Loft · the mezzanine (m)"
 
@@ -1146,7 +1146,7 @@ class TestFightScreen:
         assert MV.level_order(g3) == [0, 1, 2]
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await press(pilot, "m")
             assert view.level == 0
             await press(pilot, "greater_than_sign", "greater_than_sign")
@@ -1165,14 +1165,14 @@ class TestFightScreen:
         a, b, _ = placed_on_loft(make_char, up(g, 2, 4), (7, 2), speed=6)
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await press(pilot, "m")  # the map focused
             assert view.level == 1
             await press(pilot, "less_than_sign")
             assert view.level == 0 and not view.follow and "the bar floor" in str(view.border_title)
             assert (2, 3) in view.shade
             col, row = view.window.from_cell((2, 3))
-            await click(pilot, "#map", offset=(2 + view.pad[0] + view.ruler[0] + 2 * col,
+            await click(pilot, "#mappane", offset=(2 + view.pad[0] + view.ruler[0] + 2 * col,
                                                1 + view.pad[1] + view.ruler[1] + row))
             assert app.dest == (2, 3)
             view.focus()
@@ -1187,7 +1187,7 @@ class TestFightScreen:
         a, b, _ = placed_on_loft(make_char, up(g, 2, 2), (7, 2))
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await press(pilot, "m", "right_square_bracket")  # the next fighter: B, downstairs
             assert view.level == 0 and view.window.contains((7, 2))
             await press(pilot, "right_square_bracket")
@@ -1214,7 +1214,7 @@ class TestFightScreen:
         a, b, _ = placed_on_loft(make_char, (2, 2), (7, 2))
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await press(pilot, "m", "z")
             assert view.overview and view.level == 0
             view.ov_cursor = MV.ov_spot(up(g, 8, 4), g)
@@ -1232,11 +1232,11 @@ class TestFightScreen:
         b.session.save()
 
         async def t(app, pilot):
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await press(pilot, "m")
-            before = (view.window.key(), str(view.content))
+            before = (view.window.key(), str(view.render()))
             await press(pilot, "less_than_sign")
-            assert view.level is None and (view.window.key(), str(view.content)) == before
+            assert view.level is None and (view.window.key(), str(view.render())) == before
             assert app.notes[-1] == "This map has one level"
             assert str(view.border_title) == app.grid["name"] + " (m)"
 
@@ -1247,9 +1247,9 @@ class TestFightScreen:
 
         async def t(app, pilot):
             assert R.fight_map() is app.grid and app.grid["levels"] == 2
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.window.rows == app.grid["h"]  # one level at a time
-            assert "1 below" in str(view.content)  # B downstairs, under the mezzanine's floor
+            assert "1 below" in str(view.render())  # B downstairs, under the mezzanine's floor
             app.board.refresh_map()
             await settled(pilot)
 
