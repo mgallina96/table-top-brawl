@@ -1,0 +1,96 @@
+"""`editor --web` (`web-editor-records`, section 6): the editor presenter on the web host.
+
+Driven through `host.Session` and the server's test client (no app, no marker): the same copies of the data as
+tests/test_editor.py.
+"""
+
+from __future__ import annotations
+
+import sys
+
+from starlette.testclient import TestClient
+
+from fights import editor as E
+from fights.present.editor import presenter as EP
+from fights.web import host as H
+from fights.web import server as SV
+from test_editor import data, mirror  # noqa: F401  the fixture
+from test_editor_presenter import make_model
+
+SIZE = (200, 50)
+
+
+def regions(msg: dict) -> dict[str, dict]:
+    return {r["id"]: r for r in msg["regions"]}
+
+
+def text_of(region: dict) -> str:
+    return "\n".join(H.region_text(region))
+
+
+def session(d) -> H.Session:
+    return H.Session(EP.EditorProgram(make_model(d)), SIZE)
+
+
+def folder_args(d) -> list[str]:
+    return [
+        *("--common", str(d / "common_actions"), "--creatures", str(d / "common_creatures")),
+        *("--fighters", str(d / "fighters"), "--objects", str(d / "objects"), "--mirror", str(mirror(d))),
+        *("--maps", str(d / "maps"), "--scenarios", str(d / "scenarios"), "--tilesets", str(d / "tiles")),
+        *("--tournaments", str(d / "tournaments"), "--campaigns", str(d / "campaigns"), "--worlds", str(d / "worlds")),
+    ]
+
+
+def test_the_first_action_in_a_tab(data, monkeypatch, capsys):
+    """Scenario "The first action in a tab": `editor --web --no-browser --port 8767` serves the editor; a client at
+    200x50 is shown the tree with Common actions open and the first action's form, the tree focused."""
+    served = []
+    monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
+    monkeypatch.setattr(sys, "argv", ["editor", "--web", "--no-browser", "--port", "8767", *folder_args(data)])
+    assert E.main() == 0
+    assert capsys.readouterr().out.strip() == "http://127.0.0.1:8767/"
+    with TestClient(served[0].app) as client, client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "hello", "session": "tab", "cols": 200, "rows": 50})
+        view = ws.receive_json()
+    assert view["type"] == "view" and view["size"] == [200, 50]
+    shown = regions(view)
+    tree = text_of(shown["left"])  # the tree pane and its tools
+    assert "Records (t)" in tree and "Common actions" in tree and "Fighters" in tree
+    assert "Basics" in text_of(shown["form"])
+
+
+def test_quitting_with_nothing_unsaved(data):
+    """Scenario "Quitting with nothing unsaved": ctrl+q ends the program and the tab is told so."""
+    s = session(data)
+    s.frame()
+    assert s.handle({"type": "key", "key": "ctrl+q"})["type"] == "exit"
+
+
+def test_a_cost_typed_in_the_browser(data):
+    """A field typed into in the tab: focused by Tab its text is selected, so the digits replace the old cost."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "haymaker")
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"action:{o.key}:haymaker"))
+    a = p.model.action
+    p.focused = "f-cost"  # as Tab, a panel key or the program focuses it: its text selected
+    s.handle({"type": "text", "text": "x"})  # an integer field refuses a letter, the selection stays
+    assert a["cost"] != "x" and p.field_selected == "f-cost"
+    s.handle({"type": "text", "text": "4"})
+    assert a["cost"] == 4
+    s.handle({"type": "text", "text": "2"})
+    assert a["cost"] == 42  # noqa: PLR2004  typed after the replacement: added at the cursor
+    assert p.model.owner.source.dirty
+
+
+def test_a_map_is_not_here_yet_in_the_tab(data):
+    """Scenario "A map not here yet": highlighting a map shows the line in the form, no toast."""
+    s = session(data)
+    s.frame()
+    doc = s.presenter.model.maps[0]
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
+    view = s.handle({"type": "resize", "cols": 200, "rows": 50})
+    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
+    assert any("Maps aren't in the web version yet" in text_of(r) for r in shown.values())
+    assert not s.toasts
