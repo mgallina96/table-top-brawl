@@ -4,6 +4,7 @@
     uv run python tests/bench_ui.py -n 10 --only web   # fewer runs; textual, server or browser (web: both)
     uv run python tests/bench_ui.py -n 20 --only start # the start menu: Textual against the web host
     uv run python tests/bench_ui.py -n 20 --map        # the map: cursor, pan, overview, an animation's frames
+    uv run python tests/bench_ui.py -n 20 --fight      # the fight screen: start-up, keys, act, undo, an AI turn
     uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
 
 On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
@@ -28,6 +29,11 @@ move (`right` / `left`), a pan (`L` / `H`) and the overview's toggle (`z`): Text
 handle(), and Chromium's key to the next paint; then the intervals between an animation's painted frames in Chromium
 (Aida's step, entry 3 to 4) and a `play` message's size. Each row is printed beside the budget: a frame (16.7 ms)
 at p95 for a key, 60 frames a second for an animation.
+
+--fight (web-fight): the fight screen of the fixture duo on the Night Alley (side by side, motion and callouts off)
+in Textual (FightApp headless, each key to its last write) against the web host (a Session's handle() of the key)
+and Chromium (key to the next paint): start-up, `down` in the action list, `t`, a dry run (`d`), a jab (`x`), its
+undo (`u`), and an AI turn from its worker's result to the paint.
 
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
@@ -366,6 +372,199 @@ def bench_map(folder: Path, runs: int, work: Path) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- the fight screen (--fight)
+
+FIGHT_KEYS = ("down", "t", "d", "x", "u")  # the list move, the next target, a dry run, an act, its undo
+FIGHT_ROWS = {"down": "list_move", "t": "target", "d": "dry_run", "x": "act", "u": "undo"}
+FIGHT_BROWSER_KEYS = {"down": "ArrowDown", "t": "t", "d": "d", "x": "x", "u": "u"}
+
+
+def fight_setup(work: Path, n: int, *extra: str) -> object:
+    """The fixture duo on the Night Alley side by side (seed 3, motion off), in a fight folder of its own."""
+    from fights import fight as F  # noqa: PLC0415
+    from fights.engine import resolve as R  # noqa: PLC0415
+    from fights.present.fight import setup as FS  # noqa: PLC0415
+
+    p = F.parser()
+    args = p.parse_args([
+        "Aida Grassi", "Zoie Ross", "--map", str(R.MAPS_PATH / "alley.json"), "--place", "Zoie Ross=2,5",
+        "--place", "Aida Grassi=3,5", "--logs", str(work / f"fight{n}"), "--seed", "3", "--motion", "off",
+        "--callouts", "off", *extra,
+    ])  # fmt: skip
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)  # noqa: SLF001  the command line's own step
+    return FS.fight_setup(p, args)
+
+
+def jab_first(fight: object) -> None:
+    """The actor's action set to the jab, so `x` plays one and `u` takes it back."""
+    fight.action_id = "jab"  # type: ignore[attr-defined]
+    fight.actions.rebuild_actions()  # type: ignore[attr-defined]
+
+
+def bench_fight_textual(runs: int, work: Path) -> dict:
+    """The Textual fight screen (FightApp, headless at 160x45): start-up, then each key to its last write; an AI turn
+    from the worker's result (AutoPlay.thought()) to the last write."""
+    from fights import fight as F  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {"startup": [], "ai_turn": [], **{FIGHT_ROWS[k]: [] for k in FIGHT_KEYS}}
+
+    def hook(app: F.FightApp, writes: list[float]) -> None:
+        display = app._display  # noqa: SLF001  the hook: when the screen is written
+
+        def hooked(screen: object, renderable: object) -> None:
+            writes.append(time.perf_counter())
+            display(screen, renderable)
+
+        app._display = hooked  # noqa: SLF001
+
+    async def keys(app: F.FightApp) -> None:
+        writes: list[float] = []
+        hook(app, writes)
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=30)
+            jab_first(app)
+            await settled(pilot, timeout=30)
+            for _ in range(runs):
+                for k in FIGHT_KEYS:
+                    if k == "x":
+                        jab_first(app)
+                        await settled(pilot, timeout=30)
+                    writes.clear()
+                    t0 = time.perf_counter()
+                    await pilot.press(k)
+                    await settled(pilot, timeout=30)
+                    if writes:
+                        out[FIGHT_ROWS[k]].append(1000 * (writes[-1] - t0))
+
+    async def startup(app: F.FightApp) -> None:
+        writes: list[float] = []
+        hook(app, writes)
+        t0 = time.perf_counter()
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=30)
+            out["startup"].append(1000 * (writes[-1] - t0))
+
+    async def ai(app: F.FightApp) -> None:
+        writes: list[float] = []
+        hook(app, writes)
+        landed: list[float] = []
+        thought = app.autoplay.thought
+
+        def timed(*a: object) -> None:
+            landed.append(time.perf_counter())
+            writes.clear()
+            thought(*a)
+
+        app.autoplay.thought = timed
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            for _ in range(runs):
+                landed.clear()
+                app.autoplay.think(then="schedule")
+                await until(pilot, lambda: bool(landed) and not app.thinking, timeout=60, what="the pick")
+                await settled(pilot, timeout=30)
+                if writes:
+                    out["ai_turn"].append(1000 * (writes[-1] - landed[0]))
+                app.autoplay.cancel_auto()
+
+    for i in range(max(3, runs // 5)):
+        asyncio.run(startup(F.FightApp(**fight_setup(work, 100 + i))))
+    asyncio.run(keys(F.FightApp(**fight_setup(work, 1))))
+    asyncio.run(ai(F.FightApp(**fight_setup(work, 2, "--auto", "Zoie Ross", "--delay", "60"))))
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_fight_server(runs: int, work: Path) -> dict:
+    """The web host's fight (FightPresenter in a Session at 160x45): start-up to the first view, then each key's
+    handle() (the presenter, the view, the layout, the drawing, the regions and the patch); an AI turn from the
+    worker's result (WorkerDone) to its patch."""
+    from fights.present.fight.screen import FightProgram  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {"startup": [], "ai_turn": [], **{FIGHT_ROWS[k]: [] for k in FIGHT_KEYS}}
+    out["patch_bytes"] = []
+    for i in range(max(3, runs // 5)):
+        setup = fight_setup(work, 200 + i)
+        t0 = time.perf_counter()
+        s = Session(FightProgram(setup), SIZE)
+        s.view_message()
+        out["startup"].append(1000 * (time.perf_counter() - t0))
+    s = Session(FightProgram(fight_setup(work, 3)), SIZE)
+    s.view_message()
+    for _ in range(runs):
+        for k in FIGHT_KEYS:
+            if k == "x":
+                jab_first(s.presenter)
+                s.view_message()
+            t0 = time.perf_counter()
+            patch = s.handle({"type": "key", "key": k})
+            out[FIGHT_ROWS[k]].append(1000 * (time.perf_counter() - t0))
+            out["patch_bytes"].append(len(json.dumps(patch)))
+    s = Session(FightProgram(fight_setup(work, 4, "--auto", "Zoie Ross", "--delay", "60")), SIZE)
+    s.view_message()
+    fp = s.presenter
+    jobs: list = []
+    fp.in_worker = lambda _name, job, done: jobs.append((job, done))  # the worker's job run here, untimed
+    for _ in range(runs):
+        fp.thinking = False
+        fp.autoplay.cancel_auto()
+        fp.autoplay.think(then="schedule")
+        job, done = jobs.pop()
+        got = job()
+        t0 = time.perf_counter()
+        done(got)  # the WorkerDone's call: the pick shown, the delay's timer set
+        s.frame()  # its patch
+        out["ai_turn"].append(1000 * (time.perf_counter() - t0))
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_fight_browser(runs: int, work: Path) -> dict | None:
+    """The fight in Chromium: start-up to the first paint, each key to the next paint (window.__fights)."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from fights.present.fight.screen import FightProgram  # noqa: PLC0415
+
+    count = iter(range(300, 10_000))
+    out: dict[str, list[float]] = {"startup": []}
+    with sync_playwright() as p, Served(None, lambda: FightProgram(fight_setup(work, next(count)))) as served:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        for _ in range(max(3, runs // 5)):
+            page = browser.new_page(viewport=VIEWPORT)
+            page.goto(served.url)
+            page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+            out["startup"].append(page.evaluate("window.__fights.firstPaint"))
+            page.close()
+        page = browser.new_page(viewport=VIEWPORT)
+        page.goto(served.url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+        done = 0
+        rows: dict[str, list[float]] = {FIGHT_ROWS[k]: [] for k in FIGHT_KEYS}
+        for _ in range(runs):
+            for k in FIGHT_KEYS:
+                page.keyboard.press(FIGHT_BROWSER_KEYS[k])
+                done += 1
+                page.wait_for_function(f"window.__fights.keys.length >= {done}", timeout=30000)
+                rows[FIGHT_ROWS[k]].append(page.evaluate(f"window.__fights.keys[{done - 1}]"))
+        out |= rows
+        browser.close()
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_fight(runs: int, work: Path) -> dict:
+    """The fight screen's rows (--fight): Textual against the web host and Chromium."""
+    return {
+        "fight_textual": bench_fight_textual(runs, work),
+        "fight_server": bench_fight_server(runs, work),
+        "fight_browser": bench_fight_browser(runs, work),
+    }
+
+
 # --------------------------------------------------------------------------- the start menu
 
 
@@ -561,6 +760,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--parity", action="store_true", help="write the parity page instead (use with --shipped)")
     p.add_argument("--shipped", action="store_true", help=bench_data.SHIPPED_HELP)
     p.add_argument("--map", action="store_true", help="the map's rows only (Textual against the web)")
+    p.add_argument("--fight", action="store_true", help="the fight screen's rows only (Textual against the web)")
     args = p.parse_args(argv)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     if args.parity:
@@ -573,6 +773,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.map:
             results |= bench_map(folder, args.runs, work)
             args.only = "map"
+        if args.fight:
+            results |= bench_fight(args.runs, work)
+            args.only = "fight"
         if args.only in (None, "textual"):
             results["textual"] = bench_textual(folder, args.runs, work)
         if args.only in (None, "server", "web"):

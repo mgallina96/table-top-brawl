@@ -235,3 +235,91 @@ def test_a_resize_lays_it_out_again(tmp_path):
     h = Harness(fp, SIZE)
     fp.handle(EV.Resized(100, 28))
     assert h.find("mappane").style.get("display") == "none" and fp.sizes["side"] < 51
+
+
+# =========================================================================== the browser
+
+
+@pytest.fixture
+def chromium():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch
+
+    with sync_api.sync_playwright() as p:
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
+        yield browser
+        browser.close()
+
+
+def region_text(page, rid: str) -> str:
+    """The text of the client's region `rid`."""
+    return page.evaluate(f"document.querySelector('[data-region={rid}]').textContent")
+
+
+def poll(page, ok, tries: int = 200) -> None:
+    """Until `ok()` holds on the server's side (the page's messages are answered on the server's thread)."""
+    for _ in range(tries):
+        if ok():
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("not reached in the browser")
+
+
+def wait_text(page, rid: str, text: str, count: int = 1) -> None:
+    """Until region `rid` holds `text` (`count` times)."""
+    page.wait_for_function(
+        f"document.querySelector('[data-region={rid}]').textContent.split({text!r}).length > {count}", timeout=15000
+    )
+
+
+@pytest.mark.web
+def test_a_turn_in_chromium(chromium, tmp_path):
+    """web-fight, "A turn in Chromium" and "Undo stays in the page": `down` moves the list's highlight, `x` plays,
+    `u` takes it back, ctrl+z too (the browser doing nothing of its own), `]` on the focused map jumps to the next
+    fighter (a punctuation key through the client), and a click south of the actor marks the destination (east is
+    the other fighter)."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--motion", "off", "--callouts", "off")))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url + "?cols=160&rows=45")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        fp = session.presenter
+        first = fp.actor["name"]
+        page.keyboard.press("ArrowDown")
+        poll(page, lambda: fp.parts["actions"].highlighted == 1)
+        page.keyboard.press("x")
+        wait_text(page, "logpane", "Turn 2")
+        assert fp.actor["name"] != first
+        page.keyboard.press("u")
+        wait_text(page, "logpane", "Undone")
+        assert fp.actor["name"] == first
+        assert f"Undone: back to the start of turn 1 ({first}'s turn)" in region_text(page, "logpane")
+        page.keyboard.press("x")
+        wait_text(page, "logpane", "Turn 2", 2)
+        page.keyboard.press("Control+z")  # guarded: the turn taken back, nothing of the browser's own
+        wait_text(page, "logpane", "Undone", 2)
+        assert fp.actor["name"] == first and page.url.startswith(url)
+        page.keyboard.press("m")
+        poll(page, lambda: fp.focused == "map")
+        page.keyboard.press("]")  # the next fighter: a punctuation binding through the client's key names
+        poll(page, lambda: fp.maps["map"].jumped is not None and not fp.maps["map"].follow)
+        page.keyboard.press("c")  # back on the actor
+        poll(page, lambda: fp.maps["map"].follow)
+        m = fp.maps["map"]
+        ax, ay = R.position(fp.actor)
+        lay = session.layout().of("map")
+        wx, wy = m.window.from_cell((ax, ay + 1))
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+        x, y = lay.content.x + m.pad[0] + 2 * wx, lay.content.y + m.pad[1] + wy
+        page.mouse.click((x + 1) * cw, (y + 0.5) * lh)
+        poll(page, lambda: fp.dest is not None)
+        assert fp.dest == (ax, ay + 1)

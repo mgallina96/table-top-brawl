@@ -330,6 +330,24 @@ class FightPresenter(FightLogic, Presenter):
 
     # ------------------------------------------------------------------ the view
 
+    def focused_component(self) -> K.Component | None:
+        """The focused component, built alone for the parts a key is routed to (the whole view otherwise).
+
+        Routing a key asks for it once or twice before the host draws: the list, a selector, the map and the log
+        are built from their parts, so a key costs one view, not three.
+        """
+        f, p = self.focused, self.parts
+        if f == "actions":
+            acts = p["actions"]
+            return K.OptionList(options=tuple(acts.options), highlighted=acts.highlighted, id="actions")
+        if f in {"targets", "pool", "compel"}:
+            return p[f].component()
+        if f == "map":
+            return K.Map(id="map")
+        if f in {"log", "strip"}:
+            return K.Log(buffer=p[f].buffer, wrap=True, selectable=f == "log", id=f)
+        return super().focused_component()
+
     def view(self) -> K.Root:
         """The fight screen: the header, the roster, the map and its strip, the turn panel, the details, the log."""
         sizes = self.sizes or self.layout()
