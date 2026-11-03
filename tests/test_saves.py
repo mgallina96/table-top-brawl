@@ -53,6 +53,7 @@ def test_saved_mid_fight(tmp_path):
     fix(chron, at={"map": "town", "cell": [3, 2]})
     assert chron.do({"op": W.ENTER, "entry": "bar_door", "fighters": chron.living()}) is None
     m = chron.open_place()
+    m["session"].save()  # the fight's state on disk, as the fight screen keeps it
     (m["folder"] / "fight.settings").write_text(json.dumps({"round": 3}), encoding="utf-8")  # the screen's round
     log = log_text(chron)
     meta = SV.save(chron.folder, SV.QUICK, world=chron.world)

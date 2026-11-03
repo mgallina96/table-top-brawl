@@ -364,3 +364,45 @@ def test_the_dm_loads(monkeypatch, tmp_path):
     assert F.main() == 0
     assert "Day 4, day" in shown["before"] and "Day 2, day" in shown["after"]
     assert shown["said"] == "The DM loaded a save."
+
+
+def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
+    chron = new_chronicle(tmp_path)
+    at_day(chron, 2)
+    SV.save(chron.folder, SV.AUTO)
+    at_day(chron, 4)
+    shown = {}
+
+    async def go(app, pilot):
+        await open_load(app, pilot)
+        await pick_save(app, pilot, "auto-day2")
+        await until(pilot, lambda: not isinstance(app.screen, (FSV.LoadScreen, FSV.SureScreen)))
+        await settled(pilot)
+        shown["said"] = app.message
+        shown["info"] = text_of(app, "#worldinfo")
+        await press(pilot, "ctrl+q")
+
+    seen = scripted(monkeypatch, [go])
+    argv(monkeypatch, tmp_path, "--dm", chron.folder)
+    assert F.main() == 0
+    assert [type(a) for a in seen] == [FW.DMApp]
+    assert shown["said"] == "Loaded: day 2, by day." and "Day 2, day" in shown["info"]
+    assert SV.find(chron.folder, SV.BACKUP_ID)["day"] == 4
+
+
+def test_the_dm_app_waits_for_the_party_in_a_place(monkeypatch, tmp_path):
+    chron = at_the_bar(tmp_path)
+    SV.save(chron.folder, SV.QUICK)
+    assert chron.do({"op": W.ENTER, "entry": "bar_door", "fighters": chron.living()}) is None
+    chron.open_place()["session"].save()
+    shown = {}
+
+    async def go(app, pilot):
+        await press(pilot, "f9")
+        shown["said"] = app.message
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [go])
+    argv(monkeypatch, tmp_path, "--dm", chron.folder)
+    assert F.main() == 0
+    assert shown["said"] == SV.IN_PLACE and SV.find(chron.folder, SV.BACKUP_ID) is None

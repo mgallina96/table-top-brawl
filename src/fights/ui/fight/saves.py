@@ -190,7 +190,12 @@ class LoadScreen(ModalScreen[str | None]):
             self.say(why)
             return
         question = f"Load {SV.label(meta)} ({SV.half_words(meta)})? Progress since will be in the backup."
-        self.app.push_screen(SureScreen(question), lambda yes: self.dismiss(meta["id"]) if yes else None)
+
+        def answered(yes: bool | None) -> None:  # noqa: FBT001  a screen's result, handed over positionally
+            if yes:
+                self.dismiss(meta["id"])  # not returned: the callback's caller would await it from SureScreen's handler
+
+        self.app.push_screen(SureScreen(question), answered)
 
     def action_delete(self) -> None:
         """`d`: a named save deleted, once asked (the others can't be: nothing happens)."""

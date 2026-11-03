@@ -18,13 +18,14 @@ import re
 import shutil
 from pathlib import Path
 
+from fights.engine import dm as DM
 from fights.engine import world as W
 
 FOLDER = "saves"  # in a chronicle's folder
 META = "meta.json"  # in each save's folder, written last
 TMP = ".tmp"  # a save being written (or left by a crash): never listed, removed by the next save of its slot
 STAGE = "load.tmp"  # the save being loaded, staged while the backup is written (its own slot may be the backup)
-HEARTBEAT = "chronicle.dm"  # the DM app's presence file (dm-tools): a fact of the table, not of the story
+HEARTBEAT = DM.HEARTBEAT_FILE  # the DM app's presence file: a fact of the table, not of the story
 AUTO, QUICK, BACKUP, NAMED = "auto", "quick", "backup", "named"
 KINDS = (BACKUP, QUICK, AUTO, NAMED)  # the Load screen's order of kinds
 KEEP = 10  # autosaves kept: those of the highest days
@@ -368,6 +369,4 @@ def autosave_due(before: int, after: int) -> bool:
 
 def load_refusal(folder: str | Path) -> str | None:
     """Why the players' screens can't load now: a DM app is at the table (its heartbeat is fresh), else None."""
-    from fights.engine import dm as DM  # noqa: PLC0415  dm imports world, which imports this module lazily
-
     return DM_HERE if DM.present(folder) else None

@@ -1049,7 +1049,9 @@ class DMApp(WorldApp, inherit_bindings=False):
     No player command is bound (move, enter, leave, wait, sleep, tend, trade, undo, the AI toggle, `D`). While it is
     open it keeps the heartbeat file `chronicle.dm` (every dm.BEAT seconds; removed when it closes), so the players'
     world screen keeps its DM view off. A fight the players are in is theirs: the DM sees "the party is in <place>",
-    and the commands that touch the party wait for its end.
+    and the commands that touch the party wait for its end. The save keys work here too: the DM loads in place (the
+    players' screens refuse to while the DM is here, and follow on their next poll), but not while the party is in a
+    place.
     """
 
     HELP_GROUP = "DM"
@@ -1058,6 +1060,7 @@ class DMApp(WorldApp, inherit_bindings=False):
         Binding("R", "overlay", "Overlay"),
         Binding("E", "edit_world", "Edit the world"),
         Binding("j", "journal", "Journal"),
+        *FSV.SAVE_BINDINGS,
         Binding("ctrl+q", "quit", "Quit", priority=True),
         Binding("question_mark", "keys", "Keys"),
         *panel_bindings(WorldApp.PANELS),
@@ -1093,8 +1096,30 @@ class DMApp(WorldApp, inherit_bindings=False):
     def poll(self) -> None:
         """The world screen's refresh (the DM app never ends for an encounter: it is the players')."""
         changed = bool(self.chron.refresh()) | self.watch_world()
+        self.chron.rewound = False
         if changed:
             self.draw()
+
+    def load_refusal(self) -> str | None:
+        """The DM loads while the party is on the map (a place's fight folder is the players' fight screen's)."""
+        self.chron.refresh()
+        return SV.IN_PLACE if self.chron.state["current"] is not None else None
+
+    def load_save(self, sid: str) -> None:
+        """The DM's load, in place: the chronicle rewound to the save and read again (the players' screens follow)."""
+        if (why := self.load_refusal()) is not None:
+            self.say(why)
+            return
+        try:
+            meta = SV.load(self.chron.folder, sid, world=self.chron.world)
+        except ValueError as e:
+            self.say(str(e))
+            return
+        self.chron.refresh()
+        self.chron.rewound = False
+        self.cursor = W.cell_of(self.chron.state["at"]["cell"])
+        self.say(SV.loaded_words(meta))
+        self.draw()
 
     def ends_for_encounters(self) -> bool:
         """The DM app stays open whatever the party meets."""

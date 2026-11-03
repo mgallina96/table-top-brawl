@@ -345,6 +345,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `R` | Overlay |
 | `E` | Edit the world |
 | `j` | Journal |
+| `f5` | Quick-save |
+| `f9` | Quick-load |
+| `^s` | Save as (a name) |
+| `^l` | Load a save |
 | `^q` | Quit |
 | `?` | Keys |
 | `m` | Focus Map |

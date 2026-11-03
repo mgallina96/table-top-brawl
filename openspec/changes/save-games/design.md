@@ -151,3 +151,7 @@ Decided while implementing (autonomous run: the option closest to the design, re
   replayed, and a different header counts as rewound too.
 - **Small fixes found on the way**: a dialog over a place's screen keeps its own Enter (StepApp's priority Enter skips
   while a screen is pushed) and its own `L` (PeaceApp's leave skips likewise), so a save's name can be typed.
+- **The DM app (after the rebase on dm-tools)**: `DMApp` binds the save keys too; its load runs in place (no play
+  loop: `SV.load()`, then `refresh()` reopens the chronicle from the files) and is refused while `current` is set.
+  The players' `WorldApp.poll()` merges dm-tools' (world edits, presence, a spawned encounter) with the rewind check.
+  The saves module takes the heartbeat's name from `dm.HEARTBEAT_FILE`; the DM manual page says the table's rule.
