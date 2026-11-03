@@ -18,17 +18,21 @@ import pytest
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
 from fights.present.editor import codec as CD
+from fights.present.editor import dialogs as PDL
 from fights.present.editor import docs as PD
 from fights.present.editor import fields as PF
 from fights.present.editor import folders as PFO
 from fights.present.editor import model as PM
+from fights.present.editor import records as PR
 from fights.present.editor import steps as PS
 from fights.present.editor import tree as PT
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize(("new", "old"), [(PD, "docs"), (PF, "fields"), (PS, "steps")])
+@pytest.mark.parametrize(
+    ("new", "old"), [(PD, "docs"), (PF, "fields"), (PS, "steps"), (PR, "records"), (PDL, "dialogs")]
+)
 def test_the_moved_names_are_re_exported(new, old):
     """Every name defined in the new module is the same object under the old module's name."""
     ui = importlib.import_module(f"fights.ui.editor.{old}")
@@ -41,7 +45,7 @@ def test_the_moved_names_are_re_exported(new, old):
         and not isinstance(v, type(sys))
         and (callable(v) or not n.startswith("_"))
     ]  # a module-level loop's variables aside
-    assert len(defined) > 5
+    assert len(defined) > (0 if new is PDL else 5)  # the dialogs: Ask alone so far
     missing = [n for n in defined if getattr(ui, n, None) is not getattr(new, n)]
     assert missing == []
 

@@ -503,3 +503,24 @@ def test_the_view_drives_the_widgets():
             assert app.screen.query_one("#tree", Tree) is tree
 
     asyncio.run(go())
+
+
+@pytest.mark.tui_fight
+def test_a_focused_field_has_its_text_selected():
+    """Focused, a field's text is selected (Textual's select_on_focus): a refused key keeps it, a digit replaces it,
+    then typing adds; backspace on a selected text empties it."""
+    keys = ["a", "7", "1", "backspace"]
+
+    def refocus(w: Input) -> None:  # the value in, then the focus in again (Textual selects on that focus)
+        w.value = "34"
+        w.screen.set_focus(None)
+        w.focus()
+
+    textual = drive_textual(Input(type="integer", id="probe"), keys, lambda w: w.value, refocus)
+    field, kit, selected = K.Input(id="n", type=K.INTEGER, value="34"), [], True
+    for key in keys:
+        for event in BH.answer(field, key, selected=selected) or []:
+            field.value, selected = event.value, False
+        kit.append(field.value)
+    assert kit == textual == ["34", "7", "71", "7"]
+    assert BH.answer(K.Input(id="t", value="jab"), "backspace", selected=True) == [EV.Changed("t", "")]

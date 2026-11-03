@@ -101,6 +101,7 @@ class Frame:
     state: RD.ScreenState = field(default_factory=RD.ScreenState)
     highlights: dict[str, int | None] = field(default_factory=dict)  # each list's highlight last drawn
     cursors: dict[str, int] = field(default_factory=dict)  # each text field's cursor
+    layouts: L.LayoutCache = field(default_factory=L.LayoutCache)  # its last layout, kept while nothing moves
 
 
 class WebContext:
@@ -403,10 +404,17 @@ class Session:
         scroll[cid] = BH.log_scroll(name, scroll.get(cid, 0), most, max(1, lay.content.height))  # type: ignore[assignment]
 
     def edit(self, field_: K.Input, name: str) -> None:
-        """A text field's editing key: the cursor moved, or a character taken off."""
+        """A text field's editing key: the cursor moved, or a character taken off (a selected text: all of it)."""
         cid = field_.id or ""
         value = field_.value
         at = min(self.top.cursors.get(cid, len(value)), len(value))
+        if value and self.presenter.field_selected == cid:  # Input's selection: a move ends it, a deletion takes it
+            self.presenter.field_selected = None
+            at = 0 if name in {"left", "home", "backspace", "delete"} else len(value)
+            if name in {"backspace", "delete"}:
+                self.presenter.handle(EV.Changed(cid, ""))
+            self.top.cursors[cid] = at
+            return
         if name == "left":
             at = max(0, at - 1)
         elif name == "right":
@@ -432,7 +440,12 @@ class Session:
         cid = focused.id or ""
         value = focused.value
         at = min(self.top.cursors.get(cid, len(value)), len(value))
-        self.presenter.handle(EV.Changed(cid, value[:at] + chars + value[at:]))
+        new = value[:at] + chars + value[at:]
+        if value and self.presenter.field_selected == cid:  # the selected text replaced (Input's select_on_focus)
+            at, new = 0, chars
+        if focused.type == K.INTEGER and BH.INTEGER_PATTERN.fullmatch(new) is None:
+            return  # refused, as Textual's integer Input refuses it (a selection stays)
+        self.presenter.handle(EV.Changed(cid, new))
         self.top.cursors[cid] = at + len(chars)
 
     def resize(self, cols: object, rows: object) -> None:
@@ -626,7 +639,8 @@ class Session:
     def layout(self) -> L.Layout:
         """The top screen laid out at the session's size."""
         frame = self.top
-        return L.lay_out(frame.presenter.view(), *self.size, modal=frame.presenter.MODAL, scroll=frame.state.scroll)
+        view = frame.presenter.view()
+        return frame.layouts.lay_out(view, *self.size, modal=frame.presenter.MODAL, scroll=frame.state.scroll)
 
     def draw(self) -> tuple[RD.Grid, L.Layout]:
         """The screen drawn at the session's size, and its layout."""

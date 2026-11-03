@@ -18,6 +18,8 @@ the component's own `style`.
 
 from __future__ import annotations
 
+import functools
+
 import itertools
 import re
 from dataclasses import dataclass, field
@@ -83,6 +85,11 @@ DEFAULTS: dict[str, dict[str, str]] = {
 }
 DEFAULTS["selection"] = DEFAULTS["options"] | {"text-wrap": "nowrap"}
 COMPACT = {"border-top": "none", "border-bottom": "none"}  # a compact button's edges
+COMPACT_FIELD = {"border": "none", "height": "1", "padding": "0"}  # Input.-textual-compact
+COMPACT_TICK = {"border": "none", "padding": "0"}  # ToggleButton.-textual-compact
+COMPACT_CURRENT = {"border": "none", "padding": "0 1 0 0"}  # Select.-textual-compact > SelectCurrent
+COMPACT_CLASS = "-textual-compact"  # a compact choice's overlay carries it (OptionList.-textual-compact)
+COMPACT_OVERLAY = {"border": "none", "padding": "0"}  # its options aren't padded either
 DEFAULTS["map"] = {}
 DEFAULTS["log"] = {"overflow-y": "scroll", "background": "$surface", "color": "$foreground"}  # RichLog's
 DEFAULTS["grid"] = {"width": "1fr", "height": "1fr", "layout": "grid"}
@@ -239,6 +246,7 @@ class Scalar(NamedTuple):
         raise ValueError(msg)
 
 
+@functools.cache
 def parse_scalar(text: str, percent: str) -> Scalar:
     """A size's text as a Scalar (`percent`: "w" or "h", what a `%` is a share of)."""
     text = text.strip()
@@ -252,6 +260,7 @@ def parse_scalar(text: str, percent: str) -> Scalar:
     return Scalar(float(m.group(1)), unit)
 
 
+@functools.cache
 def spacing(text: str) -> tuple[int, int, int, int]:
     """A margin's or padding's text (one, two or four numbers) as (top, right, bottom, left)."""
     nums = [int(v) for v in text.split()]
@@ -310,12 +319,12 @@ class Styles:
         """The padding."""
         return spacing(self.rules.get("padding", "0"))
 
-    @property
+    @functools.cached_property
     def border_spacing(self) -> tuple[int, int, int, int]:
         """The cells the border takes on each edge."""
         return tuple(1 if self.borders[e] else 0 for e in EDGES)  # type: ignore[return-value]
 
-    @property
+    @functools.cached_property
     def gutter(self) -> tuple[int, int, int, int]:
         """Padding plus border."""
         return tuple(p + b for p, b in zip(self.padding, self.border_spacing, strict=True))  # type: ignore[return-value]
@@ -524,7 +533,7 @@ class Node:
 
     def option_lines(self, option: K.Option, width: int) -> list[Text]:
         """An option's label as lines at `width` cells (its box's room taken off for a selection list)."""
-        width -= self.left_gutter + (2 if self.kind == "overlay" else 0)  # SelectOverlay: each option padded 0 1
+        width -= self.left_gutter + 2 * overlay_pad(self)  # SelectOverlay: each option padded 0 1 (compact: 0)
         return wrap(as_text(option.label), width, wraps=self.styles.wraps)
 
     @property
@@ -575,7 +584,27 @@ class Node:
             out.append(None if s is None else s.resolve(size, frac) - gut)
         return out[0], out[1], out[2], out[3]
 
-    def box_model(  # noqa: PLR0912  Widget._get_box_model, case for case
+    def box_model(
+        self,
+        container: tuple[int, int],
+        width_fraction: Fraction,
+        height_fraction: Fraction,
+        *,
+        greedy: bool = True,
+        parent: Node | None = None,
+        constrain_width: bool = False,
+    ) -> tuple[Fraction, Fraction, tuple[int, int, int, int]]:
+        """measured_box_model(), once per question while a layout is made (a container asks it again and again)."""
+        if _MEMO is None:
+            return self.measured_box_model(container, width_fraction, height_fraction, greedy=greedy, parent=parent,
+                                           constrain_width=constrain_width)  # fmt: skip
+        key = (id(self), container, width_fraction, height_fraction, greedy, id(parent), constrain_width)
+        if (got := _MEMO.get(key)) is None:
+            got = _MEMO[key] = self.measured_box_model(container, width_fraction, height_fraction, greedy=greedy,
+                                                       parent=parent, constrain_width=constrain_width)  # fmt: skip
+        return got
+
+    def measured_box_model(  # noqa: PLR0912  Widget._get_box_model, case for case
         self,
         container: tuple[int, int],
         width_fraction: Fraction,
@@ -980,6 +1009,13 @@ EDITOR_KINDS: dict[type, str] = {
 }
 
 
+def overlay_pad(node: Node) -> int:
+    """The cells each side of an overlay's options: 1 (SelectOverlay's `padding: 0 1`), 0 when compact; else 0."""
+    if node.kind != "overlay":
+        return 0
+    return 0 if node.comp is not None and COMPACT_CLASS in node.comp.classes.split() else 1
+
+
 def tree_depths(tree: K.Tree) -> list[tuple[K.TreeNode, int]]:
     """The shown nodes of `tree` in order, each with its depth (0: a top node)."""
     out: list[tuple[K.TreeNode, int]] = []
@@ -1006,7 +1042,10 @@ def part(kind: str, comp: K.Component, rules: dict[str, str], children: list[Nod
 
 def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
     """The node of an editor component and the widgets Textual composes it of (its parts)."""
-    rules = DEFAULTS[kind] | star | c.style
+    rules = DEFAULTS[kind] | star
+    if isinstance(c, K.Checkbox) and c.compact:
+        rules |= COMPACT_TICK
+    rules |= c.style
     node = Node(kind, c, Styles(rules), name=c.id)
     hidden = {"display": "none"}
     if isinstance(c, K.Tabs):
@@ -1029,11 +1068,11 @@ def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
         node.children = [part("ctitle", c, DEFAULTS["ctitle"]), part("contents", c, contents, body)]
     elif isinstance(c, K.Select):
         label = DEFAULTS["sellabel"] | c.parts.get("label", {})
-        if c.value != K.BLANK:
-            label |= {"color": "$foreground"} | c.parts.get("label-value", {})
-        current = part(
-            "selcur", c, DEFAULTS["selcur"], [part("sellabel", c, label), part("selarrow", c, DEFAULTS["selarrow"])]
-        )
+        if c.value != K.BLANK:  # what moves the label (its looks are the renderer's: a pick lays out nothing)
+            label |= {k: v for k, v in c.parts.get("label-value", {}).items() if k not in LOOK_KEYS}
+        cur = DEFAULTS["selcur"] | (COMPACT_CURRENT if c.compact else {})
+        arrow = DEFAULTS["selarrow"] | c.parts.get("arrow", {})
+        current = part("selcur", c, cur, [part("sellabel", c, label), part("selarrow", c, arrow)])
         node.children = [current]
     return node
 
@@ -1057,12 +1096,18 @@ def build(c: K.Component, host: dict[str, str] | None = None) -> Node | None:
         inner = c.body[0]
         kind = node_kind(inner) or "options"
         rules = DEFAULTS[kind] | star | (PANE_STYLE if "pane" in c.classes.split() else {}) | inner.style
+        if type(inner) in EDITOR_KINDS:  # a tree: as build_editor() builds it, the pane giving its title
+            node = build_editor(inner, kind, star)
+            node.pane = c
+            return node
         return Node(kind, inner, Styles(rules), name=inner.id, pane=c)
     if type(c) in EDITOR_KINDS:
         return build_editor(c, kind, star)
     rules = DEFAULTS[kind] | star
     if isinstance(c, K.Button) and c.compact:
         rules |= COMPACT  # `border: none !important`
+    if isinstance(c, K.Input) and c.compact:
+        rules |= COMPACT_FIELD
     if isinstance(c, K.Pane) and "pane" in c.classes.split():
         rules |= PANE_STYLE
     rules |= c.style
@@ -1152,14 +1197,109 @@ def place(node: Node, region: Rect, out: list[Laid], clip: Rect | None, scroll: 
         )
 
 
+_MEMO: dict | None = None  # the box models measured while a layout is made (lay_out() sets and drops it)
+
+
 def lay_out(view: K.Root, cols: int, rows: int, *, modal: bool = False, scroll: dict[str, int] | None = None) -> Layout:
     """`view` laid out on a screen of `cols` x `rows` (`modal`: a dialog's screen; `scroll`: panes' offsets)."""
+    global _MEMO  # noqa: PLW0603  one layout's measures, dropped after it (the nodes are new each time)
     screen = Node("modal" if modal else "screen", view, Styles(DEFAULTS["modal" if modal else "screen"] | view.style))
     screen.children = [n for n in (build(c) for c in view.children) if n is not None]
     out: list[Laid] = []
-    place(screen, Rect(0, 0, cols, rows), out, None, scroll or {})
-    out.extend(overlays(out, (cols, rows), scroll or {}))
+    outer, _MEMO = _MEMO, {}
+    try:
+        place(screen, Rect(0, 0, cols, rows), out, None, scroll or {})
+        out.extend(overlays(out, (cols, rows), scroll or {}))
+    finally:
+        _MEMO = outer
     return Layout((cols, rows), screen, out)
+
+
+# ============================================================================ laying out again only when needed
+
+LOOK_KEYS = frozenset({"color", "background", "text-style"})  # a picked choice's label: drawn, never laid out
+# what a component holds that never moves anything: the host draws it from the component (`layout_key()` skips it)
+VOLATILE: dict[type, frozenset[str]] = {
+    K.Input: frozenset({"value"}),
+    K.Checkbox: frozenset({"value"}),
+    K.Tree: frozenset({"cursor"}),
+    K.CodeEditor: frozenset({"text", "version"}),
+}
+
+
+SIMPLE = (str, int, float, bool, type(None))  # values compared as they are
+
+
+def _key_of(v: object, comps: list[K.Component]) -> object:
+    """A value as layout_key() compares it (components, panes and dicts recursively, the components listed)."""
+    t = type(v)
+    if t in SIMPLE:
+        return v
+    if isinstance(v, K.Component):
+        return layout_key(v, comps)
+    if t is tuple or t is list:
+        return tuple(_key_of(x, comps) for x in v)  # type: ignore[union-attr]
+    if t is dict:
+        return tuple(sorted((k, _key_of(x, comps)) for k, x in v.items()))  # type: ignore[union-attr]
+    if t is K.TabPane:
+        return ("TabPane", v.id, v.label, tuple(_key_of(c, comps) for c in v.body))  # type: ignore[union-attr]
+    return v
+
+
+def layout_key(c: K.Component, comps: list[K.Component] | None = None) -> tuple:
+    """What `c`'s layout depends on: every field but those the host only draws (VOLATILE), recursively.
+
+    Two views with the same key lay out alike at the same size and scroll (a typed character, a tick, a tree's cursor
+    move change nothing laid out); a code editor counts by its lines. `comps`: every component met, in order (two
+    views with one key list theirs place for place).
+    """
+    comps = [] if comps is None else comps
+    comps.append(c)
+    skip = VOLATILE.get(type(c), frozenset())
+    if isinstance(c, K.Select) and not set(c.parts.get("label-value", {})) - LOOK_KEYS:
+        skip = frozenset({"value"})  # a pick only recolours the label
+    out: list[object] = [type(c)]
+    for name, v in vars(c).items():
+        if name not in skip:
+            out.append(_key_of(v, comps))
+    if isinstance(c, K.CodeEditor):
+        out.append(c.text.count("\n"))
+    return tuple(out)
+
+
+class LayoutCache:
+    """The last layout, used again while the view lays out alike (layout_key()), the same size and scroll.
+
+    A view equal but for what the host only draws (a field's text, a tick, a tree's cursor) gets the old layout with
+    its nodes pointed at the new view's components, so the drawing reads the new values; anything else lays out anew.
+    """
+
+    def __init__(self) -> None:
+        """Nothing laid out yet."""
+        self.key: tuple | None = None
+        self.comps: list[K.Component] = []
+        self.layout: Layout | None = None
+
+    def lay_out(
+        self, view: K.Root, cols: int, rows: int, *, modal: bool = False, scroll: dict[str, int] | None = None
+    ) -> Layout:
+        """The view laid out as the module's function does it, the last layout reused when nothing laid out differs."""
+        comps: list[K.Component] = []
+        key = (cols, rows, modal, tuple(sorted((scroll or {}).items())), layout_key(view, comps))
+        if self.layout is not None and key == self.key and len(comps) == len(self.comps):
+            mapping = {id(old): new for old, new in zip(self.comps, comps, strict=True)}
+            for lay in self.layout.laid:
+                node = lay.node
+                if node.comp is not None and id(node.comp) in mapping:
+                    node.comp = mapping[id(node.comp)]
+                if node.pane is not None and id(node.pane) in mapping:
+                    node.pane = mapping[id(node.pane)]  # type: ignore[assignment]
+            self.layout.root.comp = view
+            self.comps = comps
+            return self.layout
+        self.key, self.comps = key, comps
+        self.layout = lay_out(view, cols, rows, modal=modal, scroll=scroll)
+        return self.layout
 
 
 def overlays(laid: list[Laid], size: tuple[int, int], scroll: dict[str, int]) -> list[Laid]:
@@ -1175,13 +1315,15 @@ def overlays(laid: list[Laid], size: tuple[int, int], scroll: dict[str, int]) ->
             continue
         if lay.clip is not None and not lay.clip.contains(lay.region.x, lay.region.y):
             continue
-        listing = K.OptionList(options=comp.overlay, id=comp.id)
-        node = Node("overlay", listing, Styles(DEFAULTS["overlay"] | {"scrollbar-size-vertical": str(SCROLLBAR_SIZE)}))
+        listing = K.OptionList(options=comp.overlay, id=comp.id, classes=COMPACT_CLASS if comp.compact else "")
+        rules = DEFAULTS["overlay"] | {"scrollbar-size-vertical": str(SCROLLBAR_SIZE)}
+        node = Node("overlay", listing, Styles(rules | (COMPACT_OVERLAY if comp.compact else {})))
         node.part = "overlay"
         width = lay.content.width
         _, h, _ = node.box_model((width, size[1]), Fraction(width), Fraction(size[1]))
         height = int(h)
-        y = min(lay.region.y + SELECT_OVERLAY_TOP, max(0, size[1] - height))
+        top = 1 if comp.compact else SELECT_OVERLAY_TOP  # under its SelectCurrent: one row when compact
+        y = min(lay.region.y + top, max(0, size[1] - height))
         region = Rect(lay.content.x, y, width, height)
         before = len(out)
         place(node, region, out, None, scroll)

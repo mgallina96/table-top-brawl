@@ -56,7 +56,7 @@ STYLE_KEYS = frozenset(
 # the parts of a widget a component may style (its Textual component classes and children): the parts by kind
 PART_KEYS = {
     "Input": frozenset({"placeholder"}),  # Input > .input--placeholder
-    "Select": frozenset({"label", "label-value"}),  # SelectCurrent Static#label, and with a value picked
+    "Select": frozenset({"label", "label-value", "arrow"}),  # SelectCurrent Static#label (picked), its .arrow
     "Checkbox": frozenset({"button", "label", "button-on", "label-on"}),  # > .toggle--button / --label, and on
     "Collapsible": frozenset({"contents"}),  # Collapsible > Contents
 }
@@ -185,8 +185,8 @@ class Pane(Component):
 
     @property
     def is_list(self) -> bool:
-        """Whether the pane is drawn as its one list."""
-        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], OptionList)
+        """Whether the pane is drawn as its one list (or its one tree: the editor's `#tree` has its own border)."""
+        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree))
 
     @property
     def focus_id(self) -> str | None:
@@ -419,6 +419,7 @@ class Input(Component):
     value: str = ""
     placeholder: str = ""
     type: str = "text"
+    compact: bool = False  # no border, one row (Input(compact=True))
 
     @property
     def focusable(self) -> bool:
@@ -442,6 +443,7 @@ class Select(Component):
     prompt: str = "Select"
     allow_blank: bool = True
     expanded: bool = False
+    compact: bool = False  # its current value without a border (Select(compact=True))
 
     @property
     def focusable(self) -> bool:
@@ -466,6 +468,7 @@ class Checkbox(Component):
 
     label: str = ""
     value: bool = False
+    compact: bool = False  # no border, no padding (Checkbox(compact=True))
 
     @property
     def focusable(self) -> bool:

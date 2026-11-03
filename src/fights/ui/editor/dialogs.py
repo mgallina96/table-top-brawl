@@ -22,6 +22,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
 
 from fights.present.editor import codec as CD
+from fights.present.editor.dialogs import Ask  # noqa: TC001  re-exported: the editor's modules import it from here
 from fights.ui.ticks import Tick
 
 if TYPE_CHECKING:
@@ -175,22 +176,6 @@ class CondList(Vertical):
         app_row = getattr(self.app, "row_of", lambda _w: None)(self)
         if app_row is not None:  # a form field of the editor (a dialog listens to Removed instead)
             self.app.field_changed(app_row)
-
-
-@dataclass
-class Ask:
-    """One value a dialog asks for: an Input ("input"), a Select ("select") or a Tick ("tick").
-
-    One value a dialog asks for: an Input (`kind` "input"), a Select ("select", `options` [(label, value)]) or a Tick
-    ("tick", `label`).
-    """
-
-    key: str
-    kind: str = "input"
-    label: str = ""
-    default: object = None
-    options: list | None = None
-    placeholder: str = ""
 
 
 class AskScreen(ModalScreen[dict | None]):

@@ -99,6 +99,8 @@ ONE_PANEL = {
     "NewMapScreen": "a dialog of controls",
     "NewScenarioScreen": "a dialog of controls",
     "ConfirmScreen": "buttons only",
+    "AskPresenter": "a dialog of controls (the editor presenter's AskScreen)",
+    "ConfirmPresenter": "buttons only (the editor presenter's ConfirmScreen)",
     "LegendDetailScreen": "one scroll area, the effects",
     "PickScreen": "one list",
     "DimPickScreen": "one list",
@@ -144,6 +146,7 @@ TABLES = {
         "ts-right": "R",
     },
 }
+TABLES["EditorPresenter"] = TABLES["EditorApp"]  # the editor presenter: the same panels and keys
 
 # the widget classes whose bindings are active when a table's panels have the focus
 WIDGETS = {

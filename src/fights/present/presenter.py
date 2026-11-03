@@ -85,6 +85,7 @@ class Presenter:
         self.message = ""  # the message line (ctx.say() sets it)
         self.maps: dict[str, MapState] = {}  # each map's state, by the id of its `kit.Map`
         self._focused: str | None = None
+        self.field_selected: str | None = None  # the text field whose whole text is selected (Input's select_on_focus)
         self.highlighted: dict[str, int | None] = {}
         self.selected: dict[str, list[str]] = {}
         self.values: dict[str, str] = {}
@@ -108,6 +109,7 @@ class Presenter:
         self._focused = target
         if old == target:
             return
+        self.field_selected = target  # a text field focused selects its text (Textual's select_on_focus)
         maps = getattr(self, "maps", {})
         if old in maps:
             maps[old].blur()
@@ -200,9 +202,12 @@ class Presenter:
                 self.on_pressed(event)
             case EV.Changed(target, value):
                 self.values[target] = value
+                if target == getattr(self, "field_selected", None):
+                    self.field_selected = None  # typed over: the cursor at the end, nothing selected
                 self.on_changed(event)
             case EV.Focused(target):
                 self.focused = target
+                self.field_selected = None  # a click: the cursor where it went down, nothing selected (Input's)
             case EV.Timer(name):
                 if not self.map_timer(name):
                     self.on_timer(event)

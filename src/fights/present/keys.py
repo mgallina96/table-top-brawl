@@ -148,12 +148,34 @@ def binding_for(bindings: Iterable[Binding], key: str, *, priority: bool | None 
     return next((b for b in bindings if key in b.keys and (priority is None or b.priority == priority)), None)
 
 
-def scoped_binding(presenter: Presenter, component: K.Component, key: str) -> Binding | None:
+def scoped_chain(presenter: Presenter, root: K.Component | None = None) -> list[list[Binding]]:
+    """The bindings of the panes holding the focused component, the innermost first (what Textual's chain holds).
+
+    `root`: the presenter's view when the caller has it.
+    """
+    cid = presenter.focused
+    if not cid:
+        return []
+    root = presenter.view() if root is None else root
+    up = K.parents(root)
+    node = K.find(root, cid)
+    out = []
+    while node is not None:
+        if isinstance(node, K.Pane) and node.bindings:
+            out.append(list(node.bindings))
+        node = up.get(id(node))
+    return out
+
+
+def scoped_binding(
+    presenter: Presenter, component: K.Component, key: str, root: K.Component | None = None
+) -> Binding | None:
     """The binding on `key` of the innermost pane holding `component` that binds it, or None.
 
     A pane's bindings act while the focus is inside it, the innermost first (a Textual widget's own BINDINGS).
+    `root`: the presenter's view when the caller has it.
     """
-    root = presenter.view()
+    root = presenter.view() if root is None else root
     up = K.parents(root)
     node = K.find(root, component.id) if component.id else None
     while node is not None:
@@ -184,7 +206,8 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
         if isinstance(component, K.Map):  # a focused map's keys come first, as MapView's bindings do in Textual
             answer = BH.map_key(presenter.maps.get(component.id or ""), key)
         else:
-            answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""))
+            selected = component.id is not None and component.id == getattr(presenter, "field_selected", None)
+            answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""), selected=selected)
         if answer is not None:
             for event in answer:
                 presenter.handle(event)

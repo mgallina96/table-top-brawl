@@ -83,6 +83,7 @@ PART_SELECTORS: dict[str, str | dict[str, str]] = {
     "placeholder": " > .input--placeholder",
     "label": {"Select": " SelectCurrent Static#label", "Checkbox": " > .toggle--label"},
     "label-value": " SelectCurrent.-has-value Static#label",
+    "arrow": " SelectCurrent .arrow",
     "button": " > .toggle--button",
     "button-on": ".-on > .toggle--button",
     "label-on": ".-on > .toggle--label",
@@ -302,9 +303,7 @@ class PresenterHost:
                 *(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes
             )
         elif isinstance(c, K.Input):
-            w = Input(
-                c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type, select_on_focus=False
-            )  # type: ignore[arg-type]  # the kit has no selection
+            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type, compact=c.compact)  # type: ignore[arg-type]
         elif isinstance(c, K.Native):
             w = self.native(c)
         elif isinstance(c, K.Map):
@@ -358,9 +357,10 @@ class PresenterHost:
                 allow_blank=c.allow_blank,
                 id=c.id,
                 classes=c.classes,
+                compact=c.compact,
             )
         if isinstance(c, K.Checkbox):
-            return Tick(c.label, c.value, id=c.id, classes=c.classes)
+            return Tick(c.label, c.value, id=c.id, classes=c.classes, compact=c.compact)
         if isinstance(c, K.Tree):
             return self.build_tree(c)
         return None

@@ -40,8 +40,10 @@ TICK = {
 class Probe(Presenter):
     """The editor's components in one view, as the editor lays them out (a tree on the left, tabs in the middle)."""
 
-    def __init__(self, focus: str = "tree") -> None:
+    def __init__(self, focus: str = "tree", values: dict[str, str] | None = None, *, compact: bool = False) -> None:
         super().__init__()
+        self.compact = compact  # the fields as the editor's form builds them (compact=True)
+        self.values.update(values or {})
         self.focused = focus
         self.cursors["tree"] = "owner:aida"
         self.expanded["tree"] = {"group:sheet", "owner:aida", "category:aida:strike"}
@@ -71,21 +73,24 @@ class Probe(Presenter):
         line = {"height": "auto"}
         rows = (
             K.Row(K.Static("name", id="l-name", style=label),
-                  K.Input(id="name", value="Haymaker", style={"width": "1fr"}), id="row-name", style=line),
+                  K.Input(id="name", value=self.values.get("name", "Haymaker"), compact=self.compact,
+                          style={"width": "1fr"}), id="row-name", style=line),
             K.Row(K.Static("cost", id="l-cost", style=label),
                   K.Input(id="cost", type=K.INTEGER, value=self.values.get("cost", ""), placeholder="none (e.g. 2)",
-                          parts=PLACEHOLDER, style={"width": "12"}),
+                          parts=PLACEHOLDER, compact=self.compact, style={"width": "12"}),
                   id="row-cost", style=line),
             K.Row(K.Static("stat", id="l-stat", style=label),
                   K.Select(id="stat", options=(("STR", "STR"), ("DEX", "DEX"), ("CON", "CON")),
                            value=self.values.get("stat", K.BLANK), prompt="none", parts=CHOICE,
-                           expanded=self.opened.get("stat", False), style={"width": "1fr"}),
+                           expanded=self.opened.get("stat", False), compact=self.compact,
+                           style={"width": "1fr"}),
                   id="row-stat", style=line),
             K.Row(K.Static("ranged", id="l-ranged", style=label),
-                  K.Checkbox(id="ranged", label="", value=self.ticked("ranged"), parts=TICK,
+                  K.Checkbox(id="ranged", label="", value=self.ticked("ranged"), parts=TICK, compact=self.compact,
                              style={"width": "6", "background": "transparent"}),
                   id="row-ranged", style=line),
             K.Grid(*(K.Checkbox(id=f"t{i}", label=name, value=self.ticked(f"t{i}"), parts=TICK,
+                                compact=self.compact,
                                 style={"width": "1fr", "background": "transparent"})
                      for i, name in enumerate(("melee", "reach", "ranged", "thrown", "area"))),
                    id="ticks", style={"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"}),
@@ -169,6 +174,18 @@ CASES = {
     "a choice focused": (lambda: Probe("stat"), []),
     "a choice open": (lambda: Probe("stat"), ["enter", "down"]),
     "a choice picked": (lambda: Probe("stat"), ["enter", "down", "down", "enter"]),
+    "a text field focused: its text selected": (lambda: Probe("name"), []),
+    "typing over the selected text": (lambda: Probe("name"), ["x", "y"]),
+    "backspace on the selected text": (lambda: Probe("name"), ["backspace", "z"]),
+    "tab into a field selects it, a refused key keeps it": (
+        lambda: Probe("cost", {"cost": "12"}), ["shift+tab", "tab", "a", "5", "1"]),
+    "compact fields, a text field focused": (lambda: Probe("name", compact=True), []),
+    "compact fields, an integer typed": (lambda: Probe("cost", compact=True), ["4", "2"]),
+    "compact fields, a choice focused": (lambda: Probe("stat", compact=True), []),
+    "compact fields, a choice open": (lambda: Probe("stat", compact=True), ["enter", "down"]),
+    "compact fields, a choice picked": (lambda: Probe("stat", compact=True), ["enter", "down", "enter"]),
+    "compact fields, a tick focused": (lambda: Probe("ranged", compact=True), ["space"]),
+    "compact fields, a labelled tick": (lambda: Probe("t2", compact=True), ["space", "tab"]),
     "a tick": (lambda: Probe("ranged"), ["space"]),
     "a labelled tick focused": (lambda: Probe("t2"), ["space"]),
     "a labelled tick off, focused": (lambda: Probe("t1"), []),
@@ -264,3 +281,33 @@ def test_clicks_on_the_editors_components():
     asyncio.run(go())
     assert kit == textual
     assert kit[3][3] == "DEX" and "owner:bob" in kit[0][1]
+
+
+@pytest.mark.tui_fight
+def test_a_field_focused_by_a_click_is_not_selected():
+    """Typing into a field just clicked (past its text) adds to it in both hosts; after Tab it replaces it."""
+    h = Harness(One(Probe("tree")), SIZE)
+    name = h.layout().of("name").content
+    at = (name.x + len("Haymaker") + 3, name.y)
+    h.click_at(*at)
+    h.press("x")
+    kit = [h.presenter.values.get("name")]
+    h.press("tab", "shift+tab", "y")
+    kit.append(h.presenter.values.get("name"))
+    app = PH.PresenterApp(One(Probe("tree")))
+    textual: list = []
+
+    async def go():
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready)
+            await settled(pilot)
+            await pilot.click(offset=at)
+            await settled(pilot)
+            await press(pilot, "x")
+            textual.append(app.presenter.values.get("name"))
+            for key in ("tab", "shift+tab", "y"):
+                await press(pilot, key)
+            textual.append(app.presenter.values.get("name"))
+
+    asyncio.run(go())
+    assert kit == textual == ["Haymakerx", "y"]

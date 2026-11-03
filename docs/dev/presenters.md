@@ -168,13 +168,31 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   its arrow, `>` before the id), a tab, a section's title, a choice or its overlay option; the harness's
   `click_at()` and the web host use it. Buttons have `compact` and every variant. Pitfalls the parity showed: an
   app's CSS beats a widget's default CSS whatever the specificity (a part's look holds over `:focus`); Textual's
-  Input selects its text when focused, which the kit has no notion of, so the adapter builds kit fields with
-  `select_on_focus=False`; a placeholder is wrapped at the field's width plus one and only its first line shown;
+  Input selects its text when focused by a key or the program (not by a click: the cursor goes where the mouse
+  went down), so the presenter keeps `field_selected` (set by the `focused` setter, cleared by a `Focused` event,
+  which only a click sends without Textual, and by the field's `Changed`), `behave.text_field(..., selected=True)`
+  replaces the text with a printable key or empties it with `backspace` (a refused key keeps the selection), and the
+  renderer draws the text in `$input-selection-*` under the cursor; a placeholder is wrapped at the field's width plus one and only its first line shown;
   a TextArea's first line is the cursor line (`$boost`) even unfocused; a click on a tree's label posts its
   NodeCollapsed after the NodeSelected the presenter has already redrawn for, so the adapter opens and closes nodes
   with their messages prevented; Textual's Select reports no opening, so `PresenterSelect` does. Tests:
   `tests/test_render_editor.py` (a probe laid out like the editor, every region and cell held to Textual's in
-  nineteen states, a tooltip, the same clicks the same state).
+  twenty-three states, a tooltip, the same clicks the same state, a clicked field not selected).
+- `web-editor-records` (part 4): the editor presenter (`fights.present.editor.presenter`: `EditorProgram`,
+  `EditorPresenter`, the dialogs `AskPresenter` and `ConfirmPresenter`), its forms generated from the field specs
+  (`fights.present.editor.forms`: a `FieldState` per field, the codec's parts, ids `row-<path>`, `f-<path>`,
+  `f-<path>-<part>`), the record half's logic on the model (`fights.present.editor.records`, which the Textual
+  `Records` calls) and `Inherit` out of Textual (it tells a tree of widgets what changed through the editor's
+  `tree_pane`, when it has one). The tree's nodes map back to records through `RefBuilder`. The view is built once
+  per change (`touch()` in `handle()`, the focus setter and a dialog's answer): routing a key and drawing ask for it
+  several times. Kit additions: `compact` text fields, choices and tick boxes (Textual's `-textual-compact`: no
+  border; a compact choice's overlay opens one row under it, unbordered, its options unpadded), a choice's `arrow`
+  part, `thick` borders, a pane holding one tree drawn as the tree with the pane's title, the panes' bindings in the
+  footer (innermost first), a text area's keys in the footer. Pitfalls: Textual's `padding-bottom: 0` (a one-side
+  rule) zeroes the other sides too, so the editor's sections have no padding at all; `EditorApp` has no `*` rule, so
+  its scrollbars are two cells (`scrollbar-size-vertical: 2` on its scroll panes); `AskScreen .askline Static`
+  reaches a choice's label and arrow inside the dialog. Tests: `tests/test_editor_presenter.py` (the harness),
+  `tests/test_editor_parity.py` (cell for cell against `EditorApp`), `tests/test_web_editor.py`.
 - `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
   `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`

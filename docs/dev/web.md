@@ -121,6 +121,14 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   (`StartApp.CSS` is made from them), so the two can't drift.
 - **The theme's variables are data.** `theme.json`'s `variables` (every CSS variable Textual resolves for
   `textual-dark`) is read by the renderer; `fights.present` reads the file, it imports nothing of `fights.web`.
+- **Laid out again only when something moves** (web-editor-records). The host keeps each screen's last layout
+  (`layout.LayoutCache`): `layout_key()` is the view without what is only drawn (`VOLATILE`: a field's text, a
+  tick, a tree's cursor, a code editor's text but its line count, a choice's value while its picked look is only
+  colours); an equal key, size and scroll reuse the layout with its nodes pointed at the new components (the two
+  views list their components place for place). A new layout measures each box model once (`_MEMO`), the style
+  texts are parsed once (`functools.cache`), and a drawing computes the focus path and each node's rules once.
+  The editor at 200x50 on this VM: a typed character about 13-17 ms, a tab switch 10-16, the tree's cursor onto
+  another action 25-34 (a new form: laid out anew), a section opened 45-56 (laid out anew).
 
 ## The parity tests
 

@@ -1,0 +1,176 @@
+"""`editor --web` (`web-editor-records`, section 6): the editor presenter on the web host.
+
+Driven through `host.Session` and the server's test client (no app, no marker): the same copies of the data as
+tests/test_editor.py. The browser test carries `web` and skips when no Chromium starts (tests/web_browser.py).
+"""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+from starlette.testclient import TestClient
+
+from fights import editor as E
+from fights.present import layout as L
+from fights.present import render as RD
+from fights.present.editor import presenter as EP
+from fights.web import host as H
+from fights.web import server as SV
+from test_editor import data, mirror  # noqa: F401  the fixture
+from test_editor_presenter import make_model
+
+SIZE = (200, 50)
+
+
+def regions(msg: dict) -> dict[str, dict]:
+    return {r["id"]: r for r in msg["regions"]}
+
+
+def text_of(region: dict) -> str:
+    return "\n".join(H.region_text(region))
+
+
+def session(d) -> H.Session:
+    return H.Session(EP.EditorProgram(make_model(d)), SIZE)
+
+
+def folder_args(d) -> list[str]:
+    return [
+        *("--common", str(d / "common_actions"), "--creatures", str(d / "common_creatures")),
+        *("--fighters", str(d / "fighters"), "--objects", str(d / "objects"), "--mirror", str(mirror(d))),
+        *("--maps", str(d / "maps"), "--scenarios", str(d / "scenarios"), "--tilesets", str(d / "tiles")),
+        *("--tournaments", str(d / "tournaments"), "--campaigns", str(d / "campaigns"), "--worlds", str(d / "worlds")),
+    ]
+
+
+def test_the_first_action_in_a_tab(data, monkeypatch, capsys):
+    """Scenario "The first action in a tab": `editor --web --no-browser --port 8767` serves the editor; a client at
+    200x50 is shown the tree with Common actions open and the first action's form, the tree focused."""
+    served = []
+    monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
+    monkeypatch.setattr(sys, "argv", ["editor", "--web", "--no-browser", "--port", "8767", *folder_args(data)])
+    assert E.main() == 0
+    assert capsys.readouterr().out.strip() == "http://127.0.0.1:8767/"
+    with TestClient(served[0].app) as client, client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "hello", "session": "tab", "cols": 200, "rows": 50})
+        view = ws.receive_json()
+    assert view["type"] == "view" and view["size"] == [200, 50]
+    shown = regions(view)
+    tree = text_of(shown["left"])  # the tree pane and its tools
+    assert "Records (t)" in tree and "Common actions" in tree and "Fighters" in tree
+    assert "Basics" in text_of(shown["form"])
+
+
+def test_quitting_with_nothing_unsaved(data):
+    """Scenario "Quitting with nothing unsaved": ctrl+q ends the program and the tab is told so."""
+    s = session(data)
+    s.frame()
+    assert s.handle({"type": "key", "key": "ctrl+q"})["type"] == "exit"
+
+
+def test_a_cost_typed_in_the_browser(data):
+    """A field typed into in the tab: focused by Tab its text is selected, so the digits replace the old cost."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "haymaker")
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"action:{o.key}:haymaker"))
+    a = p.model.action
+    p.focused = "f-cost"  # as Tab, a panel key or the program focuses it: its text selected
+    s.handle({"type": "text", "text": "x"})  # an integer field refuses a letter, the selection stays
+    assert a["cost"] != "x" and p.field_selected == "f-cost"
+    s.handle({"type": "text", "text": "4"})
+    assert a["cost"] == 4
+    s.handle({"type": "text", "text": "2"})
+    assert a["cost"] == 42  # noqa: PLR2004  typed after the replacement: added at the cursor
+    assert p.model.owner.source.dirty
+
+
+def test_a_map_is_not_here_yet_in_the_tab(data):
+    """Scenario "A map not here yet": highlighting a map shows the line in the form, no toast."""
+    s = session(data)
+    s.frame()
+    doc = s.presenter.model.maps[0]
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
+    view = s.handle({"type": "resize", "cols": 200, "rows": 50})
+    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
+    assert any("Maps aren't in the web version yet" in text_of(r) for r in shown.values())
+    assert not s.toasts
+
+
+def test_the_layout_is_kept_while_nothing_moves(data):
+    """The web host lays the editor out again only when something laid out changes: a typed character keeps the
+    layout (its nodes drawing the new value), a section opened lays it out anew; both draw what a fresh layout does."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    p.focused = "f-name"
+    s.handle({"type": "text", "text": "y"})  # the first edit marks the record unsaved: the title and the tree change
+    first = s.layout()
+    s.handle({"type": "text", "text": "z"})
+    kept = s.layout()
+    assert kept is first
+    fresh = L.lay_out(p.view(), *SIZE, scroll=s.top.state.scroll)
+    assert kept.rects == fresh.rects
+    grid, _ = s.draw()
+    states = {id(f.presenter): f.state for f in s.stack}
+    again, _ = RD.draw_screen([p], s.program, SIZE, states, layout=fresh)
+    assert grid.text() == again.text() and any("z" in row for row in grid.text())
+    p.focused = "sec-requirements"
+    s.handle({"type": "key", "key": "enter"})
+    assert s.layout() is not kept
+
+
+@pytest.fixture
+def chromium():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch
+
+    with sync_api.sync_playwright() as p:
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
+        yield browser
+        browser.close()
+
+
+@pytest.mark.web
+def test_the_editor_in_chromium(chromium, data):
+    """`editor --web` in Chromium (task 7.2): the tree's `down` opens the next action, `F` the form, Tab its first
+    field with the text selected so the typed id replaces it (`-`, a punctuation key, through the client), Esc out
+    of the field, a click on Delete asks first and Esc cancels."""
+    from test_web_fight import poll, wait_text
+    from web_browser import serving
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 2000, "height": 1100})
+        page.goto(url + "?cols=200&rows=50")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        p = session.presenter
+        first = p.model.action
+        page.keyboard.press("ArrowDown")
+        poll(page, lambda: p.model.action is not first)
+        page.keyboard.press("F")
+        poll(page, lambda: p.focused == "form")
+        page.keyboard.press("Tab")  # the Basics section's title, then its first field
+        poll(page, lambda: p.focused == "sec-basics")
+        page.keyboard.press("Tab")
+        poll(page, lambda: p.focused == "f-id" and p.field_selected == "f-id")
+        page.keyboard.type("my-move")
+        poll(page, lambda: p.model.action.get("id") == "my-move")
+        wait_text(page, "form", "my-move")
+        page.keyboard.press("Escape")
+        poll(page, lambda: p.focused == "form")
+        x, y = session.layout().of("delete").region[:2]
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+        page.mouse.click((x + 2) * cw, (y + 0.5) * lh)
+        poll(page, lambda: isinstance(session.presenter, EP.ConfirmPresenter))
+        page.keyboard.press("Escape")
+        poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))
+        assert p.model.action.get("id") == "my-move"

@@ -40,12 +40,14 @@
   the scenario lookups the record half uses (`preset_owner()` moved beside it)
 - [ ] 2.3 `Folders` and `LinkRewriter` by `(kind, rel)` and by record; `Inherit` on the model; the tree's nodes and
   labels computed from the model (`fights.present.editor.tree`), with the ids design.md lists
+  (part 4: `Inherit` on the model, done; `Folders` and `LinkRewriter` still on `TreeNode`s)
 - [x] 2.4 `codec`: `to_parts()`, `from_parts()` and `canon()` per field kind, every rule of `FieldRow.read()`,
   `write()` and `canon()`; the step lists' state (add at the slot, the stash, the allowed kinds, the margins, the
   titles); the condition lists' rows
 - [ ] 2.5 The record areas' logic on the model: an action's, a sheet's, a creature's and an object's field changes,
   the sections switched off and on, the visibility rules, the checks, the figures' and the rating's workers with
   `gen` and progress, New / Copy / Delete of actions, fighters, creatures and objects, Export, apply JSON
+  (part 4: actions, sheets and creatures in `fights.present.editor.records`, done; objects left)
 
 ## 3. The editor presenter
 
@@ -54,8 +56,10 @@
   `#problems`, `#stats`, footer); the forms generated from the field specs as design.md's table maps them, the
   sections cached; the bindings (`ctrl+s`, `ctrl+n` and its second key, `ctrl+e`, `ctrl+q`, Esc out of a field,
   `t` `F` `n` `i`), the tree's `m` and Esc scoped to `#left`
+  (part 4: done for actions, sheets and creatures, held to `EditorApp` cell for cell; objects left)
 - [ ] 3.2 The dialogs as modal presenters from the same `Ask` specs (New fighter, creature, object, Export, Folder,
   Rename), the folder picker for Move, the confirmation with its yes label
+  (part 4: New fighter, New creature and the confirmation; Export, Folder, Rename and Move left)
 - [ ] 3.3 The map-side kinds: a `Native` per form in `#forms`, the not-here-yet text for the web, the notifications
   for New, Copy, Delete, Export and `--open`; the tree's operations on every kind
 
@@ -85,7 +89,7 @@
 
 ## 6. The web
 
-- [ ] 6.1 `uv run editor --web` (`--port`, `--lan`, `--no-browser`): the model built as `main()` builds it,
+- [x] 6.1 `uv run editor --web` (`--port`, `--lan`, `--no-browser`): the model built as `main()` builds it,
   `EditorProgram` on the web host; the exit shown in the tab
 - [ ] 6.2 Code regions in the host and the protocol (one minor version up): text, version, focus, kept keys out;
   `edit` in, applied or dropped by version
@@ -106,11 +110,14 @@
 - [ ] 7.1 `tests/test_editor_parity.py`: the layout at 200×50, 160×50 and 120×40 (an action, a sheet, a creature, an
   object) and every cell at 200×50 of the screens the requirement lists; tests, one per scenario: the haymaker cell
   for cell, the JSON on the grid (`web`, Chromium)
-- [ ] 7.2 The browser smoke test (`web`): keys and a click in Chromium
+  (part 4: the record half against `EditorApp` itself, every cell, three sizes; the overlay in `#right`
+  and the haymaker's figures left)
+- [x] 7.2 The browser smoke test (`web`): keys and a click in Chromium
 - [ ] 7.3 `tests/bench_ui.py --editor`: the Textual editor's baseline and the web's (start-up, the tree's cursor, a
   typed character, a section, the largest sheet, the tab switch), median and p95 beside the budget; test: the
   editor's rows; record the numbers in the roadmap's wave 6 notes
-- [ ] 7.4 The side-by-side page (the haymaker, Pete Rammer's sheet, the katana, the folders' tree, the New fighter
+  (part 4: measured by `.scratch` scripts, recorded in docs/dev/web.md; `bench_ui --editor` left)
+- [x] 7.4 The side-by-side page (the haymaker, Pete Rammer's sheet, the katana, the folders' tree, the New fighter
   dialog, the JSON tab) at `.scratch/web-editor-records/parity.html`; say where it is (the user signs it off)
 - [ ] 7.5 Docs: `docs/manual/command-line.md` (`editor --web`), `docs/manual/editor.md` (a short "In the browser"
   section: what is there, what says not here yet), `uv run python docs/manual/generate.py`; no screenshot changes (the

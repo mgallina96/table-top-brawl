@@ -50,6 +50,7 @@ BORDER_CHARS = {
     "outer": (("▛", "▀", "▜"), ("▌", " ", "▐"), ("▙", "▄", "▟")),
     "vkey": (("▏", " ", "▕"), ("▏", " ", "▕"), ("▏", " ", "▕")),
     "hkey": (("▔", "▔", "▔"), (" ", " ", " "), ("▁", "▁", "▁")),
+    "thick": (("█", "▀", "█"), ("█", " ", "█"), ("█", "▄", "█")),
     "blank": ((" ", " ", " "), (" ", " ", " "), (" ", " ", " ")),
 }
 # where a border character takes its colours (textual._border.BORDER_LOCATIONS): 0 the widget's, 1 the parent's,
@@ -60,6 +61,7 @@ BORDER_LOCATIONS = {
     "outer": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "vkey": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "hkey": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
+    "thick": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "blank": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
 }
 VERTICAL_BARS = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", " ")
@@ -112,6 +114,40 @@ WIDGET_KEYS = {
         "ctrl+x",
         "ctrl+c",
         "ctrl+v",
+    ),
+    "code": (  # TextArea.BINDINGS (8.2): ctrl+e there puts the app's Export first in the footer
+        "up",
+        "down",
+        "left",
+        "right",
+        "ctrl+left",
+        "ctrl+right",
+        "home,ctrl+a",
+        "end,ctrl+e",
+        "pageup",
+        "pagedown",
+        "ctrl+shift+left",
+        "ctrl+shift+right",
+        "shift+home",
+        "shift+end",
+        "shift+up",
+        "shift+down",
+        "shift+left",
+        "shift+right",
+        "f6",
+        "f7",
+        "backspace",
+        "ctrl+w,ctrl+backspace,alt+backspace",
+        "delete,ctrl+d",
+        "alt+delete",
+        "ctrl+x,super+x",
+        "ctrl+c,super+c",
+        "ctrl+v",
+        "ctrl+u,super+backspace",
+        "ctrl+k",
+        "ctrl+shift+k",
+        "ctrl+z,super+z",
+        "ctrl+y,super+y",
     ),
 }
 APP_KEYS = (  # Textual's App bindings under every program's (none shown but the palette, which is drawn apart)
@@ -410,6 +446,9 @@ class DrawState:
     mouse: tuple[int, int] | None = None  # the mouse's cell (a map's tooltip is drawn under it)
     selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # a log's, by id
     highlights: dict[str, int | None] = field(default_factory=dict)  # each open choice's overlay highlight, by id
+    field_selected: str | None = None  # the text field whose whole text is selected
+    focus_path: set[int] | None = None  # the laid-out nodes holding the focus, by id() (draw() fills it)
+    rules: dict[int, dict[str, str]] = field(default_factory=dict)  # each node's effective rules, once a draw
 
 
 # ============================================================================ the styles of a node
@@ -481,7 +520,25 @@ def has_focus(node: L.Node, state: DrawState) -> bool:
 
 def focus_within(node: L.Node, state: DrawState) -> bool:
     """Whether `node` or something inside it has the focus."""
+    if state.focus_path is not None:
+        return id(node) in state.focus_path
     return any(has_focus(n, state) for n in node.walk())
+
+
+def focus_path(root: L.Node, state: DrawState) -> set[int]:
+    """The nodes that have the focus or hold one that has it, by id() (what focus_within() asks)."""
+    out: set[int] = set()
+
+    def visit(node: L.Node) -> bool:
+        inside = has_focus(node, state)
+        for c in node.children:
+            inside = visit(c) or inside
+        if inside:
+            out.add(id(node))
+        return inside
+
+    visit(root)
+    return out
 
 
 def hovered(node: L.Node, state: DrawState) -> bool:
@@ -491,7 +548,9 @@ def hovered(node: L.Node, state: DrawState) -> bool:
 
 def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: PLR0912  one case per widget kind
     """A node's CSS rules with the pseudo-classes that apply now (:focus, :focus-within, :hover, a variant)."""
-    rules = dict(node.styles.rules)
+    if (done := state.rules.get(id(node))) is not None:
+        return done
+    rules = state.rules[id(node)] = dict(node.styles.rules)
     focus = has_focus(node, state)
     if node.kind == "button":
         variant = node.comp.variant if isinstance(node.comp, K.Button) else "default"
@@ -525,6 +584,8 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: 
                 node.comp.style if node.comp is not None else {}
             ):
                 rules["border"] = "tall $border"
+            if isinstance(node.comp, K.Input) and node.comp.compact:
+                rules["border"] = "none"  # `border: none !important`
     if node.pane is not None and "pane" in node.pane.classes.split() and focus_within(node, state):
         rules["border"] = L.PANE_FOCUS_BORDER
     if node.kind == "log" and focus:
@@ -549,8 +610,10 @@ def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus
     """The pseudo-class rules of the editor's widgets that apply now (Tree:focus, Select:focus > SelectCurrent...)."""
     kind = node.kind
     if kind in {"tree", "checkbox", "code"} and focus:
-        rules["background-tint"] = TINT
-        if kind != "tree" and "border" not in (node.comp.style if node.comp is not None else {}):
+        if kind != "code":  # TextArea:focus changes its border only
+            rules["background-tint"] = TINT
+        compact = isinstance(node.comp, K.Checkbox) and node.comp.compact  # `border: none !important`
+        if kind != "tree" and not compact and "border" not in (node.comp.style if node.comp is not None else {}):
             rules["border"] = "tall $border"
     elif kind == "collapsible" and focus_within(node, state):
         rules["background-tint"] = TINT  # Collapsible:focus-within
@@ -570,9 +633,14 @@ def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus
     elif kind == "selcur" and node.comp is not None and state.focused == node.comp.id:
         comp = node.comp
         if not (isinstance(comp, K.Select) and comp.expanded):  # an open choice's focus is its overlay's
-            rules.update({"border": "tall $border", "background-tint": TINT})
+            compact = isinstance(comp, K.Select) and comp.compact  # `border: none !important`
+            rules.update({"border": "none" if compact else "tall $border", "background-tint": TINT})
+    elif kind == "sellabel" and isinstance(node.comp, K.Select) and node.comp.value != K.BLANK:
+        looks = {k: v for k, v in node.comp.parts.get("label-value", {}).items() if k in L.LOOK_KEYS}
+        rules.update({"color": "$foreground"} | looks)  # SelectCurrent.-has-value Static#label
     elif kind == "overlay" and focus:
-        rules.update({"background-tint": TINT, "border": "tall $border"})
+        compact = node.comp is not None and L.COMPACT_CLASS in node.comp.classes.split()
+        rules.update({"background-tint": TINT, "border": "none" if compact else "tall $border"})
 
 
 # ============================================================================ drawing
@@ -582,6 +650,8 @@ def draw(layout: L.Layout, state: DrawState, program: Program | None = None) -> 
     """The cells of `layout` drawn with `state` (the dialog's backdrop over `state.beneath` when it's a modal)."""
     cols, rows = layout.size
     grid = Grid(cols, rows)
+    state.focus_path = focus_path(layout.root, state)
+    state.rules = {}
     parents: dict[int, L.Node] = {}
     for n in layout.root.walk():
         for c in n.children:
@@ -1013,8 +1083,13 @@ def draw_input(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Re
         first = L.wrap(Text(comp.placeholder), c.width + 1)[0] if comp.placeholder else Text("")  # Input's width + 1
         cells = text_cells(first, ph, c.width)
     if has_focus(lay.node, state):
+        if comp.value and state.field_selected == lay.node.name:  # Input's selection, under its cursor
+            sel = composed(st, {"background": "$input-selection-background", "color": "$input-selection-foreground"})
+            for i in range(min(len(comp.value), c.width)):
+                cells[i] = sel.cell(cells[i].char)
         at = min(len(comp.value), c.width - 1)
-        cur = Look(Colour.parse("$input-cursor-foreground"), Colour.parse("$input-cursor-background"))
+        flags = 0 if comp.value else cells[at].flags  # on the placeholder, its style stays under the cursor
+        cur = Look(Colour.parse("$input-cursor-foreground"), Colour.parse("$input-cursor-background"), flags)
         cells[at] = cur.cell(cells[at].char)
     grid.write(c.x, y, cells, clip)
 
@@ -1193,9 +1268,8 @@ def draw_checkbox(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L
     if on:
         label |= parts.get("label-on", {})
     cells = [composed(st, button).cell(ch) for ch in ("[x]" if on else "[ ]")]
-    if comp.label:
-        look = composed(st, label)
-        cells += [look.cell(ch) for ch in f" {comp.label} "]
+    look = composed(st, label)
+    cells += [look.cell(ch) for ch in f" {comp.label} "]  # the label padded a cell each side, even an empty one
     c = lay.content
     if len(cells) > c.width:  # text-overflow: ellipsis
         cells = [*cells[: max(0, c.width - 1)], cells[min(len(cells), c.width) - 1]._replace(char="…")]
@@ -1222,8 +1296,9 @@ def draw_overlay(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.
     highlighted = state.highlights.get(comp.id or "")
     c = lay.content
     offset = 0 if highlighted is None else max(0, highlighted - c.height + 1)
-    listing = K.OptionList(options=comp.options, highlighted=highlighted, id=comp.id)
+    listing = K.OptionList(options=comp.options, highlighted=highlighted, id=comp.id, classes=comp.classes)
     rows = option_rows(lay.node, c.width)
+    pad = L.overlay_pad(lay.node)
     for y in range(c.height):
         at = offset + y
         if at >= len(rows):
@@ -1233,7 +1308,8 @@ def draw_overlay(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.
             st, state, L.Node("overlay", listing, lay.node.styles, part="overlay"), index, listing.options[index]
         )
         text = Text(line.plain, style="dim") if index == 0 and comp.options[0].id == K.BLANK else line
-        grid.write(c.x, c.y + y, [look.cell(" "), *text_cells(text, look, c.width - 2), look.cell(" ")], clip)
+        side = [look.cell(" ")] * pad
+        grid.write(c.x, c.y + y, [*side, *text_cells(text, look, c.width - 2 * pad), *side], clip)
     if lay.scrollbar is not None:
         draw_scrollbar(grid, lay, offset, clip)
 
@@ -1397,14 +1473,22 @@ MAP_KIND = "map"  # the layout's kind of a kit Map
 
 
 def footer_keys(
-    presenter: Presenter, program_bindings: Iterable[KY.Binding], focused_kind: str | None
+    presenter: Presenter,
+    program_bindings: Iterable[KY.Binding],
+    focused_kind: str | None,
+    view: K.Component | None = None,
 ) -> list[tuple[str, str]]:
-    """The footer's keys as (key shown, description): footer_bindings()'."""
-    return [(KY.key_display(b), b.description) for b in footer_bindings(presenter, program_bindings, focused_kind)]
+    """The footer's keys as (key shown, description): footer_bindings()' (`view`: the presenter's, when drawn)."""
+    return [
+        (KY.key_display(b), b.description) for b in footer_bindings(presenter, program_bindings, focused_kind, view)
+    ]
 
 
 def footer_bindings(
-    presenter: Presenter, program_bindings: Iterable[KY.Binding], focused_kind: str | None
+    presenter: Presenter,
+    program_bindings: Iterable[KY.Binding],
+    focused_kind: str | None,
+    view: K.Component | None = None,
 ) -> list[KY.Binding]:
     """The bindings Textual's Footer shows, in its order.
 
@@ -1418,6 +1502,7 @@ def footer_bindings(
         from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
 
         chain.append(list(MAP_BINDINGS))
+    chain.extend(KY.scoped_chain(presenter, view))  # the panes holding the focus, innermost first
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
     if presenter.MODAL:
@@ -1551,11 +1636,12 @@ def draw_screen(
         toasts=list(toasts or []),
         title=title,
         sub_title=sub,
-        footer_keys=footer_keys(top, program.BINDINGS, focused.node.kind if focused is not None else None),
+        footer_keys=footer_keys(top, program.BINDINGS, focused.node.kind if focused is not None else None, view),
         palette=program.PALETTE,
         beneath=beneath,
         mouse=st.mouse,
         selections=st.selections,
         highlights=dict(top.highlighted),
+        field_selected=getattr(top, "field_selected", None),
     )
     return draw(layout, state), layout

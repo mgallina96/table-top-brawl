@@ -1276,6 +1276,16 @@ def parser() -> argparse.ArgumentParser:
         help=f"how the painter draws maps: a tileset's name ({', '.join(MV.TILESETS)}) or a file "
         "(default: dark or light, following the theme)",
     )
+    p.add_argument(
+        "--web",
+        action="store_true",
+        help="the editor in the browser: actions, fighters and creatures (the other kinds say they aren't there yet)",
+    )
+    p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
+    p.add_argument(
+        "--lan", action="store_true", help="with --web: serve on every interface, with a token in the address"
+    )
+    p.add_argument("--no-browser", action="store_true", help="with --web: don't open the browser")
     SET.add_argument(p)
     return p
 
@@ -1294,6 +1304,8 @@ def main(argv: list[str] | None = None) -> int:
         except SystemExit as e:
             p.error(f"--tiles: {e}")
     R.use_library(R.library(args.common, args.objects, args.creatures))
+    if args.web:
+        return run_web(args)
     app = EditorApp(
         args.common,
         args.creatures,
@@ -1311,6 +1323,34 @@ def main(argv: list[str] | None = None) -> int:
     app.open_at = args.open
     app.run()
     return 0
+
+
+def web_model(args: argparse.Namespace) -> EditorModel:
+    """The editor's model on the command line's folders, as EditorApp builds it (a tab's own)."""
+    model = EditorModel(
+        args.common,
+        args.creatures,
+        args.fighters,
+        None if args.no_mirror else Path(args.mirror),
+        args.maps,
+        scenarios=args.scenarios,
+        objects=args.objects,
+        tilesets=args.tilesets,
+        logs=paths.LOGS,
+        tournaments=args.tournaments,
+        campaigns=args.campaigns,
+        worlds=args.worlds,
+    )
+    model.open_at = args.open
+    return model
+
+
+def run_web(args: argparse.Namespace) -> int:
+    """`editor --web`: the editor presenter served to the browser, a model of its own for each tab."""
+    from fights.present.editor.presenter import EditorProgram  # noqa: PLC0415  the web host only when asked for
+    from fights.web import server as WEB  # noqa: PLC0415
+
+    return WEB.serve(lambda: EditorProgram(web_model(args)), port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
 if __name__ == "__main__":
