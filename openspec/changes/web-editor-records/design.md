@@ -301,3 +301,22 @@ Fourth pass (2026-11-03, part 4 of N):
   `backspace` empties it; the renderer draws the selected text in `$input-selection-background` and
   `$input-selection-foreground`. The kit has still no cursor inside the text (left, home and the selection by shift
   are Textual's only); a click past the text, then typing, adds at the end in both.
+- **The order of the work.** This pass built the editor presenter (section 3) and `editor --web` (6.1) before moving
+  the Textual editor onto it (section 4): the presenter is held cell for cell to today's `EditorApp`
+  (`tests/test_editor_parity.py`, the record half at 200x50, 160x50 and 120x40, the New fighter dialog, a delete's
+  confirmation, the JSON tab's frame), which is the picture section 4 must keep. `EditorApp` is unchanged.
+- **The record half's logic** is `fights.present.editor.records` (an edit's `Edit`: what changed, what to show
+  again; the rows and lists shown; the figures' and the rating's runs with `stop()` on the model's `gen`; New, Copy
+  and Delete on the model). `Records` (Textual) calls it; `start_rating_tracker()` stays in `ui/editor/records.py`.
+  `Inherit` moved to `fights.present.editor.inherit`; it tells a tree of widgets what changed through the editor's
+  `tree_pane` when there is one. `Folders` and `LinkRewriter` still work on `TreeNode`s (task 2.3's rest): the
+  presenter reads the folders from disk and its folder tools say they aren't in the web version yet.
+- **Objects** aren't in the presenter yet: the object form says "Objects aren't in the web version yet", as the
+  map-side kinds do. Export says the same.
+- **Speed.** The host's share of a key was over 30 ms (a typed character 43, the tree's cursor 47, a section 90):
+  the host now lays out again only when something laid out changes (`layout.LayoutCache`, generic), a layout
+  measures each box once, a drawing its focus and rules once, and the editor builds its view once per change. After:
+  13-17, 25-34, 45-56 (a section and another action are new layouts). The redraw of changed components only is not
+  done: the drawing is about 8 ms of a key.
+- **Dialogs on the kit**: `AskPresenter` and `ConfirmPresenter` (`MODAL`); Enter in a field creates. A choice's
+  `arrow` part exists for `AskScreen .askline Static`, which reaches inside a Select.

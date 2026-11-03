@@ -1,13 +1,14 @@
 """`editor --web` (`web-editor-records`, section 6): the editor presenter on the web host.
 
 Driven through `host.Session` and the server's test client (no app, no marker): the same copies of the data as
-tests/test_editor.py.
+tests/test_editor.py. The browser test carries `web` and skips when no Chromium starts (tests/web_browser.py).
 """
 
 from __future__ import annotations
 
 import sys
 
+import pytest
 from starlette.testclient import TestClient
 
 from fights import editor as E
@@ -119,3 +120,57 @@ def test_the_layout_is_kept_while_nothing_moves(data):
     p.focused = "sec-requirements"
     s.handle({"type": "key", "key": "enter"})
     assert s.layout() is not kept
+
+
+@pytest.fixture
+def chromium():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch
+
+    with sync_api.sync_playwright() as p:
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
+        yield browser
+        browser.close()
+
+
+@pytest.mark.web
+def test_the_editor_in_chromium(chromium, data):
+    """`editor --web` in Chromium (task 7.2): the tree's `down` opens the next action, `F` the form, Tab its first
+    field with the text selected so the typed id replaces it (`-`, a punctuation key, through the client), Esc out
+    of the field, a click on Delete asks first and Esc cancels."""
+    from test_web_fight import poll, wait_text
+    from web_browser import serving
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 2000, "height": 1100})
+        page.goto(url + "?cols=200&rows=50")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        p = session.presenter
+        first = p.model.action
+        page.keyboard.press("ArrowDown")
+        poll(page, lambda: p.model.action is not first)
+        page.keyboard.press("F")
+        poll(page, lambda: p.focused == "form")
+        page.keyboard.press("Tab")  # the Basics section's title, then its first field
+        poll(page, lambda: p.focused == "sec-basics")
+        page.keyboard.press("Tab")
+        poll(page, lambda: p.focused == "f-id" and p.field_selected == "f-id")
+        page.keyboard.type("my-move")
+        poll(page, lambda: p.model.action.get("id") == "my-move")
+        wait_text(page, "form", "my-move")
+        page.keyboard.press("Escape")
+        poll(page, lambda: p.focused == "form")
+        x, y = session.layout().of("delete").region[:2]
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+        page.mouse.click((x + 2) * cw, (y + 0.5) * lh)
+        poll(page, lambda: isinstance(session.presenter, EP.ConfirmPresenter))
+        page.keyboard.press("Escape")
+        poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))
+        assert p.model.action.get("id") == "my-move"

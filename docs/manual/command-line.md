@@ -672,6 +672,25 @@ uv run fight --web --lan --logs data/logs
 uv run fight --web "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3
 ```
 
+## The editor in the browser
+
+`uv run editor --web` opens the editor in the browser instead of the terminal: the same tree, tools, Form and JSON
+tabs, help line, checks and figures, drawn cell for cell as the terminal draws them. Actions, fighters and creatures
+are edited there; the other kinds (objects, maps, scenarios, tilesets, tournaments, campaigns, worlds) stay in the
+tree but open nothing: the form says they aren't in the web version yet, and New, Copy, Delete or Export on them
+says so too. The tree's folder tools (Folder, Rename, Move, marking with `m`) and Export say the same for now. It
+takes the editor's own folder options, then:
+
+- `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
+  `--no-browser` is given.
+- `--lan` lets other devices on your network open it: the printed address carries a token.
+- Each tab edits on its own until ctrl+s writes; ctrl+q (after its question when something is unsaved) ends it.
+
+```bash
+uv run editor --web
+uv run editor --web --port 8767 --no-browser
+```
+
 ## The replay viewer in the browser
 
 `uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen draws it, one entry of

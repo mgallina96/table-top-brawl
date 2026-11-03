@@ -1283,7 +1283,7 @@ class LayoutCache:
     def lay_out(
         self, view: K.Root, cols: int, rows: int, *, modal: bool = False, scroll: dict[str, int] | None = None
     ) -> Layout:
-        """The view laid out as the module's lay_out() does it, the last layout reused when nothing laid out differs."""
+        """The view laid out as the module's function does it, the last layout reused when nothing laid out differs."""
         comps: list[K.Component] = []
         key = (cols, rows, modal, tuple(sorted((scroll or {}).items())), layout_key(view, comps))
         if self.layout is not None and key == self.key and len(comps) == len(self.comps):

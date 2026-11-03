@@ -178,6 +178,21 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   with their messages prevented; Textual's Select reports no opening, so `PresenterSelect` does. Tests:
   `tests/test_render_editor.py` (a probe laid out like the editor, every region and cell held to Textual's in
   twenty-three states, a tooltip, the same clicks the same state, a clicked field not selected).
+- `web-editor-records` (part 4): the editor presenter (`fights.present.editor.presenter`: `EditorProgram`,
+  `EditorPresenter`, the dialogs `AskPresenter` and `ConfirmPresenter`), its forms generated from the field specs
+  (`fights.present.editor.forms`: a `FieldState` per field, the codec's parts, ids `row-<path>`, `f-<path>`,
+  `f-<path>-<part>`), the record half's logic on the model (`fights.present.editor.records`, which the Textual
+  `Records` calls) and `Inherit` out of Textual (it tells a tree of widgets what changed through the editor's
+  `tree_pane`, when it has one). The tree's nodes map back to records through `RefBuilder`. The view is built once
+  per change (`touch()` in `handle()`, the focus setter and a dialog's answer): routing a key and drawing ask for it
+  several times. Kit additions: `compact` text fields, choices and tick boxes (Textual's `-textual-compact`: no
+  border; a compact choice's overlay opens one row under it, unbordered, its options unpadded), a choice's `arrow`
+  part, `thick` borders, a pane holding one tree drawn as the tree with the pane's title, the panes' bindings in the
+  footer (innermost first), a text area's keys in the footer. Pitfalls: Textual's `padding-bottom: 0` (a one-side
+  rule) zeroes the other sides too, so the editor's sections have no padding at all; `EditorApp` has no `*` rule, so
+  its scrollbars are two cells (`scrollbar-size-vertical: 2` on its scroll panes); `AskScreen .askline Static`
+  reaches a choice's label and arrow inside the dialog. Tests: `tests/test_editor_presenter.py` (the harness),
+  `tests/test_editor_parity.py` (cell for cell against `EditorApp`), `tests/test_web_editor.py`.
 - `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
   `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`

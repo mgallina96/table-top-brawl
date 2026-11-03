@@ -480,3 +480,13 @@ uv run editor --open "world:Harbor County/the_lantern"
 
 An unknown world or id opens the editor as usual, with a warning naming it ("Harbor County has no place, entry or NPC
 'nowhere'").
+
+## In the browser
+
+`uv run editor --web` serves the editor to a browser tab ([The editor in the browser](command-line.md#the-editor-in-the-browser)).
+The tree, the tools, the Form and JSON tabs, the help line, the checks and the figures look and answer as they do in
+the terminal: actions, fighters and creatures are edited there, with their sections, step lists, condition rows,
+matchup, figures and strength rating, New, Copy and Delete, Apply JSON, ctrl+s and ctrl+q. Objects, maps,
+scenarios, tilesets, tournaments, campaigns and worlds are listed in the tree but open nothing yet: the form says
+they aren't in the web version, and so do New, Copy, Delete and Export on them, the folder tools (Folder, Rename,
+Move, `m`) and `--open`.
