@@ -18,7 +18,7 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
   forwarder per method and property, which draws the screen after the call) and any other name the presenter holds
   (`__getattr__`, `__setattr__`: `app.over = False` lands on the presenter; a name the presenter hasn't stays on the
   app). A method the app's class defines over one of `FightLogic`'s is a hook (`fight_hooks()`): the presenter is
-  built with it and calls the app's override, whose `super()` reaches the forwarder and so the presenter's own code
+  built with it and calls the app's override, whose super() reaches the forwarder and so the presenter's own code
   (`HOOK_DATA`: the class data an owner sets, `OUTCOME_HINT`). `app.query()` looks in the fight's screen
   (`_get_dom_base()`), so `query_one("#actions")` is the adapter's list. Pitfalls: a test or a subclass that sets a
   name the presenter also uses for its own (`timers`, say) writes the presenter's: the presenter's internals have

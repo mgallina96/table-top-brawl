@@ -1526,7 +1526,7 @@ class FightApp(PresenterApp):
             self.fight.text_selected["log"] = ""
 
     # ------------------------------------------------------------------ the dialogs (the presenter's hooks)
-    def then(self, done: Callable[..., None]) -> Callable[..., None]:
+    def after_dialog(self, done: Callable[..., None]) -> Callable[..., None]:
         """`done` for a dialog's result, then the fight screen drawn (the result changed the fight)."""
 
         def answered(*value: object) -> None:
@@ -1537,33 +1537,33 @@ class FightApp(PresenterApp):
 
     def open_map_pick(self, done: Callable[[str | None], None]) -> None:
         """The map picker (MapPickScreen), then `done(the map picked)`."""
-        self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.then(done))
+        self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.after_dialog(done))
 
     def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:
         """The placement screen (PlacementScreen) for `ids`, then `done()`."""
-        self.push_screen(PlacementScreen(ids, entry=entry), self.then(lambda _: done()))
+        self.push_screen(PlacementScreen(ids, entry=entry), self.after_dialog(lambda _: done()))
 
     def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
         """The scene tags dialog (EnvScreen)."""
         dialog = FD.SceneTags(self.env_text, self.grid.get("tags") or ())
-        self.push_screen(dialog_screen(EnvScreen, dialog), self.then(done))
+        self.push_screen(dialog_screen(EnvScreen, dialog), self.after_dialog(done))
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:
         """The target list (TargetScreen)."""
         dialog = FD.TargetPick(self.actions.target_items(), self.target_id)
-        self.push_screen(dialog_screen(TargetScreen, dialog), self.then(done))
+        self.push_screen(dialog_screen(TargetScreen, dialog), self.after_dialog(done))
 
     def open_sides(self, done: Callable[[], None]) -> None:
         """The sides screen (SidesScreen), then `done()`."""
-        self.push_screen(SidesScreen(), self.then(lambda _: done()))
+        self.push_screen(SidesScreen(), self.after_dialog(lambda _: done()))
 
     def open_spawn(self) -> None:
         """The add-object screen (SpawnScreen)."""
-        self.push_screen(dialog_screen(SpawnScreen, FD.Spawn(self.fight)), self.then(lambda _: None))
+        self.push_screen(dialog_screen(SpawnScreen, FD.Spawn(self.fight)), self.after_dialog(lambda _: None))
 
     def open_roster(self) -> None:
         """The roster screen (RosterScreen)."""
-        self.push_screen(RosterScreen(), self.then(lambda _: None))
+        self.push_screen(RosterScreen(), self.after_dialog(lambda _: None))
 
 
 def _forwarded(name: str, impl: object) -> object:
