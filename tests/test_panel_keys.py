@@ -60,6 +60,8 @@ ONE_PANEL = {
     "TargetScreen": "one panel, the list",
     "TendScreen": "one panel, the list of what the fighter can do for the party",
     "TalkScreen": "one panel, the greeting's answers (the greeting above them is text)",
+    "CountScreen": "one control, the number of a stack to move",
+    "PartnerScreen": "one panel, the list of whom to trade with",
     "EnvScreen": "one panel, the tags list",
     "SpawnScreen": "one panel, the object list",
     "SidesScreen": "one scroll area around its controls",
@@ -103,6 +105,7 @@ TABLES = {
     "WorldApp": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "PartyScreen": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
+    "TradeScreen": {"tradeleft": "a", "traderight": "b"},
     "EditorApp": {
         "tree": "t",
         "form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world": "F",

@@ -21,6 +21,7 @@ from tavern import TAVERN, at_the_tavern, tavern_world
 from test_campaign_screens import argv, scripted
 from test_peace_screens import BY_THE_BAR, no_rolls, quit_app, walk, walk_in
 from test_trade import bandages, money, names
+from panel_check import problems
 from tui import press, settled, until
 
 pytestmark = pytest.mark.tui_fight
@@ -73,6 +74,7 @@ def test_a_round_at_the_bar(monkeypatch, tmp_path):
 
     async def buy(app, pilot):
         await open_with_the_barman(app, pilot)
+        shown["problems"] = problems(app)
         right = app.screen.query_one("#traderight")
         shown["right"] = [str(right.get_option_at_index(i).prompt) for i in range(right.option_count)]
         await press(pilot, "left")
@@ -86,6 +88,7 @@ def test_a_round_at_the_bar(monkeypatch, tmp_path):
 
     seen = play(monkeypatch, tmp_path, chron, walk_in, buy)
     assert [type(a) for a in seen] == [FW.WorldApp, FP.PeaceApp]
+    assert shown["problems"] == []
     assert "hip flask" in shown["right"][0] and "10 coins" in shown["right"][0]
     assert "pays 10 coins" in shown["balance"]
     assert shown["aida"][-2:] == [("money", 10), ("hip flask", 1)] and shown["barman"] == 40
