@@ -112,6 +112,12 @@ RULES: list[tuple[str, frozenset[str]]] = [
     # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
     ("src/fights/web/*", frozenset({FIGHT})),
     ("tests/web_fight.py", frozenset({FIGHT})),
+    # the web host's parity with Textual: the start menu drawn by both, compared region for region and cell for cell
+    ("tests/test_layout_engine.py", frozenset({FIGHT})),
+    ("tests/test_render_parity.py", frozenset({FIGHT})),
+    ("tests/parity.py", frozenset({FIGHT})),
+    ("tests/web_browser.py", frozenset({FIGHT})),
+    ("src/fights/engine/fightfiles.py", frozenset({FIGHT})),  # the start menu's and the fight screen's helpers
     # both: the engine modules both screens read, the shared test machinery, the dependencies
     ("src/fights/engine/schema.py", BOTH),
     ("src/fights/engine/vocab.py", BOTH),

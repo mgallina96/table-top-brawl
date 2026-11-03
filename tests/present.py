@@ -3,6 +3,8 @@
     h = Harness(StartMenu(...), size=(160, 45))   # or Harness(SomePresenter())
     h.press("n", "down", "enter")                  # keys go where Textual would send them (fights.present.keys.route)
     h.click("home-resume")                         # a click on a component (option=...: on one of its options)
+    h.click_at(70, 23)                             # a click at a cell, on what the layout engine puts there
+    h.rect("home-new")                             # a component's rectangle (fights.present.layout)
     h.find("menu").highlighted                     # the view, a component by id
     h.message, h.notifications, h.presenter        # the message line, the toasts, the presenter on top
     h.advance(1.5)                                 # the clock: timers fall due only here
@@ -12,7 +14,7 @@
 The screen stack is a list: a push attaches the new presenter and calls its `mounted()`, a pop hands its value to the
 callback the push gave. `quit` (ctrl+q) exits with None, `keys` (`?`) pushes a KeysPresenter whose `groups` a test
 reads. A test on the harness starts no app and carries no `tui_*` marker. A list's page (`pageup` / `pagedown`) is
-the size's rows less the header, footer, message line and the pane's border, until `web-shell` brings a layout engine.
+its laid-out height (the layout engine's content rectangle for it at the harness's size).
 """
 
 from __future__ import annotations
@@ -23,9 +25,9 @@ from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
+from fights.present import layout as L
+from fights.present import render as RD
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
-
-CHROME = 5  # the rows a full screen's list doesn't get: header, footer, message line, the pane's two border lines
 
 
 class _Single(Program):
@@ -107,6 +109,7 @@ class Harness:
     now: float = 0.0
     exited: bool = False
     return_value: object = None
+    draw_states: dict = field(default_factory=dict)  # each presenter's render.ScreenState, by id()
 
     def __post_init__(self) -> None:
         self.program = self.target if isinstance(self.target, Program) else _Single(self.target)
@@ -145,9 +148,24 @@ class Harness:
 
     # ------------------------------------------------------------------ input
 
+    def layout(self) -> L.Layout:
+        """The top presenter's view laid out at the harness's size."""
+        top = self.presenter
+        state = self.draw_states.get(id(top)) or RD.ScreenState()
+        return L.lay_out(top.view(), *self.size, modal=top.MODAL, scroll=state.scroll)
+
+    def rect(self, cid: str) -> L.Rect:
+        """Component `cid`'s rectangle on the screen."""
+        laid = self.layout().of(cid)
+        if laid is None:
+            raise AssertionError(f"no component {cid!r} laid out")
+        return laid.region
+
     def page(self) -> int:
-        """A list's page in lines at this size."""
-        return max(1, self.size[1] - CHROME)
+        """The focused list's page in lines: its laid-out height (BH.DEFAULT_PAGE when nothing is focused)."""
+        focused = self.presenter.focused
+        laid = self.layout().of(focused) if focused else None
+        return max(1, laid.content.height) if laid is not None else BH.DEFAULT_PAGE
 
     def press(self, *keys: str) -> None:
         """Press `keys` one after the other (an exited app takes no more)."""
@@ -173,6 +191,26 @@ class Harness:
             events = [EV.Click(target, option)]
         for event in events:
             self.presenter.handle(event)
+
+    def click_at(self, x: int, y: int) -> None:
+        """A click at cell (x, y): on the topmost component there that takes clicks (a list's option under it)."""
+        layout = self.layout()
+        for lay in layout.at(x, y):
+            node = lay.node
+            if node.name is None or node.comp is None or node.kind in {"screen", "modal"}:
+                continue
+            if isinstance(node.comp, K.OptionList):
+                if not lay.content.contains(x, y):
+                    return
+                rows = RD.option_rows(node, lay.content.width)
+                scroll = self.draw_states.get(id(self.presenter), RD.ScreenState()).scroll.get(node.name, 0)
+                at = y - lay.content.y + scroll
+                self.click(node.name, node.comp.options[rows[at][0]].id if 0 <= at < len(rows) else None)
+                return
+            if node.comp.focusable or isinstance(node.comp, K.Button):
+                self.click(node.name)
+                return
+        raise AssertionError(f"nothing takes a click at {x},{y}")
 
     # ------------------------------------------------------------------ reading
 

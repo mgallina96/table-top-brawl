@@ -56,6 +56,7 @@ def table(cls: type) -> tuple:
 
 # the classes with at most one panel, and why: the panel-key test asks nothing of them
 ONE_PANEL = {
+    "Replay": "the web replay viewer: it only steps through a log, nothing to focus",
     "ScenarioApp": "its screens carry the keys (ScenarioPickScreen); the slot screen has the slots only",
     "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
     "StartApp": "a frame for the home, menu and picker screens, which carry the keys",
