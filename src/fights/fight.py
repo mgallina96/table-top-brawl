@@ -1078,7 +1078,7 @@ class SlotScreen(ViewScreen):
     BINDINGS: ClassVar[list[BindingType]] = screen_bindings(Slots)
 
     def action_present(self, key: str) -> None:
-        """A binding of the slots': Enter in an open list is the list's (it picks; Textual's overlay holds its highlight)."""
+        """A binding of the slots': Enter in an open list is the list's (Textual's overlay holds its highlight)."""
         if key == "enter" and any(w.expanded for w in self.query(Select)):
             raise SkipAction
         super().action_present(key)
