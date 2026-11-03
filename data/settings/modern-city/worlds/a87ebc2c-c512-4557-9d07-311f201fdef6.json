@@ -185,5 +185,117 @@
         }
       ]
     }
+  ],
+  "npcs": [
+    {
+      "id": "vince",
+      "name": "Vince",
+      "creature": "man",
+      "pronoun": "he",
+      "home": {
+        "place": "the_lantern",
+        "preset": "barman"
+      },
+      "attitude": "passive",
+      "dialogue": {
+        "start": "start",
+        "nodes": [
+          {
+            "id": "start",
+            "line": "What'll it be? Kitchen's closed, the beer isn't.",
+            "choices": [
+              {
+                "text": "What's for sale?",
+                "effects": [
+                  {
+                    "effect": "trade"
+                  }
+                ]
+              },
+              {
+                "text": "Seen anything odd?",
+                "needs": {
+                  "not_flags": [
+                    "heard_about_alley"
+                  ]
+                },
+                "effects": [
+                  {
+                    "effect": "set_flag",
+                    "flag": "heard_about_alley"
+                  },
+                  {
+                    "effect": "reveal_place",
+                    "place": "back_alley"
+                  }
+                ],
+                "go": "rumor"
+              },
+              {
+                "text": "Nothing."
+              }
+            ]
+          },
+          {
+            "id": "rumor",
+            "line": "Dogs. Three of them, off the chain in the back alley off the avenue. Somebody's guarding something back there.",
+            "choices": [
+              {
+                "text": "Thanks."
+              }
+            ]
+          }
+        ]
+      },
+      "shop": {
+        "markup": 1.5,
+        "discount": 0.5,
+        "money": 40,
+        "stock": [
+          {
+            "object": "hip flask",
+            "count": 3,
+            "daily": true
+          },
+          {
+            "object": "painkillers",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "dez",
+      "name": "Dez",
+      "creature": "thug",
+      "pronoun": "he",
+      "home": {
+        "place": "the_lantern",
+        "preset": "bouncer"
+      },
+      "attitude": "defensive",
+      "dialogue": {
+        "start": "start",
+        "nodes": [
+          {
+            "id": "start",
+            "line": "No trouble in here. Understood?",
+            "choices": [
+              {
+                "text": "Understood."
+              },
+              {
+                "text": "Or what?",
+                "effects": [
+                  {
+                    "effect": "start_fight"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
   ]
 }

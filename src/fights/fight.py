@@ -86,6 +86,7 @@ from fights.engine import world as W
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import filenames as FN
+from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import playout as PO
@@ -3264,8 +3265,9 @@ def sheet_name(path: str | Path) -> str | None:
 
 
 def preset_names(sc: dict) -> list[str]:
-    """The names of the sheets a scenario's presets bring (creatures get unique names when spawned)."""
-    return [n for f in sc["fighters"] if f.get("sheet") and (n := sheet_name(f["sheet"]))]
+    """The names of the sheets a scenario's presets bring (creatures get unique names when spawned), NPCs' too."""
+    named = [f["name"] for f in sc["fighters"] if f.get("npc")]
+    return named + [n for f in sc["fighters"] if f.get("sheet") and not f.get("npc") and (n := sheet_name(f["sheet"]))]
 
 
 def scenario_setup(
@@ -3347,7 +3349,12 @@ def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir: str | Path, tak
     """
     chars, placed = [], []
     for f in sc["fighters"]:
-        c = R.load(f["sheet"]) if f.get("sheet") else R.spawn_creature(f["creature"], creature_dir, taken)[0]
+        if f.get("npc"):  # a world's NPC (npcs.setup()): its own sheet, or one written under its name
+            c = R.load(NP.sheet_file(f, creature_dir))
+        elif f.get("sheet"):
+            c = R.load(f["sheet"])
+        else:
+            c = R.spawn_creature(f["creature"], creature_dir, taken)[0]
         taken.append(c["name"])
         chars.append(c)
         placed.append((c, f))

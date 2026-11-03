@@ -44,8 +44,10 @@ from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
 from fights.engine import campaign as C
+from fights.engine import dialogue as DL
 from fights.engine import dice as D
 from fights.engine import filenames as FN
+from fights.engine import npcs as NP
 from fights.engine import peace as PC
 from fights.engine import playout as PO
 from fights.engine import resolve as R
@@ -132,6 +134,53 @@ FIELD_HELP = {
     "ends.zone": "The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not "
     "overlap an entry or another road end on the same map.",
     "ends.arrive": "Where the party lands on this end's map when it comes from the other end, a cell to stand on.",
+    "npcs": "The world's people: each lives in a place, in place of one of its scenario's presets or on a cell of its "
+    "own, until they die, flee, hold a grudge or join the party. What becomes of them is remembered world-wide.",
+    "npcs.id": "The NPC's id (snake_case, unique among the world's NPCs). A chronicle stores it.",
+    "npcs.name": "The NPC's name, as the fight screen and the history say it.",
+    "npcs.sheet": "The NPC's sheet (a path, like a roster's); give a sheet or a `creature`.",
+    "npcs.creature": "A common creature's id the NPC is made from (named by `name`); give a creature or a `sheet`.",
+    "npcs.home": 'Where the NPC lives: `{"place", "preset"}` (standing in for that preset of the place\'s scenario, '
+    'which plays on its own with its plain preset) or `{"place", "at", "side"}` (a cell and a side of its own).',
+    "npcs.pronoun": "How the words say the NPC: he, she, it or they (default they).",
+    "npcs.attitude": "How the AI plays the NPC (default: the preset's, else the sheet's); aggressive once it holds a "
+    "grudge.",
+    "npcs.dialogue": "What the NPC says when talked to in peace: `{start, nodes}`, a tree of lines and choices.",
+    "npcs.shop": "What the NPC sells and buys: prices, money and stock (none: not a shopkeeper).",
+    "home.place": "The place the NPC lives in.",
+    "home.preset": "The preset of the place's scenario the NPC stands in for (its cell, side and slot).",
+    "home.at": "The NPC's own cell in the place, `[x, y]` (with `side`, and no `preset`).",
+    "home.side": "The NPC's side on its own cell.",
+    "dialogue.start": "The node a talk starts at.",
+    "dialogue.nodes": "The dialogue's nodes, each `{id, line, choices}`.",
+    "nodes.id": "The node's id (snake_case, unique in the dialogue).",
+    "nodes.line": "What the NPC says (at most 400 characters are shown).",
+    "nodes.choices": "The player's answers (at most six are shown); none: one that ends the talk.",
+    "choices.text": "What the player says.",
+    "choices.needs": "What the choice needs: `flags` and `not_flags` (else it is hidden), `items` "
+    "(`[{object, count}]`) and `money` (else it is greyed out with the reason).",
+    "choices.effects": "What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take "
+    "{object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `end`.",
+    "choices.go": "The node the talk goes on to (absent: the talk ends after the effects).",
+    "needs.flags": "World flags that must all be set for the choice to show.",
+    "needs.not_flags": "World flags none of which may be set for the choice to show.",
+    "needs.items": "Objects the talking fighter must carry, `[{object, count}]` (else greyed out).",
+    "needs.money": "Money the talking fighter must carry (else greyed out).",
+    "effects.effect": "The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place or end.",
+    "effects.flag": "set_flag: the world flag set (snake_case).",
+    "effects.object": "give, take: the object (by name) that changes hands.",
+    "effects.count": "give, take: how many (default 1).",
+    "effects.money": "take: the money the fighter pays the NPC.",
+    "effects.place": "reveal_place: the place whose entries the party now knows (their cells seen on the map).",
+    "shop.markup": "The shop sells at value times this, rounded up (at least 1, default 1.5).",
+    "shop.discount": "The shop buys at value times this, rounded down (0 to 1, default 0.5).",
+    "shop.money": "The shop's money: what it starts with, and what it is back to every new day.",
+    "shop.stock": "What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count "
+    "every new day, the others are sold for good.",
+    "shop.haggle_dc": "What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8).",
+    "stock.object": "The object sold (by name, from the setting's objects).",
+    "stock.count": "How many the shop has (at least 1).",
+    "stock.daily": "Refilled to `count` every new day (default false: sold is gone for good).",
 }
 STATE_FILE = SET.CHRONICLE_STATE  # in a chronicle's folder: the state after the last entry
 LOG_FILE = "chronicle.commands"  # the header line, then one JSON line per entry
@@ -149,8 +198,11 @@ ROAD = "road"  # a road taken (sibling-exits-and-zone-painting)
 TALK, TAKE, BRAWL, CALM, LEAVE_PLACE = "talk", "take", "brawl", "calm", "leave_place"  # a peaceful place's visit
 UNLOCK = "unlock"  # a peaceful visit's try at a container's lock
 TRADE = "trade"  # a settled trade: in a peaceful place (with its fight's entry), or between companions on the map
-PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE)
-UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD, TRADE)
+HAGGLE = "haggle"  # a party fighter's haggle with a shopkeeper (npcs-and-shops): its roll, written at once
+PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE, HAGGLE)
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD, TRADE, HAGGLE)
+SPOKEN = "words can't be taken back now"  # undo of a talk that joined someone or started a fight
+NO_HAGGLE = "won't haggle again today"
 ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
 LONG_SLEEP = "a long turn sleeps already"
 ENCOUNTERED = "an encounter came of it: it can't be taken back"
@@ -293,6 +345,7 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
             }
             for r in data.get("roads", [])
         },
+        "npcs": {n["id"]: _npc(n, path.parent) for n in data.get("npcs", [])},
     }
 
 
@@ -361,6 +414,16 @@ def token_state(token: dict, group: dict | None, clock: int) -> str:
     if group is not None and not RM.awake(group, when):
         return f"asleep by {when}"
     return "active"
+
+
+def _npc(raw: dict, base: Path) -> dict:
+    """An NPC as loaded: its record, its sheet made absolute (like a roster's, C.entry())."""
+    out = copy.deepcopy(raw)
+    if out.get("sheet"):
+        out["sheet"] = str(
+            R.resolve_scenario_path(out["sheet"], base, R.scenario_sheet_bases(), search=R.FIGHTERS_PATH)
+        )
+    return out
 
 
 def world_catalog(folder: str | Path, scenarios: str | Path | None = None) -> list[dict]:
@@ -583,6 +646,8 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
         "pending": None,
         "places": {},
         **({"groups": {start["map"]: RM.start_tokens(grid, m["groups"])}} if m.get("groups") else {}),
+        "flags": [],
+        "npcs": {},
     }
 
 
@@ -649,7 +714,8 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     if op == RECONCILE:
         return None
     if op == PLACE_RESULT or op in PEACE_OPS or (op == TRADE and state["current"] is not None):
-        return _place_op_problem(state, op)
+        why = _place_op_problem(state, op)
+        return why if why is not None or op != HAGGLE else _haggle_problem(state, world, command)
     if state["over"]:
         return OVER_TEXT
     if state["current"] is not None:
@@ -677,6 +743,18 @@ def _place_op_problem(state: dict, op: str) -> str | None:
     if op == PLACE_RESULT:
         return None if cur is not None else "no place is in progress"
     return None if cur is not None and cur.get("peace") else "no peaceful place is in progress"
+
+
+def _haggle_problem(state: dict, world: dict, command: dict) -> str | None:
+    """why_not() for a haggle: a shopkeeper of the world, by a living party fighter, once per visit."""
+    npc = NP.by_id(world).get(command.get("npc"))
+    if npc is None or not npc.get("shop"):
+        return "only a shopkeeper haggles"
+    if command.get("fighter") not in living(state):
+        return "only a living party fighter can do that"
+    if npc["id"] in (state["current"].get("haggled") or {}):
+        return f"{NP.pronoun(npc)} {NO_HAGGLE}"
+    return None
 
 
 def _use_problem(state: dict, command: dict) -> str | None:
@@ -783,6 +861,8 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
         _apply_result(s, world, entry)
     elif op == CALM:
         _keep_facts(s, entry)
+    elif op in (TALK, HAGGLE):
+        _apply_talk(s, entry)
     elif op == LEAVE_PLACE:
         _apply_leave_place(s, entry)
     elif op == RECONCILE:
@@ -906,6 +986,43 @@ def _begin_met(s: dict, met: dict) -> None:
         s["pending"] = None
 
 
+def _apply_talk(s: dict, entry: dict) -> None:
+    """apply() of a talk (its effects' results that are the chronicle's: flags, cells seen, who joined) or a haggle."""
+    if entry["op"] == HAGGLE:
+        if s["current"] is not None:
+            s["current"].setdefault("haggled", {})[entry["npc"]] = bool(entry.get("met_dc"))
+        return
+    for r in entry.get("effects") or []:
+        kind = r.get("effect")
+        if kind == DL.SET_FLAG and r["flag"] not in s.setdefault("flags", []):
+            s["flags"].append(r["flag"])
+        elif kind == DL.REVEAL_PLACE:
+            for seen in r.get("seen") or []:
+                _see(s, seen["map"], [cell_of(c) for c in seen["cells"]])
+        elif kind == DL.JOIN:
+            rec = copy.deepcopy(r["fighter"])
+            if rec["id"] not in s["party"]:
+                s["fighters"].append(rec)
+                s["party"].append(rec["id"])
+            if s["current"] is not None and rec["id"] not in s["current"]["fighters"]:
+                s["current"]["fighters"].append(rec["id"])
+            s.setdefault("npcs", {}).setdefault(r["npc"], {})["fate"] = NP.JOINED
+            s["npcs"][r["npc"]].pop("carry", None)
+
+
+def _restock(s: dict, world: dict, place: str) -> None:
+    """The shops at home in `place` on entering it: restocked on a later day than the last (lazily), the day kept."""
+    today = day_of(s["clock"])
+    for npc in NP.present(world, s, place):
+        if not npc.get("shop"):
+            continue
+        rec = s.setdefault("npcs", {}).setdefault(npc["id"], {})
+        last = (rec.get("shop") or {}).get("day")
+        if last is not None and last < today and rec.get("carry") is not None:
+            rec["carry"] = NP.restocked(rec["carry"], npc["shop"])
+        rec["shop"] = {"day": today}
+
+
 def _apply_enter(s: dict, world: dict, entry: dict) -> None:
     """apply() of an enter: down to the child map, or into a place (its fight folder and fighters set)."""
     found = world["entries"].get(entry["entry"])
@@ -931,6 +1048,7 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
         "fighters": list(entry.get("fighters", [])),
         **({"peace": True} if entry.get("peace", place.get("peace")) else {}),
     }
+    _restock(s, world, place["id"])
 
 
 def _apply_result(s: dict, world: dict, entry: dict) -> None:
@@ -1007,10 +1125,12 @@ def _settle_party(s: dict, fighters: Iterable[str], statuses: dict) -> None:
 
 
 def _keep_facts(s: dict, entry: dict) -> None:
-    """A peaceful place's facts (an entry's `facts`) kept in the state's `places`, under the place in progress."""
+    """A place's facts kept: its own (an entry's `facts`, under the place in progress), the NPCs' (`npcs`, by id)."""
     cur = s["current"]
     if entry.get("facts") is not None and cur is not None and cur.get("place") is not None:
         s.setdefault("places", {})[cur["place"]] = copy.deepcopy(entry["facts"])
+    for nid, rec in (entry.get("npcs") or {}).items():
+        s.setdefault("npcs", {})[nid] = copy.deepcopy(rec)
 
 
 def _apply_leave_place(s: dict, entry: dict) -> None:
@@ -1102,6 +1222,10 @@ def reconcile(state: dict, world: dict, sheet_ok: dict[str, bool] | None = None)
     if notes:
         changes["groups"] = groups
         warnings += notes
+    known = NP.by_id(world)
+    if gone := [n for n in state.get("npcs") or {} if n not in known]:
+        changes["npcs"] = {n: v for n, v in state["npcs"].items() if n in known}
+        warnings += [f"no NPC {n!r} in the world any more: what became of them is forgotten" for n in gone]
     names = {f["id"]: f["name"] for f in state["fighters"]}
     warnings += [f"{names.get(fid, fid)}'s sheet is missing" for fid, ok in (sheet_ok or {}).items() if not ok]
     return changes, warnings
@@ -1125,13 +1249,19 @@ def _reconcile_places(places: dict, world: dict) -> tuple[dict, list[str]]:
         except SystemExit, OSError, ValueError:
             out[pid] = facts
             continue
-        ids = set(PC.presets(sc))
+        replaced = {n["home"].get("preset") for n in NP.at_home(world, pid)} - {None}
+        ids = set(PC.presets(sc)) - replaced
         kept = copy.deepcopy(facts)
         for key in ("dead", "gone", "hostile"):
             unknown = [p for p in kept.get(key) or [] if p not in ids]
             if unknown:
                 kept[key] = [p for p in kept[key] if p in ids]
-                notes += [f"{pid}: no preset {p!r} in its scenario any more: forgotten" for p in unknown]
+                notes += [
+                    f"{pid}: preset {p!r} is an NPC's now: forgotten"
+                    if p in replaced
+                    else f"{pid}: no preset {p!r} in its scenario any more: forgotten"
+                    for p in unknown
+                ]
         if gone := [p for p in kept.get("packs") or {} if p not in ids]:
             kept["packs"] = {p: v for p, v in kept["packs"].items() if p in ids}
             notes += [f"{pid}: no preset {p!r} in its scenario any more: what they carried is forgotten" for p in gone]
@@ -1500,6 +1630,8 @@ class Chronicle(T.RunState):
         op = command["op"]
         if op == USE:
             return self.plan_use(command, dice)
+        if op == HAGGLE:
+            return self.plan_haggle(command, dice)
         if op == ROAD:
             return self.plan_road(command, dice)
         if op not in (WAIT, SLEEP, MOVE):
@@ -1585,6 +1717,41 @@ class Chronicle(T.RunState):
         if enc is not None:
             return facts | {"encounter": enc}
         return facts | {"encounter": None, "statuses": {f: RS.slept(self.fresh(f)) for f in self.living()}}
+
+    def plan_haggle(self, command: dict, dice: D.Dice) -> dict:
+        """plan() of a haggle: the fighter's `haggle` (d10 + WIT) against the shop's dc, and whether it met it."""
+        sheet = self.sheet(command["fighter"])
+        shop = NP.by_id(self.world)[command["npc"]]["shop"]
+        roll = dice.roll("haggle", sheet, "1d10")
+        total = roll + sheet["stats"]["WIT"]
+        dc = shop.get("haggle_dc", S.HAGGLE_DC_DEFAULT)
+        return {"roll": roll, "total": total, "dc": dc, "met_dc": total >= dc}
+
+    def haggle(self, fighter: str, npc: str, **fields: object) -> tuple[dict | None, str | None]:
+        """A haggle by `fighter` with the shopkeeper `npc` in the place in progress: (the entry written, or why not)."""
+        cur = self.state["current"] or {}
+        rec = NP.by_id(self.world).get(npc) or {}
+        command = {
+            "op": HAGGLE,
+            "fighter": fighter,
+            "who": self.name_of(fighter),
+            "npc": npc,
+            "whom": rec.get("name", npc),
+            "place": cur.get("place"),
+            "name": cur.get("name"),
+            **fields,
+        }
+        why = self.do(command)
+        return (None, why) if why is not None else (self.entries[-1], None)
+
+    def reveal(self, pid: str) -> dict:
+        """What hearing of place `pid` shows: its name and the cells of every entry zone leading to it, by map."""
+        place = self.world["places"].get(pid) or {}
+        seen = []
+        for mid, e in self.world["entries"].values():
+            if e["to"].get("place") == pid:
+                seen.append({"map": mid, "cells": [list(c) for c in zone_cells(e["zone"])]})
+        return {"name": place.get("name", pid), "seen": seen}
 
     def plan_short(self, op: str) -> dict:
         """plan() of a move or a wait on a short-turn map: nothing for a move; a wait's short rest when it is ready."""
@@ -1722,10 +1889,12 @@ class Chronicle(T.RunState):
         if not self.entries:
             return NOTHING
         last = self.entries[-1]
+        spoke = {r.get("effect") for r in last.get("effects") or []} & {DL.JOIN, DL.START_FIGHT}
         refusals = (
             (last["op"] in (PLACE_RESULT, CALM, LEAVE_PLACE), RECORDED),
             (last["op"] == BRAWL, PC.BEGUN),
             (bool(last.get("encounter")) or bool(last.get("met")), ENCOUNTERED),
+            (last["op"] == TALK and bool(spoke), SPOKEN),
             (last["op"] not in UNDOABLE, FIXED),
             (last["op"] == ENTER and self.state["current"] is not None and self.place_begun(), BEGUN),
         )
@@ -1803,6 +1972,7 @@ class Chronicle(T.RunState):
         facts = self.place_facts(place["id"]) if cur.get("peace") else None
         if cur.get("peace"):
             sc = PC.setup(sc, facts)
+        sc = NP.setup(sc, self.world, place["id"], self.state)
         slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == place["side"]]
         names = list(cur["fighters"])
         folder = self.folder / cur["folder"]
@@ -1824,8 +1994,18 @@ class Chronicle(T.RunState):
             "peace": bool(cur.get("peace")),
             "facts": facts,
             "ground": PC.ground_objects(facts, R.load_map(sc["map_path"])) if cur.get("peace") else None,
-            "grudge": PC.grudge(sc, facts) if cur.get("peace") else None,
+            "grudge": (NP.grudge(sc) or PC.grudge(sc, facts)) if cur.get("peace") else None,
         }
+
+    def npcs_here(self, refs: dict[str, str]) -> set[str]:
+        """The NPC ids among a place's `refs` (its scenario's ids -> fighter ids): the place in progress's people."""
+        cur = self.state["current"] or {}
+        return NP.ids_here(refs, self.world, cur.get("place"))
+
+    def npc_facts(self, state: object, refs: dict[str, str], fled: Iterable[str], party: Iterable[str]) -> dict:
+        """The NPC facts a fight state leaves for the people of the place in progress (npcs.facts())."""
+        here = self.npcs_here(refs)
+        return NP.facts(state, refs, fled, list(party), npcs=here, before=self.state.get("npcs"))  # type: ignore[arg-type]
 
     def place_facts(self, pid: str) -> dict | None:
         """What the peaceful place `pid` remembers (its facts), or None before its first visit."""
@@ -1855,16 +2035,24 @@ class Chronicle(T.RunState):
         return self.undo() is None
 
     def record_place(
-        self, outcome: dict, statuses: dict[str, dict], fates: dict[str, str], facts: dict | None = None
+        self,
+        outcome: dict,
+        statuses: dict[str, dict],
+        fates: dict[str, str],
+        facts: dict | None = None,
+        npcs: dict | None = None,
     ) -> str:
         """The place in progress reached `outcome`: one `place_result` entry; the party's result ("win" or "lose").
 
-        `facts`: a peaceful place's facts after its lost fight (kept in `places`).
+        `facts`: a peaceful place's facts after its lost fight (kept in `places`); `npcs`: what became of the people
+        present (kept in `npcs`).
         """
         side = self.state["current"]["side"]
         row = {"op": PLACE_RESULT, "by": PLAYER, "outcome": outcome, "statuses": statuses, "fates": fates}
         if facts is not None:
             row["facts"] = facts
+        if npcs:
+            row["npcs"] = npcs
         while True:
             try:
                 self.write(row)
@@ -1888,6 +2076,13 @@ TOLD = {
     "walks_in": "The party walks into {place}.",
     "road": "The party takes {road}.",
     "talks": "{fighter} talks to {preset}.",
+    "haggled": "{fighter} haggles with {preset} and gets a better price.",
+    "no_deal": "{fighter} haggles with {preset}, who won't budge.",
+    "given": "{preset} gives {fighter} {object}.",
+    "paid": "{fighter} gives {preset} {object}.",
+    "handed": "{fighter} gives {object} to {preset}.",
+    "joins": "{preset} joins the party.",
+    "heard_of": "{fighter} hears where to find {place}.",
     "takes": "{fighter} picks up {object}.",
     "takes_from": "{fighter} takes {object} from the {container}.",
     "unlocks": "{fighter} gets the {container} open.",
@@ -1924,7 +2119,7 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     if op == TRADE:
         return TR.told(row), owed
     if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
-        return [words], owed
+        return (_told_talk(row) if op == TALK and row.get("npc") else [words]), owed
     out = []
     if op == ROAD:
         out.append(TOLD["road"].format(road=PC.place_words(row.get("name") or "the road")))
@@ -1980,16 +2175,39 @@ def _told_peace(row: dict) -> str | None:
         key = "takes_from"
     if op == UNLOCK:
         key = "unlocks" if row.get("opened") else "lock_holds"
+    if op == HAGGLE:
+        key = "haggled" if row.get("met_dc") else "no_deal"
     if key is None:
         return None
     words = TOLD[key].format(
         place=PC.place_words(row.get("name") or row.get("place") or ""),
         fighter=row.get("who", row.get("fighter")),
-        preset=PC.preset_words(row.get("preset") or "someone"),
+        preset=row.get("whom") or PC.preset_words(row.get("preset") or "someone"),
         object=_taken_words(row),
         container=row.get("from") or row.get("container"),
     )
     return words[:1].upper() + words[1:]
+
+
+def _told_talk(row: dict) -> list[str]:
+    """A talk with an NPC in words: who talked to whom, then what changed hands, who joined, what was heard of."""
+    fighter, whom = row.get("who", row.get("fighter")), row.get("whom") or row.get("npc")
+    out = [TOLD["talks"].format(fighter=fighter, preset=whom)]
+    for r in row.get("effects") or []:
+        kind, line = r.get("effect"), None
+        if kind == DL.GIVE:
+            line = TOLD["given"].format(preset=whom, fighter=fighter, object=TR.thing_words(r["object"], r["count"]))
+        elif kind == DL.TAKE and r.get("money"):
+            line = TOLD["paid"].format(fighter=fighter, preset=whom, object=R.money_words(r["money"]))
+        elif kind == DL.TAKE:
+            line = TOLD["handed"].format(fighter=fighter, preset=whom, object=TR.thing_words(r["object"], r["count"]))
+        elif kind == DL.JOIN:
+            line = TOLD["joins"].format(preset=whom)
+        elif kind == DL.REVEAL_PLACE:
+            line = TOLD["heard_of"].format(fighter=fighter, place=PC.place_words(r.get("name") or r["place"]))
+        if line:
+            out.append(line[:1].upper() + line[1:])
+    return out
 
 
 def _taken_words(row: dict) -> str | None:

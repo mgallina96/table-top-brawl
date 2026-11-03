@@ -191,6 +191,35 @@ amount paid is never told). Harbor County's **The Lantern**, a dive bar in the h
 with things to say and hip flasks, moonshine and painkillers to sell, a regular, a defensive bouncer by the door, staff only behind the bar, and a locked till at the end of
 the bar, in reach from the gap in the counter. Dogs in the Alley has a locked locker in its corner.
 
+### People, dialogue and shops
+
+A world's **people** (`npcs`) are persistent: the barman is there every time the party comes in, until the night they
+kill him, and then he is never anywhere again. Each lives in a place, standing in for one of its scenario's presets
+(on its cell and side; the scenario played on its own keeps its plain preset) or on a cell of its own, named by the
+NPC's name. What becomes of them is remembered for the whole world, not the place: dead, gone (fled), holding a
+grudge (the next visit opens in a fight, "Dez remembers the party"), or joined the party; and what they carry.
+
+- **Dialogue.** `y` next to someone with a dialogue opens it on the talk screen: their line, and your answers. An
+  answer you can't know of yet is not shown (it needs a world flag); one you can't afford or whose objects you don't
+  carry is greyed out with the reason ("you don't have the money", "he doesn't have it"). An answer can set a world
+  flag, give or take objects and money, open the trade panel (`trade`), have them join the party (`join`, refused
+  when the party is six: "the party is full"), start a fight, or tell you where a place is (its door's cells are seen
+  on the map); then it goes on to another line or ends the talk. Each answer is one line of the chronicle ("Aida
+  Grassi talks to Vince.", "Aida Grassi hears where to find the back alley.", "Dez joins the party.").
+- **Shops.** A shopkeeper sells at its `markup` (the value times it, rounded up: painkillers worth 8 cost 12 at 1.5)
+  and buys at its `discount` (rounded down). The trade panel shows those prices; what you pay is worked out once,
+  on what changed hands when you press Enter, so moving something across and back costs nothing. A shop's `daily`
+  stock is back up to its count on every new day, the rest is sold for good, and its money is back to its base.
+- **Haggling.** In a shop's trade panel, `h` haggles: a WIT roll (d10 + WIT) against the shop's `haggle_dc`. Making
+  it halves the gap between its prices and the value for the rest of the visit; missing it changes nothing. A shop
+  haggles once a visit, whoever asks ("he won't haggle again today").
+- **Undo** takes back a talk with what it did (a flag, a rumour heard, an object given), but not one that made
+  someone join or started a fight ("words can't be taken back now"); a haggle taken back and tried again rolls the
+  same.
+
+Harbor County's Lantern has two: **Vince** the barman (a shop with three hip flasks every day and two painkillers;
+ask him whether he has seen anything odd) and **Dez** the bouncer.
+
 ### The DM view
 
 `D` shows everything: every cell of the map, every entry with its id, where it leads and whether its place is done,
@@ -198,7 +227,8 @@ every road end labelled with the road's id and the map it leads to ("coast_road 
 the player wouldn't see it) with its home zone shaded and, under Groups, each token's id, cell and state ("wolves
 17,8  active", "asleep by day", "beaten until day 12", "sated"),
 the risk as a heat (no colour for `0`, warmer for higher digits) with the cursor cell's area and chance in the info
-pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows; the commands are the same.
+pane ("risk at 9,4: the docks, 50%"), the world flags set and what became of each NPC ("Vince: at home", "Dez:
+hostile"), and "DM view" in the title. It only shows; the commands are the same.
 
 ### Resuming and undo
 
@@ -270,6 +300,23 @@ at `at`, else on the home's first free cells; `pace` (default 2) is how far one 
 the map's) how far it sees the party, `chase: false` makes a group that only wanders. A home as large as the road it
 guards makes a group hard to slip past; a small one is easy to walk around.
 
+A world's people are its `npcs`:
+
+```json
+"npcs": [{"id": "vince", "name": "Vince", "creature": "man", "pronoun": "he", "attitude": "passive",
+          "home": {"place": "the_lantern", "preset": "barman"},
+          "shop": {"markup": 1.5, "discount": 0.5, "money": 40,
+                   "stock": [{"object": "hip flask", "count": 3, "daily": true}, {"object": "painkillers", "count": 2}]},
+          "dialogue": {"start": "start", "nodes": [
+            {"id": "start", "line": "What'll it be?", "choices": [
+              {"text": "What's for sale?", "effects": [{"effect": "trade"}]},
+              {"text": "Seen anything odd?", "needs": {"not_flags": ["heard_about_alley"]},
+               "effects": [{"effect": "set_flag", "flag": "heard_about_alley"},
+                           {"effect": "reveal_place", "place": "back_alley"}], "go": "rumor"},
+              {"text": "Nothing."}]},
+            {"id": "rumor", "line": "Dogs, off the chain in the back alley.", "choices": [{"text": "Thanks."}]}]}}]
+```
+
 - **Overworld maps** are ordinary [map files](maps.md), drawn in the map editor. On them only `blocks` and `cost` count;
   cell effects, objects and cover don't, and a map with levels is refused. A cell tagged `exit` is a way back up.
 - **The maps are a tree** under the start map: every other map is reached by exactly one entry, and no entry leads back
@@ -299,7 +346,13 @@ on"), whose `at` is outside its home, or with more tokens than its home has cell
 an entry's zone ("maps: county: group wolves: home overlaps entry to_town"), a map below the start with no exit
 (the party couldn't leave it), two entries whose zones overlap, an area painted on no cell, and, on a short-turn map,
 a table with risk on its cells and nothing for the night, and about `once` or `done_text` on a peaceful place (it is
-never done).
+never done). For the people they refuse two NPCs with one id ("npcs: duplicate id 'vince'"), a sheet or creature
+that isn't found, a home in a place the world doesn't have ("npcs: vince: home: unknown place 'cellar'"), a preset its
+scenario doesn't have or that another NPC stands in for already, an own cell that can't be stood on, a dialogue whose
+start or a `go` names no node ("npcs: vince: dialogue: choice 'Seen anything odd?' goes to unknown node 'rumor'"), a
+node id used twice, an effect's object or place that doesn't exist, and a shop's stock naming an unknown object
+("npcs: vince: shop: unknown object 'laser gun'"); and they warn about a flag tested but never set or set but never
+tested.
 
 ### In the editor
 
@@ -308,7 +361,10 @@ a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `tur
 name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`), its places one at a time (id, name, a scenario, side, the
 texts, `once`, `peace`), each map's groups one at a time (id, name, a scenario, home, `at`, `count`, `pace`,
 `sight`, `respawn`, `when`, `chase`) and its roads one at a time (id, name, `turn`, `risk`, the encounter table as a line of text,
-and both ends: a map, a zone, an arrival). Every cell and zone has a **pick** button beside it that opens the map in a
+and both ends: a map, a zone, an arrival), and its people one at a time (id, name, sheet or creature, home, attitude,
+pronoun, and a shop: markup, discount, money, haggle dc and the stock as one line, `painkillers x2; hip flask x3
+daily`). A dialogue is written in the JSON tab; the form shows its outline (each node, its line's first words, its
+answers and where they go). Every cell and zone has a **pick** button beside it that opens the map in a
 picker: Enter (or a click) picks a cell, a zone takes two corners or a mouse drag, Esc cancels. Saving runs the checks;
 an error blocks the save. See [The editor](editor.md#worlds).
 
@@ -370,5 +426,46 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `ends.map` | The map id this end is on. |
 | `ends.zone` | The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not overlap an entry or another road end on the same map. |
 | `ends.arrive` | Where the party lands on this end's map when it comes from the other end, a cell to stand on. |
+| `npcs` | The world's people: each lives in a place, in place of one of its scenario's presets or on a cell of its own, until they die, flee, hold a grudge or join the party. What becomes of them is remembered world-wide. |
+| `npcs.id` | The NPC's id (snake_case, unique among the world's NPCs). A chronicle stores it. |
+| `npcs.name` | The NPC's name, as the fight screen and the history say it. |
+| `npcs.sheet` | The NPC's sheet (a path, like a roster's); give a sheet or a `creature`. |
+| `npcs.creature` | A common creature's id the NPC is made from (named by `name`); give a creature or a `sheet`. |
+| `npcs.home` | Where the NPC lives: `{"place", "preset"}` (standing in for that preset of the place's scenario, which plays on its own with its plain preset) or `{"place", "at", "side"}` (a cell and a side of its own). |
+| `npcs.pronoun` | How the words say the NPC: he, she, it or they (default they). |
+| `npcs.attitude` | How the AI plays the NPC (default: the preset's, else the sheet's); aggressive once it holds a grudge. |
+| `npcs.dialogue` | What the NPC says when talked to in peace: `{start, nodes}`, a tree of lines and choices. |
+| `npcs.shop` | What the NPC sells and buys: prices, money and stock (none: not a shopkeeper). |
+| `home.place` | The place the NPC lives in. |
+| `home.preset` | The preset of the place's scenario the NPC stands in for (its cell, side and slot). |
+| `home.at` | The NPC's own cell in the place, `[x, y]` (with `side`, and no `preset`). |
+| `home.side` | The NPC's side on its own cell. |
+| `dialogue.start` | The node a talk starts at. |
+| `dialogue.nodes` | The dialogue's nodes, each `{id, line, choices}`. |
+| `nodes.id` | The node's id (snake_case, unique in the dialogue). |
+| `nodes.line` | What the NPC says (at most 400 characters are shown). |
+| `nodes.choices` | The player's answers (at most six are shown); none: one that ends the talk. |
+| `choices.text` | What the player says. |
+| `choices.needs` | What the choice needs: `flags` and `not_flags` (else it is hidden), `items` (`[{object, count}]`) and `money` (else it is greyed out with the reason). |
+| `choices.effects` | What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take {object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `end`. |
+| `choices.go` | The node the talk goes on to (absent: the talk ends after the effects). |
+| `needs.flags` | World flags that must all be set for the choice to show. |
+| `needs.not_flags` | World flags none of which may be set for the choice to show. |
+| `needs.items` | Objects the talking fighter must carry, `[{object, count}]` (else greyed out). |
+| `needs.money` | Money the talking fighter must carry (else greyed out). |
+| `effects.effect` | The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place or end. |
+| `effects.flag` | set_flag: the world flag set (snake_case). |
+| `effects.object` | give, take: the object (by name) that changes hands. |
+| `effects.count` | give, take: how many (default 1). |
+| `effects.money` | take: the money the fighter pays the NPC. |
+| `effects.place` | reveal_place: the place whose entries the party now knows (their cells seen on the map). |
+| `shop.markup` | The shop sells at value times this, rounded up (at least 1, default 1.5). |
+| `shop.discount` | The shop buys at value times this, rounded down (0 to 1, default 0.5). |
+| `shop.money` | The shop's money: what it starts with, and what it is back to every new day. |
+| `shop.stock` | What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count every new day, the others are sold for good. |
+| `shop.haggle_dc` | What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8). |
+| `stock.object` | The object sold (by name, from the setting's objects). |
+| `stock.count` | How many the shop has (at least 1). |
+| `stock.daily` | Refilled to `count` every new day (default false: sold is gone for good). |
 
 <!-- end generated -->

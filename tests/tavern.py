@@ -97,3 +97,49 @@ def enter_tavern(chron: W.Chronicle) -> None:
     fighters = chron.living()
     assert chron.do({"op": W.ENTER, "entry": "tavern_door", "fighters": fighters, "peace": True,
                      "name": "The Tavern"}) is None
+
+
+# --------------------------------------------------------------------------- npcs-and-shops: the tavern's people
+
+VINCE_DIALOGUE = {
+    "start": "start",
+    "nodes": [
+        {"id": "start", "line": "What'll it be?", "choices": [
+            {"text": "What's for sale?", "effects": [{"effect": "trade"}]},
+            {"text": "Seen anything odd?", "needs": {"not_flags": ["heard_about_alley"]},
+             "effects": [{"effect": "set_flag", "flag": "heard_about_alley"},
+                         {"effect": "reveal_place", "place": "anchor"}], "go": "rumor"},
+            {"text": "Nothing."},
+        ]},
+        {"id": "rumor", "line": "Dogs. In the alley behind the Anchor. Off the chain.", "choices": [
+            {"text": "Thanks."},
+        ]},
+    ],
+}
+VINCE = {
+    "id": "vince", "name": "Vince", "sheet": "fighters/luz_avalos.json", "pronoun": "he",
+    "home": {"place": "tavern", "preset": "barman"}, "attitude": "passive", "dialogue": VINCE_DIALOGUE,
+    "shop": {"markup": 1.5, "discount": 0.5, "money": 40, "haggle_dc": 8,
+             "stock": [{"object": "hip flask", "count": 3, "daily": True}, {"object": "painkillers", "count": 2}]},
+}
+DEZ = {
+    "id": "dez", "name": "Dez", "sheet": "fighters/pete_rammer.json", "pronoun": "he",
+    "home": {"place": "tavern", "preset": "bouncer"}, "attitude": "defensive",
+    "dialogue": {"start": "start", "nodes": [{"id": "start", "line": "Keep it civil in here.", "choices": [
+        {"text": "Come with us.", "effects": [{"effect": "join"}]},
+        {"text": "Sure thing."},
+    ]}]},
+}
+
+
+def npc_world(tmp_path, npcs=(VINCE, DEZ), scenario: dict | None = None) -> Path:
+    """The tavern world with `npcs` (default Vince the barman and Dez the bouncer)."""
+    write(tmp_path / "worlds" / "tavern.json", copy.deepcopy(TAVERN) if scenario is None else scenario)
+    data = world_data()
+    data["npcs"] = copy.deepcopy(list(npcs))
+    return write(tmp_path / "worlds" / "ashford.json", data)
+
+
+def at_the_npc_tavern(tmp_path, npcs=(VINCE, DEZ), folder: Path | None = None) -> W.Chronicle:
+    """The chronicle of the tavern world with its people, walked to the tavern's door."""
+    return at_the_tavern(tmp_path, folder=folder, world=npc_world(tmp_path, npcs))
