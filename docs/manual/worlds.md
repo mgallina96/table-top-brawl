@@ -308,6 +308,38 @@ the world screen, or into the place in progress.
 
 A chronicle belongs to the setting it was started in, and resumes in it whatever the default setting is.
 
+### Saving and loading
+
+Undo takes back a step or two; a save keeps a whole moment of the chronicle, to come back to later. The keys work on
+the world screen, in a peaceful place and in the middle of a place's fight:
+
+| Key | What it does |
+|---|---|
+| `F5` | quick-save: the one quick-save slot, overwritten each time ("Quick-saved.") |
+| `F9` | quick-load: back to the quick-save ("no quick-save yet" without one) |
+| `ctrl+s` | save as: asks for a name and keeps the save until you delete it ("Saved: docks."); two saves may share a name |
+| `ctrl+l` | the Load screen |
+
+The chronicle also **autosaves** every morning: when a move, a wait, a sleep, a long turn or a road brings the clock to
+a new day's day half, that day is saved once the command is done (one autosave however many days a long turn
+crossed; after an ambush in the night, once the fight is over). The last ten days are kept.
+
+**Loading rewinds** the chronicle to the save: everything since is gone, but not lost: the chronicle as it stood is
+first kept as the **before loading** save, so a wrong load is undone by loading that one (load it twice and you swap
+back and forth). A save made in a place or in a fight opens there again, at the turn it was saved. Undo after a load
+takes back the steps before the save, as it would have then.
+
+The **Load screen** lists the before-loading save, the quick-save, the autosaves (newest day first) and the named saves
+(newest first), each with its day and half ("day 7, by night"), where the party was (the place, or the map), the
+party ("Aida Grassi 20/28, Zoie Ross dead") and when it was made. Enter asks "Load ...? Progress since will be in the
+backup." and loads on `y`; `d` deletes a named save (the others can't be deleted); Esc goes back. On the start menu's
+Resume list, `l` on a chronicle opens its Load screen, and the save picked opens the chronicle there.
+
+Saves live in the chronicle's own folder (`saves/`): deleting the chronicle's folder deletes them too. Saving and
+loading are said on the screen only; the narrator never mentions them. While a DM app is open on the chronicle, the
+players can still save but not load ("the DM is at the table: ask them to load"); the DM loads from their own screen
+(not while the party is in a place), and the players' world screen follows with "The DM loaded a save."
+
 ### When the world changes
 
 A chronicle never copies the world: each time it opens, it checks itself against the world as it is now. When the

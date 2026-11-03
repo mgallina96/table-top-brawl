@@ -108,3 +108,46 @@ None: a chronicle without `saves/` has no saves; the first autosave creates the 
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+Decided while implementing (autonomous run: the option closest to the design, recorded here).
+
+- **Task 0.1, the names in the merged code.** The chronicle is `world.Chronicle`; every new entry passes through
+  `Chronicle.write()` (`do()`, `peace_do()`, `record_place()`, the DM's ops), which is where the autosave hook sits
+  (`autosave_after()`, after the state file is written). The pending rest is `state["pending"]`, the encounter in
+  progress `state["current"]` of kind `encounter`. The DM heartbeat is dm-tools' `dm.present()` / `chronicle.dm`. The
+  place screens are `PlaceApp` (a place's fight and an encounter's) and `PeaceApp` (a peaceful place), the world screen
+  `WorldApp`, the start menu's lists `MenuScreen`. `F5`, `F9`, `ctrl+s`, `ctrl+l` were free on all of them (the
+  fight screen's `s` and the world screen's `l` panel key are plain letters), and `l` was free on `MenuScreen`.
+- **What a save copies**: everything in the chronicle's folder but `saves/`, `chronicle.lock`, the DM heartbeat
+  `chronicle.dm` (the table, not the story) and a stray `*.tmp` state file; so the state keys the merged changes added
+  (`flags`, `npcs`, `arcs`, `groups`, `places`, ...) and the `participants/` sheets ride along without being named.
+- **The encounter's autosave**: the command that met an encounter keeps the clock it began at on the place in progress
+  (`current.clock_before`, set by `_apply_turn()`); the `place_result` that settles it compares the clock it leaves
+  with that. A sleep's ambush thus autosaves the next morning after the fight, a long turn's encounter the day its turn
+  reached.
+- **`reconcile` entries never autosave**: the load check's fixes, a DM's state fix and the tests' clock fixes are not
+  commands. (The DM's own `dm_*` ops autosave like any command when they move the clock, which none does.)
+- **meta.json** keeps `map` and `place` as ids and adds `map_name`, `place_name` (the Load screen's words) and `id`.
+  The party's HP is the chronicle's (the status each fighter went into the place with); a fight in progress keeps its
+  own HP in its folder, which the save holds.
+- **The screen's log line**: on the world screen the message line under the panes (the world's log pane is the
+  chronicle's log, which a save never touches); in a place's fight the log pane only (not the fight's log file); after
+  a load in a fight, the line opens the fight's log.
+- **Loading is done by the play loop**: a screen ends with `("load", id)`, then `play()` loads (`load_save()`) and
+  reopens the chronicle, so no app holds a fight folder while it is replaced; the start menu loads before it resumes.
+- **The Load screen has no "quick-save" / "quick-load" rows** (the design offered them for terminals without F-keys):
+  `ctrl+s` saves anywhere, and the quick-save is itself a row of the Load screen, so the rows would only duplicate it.
+  The spec's order (backup, quick-save, autosaves, named) is the list itself.
+- **F9 loads without a question** (the backup covers a wrong load); the Load screen's Enter asks.
+- **The DM loads only while the party is on the map**: in a place, the players' fight screen owns the place's fight
+  folder and doesn't poll the chronicle, so the DM app refuses ("the party is in a place: load when they are back on
+  the map"), as dm-tools refuses its party commands during a fight.
+- **"The DM loaded a save."** is said when the players' world screen finds the log rewound and the backup written
+  since its last poll (an undo elsewhere rewinds without a backup, and says nothing); if the save holds a place in
+  progress, the world screen hands over to it as on a resume.
+- **A rewound log is reopened from the files** (`Chronicle.from_disk()`, the load's state-file-first path) instead of
+  replayed, and a different header counts as rewound too.
+- **Small fixes found on the way**: a dialog over a place's screen keeps its own Enter (StepApp's priority Enter skips
+  while a screen is pushed) and its own `L` (PeaceApp's leave skips likewise), so a save's name can be typed.

@@ -393,6 +393,35 @@ the dispatch in `src/fights/engine/world.py` (`why_not()`, `apply()`, `told()`, 
   `Chronicle.reload_world()`), whether the editor ran suspended or in a console of its own: the same check covers
   an edit made in another terminal.
 
+## Save games
+
+Code: `src/fights/engine/saves.py` (no Textual), `Chronicle.autosave_after()` and `Chronicle.from_disk()` in
+`src/fights/engine/world.py`, the keys and the Load screen in `src/fights/ui/fight/saves.py` (`SaveKeys`,
+`FightSaves`, `LoadScreen`), `play()` / `load_save()` in `src/fights/ui/fight/world.py`; behaviour in the
+`save-games` spec.
+
+- **Whole copies, not log offsets.** A place's fight folder changes in place (its log grows, its state is rewritten),
+  so an offset into `chronicle.commands` can't bring a fight back at its turn; and a copy carries whatever a later
+  change adds to the folder without this module knowing. `skipped()` is the one list of what a save leaves out:
+  `saves/` itself, the lock, the DM's heartbeat (`chronicle.dm`: who is at the table, not the story) and temporary
+  files.
+- **The load's order of operations**, all under the chronicle's lock: stage the save (`saves/load.tmp`), write the
+  current chronicle as the backup, clear the chronicle's own files, copy the staged ones in, drop the stage. Staging
+  first is what makes loading the backup a swap (the backup slot is overwritten before it is read). The caller then
+  reopens the chronicle with `Chronicle.load()`, which trusts the copied state file; a fight screen never loads
+  itself: it ends with `(LOAD, id)` and `play()` loads once no app holds the fight folder.
+- **The autosave sits in `write()`**, after the state is saved: every new entry passes there and nothing else does
+  (undo, replay and refresh don't), which is the "never on load, undo or replay" rule for free. `reconcile` entries
+  are left out (the load check, and the tests' and the DM's fixes, aren't commands). A command whose encounter is
+  still to be fought waits: its `current` keeps `clock_before` (set by `_apply_turn()`), and the `place_result` that
+  settles it compares the clock with that, so a sleep's ambush autosaves the morning after the fight.
+- **A rewound log** (shorter, other entries, another header) is reopened from the files (`from_disk()`), not replayed:
+  after a load the state file is the save's. `rewound` tells the world screen; a backup newer than the screen's last
+  poll (`backup_after()`) tells it the rewind was a load, not an undo.
+- **The DM rule**: one writer decides the timeline. The players' screens refuse to load while the heartbeat is fresh
+  (`load_refusal()`), and the DM app refuses while the party is in a place (its fight folder is in use by the players'
+  fight screen, which doesn't poll the chronicle).
+
 ## Tests
 
 `tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
@@ -408,5 +437,6 @@ the dispatch in `src/fights/engine/world.py` (`why_not()`, `apply()`, `told()`, 
 `tests/test_dm.py` (no Textual, `fights-world` too), `tests/test_dm_screens.py` (a second Chronicle on the same folder
 is the other terminal: never a second app), `tests/test_editor_dm.py`;
 `tests/test_night.py` (no Textual), `tests/test_night_screens.py`, `tests/test_editor_night.py`;
+`tests/test_saves.py` (no Textual, test_rest's Ashford), `tests/test_saves_screens.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.
