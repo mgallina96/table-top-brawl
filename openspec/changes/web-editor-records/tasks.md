@@ -21,7 +21,7 @@
   adapter, the web host and the harness
 - [x] 1.4 The adapter: a `Tree` with the kit's ids on its nodes, `TabbedContent`, `ContentSwitcher`, `Collapsible`,
   `TextArea`, `Grid`, a `Native` slot mounted once and kept, tooltips
-- [ ] 1.5 The layout engine: `layout: grid` (`grid-size`, `grid-columns`, `grid-gutter`), `min-height`, `max-height`,
+- [x] 1.5 The layout engine: `layout: grid` (`grid-size`, `grid-columns`, `grid-gutter`), `min-height`, `max-height`,
   `content-align`; the renderer: the tree (guides, arrows, cursor with and without focus), tabs, collapsibles, a
   `Select` closed and open, a `Tick`, an integer field, a tooltip on a component, a `Native`'s text
 - [x] 1.6 The harness: set a field, pick a choice, move a tree's cursor by id, edit a code editor, workers' progress

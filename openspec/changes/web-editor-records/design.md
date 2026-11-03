@@ -274,3 +274,19 @@ Second pass (2026-11-03, part 2 of N; merged as `web-editor-records (part 2)`):
   row per entry from these.
 - **Panes' widgets are registered by id** in the adapter (they were found by query before), so a scroll pane's focus
   reaches the presenter.
+
+Third pass (2026-11-03, part 3 of N; merged as `web-editor-records (part 3)`):
+
+- **The editor's widgets as Textual composes them.** The layout engine builds a component's inner widgets as
+  nodes (`Node.part`), so the tab bar, a section's title and contents, a choice's current value and arrow are placed
+  by the same arithmetic as any container; an open choice's overlay is laid out last, over the screen.
+- **Parts.** The editor styles inner pieces with type rules (`Tick > .toggle--label`, `SelectCurrent Static#label`,
+  `Collapsible > Contents`); the kit has no type rules, so a component carries `parts` (`kit.PART_KEYS`) that both
+  hosts read. App rules beat Textual's default CSS regardless of specificity, so a part holds over `:focus`.
+- **Buttons** gained `compact` and the success, warning and error variants (the tools grid uses them).
+- **Fields aren't selected on focus** under the adapter (`select_on_focus=False`): the kit has no selection, and a
+  key typed into a field just focused appended in the harness but replaced in Textual. A small change for the
+  Textual editor once it runs on the presenter (typing after Tab appends), recorded here for the sign-off.
+- **The adapter's echoes.** Opening and closing a tree node from the view is done with its messages prevented (a
+  click's own NodeCollapsed arrived after the redraw and ping-ponged), and a choice's overlay opening is reported
+  (`PresenterSelect`), which Textual's Select doesn't post.

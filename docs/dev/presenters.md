@@ -159,6 +159,22 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   places grids (`layout: grid`, `grid-size`, `grid-columns`, `grid-gutter`: Textual's grid layout without spans or
   keylines). Tests: `test_the_adapter_draws_the_editors_components` (the same keys, the same presenter state in
   Textual and the harness), `test_the_view_drives_the_widgets`, `test_grids_are_placed_as_textual_places_them`.
+  Third part: the layout engine and the renderer know the editor's widgets. Each becomes the nodes Textual composes
+  it of, marked by `Node.part` (`tabbar`, `switcher` and a `tabpane` per tab; `ctitle` and `contents`; `selcur`,
+  `sellabel`, `selarrow`), so the existing layout arithmetic places them; an open choice's overlay is laid out
+  after everything (`overlay: screen`) with `Laid.over` naming the choice its colours compose over. A component's
+  `parts` (`kit.PART_KEYS`) style those inner pieces in both hosts: the adapter writes them as `#id > Contents`,
+  `#id.-on > .toggle--button`, ... (`PART_SELECTORS`). `render.editor_hit()` turns a click into the tree's node (or
+  its arrow, `>` before the id), a tab, a section's title, a choice or its overlay option; the harness's
+  `click_at()` and the web host use it. Buttons have `compact` and every variant. Pitfalls the parity showed: an
+  app's CSS beats a widget's default CSS whatever the specificity (a part's look holds over `:focus`); Textual's
+  Input selects its text when focused, which the kit has no notion of, so the adapter builds kit fields with
+  `select_on_focus=False`; a placeholder is wrapped at the field's width plus one and only its first line shown;
+  a TextArea's first line is the cursor line (`$boost`) even unfocused; a click on a tree's label posts its
+  NodeCollapsed after the NodeSelected the presenter has already redrawn for, so the adapter opens and closes nodes
+  with their messages prevented; Textual's Select reports no opening, so `PresenterSelect` does. Tests:
+  `tests/test_render_editor.py` (a probe laid out like the editor, every region and cell held to Textual's in
+  nineteen states, a tooltip, the same clicks the same state).
 - `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
   `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`
