@@ -29,6 +29,7 @@ from fights.ui.editor.campaigns import StepScenarioPickScreen, free_id
 from fights.ui.editor.dialogs import Ask, AskScreen
 from fights.ui.editor.docs import WorldDoc
 from fights.ui.editor.mappick import MapPickScreen
+from fights.ui.editor.npcs import NpcSection
 from fights.ui.editor.tournaments import DimPickScreen, ParticipantPickScreen
 from fights.ui.editor.world_groups import GROUP_BUTTONS, GroupFields
 from fights.ui.ticks import Tick
@@ -190,6 +191,7 @@ class WorldForm(GroupFields, VerticalScroll):
             yield Tick("once (done after a win)", id="wd-once", compact=True)
             yield Tick("peace (opens in peace: walk, talk, leave by an exit)", id="wd-peace", compact=True)
         yield from self.compose_roads()
+        yield NpcSection(id="wd-npcs")
 
     def compose_roads(self) -> ComposeResult:
         """The road list and the road shown: its fields and its two ends."""
@@ -287,6 +289,7 @@ class WorldForm(GroupFields, VerticalScroll):
         self.refresh_map()
         self.refresh_place()
         self.refresh_road()
+        self.query_one(NpcSection).refresh_npcs()
 
     def put(self, wid: str, value: object) -> None:
         """An input's text from a value (None: blank), set only when it differs."""
@@ -466,6 +469,7 @@ class WorldForm(GroupFields, VerticalScroll):
             self.refresh_map()
             self.refresh_place()
             self.refresh_road()
+            self.query_one(NpcSection).refresh_npcs()
         self.editor.show_json()
         self.world_changed()
 

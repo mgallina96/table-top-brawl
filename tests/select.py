@@ -94,6 +94,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_money_screens.py", frozenset({FIGHT})),
     ("tests/test_road_screens.py", frozenset({FIGHT})),
     ("tests/test_trade_screens.py", frozenset({FIGHT})),
+    ("tests/test_npcs_screens.py", frozenset({FIGHT})),
     ("tests/test_roam_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
@@ -112,7 +113,9 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/rest.py", BOTH),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
     ("src/fights/engine/peace.py", BOTH),  # a peaceful place's rules: the fight screen, the editor's lint
     ("src/fights/engine/trade.py", frozenset({FIGHT})),  # the trade panel's rules: the peaceful place, the world screen
-    ("tests/tavern.py", frozenset({FIGHT})),  # the peaceful tavern of the peace screens' tests
+    ("tests/tavern.py", BOTH),  # the peaceful tavern of the peace screens' tests (its people: the editor's too)
+    ("src/fights/engine/npcs.py", BOTH),  # the world's people: the peaceful place, the editor's world form and lint
+    ("src/fights/engine/dialogue.py", BOTH),  # the talk screen's dialogue, the editor's world lint
     ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
     ("tests/panel_check.py", BOTH),  # the panel-key tests' helper
     ("tests/conftest.py", BOTH),
