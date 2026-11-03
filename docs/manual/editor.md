@@ -376,8 +376,10 @@ and where it can go.
 Select a world under Worlds (`--worlds DIR`, default `data/settings/modern-city/worlds/`): its name, briefing, party
 size and roster, its start (a map among its maps and a cell typed `x,y`), then its maps one at a time (picked in the
 map list, added or removed) with the id, a map file picked from the maps folder (one with errors or levels is dimmed),
-`turn`, `sight` and a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
-arrival cell `x,y`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
+`turn`, `sight`, a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
+arrival cell `x,y`) and its roaming groups one at a time (picked in the group list, `+ group` or `remove`: id, name,
+a scenario picked from the scenarios, home `x1,y1,x2,y2`, `at`, `count`, `pace`, `sight`, `respawn`, `when` and
+`chase`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
 win, lose and done texts, `once`, `peace`: the place opens in peace), then its roads one at a time (picked in the
 road list, added or removed) with the id, name, `turn`, `risk`, the encounter table as a line of text (`Road Ambush
 x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival).
@@ -385,7 +387,8 @@ Saving refuses a world with errors (a map reached by two entries, a road's end o
 its warnings beside a summary of its maps, where each entry leads and the maps each road links.
 
 Every cell and zone of the form has a **pick** button beside it: the start cell (on the start map), an entry's zone
-(on its own map) and arrival (on the map it leads to), a road end's zone and arrival (on that end's map). It opens the
+(on its own map) and arrival (on the map it leads to), a road end's zone and arrival (on that end's map), a group's
+home and `at` (on the map shown). It opens the
 map in the **map picker**, with the world's entries and road ends on that map shaded and numbered and their labels
 listed under it ("bar_door → place anchor", "coast_road → cove"). For a cell, Enter or a click picks the cursor's
 cell; for a zone, Enter on one corner and then on the opposite one, or a mouse drag from one to the other; Esc

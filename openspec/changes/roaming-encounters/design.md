@@ -105,3 +105,45 @@ what is closest to the existing design for the rest:
 
 None: a world without `groups` loads, plays and saves as before. Chronicles start with no tokens and get them on the
 first arrival on a map with groups (or at the next load, for a map already visited).
+
+## What changed in practice
+
+Decided while implementing (autonomous run: the option closest to the design, recorded here).
+
+- **The hooks, matched to the code.** The tokens are the state's `groups` ({map id: {token id: {group, cell, state,
+  beaten}}}); `Chronicle.plan()` calls `plan_groups()` (engine/roam.py's `turn()`) before the rest-and-risk plan, now
+  `plan_rest()`; `apply()` treats move, wait, road and sleep in one `_apply_turn()`. A group met reuses
+  `_begin_encounter()` (`_begin_met()`), and `roll_encounter()`'s placement became `place_encounter()`, shared by both.
+- **The entry's `met` carries the encounter** (`met.encounter`, as `roll_encounter()` gives one) instead of a top-level
+  `encounter`: a short-turn move or wait that meets a group owes no rest, while a top-level `encounter` means a long
+  turn's (whose result heals). `met` holds `token`, `group`, `name` (for the words), `how` (`move`, `came`, `camp`),
+  `rest` (`sleep`, `turn` or none) and `back` (the cell the command began on). Undo refuses an entry with `met`.
+- **Tokens are made by `apply()` on the first arrival** (enter, leave, a road; the start map in the opening state),
+  with no dice, from the world as it is; "a map the party has visited" for the load check is a map in `seen`.
+- **A road moves no token** (the prompt asked to decide): like enter and leave it changes the party's map; the tokens
+  of the map it arrives on are made, and a party landing next to one meets it on its next move, wait or sleep.
+- **Time and clock**: a command's `when` is the half of its start (a sleep's is the night); the respawn compares the
+  clock after the command (a wait from 22 to 23 brings back a token beaten at 9 with `respawn: 7`).
+- **Chasing** follows the cheapest path over the map (blocking cells and other tokens refused) and is cut at the first
+  cell outside the home or past the pace; with no way at all towards the party the token wanders. `roam` is rolled only
+  when a wandering token has more than its own cell; `roam_spawn` only with more than one free cell.
+- **The group's scenario** is found like an encounter entry's (the map's folder first, `find_encounter()`), and the
+  lint reuses the encounter checks with the label `maps: <map>: group <id>`. `count`, `pace`, `sight` and `respawn`
+  below 1 and a bad `when` are schema errors. Not done: the warning about "a group on a map no entry reaches" (such a
+  map is already an error, unless it is the start).
+- **Drawing**: a token is two letters, the first of its name's last word ("WW" for the wolves), bold red; the player
+  view draws one within sight even on a cell the fog still hides. The DM view draws every token (dim when the player
+  wouldn't see it), shades each home (the deploy-zone background: the map widget has no outline), and lists the
+  tokens under "Groups" in the Ways in pane with their cell and state; the info pane names the group under the cursor
+  (the DM's with its id and state).
+- **The narrator's words** come from `world.met_words()` and the place result's `told()`; the encounter's fight screen
+  opens with the same line.
+- **The editor**: the groups of the map shown, one at a time, in `ui/editor/world_groups.py` (a mixin of
+  `WorldForm`); the scenario is written as its file stem (as a place's); home and `at` have pick buttons (the map
+  picker), and the picker shows the group homes too.
+- **Tests and content**: the tests' world is a county written into tmp_path (as test_roads' coast) with Road Ambush
+  copied as `wolves.json`, not a fixture world in `tests/fixtures/data/` (the fixtures' Wolves in the Park has no
+  party zone, and the editor and data tests list the fixtures' worlds and scenarios); the editor test gives its copy
+  of Wolves in the Park a party zone. Harbor County's wolves live in the county's south-east woods (home 17,8 to
+  18,9). The county's turn is 14 half-days, which keeps the half of the day, so its night wolves are out only when the
+  party comes onto the county at night.

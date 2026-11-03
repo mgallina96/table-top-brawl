@@ -44,6 +44,8 @@ if TYPE_CHECKING:
 TITLE = "Brawl"
 DM_TITLE = "Brawl · DM view"
 TOKEN = ("@@", "bold reverse")  # the party on the map
+GROUP_STYLE = "bold red"  # a roaming group's token on the map
+GROUP_STYLE_OUT = "dim red"  # one the player doesn't see (the DM view: beaten, asleep)
 REFRESH = 1.0  # seconds between two looks for entries another process appended
 WORLD_CSS = """
 #worldpanes { height: 1fr; }
@@ -137,16 +139,63 @@ def world_map_text(
     grid = W.grid_of(chron.world, mid)
     party = W.cell_of(chron.state["at"]["cell"])
     overlay = MV.heat_overlay(grid) if dm else None
-    drawn = MV.map_text(grid, [], shade=shade, cursor=cursor, marks={party: TOKEN}, tileset=tileset, overlay=overlay)
+    marks = {**group_marks(chron, dm=dm), party: TOKEN}
+    homes = {c for g in W.groups_of(chron.world, mid) for c in W.zone_cells(g["home"])} if dm else ()
+    drawn = MV.map_text(grid, [], shade=shade, cursor=cursor, marks=marks, tileset=tileset, overlay=overlay, zone=homes)
     if dm:
         return drawn
-    seen = W.seen_of(chron.state, mid)
+    seen = W.seen_of(chron.state, mid) | set(marks)  # a group in sight is drawn even where the fog was
     out = Text(no_wrap=True, end="")
     for y, line in enumerate(drawn.split("\n", include_separator=False)):
         if y:
             out.append("\n")
         for x in range(grid["w"]):
             out.append_text(line[2 * x : 2 * x + 2] if (x, y) in seen else Text("  "))
+    return out
+
+
+def group_glyph(group: dict | None) -> str:
+    """A group's token on the map: the first letter of its name's last word, twice ("the wolves": WW)."""
+    words = (group or {}).get("name", "").split() or ["?"]
+    return words[-1][:1].upper() * 2
+
+
+def group_marks(chron: W.Chronicle, *, dm: bool = False) -> dict[tuple[int, int], tuple[str, str]]:
+    """The group tokens drawn on the party's map: those the player sees, or every one in the DM view (dim when out)."""
+    s = chron.state
+    mid = s["at"]["map"]
+    seen = W.visible_tokens(s, chron.world)
+    out = {}
+    for tid, t in W.tokens_of(s, mid).items():
+        if tid in seen or dm:
+            style = GROUP_STYLE if tid in seen or t.get("state") == "active" else GROUP_STYLE_OUT
+            out[W.cell_of(t["cell"])] = (group_glyph(W.group_of(chron.world, mid, t)), style)
+    return out
+
+
+def cursor_group(chron: W.Chronicle, cursor: tuple[int, int], *, dm: bool = False) -> str | None:
+    """The group whose token is under the cursor, as the info pane says it (the DM: its id and state), or None."""
+    s = chron.state
+    mid = s["at"]["map"]
+    shown = W.tokens_of(s, mid) if dm else W.visible_tokens(s, chron.world)
+    for tid, t in shown.items():
+        if W.cell_of(t["cell"]) == cursor:
+            group = W.group_of(chron.world, mid, t)
+            name = group["name"] if group else t["group"]
+            return f"{name} ({tid}, {W.token_state(t, group, s['clock'])})" if dm else name
+    return None
+
+
+def groups_text(chron: W.Chronicle) -> Text:
+    """The DM view's roaming groups of the party's map: each token's id, cell and state."""
+    s = chron.state
+    mid = s["at"]["map"]
+    out = Text()
+    for tid, t in W.tokens_of(s, mid).items():
+        group = W.group_of(chron.world, mid, t)
+        x, y = t["cell"]
+        out.append(f"  {tid}", "bold red")
+        out.append(f"  {x},{y}  {W.token_state(t, group, s['clock'])}\n", "magenta")
     return out
 
 
@@ -171,6 +220,8 @@ def info_text(chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] |
     out.append(f"\n{purse_text(chron)}", "yellow")
     if dm and cursor is not None:
         out.append(f"\nrisk at {cursor[0]},{cursor[1]}: {cursor_risk(chron, cursor)}", "magenta")
+    if cursor is not None and (group := cursor_group(chron, cursor, dm=dm)) is not None:
+        out.append(f"\n{group}", "bold red")
     if s["over"]:
         out.append(f"\n\n{W.OVER_TEXT}", "bold red")
     elif s["current"] is not None:
@@ -237,6 +288,9 @@ def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
             out.append("  done", "dim")
         out.append("\n")
     out.append_text(roads_text(chron, dm=dm))
+    if dm and W.tokens_of(s, s["at"]["map"]):
+        out.append("Groups\n", "bold")
+        out.append_text(groups_text(chron))
     return out or Text("No way in seen on this map.", style="dim")
 
 
@@ -696,9 +750,14 @@ def encounter_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
     """The encounter in progress as a scenario fight in its own folder, the party on its rolled cells."""
     m = chron.open_encounter()
     cur = chron.state["current"]
-    head = [f"{chron.world['name']}: {cur['name']}"] + (
-        [W.TOLD["ambushed"]] if (chron.state.get("pending") or {}).get("kind") == "sleep" else [W.TOLD["encountered"]]
-    )
+    if cur.get("group"):  # a roaming group met: the words of how
+        met = next((e["met"] for e in reversed(chron.entries) if e.get("met")), {"name": cur.get("met")})
+        words = W.met_words(met)
+    elif (chron.state.get("pending") or {}).get("kind") == "sleep":
+        words = W.TOLD["ambushed"]
+    else:
+        words = W.TOLD["encountered"]
+    head = [f"{chron.world['name']}: {cur['name']}", words]
     return FC.fight_app(m, PlaceStep(chron, cur["folder"], m["names"]), head, args, cls=PlaceApp)
 
 

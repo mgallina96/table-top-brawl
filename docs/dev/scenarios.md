@@ -182,6 +182,35 @@ Code: the `road` op in `src/fights/engine/world.py` (`road_at()`, `road_end()`, 
   on each corner does. Textual sends a `Click` after any release on the widget pressed: the click after a drag is
   swallowed (`dragged`). The pilot's mouse release sends no click, so a test drags through `tests/tui.py`'s `drag()`.
 
+## Roaming groups
+
+Code: `src/fights/engine/roam.py` (pure: the tokens' moves, the touch, the respawn), the chronicle's side in
+`src/fights/engine/world.py` (`Chronicle.plan_groups()`, `_begin_met()`, `_group_result()`, `_reconcile_groups()`),
+the checks in `balance._world_groups()`, the form in `src/fights/ui/editor/world_groups.py`; behaviour in the
+`roaming-encounters` spec.
+
+- **Tokens are facts, made without dice.** The state keeps `groups` (map id to tokens), made on the party's first
+  arrival on a map by `apply()` itself (`_arrive()`: `at`, else the home's first free cells), so a replay makes them
+  again from the world as it is; once made, only the entries' `groups` facts and the results change them. A map
+  visited before its groups existed gets them from the load check.
+- **The order of a command** on a map with groups (`roam.turn()`): the party's path stops at the first cell (its start
+  included) next to a token that can touch; else the beaten tokens due come back, every awake active token moves once
+  in file order, and the first next to the party is met; only then, nobody met, the rest-and-risk plan
+  (`Chronicle.plan_rest()`): one encounter per command. The time of day is the command's start (a sleep's is the
+  night); the respawn reads the clock after it. Sated tokens sit the command out and are active again after it.
+- **A group met is an encounter**, not a new kind of place: `current` gets `group` (the token), `map` and `back` (the
+  cell the command began on) beside the encounter's fields, so the fight screen, resume and undo need nothing new. The
+  entry carries `met` (with the encounter) instead of `encounter`, because a short-turn move or wait owes no rest:
+  `met.rest` is `sleep`, `turn` or None, and `_owed_rest()` heals only when something was owed.
+- **Why a home is a hard leash**: a chase is cut where the cheapest path leaves the home, so the author knows where
+  trouble can be and the player can always escape by leaving it. A leash radius would let a token follow the party to
+  a door; a zone is what the world format already had.
+- **A road moves no token** (decided in practice): like entering or leaving, it changes the party's map, and the
+  tokens of the map it arrives on are only made (first arrival). A party landing next to a token meets it on its next
+  move, wait or sleep there.
+- **Seed stability**: `roam` is rolled only when a wandering token has a choice, `roam_spawn` only with more than one
+  free cell; a chase rolls nothing. A map without groups plans and logs exactly as before (no `groups` key).
+
 ## Peaceful places
 
 Code: `src/fights/engine/peace.py` (the rules, no Textual), `src/fights/ui/fight/peace.py` (`PeaceApp`, `TalkScreen`),
@@ -246,5 +275,7 @@ Code: `src/fights/engine/trade.py` (no Textual), `src/fights/ui/fight/trade.py` 
 `tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
 `tests/test_roads.py` (no Textual, a coast world written into tmp_path), `tests/test_road_screens.py`,
 `tests/test_editor_roads.py` (the road form, the map picker, the drags);
+`tests/test_roam.py` (no Textual, a county written into tmp_path), `tests/test_roam_screens.py`,
+`tests/test_editor_roam.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

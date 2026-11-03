@@ -30,6 +30,7 @@ from fights.ui.editor.dialogs import Ask, AskScreen
 from fights.ui.editor.docs import WorldDoc
 from fights.ui.editor.mappick import MapPickScreen
 from fights.ui.editor.tournaments import DimPickScreen, ParticipantPickScreen
+from fights.ui.editor.world_groups import GROUP_BUTTONS, GroupFields
 from fights.ui.ticks import Tick
 
 if TYPE_CHECKING:
@@ -68,6 +69,7 @@ BUTTONS = {  # a button's id -> the form's method
     "wd-roadadd": "add_road",
     "wd-roadremove": "remove_road",
     "wd-pickat": "pick_start",
+    **GROUP_BUTTONS,
 }
 ROAD_ENDS = 2  # a road's two ends
 ZONE_LEN = 4  # a zone: x1, y1, x2, y2
@@ -110,7 +112,7 @@ class MapFilePickScreen(DimPickScreen):
     TITLE_TEXT = "The overworld map (Enter); the dimmed ones have errors or levels. Esc cancels"
 
 
-class WorldForm(VerticalScroll):
+class WorldForm(GroupFields, VerticalScroll):
     """The world form: name, briefing, party, start, the roster, the map shown with its entries, the place shown."""
 
     at_map = 0  # the map the form shows (an index into `maps`)
@@ -163,6 +165,7 @@ class WorldForm(VerticalScroll):
             yield Label("Entries (id, name, zone, to, arrive; pick: on the map)", classes="cphead")
             yield Vertical(id="wd-entries")
             yield Button("+ entry", id="wd-addentry", compact=True, tooltip="A way down to a map or into a place")
+            yield from self.compose_groups()
         yield Label("Places", classes="tnhead")
         with Horizontal(classes="cpbar"):
             yield Select([], id="wd-place", prompt="(no place)", compact=True)
@@ -247,9 +250,10 @@ class WorldForm(VerticalScroll):
         return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []
 
     def ids(self) -> list[str]:
-        """Every map's, entry's, place's and road's id (those that are strings)."""
+        """Every map's, entry's, place's, road's and group's id (those that are strings)."""
         entries = [e for m in self.doc.maps() for e in m.get("entries") or [] if isinstance(e, dict)]
-        every = [*self.doc.maps(), *entries, *self.doc.places(), *self.roads()]
+        groups = [g for m in self.doc.maps() for g in self.groups(m)]
+        every = [*self.doc.maps(), *entries, *self.doc.places(), *self.roads(), *groups]
         return [x["id"] for x in every if isinstance(x.get("id"), str)]
 
     # ------------------------------------------------------------------ selection and drawing
@@ -345,6 +349,7 @@ class WorldForm(VerticalScroll):
         self.put("#wd-sight", m.get("sight"))
         self.query_one("#wd-mapfile", Button).label = self.map_name(m.get("map"))
         self.refresh_entries()
+        self.refresh_groups()
 
     def to_options(self, current: object) -> list[tuple[str, str]]:
         """Where an entry can go: every map and place (and what it says now)."""
@@ -514,7 +519,7 @@ class WorldForm(VerticalScroll):
             key = what[3:]
             text = parse_cells(value) if key in ("zone", "arrive") else value
             self.set_entry(int(i), key, text)
-        else:
+        elif not self.group_input(wid, value):
             self.road_input(wid, what, i, value)
 
     def road_input(self, wid: str | None, what: str, i: str, value: str) -> None:
@@ -579,7 +584,10 @@ class WorldForm(VerticalScroll):
             self.edit(lambda d: self.start(d).__setitem__("map", value), rows=False)
         elif ev.select.id == "wd-map" and int(value) != self.at_map:
             self.at_map = int(value)
+            self.at_group = 0
             self.refresh_map()
+        elif self.group_select(ev.select.id, value):
+            return
         elif ev.select.id == "wd-place" and int(value) != self.at_place:
             self.at_place = int(value)
             self.refresh_place()
@@ -595,6 +603,9 @@ class WorldForm(VerticalScroll):
     def on_checkbox_changed(self, ev: Tick.Changed) -> None:
         """`once` ticked or not (ticked: the default, left unwritten); `peace` (unticked: the default, unwritten)."""
         ev.stop()
+        if self.editor.world is not None and ev.checkbox.id == "wd-gchase":
+            self.group_chase(ev.value)
+            return
         if self.editor.world is None or self.place() is None:
             return
         on, key = ev.value, "peace" if ev.checkbox.id == "wd-peace" else "once"
@@ -761,6 +772,9 @@ class WorldForm(VerticalScroll):
                 if end.get("map") == mid and valid_zone(end.get("zone")):
                     other = ends[1 - k].get("map") if len(ends) == ROAD_ENDS else "?"
                     out.append((f"{r.get('id')} → {other}", end["zone"]))
+        for m in self.doc.maps():
+            if m.get("id") == mid:
+                out += [(f"group {g.get('id')}", g["home"]) for g in self.groups(m) if valid_zone(g.get("home"))]
         return out
 
     def open_picker(self, title: str, mid: object, box: Input, *, zone: bool) -> None:

@@ -52,6 +52,22 @@
             6
           ]
         }
+      ],
+      "groups": [
+        {
+          "id": "wolves",
+          "name": "the wolves",
+          "scenario": "fb84a585-4fd0-4414-ad1a-6bfb8203f2f4.json",
+          "home": [
+            17,
+            8,
+            18,
+            9
+          ],
+          "count": 2,
+          "when": "night",
+          "respawn": 7
+        }
       ]
     },
     {

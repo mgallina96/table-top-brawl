@@ -94,6 +94,28 @@ outcome:
 A quit in the middle of an encounter keeps the rest it owes: resuming reopens the fight, and winning it sleeps the
 night.
 
+### Roaming groups
+
+Some trouble can be seen coming. A map's **groups** walk it as tokens (two letters in red, "WW" for the wolves), each
+inside its own **home** zone, which it never leaves. The player sees a token only while it is within the map's sight of
+the party (the cursor on it names its group in the info pane); a group out only by night (`when`) is nowhere to be seen
+by day, and a beaten one is gone.
+
+- **They move when you do.** After every move, wait or sleep on their map, each token moves once: towards the party
+  when it sees it (the cheapest way, as far as its pace allows, stopping at the edge of its home), else a few cells at
+  random inside its home. Entering, leaving, taking a road or tending moves nobody, and tokens on a map the party isn't
+  on stay where they were.
+- **Touching one starts its fight.** A move stops on the first cell of its way next to a token ("The party runs into
+  the wolves."), and a token that ends its move next to the party catches it ("The wolves catch up with the party.";
+  at the camp: "The wolves close in on the camp in the dark."). The fight is the group's scenario, played as an
+  encounter: the whole living party in its party zone. A command that meets a group rolls no other encounter.
+- **After it.** A win beats that token: "The wolves won't trouble the road for a while." It comes back on its home
+  after the group's `respawn` days (never without one). Any other result with someone alive puts the party back where
+  the command began ("The party falls back."), and that token leaves it alone for the party's next command there. A
+  sleep or a long turn the group interrupted owes its rest as for any encounter.
+
+Harbor County's wolves, two tokens in the woods of the county, are out only at night.
+
 ### Ways in and out
 
 An **entry** is a zone of the map. Standing in it, `e` goes down into the map it leads to (a city from the region, a
@@ -172,7 +194,9 @@ the bar, in reach from the gap in the counter. Dogs in the Alley has a locked lo
 ### The DM view
 
 `D` shows everything: every cell of the map, every entry with its id, where it leads and whether its place is done,
-every road end labelled with the road's id and the map it leads to ("coast_road → cove"),
+every road end labelled with the road's id and the map it leads to ("coast_road → cove"), every group token (dim when
+the player wouldn't see it) with its home zone shaded and, under Groups, each token's id, cell and state ("wolves
+17,8  active", "asleep by day", "beaten until day 12", "sated"),
 the risk as a heat (no colour for `0`, warmer for higher digits) with the cursor cell's area and chance in the info
 pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows; the commands are the same.
 
@@ -181,7 +205,8 @@ pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows;
 Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
 and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
 the last move, wait, sleep, tending, trade, enter, road or leave; a place's result can't be taken back (nor a peaceful place's
-calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter. The start menu's Resume lists chronicles with the world's
+calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter or a group
+(undoing a move among the groups puts their tokens back too). The start menu's Resume lists chronicles with the world's
 name and where and when the party is ("Ashford Town, day 3, night"), and `uv run fight --resume <folder>` goes back to
 the world screen, or into the place in progress.
 
@@ -194,7 +219,10 @@ party's map is gone, the party goes back to the start; when its cell became a wa
 stand on; when the place in progress is gone, its fight is dropped; a missing sheet keeps that fighter out of the
 slots. What a peaceful place remembers is dropped with the place, forgets someone its scenario no longer has (and
 what they carried), and
-forgets its floor when the scenario moved to another map. Each fix is written to the log as the DM's, and the world screen says what was fixed. A world with errors
+forgets its floor when the scenario moved to another map. The tokens of a group removed from the world are gone
+("groups: wolves is gone"), a group added to a map the party has seen gets its tokens, and a token whose cell is no
+longer in its home or to stand on moves to the nearest free cell of its home. Each fix is written to the log as the
+DM's, and the world screen says what was fixed. A world with errors
 doesn't open at all, and the chronicle is left as it was.
 
 ## Making one
@@ -230,6 +258,18 @@ Each end is a zone to stand in on its map and the cell where the party lands com
 half-days the crossing takes, default 0), `risk` (a digit, default 0) and `encounters` (a table, default the
 destination map's) make a long road.
 
+A map's roaming groups are its `groups`:
+
+```json
+"groups": [{"id": "wolves", "name": "the wolves", "scenario": "Wolves in the Park", "home": [17, 8, 18, 9],
+            "count": 2, "when": "night", "respawn": 7}]
+```
+
+The scenario is found like an encounter table's and needs a party zone. `count` tokens (`wolves`, `wolves_2`) start
+at `at`, else on the home's first free cells; `pace` (default 2) is how far one goes in a map turn, `sight` (default
+the map's) how far it sees the party, `chase: false` makes a group that only wanders. A home as large as the road it
+guards makes a group hard to slip past; a small one is easy to walk around.
+
 - **Overworld maps** are ordinary [map files](maps.md), drawn in the map editor. On them only `blocks` and `cost` count;
   cell effects, objects and cover don't, and a map with levels is refused. A cell tagged `exit` is a way back up.
 - **The maps are a tree** under the start map: every other map is reached by exactly one entry, and no entry leads back
@@ -253,7 +293,10 @@ cells (a party can be six); an area glyph with no legend entry; a peaceful place
 ("tavern: a peaceful place needs an exit to leave by"); a road with an end on a map that doesn't exist, both ends
 on one map, an end's zone off its map, with no cell to stand on or over an entry or another road's end ("roads:
 coast_road: end 1 overlaps entry bar_door on harbor"), an `arrive` that isn't a cell to stand on, or a long risky road
-with no table (its own or both ends' maps'). They warn about a map below the start with no exit
+with no table (its own or both ends' maps'); a group whose scenario isn't found, has errors or has no party zone
+for six, whose home is off its map or has no cell to stand on ("maps: county: group wolves: home has no cell to stand
+on"), whose `at` is outside its home, or with more tokens than its home has cells. They warn about a group's home over
+an entry's zone ("maps: county: group wolves: home overlaps entry to_town"), a map below the start with no exit
 (the party couldn't leave it), two entries whose zones overlap, an area painted on no cell, and, on a short-turn map,
 a table with risk on its cells and nothing for the night, and about `once` or `done_text` on a peaceful place (it is
 never done).
@@ -263,7 +306,8 @@ never done).
 The editor's **Worlds** section edits a world in a form: its name, briefing, party size and roster, its start (a map and
 a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `turn`, `sight`, and its entries: id,
 name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`), its places one at a time (id, name, a scenario, side, the
-texts, `once`, `peace`) and its roads one at a time (id, name, `turn`, `risk`, the encounter table as a line of text,
+texts, `once`, `peace`), each map's groups one at a time (id, name, a scenario, home, `at`, `count`, `pace`,
+`sight`, `respawn`, `when`, `chase`) and its roads one at a time (id, name, `turn`, `risk`, the encounter table as a line of text,
 and both ends: a map, a zone, an arrival). Every cell and zone has a **pick** button beside it that opens the map in a
 picker: Enter (or a click) picks a cell, a zone takes two corners or a mouse drag, Esc cancels. Saving runs the checks;
 an error blocks the save. See [The editor](editor.md#worlds).
@@ -288,6 +332,18 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `maps.turn` | How many half-days one move turn takes on this map: 14 for a region where a turn is a week, 1 for a city. |
 | `maps.sight` | How far the party sees on this map, in cells (default 2): the cells within it are seen. |
 | `maps.entries` | The zones of the map that lead down to a child map or into a place. |
+| `maps.groups` | The roaming groups of the map: visible trouble that walks a home zone as tokens; touching one starts its scenario's fight, as an encounter. |
+| `groups.id` | The group's id (snake_case): unique among the maps, entries, places, roads and groups. Its tokens are `<id>`, `<id>_2`, ... |
+| `groups.name` | The group's name, as the world screen and the chronicle say it ("the wolves"). |
+| `groups.scenario` | The group's fight, by file name, name or path, found like an encounter table's scenario: it needs a slot and a `party_zone` six fighters fit in. |
+| `groups.home` | The zone the group's tokens never leave, `[x1, y1, x2, y2]`: a token chasing the party stops at its edge. |
+| `groups.at` | The first token's start cell, in the home (default: the home's first free cells, row by row). |
+| `groups.count` | How many tokens the group has (default 1); each is beaten and comes back on its own. |
+| `groups.pace` | How far a token goes in one map turn, in the map's step costs (default 2). |
+| `groups.sight` | How far a token sees the party, in cells (default: the map's `sight`). |
+| `groups.chase` | Whether a token that sees the party walks towards it (default true); otherwise it only wanders. |
+| `groups.when` | `day` or `night`: the only half of the day the group is out (default: always). |
+| `groups.respawn` | Days before a beaten token comes back on its home (default: never). |
 | `entries.id` | The entry's id (snake_case): unique among the maps, entries and places. |
 | `entries.name` | The entry's name, as the world screen shows it. |
 | `entries.zone` | The cells of the entry, `[x1, y1, x2, y2]`: the party enters from any of them. |

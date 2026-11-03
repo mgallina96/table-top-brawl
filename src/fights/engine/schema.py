@@ -2476,6 +2476,34 @@ class WorldEntry(Strict):
     arrive: CellXY | None = None
 
 
+def _from_one(v: object) -> object:
+    """A group's `count`, `pace`, `sight` or `respawn`: a whole number from 1."""
+    if type(v) is int and v >= 1:
+        return v
+    fail("must be a whole number from 1")
+
+
+FromOne = Annotated[int, PlainValidator(_from_one)]
+GROUP_PACE = 2  # a group's cells per map turn without a `pace`
+GROUP_TIMES = ("day", "night")  # a group's `when`
+
+
+class WorldGroup(Strict):
+    """A roaming group of an overworld map: tokens that walk their home zone and start their fight on a touch."""
+
+    id: Snake
+    name: Text
+    scenario: Text
+    home: Annotated[list, PlainValidator(_rect)]
+    at: CellXY | None = None
+    count: FromOne = 1
+    pace: FromOne = GROUP_PACE
+    sight: FromOne | None = None
+    chase: bool = True
+    when: Literal[GROUP_TIMES] | None = None
+    respawn: FromOne | None = None
+
+
 class WorldMap(Strict):
     """An overworld map of a world: a map file, how long one move turn takes, how far the party sees, its entries."""
 
@@ -2484,6 +2512,7 @@ class WorldMap(Strict):
     turn: Annotated[int, PlainValidator(_turn)]
     sight: Annotated[int, PlainValidator(_sight)] = SIGHT_DEFAULT
     entries: list[WorldEntry] = []
+    groups: list[WorldGroup] = []
 
 
 class Place(Strict):
@@ -2612,6 +2641,7 @@ WORLD_ENTRY_FIELDS = frozenset(WorldEntry.model_fields)
 PLACE_FIELDS = frozenset(Place.model_fields)
 ROAD_FIELDS = frozenset(Road.model_fields)
 ROAD_END_FIELDS = frozenset(RoadEnd.model_fields)
+GROUP_FIELDS = frozenset(WorldGroup.model_fields)
 
 
 # --------------------------------------------------------------------------- messages
