@@ -208,14 +208,58 @@ def test_quit_closes_the_fight(tmp_path):
 
 
 def test_a_dialog_not_here_yet(tmp_path):
-    """The fight's dialogs aren't presenters yet: g, f, n, T and e say so and change nothing."""
+    """The dialog that isn't a presenter yet: g says so and changes nothing."""
     fp = FightPresenter(setup_of(tmp_path))
     h = Harness(fp, SIZE)
-    for k, what in (("g", "The sides screen"), ("f", "The roster screen"), ("n", "The add-object screen"),
-                    ("T", "The target list"), ("e", "The scene tags dialog")):
+    for k, what in (("g", "The sides screen"),):
         h.press(k)
         assert h.notifications[-1] == (f"{what} isn't in the web version yet: run `uv run fight` for it", "warning")
     assert len(h.screens) == 1
+
+
+def test_the_target_list_in_the_harness(tmp_path):
+    """T: the target list over the fight (TargetPick); typing filters, Enter picks, Esc changes nothing."""
+    from fights.present.fight.screens import TargetPick
+
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    other = next(c for c in fp.chars if c is not fp.actor)
+    h.press("T")
+    assert isinstance(h.presenter, TargetPick) and h.focused == "tgtfilter"
+    h.set_field("tgtfilter", "self")
+    assert h.option_ids("tgtlist") == [F.SELF]
+    h.press("enter")
+    assert h.presenter is fp and fp.target_id == F.SELF
+    h.press("T", "escape")
+    assert h.presenter is fp and fp.target_id == F.SELF
+    h.press("T")
+    h.highlight("tgtlist", R.fid(other))
+    h.press("enter")
+    assert fp.target_id == R.fid(other)
+
+
+def test_the_scene_tags_and_an_object_in_the_harness(tmp_path):
+    """e: the scene tags typed are the fight's; n: an object added on the cell typed (a wall refused)."""
+    from fights.present.fight.screens import SceneTags, Spawn
+
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    h.press("e")
+    assert isinstance(h.presenter, SceneTags) and "The map's own:" in h.text("envmap")
+    h.set_field("envinput", "wall, blinding")
+    h.press("enter")
+    assert h.presenter is fp and fp.env == {"wall", "blinding"}
+    h.press("n")
+    assert isinstance(h.presenter, Spawn) and h.focused == "spawnlist"
+    before = len(fp.session.state.ground)
+    h.set_field("spawncell", "0,0")
+    h.press("enter")
+    assert "isn't a floor cell" in h.text("spawnmsg") and len(fp.session.state.ground) == before
+    h.set_field("spawncell", "")
+    h.press("enter")
+    assert h.text("spawnmsg").startswith("Added ") and len(fp.session.state.ground) == before + 1
+    h.press("escape")
+    assert h.presenter is fp
 
 
 def test_the_big_map_and_back(tmp_path):
@@ -376,3 +420,27 @@ def test_a_toast_that_stays_longer(tmp_path):
     fp.pass_turn()
     i = next(i for i, (text, _) in enumerate(h.notifications) if text.startswith("Fight over:"))
     assert h.timeouts[i] == 10 and fp.over
+
+
+def test_the_roster_in_the_harness(tmp_path):
+    """f: the roster over the fight (RosterDialog): r toggles the reset, a leave that would end the fight is refused
+    with the reason, Esc from the path field goes to the list, then closes."""
+    from fights.present.fight.screens import RosterDialog
+
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    h.press("f")
+    assert isinstance(h.presenter, RosterDialog) and h.focused == "rosterlist"
+    assert h.text("reset").startswith("[x] Reset") and h.title("rosterlist") == "Roster (l)"
+    h.press("r")
+    assert h.text("reset").startswith("[ ] Reset")
+    leaver = next(c for c in fp.chars if c is not fp.actor)
+    h.highlight("rosterlist", f"l{R.fid(leaver)}")
+    assert leaver["name"] in h.text("rosterdetail")
+    h.press("enter")
+    assert h.text("rostermsg").startswith("can't leave: that would end the fight") and leaver in fp.chars
+    h.click("rosterpath")
+    h.press("escape")
+    assert h.focused == "rosterlist"
+    h.press("escape")
+    assert h.presenter is fp

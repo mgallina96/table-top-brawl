@@ -186,9 +186,9 @@ class TestTUI:
             app.log_line("second line")
             await settled(pilot)
             # drag over the first row of text (inside the border) from its first cell to the end of "covers"
-            await pilot.mouse_down(log, offset=(1, 1))
-            await pilot.hover(log, offset=(9, 1))
-            await pilot.mouse_up(log, offset=(9, 1))
+            await pilot.mouse_down(app.query_one("#logpane"), offset=(1, 1))
+            await pilot.hover(app.query_one("#logpane"), offset=(9, 1))
+            await pilot.mouse_up(app.query_one("#logpane"), offset=(9, 1))
             await settled(pilot)
             assert app.screen.get_selected_text() == "[A covers"
             highlight = app.screen.get_component_rich_style("screen--selection").bgcolor
@@ -212,9 +212,9 @@ class TestTUI:
             app.log_line("a much longer second line")
             await settled(pilot)
             # from past the end of "short" to the start of the next line: used to crash while rendering
-            await pilot.mouse_down(log, offset=(20, 1))
-            await pilot.hover(log, offset=(1, 2))
-            await pilot.mouse_up(log, offset=(1, 2))
+            await pilot.mouse_down(app.query_one("#logpane"), offset=(20, 1))
+            await pilot.hover(app.query_one("#logpane"), offset=(1, 2))
+            await pilot.mouse_up(app.query_one("#logpane"), offset=(1, 2))
             await settled(pilot)
             for y in range(3):
                 log.render_line(y)

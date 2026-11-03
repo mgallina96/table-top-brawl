@@ -47,7 +47,8 @@ def test_a_panel_key_focuses_its_pane(duo, key, wid, title):
         assert focus_id(app) == "actions"
         await press(pilot, key)
         pane = app.query_one(f"#{wid}")
-        assert app.focused is pane and pane.border_title == title
+        boxed = pane if pane.border_title else pane.parent  # the log's border is its pane's
+        assert app.focused is pane and boxed.border_title == title
         assert pane.has_pseudo_class("focus")  # lit like the focused map
         await press(pilot, "escape")
         assert focus_id(app) == "actions"  # Esc: back to the action list
@@ -58,7 +59,7 @@ def test_a_panel_key_focuses_its_pane(duo, key, wid, title):
 def test_the_other_titles_carry_their_key(duo):
     async def t(app, pilot):
         assert app.query_one("#actions").border_title.startswith("Action (a)")
-        assert app.query_one("#map").border_title.endswith("(m)")
+        assert app.query_one("#mappane").border_title.endswith("(m)")  # the map's border is its pane's
         assert app.status_title == "Fighters (F)"
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
@@ -130,9 +131,9 @@ def test_the_big_map_and_the_strip(make_char):
 
     async def t(app, pilot):
         await press(pilot, "M")
-        strip = app.query_one("#strip", F.StripLog)
-        assert strip.display and problems(app) == []
-        assert strip.border_title == "Log (N)"
+        strip = app.query_one("#strip")
+        assert app.query_one("#strippane").display and problems(app) == []
+        assert app.query_one("#strippane").border_title == "Log (N)"  # the strip's top border is its pane's
         await press(pilot, "N")
         assert app.focused is strip
         await press(pilot, "escape")  # the strip's own Esc: back to the map

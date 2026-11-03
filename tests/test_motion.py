@@ -20,6 +20,7 @@ import pytest
 from fights import fight as F
 from fights.present.fight import board as FM  # the module that draws the map pane (moved from ui/fight/map.py)
 from fights.ui import mapview as M
+from fights.present.map import state as MS
 from fights.present.map import draw as MD  # the module that reads the motion and callout constants
 from fights.engine import events as EV
 from fights.engine import paths
@@ -382,7 +383,7 @@ def acts(app) -> list[str]:
 
 def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
     app.dice = initiative(app.chars, init, otherwise=Dice(1)) if rng is None else rng
-    real = M.MapView.play
+    real = MS.MapState.play  # the motion plays on the map's state (the presenter's; the widget draws it)
 
     def spy(view, anim, done=None):
         app.played.append((time.monotonic(), M.Animation(anim)))
@@ -393,11 +394,11 @@ def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
             await start(app, pilot)
             await test(app, pilot)
 
-    M.MapView.play = spy
+    MS.MapState.play = spy
     try:
         asyncio.run(go())
     finally:
-        M.MapView.play = real
+        MS.MapState.play = real
     return app
 
 
@@ -436,7 +437,7 @@ class TestScreen:
         async def t(app, pilot):
             await dash(app, pilot)
             await press(pilot, "x")
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             await until(pilot, lambda: not view.playing and app.ended)
             await settled(pilot)
             (_, anim), = app.played
@@ -453,7 +454,7 @@ class TestScreen:
         async def t(app, pilot):
             await dash(app, pilot)
             await press(pilot, "x")
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.playing and app.actor["name"] == "A" and len(acts(app)) == 1  # B's turn waits for it
             app.last_action["B"] = "jab"
             await press(pilot, "x")  # finishes the motion (B's turn begins), then acts for B
@@ -467,7 +468,7 @@ class TestScreen:
         async def t(app, pilot):
             await dash(app, pilot)
             await press(pilot, "x")
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.playing
             await pilot.click("#status")
             await until(pilot, lambda: not view.playing and app.actor["name"] == "B")
@@ -529,7 +530,7 @@ class TestScreen:
             app.auto_paused = True
             await dash(app, pilot)
             await press(pilot, "x")
-            view = app.query_one("#map", F.MapView)
+            view = app.part("map")
             assert view.playing
             await pilot.press("full_stop")
             await until(pilot, lambda: len(acts(app)) == 2, timeout=10)
