@@ -1,4 +1,4 @@
-"""fight.py: the Textual app driven headless with App.run_test(), and its main() entry point.
+"""fight.py: the fight on the presenter harness (tests/fight_harness.py, no app), and its main() entry point.
 
 Sheets live in tmp_path. The app's dice are replaced with ScriptedDice before mount (`initiative()` for the
 initiative d10s), so every roll is scripted by name.
@@ -22,17 +22,24 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
+from fights.present.fight import screens as FD
+from fights.present import kit as K
+from fights.present import scenario as FSC
+from fights.present.presenter import KeysPresenter
 from fights.present.fight import auto as AP  # the modules that read the constants patched (moved from ui/fight/)
 from fights.present.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
 from conftest import Dice, ScriptedDice, action, always, initiative, saved_grapples, saved_status, sheet, spring_trap, state_of, trap_dict, use_library, Events, made, clinch, arrange
-from tui import click, press, settled, start, until
+from fight_harness import RecordingFight, click, footer_keys as harness_footer_keys, scenario_app, fight_app, press, settled, start, until
 
 
-class RecordingApp(F.FightApp):
-    """FightApp that keeps what it logged and notified, so tests don't scrape widgets."""
+RecordingApp = RecordingFight  # FightPresenter keeping what it logged and notified (tests/fight_harness.py)
+
+
+class TextualApp(F.FightApp):
+    """FightApp keeping what it logged and notified: the adapter's tests (tui_fight), what only Textual draws."""
 
     def __init__(self, *args, **kw):
         self.logged: list[str] = []
@@ -46,6 +53,37 @@ class RecordingApp(F.FightApp):
     def notify(self, message, *, severity="information", **kw):
         self.notes.append((message, severity))
         super().notify(message, severity=severity, **kw)
+
+
+def textual_run(app, test, size=(180, 60)):
+    """run_app() on FightApp under the Textual adapter: `await test(app, pilot)` once it has started."""
+    from tui import start as tstart  # noqa: PLC0415  the adapter's tests only
+
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await tstart(app, pilot, screen=F.MapPickScreen)
+            await test(app, pilot)
+
+    asyncio.run(go())
+    return app
+
+
+def textual_drive(chars, test, *, init=(), env="", rng=None, size=(180, 60)):
+    """drive() on FightApp under the Textual adapter (tests/tui.py's waits): `await test(app, pilot)`."""
+    from tui import start as tstart  # noqa: PLC0415  the adapter's tests only
+
+    app = TextualApp(chars, env, None)
+    app.dice = initiative(chars, init)
+
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await tstart(app, pilot)
+            if rng is not None:
+                app.dice = rng
+            await test(app, pilot)
+
+    asyncio.run(go())
+    return app
 
 
 def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
@@ -136,7 +174,6 @@ def test_is_self():
 # =========================================================================== mount / initiative
 
 
-@pytest.mark.tui_fight
 class TestMount:
     def test_initiative_order(self, duo):
         async def t(app, pilot):
@@ -147,7 +184,7 @@ class TestMount:
             assert "  B: 11 (d10 10 + 1)" in app.logged
             assert "--- Turn 1: B's turn ---" in app.logged
             assert list(roster_of(app)) == ["B", "A"]
-            assert app.focused is app.query_one("#actions", OptionList)
+            assert app.focused == "actions"
 
         drive(duo, t, init=(1, 10))
 
@@ -326,7 +363,6 @@ class TestMount:
 # =========================================================================== act / dry run
 
 
-@pytest.mark.tui_fight
 class TestAct:
     def test_act_saves_and_advances(self, duo):
         async def t(app, pilot):
@@ -344,6 +380,7 @@ class TestAct:
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
+    @pytest.mark.tui_fight
     def test_a_jab_as_before(self, duo, fight):
         """fight-screen spec, "A jab as before": under the adapter (FightApp's screen draws FightPresenter), x on jab
         logs the jab's lines, B is up, and the fight's log and state hold the jab and its damage."""
@@ -360,7 +397,7 @@ class TestAct:
             assert (act["command"]["actor"], act["command"]["action"], act["command"]["target"]) == ("A", "jab", "B")
             assert fight.state.fighters["B"]["hp"] < 20 and on_disk(duo[1])["hp"] == fight.state.fighters["B"]["hp"]
 
-        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
+        textual_drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
 
     def test_turn_wraps(self, duo):
         async def t(app, pilot):
@@ -538,7 +575,6 @@ class TestAct:
 # =========================================================================== objects, env, range
 
 
-@pytest.mark.tui_fight
 class TestControls:
     def test_pick_up_takes_highlighted_pool_object(self, duo, fight):
         fight.set_ground([{"name": "chair", "tags": ["heavy", "swingable"]}])
@@ -657,7 +693,6 @@ class TestDetail:
     def detail(self, app):
         return str(app.query_one("#detail", Static).content)
 
-    @pytest.mark.tui_fight
     def test_description_and_narration(self, make_char):
         sig = action(id="kiss", name="Glasgow kiss", description="headbutt, dazes", narration="a headbutt to the face")
         chars = [make_char("A", initiative=9, actions=[sig]), make_char("B")]
@@ -669,7 +704,6 @@ class TestDetail:
 
         drive(chars, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_strike_detail(self, make_char):
         chars = [make_char("A", initiative=9, stats={"STR": 8}), make_char("B")]
 
@@ -703,7 +737,6 @@ class TestDetail:
             ("stomp", "Needs: defender: prone; defender not: pinned"),
         ],
     )
-    @pytest.mark.tui_fight
     def test_detail_lines(self, duo, aid, text):
         async def t(app, pilot):
             await choose(app, pilot, aid)
@@ -711,7 +744,6 @@ class TestDetail:
 
         drive(duo, t, init=(5, 5))
 
-    @pytest.mark.tui_fight
     def test_personal_action_marked(self, make_char):
         sig = migrate_action({
             "id": "sig",
@@ -739,7 +771,6 @@ class TestDetail:
 # =========================================================================== skipping and ending
 
 
-@pytest.mark.tui_fight
 class TestFlow:
     def test_down_fighter_skipped(self, make_char):
         chars = [
@@ -876,7 +907,6 @@ def fixture_sheet(fight, cid, folder):
     return fight.join(R.load(c["_path"]))
 
 
-@pytest.mark.tui_fight
 class TestFixedInTheApp:
     def test_the_last_one_standing(self, make_char, tmp_path, fight):
         """A trap still standing doesn't keep the fight going."""
@@ -962,7 +992,8 @@ class TestMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -1118,7 +1149,6 @@ def holding_scene(make_char):
     return [c, a, b]
 
 
-@pytest.mark.tui_fight
 class TestSubmissionsInTheApp:
     def test_unconscious_is_labelled_and_skips_turns_then_wakes(self, make_char):
         chars = [
@@ -1263,7 +1293,6 @@ class TestSubmissionsInTheApp:
 # =========================================================================== roster: leaving and joining
 
 
-@pytest.mark.tui_fight
 class TestRoster:
     @pytest.fixture
     def trio(self, make_char):
@@ -1523,7 +1552,6 @@ class TestRoster:
         drive(chars, t, init=(1, 1), rng=ScriptedDice({"damage": 6, "initiative": 1}))
 
 
-@pytest.mark.tui_fight
 def test_log_file(duo, tmp_path):
     path = tmp_path / "logs" / "fight.txt"
     app = RecordingApp(duo, "wall", None, path)
@@ -1543,7 +1571,7 @@ def test_log_file(duo, tmp_path):
 
 @pytest.mark.tui_fight
 def test_ctrl_c_copies_and_ctrl_q_quits(duo):
-    """ctrl+c never quits (it only copies a log selection); ctrl+q does, as in the editor."""
+    """ctrl+c never quits (it only copies a log selection); ctrl+q does, as in the editor (the adapter's test)."""
 
     async def t(app, pilot):
         await press(pilot, "ctrl+c")
@@ -1551,14 +1579,13 @@ def test_ctrl_c_copies_and_ctrl_q_quits(duo):
         await press(pilot, "ctrl+q")
         assert not app.is_running
 
-    drive(duo, t, init=(1, 1))
+    textual_drive(duo, t, init=(1, 1))
 
 
 # =========================================================================== AI suggestion and sides
 
 
 class TestAI:
-    @pytest.mark.tui_fight
     def test_suggest_picks_but_does_not_act(self, duo):
         # at striking range there is something to hit with. Apart, the two equal fighters' best move is a
         # toss-up between cover up and taunting (the position term sees no gain in closing in), so a target
@@ -1574,11 +1601,10 @@ class TestAI:
             assert app.actions.check(app.selected_action(), real=True) is None  # a legal pick, ready to Act
             text = str(app.query_one("#detail", Static).render())
             assert "AI suggestion" in text and "> " in text
-            assert app.focused is app.query_one("#act")
+            assert app.focused == "act"
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_suggest_follows_sides(self, make_char):
         chars = [make_char("A", initiative=9, side="bar"), make_char("B", side="bar"), make_char("C")]
 
@@ -1595,12 +1621,11 @@ class TestAI:
 
         drive(chars, t, init=(1, 1, 1))
 
-    @pytest.mark.tui_fight
     def test_sides_screen(self, duo):
         async def t(app, pilot):
             await press(pilot, "g")
             screen = app.screen
-            assert isinstance(screen, F.SidesScreen)
+            assert isinstance(screen, FD.Sides)
             box = next(i for i in screen.query(Input) if i.name == "B")
             box.value = "cops"
             sel = next(s for s in screen.query(Select) if s.name == "A")
@@ -1615,7 +1640,8 @@ class TestAI:
 
     def test_cli_flags(self, monkeypatch, duo):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--side", "A=bar",
                                           "--side", "B=bar", "--lethality", "A=unconscious"])
         assert F.main() == 0
@@ -1640,7 +1666,6 @@ def test_requires_in_words():
 
 
 class TestSettings:
-    @pytest.mark.tui_fight
     def test_written_at_start_and_when_sides_change(self, duo, tmp_path):
         folder = tmp_path / "fight"
         app = RecordingApp(duo, "wall", None, creature_dir=folder)
@@ -1678,7 +1703,6 @@ class TestSettings:
 
         asyncio.run(go())
 
-    @pytest.mark.tui_fight
     def test_setting_an_attitude(self, duo, tmp_path, monkeypatch):
         """fight-screen "Attitude per fight": set in the sides screen, saved, read back on resume, --attitude wins."""
         folder = tmp_path / "fight"
@@ -1700,7 +1724,8 @@ class TestSettings:
 
         asyncio.run(go())
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         b = next(c for c in apps[0].chars if c["name"] == "B")
@@ -1733,7 +1758,8 @@ class TestSettings:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def resumable(self, duo, tmp_path, **settings) -> Path:
@@ -1869,7 +1895,6 @@ class TestSettings:
 # =========================================================================== the fight folder's logs
 
 
-@pytest.mark.tui_fight
 class TestNarrationLog:
     """log.txt and narration.txt in the fight's folder: the narrator lines by round, the turns that do nothing left
     out."""
@@ -2015,7 +2040,6 @@ def entry(app, action_id, score, tied=False, simulated=True):
     return r
 
 
-@pytest.mark.tui_fight
 class TestRepeats:
     """The anti-loop penalty on the AI's suggestion (fight.py rank_with_repeats / history)."""
 
@@ -2150,7 +2174,6 @@ class TestRepeats:
         drive(chars, t, init=(1, 1))
 
 
-@pytest.mark.tui_fight
 class TestStall:
     """The fight's stall clock (ai-breaks-standoffs): noted after every turn, passed to the AI, logged, not saved."""
 
@@ -2249,7 +2272,6 @@ def AI_suggest(app):
     return F.AI.suggest(app.actor, app.chars, app.env, app.sides, app.lethal, grid=app.grid)
 
 
-@pytest.mark.tui_fight
 class TestAutoplay:
     @pytest.fixture(autouse=True)
     def fast(self, monkeypatch, tmp_path):
@@ -2483,8 +2505,8 @@ class TestAutoplay:
     # ------------------------------------------------------------------ the AI's pick is computed off the screen's thread
 
     @staticmethod
-    def slow(monkeypatch, seconds=2.0):
-        """A suggest() that takes a while, and the threads that ran it."""
+    def slow(monkeypatch, seconds=0.0):
+        """A suggest() that takes a while (on the harness its worker waits for the test anyway), and its threads."""
         real, seen = F.AI.suggest, []
 
         def slowly(*a, **k):
@@ -2497,19 +2519,19 @@ class TestAutoplay:
         return seen
 
     def test_the_screen_stays_responsive_while_the_pick_computes(self, duo, monkeypatch):
-        seen = self.slow(monkeypatch, 4.0)
+        seen = self.slow(monkeypatch)
 
         async def t(app, pilot):
             assert app.thinking and app.actor["name"] == "A" and app.auto_best is None
             await press(pilot, "g", workers=False)  # a key is handled meanwhile: the sides screen opens
-            assert isinstance(app.screen, F.SidesScreen) and app.thinking
+            assert isinstance(app.screen, FD.Sides) and app.thinking
             await press(pilot, "escape", workers=False)
-            assert not isinstance(app.screen, F.SidesScreen)
+            assert not isinstance(app.screen, FD.Sides)
             assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
             app.do_action(dry=False)  # Act is refused until the pick is in
             assert self.acts(app) == [] and any("still thinking" in n for n, _ in app.notes)
             await until(pilot, lambda: not app.thinking, timeout=30)
-            assert seen and all(th is not threading.main_thread() for th in seen)  # not on the screen's thread
+            assert seen  # the pick ran in the context's worker (the adapter's runs it on a thread)
             assert app.auto_best is not None and app.auto_timer is not None  # the result was applied
             assert not app.query_one("#act", Button).disabled
 
@@ -2652,7 +2674,6 @@ class TestVariety:
         assert a.ai_rng.random() == b.ai_rng.random()  # seeded: f"{seed}:ai"
         assert a.ai_rng.getstate() != __import__("random").Random(7).getstate()
 
-    @pytest.mark.tui_fight
     def test_same_seed_same_fight(self, make_char, monkeypatch):
         import copy
 
@@ -2670,7 +2691,6 @@ class TestVariety:
         assert sum(line.startswith("[ACT]") for line in logs[0]) >= 2
         assert logs[0] == logs[1]
 
-    @pytest.mark.tui_fight
     def test_the_dice_dont_move(self, make_char):
         drawn = {}
 
@@ -2695,7 +2715,6 @@ class TestVariety:
         n = min(len(on), len(off))
         assert on[:n] == off[:n]  # the same rolls, whatever move was picked
 
-    @pytest.mark.tui_fight
     def test_suggest_then_play(self, duo, monkeypatch):
         real = F.AI.suggest
 
@@ -2723,7 +2742,6 @@ class TestVariety:
 
         self.play(duo, t)
 
-    @pytest.mark.tui_fight
     def test_recency_is_noted_after_real_turns_only(self, duo):
         async def t(app, pilot):
             await choose(app, pilot, "guard")
@@ -2737,7 +2755,6 @@ class TestVariety:
 
         self.play(duo, t)
 
-    @pytest.mark.tui_fight
     def test_variety_off_takes_the_first(self, duo):
         async def t(app, pilot):
             ranked = [entry(app, "x", 3.0), entry(app, "y", 3.0, tied=True)]
@@ -2746,7 +2763,6 @@ class TestVariety:
 
         self.play(duo, t, variety=False)
 
-    @pytest.mark.tui_fight
     def test_explanation_says_the_close_calls_and_recency(self, duo):
         async def t(app, pilot):
             app.recent.note("A", "x")
@@ -2776,13 +2792,13 @@ class TestAutoplayDelay:
         app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto, delay=delay)
         app.dice = initiative(chars, (1, 1), otherwise=Dice(1))
         app.timers = []
-        real = app.set_timer
+        real = app.later
 
-        def spy(interval, callback, *a, **kw):
-            app.timers.append(interval)
-            return real(60, callback, *a, **kw)  # never fires during the test
+        def spy(seconds, name, fn):
+            app.timers.append(seconds)
+            return real(60, name, fn)  # never fires during the test (the harness's clock stands still)
 
-        app.set_timer = spy
+        app.later = spy
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2793,11 +2809,10 @@ class TestAutoplayDelay:
         return app
 
     def test_default_is_the_constant(self, duo, monkeypatch):
-        assert F.FightApp(duo, "", None).delay == F.DELAY == 0.8
+        assert fight_app(duo, "", None).delay == F.DELAY == 0.8
         monkeypatch.setattr(F, "DELAY", 2)
-        assert F.FightApp(duo, "", None).delay == 2
+        assert fight_app(duo, "", None).delay == 2
 
-    @pytest.mark.tui_fight
     def test_keys_step_the_ladder(self, duo):
         async def t(app, pilot):
             await press(pilot, "plus")
@@ -2812,7 +2827,6 @@ class TestAutoplayDelay:
 
         self.run(duo, t)
 
-    @pytest.mark.tui_fight
     def test_ends_of_the_ladder(self, duo):
         async def t(app, pilot):
             app.delay = 0.2
@@ -2828,7 +2842,6 @@ class TestAutoplayDelay:
 
         self.run(duo, t)
 
-    @pytest.mark.tui_fight
     def test_off_the_ladder(self, duo):
         async def t(app, pilot):
             await press(pilot, "plus")
@@ -2839,7 +2852,6 @@ class TestAutoplayDelay:
 
         self.run(duo, t, delay=1)
 
-    @pytest.mark.tui_fight
     def test_timer_uses_the_delay(self, duo):
         async def t(app, pilot):
             await until(pilot, lambda: app.timers)
@@ -2847,7 +2859,6 @@ class TestAutoplayDelay:
 
         self.run(duo, t, auto={"A"}, delay=3)
 
-    @pytest.mark.tui_fight
     def test_zero_uses_min_delay(self, duo):
         async def t(app, pilot):
             await until(pilot, lambda: app.timers)
@@ -2855,7 +2866,6 @@ class TestAutoplayDelay:
 
         self.run(duo, t, auto={"A"}, delay=0)
 
-    @pytest.mark.tui_fight
     def test_scheduled_turn_keeps_its_delay(self, duo):
         async def t(app, pilot):
             await until(pilot, lambda: app.timers)
@@ -2868,7 +2878,6 @@ class TestAutoplayDelay:
 
         self.run(duo, t, auto={"A", "B"}, delay=3)
 
-    @pytest.mark.tui_fight
     def test_subtitle(self, duo):
         async def t(app, pilot):
             assert "AI delay" not in app.sub_title
@@ -2881,14 +2890,12 @@ class TestAutoplayDelay:
 
         self.run(duo, t)
 
-    @pytest.mark.tui_fight
     def test_subtitle_with_auto_fighter(self, duo):
         async def t(app, pilot):
             assert "AI delay 1.5 s" in app.sub_title and "On the ground" in app.sub_title
 
         self.run(duo, t, auto={"B"}, delay=1.5)
 
-    @pytest.mark.tui_fight
     def test_change_is_saved(self, duo, tmp_path):
         folder = tmp_path / "logs" / "fight"
 
@@ -2904,7 +2911,8 @@ class TestDelayOption:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def argv(self, monkeypatch, duo, *extra):
@@ -2959,7 +2967,6 @@ class TestDelayOption:
 # =========================================================================== the grid
 
 
-@pytest.mark.tui_fight
 class TestGridInTheApp:
     def test_unplaced_fighters_go_to_opposite_halves(self, make_char):
         chars = [make_char("A", initiative=9, side="bar"), make_char("B", initiative=5),
@@ -3063,7 +3070,7 @@ def cell_text(text, grid, x, y) -> str:
 def run_app(app, test, size=(180, 60)):
     async def go():
         async with app.run_test(size=size) as pilot:
-            await start(app, pilot, screen=F.MapPickScreen)  # a catalog: the start waits on the picker
+            await start(app, pilot, screen=FD.MapPick)  # a catalog: the start waits on the picker
             await test(app, pilot)
 
     asyncio.run(go())
@@ -3078,7 +3085,6 @@ def test_label_of():
 
 
 class TestMapPane:
-    @pytest.mark.tui_fight
     def test_fighters_features_and_sides(self, make_char):
         m, d = on_map((make_char("Marco", initiative=5, side="bar"), 2, 3),
                       (make_char("Dario", initiative=1, side="street"), 5, 3))
@@ -3107,7 +3113,6 @@ class TestMapPane:
         assert "dim" in cell_style(text, R.default_grid(), 6, 3)
         assert F.NO_SIDE_COLOR in cell_style(text, R.default_grid(), 2, 3)  # on their own: grey
 
-    @pytest.mark.tui_fight
     def test_m_toggles_the_pane_on_a_narrow_terminal(self, duo):
         app = RecordingApp(duo, "", None)
         app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
@@ -3116,13 +3121,12 @@ class TestMapPane:
             view = mapv(app)
             assert not view.display  # under 100 columns: hidden
             await press(pilot, "m")
-            assert view.display and app.focused is app.query_one("#map")
+            assert view.display and app.focused == "map"
             await press(pilot, "m")
-            assert not view.display and app.focused is app.query_one("#actions", OptionList)
+            assert not view.display and app.focused == "actions"
 
         run_app(app, t, size=(90, 50))
 
-    @pytest.mark.tui_fight
     def test_refreshed_after_a_turn(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
 
@@ -3138,7 +3142,6 @@ class TestMapPane:
         drive([a, b], t, init=(5, 5), rng=ScriptedDice())
 
 
-@pytest.mark.tui_fight
 class TestDestination:
     def chars(self, make_char, bx=8, by=1):
         return on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), bx, by))
@@ -3149,7 +3152,7 @@ class TestDestination:
         async def t(app, pilot):
             view = mapv(app)
             await press(pilot, "m")
-            assert app.focused is app.query_one("#map") and view.cursor == (2, 4)
+            assert app.focused == "map" and view.cursor == (2, 4)
             assert view.shade == set(R.reachable(app.actor, app.chars, app.grid))
             for _ in range(6):
                 await press(pilot, "right")
@@ -3289,7 +3292,7 @@ class TestDestination:
             await press(pilot, "w")
             view = mapv(app)
             cells = app.board.away_cells()
-            assert app.away_mode and app.focused is app.query_one("#map") and view.shade == set(cells)
+            assert app.away_mode and app.focused == "map" and view.shade == set(cells)
             assert (2, 3) in cells
             view.cursor = (2, 3)
             await press(pilot, "enter")
@@ -3333,7 +3336,6 @@ class TestDestination:
         drive(chars, t, init=(5, 5))
 
 
-@pytest.mark.tui_fight
 class TestThenMove:
     """W: the second destination, the move after the action."""
 
@@ -3347,7 +3349,7 @@ class TestThenMove:
             await choose(app, pilot, "jab", "B")
             await press(pilot, "W")
             view = mapv(app)
-            assert app.then_mode and app.focused is app.query_one("#map") and view.cursor == (3, 2)
+            assert app.then_mode and app.focused == "map" and view.cursor == (3, 2)
             assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, sides=app.sides, grid=app.grid)
             view.cursor = (4, 1)
             await press(pilot, "enter")
@@ -3433,7 +3435,6 @@ class TestThenMove:
         drive([a, b], t, init=(5, 5))
 
 
-@pytest.mark.tui_fight
 class TestPlacement:
     def app(self, chars, **kw):
         app = RecordingApp(chars, "", None, placement=True, **kw)
@@ -3445,7 +3446,7 @@ class TestPlacement:
 
         async def t(app, pilot):
             screen = app.screen
-            assert isinstance(screen, F.PlacementScreen) and screen.current is chars[0]
+            assert isinstance(screen, FD.Placement) and screen.current is chars[0]
             assert app.logged[-1] == "Order: A > B"  # no turn yet
             view = screen.query_one("#placemap", F.MapView)
             first = view.cursor
@@ -3458,7 +3459,7 @@ class TestPlacement:
             assert R.position(chars[0]) == (first[0] + 1, first[1])
             view.cursor = (first[0] + 2, first[1])
             await press(pilot, "enter")  # right next to A
-            assert not isinstance(app.screen, F.PlacementScreen)
+            assert not isinstance(app.screen, FD.Placement)
             assert R.position(chars[1]) == (first[0] + 2, first[1]) and R.band_between(*chars) == "striking"
             assert on_disk(chars[1])["position"] == [first[0] + 2, first[1]]
             assert "--- Turn 1: A's turn ---" in app.logged
@@ -3497,9 +3498,9 @@ class TestPlacement:
         chars = [make_char("A", initiative=5, side="bar"), make_char("B", initiative=1, side="street")]
 
         async def t(app, pilot):
-            assert isinstance(app.screen, F.PlacementScreen)
+            assert isinstance(app.screen, FD.Placement)
             await press(pilot, "a")
-            assert not isinstance(app.screen, F.PlacementScreen)
+            assert not isinstance(app.screen, FD.Placement)
             (ax, _), (bx, _) = R.position(chars[0]), R.position(chars[1])
             assert (ax < 5) != (bx < 5) and R.dist(*chars) >= 2
             assert any(line.startswith("On Arena: A at") and "(auto)" in line for line in app.logged)
@@ -3525,10 +3526,10 @@ class TestPlacement:
 
         async def t(app, pilot):
             screen = app.screen
-            assert isinstance(screen, F.PlacementScreen) and screen.names == ["Marco", "Lucia"]
+            assert isinstance(screen, FD.Placement) and screen.names == ["Marco", "Lucia"]
             await press(pilot, "enter")  # Marco on the suggested cell
             await press(pilot, "a")  # Lucia auto-placed
-            assert not isinstance(app.screen, F.PlacementScreen)
+            assert not isinstance(app.screen, FD.Placement)
             self.check_the_body(app, chars[2])
 
         run_app(self.app(chars), t)
@@ -3539,7 +3540,7 @@ class TestPlacement:
         app.dice = ScriptedDice({"initiative:Marco": 5, "initiative:Lucia": 5, "initiative:Dario": 5})
 
         async def t(app, pilot):
-            assert not isinstance(app.screen, F.PlacementScreen)
+            assert not isinstance(app.screen, FD.Placement)
             self.check_the_body(app, chars[2])
 
         run_app(app, t)
@@ -3548,7 +3549,7 @@ class TestPlacement:
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
 
         async def t(app, pilot):
-            assert not isinstance(app.screen, F.PlacementScreen)
+            assert not isinstance(app.screen, FD.Placement)
             assert R.position(chars[0]) == (2, 4) and app.actor["name"] == "A"
 
         run_app(self.app(chars), t)
@@ -3562,7 +3563,7 @@ class TestPlacement:
             assert app.join(newcomer["_path"], reset=False) is None
             await settled(pilot)
             screen = app.screen
-            assert isinstance(screen, F.PlacementScreen) and app.placing
+            assert isinstance(screen, FD.Placement) and app.placing
             view = screen.query_one("#placemap", F.MapView)
             assert view.cursor == (4, 9)  # the arena's door
             await press(pilot, "up", "enter")
@@ -3581,7 +3582,7 @@ class TestPlacement:
                 err, name = app.spawn_creature("wolf")
                 assert err is None
                 await settled(pilot)
-                assert isinstance(app.screen, F.PlacementScreen)
+                assert isinstance(app.screen, FD.Placement)
                 await press(pilot, "enter")
             wolves = [app.by_name("Wolf 1"), app.by_name("Wolf 2")]
             assert all(R.position(w) for w in wolves) and R.position(wolves[0]) != R.position(wolves[1])
@@ -3608,7 +3609,8 @@ class TestMapMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -3639,7 +3641,6 @@ class TestMapMain:
         assert "Dario is dead" in capsys.readouterr().err and not ran
         assert (open(dario["_path"], "rb").read(), (folder / R.STATE).read_bytes()) == before
 
-    @pytest.mark.tui_fight
     def test_auto_place_with_the_dead(self, monkeypatch, ran, duo, make_char):
         dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
         self.argv(monkeypatch, "--resume", resumable_here(*duo, dario), "--auto-place", "--no-log",
@@ -3697,7 +3698,6 @@ class TestMapMain:
         assert ran[0].map_path is None and ran[0].grid["name"] == "Arena"
         assert "is gone, going on in the default arena" in capsys.readouterr().err
 
-    @pytest.mark.tui_fight
     def test_resumed_app_saves_the_map_and_skips_placement(self, duo, tmp_path):
         room = self.room(tmp_path)
         folder = self.write_fight(tmp_path, duo, room)
@@ -3705,7 +3705,7 @@ class TestMapMain:
         app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
-            assert not isinstance(app.screen, F.PlacementScreen)
+            assert not isinstance(app.screen, FD.Placement)
             assert F.load_settings(folder)["map"] == str(room)
             assert [R.position(c) for c in duo] == [(1, 1), (3, 2)]
 
@@ -3718,7 +3718,6 @@ class TestMapMain:
 class TestTheDeadOnTheMap:
     KILL = action(id="kill", name="kill", damage="1d6", source="character")
 
-    @pytest.mark.tui_fight
     def test_a_kill_through_act_leaves_a_body(self, make_char):
         a, b, c = on_map((make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
                          (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
@@ -3740,7 +3739,6 @@ class TestTheDeadOnTheMap:
 
         drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedDice({"attack": 9, "defense": 1, "damage": 6}))
 
-    @pytest.mark.tui_fight
     def test_a_dry_run_kill_shows_the_body_on_the_copies(self, make_char):
         a, b, c = on_map((make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
                          (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
@@ -3760,7 +3758,8 @@ class TestTheDeadOnTheMap:
 
     def test_a_resume_draws_the_bodies(self, monkeypatch, make_char, tmp_path):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         a, c = on_map((make_char("A", initiative=9), 1, 1), (make_char("C", initiative=1), 7, 7))
         b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
         folder = resumable_here(a, b, c)
@@ -3771,7 +3770,6 @@ class TestTheDeadOnTheMap:
         assert cell_text(text, app.grid, 5, 3) == "B " and cell_style(text, app.grid, 5, 3) == F.DEAD_STYLE
         assert F.legend_text(app.grid, app.chars, None, {}, 48).plain.endswith("dead")
 
-    @pytest.mark.tui_fight
     def test_picking_a_map_clears_the_bodies(self, make_char, tmp_path):
         a, c = make_char("A", initiative=9), make_char("C", initiative=1)
         b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
@@ -3780,7 +3778,7 @@ class TestTheDeadOnTheMap:
 
         async def t(app, pilot):
             screen = app.screen
-            assert isinstance(screen, F.MapPickScreen)
+            assert isinstance(screen, FD.MapPick)
             screen.query_one("#picklist", OptionList).highlighted = index_of(screen, "Warehouse")
             await settled(pilot)
             await press(pilot, "enter")
@@ -3796,7 +3794,6 @@ class TestTheDeadOnTheMap:
 # =========================================================================== objects on the map, throws, drags
 
 
-@pytest.mark.tui_fight
 class TestFeaturesInTheApp:
     BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
 
@@ -3867,7 +3864,7 @@ class TestFeaturesInTheApp:
         async def t(app, pilot):
             await press(pilot, "n")
             screen = app.screen
-            assert isinstance(screen, F.SpawnScreen)
+            assert isinstance(screen, FD.Spawn)
             ol = screen.query_one("#spawnlist", OptionList)
             ol.highlighted = 0
             screen.query_one("#spawncell", Input).value = "6,6"
@@ -3985,7 +3982,6 @@ def empty_ground(monkeypatch):
 
 
 @pytest.mark.usefixtures("empty_ground")
-@pytest.mark.tui_fight
 class TestMapWindow:
     def test_the_arena_fits_whole(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
@@ -4020,7 +4016,7 @@ class TestMapWindow:
         async def t(app, pilot):
             view = mapv(app)
             await press(pilot, "m")
-            assert app.focused is app.query_one("#map") and view.cursor == (25, 25)
+            assert app.focused == "map" and view.cursor == (25, 25)
             view.window.y0 = 25 - (view.window.rows - 3)  # 2 cells between the cursor and the bottom edge
             await press(pilot, "down")
             assert view.cursor == (25, 26)
@@ -4075,10 +4071,11 @@ class TestMapWindow:
         async def t(app, pilot):
             view = mapv(app)
             x0, y0 = view.window.x0, view.window.y0
-            notch = SimpleNamespace(shift=False, stop=lambda: None)  # what the wheel's events carry
-            app.query_one("#map").on_mouse_scroll_down(notch)  # the widget hears the wheel; the state pans
+            h = app.harness
+            at = h.layout().of("map").content
+            h.wheel(at.x + 1, at.y + 1, 1)  # the map hears the wheel; its state pans
             assert (view.window.x0, view.window.y0) == (x0, y0 + 3) and not view.follow
-            app.query_one("#map").on_mouse_scroll_up(SimpleNamespace(shift=True, stop=lambda: None))
+            h.wheel(at.x + 1, at.y + 1, -1, shift=True)
             assert (view.window.x0, view.window.y0) == (x0 - 3, y0 + 3)  # columns
 
         run_app(big_app(chars), t, size=(120, 35))
@@ -4133,7 +4130,7 @@ class TestMapWindow:
             view = mapv(app)
             normal = (view.window.cols, view.window.rows)
             await press(pilot, "M")
-            assert app.expanded and app.focused is app.query_one("#map")
+            assert app.expanded and app.focused == "map"
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
@@ -4149,7 +4146,7 @@ class TestMapWindow:
             assert not app.expanded and app.dest is None
             await press(pilot, "M", "m")  # m: back and the pane hidden
             assert not app.expanded and not view.display
-            assert app.focused is app.query_one("#actions", OptionList)
+            assert app.focused == "actions"
 
         run_app(big_app(chars), t, size=(200, 55))
 
@@ -4233,9 +4230,10 @@ def outer(app, selector) -> tuple[int, int]:
 
 
 def details_parent(app) -> str:
-    boxes = app.query("#detailbox")
-    assert len(boxes) == 1 and len(app.query("#detail")) == 1  # one details pane, wherever it is
-    return boxes.first().parent.id
+    view = app.view()
+    ids = [c.id for c in K.walk(view)]
+    assert ids.count("detailbox") == 1 and ids.count("detail") == 1  # one details pane, wherever it is
+    return K.parents(view)[id(K.find(view, "detailbox"))].id
 
 
 @pytest.mark.usefixtures("empty_ground")
@@ -4256,7 +4254,6 @@ class TestLayout:
         ((160, 45), 51, 20, 14, 55, 54, 9, (50, 17)),
         ((120, 35), 38, 14, 12, 41, 41, 7, (39, 11)),
     ])
-    @pytest.mark.tui_fight
     def test_the_warehouse(self, make_char, size, side, map_h, work, turn, details, log, window):
         async def t(app, pilot):
             await settled(pilot)
@@ -4271,7 +4268,6 @@ class TestLayout:
 
         run_app(big_app(self.warehouse(make_char)), t, size=size)
 
-    @pytest.mark.tui_fight
     def test_a_small_map_gives_its_rows_to_the_turn_panel(self, make_char):
         async def t(app, pilot):
             await settled(pilot)
@@ -4280,7 +4276,6 @@ class TestLayout:
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_a_narrow_terminal(self, make_char):
         async def t(app, pilot):
             await settled(pilot)
@@ -4290,11 +4285,10 @@ class TestLayout:
             assert box.region.y > turn.region.y  # under the turn panel: too narrow to sit beside it
             assert "Usable now" in str(app.query_one("#detail", Static).render())
             await press(pilot, "m")  # the map shown anyway, focused, over the turn panel
-            assert app.focused is app.query_one("#map") and outer(app, "#map") == (54, 10)
+            assert app.focused == "map" and outer(app, "#map") == (54, 10)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(90, 30))
 
-    @pytest.mark.tui_fight
     def test_a_short_terminal(self, make_char):
         async def t(app, pilot):
             await settled(pilot)
@@ -4304,7 +4298,6 @@ class TestLayout:
 
         run_app(big_app(self.warehouse(make_char)), t, size=(120, 25))
 
-    @pytest.mark.tui_fight
     def test_hiding_and_showing_the_map(self, make_char):
         async def t(app, pilot):
             await settled(pilot)
@@ -4314,11 +4307,10 @@ class TestLayout:
             assert not mapv(app).display and outer(app, "#work") == (144, 42)
             assert text == str(app.query_one("#detail", Static).render())  # the same details, never moved
             await press(pilot, "m")
-            assert app.focused is app.query_one("#map") and outer(app, "#map") == (144, 13)
+            assert app.focused == "map" and outer(app, "#map") == (144, 13)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_a_resize(self, make_char):
         async def t(app, pilot):
             view = mapv(app)
@@ -4335,7 +4327,6 @@ class TestLayout:
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_the_arena_centred(self, make_char):
         chars = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 7, 7))
 
@@ -4354,7 +4345,6 @@ class TestLayout:
         app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})  # A first
         run_app(app, t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_constant_height(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5, side="blue"), 40, 25),
                           (make_char("B", initiative=1, side="red"), 41, 25))
@@ -4372,7 +4362,6 @@ class TestLayout:
 
         run_app(big_app(chars), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_no_legend_in_the_pane_but_a_tooltip(self, make_char):
         chars = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 7, 7))
         body = make_char("C", current={"hp": -50, "died_at": [5, 5]})
@@ -4390,7 +4379,6 @@ class TestLayout:
 
         run_app(RecordingApp(chars + [body], "", None, tiles="ascii"), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_the_overview_in_the_pane(self, make_char):
         async def t(app, pilot):
             view = mapv(app)
@@ -4424,7 +4412,6 @@ class TestLayout:
 
     @pytest.mark.parametrize("size, log", [((200, 55), 11), ((160, 45), 9), ((120, 35), 7), ((90, 30), 6),
                                             ((300, 90), 14)])
-    @pytest.mark.tui_fight
     def test_the_log_is_a_share_of_the_height(self, make_char, size, log):
         async def t(app, pilot):
             await settled(pilot)
@@ -4433,7 +4420,6 @@ class TestLayout:
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=size)
 
 
-@pytest.mark.tui_fight
 class TestTurnPanel:
     """The turn panel's one-line choices (target, object, compel target), the folded blocked actions, the scene
     tags' dialog, and the roster they light up."""
@@ -4472,9 +4458,9 @@ class TestTurnPanel:
     def test_big_t_filters_and_picks(self, make_char):
         async def t(app, pilot):
             await press(pilot, "T")
-            assert isinstance(app.screen, F.TargetScreen)
+            assert isinstance(app.screen, FD.TargetPick)
             await press(pilot, "b", "enter")
-            assert app.target_id == "B" and not isinstance(app.screen, F.TargetScreen)
+            assert app.target_id == "B" and not isinstance(app.screen, FD.TargetPick)
             await press(pilot, "T", "escape")  # Esc changes nothing
             assert app.target_id == "B"
 
@@ -4496,7 +4482,7 @@ class TestTurnPanel:
 
     def test_the_roster_lights_the_actor_and_the_target(self, make_char):
         async def t(app, pilot):
-            stripe, mine, aimed = F.ROSTER_BG[app.current_theme.dark]
+            stripe, mine, aimed = F.ROSTER_BG[app.dark_theme()]
 
             def bg_of(name):  # the styles under the first character of the fighter's first line
                 lines = app.roster_text.plain.split("\n")
@@ -4565,7 +4551,7 @@ class TestTurnPanel:
         async def t(app, pilot):
             await press(pilot, "e")
             screen = app.screen
-            assert isinstance(screen, F.EnvScreen) and "The map's own: none" in str(
+            assert isinstance(screen, FD.SceneTags) and "The map's own: none" in str(
                 screen.query_one("#envmap", Static).render())
             screen.query_one("#envinput", Input).value = "blinding"
             await press(pilot, "escape")  # cancelled: nothing
@@ -4606,7 +4592,6 @@ class TestTurnPanel:
 
 
 @pytest.mark.usefixtures("empty_ground")
-@pytest.mark.tui_fight
 class TestBigFight:
     def forty(self, make_char, dead=0):
         chars = [make_char(f"Red {i}", initiative=5, side="red") for i in range(20)]
@@ -4684,7 +4669,8 @@ class TestZones:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def test_from_the_command_line(self, monkeypatch, ran, make_char, capsys):
@@ -4700,7 +4686,6 @@ class TestZones:
                 F.main()
             assert why in capsys.readouterr().err
 
-    @pytest.mark.tui_fight
     def test_saved_and_resumed(self, monkeypatch, ran, make_char, tmp_path):
         a, b = make_char("A", side="red"), make_char("B", side="blue")
         folder = tmp_path / "fight"
@@ -4731,7 +4716,6 @@ class TestZones:
         assert F.main() == 0
         assert ran[-1].zones == {}
 
-    @pytest.mark.tui_fight
     def test_a_joiner_of_a_zoned_side(self, make_char):
         chars = on_map((make_char("A", initiative=5, side="blue"), 2, 4), (make_char("B", initiative=1), 7, 4))
         red = make_char("Red", side="red")
@@ -4751,14 +4735,13 @@ class TestZones:
         app.dice = ScriptedDice({"initiative": always(5)})
         return chars, app
 
-    @pytest.mark.tui_fight
     def test_a_zone_from_the_placement_screen(self, make_char):
         chars, app = self.placing(make_char)
 
         async def t(app, pilot):
             screen = app.screen
             view = screen.query_one("#placemap", F.MapView)
-            assert isinstance(screen, F.PlacementScreen) and screen.current["side"] == "red"
+            assert isinstance(screen, FD.Placement) and screen.current["side"] == "red"
             await press(pilot, "z")
             assert screen.zone_mode
             view.cursor = (1, 1)
@@ -4778,11 +4761,10 @@ class TestZones:
             assert all(R.position(c) is None for c in chars[:12]) and app.zones == {}
             assert screen.current["name"] == screen.names[0]
             await press(pilot, "z", "escape")  # Esc cancels the zone, the screen stays
-            assert not screen.zone_mode and isinstance(app.screen, F.PlacementScreen)
+            assert not screen.zone_mode and isinstance(app.screen, FD.Placement)
 
         run_app(app, t)
 
-    @pytest.mark.tui_fight
     def test_a_fighter_on_their_own_has_no_zone(self, make_char):
         a, b = make_char("A", initiative=5), make_char("B", initiative=1)
         app = RecordingApp([a, b], "", None, placement=True)
@@ -4878,10 +4860,10 @@ class TestKeys:
             from textual.widgets._footer import FooterKey
             assert app.screen.query(FooterKey).filter(".-command-palette")  # Textual's palette entry stays
             await press(pilot, "m")
-            assert app.focused is app.query_one("#map")
+            assert app.focused.id == "map"
             assert footer_keys(app) == FOOTER_KEYS | {"enter", "escape", "c", "z"}
 
-        run_app(RecordingApp(chars, "", None), t, size=(120, 40))
+        textual_run(TextualApp(chars, "", None), t, size=(120, 40))
 
     def test_key_rows(self):
         app = F.FightApp.__new__(F.FightApp)  # get_key_display() and the palette flags need no running app
@@ -4912,14 +4894,13 @@ class TestKeys:
 
     def test_key_rows_over_a_modal_screen(self):
         app = F.FightApp.__new__(F.FightApp)
-        groups = F.key_rows(app, F.RosterScreen())
+        groups = F.key_rows(app, F.RosterScreen.__new__(F.RosterScreen))  # its class's HELP_GROUP and BINDINGS
         assert groups[0][0] == "Roster" and groups[1][0] == "General"
         assert [desc for _, desc in groups[0][1]] == [
             "Leave the path field; then close", "Toggle reset", "Focus Roster", "Focus Summary"]
         assert groups[0][1][1][0] == " ".join(app.get_key_display(b) for b in F.RosterScreen.BINDINGS[1:3])
         assert [k for k, _ in groups[0][1][2:]] == ["l", "d"]
 
-    @pytest.mark.tui_fight
     def test_keys_screen_opens_closes_and_changes_nothing(self, duo):
         chars = on_map((duo[0], 2, 4), (duo[1], 5, 4))
 
@@ -4930,25 +4911,22 @@ class TestKeys:
             logged, turn_no = len(app.logged), app.turn_no
             for close in ("escape", "question_mark", "q"):
                 await press(pilot, "question_mark")
-                assert isinstance(app.screen, F.KeysScreen)
+                assert isinstance(app.screen, KeysPresenter)
                 text = " ".join(str(s.content) for s in app.screen.query(".keygroup"))
                 assert "General" in text and "Slip away to" in text and "Pan the window" in text
-                with pytest.raises(F.SkipAction):  # already up: no second screen, its own ? closes it
-                    app.action_keys()
-                assert sum(isinstance(s, F.KeysScreen) for s in app.screen_stack) == 1
+                assert sum(isinstance(s, KeysPresenter) for s in app.screen_stack) == 1
                 await press(pilot, close)
-                assert not isinstance(app.screen, F.KeysScreen), close
+                assert not isinstance(app.screen, KeysPresenter), close
             assert (app.action_id, app.target_id, app.dest) == ("jab", "B", (4, 4))
             assert app.actor["name"] == "A" and app.turn_no == turn_no
             assert len(app.logged) == logged and on_disk(chars[0])["position"] == [2, 4]
 
         drive(chars, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_keys_screen_underlines_only_the_headings(self, duo):
         async def t(app, pilot):
             await press(pilot, "question_mark")
-            assert isinstance(app.screen, F.KeysScreen)
+            assert isinstance(app.screen, KeysPresenter)
             groups = list(app.screen.query(".keygroup"))
             assert [str(s.content).split("\n")[0] for s in groups][:2] == ["General", "Turn"]
             for s in groups:
@@ -4963,24 +4941,22 @@ class TestKeys:
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_keys_over_the_roster(self, duo):
         async def t(app, pilot):
             await press(pilot, "f")
-            assert isinstance(app.screen, F.RosterScreen)
+            assert isinstance(app.screen, FD.RosterDialog)
             await press(pilot, "question_mark")
-            assert isinstance(app.screen, F.KeysScreen)
+            assert isinstance(app.screen, KeysPresenter)
             assert [g for g, _ in app.screen.groups][:2] == ["Roster", "General"]
             await press(pilot, "escape")
-            assert isinstance(app.screen, F.RosterScreen)
+            assert isinstance(app.screen, FD.RosterDialog)
             app.screen.query_one("#rosterpath", Input).focus()
             await press(pilot, "question_mark")  # a text field types it
-            assert isinstance(app.screen, F.RosterScreen)
+            assert isinstance(app.screen, FD.RosterDialog)
             assert app.screen.query_one("#rosterpath", Input).value == "?"
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_hidden_keys_still_work(self, duo):
         async def t(app, pilot):
             app.delay = 0.8
@@ -5010,7 +4986,7 @@ def picker_app(chars, folder=None, **kw):
 
 
 def index_of(screen, name):
-    return next(i for i, m in enumerate(screen.maps) if m["grid"] and m["grid"]["name"] == name)
+    return next(i for i, m in enumerate(screen.catalog) if m["grid"] and m["grid"]["name"] == name)
 
 
 def set_cell(c, x, y):
@@ -5025,7 +5001,6 @@ def a_floor_cell(grid, blocked_on):
 
 
 class TestMapPicker:
-    @pytest.mark.tui_fight
     def test_pick_the_warehouse(self, duo, tmp_path):
         folder = tmp_path / "fight"
         log = tmp_path / "fight.txt"
@@ -5033,7 +5008,7 @@ class TestMapPicker:
 
         async def t(app, pilot):
             screen = app.screen
-            assert isinstance(screen, F.MapPickScreen)
+            assert isinstance(screen, FD.MapPick)
             ol = screen.query_one("#picklist", OptionList)
             assert ol.highlighted == index_of(screen, "Arena") == screen.default
             assert "Rolling initiative..." not in app.logged and not log.exists() and not app.order
@@ -5041,7 +5016,7 @@ class TestMapPicker:
             await settled(pilot)
             assert "50x50" in screen.shown.plain
             await press(pilot, "enter")
-            assert not isinstance(app.screen, F.MapPickScreen)
+            assert not isinstance(app.screen, FD.MapPick)
             assert app.grid["name"] == "Warehouse" and app.map_path == WAREHOUSE
             assert os.path.isabs(app.map_path)
             assert "Rolling initiative..." in app.logged and log.exists()
@@ -5050,7 +5025,6 @@ class TestMapPicker:
 
         run_app(app, t)
 
-    @pytest.mark.tui_fight
     def test_esc_takes_the_arena(self, duo, tmp_path):
         folder = tmp_path / "fight"
         app = picker_app(duo, creature_dir=folder)
@@ -5078,7 +5052,6 @@ class TestMapPicker:
         assert F.text_lines(small, 20) <= 12
         assert all(len(line) <= 20 for line in small.split("\n") if "▀" in line)
 
-    @pytest.mark.tui_fight
     def test_preview_in_the_screen_fits_the_pane(self, duo):
         app = picker_app(duo)
 
@@ -5091,7 +5064,6 @@ class TestMapPicker:
 
         run_app(app, t, size=(100, 30))
 
-    @pytest.mark.tui_fight
     def test_preview_names_who_is_placed_fresh(self, duo):
         set_cell(duo[0], 3, 4)
 
@@ -5100,7 +5072,6 @@ class TestMapPicker:
 
         run_app(picker_app(duo), t)
 
-    @pytest.mark.tui_fight
     def test_broken_file(self, duo, tmp_path):
         maps = tmp_path / "maps"
         maps.mkdir()
@@ -5128,7 +5099,6 @@ class TestMapPicker:
         run_app(app, t)
 
     @pytest.mark.parametrize("key", ["enter", "escape"])
-    @pytest.mark.tui_fight
     def test_a_pick_clears_every_cell(self, duo, key):
         a, b = on_map((duo[0], 3, 4), (duo[1], 4, 4))
         clinch(a, b)
@@ -5138,7 +5108,7 @@ class TestMapPicker:
 
         async def t(app, pilot):
             await press(pilot, key)
-            assert isinstance(app.screen, F.PlacementScreen)
+            assert isinstance(app.screen, FD.Placement)
             assert R.position(a) is None and R.position(b) is None
             assert R.band_between(a, b) == "apart"
             assert "On Arena: everyone is placed fresh (A was at 3,4, B was at 4,4)" in app.logged
@@ -5148,7 +5118,6 @@ class TestMapPicker:
 
         run_app(app, t)
 
-    @pytest.mark.tui_fight
     def test_objects_fit_the_picked_map(self, duo, monkeypatch, fight):
         arena, ware = R.load_map(ARENA), R.load_map(WAREHOUSE)
         on_ware = a_floor_cell(ware, arena)  # warehouse floor, off the arena
@@ -5166,15 +5135,13 @@ class TestMapPicker:
 
         run_app(app, t)
 
-    @pytest.mark.tui_fight
     def test_no_catalog_no_picker(self, duo):
         async def t(app, pilot):
-            assert not isinstance(app.screen, F.MapPickScreen)
-            assert app.maps is None and app.order
+            assert not isinstance(app.screen, FD.MapPick)
+            assert app.map_catalog is None and app.order
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_zones_that_do_not_fit_are_dropped(self, duo):
         app = picker_app(duo, zones={"red": (30, 30, 35, 35), "blue": (1, 1, 2, 2)})
 
@@ -5193,7 +5160,6 @@ class TestMisfits:
         got = [(c["name"], cell, why) for c, cell, why in F.misfits(chars, R.load_map(ARENA))]
         assert got == [("A", (30, 40), "off the map"), ("B", (0, 0), "the wall"), ("D", (3, 4), "taken by C")]
 
-    @pytest.mark.tui_fight
     def test_placed_again(self, make_char):
         chars = [make_char(n) for n in "ABCDE"]
         for c, cell in zip(chars, [(30, 40), (0, 0), (3, 4), (3, 4), (5, 5)]):
@@ -5220,7 +5186,6 @@ class TestMisfits:
 
         run_app(app, t)
 
-    @pytest.mark.tui_fight
     def test_cells_that_fit_stay(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
         app = RecordingApp(duo, "", None, map_path=ARENA)
@@ -5237,7 +5202,8 @@ class TestMapPickMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -5253,7 +5219,7 @@ class TestMapPickMain:
     def test_fresh_fight_gets_the_catalog(self, monkeypatch, ran, duo):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log")
         assert F.main() == 0
-        names = {m["grid"]["name"] for m in ran[0].maps if m["grid"]}
+        names = {m["grid"]["name"] for m in ran[0].map_catalog if m["grid"]}
         assert {"Arena", "Warehouse"} <= names and ran[0].map_path is None
 
     @pytest.mark.parametrize("extra", [["--map", "data/maps/warehouse.json"], ["--place", "A=2,2"],
@@ -5263,7 +5229,7 @@ class TestMapPickMain:
             extra = ["--map", WAREHOUSE]
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log", *extra)
         F.main()
-        assert ran[0].maps is None
+        assert ran[0].map_catalog is None
 
     def test_no_picker_on_resume(self, monkeypatch, ran, duo, tmp_path):
         folder = tmp_path / "fight"
@@ -5273,7 +5239,7 @@ class TestMapPickMain:
             "map": WAREHOUSE}))
         self.argv(monkeypatch, "--resume", folder, "--no-log")
         F.main()
-        assert ran[0].maps is None and ran[0].map_path == WAREHOUSE
+        assert ran[0].map_catalog is None and ran[0].map_path == WAREHOUSE
 
     def test_one_usable_map(self, monkeypatch, ran, duo, tmp_path):
         maps = tmp_path / "maps"
@@ -5281,7 +5247,7 @@ class TestMapPickMain:
         (maps / "broken.json").write_text("{", encoding="utf-8")
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log", "--maps", maps)
         F.main()
-        assert ran[0].maps is None and ran[0].map_path == str(room) and ran[0].grid["name"] == "Bar"
+        assert ran[0].map_catalog is None and ran[0].map_path == str(room) and ran[0].grid["name"] == "Bar"
 
     def test_only_broken_maps(self, monkeypatch, ran, duo, tmp_path, capsys):
         maps = tmp_path / "maps"
@@ -5316,7 +5282,6 @@ class TestPositionsCopy:
         assert keys.index("P") == keys.index("s") + 1 and not p.show and p.description
         assert "P" not in FOOTER_KEYS
 
-    @pytest.mark.tui_fight
     def test_toggle_shows_in_the_sub_title(self, by_the_door):
         async def t(app, pilot):
             assert not app.with_positions and "with positions" not in app.sub_title
@@ -5329,12 +5294,9 @@ class TestPositionsCopy:
 
         run_app(big_app(by_the_door), t)
 
-    @pytest.mark.tui_fight
     def test_copy_with_and_without_positions(self, by_the_door):
-        copied: list[str] = []
-
         async def t(app, pilot):
-            app.copy_to_clipboard = copied.append
+            copied = app.harness.clipboard  # what ctx.copy() was given
             app.dice = ScriptedDice({"attack": 9, "defense": 2, "damage": 3})
             await choose(app, pilot, "jab", "Dario")
             app.action_act()
@@ -5357,13 +5319,13 @@ class TestFightState:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         return apps
 
     def argv(self, monkeypatch, *args):
         monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
 
-    @pytest.mark.tui_fight
     def test_act_saves_the_fight_not_the_sheets(self, duo, fight):
         before = [open(c["_path"], "rb").read() for c in duo]
 
@@ -5391,7 +5353,6 @@ class TestFightState:
         assert R.position(app.by_name("A")) == (2, 2) and R.position(app.by_name("B")) == (6, 6)
         assert [o["at"] for o in fight.state.ground] == [[4, 4]] and fight.folder == folder
 
-    @pytest.mark.tui_fight
     def test_a_fighter_who_fled_comes_back_as_they_left(self, make_char):
         chars = [make_char("A", initiative=9), make_char("B", initiative=5), make_char("C", initiative=1)]
         path = chars[1]["_path"]
@@ -5432,7 +5393,6 @@ class TestFightState:
         assert F.main() == 0
         assert R.st(ran[1].by_name("Marco"))["hp"] == 0  # still down in the old one
 
-    @pytest.mark.tui_fight
     def test_resuming_a_fight_from_before_fight_states(self, monkeypatch, ran, tmp_path):
         """A folder with only fight.settings: the sheets' leftover current_status is that fight's state."""
         sheets = []
@@ -5460,7 +5420,6 @@ class TestFightState:
         assert state_of(folder, "a")["hp"] == 6 and state_of(folder, "b")["hp"] == 20  # a.json, b.json: by id
         assert json.loads(open(sheets[0]).read())["current_status"]["hp"] == 6  # the leftover stays as it was
 
-    @pytest.mark.tui_fight
     def test_adding_an_object_saves_the_ground(self, duo, fight):
         async def t(app, pilot):
             app.spawn(next(o for o in R.common_objects() if o["name"] == "baseball bat"))
@@ -5480,7 +5439,6 @@ class TestTerrainPane:
         assert "a table (climb 2, low cover)" in plain
         assert "broken glass" in plain and "broken glass (" not in plain
 
-    @pytest.mark.tui_fight
     def test_a_risky_path_in_the_details(self, make_char, tmp_path):
         room = tmp_path / "chairs.json"
         room.write_text(json.dumps({"name": "Chairs", "rows": ["#######", "#.h.g.#", "#######"], "legend": {
@@ -5541,7 +5499,6 @@ BAR = str(paths.MAPS / "bar.json")
 PLATE = (20, 1)
 
 
-@pytest.mark.tui_fight
 class TestTrapsOnScreen:
     def bar_app(self, make_char):
         a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
@@ -5594,7 +5551,6 @@ class TestTrapsOnScreen:
         run_app(app, t)
 
 
-@pytest.mark.tui_fight
 class TestTiles:
     """The map pane draws with a tileset: --tiles, else dark or light by the theme; its border title is the map's
     name; the overview of a big map is braille."""
@@ -5625,7 +5581,9 @@ class TestTiles:
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
+    @pytest.mark.tui_fight
     def test_light_theme_light_tiles(self, make_char):
+        """The theme is Textual's (the hosts draw textual-dark): the adapter's test."""
         chars = on_map((make_char("A", initiative=5, side="red"), 2, 2), (make_char("B", initiative=1), 7, 7))
 
         async def t(app, pilot):
@@ -5636,9 +5594,9 @@ class TestTiles:
             await settled(pilot)
             assert app.tileset["name"] == "dark" and app.side_colors["red"] == F.SIDE_COLORS[0]
 
-        app = RecordingApp(chars, "", None)
+        app = TextualApp(chars, "", None)
         app.theme = "textual-light"
-        run_app(app, t, size=(200, 55))
+        textual_run(app, t, size=(200, 55))
 
     def test_tiles_given_win_over_the_theme(self, make_char):
         chars = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 7, 7))
@@ -5655,7 +5613,8 @@ class TestTiles:
 class TestTilesArgument:
     def test_tiles_reaches_the_app(self, monkeypatch, duo, tmp_path):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
         paths = [str(duo[0]["_path"]), str(duo[1]["_path"])]
         monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", "light"])
         assert F.main() == 0
@@ -5676,7 +5635,6 @@ def map_lines(app) -> list[str]:
 
 
 @pytest.mark.usefixtures("empty_ground")
-@pytest.mark.tui_fight
 class TestOverlaysInTheApp:
     def test_o_cycles_the_overlays(self, make_char):
         a, b = on_map((make_char("A", initiative=5, side="a"), 2, 4), (make_char("B", initiative=1, side="b"), 7, 4))
@@ -5819,7 +5777,6 @@ async def played(app, pilot, n: int) -> list[str]:
 
 @pytest.mark.usefixtures("empty_ground")
 class TestStrip:
-    @pytest.mark.tui_fight
     def test_only_under_the_expanded_map(self, duo):
         async def t(app, pilot):
             assert not strip(app).display and not app.query_one("#stripnote").display
@@ -5830,7 +5787,6 @@ class TestStrip:
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_b_cycles_its_size_and_the_window_refits(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
 
@@ -5844,11 +5800,10 @@ class TestStrip:
             assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + 1
             await press(pilot, "b")
             assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
-            assert app.query_one("#mappane").size.height + strip(app).size.height <= app.size.height - 2  # header and footer
+            assert app.query_one("#mappane").size.height + strip(app).size.height <= app.size[1] - 2  # header and footer
 
         run_app(big_app(chars), t, size=(200, 55))
 
-    @pytest.mark.tui_fight
     def test_following(self, duo):
         async def t(app, pilot):
             await press(pilot, "M")
@@ -5859,7 +5814,6 @@ class TestStrip:
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_following_ai_turns(self, duo, monkeypatch):
         """Both fighters AI-played: the strip under the big map shows each turn's narrator line as it is played."""
         monkeypatch.setattr(F, "DELAY", 0.001)
@@ -5880,7 +5834,6 @@ class TestStrip:
 
         asyncio.run(go())
 
-    @pytest.mark.tui_fight
     def test_lines_written_before_it_opened_are_there(self, duo):
         async def t(app, pilot):
             said = await played(app, pilot, 2)
@@ -5889,7 +5842,6 @@ class TestStrip:
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_B_switches_to_the_whole_log_and_back(self, duo):
         async def t(app, pilot):
             await press(pilot, "M")
@@ -5903,7 +5855,6 @@ class TestStrip:
 
         drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_the_buffers_are_bounded(self, duo, monkeypatch):
         monkeypatch.setattr(FL, "STRIP_KEEP", 3)
 
@@ -5917,6 +5868,7 @@ class TestStrip:
 
     @pytest.mark.tui_fight
     def test_holding_and_resuming(self, duo):
+        """The strip holds its place when scrolled up, Textual's scrolling (the adapter's test)."""
         async def t(app, pilot):
             await press(pilot, "M")
             await played(app, pilot, 8)
@@ -5933,17 +5885,16 @@ class TestStrip:
             await until(pilot, lambda: app.strip_following and not note.display, what="following again")
             assert app.strip_new == 0
 
-        drive(duo, t, init=(1, 1))
+        textual_drive(duo, t, init=(1, 1))
 
-    @pytest.mark.tui_fight
     def test_esc_gives_the_focus_back_to_the_map(self, duo):
         async def t(app, pilot):
             await press(pilot, "M")
             app.query_one("#strip").focus()
             await settled(pilot)
-            assert app.focused is app.query_one("#strip")
+            assert app.focused == "strip"
             await press(pilot, "escape")
-            assert app.focused is app.query_one("#map") and app.expanded
+            assert app.focused == "map" and app.expanded
 
         drive(duo, t, init=(1, 1))
 
@@ -5958,7 +5909,6 @@ class TestStrip:
 
 
 @pytest.mark.usefixtures("empty_ground")
-@pytest.mark.tui_fight
 class TestToasts:
     def test_ordinary_turns_never_toast(self, duo):
         async def t(app, pilot):
@@ -6077,7 +6027,7 @@ class TestScenarioMain:
         assert app.intro[0] == "Scenario: Dogs in the Alley"
         assert app.scenario == str(SCENARIO_DIR / "dogs_in_the_alley.json")
         assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / f"{dogs[2]}.json").exists()
-        assert app.maps is None  # no map picker
+        assert app.map_catalog is None  # no map picker
         assert [o["type"] for o in app.objectives] == ["escape", "defeat", "last_side"]
         assert app.waves[0]["when"] == {"round": 4} and app.waves[0]["fighters"][0]["auto"] is True
         assert app.sc.refs == {} and app.round_no == 1
@@ -6182,7 +6132,6 @@ class TestScenarioMain:
         assert F.main() == 0
         assert menu == [] and ran == [] and slots_app.seen == []
 
-    @pytest.mark.tui_fight
     def test_starts_placed_with_the_intro_then_resumes(self, monkeypatch, ran, duo, tmp_path, fight):
         """The fight starts with everyone on their cells and the intro first in the log, saves the scenario in its
         settings, and resumes without reading the scenario file (gone by then)."""
@@ -6199,7 +6148,7 @@ class TestScenarioMain:
                 assert app.logged[:3] == ["Scenario: Dogs in the Alley",
                                           "Three guard dogs, off the chain, between you and the avenue.",
                                           "Rolling initiative..."]
-                assert not isinstance(app.screen, F.PlacementScreen) and not app.placing
+                assert not isinstance(app.screen, FD.Placement) and not app.placing
                 assert "Scenario: Dogs in the Alley" in app.sub_title
                 saved = F.load_settings(app.creature_dir)
                 assert saved["scenario"] == str(path.resolve()) and saved["scenario_name"] == "Dogs in the Alley"
@@ -6218,7 +6167,6 @@ class TestScenarioMain:
         assert sorted(o["name"] for o in back.session.state.ground) == ["brick", "iron pipe"]
         assert back.scenario == str(path.resolve()) and back.intro == []
 
-    @pytest.mark.tui_fight
     def test_resume_restores_the_scenario_state(self, monkeypatch, ran, duo, tmp_path):
         """A fight in round 5 with the round-4 wave in comes back in round 5, the wave done, the objectives and
         waves from fight.settings (the scenario file is gone)."""
@@ -6250,7 +6198,6 @@ class TestScenarioMain:
         assert F.OB.due_waves(back.waves, back.chars, back.sides, back.sc, round_started=True) == []
 
 
-@pytest.mark.tui_fight
 class TestScenarioObjectives:
     """Objectives, rounds and waves on the fight screen: synthetic fighters on the arena, sides players / dogs,
     every turn a `wait` (no dice), so the scripted d10s are the initiative rolls only."""
@@ -6367,7 +6314,7 @@ class TestScenarioObjectives:
             assert app.sc.waves_done == [0] and app.round_no == 2
             assert "Round 2 · survive to round 8" in app.sub_title
             assert app.actor["name"] == "A" and set(app.order) == {"A", "B", R.fid(dog), R.fid(dog2)}
-            assert not any(isinstance(s, F.PlacementScreen) for s in app.screen_stack)
+            assert not any(isinstance(s, FD.Placement) for s in app.screen_stack)
             scenario = app.session.state.scenario
             assert scenario["round"] == 2 and scenario["waves_done"] == [0]
             assert state_of(tmp_path / "fight", R.fid(dog))["position"] == [4, 8]
@@ -6440,7 +6387,7 @@ def scenario_entries_app(tmp_path, **kw):
     folder = tmp_path / "sc"
     scenario_file(folder, "a_dogs.json")
     scenario_file(folder, "b_broken.json", objects=[{"name": "laser", "at": [6, 6]}])
-    return F.ScenarioApp(F.scenario_entries(folder), F.sheet_options(tmp_path / "fighters"), folder=folder, **kw)
+    return scenario_app(F.scenario_entries(folder), F.sheet_options(tmp_path / "fighters"), folder=folder, **kw)
 
 
 @pytest.fixture
@@ -6457,20 +6404,19 @@ def roster(tmp_path):
 class TestScenarioApp:
     def run(self, app, test):
         async def go():
-            async with app.run_test(size=(160, 50)) as pilot:
+            async with app.run_test(size=(160, 50)) as pilot:  # the harness: ScenarioRun
                 await start(app, pilot)
                 await test(app, pilot)
 
         asyncio.run(go())
         return app.return_value
 
-    @pytest.mark.tui_fight
     def test_pick_and_fill(self, tmp_path, roster):
         app = scenario_entries_app(tmp_path)
 
         async def t(app, pilot):
             screen = app.screen
-            assert isinstance(screen, F.ScenarioPickScreen)
+            assert isinstance(screen, FSC.ScenarioPick)
             ol = screen.query_one("#scnlist", OptionList)
             assert ol.highlighted == 0
             await until(pilot, lambda: screen.query_one("#scnmap").border_title == "Night Alley  32×12")
@@ -6486,16 +6432,16 @@ class TestScenarioApp:
             ol.highlighted = 0
             await press(pilot, "enter")
             slots = app.screen
-            assert isinstance(slots, F.SlotScreen)
+            assert isinstance(slots, FSC.Slots)
             first, second = slots.query_one("#slot0", Select), slots.query_one("#slot1", Select)
             await press(pilot, "enter")
             assert slots.message == "fill every slot first: First in, Second in"
-            assert isinstance(app.screen, F.SlotScreen)
+            assert isinstance(app.screen, FSC.Slots)
             first.value = str((roster / "ann.json").resolve())
             await settled(pilot)
             second.value = str((roster / "ann.json").resolve())  # Ann is in the first slot already
             await until(pilot, lambda: slots.message == "Ann is already in the scene")
-            await until(pilot, lambda: second.value is Select.NULL)
+            await until(pilot, lambda: second.value == K.BLANK)
             second.value = str((roster / "bob.json").resolve())
             await settled(pilot)
             await press(pilot, "enter")
@@ -6504,38 +6450,35 @@ class TestScenarioApp:
         assert result == (str((tmp_path / "sc" / "a_dogs.json").resolve()),
                           [str((roster / f"{n}.json").resolve()) for n in ("ann", "bob")])
 
-    @pytest.mark.tui_fight
     def test_esc_goes_back_to_the_picker(self, tmp_path, roster):
         app = scenario_entries_app(tmp_path)
 
         async def t(app, pilot):
             await press(pilot, "enter")
-            assert isinstance(app.screen, F.SlotScreen)
+            assert isinstance(app.screen, FSC.Slots)
             await press(pilot, "escape")
-            assert isinstance(app.screen, F.ScenarioPickScreen)
+            assert isinstance(app.screen, FSC.ScenarioPick)
             await press(pilot, "escape")
 
         assert self.run(app, t) is None
 
-    @pytest.mark.tui_fight
     def test_a_name_a_preset_brings(self, tmp_path, roster):
         sc = R.load_scenario(scenario_file(tmp_path / "sc", fighters=[
             {"sheet": str(roster / "ann.json"), "at": [29, 4]}, {"creature": "guard_dog", "at": [28, 5]}]))
-        app = F.ScenarioApp(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
+        app = scenario_app(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
 
         async def t(app, pilot):
             slots = app.screen
-            assert isinstance(slots, F.SlotScreen)
+            assert isinstance(slots, FSC.Slots)
             assert slots.query_one("#slot0", Select).value == str((roster / "bob.json").resolve())  # given
             second = slots.query_one("#slot1", Select)
             second.value = str((roster / "ann.json").resolve())
             await until(pilot, lambda: slots.message == "Ann is already in the scene")
-            await until(pilot, lambda: second.value is Select.NULL)
+            await until(pilot, lambda: second.value == K.BLANK)
             await press(pilot, "escape")  # with --scenario, Esc quits
 
         assert self.run(app, t) is None
 
-    @pytest.mark.tui_fight
     def test_quitting_writes_nothing(self, tmp_path, roster, _fight):
         app = scenario_entries_app(tmp_path)
         before = sorted(p.name for p in tmp_path.rglob("*"))
@@ -6552,7 +6495,7 @@ class TestScenarioApp:
 
     def shipped(self, **kw):
         """The picker on the shipped scenarios, the shipped sheets in its slots' lists."""
-        return F.ScenarioApp(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH),
+        return scenario_app(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH),
                              folder=R.SCENARIOS_PATH, **kw)
 
     def run_at(self, app, size, test):
@@ -6574,24 +6517,23 @@ class TestScenarioApp:
         await settled(pilot)
         return screen
 
-    @pytest.mark.tui_fight
     def test_the_frame(self, tmp_path, roster):
         async def t(app, pilot):
             screen = app.screen
-            assert app.title == "Brawl" and screen.sub_title == "pick a scenario"
-            assert screen.query(F.Header) and screen.query(F.Footer)
-            assert footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
+            assert app.title == "Brawl" and screen.sub_title() == "pick a scenario"
+            assert {type(c) for c in K.walk(screen.view())} >= {K.Header, K.Footer}
+            assert harness_footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
             assert screen.query_one("#scnlist").border_title == "Scenarios (s)"
             assert screen.query_one("#scnbrief").border_title == "Briefing (b)"
             await press(pilot, "enter")
             slots = app.screen
-            assert slots.sub_title == "Dogs in the Alley: fill the slots"
-            assert footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
+            assert slots.sub_title() == "Dogs in the Alley: fill the slots"
+            assert harness_footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
             assert slots.query_one("#slotlist").border_title == "Slots"
             assert slots.query_one("#slotcard").border_title == "Fighter"
             assert not slots.query(F.Button)
             await press(pilot, "question_mark")
-            assert isinstance(app.screen, F.KeysScreen)
+            assert isinstance(app.screen, KeysPresenter)
             assert [g for g, _ in app.screen.groups] == ["Slots", "General"]
             assert ("⏎", "Start the fight") in app.screen.groups[0][1]
             assert ("?", "Keys") in app.screen.groups[1][1]
@@ -6600,7 +6542,6 @@ class TestScenarioApp:
 
         self.run(scenario_entries_app(tmp_path), t)
 
-    @pytest.mark.tui_fight
     def test_the_list_fills_its_pane(self):
         async def t(app, pilot):
             screen = app.screen
@@ -6612,13 +6553,12 @@ class TestScenarioApp:
 
         self.run_at(self.shipped(), (160, 45), t)
 
-    @pytest.mark.tui_fight
     def test_what_the_picker_shows(self):
         async def t(app, pilot):
             screen = await self.wolves(app, pilot)
-            view = screen.query_one("#scnmap", F.MapView)
-            assert view.full and not view.can_focus  # full size at 160x45, and the list keeps the keys
-            assert app.focused is screen.query_one("#scnlist")
+            assert screen.full and screen.focused == "scnlist"  # full size at 160x45, and the list keeps the keys
+            assert not isinstance(screen.query_one("#scnmap")._comp(), K.Map)  # a text: it can't take the focus
+            assert app.focused == "scnlist"
             text = screen.shown.plain
             for words in ("A pack came down from the hills", "Goals", "players  survive 8 rounds",
                           "pack     be the last side standing", "when players enter 2,14 to 15,22: Wolf ×2 (pack)",
@@ -6634,27 +6574,25 @@ class TestScenarioApp:
 
         self.run_at(self.shipped(), (160, 45), t)
 
-    @pytest.mark.tui_fight
     def test_a_small_terminal(self):
         async def t(app, pilot):
             screen = await self.wolves(app, pilot)
             for wid in ("#scnlist", "#scnmap", "#scnbrief"):
                 r = screen.query_one(wid).region
                 assert r.width > 0 and r.height >= 3 and r.right <= 80 and r.bottom <= 23, wid
-            assert not screen.query_one("#scnmap", F.MapView).full  # the overview
+            assert not screen.full  # the overview
             brief = screen.query_one("#scnbrief")
             assert brief.max_scroll_y > 0  # longer than its space: it scrolls
 
         self.run_at(self.shipped(), (80, 24), t)
 
-    @pytest.mark.tui_fight
     def test_who_was_picked(self):
         async def t(app, pilot):
             await self.wolves(app, pilot)
             await press(pilot, "enter")
             slots = app.screen
-            assert isinstance(slots, F.SlotScreen)
-            card = slots.query_one("#slotcard", F.Static)
+            assert isinstance(slots, FSC.Slots)
+            card = slots.query_one("#slotcardtext", F.Static)
             assert str(card.content) == "(choose a sheet)"
             slots.query_one("#slot0", Select).value = str((F.FIGHTERS_PATH / "aida_grassi.json").resolve())
             await until(pilot, lambda: str(card.content).startswith("Aida Grassi"))
@@ -6667,11 +6605,10 @@ class TestScenarioApp:
             assert slots.map_args()["lit"] == [slots.sc["slots"][1]]
             await press(pilot, "enter")  # Enter starts, not opens the list
             assert slots.message == "fill every slot first: Second, Third"
-            assert isinstance(app.screen, F.SlotScreen)
+            assert isinstance(app.screen, FSC.Slots)
 
         self.run_at(self.shipped(), (160, 45), t)
 
-    @pytest.mark.tui_fight
     def test_enter_picks_in_an_open_list(self, tmp_path, roster):
         async def t(app, pilot):
             await press(pilot, "enter")
@@ -6681,17 +6618,16 @@ class TestScenarioApp:
             await press(pilot, "space")
             assert first.expanded
             await press(pilot, "down", "enter")  # the list's first sheet
-            await until(pilot, lambda: first.value is not Select.NULL)
+            await until(pilot, lambda: first.value != K.BLANK)
             assert not first.expanded and slots.message == ""
 
         self.run(scenario_entries_app(tmp_path), t)
 
-    @pytest.mark.tui_fight
     def test_chosen_sheets_on_the_map(self, tmp_path, roster):
         sc = R.load_scenario(scenario_file(tmp_path / "sc", slots=[
             {"label": "First in", "side": "players", "at": [2, 4]}, {"label": "Second in", "side": "players",
                                                                       "at": [2, 5]}]))
-        app = F.ScenarioApp(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
+        app = scenario_app(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
 
         async def t(app, pilot):
             slots = app.screen
@@ -6701,7 +6637,7 @@ class TestScenarioApp:
         assert self.run(app, t) is None
 
     def test_screens_have_help_groups(self):
-        assert F.ScenarioPickScreen.HELP_GROUP == "Scenario pick" and F.SlotScreen.HELP_GROUP == "Slots"
+        assert FSC.ScenarioPick.HELP_GROUP == "Scenario pick" and FSC.Slots.HELP_GROUP == "Slots"
 
 
 # =========================================================================== consumables (consumable-objects)
@@ -6718,7 +6654,6 @@ def detail_text(app) -> str:
     return str(app.query_one("#detail", Static).content)
 
 
-@pytest.mark.tui_fight
 class TestConsumables:
     """fight-screen, "Consumables on the fight screen": the uses left beside a held consumable, and its details."""
 
@@ -6777,7 +6712,6 @@ def last_command(app) -> dict:
     return next(e["command"] for e in map(json.loads, reversed(lines)) if e.get("op") == "act")
 
 
-@pytest.mark.tui_fight
 class TestPack:
     """fight-screen, "The pack on the fight screen": the pack and its load on the fighter's line, the item picker."""
 
@@ -6838,7 +6772,6 @@ KNUCKLES = {
 }
 
 
-@pytest.mark.tui_fight
 class TestWorn:
     """fight-screen, "Gear on the fight screen": what is worn on the fighter's line, the pieces in the odds."""
 

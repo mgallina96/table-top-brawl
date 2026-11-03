@@ -11,10 +11,13 @@ import json
 import pytest
 from conftest import ScriptedDice, always
 from fights import fight as F
+from fights.present.fight import screens as FD
+from fights.present import scenario as FSC
+from fights.present.presenter import KeysPresenter
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from test_fight import RecordingApp, cell_style, cell_text, on_map
-from tui import press, settled, start, until
+from fight_harness import press, settled, start, until
 
 
 # =========================================================================== the fight map
@@ -34,7 +37,6 @@ def test_the_cyclops_on_the_map(make_char):
     assert "#ff0000" in cell_style(text, g, 5, 5)
 
 
-@pytest.mark.tui_fight
 def test_the_cursor_on_any_cell_targets_it(make_char):
     a, cy = make_char("A", initiative=5), make_char("Cyclops", size="large", initiative=1)
     on_map((a, 2, 2), (cy, 5, 5))
@@ -57,7 +59,6 @@ def test_the_cursor_on_any_cell_targets_it(make_char):
     asyncio.run(go())
 
 
-@pytest.mark.tui_fight
 def test_placing_the_cyclops(make_char, tmp_path):
     """The placement cursor on 7,2 for a cyclops with a wall at 8,3: the footprint shows refused, Enter says why."""
     rows = ["." * 12] * 8
@@ -70,7 +71,7 @@ def test_placing_the_cyclops(make_char, tmp_path):
     app.dice = ScriptedDice({"initiative": always(5)})
 
     async def t(app, pilot):
-        await until(pilot, lambda: isinstance(app.screen, F.PlacementScreen))
+        await until(pilot, lambda: isinstance(app.screen, FD.Placement))
         screen = app.screen
         assert screen.current is cy
         view = screen.query_one("#placemap", F.MapView)
@@ -88,7 +89,7 @@ def test_placing_the_cyclops(make_char, tmp_path):
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
-            await start(app, pilot, screen=F.PlacementScreen)
+            await start(app, pilot, screen=FD.Placement)
             await t(app, pilot)
 
     asyncio.run(go())

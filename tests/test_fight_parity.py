@@ -20,14 +20,15 @@ from parity import differences, report, textual_cells
 from tui import press, settled, start
 
 SIZES = [(160, 45), (120, 40), (100, 30)]
+ALLEY = str(R.MAPS_PATH / "alley.json")
 PLACES = ("--place", "Zoie Ross=2,5", "--place", "Aida Grassi=3,5")  # side by side: the jab lands
 
 
-def setup_of(tmp_path, n: int, *extra: str) -> FS.FightSetup:
+def setup_of(tmp_path, n: int, *extra: str, alley: bool = True) -> FS.FightSetup:
     """The fixture duo on the Night Alley, seed 3, in its own fight folder (`n`); `extra`: more options."""
     p = F.parser()
-    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--map", str(R.MAPS_PATH / "alley.json"),
-                         "--logs", str(tmp_path / f"logs{n}"), "--seed", "3", *extra])
+    given = list(extra) if not alley else ["--map", ALLEY, *extra]
+    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--logs", str(tmp_path / f"logs{n}"), "--seed", "3", *given])
     F.apply_setting(p, args)
     F._apply_paths(p, args)
     return FS.fight_setup(p, args)
@@ -39,14 +40,14 @@ def jab(fight) -> None:
     fight.actions.rebuild_actions()
 
 
-def textual_fight(tmp_path, size, keys, *, jabbed: bool) -> list:
+def textual_fight(tmp_path, size, keys, *, jabbed: bool, extra=PLACES, alley=True) -> list:
     """FightApp's screen as cells after `keys` (and a jab played first when `jabbed`)."""
-    app = F.FightApp(**setup_of(tmp_path, 1, *PLACES))
+    app = F.FightApp(**setup_of(tmp_path, 1, *extra, alley=alley))
     out = {}
 
     async def go():
         async with app.run_test(size=size) as pilot:
-            await start(app, pilot)
+            await start(app, pilot, screen=F.PresenterModal)  # a fight on its map picker or placement starts there
             if jabbed:
                 jab(app)
                 await press(pilot, "x")
@@ -59,9 +60,9 @@ def textual_fight(tmp_path, size, keys, *, jabbed: bool) -> list:
     return out["cells"]
 
 
-def presenter_fight(tmp_path, size, keys, *, jabbed: bool) -> list:
+def presenter_fight(tmp_path, size, keys, *, jabbed: bool, extra=PLACES, alley=True) -> list:
     """FightPresenter's screen on the web host (its layout and renderer) after the same."""
-    session = WH.Session(FightProgram(setup_of(tmp_path, 2, *PLACES)), size)
+    session = WH.Session(FightProgram(setup_of(tmp_path, 2, *extra, alley=alley)), size)
     if jabbed:
         jab(session.presenter)
         session.handle({"type": "key", "key": "x"})
@@ -117,3 +118,75 @@ def test_the_dialogs(tmp_path, keys):
         bar = h.layout().of("spawnlist").scrollbar.x  # the list's scrollbar column
         left = [d for d in left if d[0] != bar]
     assert not left, report(want, got, limit=20)
+
+
+@pytest.mark.tui_fight
+@pytest.mark.parametrize("keys", [("g",), ("g", "tab", "enter"), ("f",), ("f", "down", "d")], ids="-".join)
+def test_the_sides_and_the_roster(tmp_path, keys):
+    """web-fight, "The sides screen with a select open": the sides screen (a lethality's list open) and the roster
+    dialog over the fight: Textual's cells."""
+    want = textual_fight(tmp_path, (160, 45), keys, jabbed=False)
+    got = presenter_fight(tmp_path, (160, 45), keys, jabbed=False)
+    assert not differences(want, got), report(want, got, limit=20)
+
+
+PICKER = ()  # no --map, no --place: a fresh fight opens on the map picker
+PLACING = ("--place", "Zoie Ross=2,5")  # on the alley, Aida Grassi left to place
+
+
+@pytest.mark.tui_fight
+@pytest.mark.parametrize(
+    ("extra", "keys"),
+    [(PICKER, ()), (PICKER, ("down", "down")), (PLACING, ()), (PLACING, ("left", "up"))],
+    ids=["picker", "picker-down", "placement", "placement-moved"],
+)
+def test_the_map_picker_and_placement(tmp_path, extra, keys):
+    """The map picker (its preview) and the placement screen over the fight: Textual's cells."""
+    alley = extra is not PICKER
+    want = textual_fight(tmp_path, (160, 45), keys, jabbed=False, extra=extra, alley=alley)
+    got = presenter_fight(tmp_path, (160, 45), keys, jabbed=False, extra=extra, alley=alley)
+    assert not differences(want, got), report(want, got, limit=20)
+
+
+def scenario_cells_textual(size, keys, **kw) -> list:
+    """ScenarioApp's screen as cells after `keys`."""
+    app = F.ScenarioApp(**kw)
+    out = {}
+
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await start(app, pilot)
+            for k in keys:
+                await press(pilot, k)
+            await settled(pilot)
+            out["cells"] = textual_cells(app)
+
+    asyncio.run(go())
+    return out["cells"]
+
+
+def scenario_cells_web(size, keys, **kw) -> list:
+    """The same program on the web host."""
+    from fights.present.map.draw import load_tileset
+    from fights.present.scenario import ScenarioProgram
+
+    tiles = kw.pop("tiles", None)
+    session = WH.Session(ScenarioProgram(**kw, tileset=load_tileset(tiles or "dark")), size)
+    for k in keys:
+        session.handle({"type": "key", "key": k})
+    return session.draw()[0].cells
+
+
+@pytest.mark.tui_fight
+@pytest.mark.parametrize("keys", [(), ("down", "down"), ("enter",), ("enter", "tab", "tab")], ids="-".join)
+def test_the_scenario_picker_and_the_slots(keys):
+    """web-fight, "The slot screen": the scenario picker and the slot screen of the shipped scenarios, a slot
+    focused: Textual's cells."""
+    kw = {
+        "entries": F.scenario_entries(R.SCENARIOS_PATH),
+        "fighters": F.sheet_options(F.FIGHTERS_PATH),
+        "folder": R.SCENARIOS_PATH,
+    }
+    want = scenario_cells_textual((160, 45), keys, **kw)
+    got = scenario_cells_web((160, 45), keys, **kw)
+    assert not differences(want, got), report(want, got, limit=20)

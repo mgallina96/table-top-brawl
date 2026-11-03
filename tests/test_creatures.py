@@ -17,7 +17,7 @@ from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from conftest import ScriptedDice, action, common, initiative, saved_grapples, saved_status, spawn_creature, rec, Events, use_grid
-from tui import press, settled, start
+from fight_harness import press, settled, start
 
 HIT = {"attack": 6, "defense": 5}
 
@@ -396,7 +396,6 @@ def drive(chars, test, init=(), creature_dir=None):
     return app
 
 
-@pytest.mark.tui_fight
 class TestTUI:
     def test_spawning_two_wolves(self, make_char, den):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)

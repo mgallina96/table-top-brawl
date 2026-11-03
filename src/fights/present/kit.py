@@ -40,6 +40,7 @@ STYLE_KEYS = frozenset(
         "display",
         "color",
         "background",
+        "background-tint",
         "text-style",
         "border",
         "border-top",

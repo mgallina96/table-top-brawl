@@ -13,7 +13,6 @@ names this module re-exports (`saved_runs()`, `run_label()`, `Choice`, ...).
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import copy
 from typing import TYPE_CHECKING, ClassVar, NoReturn
@@ -23,6 +22,7 @@ from textual.actions import SkipAction
 from fights import fight as F
 from fights.engine import settings as SET
 from fights.present import layout as L
+from fights.present.loop import choice_args, errors_raised  # re-exported: FS.choice_args, FS.errors_raised
 from fights.present.start import screens as PS
 
 # the menu's data, re-exported from where it lived before the presenters (FS.saved_runs(), FS.Choice, ...)
@@ -67,6 +67,7 @@ from fights.present.start.runs import (
 from fights.ui.presenter_host import PresenterApp, textual_binding
 
 if TYPE_CHECKING:
+    import argparse
     from collections.abc import Iterator
     from pathlib import Path
 
@@ -151,41 +152,6 @@ class StartApp(PresenterApp):
 
 
 # ---------------------------------------------------------------------------- the loop
-
-
-def choice_args(args: argparse.Namespace, choice: Choice) -> argparse.Namespace:
-    """The command line's arguments for `choice`.
-
-    A copy of `args` with --resume, the sheets and --creature, --tournament or --campaign set (the paths change what
-    they get, so the menu's own are never touched).
-    """
-    run = argparse.Namespace(**{k: copy.copy(v) for k, v in vars(args).items()})
-    if choice.kind == RESUME:
-        run.resume = choice.path
-    elif choice.kind == FIGHT:
-        run.files = list(choice.sheets)
-        run.creature = [*run.creature, *choice.creatures]
-    elif choice.kind == TOURNAMENT:
-        run.tournament = choice.path
-    elif choice.kind == CAMPAIGN:
-        run.campaign = choice.path
-    elif choice.kind == WORLD:
-        run.world = choice.path
-    return run
-
-
-@contextlib.contextmanager
-def errors_raised(p: argparse.ArgumentParser) -> Iterator[None]:
-    """While it lasts, `p.error()` raises SystemExit with its message (no usage printed, no exit status 2)."""
-
-    def error(message: str) -> NoReturn:
-        raise SystemExit(message)
-
-    p.error = error
-    try:
-        yield
-    finally:
-        del p.error
 
 
 def run_choice(p: argparse.ArgumentParser, args: argparse.Namespace, choice: Choice) -> str:

@@ -16,7 +16,7 @@ from textual.widgets import OptionList
 
 from fights.engine import resolve as R
 from conftest import ScriptedDice, common, rec, put
-from tui import settled, start
+from fight_harness import settled, start
 
 
 
@@ -124,7 +124,6 @@ class TestCLI:
         assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
 
 
-@pytest.mark.tui_fight
 class TestTUI:
     def test_contests_are_logged(self, make_char):
         a, b = make_char("A", initiative=0), make_char("B", initiative=9)

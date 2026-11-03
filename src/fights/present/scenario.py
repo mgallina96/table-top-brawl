@@ -1,11 +1,12 @@
 """The scenario screens' Textual-free helpers: a scenario's map with its slots lit, its briefing, the panes' rows.
 
-Moved from `fights.fight` (web-fight), which re-exports every name; the scenario picker's and the slot screen's
-presenters come here in the second part of the change.
+Moved from `fights.fight` (web-fight), which re-exports every name; and the scenario picker's and the slot screen's
+presenters (ScenarioPick, Slots, their program ScenarioProgram), which ScenarioApp draws in Textual.
 """
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,7 +15,12 @@ from rich.text import Text
 from fights.engine import objectives as OB
 from fights.engine import playout as PO
 from fights.engine import resolve as R
-from fights.engine.fightfiles import sheet_name
+from fights.engine.fightfiles import NBSP, map_file, sheet_card, sheet_name
+from fights.present import behave as BH
+from fights.present import events as EV
+from fights.present import keys as KY
+from fights.present import kit as K
+from fights.present.presenter import Presenter, Program
 from fights.present.map.draw import NO_SIDE_COLOR, Look, map_text, overview_text, palette_of, side_color
 
 if TYPE_CHECKING:
@@ -281,3 +287,448 @@ def bottom_rows(height: int, width: int, need: int, grid: dict | None) -> int:
         if left >= min(need, BRIEF_MIN):
             return min(need, left)
     return max(3, min(need, height // 2))
+
+
+def text_lines(text: str, width: int) -> int:
+    """How many rows `text` takes wrapped at `width` columns (one per line at least)."""
+    return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
+
+
+def preset_names(sc: dict) -> list[str]:
+    """The names of the sheets a scenario's presets bring (creatures get unique names when spawned), NPCs' too."""
+    named = [f["name"] for f in sc["fighters"] if f.get("npc")]
+    return named + [n for f in sc["fighters"] if f.get("sheet") and not f.get("npc") and (n := sheet_name(f["sheet"]))]
+
+
+# ---------------------------------------------------------------------------- the picker and the slot screen
+
+TITLE = "Brawl"
+SCREEN = (160, 45)  # a screen's size until the host says (Resized)
+MAP_PANE = "scnmappane"  # the scenario screens' map pane (its title the map's name and size) and the map in it
+MAP = "scnmap"
+MAP_PANE_STYLE = {"width": "1fr", "height": "1fr", "border": "round $primary", "padding": "0 1"}
+MSG_STYLE = {"height": "auto", "color": "$warning", "padding": "0 1"}
+PICK_PANELS = (KY.Panel("scnlist", "Scenarios", "s"), KY.Panel("scnbrief", "Briefing", "b"))
+
+
+class ScenarioPanes(Presenter):
+    """What the picker and the slot screen share: the map pane over a bottom pane, in the fight screen's frame.
+
+    The left column is 2/7 of the screen's width within `LEFT_W`; the bottom pane (`bottom_text`, with its border)
+    is sized by bottom_rows(); the map is drawn in what is left (scenario_map(): at full size when it fits, else the
+    overview), titled with the map's name and size. The arithmetic is the view's, from the screen's size.
+    """
+
+    LEFT_W = (20, 32)  # the left pane's width: 2/7 of the screen's, within these
+
+    def __init__(self, tileset: dict | str | None = None) -> None:
+        """No scenario shown yet; `tileset`: the map's look."""
+        super().__init__()
+        self.tileset = tileset
+        self.grid: dict | None = None
+        self.bottom_text: Text = Text("")
+        self.full = False  # the map shown at full size (else its overview)
+
+    def map_args(self) -> dict | None:
+        """scenario_map()'s keywords (sc, stubs, lit, colors) for the screen's scenario; None: nothing to draw."""
+        raise NotImplementedError
+
+    def say(self, text: str) -> None:
+        """Show `text` on the message line (shown only when there is one)."""
+        self.message = text
+
+    def sizes(self) -> tuple[int, int, int, int]:
+        """(the left column's width, the right column's width and height, the bottom pane's rows)."""
+        cols, rows = self.size or SCREEN
+        lo, hi = self.LEFT_W
+        left = max(lo, min(hi, cols * 2 // 7))
+        width, height = max(1, cols - left), max(1, rows - 2 - (1 if self.message else 0))
+        need = text_lines(self.bottom_text.plain, max(1, width - 4)) + 2
+        return left, width, height, bottom_rows(height, width, need, self.grid)
+
+    def map_pane(self, width: int, rows: int) -> K.Pane:
+        """The map pane, `width` x `rows` with its border: the scenario's map drawn in it, titled."""
+        args = self.map_args() if self.grid is not None else None
+        text, title = Text(""), ""
+        if args is not None and self.grid is not None:
+            sc = args.pop("sc")
+            text, self.full = scenario_map(
+                sc, self.grid, max(1, width - 4), max(1, rows - 2), tileset=self.tileset, **args
+            )
+            title = f"{self.grid['name']}  {self.grid['w']}×{self.grid['h']}"
+        return K.Pane(
+            title=title,
+            body=(K.Static(text, id=MAP, style={"width": "1fr", "height": "1fr", "content-align": "center middle"}),),
+            id=MAP_PANE,
+            classes="",
+            style=MAP_PANE_STYLE,
+        )
+
+    def frame(self, left: K.Component, bottom: K.Component, right_id: str, panes_id: str) -> K.Root:
+        """The header, the left pane beside the map over `bottom`, the message line and the footer."""
+        _, _, height, rows = self.sizes()
+        return K.Root(
+            K.Header(title=TITLE, sub_title=self.sub_title()),
+            K.Row(
+                left,
+                K.Column(
+                    self.map_pane(self.sizes()[1], height - rows),
+                    bottom,
+                    id=right_id,
+                    style={"width": "1fr", "height": "1fr"},
+                ),
+                id=panes_id,
+                style={"height": "1fr"},
+            ),
+            K.Static(self.message, id=self.MSG, style=MSG_STYLE | ({} if self.message else {"display": "none"})),
+            K.Footer(),
+        )
+
+    MSG = "scnmsg"
+
+    def sub_title(self) -> str:
+        """The header's sub-title: the screen's purpose."""
+        return ""
+
+
+class ScenarioPick(ScenarioPanes):
+    """The scenario picker (the start menu's New scenario), in the fight screen's frame.
+
+    The `Scenarios` pane (two lines a scenario: the name, then the presets' sides and the slot count; broken ones
+    dimmed "unusable"), and on the right the highlighted one's map (its slots lit) over the `Briefing` pane
+    (scenario_briefing(), scrolling). Enter (or a click) on a usable one opens the slot screen; on a broken one it
+    says why and stays. Esc or ctrl+q quit (nothing written).
+    """
+
+    HELP_GROUP = "Scenario pick"
+    PANELS = PICK_PANELS
+    BINDINGS = (
+        KY.Binding("enter", "play", "Play", tooltip="Fill the highlighted scenario's slots", priority=True),
+        KY.Binding("escape", "leave", "Quit"),  # not the app's `quit` (its own row in the footer, as Textual's)
+        *KY.panel_bindings(PICK_PANELS),
+    )
+    LIST, BRIEF = "scnlist", "scnbrief"
+
+    def __init__(
+        self,
+        entries: list[dict],
+        folder: str | Path | None = None,
+        fighters: Iterable[tuple[str, str]] = (),
+        *,
+        tileset: dict | str | None = None,
+    ) -> None:
+        """The picker on `entries` (scenario_entries()), files shown relative to `folder`; `fighters` for the slots."""
+        super().__init__(tileset)
+        self.entries = list(entries)
+        self.folder = folder
+        self.fighters = list(fighters)
+        usable = [i for i, e in enumerate(self.entries) if e.get("scenario") is not None and not e.get("error")]
+        self.highlighted[self.LIST] = (usable[0] if usable else 0) if self.entries else None
+        self.shown: Text = Text("")  # the Briefing pane's text
+        self.focused = self.LIST
+        self.show()
+
+    def sub_title(self) -> str:
+        """`pick a scenario`."""
+        return "pick a scenario"
+
+    def label(self, e: dict) -> Text:
+        """A scenario's two lines in the list: the name, then the presets' sides and the slot count."""
+        file = map_file(e["path"], self.folder)
+        if e.get("scenario") is None or e.get("error"):
+            return Text(f"{file}\nunusable", style="dim")
+        sc = e["scenario"]
+        sides = list(dict.fromkeys(f["side"] for f in sc["fighters"] if f.get("side")))
+        n = len(sc["slots"])
+        out = Text(sc["name"], style="bold")
+        out.append("\n" + " · ".join([*sides, f"{n} slot{'' if n == 1 else 's'}"]), style="dim")
+        return out
+
+    @property
+    def current(self) -> dict | None:
+        """The highlighted catalog entry, or None."""
+        i = self.highlighted.get(self.LIST)
+        return self.entries[i] if i is not None and 0 <= i < len(self.entries) else None
+
+    def show(self) -> None:
+        """The highlighted entry's map and briefing."""
+        e = self.current
+        sc = e.get("scenario") if e is not None and not e.get("error") else None
+        if e is None:
+            self.grid, self.shown = None, Text("")
+        elif sc is None:
+            self.grid = None
+            self.shown = Text(f"{map_file(e['path'], self.folder)}: can't use this scenario\n{e['error']}")
+        else:
+            self.grid = R.load_map(sc["map_path"])
+            self.shown = scenario_briefing(sc, scenario_colors(sc, self.tileset))
+        self.bottom_text = self.shown
+
+    def map_args(self) -> dict | None:
+        """The arguments of the map (scenario_map()) for the highlighted scenario, or None."""
+        sc = (self.current or {}).get("scenario")
+        if sc is None:
+            return None
+        return {"sc": sc, "lit": sc["slots"], "colors": scenario_colors(sc, self.tileset)}
+
+    def view(self) -> K.Root:
+        """The header, the scenarios list, the map over the briefing, the message line and the footer."""
+        left, _, _, rows = self.sizes()
+        lst, brief = PICK_PANELS
+        return self.frame(
+            K.Pane(
+                title=lst.title,
+                key=lst.key,
+                body=(
+                    K.OptionList(
+                        id=self.LIST,
+                        options=tuple(K.Option(f"e{i}", self.label(e)) for i, e in enumerate(self.entries)),
+                        highlighted=self.highlighted.get(self.LIST),
+                        style={"width": str(left), "height": "1fr"},
+                    ),
+                ),
+            ),
+            K.Pane(
+                title=brief.title,
+                key=brief.key,
+                body=(K.Static(self.shown, id="scnbrieftext"),),
+                id=self.BRIEF,
+                scroll=True,
+                style={"height": str(rows)},
+            ),
+            "scnright",
+            "scnpanes",
+        )
+
+    def on_highlighted(self, event: EV.Highlighted) -> None:
+        """A scenario highlighted: its map and briefing are shown."""
+        if event.target == self.LIST:
+            self.say("")
+            self.show()
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter or a click on a scenario: on to its slots."""
+        if event.target == self.LIST and event.option:
+            self.play(self.entries[int(event.option[1:])])
+
+    def action_play(self) -> None:
+        """Enter: on to the highlighted scenario's slots."""
+        if (e := self.current) is not None:
+            self.play(e)
+
+    def play(self, e: dict) -> None:
+        """The slot screen for the scenario `e` (a broken one says why)."""
+        if e.get("scenario") is None or e.get("error"):
+            self.say(f"can't use {map_file(e['path'], self.folder)}: {e['error']}")
+            return
+        if self.ctx is not None:
+            self.ctx.push(Slots(e["scenario"], self.fighters, back=True, tileset=self.tileset))
+
+    def action_leave(self) -> None:
+        """`escape`: quit (nothing written)."""
+        if self.ctx is not None:
+            self.ctx.exit(None)
+
+
+class Slots(ScenarioPanes):
+    """A sheet per slot of the scenario `sc`, in the fight screen's frame.
+
+    The `Slots` pane (per slot its label, side and place over a choice of the sheets, `options` (name, path); `given`
+    (the command line's) fill the first slots), and on the right the map (the focused slot's cell or zone lit, the
+    presets and the sheets chosen for slots with a cell) over the `Fighter` pane (sheet_card() of the focused slot's
+    sheet). A name a preset brings or another slot holds is refused ("<name> is already in the scene") and the slot
+    emptied. Enter starts once every slot is filled (else "fill every slot first: ..."): the program ends with
+    (scenario path, sheet paths). Esc goes back to the picker (`back`) or quits; nothing is written.
+    """
+
+    HELP_GROUP = "Slots"
+    BINDINGS = (
+        KY.Binding("enter", "start", "Start", tooltip="Start the fight", priority=True),
+        KY.Binding("escape", "back", "Back", tooltip="Back to the scenarios (or quit)"),
+    )
+    LEFT_W = (28, 44)
+    MSG = "slotmsg"
+
+    def __init__(
+        self,
+        sc: dict,
+        options: Iterable[tuple[str, str]],
+        given: Iterable[str] = (),
+        *,
+        back: bool = False,
+        tileset: dict | str | None = None,
+    ) -> None:
+        """The slots of `sc` with the sheets `options`, the first slots filled from `given`."""
+        super().__init__(tileset)
+        self.sc = sc
+        self.back_to = back
+        self.options = list(options)
+        known = {p for _, p in self.options}
+        self.given = [str(Path(g).resolve()) for g in given]
+        for g in self.given:
+            if g not in known:
+                self.options.append((sheet_name(g) or Path(g).stem, g))
+        self.names = {p: n for n, p in self.options}
+        self.presets = set(preset_names(sc))
+        self.slot = 0  # the slot the Fighter pane and the map show (the focused one)
+        for i in range(len(sc["slots"])):
+            self.values[f"slot{i}"] = self.given[i] if i < len(self.given) else K.BLANK
+        self.grid = R.load_map(sc["map_path"])
+        self.focused = "slotlist" if sc["slots"] else None  # the pane, as Textual focuses it first (Tab: a slot)
+        self.show()
+
+    def sub_title(self) -> str:
+        """`<scenario>: fill the slots`."""
+        return f"{self.sc['name']}: fill the slots"
+
+    @property
+    def focused(self) -> str | None:
+        """The id of the focused component."""
+        return Presenter.focused.fget(self)  # type: ignore[union-attr]
+
+    @focused.setter
+    def focused(self, target: str | None) -> None:
+        """The focus moved: a slot's choice focused becomes the slot shown."""
+        Presenter.focused.fset(self, target)  # type: ignore[union-attr]
+        if target and target.startswith("slot") and target[4:].isdigit() and int(target[4:]) != self.slot:
+            self.slot = int(target[4:])
+            self.show()
+
+    def picks(self) -> list[str]:
+        """The sheet path picked in each slot (K.BLANK when empty)."""
+        return [self.values.get(f"slot{i}", K.BLANK) for i in range(len(self.sc["slots"]))]
+
+    def show(self) -> None:
+        """The focused slot's sheet in the Fighter pane."""
+        if not self.sc["slots"]:
+            self.bottom_text = sheet_card(None)
+        else:
+            value = self.picks()[self.slot]
+            self.bottom_text = sheet_card(None if value == K.BLANK else value)
+
+    def map_args(self) -> dict:
+        """The arguments of the map (scenario_map()): the stubs named by the sheets picked, the focused slot lit."""
+        stubs = scenario_stubs(self.sc)
+        base = len(self.sc["fighters"])
+        for i, v in enumerate(self.picks()):
+            if v != K.BLANK and v in self.names:
+                stubs[base + i].sheet["name"] = self.names[v]
+        lit = [self.sc["slots"][self.slot]] if self.sc["slots"] else []
+        return {"sc": self.sc, "stubs": stubs, "lit": lit, "colors": scenario_colors(self.sc, self.tileset)}
+
+    def slot_line(self, s: dict, colors: dict) -> Text:
+        """A slot's line: its label, its side in its colour, its place (kept whole when it wraps)."""
+        line = Text(s["label"], style="bold")
+        if s.get("side"):
+            line.append("  ")
+            line.append(s["side"], style=f"bold {colors.get(s['side'], NO_SIDE_COLOR)}")
+        line.append("  " + place_text(s).replace(" ", NBSP), style="dim")  # wraps whole
+        return line
+
+    def view(self) -> K.Root:
+        """The header, the slots with their choices, the map over the fighter pane, the message line, the footer."""
+        left, _, _, rows = self.sizes()
+        colors = scenario_colors(self.sc, self.tileset)
+        slots = tuple(
+            K.Column(
+                K.Static(self.slot_line(s, colors), classes="slotline"),
+                K.Select(
+                    id=f"slot{i}",
+                    options=tuple((n, p) for n, p in self.options),
+                    value=self.values.get(f"slot{i}", K.BLANK),
+                    prompt="(choose a sheet)",
+                    expanded=self.opened.get(f"slot{i}", False),
+                    style={"width": "1fr"},
+                ),
+                id=f"slotbox{i}",
+                classes="slot",
+                style={"height": "auto", "margin": "0 0 1 0"},
+            )
+            for i, s in enumerate(self.sc["slots"])
+        )
+        return self.frame(
+            K.Pane(title="Slots", body=slots, id="slotlist", scroll=True, style={"width": str(left), "height": "1fr"}),
+            K.Pane(
+                title="Fighter",
+                body=(K.Static(self.bottom_text, id="slotcardtext"),),
+                id="slotcard",
+                style={"height": str(rows)},
+            ),
+            "slotright",
+            "slotpanes",
+        )
+
+    def on_changed(self, event: EV.Changed) -> None:
+        """A sheet picked for a slot: refused when its name is already in the scene."""
+        if not event.target.startswith("slot"):
+            return
+        if event.value != K.BLANK:
+            name = self.names.get(event.value)
+            others = [self.names.get(v) for i, v in enumerate(self.picks()) if f"slot{i}" != event.target and v]
+            if name in self.presets or name in others:
+                self.say(f"{name} is already in the scene")
+                self.values[event.target] = K.BLANK
+            else:
+                self.say("")
+        self.show()
+
+    def action_start(self) -> None:
+        """Enter: an open choice picks its option; else the program ends with the scenario and the sheets."""
+        open_one = next((f"slot{i}" for i in range(len(self.sc["slots"])) if self.opened.get(f"slot{i}")), None)
+        if open_one is not None:
+            comp = K.find(self.view(), open_one)
+            if isinstance(comp, K.Select):
+                for event in BH.select_key(comp, "enter", self.highlighted.get(open_one)) or ():
+                    self.handle(event)
+            return
+        picks = self.picks()
+        empty = [s["label"] for s, v in zip(self.sc["slots"], picks, strict=False) if v == K.BLANK]
+        if empty:
+            self.say("fill every slot first: " + ", ".join(empty))
+            return
+        if self.ctx is not None:
+            self.ctx.exit((self.sc["path"], [str(v) for v in picks]))
+
+    def action_back(self) -> None:
+        """`escape`: back to the picker, or quit."""
+        if self.ctx is None:
+            return
+        if self.back_to:
+            self.ctx.pop(None)
+        else:
+            self.ctx.exit(None)
+
+
+class ScenarioProgram(Program):
+    """The scenario picker and the slot screen (ScenarioApp's, and the web's): it ends with (path, sheet paths).
+
+    `entries` for the picker, or `scenario` (a loaded one, with --scenario) to go straight to its slots with `given`.
+    ? lists the screen's keys and these (General, with the command palette in Textual).
+    """
+
+    TITLE = TITLE
+    HELP_GROUP = "General"
+
+    def __init__(
+        self,
+        entries: list[dict] | None = None,
+        fighters: Iterable[tuple[str, str]] = (),
+        scenario: dict | None = None,
+        given: Iterable[str] = (),
+        folder: str | Path | None = None,
+        *,
+        tileset: dict | str | None = None,
+    ) -> None:
+        """The picker on `entries`, or the slots of `scenario` with `given`."""
+        self.entries = list(entries or [])
+        self.fighters = list(fighters)
+        self.scenario = scenario
+        self.given = list(given)
+        self.folder = folder
+        self.tileset = tileset
+
+    def first(self) -> Presenter:
+        """The slot screen for --scenario, else the picker."""
+        if self.scenario is not None:
+            return Slots(self.scenario, self.fighters, self.given, tileset=self.tileset)
+        return ScenarioPick(self.entries, self.folder, self.fighters, tileset=self.tileset)

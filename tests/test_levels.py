@@ -20,6 +20,9 @@ import pytest
 
 from conftest import Dice, Ground, ScriptedDice, common, initiative, state_of, trap_dict, use_grid, working, rec, clinch
 from fights import fight as F
+from fights.present.fight import screens as FD
+from fights.present import scenario as FSC
+from fights.present.presenter import KeysPresenter
 from fights.engine import ai as AI
 from fights.engine import expect as X
 from fights.engine import balance as B
@@ -30,7 +33,7 @@ from fights.engine.steps import query as Q
 from fights.engine import narration as N
 from fights.engine import schema as S
 from fights.ui import mapview as MV
-from tui import click, press, settled, start
+from fight_harness import click, HarnessFight, RecordingFight, fight_app, press, settled, start
 
 MAPS = paths.DATA / "maps"
 LOFT = MAPS / "two_level_loft.json"
@@ -1080,16 +1083,16 @@ class TestAutoPlacement:
         assert F.FightLogic.entry_cell(app, blues[0], [(2, 2), up(g, 2, 2)]) == up(g, 2, 2)
 
 
-class LoftApp(F.FightApp):
+class LoftApp(HarnessFight):
     """The fight screen, keeping what it notified."""
 
     def __init__(self, *args, **kw):
         self.notes = []
         super().__init__(*args, **kw)
 
-    def notify(self, message, *, severity="information", **kw):
+    def notify(self, message, severity="information", timeout=None):
         self.notes.append(message)
-        super().notify(message, severity=severity, **kw)
+        super().notify(message, severity, timeout)
 
 
 def run_loft(chars, test, *, init=(10, 1), map_path=str(LOFT), **kw):
@@ -1116,7 +1119,6 @@ def placed_on_loft(make_char, a_at, b_at, **kw):
     return a, b, g
 
 
-@pytest.mark.tui_fight
 class TestFightScreen:
     def test_following_the_turn(self, g, make_char):
         """A fighter on the mezzanine starts their turn: the map shows the mezzanine and its title names it."""
@@ -1256,7 +1258,6 @@ class TestFightScreen:
         run_loft([a, b], t)
 
 
-@pytest.mark.tui_fight
 class TestPlacementOnLevels:
     def test_a_zone_across_levels(self, g, make_char):
         """A zone corner on the ground level and the other on the mezzanine: refused."""
@@ -1264,7 +1265,7 @@ class TestPlacementOnLevels:
 
         async def t(app, pilot):
             screen = app.screen
-            assert isinstance(screen, F.PlacementScreen)
+            assert isinstance(screen, FD.Placement)
             view = screen.query_one("#placemap", F.MapView)
             assert view.level == 0 and "the bar floor" in str(view.border_title)
             await press(pilot, "z")

@@ -71,7 +71,7 @@ class HarnessContext:
         self.h.pop(self.presenter, value)
 
     def exit(self, value=None) -> None:
-        self.h.exited, self.h.return_value = True, value
+        self.h.end(value)
 
     def notify(self, text, severity=INFO, timeout=None) -> None:
         self.h.notifications.append((text, severity))
@@ -152,6 +152,16 @@ class Harness:
         elif callable(frame.on_result):
             frame.on_result(value)
 
+    def end(self, value) -> None:
+        """The screens ended with `value`: the program's next screen (Program.next()), else it exited."""
+        nxt = self.program.next(value)
+        if nxt is None:
+            self.exited, self.return_value = True, value
+            return
+        self.stack.clear()
+        self.timers.clear()
+        self.push(nxt, None, None)
+
     def show_keys(self) -> None:
         groups = KY.key_groups(self.presenter, self.program.HELP_GROUP, self.program.BINDINGS)
         self.push(KeysPresenter(groups), None, self.presenter)
@@ -189,7 +199,7 @@ class Harness:
                 continue
             outcome = KY.route(self.presenter, self.program.BINDINGS, key, self.page())
             if outcome == "quit":
-                self.exited, self.return_value = True, None
+                self.end(None)
             elif outcome == "keys":
                 if not isinstance(self.presenter, KeysPresenter):
                     self.show_keys()

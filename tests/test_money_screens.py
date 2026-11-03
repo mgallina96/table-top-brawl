@@ -12,7 +12,7 @@ from test_fight import choose, drive, duo  # noqa: F401  (fixtures)
 from test_campaign_screens import argv, scripted
 from test_peace_screens import door, quit_app
 from fights import fight as F
-from tui import settled
+from fight_harness import settled  # Textual's pilot or the harness's
 
 MONEY = {"name": "money", "tags": ["light", "stackable", "money"], "weight": 1, "bundle": 100}
 

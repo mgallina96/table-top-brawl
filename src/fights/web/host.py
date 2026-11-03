@@ -236,8 +236,16 @@ class Session:
             frame.on_result(value)
 
     def end(self, value: object) -> None:
-        """The program ended with `value`."""
-        self.exited, self.value = True, value
+        """The screens ended with `value`: the program's next screen (Program.next()), else the program ended."""
+        nxt = self.program.next(value)
+        if nxt is None:
+            self.exited, self.value = True, value
+            return
+        for handle in self.timers.values():
+            handle.cancel()
+        self.timers.clear()
+        self.stack.clear()
+        self.push(nxt, None, None)
 
     def show_keys(self) -> None:
         """The keys screen of the presenter on top (not over another keys screen)."""

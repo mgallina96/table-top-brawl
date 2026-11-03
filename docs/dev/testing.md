@@ -120,11 +120,16 @@ The fight's `tui_fight` tests move to the harness screen by screen (the `web-fig
 
 | Screen | `tui_fight` before | harness after | `tui_fight` after |
 | --- | --- | --- | --- |
-| the fight screen and its dialogs | 375 | (not moved yet) | 375 |
-| the map picker (`TestMapPicker`) | 10 | (not moved yet) | 10 |
-| placement | 12 | (not moved yet) | 12 |
-| the scenario picker and the slot screen | 14 | (not moved yet) | 14 |
-| the free fight from the menu | 4 | (not moved yet) | 4 |
+| the fight screen and its dialogs | 375 | 366 | 13 |
+| the map picker (`TestMapPicker`) | 10 | 10 | 1 |
+| placement | 12 | 12 | 1 |
+| the scenario picker and the slot screen | 14 | 12 | 3 |
+| the free fight from the menu | 4 | 6 | 1 |
+
+(After the move, 2026-11-03, from `pytest --collect-only` with and without the marker: the fight screen's "before" counted
+376 there, part 3's "a jab as before" included. "Harness after" is the tests of that screen with no `tui_*` marker
+that were `tui_fight` before, plus the free fight's new loop tests; "`tui_fight` after" the ones kept in Textual and
+`tests/test_fight_adapter.py`'s.)
 
 Per file: `test_fight.py` 323, `test_fight_undo.py` 22, `test_panel_keys_fight.py` 16 (13 of the fight),
 `test_motion.py` 9, `test_callouts.py` 9, `test_levels.py` 9, `test_start_menu.py` 8 (6 of the fight),
@@ -149,6 +154,22 @@ and text are `app.part("map")` (`render()` included), a motion plays on `MapStat
 hand needs `settled()` before a key (Textual's `focus()` lands on its next turn). The new dialogs' tests: the target
 list, the scene tags, the add-object screen and the roster in the harness (`tests/test_web_fight.py`), their cells
 under the adapter against the renderer (`test_fight_parity.py::test_the_dialogs`).
+
+Part 4 moved them (`tests/fight_harness.py`): `RecordingFight` is the old `RecordingApp` on the presenter, built from
+FightApp's arguments, and its `run_test()`, `press()`, `settled()`, `until()`, `start()` and `click()` keep the old
+tests' shape on a `HarnessPilot` (Textual's pilot still gets tests/tui.py's, so a helper serves both). What a test read
+off a widget it reads off the part or the component under that id (`app.query_one("#detail").render()`,
+`app.query_one("#actions").highlighted = i`, `app.screen` the presenter on top, a dialog's `query_one()` and `query()`
+too); a list's `highlighted` set is always reported (Textual's list reports the highlight a rebuild set, which the
+fight takes as the user's). Nothing runs by itself: `settled()` runs the workers, `until()` the workers and then the
+clock a timer at a time (it fails when nothing is left to run), `ManualTimers` is the harness's clock, a motion's
+frames fall due one by one as in FightApp. What only Textual shows stays `tui_fight`, beside its screen's tests or
+in `tests/test_fight_adapter.py`: the log's mouse selection, the footer, ctrl+c, the theme's tiles, the strip held
+by Textual's scroll, the panel-key checks (`panel_check` reads widgets), the menu's terminal loop, placement by the
+cursor, the map picker's preview, the sides screen's widgets, a click on the roster, the keys screen and a resize,
+the slot screen's open list. The start menu's fights run on the web's play loop in the harness
+(`test_start_menu.py::play_loop()`); the parity tests (`test_fight_parity.py`) now cover the dialogs and the scenario
+screens too.
 
 ## Benchmarks
 

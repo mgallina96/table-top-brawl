@@ -264,7 +264,8 @@ from fights.ui.fight.keys import FIGHT_PANELS
 from fights.present import events as EV_P
 from fights.present.fight import screens as FD
 from fights.present.fight.screen import FightPresenter
-from fights.present.presenter import Presenter, Program
+from fights.present import layout as L
+from fights.present.presenter import KeysPresenter, Presenter, Program
 from fights.ui.presenter_host import (
     PresenterApp,
     PresenterModal,
@@ -321,6 +322,9 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     web_setup,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
+    ScenarioPick,
+    ScenarioProgram,
+    Slots,
     scenario_stubs,
     place_text,
     zone_words,
@@ -359,748 +363,130 @@ zone_rect, level_first, pairs = PO.zone_rect, PO.level_first, PO.pairs  # the en
 in_zone, zone_cells, nearest_zone_cell = PO.in_zone, PO.zone_cells, PO.nearest_zone_cell
 
 
-class PlacementScreen(ModalScreen):
-    """Put fighters on the map one by one, or a side at once in a deploy zone.
+PANE_CSS = f"""
+.pane {{ border: {L.PANE_STYLE["border"]}; padding: {L.PANE_STYLE["padding"]}; }}
+.pane:focus, .pane:focus-within {{ border: {L.PANE_FOCUS_BORDER}; }}
+"""  # the layout engine's panes (fights.present.layout): a dialog's map pane lit while the map has the focus
 
-    Put fighters on the map one by one: the cursor moves over the free cells, Enter (or a click) places the
-    current one, `a` auto-places the rest, `u` undoes the last one, Esc auto-places the rest. `z` starts a deploy
-    zone: Enter on one corner and on the opposite one places every unplaced fighter of the current one's side in
-    that rectangle (the app keeps it as the side's zone; both corners on one level), `u` undoes the group, Esc cancels
-    the zone. The map is a window like the fight screen's (one level of a map with levels: `<` / `>`, its title
-    naming it). `entry`: joiners, the cursor starts by an exit (or in their side's zone).
-    Dismissed with the names placed by hand.
+
+class FightDialog(PresenterModal):
+    """A fight dialog's presenter (fights.present.fight.screens) as FightApp draws it (dialog_screen()).
+
+    What the dialog does to the fight (a fighter placed, a side set) shows on the fight screen below at once.
     """
 
-    HELP_GROUP = "Placing"
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("a", "auto", "Auto-place the rest"),
-        Binding("u", "undo", "Undo"),
-        Binding("z", "zone", "Zone for the side"),
-        Binding("escape", "escape", "Auto-place the rest", show=False),
-    ]
-    CSS = """
-    PlacementScreen { align: center middle; }
-    #placebox { width: auto; height: auto; max-width: 90%; border: round $primary; background: $surface;
-                padding: 0 1; }
-    #placehead { width: auto; max-width: 70; }
-    #placemap { width: auto; height: auto; border: round $secondary; padding: 0 1; }
-    #placemap:focus { border: round $warning; }
+    def __getattr__(self, name: str) -> object:
+        """A name the screen hasn't: its presenter's (`screen.current`, `screen.shown`), as the native screen's."""
+        presenter = self.__dict__.get("presenter")
+        if presenter is None or name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(presenter, name)
+
+    def deliver(self, event: EV_P.Event) -> bool:
+        """The event to the dialog's presenter, then the fight screen below drawn again."""
+        taken = super().deliver(event)
+        self.fight_changed()
+        return taken
+
+    def on_resize(self, ev: events.Resize) -> None:
+        """The screen's size, to the dialog's presenter (the map picker's preview, placement's window)."""
+        self.deliver(EV_P.Resized(ev.size.width, ev.size.height))
+
+    def after_map(self) -> None:
+        """The dialog's map acted (a cell picked): its events, then the fight screen below drawn again."""
+        super().after_map()
+        self.fight_changed()
+
+    def fight_changed(self) -> None:
+        """The fight screen below drawn from the presenter (FightApp.redraw_soon())."""
+        redraw = getattr(self.app, "redraw_soon", None)
+        if redraw is not None:
+            redraw()
+
+
+def shown_bindings(presenter: type[Presenter]) -> list[BindingType]:
+    """A dialog presenter's shown bindings as Textual's: its screen's rows in the manual's key reference."""
+    return [b for b in screen_bindings(presenter) if b.show]
+
+
+def dialog_bindings(presenter: type[Presenter], *leave: str) -> list[BindingType]:
+    """A dialog presenter's bindings as Textual's, as the native screen declared them (the key reference's rows).
+
+    Its `?` is left out (FightApp's own answers it), and the keys `leave` (an Enter the native field submitted).
     """
+    return [b for b in screen_bindings(presenter) if b.key not in {"question_mark", *leave}]
 
-    def __init__(self, names: list[str], *, entry: bool = False) -> None:
-        """Set up the screen for the fighters `names` (their ids); `entry`: they are joiners."""
-        super().__init__()
-        self.names = list(names)
-        self.entry = entry
-        # (ids placed, everyone's status before, the zones before), for undo: one fighter, or a zone's group
-        self.done: list[tuple[list, dict, dict]] = []
-        self.zone_mode = False  # z: the cursor marks a zone's corners
-        self.corner: tuple | None = None  # the zone's first corner, once marked
 
-    def compose(self) -> ComposeResult:
-        """The header, the map and the message line."""
-        with Vertical(id="placebox"):
-            yield Static(id="placehead")
-            yield MapView(id="placemap")
-            yield Static(id="placemsg")
+class PlacementScreen(FightDialog):
+    """Placing fighters (fights.present.fight.screens.Placement) as FightApp draws it."""
 
-    def placed(self) -> set:
-        """The ids placed so far (by hand or in a zone)."""
-        return {n for d in self.done for n in d[0]}
+    HELP_GROUP = FD.Placement.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Placement)  # the key reference's rows
 
-    @property
-    def current(self) -> dict | None:
-        """The next fighter to place, or None when everyone is placed."""
-        left = [n for n in self.names if n not in self.placed()]
-        return self.app.by_id(left[0]) if left else None
+
+class MapPickScreen(FightDialog):
+    """The map picker (MapPick) as FightApp draws it."""
+
+    HELP_GROUP = FD.MapPick.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.MapPick)  # the key reference's rows
+
+
+class SidesScreen(FightDialog):
+    """The sides screen (Sides) as FightApp draws it: each row's widgets named after its fighter's id."""
+
+    HELP_GROUP = FD.Sides.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Sides)  # the key reference's rows
 
     def on_mount(self) -> None:
-        """Set up the map view (the window, the hooks) and start with the first fighter."""
-        view = self.query_one("#placemap", MapView)
-        view.grid = self.app.grid
-        view.window = Viewport.whole(self.app.grid)
-        self.fit_window()
-        view.redraw, view.pick, view.clear, view.on_z = self.redraw, self.place, self.action_escape, self.action_zone
-        view.fighter_cells = self.app.board.fighter_cells
-        self.start()
-        view.focus()
-
-    def fit_window(self) -> None:
-        """The window for the screen.
-
-        The window for the screen: the box takes up to 90% of the width, the header, messages and legend come
-        out of the height.
-        """
-        view = self.query_one("#placemap", MapView)
-        w, h = self.app.size.width, self.app.size.height
-        if w and h:
-            view.window.fit(self.app.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
-
-    def on_resize(self, _ev: events.Resize) -> None:
-        """The terminal was resized: the window is fitted again and the map drawn."""
-        self.fit_window()
-        self.redraw()
-
-    def free(self, c: dict) -> set:
-        """The cells `c` can be placed on (the top-left of their footprint)."""
-        return {x for x in self.app.grid["cells"] if not R.place_problem(c, x, self.app.chars, self.app.grid)}
-
-    def reachable_cells(self, c: dict) -> set:
-        """The cells the cursor may go to: where `c` fits; for a big fighter every free cell (a refusal is said)."""
-        if R.foot(c) == 1:
-            return self.free(c)
-        grid = self.app.grid
-        return {x for x, e in grid["cells"].items() if not e["blocks"] and not R.occupant(x, self.app.chars, c)}
-
-    def footprint(self, c: dict) -> dict:
-        """The marks of a big fighter's footprint under the cursor: green where it fits, red where it is refused."""
-        view = self.query_one("#placemap", MapView)
-        if R.foot(c) == 1 or view.cursor is None or self.zone_mode:
-            return {}
-        ok = not R.place_problem(c, view.cursor, self.app.chars, self.app.grid)
-        style = "bold green" if ok else "bold red"
-        return {x: (FOOT_MARK, style) for x in R.square(tuple(view.cursor), R.foot(c)) if x != tuple(view.cursor)}
-
-    def start(self) -> None:
-        """Set up the map for the next fighter to place; everyone placed: done."""
-        c = self.current
-        if c is None:
-            return self.dismiss(sorted(self.placed(), key=self.names.index))
-        view = self.query_one("#placemap", MapView)
-        self.zone_mode, self.corner = False, None
-        view.shade = self.reachable_cells(c)
-        fits = self.free(c)
-        view.cursor = view.home = self.app.entry_cell(c, fits) if self.entry else self.app.suggest_cell(c)
-        view.reveal(view.cursor)
-        self.redraw()
-        return None
-
-    def zone_shown(self, c: dict) -> set:
-        """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
-        view = self.query_one("#placemap", MapView)
-        if self.zone_mode and self.corner is not None and view.cursor is not None:
-            if R.level_of(self.corner, self.app.grid) != R.level_of(view.cursor, self.app.grid):
-                return {self.corner}  # a zone stays on one level: the corner alone
-            rect = zone_rect(self.corner, view.cursor)
-        else:
-            side = AI.side_of(c, self.app.sides)
-            rect = self.app.zones.get(side) if side is not None else None
-        if rect is None:
-            return set()
-        return {(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)}
-
-    def redraw(self) -> None:
-        """Draw the header, the map with the cursor and the legend."""
-        with R.seen_traps(self.app.traps):
-            self._redraw()
-
-    def _redraw(self) -> None:
-        """redraw() with the fight's traps in view."""
-        # not `is_mounted`: Textual sets it only after on_mount, whose start() is the first draw
-        c, app = self.current, self.app
-        try:
-            view = self.query_one("#placemap", MapView)
-        except NoMatches:  # not composed yet, or already gone (the map's blur on dismiss)
-            return
-        if c is None:
-            return
-        n = len(self.names)
-        i = len(self.placed()) + 1
-        if self.zone_mode:
-            head = (
-                f"Zone for {app.side_label(c)}: Enter on {'the opposite corner' if self.corner else 'one corner'}"
-                f"{f' (from {R.fmt_cell(self.corner)})' if self.corner else ''}, Esc cancels"
-            )
-        else:
-            head = (
-                f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
-                "Enter or a click places, z zone for the side, a auto-places the rest, u undoes the last one, "
-                "Esc = auto-place the rest"
-            )
-        if R.leveled(app.grid):
-            head += ", < / > the level on the left / right"
-        self.query_one("#placehead", Static).update(Text(head))
-        win = view.window  # (z is the zone here, not the overview)
-        text = map_text(
-            app.grid,
-            app.chars,
-            sides=app.sides,
-            colors=app.side_colors,
-            auto=app.auto,
-            shade=view.shade,
-            cursor=view.cursor,
-            ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in app.chars]),
-            objects=app.session.state.ground,
-            window=win,
-            zone=self.zone_shown(c),
-            tileset=app.tileset,
-            marks=self.footprint(c),
-        )
-        text.append("\n")
-        text.append_text(
-            legend_text(
-                app.grid,
-                app.chars,
-                app.sides,
-                app.side_colors,
-                max(2 * win.cols, 24),
-                objects=app.session.state.ground,
-                tileset=app.tileset,
-                level=view.level,
-            )
-        )
-        if counts := offscreen(win, app.chars, app.sides):
-            text.append("\n")
-            text.append_text(offscreen_text(counts, app.side_colors))
-        view.update(text)
-        view.border_title = app.board.map_title(view) + (
-            f"  {R.fmt_cell(view.cursor, app.grid)}" if view.cursor else ""
-        )
-
-    def say(self, text: str = "", style: str = "red") -> None:
-        """Show `text` on the message line (empty: clear it)."""
-        self.query_one("#placemsg", Static).update(Text(text, style=style) if text else "")
-
-    def place(self, cell: tuple[int, int]) -> None:
-        """Enter or a click on `cell`: the current fighter goes there (in zone mode: a corner is marked)."""
-        c = self.current
-        if c is None:
-            return None
-        if self.zone_mode:
-            return self.mark_corner(tuple(cell))
-        snap = {R.fid(x): copy_status(R.st(x)) for x in self.app.chars}
-        try:
-            self.app.session.place(c, cell)
-        except ValueError as e:
-            return self.say(str(e))
-        self.done.append(([R.fid(c)], snap, dict(self.app.zones)))
-        self.app.log_line(f"{c['name']} placed at {R.fmt_cell(cell)}")
-        self.app.refresh_status()  # the fight screen behind shows them on the map
-        self.say()
-        self.start()
-        return None
-
-    def action_zone(self) -> None:
-        """z: mark a deploy zone for the current fighter's side (z again, or Esc, cancels)."""
-        c = self.current
-        if c is None:
-            return None
-        if self.zone_mode:
-            return self.action_escape()
-        if AI.side_of(c, self.app.sides) is None:
-            return self.say(f"{c['name']} is on their own: zones are for a side (g sets sides)")
-        view = self.query_one("#placemap", MapView)
-        self.zone_mode, self.corner = True, None
-        view.shade = {x for x, cell in self.app.grid["cells"].items() if not cell["blocks"]}
-        self.say("")
-        self.redraw()
-        return None
-
-    def mark_corner(self, cell: tuple[int, int]) -> None:
-        """A zone corner on `cell`: the first one is kept, the second places the side's unplaced fighters."""
-        if self.corner is None:
-            self.corner = cell
-            return self.redraw()
-        c, app = self.current, self.app
-        if R.level_of(cell, app.grid) != R.level_of(self.corner, app.grid):
-            first = R.level_name(R.level_of(self.corner, app.grid), app.grid)
-            self.say(f"a zone stays on one level: its first corner is on {first}")
-            return self.redraw()
-        side = AI.side_of(c, app.sides)
-        rect = zone_rect(self.corner, cell)
-        group = [n for n in self.names if n not in self.placed() and AI.side_of(app.by_id(n), app.sides) == side]
-        room = [x for x in zone_cells(rect, app.grid) if not any(R.position(o) == x for o in app.chars if R.on_grid(o))]
-        if len(room) < len(group):
-            self.corner = None
-            self.say(f"the zone holds {len(room)} free cells for {len(group)} fighters: mark a bigger one")
-            return self.redraw()
-        snap = {R.fid(x): copy_status(R.st(x)) for x in app.chars}
-        zones_before = dict(app.zones)
-        app.zones[side] = rect
-        for n in group:
-            app.place_fighter(app.by_id(n))
-        self.done.append((group, snap, zones_before))
-        app.log_line(
-            f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: "
-            + ", ".join(f"{app.by_id(n)['name']} at {R.fmt_cell(R.position(app.by_id(n)))}" for n in group)
-        )
-        app.refresh_status()
-        self.say()
-        self.start()
-        return None
-
-    def action_undo(self) -> None:
-        """`u`: undo the last placement (one fighter, or a zone's group)."""
-        if self.zone_mode:
-            return self.action_escape()
-        if not self.done:
-            return self.say("nothing to undo")
-        ids, snap, zones = self.done.pop()
-        for x in self.app.chars:  # back as they were, the ranges the placement changed included
-            if R.fid(x) in snap and R.st(x) != snap[R.fid(x)]:
-                self.app.session.set_status(x, snap[R.fid(x)])
-        self.app.zones.clear()
-        self.app.zones.update(zones)
-        self.app.log_line(f"{', '.join(self.app.by_id(i)['name'] for i in ids)} taken off the map again")
-        self.app.refresh_status()
-        self.start()
-        return None
-
-    def action_escape(self) -> None:
-        """Esc: cancel the zone being marked, else auto-place the rest."""
-        if self.zone_mode:
-            self.zone_mode, self.corner = False, None
-            c = self.current
-            if c is not None:
-                self.query_one("#placemap", MapView).shade = self.free(c)
-            self.say("zone cancelled", style="")
-            return self.redraw()
-        self.action_auto()
-        return None
-
-    def action_auto(self) -> None:
-        """`a`: close the screen; the app auto-places whoever is left."""
-        self.dismiss(sorted(self.placed(), key=self.names.index))  # the app auto-places whoever is left
+        """Each row's field, selects and box carry its fighter's id as their name, as the native screen's did."""
+        for i, fid in enumerate(self.presenter.ids):  # type: ignore[attr-defined]
+            for kind in ("side", "leth", "att", "ai"):
+                if (w := self.widgets.get(f"{kind}{i}")) is not None:
+                    w._name = fid  # noqa: SLF001  Textual's `name` is read-only after construction
 
 
-class TargetScreen(PresenterModal):
+class RosterScreen(FightDialog):
+    """The roster screen (RosterDialog) as FightApp draws it."""
+
+    HELP_GROUP = FD.RosterDialog.HELP_GROUP
+    PANELS = FD.RosterDialog.PANELS
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.RosterDialog, "enter")  # the key reference's rows
+
+
+class TargetScreen(FightDialog):
     """T's target list (fights.present.fight.screens.TargetPick) as FightApp draws it (dialog_screen())."""
 
     HELP_GROUP = FD.TargetPick.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = [
-        b for b in screen_bindings(FD.TargetPick) if b.show
-    ]  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.TargetPick)  # the key reference's rows
 
 
-class EnvScreen(PresenterModal):
+class EnvScreen(FightDialog):
     """e's scene tags (SceneTags) as FightApp draws it."""
 
     HELP_GROUP = FD.SceneTags.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = [
-        b for b in screen_bindings(FD.SceneTags) if b.show
-    ]  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = shown_bindings(FD.SceneTags)  # the key reference's rows
 
 
-class SpawnScreen(PresenterModal):
+class SpawnScreen(FightDialog):
     """n's add-object screen (Spawn) as FightApp draws it."""
 
     HELP_GROUP = FD.Spawn.HELP_GROUP
-    BINDINGS: ClassVar[list[BindingType]] = [b for b in screen_bindings(FD.Spawn) if b.show]  # the key reference's rows
+    BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Spawn)  # the key reference's rows
 
 
 def dialog_screen(base: type[PresenterModal], presenter: Presenter) -> PresenterModal:
-    """`presenter`'s screen in FightApp: a class of `base`'s (TargetScreen, ...) with its bindings and its CSS."""
+    """`presenter`'s screen in FightApp: a class of `base`'s (TargetScreen, ...) with its bindings and its CSS.
+
+    One class per dialog shown: a view's ids (the sides screen's rows) depend on the fight.
+    """
     attrs = {
-        "CSS": stylesheet(presenter.view(), base.__name__),
+        "CSS": stylesheet(presenter.view(), base.__name__) + PANE_CSS,
         "BINDINGS": screen_bindings(type(presenter)),
         "HELP_GROUP": presenter.HELP_GROUP,
         "PANELS": presenter.PANELS,
         "__module__": __name__,
     }
     return type(base.__name__, (base,), attrs)(presenter)
-
-
-class RosterScreen(PanelKeys, ModalScreen):
-    """Add or remove fighters mid-fight.
-
-    Add or remove fighters mid-fight: Enter on a fighter makes them leave, Enter on a sheet from the sheets
-    folder (or a path typed below) brings it in.
-    """
-
-    HELP_GROUP = "Roster"
-    PANELS = (Panel("rosterlist", "Roster", "l"), Panel("rostersummary", "Summary", "d"))
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "leave_or_close", "Close", tooltip="Leave the path field; then close"),
-        Binding("r", "toggle_reset", "Toggle reset"),
-        Binding("ctrl+r", "toggle_reset", "Toggle reset", show=False),
-        *panel_bindings(PANELS),
-    ]
-    CSS = """
-    RosterScreen { align: center middle; }
-    #rosterbox { width: 90%; height: 80%; max-width: 138; border: round $primary; background: $surface; padding: 0 1; }
-    #rosterrow { height: 1fr; }
-    #rosterlist { width: 1fr; border: round $secondary; }
-    #rostersummary { width: 1fr; padding: 0 1; border: round $secondary; }
-    #rostermsg { height: auto; }
-    """
-
-    def compose(self) -> ComposeResult:
-        """The hint, the list with the summary beside it, the reset line, the path field and the message line."""
-        with Vertical(id="rosterbox"):
-            yield Static(
-                "Enter on a fighter: they leave. Enter on a sheet: they join and roll initiative. "
-                "Enter on a creature: a new one is spawned and joins. Esc leaves the path field, then closes"
-            )
-            with Horizontal(id="rosterrow"):
-                roster = OptionList(id="rosterlist")
-                roster.border_title = title_with_key(self.PANELS[0])
-                yield roster
-                with VerticalScroll(id="rostersummary") as summary:
-                    summary.border_title = title_with_key(self.PANELS[1])
-                    yield Static(id="rosterdetail")
-            yield Static(id="reset")
-            yield Input(placeholder="or a sheet path, then Enter", id="rosterpath")
-            yield Static(id="rostermsg")
-
-    reset = True
-
-    def action_leave_or_close(self) -> None:
-        """Esc: from the path field, to the roster list; otherwise close the dialog."""
-        if isinstance(self.focused, Input):
-            self.query_one("#rosterlist", OptionList).focus()
-        else:
-            self.dismiss()
-
-    def on_mount(self) -> None:
-        """The reset line and the list, focused."""
-        self.show_reset()
-        self.rebuild()
-        self.query_one("#rosterlist", OptionList).focus()
-
-    def show_reset(self) -> None:
-        """Draw the reset line with its checkbox."""
-        self.query_one("#reset", Static).update(
-            Text(  # a Text, not a str: Static would read "[x]" as markup and swallow it
-                f"[{'x' if self.reset else ' '}] Reset joining fighters to their starting status"
-                "  (r, or ctrl+r while typing a path; click to toggle)"
-            )
-        )
-
-    def action_toggle_reset(self) -> None:
-        """`r` (or ctrl+r, or a click): toggle resetting joiners to their starting status."""
-        self.reset = not self.reset
-        self.show_reset()
-        self.rebuild()  # who can join depends on it
-
-    def on_click(self, ev: events.Click) -> None:
-        """A click on the reset line toggles it."""
-        if getattr(ev.widget, "id", None) == "reset":
-            self.action_toggle_reset()
-
-    def candidates(self) -> list[tuple[dict, str]]:
-        """(sheet, path) of the sheets in the fight's folders (FightApp.roster_dirs()) that aren't in the fight."""
-        here = {os.path.abspath(c["_path"]) for c in self.app.chars}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-        out = []
-        for folder in self.app.roster_dirs():
-            # dot files skipped, as glob.glob() did; the fighters folder's subfolders read too
-            for p in (str(f) for f in sheet_files(folder)):
-                if p in here:
-                    continue
-                here.add(p)  # a subfolder's sheet is offered once (its folder may be a roster folder too)
-                with contextlib.suppress(SystemExit, OSError, ValueError):  # not a character sheet: skipped
-                    out.append((R.load(p), p))
-        return out
-
-    def rebuild(self) -> None:
-        """The list again: who can leave, the sheets that can join, the creatures that can be spawned."""
-        ol = self.query_one("#rosterlist", OptionList)
-        keep = ol.highlighted or 0
-        self._paths = self.candidates()
-        opts = []
-        for c in self.app.chars:
-            if R.fixed(c):  # a trap never leaves: not offered
-                continue
-            why = self.app.leave_blocker(c)
-            opts.append(Option(Text(f"leave: {c['name']}", style="dim" if why else ""), id=f"l{R.fid(c)}"))
-        for i, (c, path) in enumerate(self._paths):
-            why = self.app.join_blocker(c, reset=self.reset)
-            opts.append(
-                Option(Text(f"join:  {c['name']}  ({Path(path).name})", style="dim" if why else ""), id=f"j{i}")
-            )
-        for t in R.common_creatures():
-            opts.append(
-                Option(
-                    Text(
-                        f"spawn: {t['name']}  ({R.creature_type(t)})", style="dim" if not self.app.creature_dir else ""
-                    ),
-                    id=f"s{t['id']}",
-                )
-            )
-        ol.clear_options()
-        ol.add_options(opts)
-        ol.highlighted = min(keep, len(opts) - 1) if opts else None
-        self.show_summary()
-
-    def show_summary(self) -> None:
-        """Side panel for the highlighted row: a character summary and whether they can leave/join."""
-        ol = self.query_one("#rosterlist", OptionList)
-        d = self.query_one("#rosterdetail", Static)
-        if ol.highlighted is None:
-            return d.update("")
-        oid = ol.get_option_at_index(ol.highlighted).id
-        if oid[0] == "s":
-            return d.update(self.creature_summary(R.creature_template(oid[1:])))
-        if oid[0] == "l":
-            c = self.app.by_id(oid[1:])
-            why, ok, note = self.app.leave_blocker(c), "Can leave the fight", None
-        else:
-            sheet = self._paths[int(oid[1:])][0]
-            why, ok = self.app.join_blocker(sheet, reset=self.reset), "Can join the fight"
-            c = R.Fighter.stub(sheet, self.app.joining_status(sheet, reset=self.reset))
-            note = "(shown reset to starting status)" if self.reset else "(shown as saved)"
-            note += "\nArrives apart from everyone and rolls initiative"
-        out = Text()
-        out.append(c["name"] + "\n", "bold")
-        if R.creature_type(c) != "humanoid":
-            out.append(f"Type: {R.creature_type(c)}\n")
-        out.append("  ".join(f"{k} {v}" for k, v in c["stats"].items()) + "\n")
-        out.append(f"Initiative bonus {R.initiative_of(c)}\n\n")
-        b = R.band(c)
-        out.append(f"HP {b['hp']}/{b['max_hp']} ({b['hp_band']})\n")
-        out.append(f"Stamina {b['stamina']}/{b['max_stamina']} ({b['stamina_band']})\n")
-        conds = ", ".join(b["conditions"]) or "-"
-        for kind in R.STACKING:
-            if b.get(f"{kind}_stacks"):
-                conds += f" ({kind} x{b[f'{kind}_stacks']})"
-        out.append(f"Conditions: {conds}\n")
-        out.append(f"Holding: {R.held_label(R.st(c).get('holding')) or '-'}\n")
-        if pack := R.pack_label(c):
-            out.append(pack[0].upper() + pack[1:] + "\n")
-        if worn := R.worn_label(c):
-            out.append(worn[0].upper() + worn[1:] + "\n")
-        if oid[0] == "l":
-            near = {o["name"]: b["range"][R.fid(o)] for o in self.app.chars if R.fid(o) in b["range"]}
-            out.append("Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n")
-        out.append("\n")
-        out.append(why or ok, "red" if why else "green")
-        if note and not why:
-            out.append("\n" + note, "dim")
-        d.update(out)
-        return None
-
-    def creature_summary(self, tpl: dict) -> Text:
-        """A creature template in words: type, description, stats, initiative, HP, stamina and its own moves."""
-        sheet = R.creature_sheet(tpl, tpl["name"])
-        c = R.Fighter.stub(sheet, R.fresh_status(sheet))
-        out = Text()
-        out.append(f"{tpl['name']} ({R.creature_type(tpl)})\n", "bold")
-        if tpl.get("description"):
-            out.append(tpl["description"] + "\n", "italic")
-        out.append("  ".join(f"{k} {v}" for k, v in c["stats"].items()) + "\n")
-        out.append(f"Initiative bonus {R.initiative_of(c)}\n")
-        b = R.band(c)
-        out.append(f"HP {b['max_hp']}, stamina {b['max_stamina']}\n")
-        out.append("Own moves: " + (", ".join(a["name"] for a in tpl.get("actions", [])) or "-") + "\n")
-        out.append(f"{len(R.all_actions(c))} actions in all (common ones its type allows)\n\n")
-        if self.app.creature_dir:
-            out.append("Spawns a new one (its own sheet, a unique name) that joins apart from everyone", "green")
-        else:
-            out.append("No creature folder for this fight", "red")
-        return out
-
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
-        """A row highlighted: the summary follows it."""
-        if ev.option_list.id == "rosterlist":
-            self.show_summary()
-
-    def finish(self, err: str | None, ok: str) -> None:
-        """Show the outcome of a leave or join (`err`, else `ok`) and rebuild the list."""
-        self.query_one("#rostermsg", Static).update(err or ok)
-        self.rebuild()
-
-    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter on a row: the fighter leaves, the sheet joins or the creature is spawned."""
-        kind, rest = ev.option.id[0], ev.option.id[1:]
-        if kind == "l":
-            name = self.app.by_id(rest)["name"]
-            self.finish(self.app.leave(rest), f"{name} left the fight")
-        elif kind == "s":
-            err, name = self.app.spawn_creature(rest)
-            self.finish(err, f"{name} joined the fight")
-        else:
-            c, path = self._paths[int(rest)]
-            name = c["name"]
-            self.finish(self.app.join(path, reset=self.reset), f"{name} joined the fight")
-
-    def on_input_submitted(self, ev: Input.Submitted) -> None:
-        """Enter in the path field: the sheet at that path joins."""
-        if ev.input.id == "rosterpath" and ev.value.strip():
-            path = ev.value.strip().strip('"')
-            self.finish(self.app.join(path, reset=self.reset), f"{path} joined the fight")
-
-
-class SidesScreen(ModalScreen):
-    """Who is on which side in this fight, how far and how the AI plays each one (lethality, attitude), and who.
-
-    Starts from the sheets' `side` / `lethality` / `attitude`; changes last for this fight only.
-    """
-
-    HELP_GROUP = "Sides"
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
-    CSS = """
-    SidesScreen { align: center middle; }
-    #sides { width: 110; height: auto; max-height: 90%; border: thick $primary; background: $surface; padding: 0 1; }
-    .siderow { height: 1; margin-bottom: 1; }
-    .siderow Label { width: 28; }
-    .siderow Input { width: 1fr; }
-    .siderow Select { width: 18; }
-    .siderow Checkbox { width: 10; }
-    #sideshelp { color: $text-muted; margin-bottom: 1; }
-    """
-
-    def compose(self) -> ComposeResult:
-        """The help line and one row per fighter: side, lethality, attitude and AI."""
-        app = self.app
-        with VerticalScroll(id="sides"):
-            yield Static(
-                "Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
-                "enemy (unconscious, down, dead). Attitude: how the AI plays them (aggressive, defensive, passive, "
-                "avoiding, follow). AI: the AI plays their turns. Esc closes.",
-                id="sideshelp",
-            )
-            for c in app.chars:
-                side = AI.side_of(c, app.sides)
-                with Horizontal(classes="siderow"):
-                    yield Label(c["name"])
-                    yield Input(side or "", placeholder="on their own", name=R.fid(c), compact=True)
-                    yield Select(
-                        [(x, x) for x in AI.LETHALITY],
-                        value=AI.lethality_of(c, app.lethal),
-                        allow_blank=False,
-                        name=R.fid(c),
-                        compact=True,
-                    )
-                    yield Select(
-                        [(x, x) for x in AI.ATTITUDES],
-                        value=AI.attitude_of(c, app.attitudes),
-                        allow_blank=False,
-                        name=R.fid(c),
-                        classes="attitude",
-                        compact=True,
-                    )
-                    yield Tick("AI", R.fid(c) in app.auto, name=R.fid(c), compact=True)
-
-    def on_input_changed(self, ev: Input.Changed) -> None:
-        """A side typed: kept for this fight."""
-        self.app.set_side(ev.input.name, ev.value.strip())
-
-    def on_select_changed(self, ev: Select.Changed) -> None:
-        """A lethality or an attitude picked: kept for this fight."""
-        if ev.select.has_class("attitude"):  # the sheet's own is no override: kept out of the settings
-            c = next((c for c in self.app.chars if R.fid(c) == ev.select.name), None)
-            if c is not None and ev.value == AI.attitude_of(c, {}):
-                self.app.attitudes.pop(ev.select.name, None)
-            else:
-                self.app.attitudes[ev.select.name] = ev.value
-        else:
-            self.app.lethal[ev.select.name] = ev.value
-
-    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """The AI checkbox toggled: the AI plays the fighter or not."""
-        if ev.value:
-            self.app.auto.add(ev.checkbox.name)
-        else:
-            self.app.auto.discard(ev.checkbox.name)
-
-
-class MapPickScreen(ModalScreen):
-    """The room for a fresh fight: the maps of the folder with a preview of the highlighted one.
-
-    The room for a fresh fight: the maps of the folder (a catalog, R.map_catalog()) listed with their size and
-    file, a preview of the highlighted one (map_preview()), the default arena preselected. Enter (or a click) on a
-    usable map dismisses with its path; on a broken one it says why and stays. Esc dismisses with the preselected
-    map. ctrl+q (the app's) quits.
-    """
-
-    HELP_GROUP = "Map pick"
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "default", "Take the default map")]
-    CSS = """
-    MapPickScreen { align: center middle; }
-    #pickbox { width: 95%; height: 90%; border: round $primary; background: $surface; padding: 0 1; }
-    #pickhead { height: 1; color: $text-muted; }
-    #pickpanes { height: 1fr; }
-    #picklist { width: 40; border: round $secondary; }
-    #picklist:focus { border: round $warning; }
-    #pickpreview { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
-    #pickmsg { height: auto; color: $warning; }
-    """
-
-    def __init__(self, maps: list[dict], folder: str | Path | None = None) -> None:
-        """Set up the picker on the catalog `maps`, files shown relative to `folder`."""
-        super().__init__()
-        self.maps = list(maps)
-        self.folder = folder
-        default = str(R.default_map_path().resolve())
-        usable = [i for i, m in enumerate(self.maps) if m.get("grid") is not None]
-        self.default = next(
-            (i for i in usable if str(Path(self.maps[i]["path"]).resolve()) == default), usable[0] if usable else None
-        )
-        self.message = ""  # the status line (a broken map's "can't use")
-        self.shown: Text | None = None  # the preview as last drawn
-
-    def compose(self) -> ComposeResult:
-        """The hint, the list beside the preview, and the message line."""
-        with Vertical(id="pickbox"):
-            yield Static("Pick the room: Enter starts on the highlighted map, Esc on the default one", id="pickhead")
-            with Horizontal(id="pickpanes"):
-                yield OptionList(*(self.label(m) for m in self.maps), id="picklist")
-                yield Static(id="pickpreview")
-            yield Static(id="pickmsg")
-
-    def label(self, m: dict) -> Text:
-        """A map's line in the list: name, size and file (not a uuid one; a broken one: unusable)."""
-        file = map_file(m["path"], self.folder)
-        if m.get("grid") is None:
-            return Text(f"{file}  unusable", style="dim")
-        g = m["grid"]
-        return Text(f"{g['name']}  {g['w']}x{g['h']}{file_note(m['path'], self.folder)}")
-
-    def on_mount(self) -> None:
-        """The default map highlighted and the list focused; the preview once laid out."""
-        ol = self.query_one("#picklist", OptionList)
-        if self.default is not None:
-            ol.highlighted = self.default
-        ol.focus()
-        self.call_after_refresh(self.redraw)
-
-    @property
-    def current(self) -> dict | None:
-        """The highlighted catalog entry, or None."""
-        i = self.query_one("#picklist", OptionList).highlighted
-        return self.maps[i] if i is not None and 0 <= i < len(self.maps) else None
-
-    def preview_size(self) -> tuple[int, int]:
-        """The preview pane's size in characters (columns, rows)."""
-        size = self.query_one("#pickpreview", Static).content_region.size
-        return max(1, size.width), max(1, size.height)
-
-    def redraw(self) -> None:
-        """Draw the preview of the highlighted map."""
-        m = self.current
-        pane = self.query_one("#pickpreview", Static)
-        if m is None:
-            self.shown = None
-            pane.update("")
-            return
-        cols, rows = self.preview_size()
-        self.shown = map_preview(m, self.app.chars, cols, rows, self.folder, tileset=self.app.tileset)
-        pane.update(self.shown)
-
-    def say(self, text: str) -> None:
-        """Show `text` on the message line."""
-        self.message = text
-        self.query_one("#pickmsg", Static).update(text)
-
-    def on_option_list_option_highlighted(self, _ev: OptionList.OptionHighlighted) -> None:
-        """A map highlighted: its preview is drawn."""
-        self.say("")
-        self.redraw()
-
-    def on_resize(self, _ev: events.Resize) -> None:
-        """The terminal was resized: the preview is drawn again once laid out."""
-        self.call_after_refresh(self.redraw)
-
-    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter on a map: dismissed with its path (a broken one says why)."""
-        m = self.maps[ev.option_index]
-        if m.get("grid") is None:
-            self.say(f"can't use {map_file(m['path'], self.folder)}: {m['error']}")
-            return
-        self.dismiss(m["path"])
-
-    def action_default(self) -> None:
-        """`escape`: dismissed with the preselected map."""
-        self.dismiss(self.maps[self.default]["path"] if self.default is not None else None)
 
 
 # The fight screen's keys (fights.present.fight.keys.KEY_GROUPS, the kit's rows) as Textual's Bindings: FightApp's
@@ -1149,45 +535,20 @@ def key_rows(app: App, screen: Screen | None = None) -> list[tuple[str, list[tup
     return out
 
 
-class KeysScreen(ModalScreen):
-    """Every key of the fight screen, in groups (key_rows()); opened with ?, closed with Esc, ? or q."""
+KEYS_GROUPS_MAX = 40  # the keys screen's stylesheet covers this many groups (keygroup0 ...)
+
+
+class KeysScreen(PresenterModal):
+    """Every key of a screen, in groups (key_rows()): KeysPresenter drawn; opened with ?, closed with Esc, ? or q."""
 
     HELP_GROUP = None  # its own keys are not listed
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("escape", "dismiss", "Close"),
-        Binding("question_mark", "dismiss", "Close"),
-        Binding("q", "dismiss", "Close"),
-    ]
-    CSS = """
-    KeysScreen { align: center middle; }
-    #keysbox { width: auto; height: auto; max-height: 90%; max-width: 90%; border: round $primary;
-               background: $surface; padding: 0 1; }
-    #keyshint { color: $text-muted; margin-bottom: 1; }
-    .keygroup { width: auto; margin-bottom: 1; }
-    """
+    CSS = stylesheet(KeysPresenter([("", [])] * KEYS_GROUPS_MAX).view(), "KeysScreen")
+    BINDINGS: ClassVar[list[BindingType]] = screen_bindings(KeysPresenter)
 
     def __init__(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> None:
-        """Set up the screen for `groups` (key_rows())."""
-        super().__init__()
+        """The keys screen of `groups` (key_rows())."""
+        super().__init__(KeysPresenter(groups))
         self.groups = groups
-
-    def compose(self) -> ComposeResult:
-        """The hint and one block per group of keys."""
-        width = max((len(k) for _, rows in self.groups for k, _ in rows), default=0)
-        with VerticalScroll(id="keysbox"):
-            yield Static("Keys. Esc, ? or q close (in a text field, Esc leaves it first)", id="keyshint")
-            for name, rows in self.groups:
-                text = Text()
-                text.append(name, style="bold underline")  # a span: the rows under it stay plain
-                text.append("\n")
-                for keys, desc in rows:
-                    if keys:
-                        text.append(f"  {keys:<{width}}  ", "bold")
-                        text.append(desc + "\n")
-                    else:
-                        text.append(f"  {desc}\n", "dim italic")
-                text.rstrip()
-                yield Static(text, classes="keygroup")
 
 
 HOME_FROM = ("side", "detailbox", "log", "strip")  # the panes Esc leaves: to the action list (the strip: the map)
@@ -1198,6 +559,7 @@ FIGHT_CSS = """
 Selector { height: 1; padding: 0 1; background: $boost; }
 Selector:focus { background: $primary 40%; }
 OptionList:focus { border: round $warning; }
+SelectOverlay:focus { border: none; }
 #side:focus-within, #mappane:focus-within, #detailbox:focus-within, #logpane:focus-within { border: round $warning; }
 #logpane:focus-within { background-tint: $foreground 5%; }
 """  # what FightApp's CSS gave every screen (its dialogs' lists and selectors); the fight screen's own is the view's
@@ -1535,35 +897,38 @@ class FightApp(PresenterApp):
 
         return answered
 
+    def push_dialog(self, base: type[PresenterModal], dialog: Presenter, done: Callable[..., None]) -> None:
+        """The fight dialog `dialog` drawn as a `base` screen; `done(its answer)`, then the fight drawn again."""
+        dialog.handle(EV_P.Resized(self.size.width, self.size.height))  # its first view at the screen's size
+        self.push_screen(dialog_screen(base, dialog), self.after_dialog(done))
+
     def open_map_pick(self, done: Callable[[str | None], None]) -> None:
         """The map picker (MapPickScreen), then `done(the map picked)`."""
-        self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.after_dialog(done))
+        self.push_dialog(MapPickScreen, FD.MapPick(self.fight, self.maps or [], self.maps_folder), done)
 
     def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:
         """The placement screen (PlacementScreen) for `ids`, then `done()`."""
-        self.push_screen(PlacementScreen(ids, entry=entry), self.after_dialog(lambda _: done()))
+        self.push_dialog(PlacementScreen, FD.Placement(self.fight, ids, entry=entry), lambda _: done())
 
     def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
         """The scene tags dialog (EnvScreen)."""
-        dialog = FD.SceneTags(self.env_text, self.grid.get("tags") or ())
-        self.push_screen(dialog_screen(EnvScreen, dialog), self.after_dialog(done))
+        self.push_dialog(EnvScreen, FD.SceneTags(self.env_text, self.grid.get("tags") or ()), done)
 
     def open_target_pick(self, done: Callable[[str | None], None]) -> None:
         """The target list (TargetScreen)."""
-        dialog = FD.TargetPick(self.actions.target_items(), self.target_id)
-        self.push_screen(dialog_screen(TargetScreen, dialog), self.after_dialog(done))
+        self.push_dialog(TargetScreen, FD.TargetPick(self.actions.target_items(), self.target_id), done)
 
     def open_sides(self, done: Callable[[], None]) -> None:
         """The sides screen (SidesScreen), then `done()`."""
-        self.push_screen(SidesScreen(), self.after_dialog(lambda _: done()))
+        self.push_dialog(SidesScreen, FD.Sides(self.fight), lambda _: done())
 
     def open_spawn(self) -> None:
         """The add-object screen (SpawnScreen)."""
-        self.push_screen(dialog_screen(SpawnScreen, FD.Spawn(self.fight)), self.after_dialog(lambda _: None))
+        self.push_dialog(SpawnScreen, FD.Spawn(self.fight), lambda _: None)
 
     def open_roster(self) -> None:
         """The roster screen (RosterScreen)."""
-        self.push_screen(RosterScreen(), self.after_dialog(lambda _: None))
+        self.push_dialog(RosterScreen, FD.RosterDialog(self.fight), lambda _: None)
 
 
 def _forwarded(name: str, impl: object) -> object:
@@ -1653,392 +1018,92 @@ def owner_data(cls: type) -> dict[str, object]:
 FIGHTERS_PATH = R.FIGHTERS_PATH  # the sheets the slot screen offers (--fighters DIR)
 
 
-def map_pane() -> MapView:
-    """The scenario screens' map: a MapView that can't take focus (no cursor, no picks), drawn by its screen."""
-    view = MapView(id="scnmap", classes="mappane")
-    view.can_focus = False
-    return view
+class ViewScreen(PresenterScreen):
+    """A presenter's screen whose stylesheet is made from its own view (its ids depend on its data: a slot each).
 
-
-class ScenarioPanes:
-    """What the picker and the slot screen share: the map pane over a bottom pane.
-
-    What the picker and the slot screen share: the map pane (#scnmap) over a bottom pane (`BOTTOM`, its id) in
-    the right column (`RIGHT`). fit() sizes the bottom pane (bottom_rows()) for its text, then draws the map in what
-    is left: map_text() at full size when it fits, else the overview; the map pane's title is the map's name and
-    size.
+    `Screen(presenter)` or `Screen(*the presenter's arguments)`: each screen is of a class of its own made from its
+    presenter's first view, named as this one (Textual scopes a screen's CSS to its class's name).
     """
 
-    RIGHT = BOTTOM = LEFT = ""
-    LEFT_W = (20, 32)  # the left pane's width: 2/7 of the screen's, within these
-    grid: dict | None = None
-    bottom_text: Text | None = None
+    PRESENTER: ClassVar[type[Presenter]] = Presenter
 
-    def map_args(self) -> dict:
-        """scenario_map()'s keywords (stubs, lit, colors) for the screen's scenario; None: nothing to draw."""
-        raise NotImplementedError
+    def __new__(cls, *args: object, **kw: object) -> ViewScreen:
+        """A screen of a class of its own, for the presenter given (or built from the arguments)."""
+        given = len(args) == 1 and not kw and isinstance(args[0], cls.PRESENTER)
+        presenter = args[0] if given else cls.PRESENTER(*args, **kw)
+        attrs = {"CSS": stylesheet(presenter.view(), cls.__name__), "__module__": cls.__module__}
+        screen = super().__new__(type(cls.__name__, (cls,), attrs))
+        screen.__dict__["made_for"] = presenter
+        return screen
 
-    def fit(self) -> None:
-        """Size the left column and the bottom pane for the screen, then draw the map."""
-        try:
-            left = self.query_one(f"#{self.LEFT}")
-            right = self.query_one(f"#{self.RIGHT}")
-            bottom = self.query_one(f"#{self.BOTTOM}")
-        except NoMatches:
-            return None
-        lo, hi = self.LEFT_W
-        width = max(lo, min(hi, self.size.width * 2 // 7))
-        if self.size.width and left.styles.width != Scalar.parse(str(width)):
-            left.styles.width = width
-            return self.call_after_refresh(self.fit)  # the right column's new size first
-        size = right.content_region.size
-        if not size.width or self.bottom_text is None:
-            return None
-        need = text_lines(self.bottom_text.plain, max(1, size.width - 4)) + 2
-        bottom.styles.height = bottom_rows(size.height, size.width, need, self.grid)
-        self.call_after_refresh(self.draw_map)
-        return None
+    def __init__(self, *_args: object, **_kw: object) -> None:
+        """The screen of the presenter __new__() made it for."""
+        super().__init__(self.__dict__["made_for"])
 
-    def draw_map(self) -> None:
-        """Draw the scenario's map in the map pane (map_args()), titled with its name and size."""
-        try:
-            view = self.query_one("#scnmap", MapView)
-        except NoMatches:
-            return
-        args = self.map_args() if self.grid is not None else None
-        if args is None:
-            view.border_title = ""
-            view.update("")
-            return
-        size = view.content_region.size
-        text, view.full = scenario_map(
-            args.pop("sc"), self.grid, size.width, size.height, tileset=self.app.tileset, **args
-        )
-        view.update(text)
-        view.border_title = f"{self.grid['name']}  {self.grid['w']}×{self.grid['h']}"
+    def __getattr__(self, name: str) -> object:
+        """A name the screen hasn't: its presenter's (`screen.message`, `screen.sc`), as the native screen had them."""
+        made = self.__dict__.get("made_for")
+        if made is None or name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(made, name)
 
-    def on_resize(self, _ev: events.Resize) -> None:
-        """The terminal was resized: the panes are fitted again once laid out."""
-        self.call_after_refresh(self.fit)
-
-
-class ScenarioPickScreen(PanelKeys, ScenarioPanes, Screen):
-    """The scenario picker (the start menu's New scenario), in the fight screen's frame.
-
-    The scenario picker (the start menu's New scenario), in the fight screen's frame: the `Scenarios` pane (an
-    OptionList the height of the screen, two lines a scenario: the name, then the presets' sides and the slot count;
-    broken ones dimmed "unusable"), and on the right the highlighted one's map (scenario_map(), its slots lit) over the
-    `Briefing` pane (scenario_briefing(), scrolling). Enter (or a click) on a usable one opens the slot screen; on a
-    broken one it says why and stays. Esc or ctrl+q quit (nothing written).
-    """
-
-    HELP_GROUP = "Scenario pick"
-    PANELS = (Panel("scnlist", "Scenarios", "s"), Panel("scnbrief", "Briefing", "b"))
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("enter", "play", "Play", tooltip="Fill the highlighted scenario's slots", priority=True),
-        Binding("escape", "app.quit", "Quit"),
-        *panel_bindings(PANELS),
-    ]
-    RIGHT, BOTTOM, LEFT = "scnright", "scnbrief", "scnlist"
-    CSS = """
-    #scnpanes { height: 1fr; }
-    #scnlist { width: 32; height: 1fr; }
-    #scnright { width: 1fr; height: 1fr; }
-    #scnbrief { height: auto; }
-    #scnmsg { height: auto; color: $warning; padding: 0 1; }
-    """
-
-    def __init__(self, entries: list[dict], folder: str | Path | None = None) -> None:
-        """Set up the picker on `entries` (scenario_entries()), files shown relative to `folder`."""
-        super().__init__()
-        self.entries = list(entries)
-        self.folder = folder
-        self.message = ""
-        self.shown: Text | None = None  # the Briefing pane's text
-        self.sub_title = "pick a scenario"
-
-    def compose(self) -> ComposeResult:
-        """The header, the scenarios list, the map over the briefing, the message line and the footer."""
-        yield Header()
-        with Horizontal(id="scnpanes"):
-            ol = OptionList(*(self.label(e) for e in self.entries), id="scnlist", classes="pane")
-            ol.border_title = title_with_key(self.PANELS[0])
-            yield ol
-            with Vertical(id="scnright"):
-                yield map_pane()
-                with VerticalScroll(id="scnbrief", classes="pane") as brief:
-                    brief.border_title = title_with_key(self.PANELS[1])
-                    yield Static(id="scnbrieftext")
-        yield Static(id="scnmsg")
-        yield Footer()
-
-    def label(self, e: dict) -> Text:
-        """A scenario's two lines in the list: the name, then the presets' sides and the slot count."""
-        file = map_file(e["path"], self.folder)
-        if e.get("scenario") is None or e.get("error"):
-            return Text(f"{file}\nunusable", style="dim")
-        sc = e["scenario"]
-        sides = list(dict.fromkeys(f["side"] for f in sc["fighters"] if f.get("side")))
-        n = len(sc["slots"])
-        out = Text(sc["name"], style="bold")
-        out.append("\n" + " · ".join([*sides, f"{n} slot{'' if n == 1 else 's'}"]), style="dim")
-        return out
+    def on_resize(self, ev: events.Resize) -> None:
+        """The screen's size, to the presenter (its panes' arithmetic)."""
+        self.deliver(EV_P.Resized(ev.size.width, ev.size.height))
 
     def on_mount(self) -> None:
-        """The first usable scenario highlighted and the list focused."""
-        ol = self.query_one("#scnlist", OptionList)
-        usable = [i for i, e in enumerate(self.entries) if e.get("scenario") is not None and not e.get("error")]
-        if self.entries:
-            ol.highlighted = usable[0] if usable else 0
-        ol.focus()
-        self.say("")
-        self.show()
-        self.call_after_refresh(self.fit)
-        self.app.ready = True
-
-    @property
-    def current(self) -> dict | None:
-        """The highlighted catalog entry, or None."""
-        i = self.query_one("#scnlist", OptionList).highlighted
-        return self.entries[i] if i is not None and 0 <= i < len(self.entries) else None
-
-    def show(self) -> None:
-        """The highlighted entry in the map and Briefing panes."""
-        e = self.current
-        sc = e.get("scenario") if e is not None and not e.get("error") else None
-        if e is None:
-            self.grid, self.shown = None, Text("")
-        elif sc is None:
-            self.grid = None
-            self.shown = Text(f"{map_file(e['path'], self.folder)}: can't use this scenario\n{e['error']}")
-        else:
-            self.grid = R.load_map(sc["map_path"])
-            self.shown = scenario_briefing(sc, scenario_colors(sc, self.app.tileset))
-        self.bottom_text = self.shown
-        self.query_one("#scnbrieftext", Static).update(self.shown)
-        self.query_one("#scnbrief").scroll_home(animate=False)
-        self.fit()
-
-    def map_args(self) -> dict | None:
-        """The arguments of the map (scenario_map()) for the highlighted scenario, or None."""
-        sc = (self.current or {}).get("scenario")
-        if sc is None:
-            return None
-        return {"sc": sc, "lit": sc["slots"], "colors": scenario_colors(sc, self.app.tileset)}
-
-    def say(self, text: str) -> None:
-        """Show `text` on the message line (shown only when there is one)."""
-        self.message = text
-        msg = self.query_one("#scnmsg", Static)
-        msg.update(text)
-        if msg.display != bool(text):  # a line more or less for the panes
-            msg.display = bool(text)
-            self.call_after_refresh(self.fit)
-
-    def on_option_list_option_highlighted(self, _ev: OptionList.OptionHighlighted) -> None:
-        """A scenario highlighted: its map and briefing are shown."""
-        self.say("")
-        self.show()
-
-    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter on a scenario: on to its slots."""
-        self.play(self.entries[ev.option_index])
-
-    def action_play(self) -> None:
-        """Enter: on to the highlighted scenario's slots."""
-        if (e := self.current) is not None:
-            self.play(e)
-
-    def play(self, e: dict) -> None:
-        """The slot screen for the scenario `e` (a broken one says why)."""
-        if e.get("scenario") is None or e.get("error"):
-            self.say(f"can't use {map_file(e['path'], self.folder)}: {e['error']}")
-            return
-        self.app.push_screen(SlotScreen(e["scenario"], self.app.fighters, back=True))
+        """The app's tileset for a presenter given none (a campaign's slot screen draws with the campaign's)."""
+        if getattr(self.presenter, "tileset", "") is None and getattr(self.app, "tileset", None) is not None:
+            self.presenter.tileset = self.app.tileset  # type: ignore[attr-defined]
+            self.redraw()
 
 
-class SlotScreen(ScenarioPanes, Screen):
-    """A sheet per slot of the scenario `sc`, in the fight screen's frame.
+class ScenarioPickScreen(ViewScreen):
+    """The scenario picker (fights.present.scenario.ScenarioPick) as Textual draws it."""
 
-    A sheet per slot of the scenario `sc`, in the fight screen's frame: the `Slots` pane (per slot its label, side
-    and place over a Select of the sheets, `options` (name, path); `given` (the command line's) fill the first
-    slots), and on the right the map (the focused slot's cell or zone lit, the presets and the sheets chosen for
-    slots with a cell) over the `Fighter` pane (sheet_card() of the focused slot's sheet). A name a preset brings or
-    another slot holds is refused ("<name> is already in the scene") and the slot emptied. Enter starts once every
-    slot is filled (else "fill every slot first: ..."): the app exits with (scenario path, sheet paths). Esc goes back
-    to the picker (`back`) or quits; nothing is written.
+    PRESENTER = ScenarioPick
+    HELP_GROUP = ScenarioPick.HELP_GROUP
+    PANELS = ScenarioPick.PANELS
+    BINDINGS: ClassVar[list[BindingType]] = screen_bindings(ScenarioPick)
+
+
+class SlotScreen(ViewScreen):
+    """The slot screen (fights.present.scenario.Slots) as Textual draws it: `SlotScreen(sc, options, given, back=)`.
+
+    A native app (a campaign, a world) pushes one; its Enter ends that app with (scenario path, sheet paths).
     """
 
-    HELP_GROUP = "Slots"
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("enter", "start", "Start", tooltip="Start the fight", priority=True),
-        Binding("escape", "back", "Back", tooltip="Back to the scenarios (or quit)"),
-    ]
-    RIGHT, BOTTOM, LEFT = "slotright", "slotcard", "slotlist"
-    LEFT_W = (28, 44)
-    CSS = """
-    #slotpanes { height: 1fr; }
-    #slotlist { width: 44; height: 1fr; }
-    .slot { height: auto; margin-bottom: 1; }
-    .slot Select { width: 1fr; }
-    #slotright { width: 1fr; height: 1fr; }
-    #slotcard { height: auto; }
-    #slotmsg { height: auto; color: $warning; padding: 0 1; }
-    """
+    PRESENTER = Slots
+    HELP_GROUP = Slots.HELP_GROUP
+    BINDINGS: ClassVar[list[BindingType]] = screen_bindings(Slots)
 
-    def __init__(
-        self, sc: dict, options: Iterable[tuple[str, str]], given: Iterable[str] = (), *, back: bool = False
-    ) -> None:
-        """Set up the slots of `sc` with the sheets `options`, the first slots filled from `given`."""
-        super().__init__()
-        self.sc = sc
-        self.back_to = back
-        self.options = list(options)
-        known = {p for _, p in self.options}
-        self.given = [str(Path(g).resolve()) for g in given]
-        for g in self.given:
-            if g not in known:
-                self.options.append((sheet_name(g) or Path(g).stem, g))
-        self.names = {p: n for n, p in self.options}
-        self.presets = set(preset_names(sc))
-        self.message = ""
-        self.slot = 0  # the slot the Fighter pane and the map show (the focused one)
-        self.sub_title = f"{sc['name']}: fill the slots"
-
-    def compose(self) -> ComposeResult:
-        """The header, the slots with their selects, the map over the fighter pane, the message line, the footer."""
-        colors = scenario_colors(self.sc, self.app.tileset)
-        yield Header()
-        with Horizontal(id="slotpanes"):
-            with VerticalScroll(id="slotlist", classes="pane") as pane:
-                pane.border_title = "Slots"
-                for i, s in enumerate(self.sc["slots"]):
-                    with Vertical(classes="slot"):
-                        line = Text(s["label"], style="bold")
-                        if s.get("side"):
-                            line.append("  ")
-                            line.append(s["side"], style=f"bold {colors.get(s['side'], NO_SIDE_COLOR)}")
-                        line.append("  " + place_text(s).replace(" ", NBSP), style="dim")  # wraps whole
-                        yield Static(line, classes="slotline")
-                        value = self.given[i] if i < len(self.given) else Select.NULL
-                        yield Select(
-                            [(n, p) for n, p in self.options], value=value, prompt="(choose a sheet)", id=f"slot{i}"
-                        )
-            with Vertical(id="slotright"):
-                yield map_pane()
-                card = Static(id="slotcard", classes="pane")
-                card.border_title = "Fighter"
-                yield card
-        yield Static(id="slotmsg")
-        yield Footer()
-
-    def on_mount(self) -> None:
-        """The map loaded and drawn, the first slot shown."""
-        self.grid = R.load_map(self.sc["map_path"])
-        self.say("")
-        self.show()
-        self.call_after_refresh(self.fit)
-        self.app.ready = True
-
-    def say(self, text: str) -> None:
-        """Show `text` on the message line (shown only when there is one)."""
-        self.message = text
-        msg = self.query_one("#slotmsg", Static)
-        msg.update(text)
-        if msg.display != bool(text):
-            msg.display = bool(text)
-            self.call_after_refresh(self.fit)
+    def action_present(self, key: str) -> None:
+        """A binding of the slots': Enter in an open list is the list's (Textual's overlay holds its highlight)."""
+        if key == "enter" and any(w.expanded for w in self.query(Select)):
+            raise SkipAction
+        super().action_present(key)
 
     def picks(self) -> list:
-        """The sheet path picked in each slot (Select.NULL when empty)."""
-        return [self.query_one(f"#slot{i}", Select).value for i in range(len(self.sc["slots"]))]
-
-    def show(self) -> None:
-        """The focused slot's sheet in the Fighter pane, and the map."""
-        if not self.sc["slots"]:
-            self.bottom_text = sheet_card(None)
-        else:
-            value = self.picks()[self.slot]
-            self.bottom_text = sheet_card(None if value is Select.NULL else value)
-        self.query_one("#slotcard", Static).update(self.bottom_text)
-        self.fit()
-
-    def map_args(self) -> dict:
-        """The arguments of the map (scenario_map()): the stubs named by the sheets picked, the focused slot lit."""
-        stubs = scenario_stubs(self.sc)
-        base = len(self.sc["fighters"])
-        for i, v in enumerate(self.picks()):
-            if v is not Select.NULL and v in self.names:
-                stubs[base + i].sheet["name"] = self.names[v]
-        lit = [self.sc["slots"][self.slot]] if self.sc["slots"] else []
-        return {"sc": self.sc, "stubs": stubs, "lit": lit, "colors": scenario_colors(self.sc, self.app.tileset)}
-
-    def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
-        """A slot's select focused: it becomes the slot shown."""
-        for node in ev.widget.ancestors_with_self:
-            if isinstance(node, Select) and (node.id or "").startswith("slot"):
-                i = int(node.id[4:])
-                if i != self.slot:
-                    self.slot = i
-                    self.show()
-                return
-
-    def on_select_changed(self, ev: Select.Changed) -> None:
-        """A sheet picked for a slot: refused when its name is already in the scene."""
-        if ev.value is not Select.NULL and ev.select.value is not Select.NULL:
-            name = self.names.get(ev.value)
-            others = [
-                self.names.get(v)
-                for i, v in enumerate(self.picks())
-                if f"slot{i}" != ev.select.id and v is not Select.NULL
-            ]
-            if name in self.presets or name in others:
-                self.say(f"{name} is already in the scene")
-                ev.select.clear()
-            else:
-                self.say("")
-        self.show()
-
-    def action_start(self) -> None:
-        """Enter: the app exits with the scenario and the sheets once every slot is filled."""
-        if any(s.expanded for s in self.query(Select)):
-            raise SkipAction  # Enter picks in the open list
-        picks = self.picks()
-        empty = [s["label"] for s, v in zip(self.sc["slots"], picks, strict=False) if v is Select.NULL]
-        if empty:
-            self.say("fill every slot first: " + ", ".join(empty))
-            return
-        self.app.exit((self.sc["path"], [str(v) for v in picks]))
-
-    def action_back(self) -> None:
-        """`escape`: back to the picker, or quit."""
-        if self.back_to:
-            self.app.pop_screen()
-        else:
-            self.app.exit(None)
+        """The sheet path picked in each slot (Select.NULL when empty, as the native screen's Selects said)."""
+        return [Select.NULL if v == K_BLANK else v for v in self.presenter.picks()]  # type: ignore[attr-defined]
 
 
-class ScenarioApp(App):
-    """The scenario picker and the slot screen, run by main() before FightApp.
+K_BLANK = ""  # a kit Select's empty value (fights.present.kit.BLANK)
+SCENARIO_SCREENS: dict[type[Presenter], type[ViewScreen]] = {ScenarioPick: ScenarioPickScreen, Slots: SlotScreen}
 
-    The scenario picker and the slot screen, run by main() before FightApp (which needs its fighters when it is
-    built), in the fight screen's frame (the header "Brawl" with the screen's purpose, rounded titled panes lit when
-    focused, the footer). `entries` (scenario_entries()) for the picker, or `scenario` (a loaded one, with
-    --scenario) to go straight to its slots with `given` (the command line's sheets). run() returns (scenario path,
-    sheet paths), or None when quit (ctrl+q, or Esc). It writes nothing. ? lists the screen's keys and these.
+
+class ScenarioApp(PresenterApp):
+    """The scenario picker and the slot screen (ScenarioProgram), run by main() before FightApp.
+
+    In the fight screen's frame (the header "Brawl" with the screen's purpose, rounded titled panes lit when focused,
+    the footer). `entries` (scenario_entries()) for the picker, or `scenario` (a loaded one, with --scenario) to go
+    straight to its slots with `given` (the command line's sheets). run() returns (scenario path, sheet paths), or
+    None when quit (ctrl+q, or Esc). It writes nothing. ? lists the screen's keys and these.
     """
 
     HELP_GROUP = "Scenario screens"
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("ctrl+q", "quit", "Quit", priority=True),
-        Binding("question_mark", "keys", "Keys"),
-    ]
-    CSS = """
-    .pane { border: round $secondary; padding: 0 1; }
-    .pane:focus, .pane:focus-within { border: round $warning; }
-    .mappane { width: 1fr; height: 1fr; border: round $primary; padding: 0 1; content-align: center middle; }
-    * { scrollbar-size-vertical: 1; }
-    """
+    BINDINGS: ClassVar[list[BindingType]] = [textual_binding(b) for b in ScenarioProgram.BINDINGS]
+    CSS = PANE_CSS + "* { scrollbar-size-vertical: 1; }"
 
     def __init__(
         self,
@@ -2051,22 +1116,24 @@ class ScenarioApp(App):
         tiles: str | None = None,
     ) -> None:
         """Set up the picker on `entries`, or the slots of `scenario` with `given`."""
-        super().__init__()
+        self.tileset = load_tileset(tiles or "dark")
+        super().__init__(ScenarioProgram(entries, fighters, scenario, given, folder, tileset=self.tileset))
         self.entries = list(entries or [])
         self.fighters = list(fighters)
         self.scenario = scenario
         self.given = list(given)
         self.folder = folder
-        self.tileset = load_tileset(tiles or "dark")
-        self.ready = False  # True once the first screen is up (for tests; the app never reads it)
 
-    def on_mount(self) -> None:
-        """The slot screen for --scenario, else the picker."""
-        self.title = "Brawl"
-        if self.scenario is not None:
-            self.push_screen(SlotScreen(self.scenario, self.fighters, self.given))
-        else:
-            self.push_screen(ScenarioPickScreen(self.entries, self.folder))
+    def screen_of(self, presenter: Presenter) -> Screen:
+        """The picker's and the slot screen's own screen classes (ScenarioPickScreen, SlotScreen)."""
+        made = SCENARIO_SCREENS.get(type(presenter))
+        return made(presenter) if made is not None else super().screen_of(presenter)
+
+    def on_mount(self, event: events.Mount) -> None:
+        """The title, then the first screen (the slot screen for --scenario, else the picker)."""
+        event.prevent_default()
+        self.title = self.program.TITLE
+        self.push_screen(self.screen_of(self.program.first()))
 
     def key_groups(self) -> list[tuple[str, list[tuple[str, str]]]]:
         """The keys screen's groups here: the screen's keys, then General (this app's and the command palette)."""
@@ -2394,7 +1461,7 @@ def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
 
     if first is None:
-        return WEB.serve_start_menu(args)
+        return WEB.serve_start_menu(args, p)
     return WEB.serve_fight(args, first, lambda: web_setup(p, args))
 
 

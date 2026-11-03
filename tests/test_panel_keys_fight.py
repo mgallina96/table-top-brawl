@@ -1,6 +1,6 @@
 """The fight program's panel keys (ui-keyboard-polish): the fight screen (F D N, Esc), and the pickers, menus, the
-bracket and the roster dialog. Each screen is opened with the helpers the existing tests use and checked with
-`panel_check.problems()`; the keys are pressed through `press()` and awaited through `until()`."""
+bracket and the roster dialog. The fight screen's keys are pressed on the presenter harness (tests/fight_harness.py);
+`panel_check.problems()` reads Textual's widgets, so the screens it checks run in Textual (tui_fight)."""
 
 from __future__ import annotations
 
@@ -12,30 +12,43 @@ from fights.ui.fight import log as FL
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
+from conftest import ScriptedDice, always
 from panel_check import problems, shown_rows, title_of
-from test_fight import RecordingApp, WAREHOUSE, big_app, drive, duo, on_map, on_map_in, run_app  # noqa: F401
+from test_fight import (  # noqa: F401
+    WAREHOUSE,
+    RecordingApp,
+    TextualApp,
+    big_app,
+    drive,
+    duo,
+    on_map,
+    on_map_in,
+    run_app,
+    textual_drive,
+    textual_run,
+)
 from test_start_menu import SIZE, argv, cup_folder, quit_app  # noqa: F401
 from test_start_menu import highlight_tui as highlight
 from test_start_menu import open_list_tui as open_list
 from test_start_menu import scripted_tui as scripted
-from tui import click, press, settled, until
-
-pytestmark = pytest.mark.tui_fight
+from fight_harness import click, press, settled, until
 
 
 def focus_id(app) -> str | None:
-    return getattr(app.focused, "id", None)
+    """The focused component's id (a Textual widget's, or the presenter's own)."""
+    return app.focused if isinstance(app.focused, str) or app.focused is None else getattr(app.focused, "id", None)
 
 
 # ---------------------------------------------------------------------------- the fight screen
 
 
+@pytest.mark.tui_fight
 def test_the_fight_screen_has_no_problem(duo):
     async def t(app, pilot):
         assert problems(app) == []
         assert {p.id for p in shown_rows(app)} == {"actions", "map", "side", "detailbox", "log|strip"}
 
-    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+    textual_drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
 @pytest.mark.parametrize(
@@ -46,10 +59,9 @@ def test_a_panel_key_focuses_its_pane(duo, key, wid, title):
     async def t(app, pilot):
         assert focus_id(app) == "actions"
         await press(pilot, key)
-        pane = app.query_one(f"#{wid}")
-        boxed = pane if pane.border_title else pane.parent  # the log's border is its pane's
-        assert app.focused is pane and boxed.border_title == title
-        assert pane.has_pseudo_class("focus")  # lit like the focused map
+        assert app.focused == wid and app.harness.title(wid if wid != "log" else "logpane") == title
+        laid = app.harness.layout().of(wid)
+        assert laid is not None and laid.node.pane is not None or wid == "log"  # its pane lit like the focused map
         await press(pilot, "escape")
         assert focus_id(app) == "actions"  # Esc: back to the action list
 
@@ -70,20 +82,21 @@ def test_the_log_scrolls_once_focused(duo):
         for i in range(60):
             app.log_line(f"line {i}")
         await settled(pilot)
-        log = app.query_one("#log", FL.SelectableLog)
+        log = app.query_one("#log")
         await press(pilot, "N")
-        assert app.focused is log
+        assert app.focused == "log"
+        before = app.harness.log_scroll("log")
         await press(pilot, "pageup")
-        assert log.scroll_y < log.max_scroll_y
+        assert log.scroll_y < before
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
 def test_a_click_does_not_focus_the_log(duo):
     async def t(app, pilot):
-        log = app.query_one("#log", FL.SelectableLog)
-        assert log.focus_on_click() is False and log.can_focus
-        await click(pilot, "#log")
+        log = app.harness.find("log")
+        assert log.selectable and log.focusable  # a click selects text: it doesn't take the focus
+        await click(pilot, "#log", offset=(1, 1))
         assert focus_id(app) == "actions"
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
@@ -104,13 +117,12 @@ def test_esc_returns_from_the_one_line_choices(duo):
 
 def test_the_map_keeps_its_esc(duo):
     async def t(app, pilot):
-        view = app.query_one("#map", F.MapView)
         await press(pilot, "m")
-        assert app.focused is view
+        assert app.focused == "map"
         await press(pilot, "right", "enter")
         assert app.dest is not None
         await press(pilot, "escape")
-        assert app.dest is None and app.focused is view
+        assert app.dest is None and app.focused == "map"
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
@@ -124,6 +136,7 @@ def test_the_keys_screen_lists_the_panel_keys(duo):
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
+@pytest.mark.tui_fight
 def test_the_big_map_and_the_strip(make_char):
     chars = on_map_in(
         WAREHOUSE, (make_char("F0", initiative=6, side="red"), 25, 25), (make_char("F1", initiative=5), 26, 25)
@@ -144,12 +157,15 @@ def test_the_big_map_and_the_strip(make_char):
             assert app.focused is app.query_one("#map")  # the focus did not move
             assert len(app.notes) == before + 1 and "isn't shown" in app.notes[-1][0]
 
-    run_app(big_app(chars), t, size=(200, 55))
+    app = TextualApp(chars, "", None, map_path=WAREHOUSE)
+    app.dice = ScriptedDice({"initiative": always(5)})
+    textual_run(app, t, size=(200, 55))
 
 
 # ---------------------------------------------------------------------------- the roster dialog
 
 
+@pytest.mark.tui_fight
 def test_the_roster_dialog_while_typing(duo):
     async def t(app, pilot):
         await press(pilot, "f")
@@ -169,12 +185,13 @@ def test_the_roster_dialog_while_typing(duo):
         await press(pilot, "escape")  # no field: closes
         await until(pilot, lambda: not isinstance(app.screen, F.RosterScreen))
 
-    drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
+    textual_drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 
 
 # ---------------------------------------------------------------------------- the start menu and its pickers
 
 
+@pytest.mark.tui_fight
 def test_the_start_menu_screens(monkeypatch, tmp_path):
     seen = {}
 
@@ -213,6 +230,7 @@ def test_the_start_menu_screens(monkeypatch, tmp_path):
     assert seen == {"fighters": [], "tournaments": []}
 
 
+@pytest.mark.tui_fight
 def test_q_does_not_quit_the_start_menu_and_ctrl_q_does(monkeypatch, tmp_path):
     async def look(app, pilot):
         await press(pilot, "q")
@@ -225,6 +243,7 @@ def test_q_does_not_quit_the_start_menu_and_ctrl_q_does(monkeypatch, tmp_path):
     assert F.main() == 0
 
 
+@pytest.mark.tui_fight
 def test_the_scenario_picker(monkeypatch, tmp_path):
     async def pick(app, pilot):
         await highlight(app, pilot, "new_scenario")
@@ -249,6 +268,7 @@ def test_the_scenario_picker(monkeypatch, tmp_path):
 # ---------------------------------------------------------------------------- the bracket
 
 
+@pytest.mark.tui_fight
 def test_the_bracket(monkeypatch, tmp_path):
     from fights.engine import tournament as T
     from test_start_menu import CUP

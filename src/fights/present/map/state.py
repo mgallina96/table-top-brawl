@@ -123,6 +123,7 @@ class MapState:
         self.redraw: Callable[[], None] = lambda: None
         self.notice: Callable[[str, str], None] = lambda _text, _severity: None
         self.set_timer: Callable[[float, str], object] | None = None
+        self.on_z: Callable[[], None] | None = None  # `z`: the owner's instead of the overview (placement's zone)
 
     # ------------------------------------------------------------------ the host's side
 
@@ -383,7 +384,10 @@ class MapState:
         self.redraw()
 
     def z(self) -> None:
-        """`z`: into or out of the overview."""
+        """`z`: the owner's `on_z` when there is one, else into or out of the overview."""
+        if self.on_z is not None:
+            self.on_z()
+            return
         if self.overview:
             self.leave_overview()
             return

@@ -190,7 +190,9 @@ class TextualContext:
                 on_result(value)
             host.redraw()
 
-        host.app.push_screen(screen_for(presenter), answered)
+        app = host.app
+        make = app.screen_of if isinstance(app, PresenterApp) else screen_for
+        app.push_screen(make(presenter), answered)
 
     def pop(self, value: object = None) -> None:
         """Dismiss this screen with `value`."""
@@ -1004,28 +1006,30 @@ class PresenterModal(PresenterHost, ModalScreen):
         self.setup(presenter)
 
 
-_CLASSES: dict[type[Presenter], type[PresenterHost]] = {}
+_CLASSES: dict[tuple[type[Presenter], str], type[PresenterHost]] = {}
 
 
 def screen_class(presenter: Presenter) -> type[PresenterHost]:
-    """The screen class of `presenter`'s class: its bindings and its generated stylesheet (made once per class).
+    """The screen class of `presenter`'s class: its bindings and its generated stylesheet (made once per stylesheet).
 
-    Named after the presenter (`Menu` gives `MenuScreen`): Textual scopes a screen's CSS to its class name.
+    Named after the presenter (`Menu` gives `MenuScreen`): Textual scopes a screen's CSS to its class name. A
+    presenter whose ids depend on its data (a slot per scenario slot) gets a class for each stylesheet it makes.
     """
     cls = type(presenter)
-    if cls not in _CLASSES:
-        name = f"{cls.__name__}Screen"
+    name = f"{cls.__name__}Screen"
+    css = stylesheet(presenter.view(), name)
+    if (cls, css) not in _CLASSES:
         base = PresenterModal if cls.MODAL else PresenterScreen
         attrs = {
-            "CSS": stylesheet(presenter.view(), name),
+            "CSS": css,
             "BINDINGS": screen_bindings(cls),
             "PANELS": cls.PANELS,
             "HELP_GROUP": cls.HELP_GROUP,
             "__module__": __name__,
             "__qualname__": name,
         }
-        _CLASSES[cls] = type(name, (base,), attrs)
-    return _CLASSES[cls]
+        _CLASSES[cls, css] = type(name, (base,), attrs)
+    return _CLASSES[cls, css]
 
 
 def screen_for(presenter: Presenter) -> Screen:
@@ -1054,6 +1058,10 @@ class PresenterApp(App):
         self.title = self.program.TITLE
         self.sub_title = self.program.SUB_TITLE
         self.push_screen(screen_for(self.program.first()))
+
+    def screen_of(self, presenter: Presenter) -> Screen:
+        """The screen drawing `presenter` (a subclass may draw some with its own screen classes)."""
+        return screen_for(presenter)
 
     @property
     def presenter(self) -> Presenter | None:

@@ -637,30 +637,30 @@ uv run fights-world data/logs/2026-11-02_201500_chronicle flag cellar_key --hidd
 
 `uv run fight --web` opens the start menu in the browser instead of the terminal: the same home, New and Resume lists,
 setting picker, Load box and keys screen (`?`), drawn cell for cell as the terminal draws them, with the same keys,
-and the mouse too (a click picks an option or presses a button, the wheel scrolls a list). It is a step of the move
-to a web front end: the screens the menu leads to (a fight, a scenario, a tournament, a campaign, a world, a saved
-run) aren't in the browser yet, and choosing one says so ("New fight isn't in the web version yet: run `uv run
-fight` for it") and leaves the menu as it was.
+and the mouse too (a click picks an option or presses a button, the wheel scrolls a list). New fight, New scenario
+and Resume of a fight open their screens in the same tab, as in the terminal (the fighter picker, then the map picker
+and placement; the scenario picker and its slots; the fight); quitting the fight (ctrl+q) brings the menu back, its
+Resume list read again, and a fight that can't start (a saved fight already over) says why on the menu's message
+line. The tournaments, campaigns and worlds (new or resumed) aren't in the browser yet: choosing one says so ("New
+tournament isn't in the web version yet: run `uv run fight` for it") and leaves the menu as it was.
 
 - It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...).
 - **A fight in the browser.** Given something to play, `fight --web` plays that fight in the tab instead of opening
-  the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` with every slot
-  filled by the sheets given, with `fight`'s other options (`--map`, `--place`, `--zone`, `--auto-place`, `--seed`,
-  `--auto`, `--delay`, `--motion`, `--callouts`, `--env`, `--tiles`, `--no-log`). The fight screen is the terminal's,
-  cell for cell, with its keys and the mouse (a click on the map, the selectors' halves, the log's text selected and
-  copied with ctrl+c; `s` copies the summary to the browser's clipboard); ctrl+q ends it. Each new tab starts a fight
-  of its own (a new fight folder). Not there yet: the map picker (without `--map`, `--place` or `--zone` the fight
-  is on the default arena), placement (everyone is placed automatically), the roster, sides, add-object, target list
-  and scene tags screens, and the slot screen: each says "<what> isn't in the web version yet: run `uv run fight`
-  for it".
-- With `--tournament`, `--campaign`, `--world`, `--dm`, `--resume` of a tournament's, campaign's or chronicle's
-  folder, or a `--scenario` whose slots the sheets don't fill, `fight --web` prints "<what> isn't in the web version
-  yet: run `uv run fight` for it" and exits with status 1.
+  the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` (its slot screen first
+  for the slots the sheets given don't fill), with `fight`'s other options (`--map`, `--place`, `--zone`,
+  `--auto-place`, `--seed`, `--auto`, `--delay`, `--motion`, `--callouts`, `--env`, `--tiles`, `--no-log`). The fight
+  screen and its screens (the map picker, placement, the roster, sides, add-object, target list, scene tags and keys
+  screens) are the terminal's, cell for cell, with their keys and the mouse (a click on the map, the selectors'
+  halves, the log's text selected and copied with ctrl+c; `s` copies the summary to the browser's clipboard); ctrl+q
+  ends it. Each new tab starts a fight of its own (a new fight folder).
+- With `--tournament`, `--campaign`, `--world`, `--dm`, or `--resume` of a tournament's, campaign's or chronicle's
+  folder, `fight --web` prints "<what> isn't in the web version yet: run `uv run fight` for it" and exits with
+  status 1.
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.
 - `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is
   refused.
-- Each browser tab has a menu of its own; reloading the page keeps it where it was. Keys the browser keeps for itself
+- Each browser tab has a menu (and its fights) of its own; reloading the page keeps it where it was. Keys the browser keeps for itself
   (a new window or tab, closing one) never reach the page: a key bound to one of them has a second key, listed in the
   [key reference](keys.md) (the editor's New: `ctrl+n` or `alt+n`). The page stops the browser's own action for the
   keys it uses (`f5` doesn't reload it).
