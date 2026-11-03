@@ -132,7 +132,7 @@ implementers at `-n 8` at most).
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
 | start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
-| fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); pickers, slots, other dialogs: no | the fight screen: cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03); part 3's dialogs signed off (2026-11-03) | no (the logic shared: the 415 `tui_fight` tests run it) | yes (a turn in Chromium) | see "Wave 4" |
+| fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); the map picker, placement, sides, roster, keys screen, scenario picker and slot screen (part 4) | every screen's cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03); part 3's dialogs signed off (2026-11-03); part 4's pairs (16 to 23) to sign off | yes: the tests on the harness, counted per screen (fight 375 to 366 + 13 tui, map picker 10 to 10 + 1, placement 12 to 12 + 1, scenario screens 14 to 12 + 3, free fight 4 to 6 + 1; docs/dev/testing.md) | yes (a turn, and the scenario screens to the fight, in Chromium) | see "Wave 4" |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
 | world, place, peace, trade, talk, journal, saves | | | | | |
@@ -220,7 +220,7 @@ laying out and drawing the whole screen per key. To measure again on the machine
 look: the side-by-side page (`.scratch/web-mapview/parity.html` and its `pair-N.png`, made by the change) waits for
 the user's sign-off.
 
-## Wave 4: in progress (2026-11-03)
+## Wave 4: in (2026-11-03), part 4's look to sign off
 
 `web-fight` part 1 is in: the kit's `Selector` and `Log` with their parity tests, focus styles, the fight's style
 keys, `ctx.copy()` in every host with protocol 1.2's `copy`, and the fight's Textual-free helpers (the setup's, the
@@ -260,6 +260,30 @@ come out cell for cell as main's; the target list, the scene tags and the add-ob
 front ends, the roster in the browser. Left: the map picker, placement, the sides screen, the scenario picker and the
 slot screen as presenters, the tests moved to the harness (none yet), the play loop, the browser parity page of the
 new screens.
+
+Part 4 is in: the map picker, placement, the sides screen, the roster dialog and the keys screen are presenters in
+both front ends (FightApp draws them through the adapter), the scenario picker and the slot screen too (`ScenarioApp`
+a `PresenterApp`, the campaign's and the world's slot screen the same presenter); the fight's tests run on the
+presenter harness (`tests/fight_harness.py`; the counts per screen in docs/dev/testing.md, the adapter's few kept in
+Textual); `fight --web` plays the start menu's fights, scenarios and fight folders in one tab (`PlayLoop`,
+`Program.next()`) and a scenario's slot screen; a Chromium test goes from the menu through the scenario screens to the
+fight and back. The look: pairs 16 to 23 of `.scratch/web-fight/parity.html` (the scenario picker, the slots,
+placement, the map picker, the sides, the keys, the roster, a fight ended back at the menu), for sign-off.
+
+The numbers again (`-n 20 --fight`, the cloud VM shared with another run, median / p95 ms):
+
+| | Textual | web host | Chromium |
+| --- | --- | --- | --- |
+| start-up | 385 / 478 | 37 / 41 | 216 / 245 |
+| `down` in the list | 66 / 106 | 15 / 21 | 30 / 44 |
+| `t` | 57 / 147 | 19 / 31 | 33 / 67 |
+| dry run | 46 / 124 | 16 / 24 | 31 / 45 |
+| act (a jab) | 75 / 281 | 23 / 40 | 51 / 269 |
+| undo | 67 / 157 | 24 / 157 | 50 / 63 |
+| an AI turn (result to paint) | 98 / 199 | 23 / 34 | |
+
+The host's share of a key is 15 to 24 ms at the median, under the 30 ms that would call for region caching, so none
+was added; key to paint is still past a frame at p95 on this VM, for both front ends.
 
 ## Open questions for the spike (closed 2026-11-03)
 

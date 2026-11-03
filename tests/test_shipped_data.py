@@ -516,6 +516,8 @@ def test_fire_and_water_on_the_shipped_maps():
 
 
 START_SHOTS = ("start-menu", "start-resume")  # the manual's shots of the start menu, drawn through the presenters
+FIGHT_SHOTS = ("scenario-picker", "slot-screen", "map-picker", "placement", "fight", "move-preview", "then-preview",
+               "ai-suggestion", "big-map", "overview", "levels", "threat-overlay", "keys")  # the fight's (web-fight)
 
 
 def normalised(svg: str) -> str:
@@ -527,14 +529,15 @@ def normalised(svg: str) -> str:
 def test_the_same_pictures(tmp_path):
     """The ui-presenters spec: the start menu on presenters draws the manual's start-menu and start-resume shots as
     they are committed, once Textual's generated ids are normalised (the recipes run on the shipped data, in a fresh
-    interpreter, as the manual's shots are made)."""
+    interpreter, as the manual's shots are made); and web-fight's: the fight's thirteen shots, its screens on
+    presenters (FightApp, its dialogs, the scenario screens), as they are committed."""
     env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
     args = [sys.executable, str(paths.ROOT / "docs" / "manual" / "screenshots.py"), "--out", str(tmp_path)]
-    for name in START_SHOTS:
+    for name in (*START_SHOTS, *FIGHT_SHOTS):
         args += ["--only", name]
-    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=300)
+    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=900)
     assert out.returncode == 0, out.stderr
     images = paths.ROOT / "docs" / "manual" / "images"
-    for name in START_SHOTS:
+    for name in (*START_SHOTS, *FIGHT_SHOTS):
         shot = (tmp_path / f"{name}.svg").read_text(encoding="utf-8")
         assert normalised(shot) == normalised((images / f"{name}.svg").read_text(encoding="utf-8")), name
