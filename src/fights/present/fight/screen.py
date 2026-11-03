@@ -243,6 +243,8 @@ class FightPresenter(FightLogic, Presenter):
             return
         self.started = True
         self.fit_map()
+        if self.focused is None:
+            self.focused = "log"  # FightApp's first focus, behind a map picker or placement (FightScreen.AUTO_FOCUS)
         if self.map_catalog is not None:
             self.open_map_pick(self.picked)
         else:
@@ -453,6 +455,7 @@ class FightPresenter(FightLogic, Presenter):
             key=FK.LOG.key,
             body=(K.Log(buffer=p["log"].buffer, wrap=True, selectable=True, id="log", style={"height": "1fr"}),),
             id="logpane",
+            focus_style={"background-tint": "$foreground 5%"},  # `#logpane:focus-within` (FIGHT_CSS)
             style={
                 **pane_style("1fr", str(sizes["log"]), "$secondary", "0"),
                 "background": "$surface",  # RichLog's

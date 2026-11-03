@@ -518,7 +518,7 @@ class Node:
         if isinstance(comp, K.Button):
             return len(comp.label.splitlines()) or 1
         if isinstance(comp, K.OptionList):
-            return sum(len(self.option_lines(o, width - 2)) for o in comp.options)
+            return sum(len(self.option_lines(o, width)) for o in comp.options)  # as the drawing wraps them
         if self.kind in {"header", "footer", "input", "checkbox", "selarrow", "ctitle"}:
             return 1
         if self.kind == "sellabel" and isinstance(comp, K.Select):

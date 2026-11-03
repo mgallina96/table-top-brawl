@@ -555,6 +555,7 @@ FIGHT_CSS = """
 Selector { height: 1; padding: 0 1; background: $boost; }
 Selector:focus { background: $primary 40%; }
 OptionList:focus { border: round $warning; }
+SelectOverlay:focus { border: none; }
 #side:focus-within, #mappane:focus-within, #detailbox:focus-within, #logpane:focus-within { border: round $warning; }
 #logpane:focus-within { background-tint: $foreground 5%; }
 """  # what FightApp's CSS gave every screen (its dialogs' lists and selectors); the fight screen's own is the view's

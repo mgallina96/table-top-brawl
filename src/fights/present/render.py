@@ -588,6 +588,8 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: 
                 rules["border"] = "none"  # `border: none !important`
     if node.pane is not None and "pane" in node.pane.classes.split() and focus_within(node, state):
         rules["border"] = L.PANE_FOCUS_BORDER
+    if node.pane is not None and node.comp is node.pane and node.pane.focus_style and focus_within(node, state):
+        rules |= node.pane.focus_style  # a pane's focus style is its `:focus-within` (a pane holds what is focused)
     if node.kind == "log" and focus:
         rules["background-tint"] = "$foreground 5%"  # RichLog:focus
     editor_rules(node, rules, state, focus=focus)
@@ -849,10 +851,10 @@ def draw_static(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     lines = L.wrap(L.as_text(comp.text), c.width, wraps=wraps)
     if not wraps and st.rules.get("text-overflow") == "ellipsis":
         lines = [ellipsised(line, c.width) for line in lines]
-    align = st.rules.get("text-align", "left")
+    horizontal, vertical = content_align(st.rules)
+    align = st.rules.get("text-align", horizontal if horizontal in {"center", "right"} else "left")  # content-align
     look = st.look
     inner = c if clip is None else c.intersection(clip)
-    _, vertical = content_align(st.rules)
     room = max(0, c.height - len(lines))
     top = {"middle": room // 2, "bottom": room}.get(vertical, 0)
     for i, line in enumerate(lines[: c.height]):

@@ -404,7 +404,7 @@ class ScenarioPick(ScenarioPanes):
     PANELS = PICK_PANELS
     BINDINGS = (
         KY.Binding("enter", "play", "Play", tooltip="Fill the highlighted scenario's slots", priority=True),
-        KY.Binding("escape", "quit", "Quit"),
+        KY.Binding("escape", "leave", "Quit"),  # not the app's `quit` (its own row in the footer, as Textual's)
         *KY.panel_bindings(PICK_PANELS),
     )
     LIST, BRIEF = "scnlist", "scnbrief"
@@ -524,7 +524,7 @@ class ScenarioPick(ScenarioPanes):
         if self.ctx is not None:
             self.ctx.push(Slots(e["scenario"], self.fighters, back=True, tileset=self.tileset))
 
-    def action_quit(self) -> None:
+    def action_leave(self) -> None:
         """`escape`: quit (nothing written)."""
         if self.ctx is not None:
             self.ctx.exit(None)
@@ -574,7 +574,7 @@ class Slots(ScenarioPanes):
         for i in range(len(sc["slots"])):
             self.values[f"slot{i}"] = self.given[i] if i < len(self.given) else K.BLANK
         self.grid = R.load_map(sc["map_path"])
-        self.focused = None  # nothing focused at the start, as the native screen (Tab or a click reaches a slot)
+        self.focused = "slotlist" if sc["slots"] else None  # the pane, as Textual focuses it first (Tab: a slot)
         self.show()
 
     def sub_title(self) -> str:

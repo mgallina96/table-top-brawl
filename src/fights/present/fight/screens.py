@@ -631,7 +631,7 @@ class MapPick(FightDialog):
                         id=self.LIST,
                         options=tuple(K.Option(f"m{i}", self.label(m)) for i, m in enumerate(self.catalog)),
                         highlighted=self.highlighted.get(self.LIST),
-                        style={"width": "40", "border": "round $secondary"},
+                        style={"width": "40", "border": "round $secondary"},  # an OptionList's height: auto
                         focus_style=LIST_FOCUS,
                     ),
                     K.Static(
