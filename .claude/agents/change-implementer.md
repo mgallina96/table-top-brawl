@@ -7,6 +7,30 @@ You implement a single OpenSpec change and deliver it as a pull request, with th
 `<change-name>`. Run every command from the worktree.
 
 
+## In a cloud session
+
+When `CLAUDE_CODE_REMOTE` is `true` you run in a Claude Code cloud session (a Linux VM with its own clone of the repo).
+Everything below holds, with these differences:
+
+- **No worktree.** The clone is yours: `git fetch origin main && git checkout -b changes/<change-name> origin/main`
+  (or check out the branch if it exists) and work in the clone. The SessionStart hook
+  (`.claude/hooks/cloud-setup.sh`) has already installed Python 3.14 and run `uv sync`; run `uv sync` again if it
+  says it failed.
+- **Tests** as in step 3: `tests/select.py --run` uses `-n auto` (the VM's 4 CPUs). The local rule on parallel load
+  doesn't apply. Playwright's browser can't be downloaded there: tests marked `web` skip, and say so in the report.
+- **The PR.** The cloud's GitHub proxy refuses `gh pr` (GraphQL). Open the PR through the REST API instead, with the
+  same title and body as step 6 (the body in a file under `.scratch/`):
+
+  ```bash
+  gh api repos/{owner}/{repo}/pulls -f title="<change-name>" -f head="changes/<change-name>" -f base=main \
+      -F body=@.scratch/pr-body.md
+  ```
+
+  Then merge it once the local run passes: `gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f
+  merge_method=merge`. If the proxy refuses the merge, don't try another way: report the PR as ready to merge, with
+  the refusal's message.
+- **The report** adds what the cloud setup did or failed to do (the hook, `uv sync`, anything installed by hand).
+
 ## 1. Worktree
 
 Work only in a dedicated worktree on the branch `changes/<change-name>`, never in the main checkout.
