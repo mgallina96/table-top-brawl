@@ -185,8 +185,8 @@ class Pane(Component):
 
     @property
     def is_list(self) -> bool:
-        """Whether the pane is drawn as its one list."""
-        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], OptionList)
+        """Whether the pane is drawn as its one list (or its one tree: the editor's `#tree` has its own border)."""
+        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree))
 
     @property
     def focus_id(self) -> str | None:

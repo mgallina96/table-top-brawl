@@ -148,6 +148,22 @@ def binding_for(bindings: Iterable[Binding], key: str, *, priority: bool | None 
     return next((b for b in bindings if key in b.keys and (priority is None or b.priority == priority)), None)
 
 
+def scoped_chain(presenter: Presenter) -> list[list[Binding]]:
+    """The bindings of the panes holding the focused component, the innermost first (what Textual's chain holds)."""
+    cid = presenter.focused
+    if not cid:
+        return []
+    root = presenter.view()
+    up = K.parents(root)
+    node = K.find(root, cid)
+    out = []
+    while node is not None:
+        if isinstance(node, K.Pane) and node.bindings:
+            out.append(list(node.bindings))
+        node = up.get(id(node))
+    return out
+
+
 def scoped_binding(presenter: Presenter, component: K.Component, key: str) -> Binding | None:
     """The binding on `key` of the innermost pane holding `component` that binds it, or None.
 

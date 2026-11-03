@@ -1071,6 +1071,10 @@ def build(c: K.Component, host: dict[str, str] | None = None) -> Node | None:
         inner = c.body[0]
         kind = node_kind(inner) or "options"
         rules = DEFAULTS[kind] | star | (PANE_STYLE if "pane" in c.classes.split() else {}) | inner.style
+        if type(inner) in EDITOR_KINDS:  # a tree: as build_editor() builds it, the pane giving its title
+            node = build_editor(inner, kind, star)
+            node.pane = c
+            return node
         return Node(kind, inner, Styles(rules), name=inner.id, pane=c)
     if type(c) in EDITOR_KINDS:
         return build_editor(c, kind, star)

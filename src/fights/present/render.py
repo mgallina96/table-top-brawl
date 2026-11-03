@@ -1429,6 +1429,7 @@ def footer_bindings(
         from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
 
         chain.append(list(MAP_BINDINGS))
+    chain.extend(KY.scoped_chain(presenter))  # the panes holding the focus, innermost first
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
     if presenter.MODAL:
