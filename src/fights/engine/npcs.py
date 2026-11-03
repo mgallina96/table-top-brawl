@@ -40,6 +40,20 @@ def by_id(world: Mapping) -> dict[str, dict]:
     return dict(raw) if isinstance(raw, dict) else {n["id"]: n for n in raw if isinstance(n, dict) and n.get("id")}
 
 
+def overlaid(world: Mapping, state: Mapping) -> Mapping:
+    """`world` with its NPCs as the chronicle's facts have them: a home or an attitude the DM changed (dm_npc) laid
+    over the world's own (the world itself when there is none).
+    """  # noqa: D205  the summary is one sentence over two lines
+    facts = state.get("npcs") or {}
+    if not any("home" in f or "attitude" in f for f in facts.values()):
+        return world
+    out = {}
+    for nid, npc in by_id(world).items():
+        f = facts.get(nid) or {}
+        out[nid] = npc | {k: f[k] for k in ("home", "attitude") if k in f}
+    return {**world, "npcs": out}
+
+
 def at_home(world: Mapping, place: str) -> list[dict]:
     """The world's NPCs whose home is place `place`, in file order."""
     return [n for n in by_id(world).values() if n["home"]["place"] == place]

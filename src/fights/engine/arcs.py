@@ -114,7 +114,7 @@ def states(state: Mapping) -> dict[str, dict]:
 
 def pending(st: Mapping | None) -> str | None:
     """The step an arc state has pending (None: over, stalled, or not started)."""
-    if not st or st.get("ending") is not None or st.get("stalled"):
+    if not st or st.get("ending") is not None or st.get("stalled") or st.get("held"):  # held: stalled by the DM
         return None
     return st.get("step")
 
@@ -334,6 +334,9 @@ def _go(st: dict, clock: int, go: str, ending: Mapping | None) -> None:
 def _end(st: dict, ending: Mapping) -> None:
     """An arc state over at `ending` ({id, result, text})."""
     st.update(step=None, since=None, ending=ending["id"], result=ending.get("result"), text=ending.get("text"))
+
+
+end_arc = _end  # the DM's dm_arc to an ending (engine/dm.py)
 
 
 # --------------------------------------------------------------------------- deadlines

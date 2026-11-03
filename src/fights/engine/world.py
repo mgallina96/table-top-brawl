@@ -31,6 +31,8 @@ scenario fight; this module decides everything that isn't a turn.
   and applies). An `enter` to a place with a pending step plays the step instead (its entry names `arc` and `step`),
   its `place_result` carries the step's flags, joins and way on; an entry that starts arcs carries `started`, one that
   moved the clock past a deadline `late`. Chronicle.write() adds those facts to every new entry (arc_facts()).
+- The DM's commands (`dm-tools`): `dm_*` entries by the DM (engine/dm.py checks, plans, applies and tells them);
+  undo is split by author (`Chronicle.undo(by=...)`), and a `hidden` DM entry is never told.
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ from fights.engine import balance as B
 from fights.engine import campaign as C
 from fights.engine import dialogue as DL
 from fights.engine import dice as D
+from fights.engine import dm as DMC
 from fights.engine import filenames as FN
 from fights.engine import npcs as NP
 from fights.engine import peace as PC
@@ -754,6 +757,9 @@ def _arrive(state: dict, world: dict, mid: str) -> None:
         state.setdefault("groups", {})[mid] = RM.start_tokens(grid_of(world, mid), groups)
 
 
+see, arrive = _see, _arrive  # the DM's commands see and arrive as the party's do (engine/dm.py)
+
+
 def seen_of(state: dict, mid: str) -> set[tuple[int, int]]:
     """The cells of map `mid` the party has seen."""
     return {cell_of(c) for c in state["seen"].get(mid, [])}
@@ -766,7 +772,7 @@ def place_done(state: dict, place: dict) -> str | None:
     return None
 
 
-def why_not(state: dict, world: dict, command: dict, pace: int | None = None) -> str | None:
+def why_not(state: dict, world: dict, command: dict, pace: int | None = None) -> str | None:  # noqa: PLR0911  a dispatch
     """Why `command` can't be applied to `state` in `world` (None: it can).
 
     `pace` is the party's (needed for a move: pace_of()); `move {to}`, `enter {entry}`, `leave`, `place_result`,
@@ -775,6 +781,8 @@ def why_not(state: dict, world: dict, command: dict, pace: int | None = None) ->
     op = command.get("op")
     if op == RECONCILE:
         return None
+    if op in DMC.OPS:
+        return DMC.why_not(state, world, command)
     if op == PLACE_RESULT or op in PEACE_OPS or (op == TRADE and state["current"] is not None):
         why = _place_op_problem(state, op)
         return why if why is not None or op != HAGGLE else _haggle_problem(state, world, command)
@@ -932,6 +940,8 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
     elif op == RECONCILE:
         for key, value in entry.get("changes", {}).items():
             s[key] = copy.deepcopy(value)
+    elif op in DMC.OPS:
+        DMC.apply(s, world, entry)
     _apply_arcs(s, world, entry)
     return s
 
@@ -1056,6 +1066,9 @@ def _begin_encounter(s: dict, enc: dict, kind: str | None) -> None:
     s["pending"] = {"kind": kind, "encounter": copy.deepcopy(enc)}
 
 
+begin_encounter = _begin_encounter  # a DM's spawn begins its encounter as a sleep's does (engine/dm.py)
+
+
 def _begin_met(s: dict, met: dict) -> None:
     """A group met: its fight as an encounter naming the token (`group`), the rest it owes (`met.rest`) when any.
 
@@ -1094,7 +1107,7 @@ def _apply_talk(s: dict, entry: dict) -> None:
 def _restock(s: dict, world: dict, place: str) -> None:
     """The shops at home in `place` on entering it: restocked on a later day than the last (lazily), the day kept."""
     today = day_of(s["clock"])
-    for npc in NP.present(world, s, place):
+    for npc in NP.present(NP.overlaid(world, s), s, place):
         if not npc.get("shop"):
             continue
         rec = s.setdefault("npcs", {}).setdefault(npc["id"], {})
@@ -1613,6 +1626,38 @@ class Chronicle(T.RunState):
         chron.warnings = warnings
         return chron
 
+    def world_path(self) -> Path:
+        """The world file this chronicle plays (world_file() of its header)."""
+        return world_file(self.header)
+
+    def world_stamp(self) -> float:
+        """When the world file was last written (0 when it can't be read): an edit during play changes it."""
+        try:
+            return self.world_path().stat().st_mtime
+        except OSError, SystemExit:
+            return 0.0
+
+    def reload_world(self) -> list[str]:
+        """The world file read again (the DM edited it during play), then the load check, as a load runs it.
+
+        Its fixes are one `reconcile` entry by the DM, its warnings kept in `warnings` and returned. A world that
+        fails its lint is a SystemExit and nothing changes.
+        """
+        world = load_world(self.world_path())
+        self.world = world
+        self.refresh()
+        while True:
+            changes, warnings = reconcile(self.state, world, self.sheets_found())
+            if not changes:
+                break
+            try:
+                self.write({"op": RECONCILE, "by": DM, "changes": changes, "notes": warnings, "rolls": []})
+                break
+            except Race:
+                self.refresh()
+        self.warnings = warnings
+        return warnings
+
     def saved_control(self) -> dict[str, str]:
         """Who controlled whom, as the state file last said ({} without one)."""
         try:
@@ -1741,6 +1786,8 @@ class Chronicle(T.RunState):
         A command that rolls or rests is planned first (plan()): the entry carries what came of it and the rolls
         drawn. A lost race refreshes and checks the command again against the new state.
         """
+        if command.get("op") in DMC.OPS and by != DM:
+            return DMC.DM_ONLY
         while True:
             if (why := self.why_not(command)) is not None:
                 return why
@@ -1766,7 +1813,7 @@ class Chronicle(T.RunState):
         return D.Dice(int(self.header.get("seed", 0)) * SEED_STEP + self.seq + 1)
 
     # ------------------------------------------------------------------ rest and encounters
-    def plan(self, command: dict, dice: D.Dice) -> dict:
+    def plan(self, command: dict, dice: D.Dice) -> dict:  # noqa: PLR0911  one plan per kind of command
         """What a command that rests or rolls brings about, as facts for its entry ({}: nothing to add).
 
         A wait (the short rest's statuses), a sleep (the encounter roll, then the encounter or the slept statuses), a
@@ -1774,6 +1821,8 @@ class Chronicle(T.RunState):
         statuses the rules give). Refused with the rules' reason for a use they refuse.
         """
         op = command["op"]
+        if op in DMC.OPS:
+            return DMC.plan(self, command, dice)
         if op == USE:
             return self.plan_use(command, dice)
         if op == HAGGLE:
@@ -2043,11 +2092,18 @@ class Chronicle(T.RunState):
             out[f] = s
         return {"statuses": out}
 
-    def undo_refusal(self) -> str | None:
-        """Why the last entry can't be taken back (None: it can)."""
+    def undo_refusal(self, by: str = PLAYER) -> str | None:
+        """Why `by` (the player or the DM) can't take the last entry back (None: they can).
+
+        Undo is split by author (dm.undo_refusal()): the player's never takes back the DM's entries, the DM's only
+        theirs. A DM entry is always undoable but a spawn whose fight has begun.
+        """
         if not self.entries:
             return NOTHING
         last = self.entries[-1]
+        begun = self.state["current"] is not None and self.place_begun()
+        if (why := DMC.undo_refusal(last, by, begun=begun)) is not None or by == DM:
+            return why
         spoke = {r.get("effect") for r in last.get("effects") or []} & {DL.JOIN, DL.START_FIGHT}
         refusals = (
             (last["op"] in (PLACE_RESULT, CALM, LEAVE_PLACE), RECORDED),
@@ -2059,10 +2115,12 @@ class Chronicle(T.RunState):
         )
         return next((why for hit, why in refusals if hit), None)
 
-    def undo(self) -> str | None:
-        """Take back the last entry when it is a move, a leave or an enter (not into a begun fight); else why not."""
+    def undo(self, by: str = PLAYER) -> str | None:
+        """Take back the last entry when `by` may (undo_refusal(): a move, a leave, an enter not into a begun fight, a
+        DM's entry by the DM); else why not.
+        """  # noqa: D205  the summary is one sentence over two lines
         self.refresh()
-        if (why := self.undo_refusal()) is not None:
+        if (why := self.undo_refusal(by)) is not None:
             return why
         with locked(self.folder):
             header, on_disk = read_log(self.folder)
@@ -2160,7 +2218,7 @@ class Chronicle(T.RunState):
         if cur.get("peace"):
             sc = PC.setup(sc, facts)
         if not cur.get("arc"):  # an arc's step is its own scenario: the place's people aren't in it
-            sc = NP.setup(sc, self.world, place["id"], self.state)
+            sc = NP.setup(sc, NP.overlaid(self.world, self.state), place["id"], self.state)
             if cur.get("peace") and cur.get("night"):
                 sc = PC.at_night(sc)
         slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == cur["side"]]
@@ -2191,7 +2249,7 @@ class Chronicle(T.RunState):
     def npcs_here(self, refs: dict[str, str]) -> set[str]:
         """The NPC ids among a place's `refs` (its scenario's ids -> fighter ids): the place in progress's people."""
         cur = self.state["current"] or {}
-        return NP.ids_here(refs, self.world, cur.get("place"))
+        return NP.ids_here(refs, NP.overlaid(self.world, self.state), cur.get("place"))
 
     def npc_facts(self, state: object, refs: dict[str, str], fled: Iterable[str], party: Iterable[str]) -> dict:
         """The NPC facts a fight state leaves for the people of the place in progress (npcs.facts())."""
@@ -2306,12 +2364,17 @@ def _cap(words: str) -> str:
     return words[:1].upper() + words[1:]
 
 
+cap = _cap
+
+
 def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     """What the chronicle tells of one entry, and the encounter still owed after it.
 
     `owed`: the encounter an earlier sleep or long turn began ({kind, side}), whose fight's result this entry may be.
     The entry's own words first (_told_entry()), then what it did to the arcs (arcs.told()).
     """
+    if row["op"] in DMC.OPS:  # the DM's words (none for a hidden entry); a spawn's encounter is followed to its result
+        return ([] if DMC.hidden(row) else DMC.told(row) + AR.told(DMC.arc_view(row))), DMC.owed(row) or owed
     lines, owed = _told_entry(row, owed)
     return lines + AR.told(row), owed
 
