@@ -188,6 +188,14 @@ class MotionDone:
     target: str
 
 
+@dataclass(frozen=True)
+class TextSelected:
+    """Log `target`: the text the mouse selected in it ("" when the selection went), lines joined by newlines."""
+
+    target: str
+    text: str
+
+
 MapEvent = MapPicked | MapCleared | FighterClicked | ZoneMarked | CellHovered | MotionDone
 
 Event = (
@@ -207,5 +215,6 @@ Event = (
     | NodeToggled
     | Resized
     | Result
+    | TextSelected
     | MapEvent
 )

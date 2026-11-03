@@ -83,8 +83,9 @@ DEFAULTS: dict[str, dict[str, str]] = {
 }
 DEFAULTS["selection"] = DEFAULTS["options"] | {"text-wrap": "nowrap"}
 DEFAULTS["map"] = {}
+DEFAULTS["log"] = {"overflow-y": "scroll", "background": "$surface", "color": "$foreground"}  # RichLog's
 CONTAINERS = frozenset({"screen", "modal", "vertical", "horizontal", "scroll"})
-FOCUS_KINDS = frozenset({"button", "options", "selection", "input", "scroll"})
+FOCUS_KINDS = frozenset({"button", "options", "selection", "input", "scroll", "log"})
 EDGES = ("top", "right", "bottom", "left")
 NO_SPACING = (0, 0, 0, 0)
 FRACTION_ONE = Fraction(1)
@@ -770,7 +771,18 @@ def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911  one case per comp
             return "input"
         case K.MapCells() | K.Map():
             return "map"
+        case K.Log():
+            return "log"
     return None
+
+
+def log_lines(comp: K.Log, width: int) -> list[Text]:
+    """A log's lines as drawn at a content `width` (wrapped as RichLog wraps them; kept by its buffer)."""
+    return comp.buffer.wrapped(width, comp.min_width, wraps=comp.wrap, wrap=_log_wrap)
+
+
+def _log_wrap(text: Text, width: int) -> list[Text]:
+    return _wrap(text, width, wraps=True)
 
 
 def build(c: K.Component, host: dict[str, str] | None = None) -> Node | None:
@@ -839,6 +851,8 @@ def scroll_height(node: Node, width: int, height: int) -> int:
         return bounds(placed).bottom if placed else 0
     if isinstance(node.comp, K.OptionList):
         return node.content_height((width, height), width)
+    if isinstance(node.comp, K.Log):
+        return len(log_lines(node.comp, width))
     return 0
 
 
@@ -850,8 +864,9 @@ def place(node: Node, region: Rect, out: list[Laid], clip: Rect | None, scroll: 
     out.append(lay)
     scrolls = st.overflow_y in {"auto", "scroll"} and st.scrollbar_size > 0
     if scrolls and node.kind not in {"screen", "modal"}:
-        virtual = scroll_height(node, inner.width, inner.height)
-        if virtual > inner.height or st.overflow_y == "scroll":
+        always = st.overflow_y == "scroll"
+        virtual = 0 if always else scroll_height(node, inner.width, inner.height)  # a log wraps at one width only
+        if virtual > inner.height or always:
             bar = st.scrollbar_size
             lay.scrollbar = Rect(inner.right - bar, inner.y, bar, inner.height)
             inner = Rect(inner.x, inner.y, max(0, inner.width - bar), inner.height)

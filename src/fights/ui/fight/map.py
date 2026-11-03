@@ -45,6 +45,7 @@ from fights.ui.mapview import (
     sight_line,
     terrain_mark,
 )
+from fights.present.fight.layout import LEGEND_LINES  # re-exported (the layout reads it)
 from fights.ui.panels import title_with_key
 
 if TYPE_CHECKING:
@@ -58,8 +59,6 @@ if TYPE_CHECKING:
 APART_CELLS = PO.APART_CELLS  # cells: fighters this far apart (or farther) are out of each other's reach
 
 SIGHT_MEMO = 64  # sight overlays the map pane remembers (emptied when it holds more)
-
-LEGEND_LINES = 0  # the legend's lines in the map pane (0: none, hovering a cell says what it is; M shows it all)
 
 RULER_MIN = (12, 8)  # the smallest window (cells) the rulers (R) are drawn on
 

@@ -113,6 +113,25 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
 - `tests/stress.sh 3` (`STRESS_WORKERS=8` here) stays a tool for hunting an intermittent failure; it is not a step.
 - No retry plugins; a flaky fight-screen test is fixed or skipped when it fails.
 
+### The fight's tests, counted per screen (web-fight)
+
+The fight's `tui_fight` tests move to the harness screen by screen (the `web-fight` change). Counted with
+`uv run pytest --collect-only -q -m tui_fight` on 2026-11-03, before any moved:
+
+| Screen | `tui_fight` before | harness after | `tui_fight` after |
+| --- | --- | --- | --- |
+| the fight screen and its dialogs | 375 | (part 2) | (part 2) |
+| the map picker (`TestMapPicker`) | 10 | (part 2) | (part 2) |
+| placement | 12 | (part 2) | (part 2) |
+| the scenario picker and the slot screen | 14 | (part 2) | (part 2) |
+| the free fight from the menu | 4 | (part 2) | (part 2) |
+
+Per file: `test_fight.py` 323, `test_fight_undo.py` 22, `test_panel_keys_fight.py` 16 (13 of the fight),
+`test_motion.py` 9, `test_callouts.py` 9, `test_levels.py` 9, `test_start_menu.py` 8 (6 of the fight),
+`test_summary.py` 5, `test_yield.py` 5, `test_creatures.py` 4, `test_fight_area.py` 4, `test_compel.py` 3,
+`test_size_screens.py` 2, `test_scramble.py` 1. The kit's new components (`Selector`, `Log`) have their parity tests
+in `tests/test_kit_fight.py` (`tui_fight`, they drive Textual) beside harness and web-host tests with no marker.
+
 ## Benchmarks
 
 Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and

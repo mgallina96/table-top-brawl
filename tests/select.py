@@ -114,6 +114,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_map_parity.py", frozenset({FIGHT})),  # the map drawn by both, cell for cell
     ("tests/map_fixture.py", frozenset({FIGHT})),
     ("src/fights/ui/presenter_host.py", frozenset({FIGHT})),
+    ("src/fights/ui/widgets.py", frozenset({FIGHT})),  # the fight's Selector and log widgets, the adapter's too
+    ("tests/test_kit_fight.py", frozenset({FIGHT})),  # the fight's components' parity with Textual (web-fight)
     ("tests/present.py", frozenset({FIGHT})),
     # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
     ("src/fights/web/*", frozenset({FIGHT})),

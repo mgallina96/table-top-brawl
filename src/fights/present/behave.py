@@ -358,6 +358,78 @@ def checkbox_key(box: K.Checkbox, key: str) -> list[Event] | None:
     return [EV.Toggled(box.id or "", box.id or "", on=not box.value)]
 
 
+def selector_step(sel: K.Selector, step: int) -> list[Event]:
+    """A selector stepped `step` items round (Selector.action_step()): a Changed with the new item's id."""
+    if not sel.items:
+        return []
+    index = ((sel.index or 0) + step) % len(sel.items)
+    return [EV.Changed(sel.id or "", sel.items[index][0])]
+
+
+def selector_key(sel: K.Selector, key: str) -> list[Event] | None:
+    """A focused selector: `left` steps back, `right` on (the fight's Selector.BINDINGS)."""
+    if key not in {"left", "right"}:
+        return None
+    return selector_step(sel, -1 if key == "left" else 1)
+
+
+def selector_half(x: int, width: int) -> str:
+    """The half of a selector a click at content column `x` lands on (Selector.on_click()): LEFT_HALF or RIGHT_HALF."""
+    return K.LEFT_HALF if x < width // 2 else K.RIGHT_HALF
+
+
+LOG_SCROLL_KEYS = frozenset({"up", "down", "pageup", "pagedown", "home", "end"})  # a RichLog's (ScrollView's) own
+
+
+def log_scroll(key: str, offset: int, most: int, page: int) -> int | None:
+    """A focused log's scroll key: the new first line (between 0 and `most`), or None when `key` isn't one."""
+    if key not in LOG_SCROLL_KEYS:
+        return None
+    new = {
+        "up": offset - 1,
+        "down": offset + 1,
+        "pageup": offset - page,
+        "pagedown": offset + page,
+        "home": 0,
+        "end": most,
+    }[key]
+    return max(0, min(most, new))
+
+
+def log_follow(follow: str, *, was_at_bottom: bool, first_draw: bool) -> bool:
+    """Whether new lines in a log scroll it to its end (RichLog.write()'s scroll_end, per kit.Log's `follow`)."""
+    if follow == K.FOLLOW_NONE:
+        return False
+    return first_draw or follow == K.FOLLOW_END or was_at_bottom
+
+
+def text_selection(lines: Sequence[str], start: tuple[int, int], end: tuple[int, int]) -> str:
+    """The text between two cells of a log's lines (x, line), the cell under each end included.
+
+    Textual's Selection.extract() over the lines joined by newlines (SelectableLog.get_selection()), the ends
+    ordered by line then column.
+    """
+    (x0, y0), (x1, y1) = sorted((start, end), key=lambda c: (c[1], c[0]))
+    if not lines or y0 >= len(lines):
+        return ""
+    y1 = min(y1, len(lines) - 1)
+    if y0 == y1:
+        return lines[y0][x0 : x1 + 1]
+    return "\n".join([lines[y0][x0:], *lines[y0 + 1 : y1], lines[y1][: x1 + 1]])
+
+
+def selection_span(start: tuple[int, int], end: tuple[int, int], y: int, length: int) -> tuple[int, int] | None:
+    """The columns of line `y` (of `length` cells) inside the selection from `start` to `end` (end excluded)."""
+    (x0, y0), (x1, y1) = sorted((start, end), key=lambda c: (c[1], c[0]))
+    if y < y0 or y > y1:
+        return None
+    lo = x0 if y == y0 else 0
+    hi = x1 + 1 if y == y1 else length
+    hi = min(hi, length)
+    lo = min(lo, hi)
+    return (lo, hi) if lo < hi else None
+
+
 def code_key(code: K.CodeEditor, key: str) -> list[Event] | None:
     """A code editor: a printable key typed at the end, `enter` a new line, `backspace` the last character off."""
     if key == "backspace":
@@ -399,6 +471,8 @@ def answer(
         return [EV.Pressed(component.id or "")] if key == "enter" else None
     if isinstance(component, K.Input):
         return text_field(component, key)
+    if isinstance(component, K.Selector):
+        return selector_key(component, key)
     return editor_answer(component, key, page, highlighted)
 
 
@@ -436,6 +510,8 @@ def click(component: K.Component, option: str | None = None) -> list[Event]:
     """What a click on `component` (on its option `option`) produces: a press, or a highlight and a selection."""
     if isinstance(component, K.Button):
         return [EV.Pressed(component.id or "")]
+    if isinstance(component, K.Selector):
+        return [] if option is None else selector_step(component, -1 if option == K.LEFT_HALF else 1)
     if (out := editor_click(component, option)) is not None:
         return out
     if isinstance(component, K.OptionList) and option is not None:

@@ -67,6 +67,9 @@ class Context(Protocol):
     def show_keys(self) -> None:
         """The keys screen: this presenter's keys, then the program's."""
 
+    def copy(self, text: str) -> None:
+        """Put `text` on the clipboard (the terminal's in Textual, the browser's on the web host)."""
+
 
 class Presenter:
     """One screen's state, keys and view; see the module's docstring."""
@@ -88,6 +91,7 @@ class Presenter:
         self.cursors: dict[str, str | None] = {}  # each tree's cursor node
         self.expanded: dict[str, set[str]] = {}  # each tree's open nodes
         self.opened: dict[str, bool] = {}  # each section's (open: True) and choice's overlay (open: True)
+        self.text_selected: dict[str, str] = {}  # each selectable log's text the mouse selected ("": none)
         self.size: tuple[int, int] | None = None
 
     # ------------------------------------------------------------------ the focus and the maps
@@ -218,6 +222,8 @@ class Presenter:
                 self.size = (cols, rows)
             case EV.Result():
                 self.on_result(event)
+            case EV.TextSelected(target, text):
+                self.text_selected[target] = text
             case EV.Click():
                 self.on_click(event)
             case (

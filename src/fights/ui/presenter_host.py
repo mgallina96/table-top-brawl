@@ -30,6 +30,7 @@ from fights.present import layout as L
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
 from fights.ui.mapview import MapView
 from fights.ui.ticks import TickList
+from fights.ui.widgets import SelectableLog, Selector
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -63,12 +64,15 @@ def stylesheet(root: K.Root, screen_name: str) -> str:
     """The CSS of a view: the root's style on the screen, every other component's on its id."""
     out = style_rules(screen_name, root.style) if root.style else ""
     for c in K.walk(root):
-        if c is root or not c.style:
+        if c is root or not (c.style or c.focus_style):
             continue
         if c.id is None:
             msg = f"{screen_name}: a {type(c).__name__} with a style needs an id"
             raise ValueError(msg)
-        out += style_rules(f"#{c.id}", c.style)
+        if c.style:
+            out += style_rules(f"#{c.id}", c.style)
+        if c.focus_style:
+            out += style_rules(f"#{c.id}:focus", c.focus_style)
     return out
 
 
@@ -156,6 +160,10 @@ class TextualContext:
 
         host.run_worker(work, name=name, thread=True, exit_on_error=False)
 
+    def copy(self, text: str) -> None:
+        """`text` to the terminal's clipboard (App.copy_to_clipboard)."""
+        self.screen.app.copy_to_clipboard(text)
+
     def show_keys(self) -> None:
         """The keys screen of the app (PresenterApp), else a KeysPresenter of this presenter's keys."""
         app = self.screen.app
@@ -211,8 +219,12 @@ class PresenterHost:
         if isinstance(c, (K.Row, K.Column)):
             kids = [x for x in (self.build(b) for b in c.children) if x is not None]
             w = (Horizontal if isinstance(c, K.Row) else Vertical)(*kids, id=c.id, classes=c.classes)
+        elif isinstance(c, K.Selector):
+            w = PresenterSelector(self, c)
         elif isinstance(c, K.Static):
             w = Static(c.text, id=c.id, classes=c.classes)
+        elif isinstance(c, K.Log):
+            w = PresenterLog(c)
         elif isinstance(c, K.Button):
             w = Button(c.label, id=c.id, classes=c.classes, variant=c.variant)  # type: ignore[arg-type]
         elif isinstance(c, K.SelectionList):
@@ -237,6 +249,14 @@ class PresenterHost:
         if c.id is not None:
             self.widgets[c.id] = w
         return w
+
+    def on_text_selected(self, _ev: events.TextSelected) -> None:
+        """The mouse let go after selecting: the focused-or-not log's selection to its presenter (TextSelected)."""
+        for cid, w in self.widgets.items():
+            if isinstance(w, PresenterLog) and w.comp.selectable:
+                text = w.selected_text()
+                if self.presenter.text_selected.get(cid, "") != text:
+                    self.deliver(EV.TextSelected(cid, text))
 
     def native(self, c: K.Native) -> Widget:
         """The widget the app registered as `c.name` (PresenterApp.natives), its id the component's.
@@ -389,7 +409,9 @@ class PresenterHost:
         """Bring widget `w` from component `old` to `new` (only what differs, only what the widget doesn't have)."""
         if old is not None and old.shown != new.shown:
             w.display = new.shown
-        if isinstance(new, K.Static) and isinstance(w, Static):
+        if isinstance(w, (PresenterSelector, PresenterLog)):
+            w.bring(new)  # type: ignore[arg-type]  # each widget's own component
+        elif isinstance(new, K.Static) and isinstance(w, Static):
             if old is None or not isinstance(old, K.Static) or old.text != new.text:
                 w.update(new.text)
         elif isinstance(new, K.Button) and isinstance(w, Button):
@@ -434,6 +456,78 @@ class PresenterHost:
                     (w.select if o.id in new.selected else w.deselect)(o.id)
         if new.highlighted != w.highlighted and new.highlighted is not None:
             w.highlighted = new.highlighted
+
+
+class PresenterSelector(Selector):
+    """A kit `Selector` drawn by the fight's Selector widget; a step is a Changed with the item's id."""
+
+    def __init__(self, host: PresenterHost, comp: K.Selector) -> None:
+        """The widget of `comp`, reporting to `host`."""
+        super().__init__(comp.title, comp.key, id=comp.id, classes=comp.classes)
+        self.comp = comp
+        self.set_items(list(comp.items), comp.value)
+        self.changed = lambda value: host.deliver(EV.Changed(comp.id or "", value or ""))
+
+    def bring(self, comp: K.Selector) -> None:
+        """Its items and current one brought to `comp`'s (nothing set when it has them)."""
+        if (self.title, self.key, self.items, self.value) != (comp.title, comp.key, list(comp.items), comp.value):
+            self.title, self.key = comp.title, comp.key
+            self.set_items(list(comp.items), comp.value)
+        self.comp = comp
+
+
+FOLLOW_SCROLL = {K.FOLLOW_END: None, K.FOLLOW_NONE: False}  # RichLog.write()'s scroll_end per kit.Log follow
+
+
+class PresenterLog(SelectableLog):
+    """A kit `Log` drawn by a RichLog: the texts its buffer gained written as they come (none copied twice)."""
+
+    def __init__(self, comp: K.Log) -> None:
+        """The widget of `comp` (its lines written on mount)."""
+        super().__init__(
+            id=comp.id,
+            classes=comp.classes,
+            wrap=comp.wrap,
+            markup=False,
+            min_width=comp.min_width,
+            max_lines=comp.buffer.max_lines,
+        )
+        self.comp = comp
+        self.seen = 0  # the buffer's texts written so far
+
+    @property
+    def allow_select(self) -> bool:
+        """Only a selectable log's text is selected by the mouse."""
+        return self.comp.selectable
+
+    def focus_on_click(self) -> bool:
+        """A selectable log keeps the focus where it was on a click."""
+        return not self.comp.selectable
+
+    def on_mount(self) -> None:
+        """The lines the buffer already holds."""
+        self.bring(self.comp)
+
+    def bring(self, comp: K.Log) -> None:
+        """The texts written to the buffer since the last time, scrolled as its `follow` says."""
+        self.comp = comp
+        buf = comp.buffer
+        new = buf.written - self.seen
+        if new <= 0:
+            return
+        at_bottom = self.scroll_y >= self.max_scroll_y
+        scroll_end = FOLLOW_SCROLL.get(comp.follow, at_bottom)
+        for text in buf.lines[max(0, len(buf.lines) - new) :]:
+            self.write(text, scroll_end=scroll_end)
+        self.seen = buf.written
+
+    def selected_text(self) -> str:
+        """The text the mouse selected in it ("" for none)."""
+        selection = self.text_selection
+        if selection is None:
+            return ""
+        got = self.get_selection(selection)
+        return got[0] if got else ""
 
 
 def padded(comp: K.Map) -> Text:

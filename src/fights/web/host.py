@@ -43,14 +43,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from concurrent.futures import ThreadPoolExecutor
 
-PROTOCOL = "1.1"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client
+PROTOCOL = "1.2"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client; 1.2: `copy`
 WHEEL_LINES = 3  # a wheel turn scrolls three lines, as Textual's
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
 TOOLTIP = "tooltip"  # the region of a map's tooltip, painted over the map's canvas
 MODIFIERS = ("shift", "ctrl", "alt")
-REGION_KINDS = frozenset({"header", "footer", "static", "button", "options", "selection", "input", "map"})
+REGION_KINDS = frozenset({"header", "footer", "static", "button", "options", "selection", "input", "map", "log"})
 SCREEN = "screen"  # the region of the screen's own cells
 COVERED = RD.Cell(" ", "#000000", "#000000")  # a screen cell under a component's region (never seen)
 EDIT_KEYS = frozenset({"left", "right", "home", "end", "delete", "backspace"})
@@ -147,6 +147,10 @@ class WebContext:
         """The keys screen."""
         self.session.show_keys()
 
+    def copy(self, text: str) -> None:
+        """`text` to the browser's clipboard: a `copy` message, sent before the next frame."""
+        self.session.plays.append({"type": "copy", "text": text})
+
 
 class Session:
     """One tab's run of a program: see the module's docstring.
@@ -182,7 +186,7 @@ class Session:
         self.used = clock()
         self.press_at: tuple[str, int | None] | None = None
         self.mouse_seen: Mouse | None = None  # the last mouse message, as read
-        self.plays: list[dict] = []  # `play` messages to send before the next frame's
+        self.plays: list[dict] = []  # `play` and `copy` messages to send before the next frame's
         self.motions: dict[str, int] = {}  # each map region's motion last sent as a `play`
         self.played: dict[str, set[tuple[int, int]]] = {}  # the cells a region's frames touched, while they may show
         self.cut_short = False  # a key or a press ended a motion: the next patch sends the cells its frames touched
@@ -378,12 +382,25 @@ class Session:
         if isinstance(focused, K.Input) and name in EDIT_KEYS:
             self.edit(focused, name)
             return
+        if isinstance(focused, K.Log) and name in BH.LOG_SCROLL_KEYS:
+            self.scroll_log(focused.id or "", name)
+            return
         page = self.page() if name in PAGE_KEYS else BH.DEFAULT_PAGE  # only a page key needs the layout
         outcome = KY.route(self.presenter, self.program.BINDINGS, name, page)
         if outcome == "quit":
             self.end(None)
         elif outcome == "keys":
             self.show_keys()
+
+    def scroll_log(self, cid: str, name: str) -> None:
+        """A focused log's scroll key (RichLog's own): its first line moved."""
+        _, layout = self.draw()
+        lay = layout.of(cid)
+        if lay is None:
+            return
+        scroll = self.top.state.scroll
+        most = max(0, lay.virtual_height - lay.content.height)
+        scroll[cid] = BH.log_scroll(name, scroll.get(cid, 0), most, max(1, lay.content.height))  # type: ignore[assignment]
 
     def edit(self, field_: K.Input, name: str) -> None:
         """A text field's editing key: the cursor moved, or a character taken off."""
@@ -473,6 +490,8 @@ class Session:
             self.presenter.input_seen()  # a press ends a running motion first, as on the fight screen
         hit = self.hit(x, y)
         state = self.top.state
+        if self.select(action, x, y):
+            return True
         on_map = hit is not None and isinstance(hit[0].node.comp, K.Map)
         if action == "move":
             state.mouse = (x, y)
@@ -517,6 +536,25 @@ class Session:
             return True
         return False
 
+    def select(self, action: str, x: int, y: int) -> bool:
+        """The mouse selecting a log's text (a press, a drag, the release); whether it was that."""
+        state = self.top.state
+        if action == "down":
+            RD.select_down(self.layout(), state, x, y)
+            return False  # the press goes on as any press; the release decides: a click or the end of a drag
+        if state.selecting is None:
+            return False
+        layout = self.layout()
+        if action == "move":
+            RD.select_move(layout, state, x, y)
+            return True
+        if action == "up":
+            self.press_at = None
+            for event in RD.select_up(layout, state, x, y):
+                self.presenter.handle(event)
+            return True
+        return False
+
     def wheel(self, x: int, y: int, direction: int) -> bool:
         """A wheel turn over a list or a scroll pane: three lines, the highlight left where it is."""
         _, layout = self.draw()
@@ -541,9 +579,11 @@ class Session:
             return
         if comp is None:
             return
-        if comp.focusable:
+        if comp.focusable and not (isinstance(comp, K.Log) and comp.selectable):
             self.presenter.handle(EV.Focused(name))
         option_id = comp.options[option].id if isinstance(comp, K.OptionList) and option is not None else None
+        if isinstance(comp, K.Selector):
+            option_id = BH.selector_half(x - lay.content.x, lay.content.width)
         events = BH.click(comp, option_id)
         if not events and isinstance(comp, K.MapCells):
             events = [EV.Click(name, None, (x - lay.content.x, y - lay.content.y))]
@@ -575,6 +615,7 @@ class Session:
         """The screen drawn at the session's size, and its layout."""
         layout = self.layout()
         self.follow_highlights(layout)  # a list's offset: drawn from, not laid out by (the layout still holds)
+        RD.follow_logs(layout, self.top.state)
         states = {id(f.presenter): f.state for f in self.stack}
         now = self.clock()
         self.toasts = [t for t in self.toasts if t.until > now]

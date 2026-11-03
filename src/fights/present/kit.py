@@ -17,10 +17,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from collections.abc import Iterator
+from rich.text import Text
 
-    from rich.text import Text
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Sequence
 
 # the Textual CSS properties a component may carry (the subset `web-shell`'s layout engine will compute)
 STYLE_KEYS = frozenset(
@@ -42,6 +42,11 @@ STYLE_KEYS = frozenset(
         "background",
         "text-style",
         "border",
+        "border-top",
+        "text-wrap",
+        "text-overflow",
+        "scrollbar-size-vertical",
+        "scrollbar-gutter",
         "layout",
         "grid-size",
         "grid-columns",
@@ -66,10 +71,12 @@ class Component:
     style: dict[str, str] = field(default_factory=dict, kw_only=True)
     classes: str = field(default="", kw_only=True)
     tooltip: str | None = field(default=None, kw_only=True)
+    focus_style: dict[str, str] = field(default_factory=dict, kw_only=True)  # the style while focused (`#id:focus`)
 
     def __post_init__(self) -> None:
-        """Check the style against the subset."""
+        """Check the style (and the focus style) against the subset."""
         check_style(self.style, f"{type(self).__name__} {self.id!r}")
+        check_style(self.focus_style, f"{type(self).__name__} {self.id!r} (focused)")
 
     @property
     def children(self) -> tuple[Component, ...]:
@@ -102,13 +109,15 @@ class Container(Component):
         style: dict[str, str] | None = None,
         classes: str = "",
         tooltip: str | None = None,
+        focus_style: dict[str, str] | None = None,
     ) -> None:
-        """The container of `items`, with its id, style, classes and tooltip."""
+        """The container of `items`, with its id, style, classes, tooltip and focus style."""
         self.items = tuple(items)
         self.id = id
         self.style = dict(style or {})
         self.classes = classes
         self.tooltip = tooltip
+        self.focus_style = dict(focus_style or {})
         self.__post_init__()
 
     def __repr__(self) -> str:
@@ -187,6 +196,143 @@ class Static(Component):
     """Text: Rich `Text`, or a plain string (read as Textual markup, as a Static reads it)."""
 
     text: Text | str = ""
+
+
+SELECTOR_STYLE = {  # the fight screen's `Selector { ... }`
+    "height": "1",
+    "padding": "0 1",
+    "background": "$boost",
+    "text-wrap": "nowrap",
+    "text-overflow": "ellipsis",
+}
+SELECTOR_FOCUS = {"background": "$primary 40%"}  # `Selector:focus`
+LEFT_HALF, RIGHT_HALF = "<", ">"  # a click on a selector's left or right half (the `option` of behave.click())
+
+
+@dataclass
+class Selector(Static):
+    """One choice among several on one line, as the turn panel draws it: "Target ◂ Aida Grassi · 2 ▸  1/4 (t)".
+
+    `items`: (id, Rich label); `index`: the current one (None: none). `left` / `right` (focused) or a click on its
+    left or right half step round them (a Changed with the item's id). Its text is drawn from them; the default
+    style is the fight screen's.
+    """
+
+    title: str = ""
+    key: str = ""
+    items: tuple[tuple[str, Text], ...] = ()
+    index: int | None = None
+    style: dict[str, str] = field(default_factory=lambda: dict(SELECTOR_STYLE), kw_only=True)
+    focus_style: dict[str, str] = field(default_factory=lambda: dict(SELECTOR_FOCUS), kw_only=True)
+
+    def __post_init__(self) -> None:
+        """Its text drawn from its items, then the style checked."""
+        self.text = selector_text(self.title, self.key, self.items, self.index)
+        super().__post_init__()
+
+    @property
+    def focusable(self) -> bool:
+        """A selector takes the focus."""
+        return True
+
+    @property
+    def value(self) -> str | None:
+        """The id of the current item, or None."""
+        return self.items[self.index][0] if self.index is not None and self.items else None
+
+
+def selector_text(title: str, key: str, items: Sequence[tuple[str, Text]], index: int | None) -> Text:
+    """A selector's line (the fight's Selector.show()): the title, then ◂ the label ▸ and its place, or "none"."""
+    t = Text(f"{title} ", style="bold")
+    if index is None or not items:
+        t.append("none", style="dim")
+    else:
+        t.append("◂ ", style="bold cyan")
+        t.append_text(items[index][1])
+        t.append(" ▸", style="bold cyan")
+        t.append(f"  {index + 1}/{len(items)} ({key})", style="dim")
+    t.no_wrap, t.overflow = True, "ellipsis"
+    return t
+
+
+@dataclass(eq=False)
+class LogBuffer:
+    """A log's lines, owned by its presenter: `write()` appends, hosts read what is new (`written` counts on).
+
+    `max_lines`: the texts kept (None: all). A host wraps the lines at its width and keeps them (`wrapped()`), so a
+    redraw never copies or wraps the whole log again.
+    """
+
+    max_lines: int | None = None
+    lines: list[Text] = field(default_factory=list)
+    written: int = 0  # texts written since the start (a host compares it with what it last drew)
+    _wrapped: tuple = ()  # (key, texts seen, the lines) of the last wrapped()
+
+    def write(self, text: Text | str) -> None:
+        """Append `text` (a str is plain text, not markup)."""
+        self.lines.append(text if isinstance(text, Text) else Text(text))
+        self.written += 1
+        if self.max_lines is not None and len(self.lines) > self.max_lines:
+            del self.lines[: len(self.lines) - self.max_lines]
+
+    def clear(self) -> None:
+        """No lines (`written` goes on counting)."""
+        self.lines.clear()
+        self._wrapped = ()
+
+    @property
+    def plain(self) -> list[str]:
+        """The texts written, as plain strings."""
+        return [t.plain for t in self.lines]
+
+    def wrapped(
+        self, width: int, min_width: int, *, wraps: bool, wrap: Callable[[Text, int], list[Text]]
+    ) -> list[Text]:
+        """The lines as drawn at a content `width` (RichLog.write()'s width rule; `wrap` cuts a text into lines).
+
+        Kept between calls: the texts written since are wrapped and appended; a new width wraps them all again.
+        """
+        key = (width, min_width, wraps, self.max_lines)
+        if self._wrapped and self._wrapped[0] == key and self.written - self._wrapped[1] <= len(self.lines):
+            seen, out = self._wrapped[1], self._wrapped[2]
+            new = self.lines[len(self.lines) - (self.written - seen) :] if self.written > seen else []
+        else:
+            out, new = [], self.lines
+        for text in new:
+            longest = max((Text(line).cell_len for line in text.plain.split("\n")), default=0)
+            render = max(min(longest, width) if wraps else longest, min_width)
+            out.extend(wrap(text, render) if wraps else text.split("\n", allow_blank=True))
+        if self.max_lines is not None and len(out) > self.max_lines:
+            del out[: len(out) - self.max_lines]
+        self._wrapped = (key, self.written, out)
+        return out
+
+
+FOLLOW_END = "end"  # every write scrolls the log to its end (RichLog's auto_scroll)
+FOLLOW_BOTTOM = "bottom"  # a write scrolls to the end only when the log was at its bottom
+FOLLOW_NONE = "none"  # a write never scrolls it
+
+
+@dataclass
+class Log(Component):
+    """A log of Rich lines (Textual's RichLog): `buffer` holds them (the presenter writes to it).
+
+    `wrap`: lines wrap at the width (else they run on); `follow`: FOLLOW_END, FOLLOW_BOTTOM or FOLLOW_NONE;
+    `selectable`: the mouse selects its text and a click doesn't take the focus (the selection reaches the presenter
+    as a TextSelected event); `min_width`: RichLog's (a line is never rendered narrower). A focused log scrolls on
+    the arrow, page, home and end keys; the wheel scrolls it. The buffer's `max_lines` is RichLog's.
+    """
+
+    buffer: LogBuffer = field(default_factory=LogBuffer)
+    wrap: bool = False
+    follow: str = FOLLOW_END
+    selectable: bool = False
+    min_width: int = 78
+
+    @property
+    def focusable(self) -> bool:
+        """A log takes the focus (from a panel key or Tab; a selectable one not from a click)."""
+        return True
 
 
 @dataclass

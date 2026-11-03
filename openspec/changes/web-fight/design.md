@@ -227,3 +227,30 @@ left out of the keys screen's parity comparison and noted on the side-by-side pa
 
 None for data: fight folders, settings and states open in either front end, both driving the same `Session`. The
 Textual fight stays the default (`uv run fight`); `--web` opts in until the cut-over.
+
+## What changed in practice
+
+Part 1 (the components, the clipboard, the Textual-free helpers; the fight presenter is part 2):
+
+- **`Select`, `Checkbox`, tooltips, the notification's timeout and worker progress** came with `web-editor-records`
+  part 1 and are reused; this change adds `Selector`, `Log` (with `LogBuffer`), `focus_style`, the style keys and
+  `ctx.copy()`. The adapter's drawing of `Select` and `Checkbox` is `web-editor-records` part 2's.
+- **`Selector` is a `Static`.** Its text is drawn from its items (`kit.selector_text()`, the old `Selector.show()`), so
+  the layout engine, the renderer and the web host treat it as a text (with `text-wrap: nowrap` and
+  `text-overflow: ellipsis`, which the renderer now honours); its default style and focus style are the fight's CSS.
+  A click's half is the click's option (`kit.LEFT_HALF` / `kit.RIGHT_HALF`).
+- **A log wraps at the width it is drawn at**, not the width it was written at: `LogBuffer.wrapped()` keeps the wrapped
+  lines for one width and appends the new texts' (RichLog's width rule: a text is rendered at its longest line cut to
+  the content width, never under `min_width`). A resize wraps the kept texts again, where RichLog keeps the old
+  wrapping; the fight's log is written full width either way, and the resize's parity test (part 2) pins the rule.
+- **The log's scroll and selection are the host's**, as a list's offset is (`ScreenState.scroll`, `logs`,
+  `selections`); the presenter hears the selected text as `TextSelected` (Textual's own `TextSelected` in the
+  adapter). Textual's copy of a multi-line selection carries the lines' padding to their render width; the kit's
+  carries the text only.
+- **The copy failure** is said on the client's status line, not as a toast: the toasts are the server's, and protocol
+  1.2 adds no client message for it.
+- **The moved modules** (`ui/fight/text.py`, `layout.py`, `keys.py`, and `roster.py`'s drawing) re-export by copying
+  the new module's namespace, as `ui/mapview.py` does; `LEGEND_LINES` moved to `fights.present.fight.layout` (the
+  layout reads it). The setup functions that read `fights.fight`'s patched constants (`DELAY`, `FIGHTERS_PATH`,
+  `LOG_DIR`: `_default_settings()`, `run_scenario()`, `_main_fight()`, `apply_setting()`) stay in `fight.py` until
+  `FightSetup` (part 2) takes them.

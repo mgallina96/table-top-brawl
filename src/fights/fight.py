@@ -257,6 +257,58 @@ from fights.ui.panels import Panel, PanelKeys, focus_panel, hidden_message, pane
 from fights.ui.fight.panes import (  # re-exported: F.RightPane
     RightPane,
 )
+from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.misfits, ... (Textual-free)
+    parse_zone,
+    zone_problem,
+    misfits,
+    file_note,
+    text_lines,
+    map_preview,
+    SCENARIO_EXCLUSIVE,
+    find_scenario,
+    preset_names,
+    scenario_setup,
+    by_fighter,
+    scenario_attitudes,
+    _setup_chars,
+    _setup_entries,
+    _setup_zones,
+    _scenario_pairs,
+    delay_arg,
+    unknown_entries,
+    sheet_files,
+    _resume_settings,
+    fight_log_path,
+    new_fight_folder,
+    _open_main_fight,
+    _main_sheets,
+    _main_chars,
+    _main_pairs,
+    _main_map,
+    _main_zones,
+    zone_on,
+    _main_place,
+    has_target,
+    _scenario_state,
+)
+from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
+    scenario_stubs,
+    place_text,
+    zone_words,
+    SLOT_TINT,
+    BRIEF_MIN,
+    scenario_colors,
+    place_cells,
+    scenario_objects,
+    scenario_map,
+    goal_text,
+    _goal_rest_text,
+    wave_when,
+    wave_repeat,
+    wave_arrivals,
+    scenario_briefing,
+    bottom_rows,
+)
 from fights.ui.ticks import Tick  # re-exported: F.Tick (the sides screen's AI boxes)
 
 if TYPE_CHECKING:
@@ -277,114 +329,6 @@ MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hid
 
 zone_rect, level_first, pairs = PO.zone_rect, PO.level_first, PO.pairs  # the engine's placement rules, re-exported
 in_zone, zone_cells, nearest_zone_cell = PO.in_zone, PO.zone_cells, PO.nearest_zone_cell
-
-
-def parse_zone(text: str) -> tuple[str, tuple]:
-    """--zone SIDE=X1,Y1,X2,Y2[,LEVEL] -> (side, rectangle as written: R.zone_to_cells() makes it cells); ValueError."""
-    side, eq, rest = text.partition("=")
-    side = side.strip()
-    if not eq or not side:
-        msg = "expected SIDE=X1,Y1,X2,Y2 with the side's name"
-        raise ValueError(msg)
-    try:
-        nums = [int(v) for v in rest.split(",")]
-    except ValueError:
-        nums = []
-    if len(nums) not in {ZONE_NUMS, ZONE_NUMS + 1}:
-        msg = "expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners; a fifth: the level)"
-        raise ValueError(msg)
-    return side, (*zone_rect(nums[:2], nums[2:4]), *nums[4:])
-
-
-def zone_problem(side: str, rect: tuple, grid: dict, chars: list[dict], sides: dict | None = None) -> str | None:
-    """Why the zone can't take its side.
-
-    Why the zone can't take its side: a corner off the map, or fewer cells to stand on than the side has living
-    fighters.
-    """
-    a, b = pairs(rect)
-    if a not in grid["cells"] or b not in grid["cells"] or R.level_of(a, grid) != R.level_of(b, grid):
-        return f"outside the map ({grid['w']}x{grid['h']}, cells 0,0 to {grid['w'] - 1},{grid['h'] - 1})"
-    n = sum(AI.side_of(c, sides) == side and not R.dead(c) for c in chars)
-    k = len(zone_cells(rect, grid))
-    if k < n:
-        return f"the zone holds {k} cells for {n} fighters"
-    return None
-
-
-def misfits(chars: list[dict], grid: dict) -> list[tuple[dict, tuple, str]]:
-    """The fighters whose recorded cell doesn't fit `grid`, in sheet order, as (c, cell, reason).
-
-    The fighters whose recorded cell doesn't fit `grid`, in sheet order, as (c, cell, reason): off the map, on a
-    blocking cell (the feature's name), or on a cell a fighter earlier in the list already holds ("taken by A");
-    R.place_problem() against the fighters accepted so far.
-    """
-    out, kept = [], []
-    for c in chars:
-        cell = R.position(c)
-        if cell is None or R.dead(c):
-            continue
-        if R.place_problem(c, cell, kept, grid) is None:
-            kept.append(c)
-        elif cell not in grid["cells"]:
-            out.append((c, cell, "off the map"))
-        elif grid["cells"][cell]["blocks"]:
-            out.append((c, cell, grid["cells"][cell]["name"]))
-        else:
-            out.append((c, cell, f"taken by {R.occupant(cell, kept, c)['name']}"))
-    return out
-
-
-def file_note(path: str, folder: str | Path | None = None) -> str:
-    """The file after a map's name in the picker: two spaces and map_file(); nothing for a uuid name."""
-    return "" if FN.is_uuid_name(path) else f"  {map_file(path, folder)}"
-
-
-def text_lines(text: str, width: int) -> int:
-    """How many rows `text` takes wrapped at `width` columns (one per line at least)."""
-    return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
-
-
-def map_preview(
-    entry: dict,
-    chars: list[dict],
-    cols: int,
-    rows: int,
-    folder: str | Path | None = None,
-    *,
-    tileset: dict | str | None = None,
-) -> Text:
-    """The picker's preview of one catalog entry in `cols` x `rows` characters.
-
-    The picker's preview of one catalog entry ({path, grid, error}) in `cols` x `rows` characters: name, file,
-    size, the cells one can stand on, exits, scene tags, who will be placed fresh (fighters with a recorded cell),
-    then the whole map (overview_text(), no fighters) and its features legend; a broken file: only its reason.
-    """
-    cols, rows = max(1, cols), max(1, rows)
-    grid = entry.get("grid")
-    if grid is None:
-        return Text(f"{map_file(entry['path'], folder)}: can't use this map\n{entry['error']}")
-    stand = sum(not cell["blocks"] for cell in grid["cells"].values())
-    exits = sum("exit" in cell["tags"] for cell in grid["cells"].values())
-    info = [
-        f"{grid['name']}  {grid['w']}x{grid['h']}{file_note(entry['path'], folder)}",
-        f"{stand} cells to stand on, {exits} exit{'' if exits == 1 else 's'}",
-        "scene tags: " + (", ".join(grid.get("tags") or []) or "none"),
-    ]
-    fresh = [f"{c['name']} (was {R.fmt_cell(R.position(c))})" for c in chars if R.position(c) is not None]
-    if fresh:
-        info.append("Placed fresh: " + ", ".join(fresh))
-    head = "\n".join(info)
-    legend = legend_text(grid, [], None, {}, cols, tileset=tileset)
-    spare = rows - text_lines(head, cols) - (text_lines(legend.plain, cols) if legend.plain else 0)
-    out = Text(head + "\n", end="")
-    if spare >= 1:
-        drawn, _ = overview_text(grid, [], cols=cols, rows=spare, tileset=tileset)
-        out.append_text(drawn)
-        out.append("\n")
-    out.append_text(legend)
-    out.rstrip()
-    return out
 
 
 class PlacementScreen(ModalScreen):
@@ -3137,392 +3081,7 @@ class FightApp(App):
 
 # ---------------------------------------------------------------------------- scenarios
 
-SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"
 FIGHTERS_PATH = R.FIGHTERS_PATH  # the sheets the slot screen offers (--fighters DIR)
-
-
-def find_scenario(arg: str, folder: str | Path) -> str | None:
-    """--scenario PATH|NAME: a file, else a scenario of `folder` whose file stem or `name` matches (any case)."""
-    return R.find_scenario(arg, folder)
-
-
-def preset_names(sc: dict) -> list[str]:
-    """The names of the sheets a scenario's presets bring (creatures get unique names when spawned), NPCs' too."""
-    named = [f["name"] for f in sc["fighters"] if f.get("npc")]
-    return named + [n for f in sc["fighters"] if f.get("sheet") and not f.get("npc") and (n := sheet_name(f["sheet"]))]
-
-
-def scenario_setup(
-    session: R.Session,
-    sc: dict,
-    slot_files: Iterable[str],
-    creature_dir: str | Path,
-    grid: dict,
-    *,
-    sides: dict | None = None,
-    lethal: dict | None = None,
-    auto: Iterable[str] = (),
-    env: str = "",
-) -> tuple[list[dict], dict, dict, set, dict, str, str | None, list[str], dict]:
-    """Everything a scenario (R.load_scenario()) puts in place, in the fight of `session`.
-
-    Everything a scenario (R.load_scenario()) puts in place, in the fight of `session` (R.open_fight(creature_dir), a
-    new folder, so everyone is fresh): the preset sheets and the slot sheets loaded, each preset creature spawned into
-    `creature_dir` in file order, presets and slots with `at` on their cells, slots with a zone in it (nearest its
-    centre first: the zone becomes their side's), the objects on their cells, then one save. Sides, lethality and
-    AI from the presets and slots, `sides` / `lethal` / `auto` (the command line's, each fighter a name or an id; one
-    that names nobody is left out) on top; the scene tags are the scenario's plus `env`. Returns (chars, sides, lethal,
-    auto, zones, env, map_path, intro, refs), every fighter by id, `refs` the presets' ids -> the fighters' ids
-    (objectives call them by preset id). ValueError when a cell can't be used or two fighters share a name or an id.
-    """
-    session.adopt_map(grid)  # the fight's cells are saved for the scenario's map
-    slot_sheets = [R.load(f) for f in slot_files]
-    taken = [c["name"] for c in slot_sheets] + preset_names(sc)
-    zones = {}
-    sheets, placed, refs = _setup_chars(sc, slot_sheets, creature_dir, taken)
-    names = [c["name"] for c in sheets]
-    if len(set(names)) != len(names):
-        dup = next(n for n in names if names.count(n) > 1)
-        msg = f"{dup} is already in the scene"
-        raise ValueError(msg)
-    if err := R.check_scene(sheets):
-        raise ValueError(err)
-    entry_of = {id(c): e for c, e in placed}  # a preset's own pack (or what a peaceful place remembers) at join
-    live = {R.fid(c): session.join(c, R.preset_status(c, entry_of[id(c)])) for c in sheets}
-    chars = list(live.values())
-    placed = [(live[R.fid(c)], e) for c, e in placed]
-    out_sides, out_lethal, out_auto = _setup_entries(session, placed)
-    _setup_zones(session, placed, chars, grid, zones)
-    for o in sc["objects"]:
-        session.spawn_object(o["name"], 1, o["at"], R.object_overrides(o))
-    out_sides.update(by_fighter(chars, sides or {}))
-    out_lethal.update(by_fighter(chars, lethal or {}))
-    out_auto |= set(by_fighter(chars, dict.fromkeys(auto)))
-    tags = list(dict.fromkeys([*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]))
-    intro = [f"Scenario: {sc['name']}"] + ([sc["briefing"]] if sc.get("briefing") else [])
-    return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro, refs
-
-
-def by_fighter(chars: Iterable[dict], named: dict) -> dict:
-    """`named` ({a fighter's name or id: value}, from a command line) keyed by fighter id; unknown ones left out."""
-    out = {}
-    for n, v in named.items():
-        if (c := R.find_fighter(chars, n)) is not None:
-            out[R.fid(c)] = v
-    return out
-
-
-def scenario_attitudes(sc: dict, chars: Sequence[dict], attitude: dict | None = None) -> dict:
-    """The fight's attitude overrides of a scenario: its presets' `attitude` by fighter id, `attitude` on top.
-
-    `chars` as scenario_setup() returns them (the presets first, in file order); `attitude` the command line's
-    ({a fighter's name or id: attitude}; one that names nobody is left out).
-    """
-    out = {R.fid(c): f["attitude"] for c, f in zip(chars, sc["fighters"], strict=False) if f.get("attitude")}
-    out.update(by_fighter(chars, attitude or {}))
-    return out
-
-
-def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir: str | Path, taken: list) -> tuple[list, list, dict]:
-    """The presets then the slots, for scenario_setup().
-
-    scenario_setup(): the presets (sheets loaded, creatures spawned) then the slots; (chars, placed, refs),
-    `placed` each fighter with its scenario entry.
-    """
-    chars, placed = [], []
-    for f in sc["fighters"]:
-        if f.get("npc"):  # a world's NPC (npcs.setup()): its own sheet, or one written under its name
-            c = R.load(NP.sheet_file(f, creature_dir))
-        elif f.get("sheet"):
-            c = R.load(f["sheet"])
-        else:
-            c = R.spawn_creature(f["creature"], creature_dir, taken)[0]
-        taken.append(c["name"])
-        chars.append(c)
-        placed.append((c, f))
-    refs = {f["id"]: R.fid(c) for c, f in placed if f.get("id")}
-    for c, s in zip(slot_chars, sc["slots"], strict=False):
-        chars.append(c)
-        placed.append((c, s))
-    return chars, placed, refs
-
-
-def _setup_entries(session: R.Session, placed: list) -> tuple[dict, dict, set]:
-    """scenario_setup(): the entries' sides, lethality and AI; those with `at` put on their cells."""
-    out_sides, out_lethal, out_auto = {}, {}, set()
-    for c, e in placed:
-        if e.get("side"):
-            out_sides[R.fid(c)] = e["side"]
-        if e.get("lethality"):
-            out_lethal[R.fid(c)] = e["lethality"]
-        if e.get("auto"):
-            out_auto.add(R.fid(c))
-        if e.get("at") is not None:
-            session.place(c, e["at"])
-    return out_sides, out_lethal, out_auto
-
-
-def _setup_zones(session: R.Session, placed: list, chars: list[dict], grid: dict, zones: dict) -> None:
-    """scenario_setup(): the entries with a zone placed in it (PO.place_in_zones(), the rule a playout follows)."""
-    PO.place_in_zones(placed, chars, grid, zones, session.place)
-
-
-def scenario_stubs(sc: dict, creatures: list[dict] | None = None) -> list[dict]:
-    """Stand-ins for the preview's map.
-
-    Stand-ins for the preview's map: a preset (named as it will be) and a slot with a cell, each a minimal
-    sheet on its cell with its side.
-    """
-    by_id = {t["id"]: t for t in (R.common_creatures() if creatures is None else creatures)}
-    out, n = [], {}
-    for f in sc["fighters"]:
-        if f.get("sheet"):
-            name = sheet_name(f["sheet"]) or Path(f["sheet"]).stem
-        else:
-            tpl = by_id.get(f["creature"], {"name": f["creature"]})
-            k = n[f["creature"]] = n.get(f["creature"], 0) + 1
-            name = f"{tpl['name']} {k}"
-        out.append(({"name": name, "side": f.get("side")}, f))
-    for s in sc["slots"]:
-        out.append(({"name": s["label"], "side": s.get("side")}, s))
-    stubs = []
-    for i, (c, e) in enumerate(out):
-        status = {"hp": 1, "max_hp": 1, "conditions": {}}
-        if e.get("at") is not None:
-            status["position"] = list(e["at"])
-        stubs.append(R.Fighter.stub({"_id": f"stub{i}", **c}, status))
-    return stubs
-
-
-def place_text(e: dict) -> str:
-    """Where a slot or preset starts, in words: its cell, its zone, or placed at the start."""
-    if e.get("at") is not None:
-        return f"at {R.fmt_cell(e['at'])}"
-    if e.get("zone") is not None:
-        return "zone " + zone_words(e["zone"])
-    return "placed at the start"
-
-
-def zone_words(zone: Sequence[int]) -> str:
-    """[x1, y1, x2, y2] in words: "16,1 to 21,3"."""
-    return " to ".join(R.fmt_cell(zone[i : i + 2]) for i in (0, 2))
-
-
-SLOT_TINT = 0.5  # the scenario screens' map: a slot's cell or zone gets its side's colour mixed in this much
-BRIEF_MIN = 8  # under a full-size map, the scenario screens' bottom pane (Briefing, Fighter) keeps this many rows
-
-
-def scenario_colors(sc: dict, tileset: dict | str | None = None) -> dict:
-    """Side -> colour on the scenario screens.
-
-    side -> colour on the scenario screens, given out (side_color()) in the order the sides appear: the presets,
-    the slots, then the waves' fighters.
-    """
-    colors: dict = {}
-    palette = palette_of(tileset)
-    for e in [*sc["fighters"], *sc["slots"], *(f for w in sc["waves"] for f in w["fighters"])]:
-        if e.get("side"):
-            side_color({"name": "", "side": e["side"]}, None, colors, palette)
-    return colors
-
-
-def place_cells(e: dict, grid: dict) -> set:
-    """The cells a slot starts on: its `at`, or every map cell of its zone (none for one placed at the start)."""
-    if e.get("at") is not None:
-        return {tuple(e["at"])}
-    if e.get("zone") is None:
-        return set()
-    x1, y1, x2, y2 = zone_rect(e["zone"][:2], e["zone"][2:])
-    return {(x, y) for y in range(y1, y2 + 1) for x in range(x1, x2 + 1) if (x, y) in grid["cells"]}
-
-
-def scenario_objects(sc: dict) -> list[dict]:
-    """The scenario's objects as pool entries ({name, tags, at}: the common object's tags) for the map."""
-    by_name = {o["name"].lower(): o for o in R.common_objects()}
-    return [
-        {
-            **by_name.get(o["name"].lower(), {"name": o["name"], "tags": []}),
-            **R.object_overrides(o),
-            "at": list(o["at"]),
-        }
-        for o in sc["objects"]
-    ]
-
-
-def scenario_map(
-    sc: dict,
-    grid: dict,
-    cols: int,
-    rows: int,
-    *,
-    stubs: list[dict] | None = None,
-    lit: Iterable[dict] = (),
-    colors: dict | None = None,
-    tileset: dict | str | None = None,
-) -> tuple[Text, bool]:
-    """The scenario screens' map in `cols` x `rows` characters.
-
-    When the whole map fits at full size (2 characters a cell): map_text() with the scenario's objects, `stubs` (default
-    scenario_stubs()) drawn as the fight's markers (the AI's presets underlined) and the cells of the slots in `lit`
-    (place_cells()) tinted with their side's colour (a Look, SLOT_TINT). Else overview_text() fitted to the space.
-    Returns (text, full).
-    """
-    stubs = scenario_stubs(sc) if stubs is None else stubs
-    colors = scenario_colors(sc, tileset) if colors is None else colors
-    if 2 * grid["w"] > cols or R.tall(grid) > rows:
-        text, _ = overview_text(grid, stubs, colors=colors, cols=max(1, cols), rows=max(1, rows), tileset=tileset)
-        return text, False
-    tint = {}
-    for s in lit:
-        col = colors.get(s["side"], NO_SIDE_COLOR) if s.get("side") else NO_SIDE_COLOR
-        for cell in place_cells(s, grid):
-            tint[cell] = Look(tint=col, share=SLOT_TINT)
-    auto = {R.fid(stub) for stub, f in zip(stubs, sc["fighters"], strict=False) if f.get("auto", True)}
-    text = map_text(
-        grid, stubs, colors=colors, auto=auto, objects=scenario_objects(sc), tileset=tileset, overlay=tint.get
-    )
-    return text, True
-
-
-def goal_text(o: dict, names: dict) -> str:
-    """What an objective asks of its side, in words.
-
-    What an objective asks of its side, in words ("survive 8 rounds", "defeat Wolf Alpha"); `names` maps preset
-    ids to their names.
-    """
-    who = ", ".join(names.get(i, i) for i in o.get("who") or [])
-    kind = o["type"]
-    if kind == "defeat":
-        return f"defeat {who}" if who else "defeat every foe"
-    if kind == "survive":
-        return f"survive {o['rounds']} round{'s' if o['rounds'] != 1 else ''}"
-    if kind == "escape":
-        return f"get {o['count']} out" if o.get("count") else "get everyone out"
-    return _goal_rest_text(o, who, kind)
-
-
-def _goal_rest_text(o: dict, who: str, kind: str) -> str:
-    """goal_text(): a reach, take or protect objective in words (else the last side standing)."""
-    if kind == "reach":
-        return f"reach {zone_words(o['zone'])}"
-    if kind == "take":
-        return f"take the {o['object']}"
-    if kind == "protect":
-        return f"protect {who}"
-    return "be the last side standing"
-
-
-def wave_when(when: dict) -> str:
-    """A wave's trigger in words: "round 5", "when players enter 2,14 to 15,22", "when 2 of dogs are down"."""
-    if when.get("round") is not None:
-        return f"round {when['round']}"
-    if when.get("entered") is not None:
-        return f"when {when['side']} enter {zone_words(when['entered'])}"
-    return f"when {when['count']} of {when['down']} {'is' if when['count'] == 1 else 'are'} down"
-
-
-def wave_repeat(w: dict) -> str:
-    """How often a repeating wave comes, after its trigger ("then every 2 rounds, 10 times in all"), or ""."""
-    times = w.get("times") or 1
-    if times <= 1:
-        return ""
-    every = w["every"]
-    return f"then every {'round' if every == 1 else f'{every} rounds'}, {times} times in all"
-
-
-def wave_arrivals(fighters: list[dict], creatures: list[dict] | None = None) -> str:
-    """What a wave brings, counted by name in order of appearance ("Wolf ×2"), with the side(s) they join."""
-    by_id = {t["id"]: t for t in (R.common_creatures() if creatures is None else creatures)}
-    counts: dict = {}
-    for f in fighters:
-        if f.get("sheet"):
-            name = sheet_name(f["sheet"]) or Path(f["sheet"]).stem
-        else:
-            name = by_id.get(f["creature"], {"name": f["creature"]})["name"]
-        counts[name] = counts.get(name, 0) + 1
-    out = ", ".join(n if k == 1 else f"{n} ×{k}" for n, k in counts.items())
-    sides = list(dict.fromkeys(f["side"] for f in fighters if f.get("side")))
-    return out + (f" ({', '.join(sides)})" if sides else "")
-
-
-def scenario_briefing(sc: dict, colors: dict | None = None, creatures: list[dict] | None = None) -> Text:
-    """The picker's Briefing pane.
-
-    The picker's Briefing pane: the briefing, then Goals (each objective (OB.defaults()): its side, in the side's
-    colour, what it asks (goal_text()) and its `text`), Waves (when (wave_when()), what arrives (wave_arrivals())
-    and how often (wave_repeat())), In the scene (the presets by side: names, AI or player) and Slots (label, side,
-    place).
-    """
-    colors = scenario_colors(sc) if colors is None else colors
-    stubs = scenario_stubs(sc, creatures)
-    names = {f["id"]: s["name"] for s, f in zip(stubs, sc["fighters"], strict=False) if f.get("id")}
-    out = Text(end="")
-
-    def side(s: str | None, width: int = 0) -> Text:
-        word = s or "no side"
-        return Text(word.ljust(width), style=f"bold {colors.get(s, NO_SIDE_COLOR)}" if s else "dim")
-
-    def head(title: str) -> None:
-        if out.plain:
-            out.append("\n")
-        out.append(title, style="bold")
-
-    if sc.get("briefing"):
-        out.append(sc["briefing"] + "\n")
-    goals = OB.defaults(sc)
-    if goals:
-        head("Goals")
-        width = max(len(o["side"]) for o in goals)
-        for o in goals:
-            out.append("\n  ")
-            out.append_text(side(o["side"], width))
-            out.append(f"  {goal_text(o, names)}")
-            if o.get("text"):
-                out.append(f" · {o['text']}", style="italic dim")
-    if sc["waves"]:
-        head("Waves")
-        for w in sc["waves"]:
-            out.append(f"\n  {wave_when(w['when'])}: ", style="bold")
-            out.append(wave_arrivals(w["fighters"], creatures))
-            if again := wave_repeat(w):
-                out.append(f" · {again}", style="dim")
-    if sc["fighters"]:
-        head("In the scene")
-        groups: dict = {}
-        for stub, f in zip(stubs, sc["fighters"], strict=False):
-            groups.setdefault((f.get("side"), f.get("auto", True)), []).append(stub["name"])
-        width = max(len(s or "no side") for s, _ in groups)
-        for (s, auto), who in groups.items():
-            out.append("\n  ")
-            out.append_text(side(s, width))
-            out.append(f"  {', '.join(who)}  ")
-            out.append("AI" if auto else "player", style="dim")
-    head("Slots")
-    if not sc["slots"]:
-        out.append("\n  none", style="dim")
-    width = max((len(s["label"]) for s in sc["slots"]), default=0)
-    sides = max((len(s.get("side") or "no side") for s in sc["slots"]), default=0)
-    for s in sc["slots"]:
-        out.append(f"\n  {s['label']:<{width}}  ", style="bold")
-        out.append_text(side(s.get("side"), sides))
-        out.append(f"  {place_text(s)}", style="dim")
-    return out
-
-
-def bottom_rows(height: int, width: int, need: int, grid: dict | None) -> int:
-    """The rows of the scenario screens' bottom pane under the map pane.
-
-    The rows of the scenario screens' bottom pane (Briefing, Fighter: `need` rows with its border) under the map
-    pane, in a right column of `width` x `height`. When the map fits at full size (border and padding counted): all
-    it needs if the map still fits above it, else what the map leaves (at least BRIEF_MIN, or `need` if less). When
-    it doesn't, or that leaves no room: at most half the column (the map falls back to its overview).
-    """
-    need = max(3, need)
-    if grid is not None and 2 * grid["w"] + 4 <= width:
-        left = height - (R.tall(grid) + 2)
-        if left >= min(need, BRIEF_MIN):
-            return min(need, left)
-    return max(3, min(need, height // 2))
 
 
 def map_pane() -> MapView:
@@ -3958,24 +3517,6 @@ class ScenarioApp(App):
         self.push_screen(KeysScreen(self.key_groups()))
 
 
-def _scenario_pairs(p: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
-    """run_scenario(): --side, --lethality and --attitude as {"sides": {name: side}, "lethal": {name: level}, ...}."""
-    pairs = {}
-    for raw, out_, check, what in (
-        (args.side, pairs.setdefault("sides", {}), None, "side"),
-        (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY, "lethality"),
-        (args.attitude, pairs.setdefault("attitude", {}), AI.ATTITUDES, "attitude"),
-    ):
-        for item in raw:
-            name, eq, value = item.partition("=")
-            if not eq:
-                p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
-            if check and value not in check:
-                p.error(f"{item!r}: {what} must be one of {', '.join(check)}")
-            out_[name] = value.strip()
-    return pairs
-
-
 def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str | None, files: list[str]) -> int:
     """main() for a scenario: `path` (a scenario file; None: the picker), `files` the slot sheets given.
 
@@ -4050,51 +3591,6 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
         scenario_state={"refs": refs},
     ).run()
     return 0
-
-
-def delay_arg(text: str) -> float:
-    """--delay: a finite number of seconds >= 0."""
-    try:
-        value = float(text)
-    except ValueError as err:
-        msg = f"{text!r} is not a number"
-        raise argparse.ArgumentTypeError(msg) from err
-    if not math.isfinite(value) or value < 0:
-        msg = "must be a finite number >= 0"
-        raise argparse.ArgumentTypeError(msg)
-    return value
-
-
-def unknown_entries(session: R.Session, chars: list[dict], folder: str | Path) -> list[str]:
-    """The ids the open fight's state records that match no sheet.
-
-    The ids the open fight's state records that match no sheet: neither one loaded nor one in a folder the roster
-    offers (the loaded sheets' folders and the fight's own, where a fighter who fled still has theirs).
-    """
-    ids = {R.fid(c) for c in chars}
-    dirs = {Path(c["_path"]).resolve().parent for c in chars} | {Path(folder).resolve()}
-    for d in dirs:
-        ids |= {f.stem for f in sheet_files(d)}
-    return sorted(i for i in session.state.fighters if i not in ids)
-
-
-def sheet_files(folder: str | Path) -> list[Path]:
-    """The .json files of a folder the roster offers sheets from, path order, hidden ones skipped.
-
-    The fighters folder (R.FIGHTERS_PATH) and its subfolders are read with their subfolders (R.data_files()), so a
-    sheet the editor moved into a folder is still offered; any other folder (a fight's own) only its own files.
-    """
-    if isinstance(folder, SET.Layers):  # a setting's fighters: its merged view
-        try:
-            return R.data_files(folder)
-        except SystemExit:
-            return []
-    folder = Path(folder)
-    if not folder.is_dir():
-        return []
-    if folder.resolve().is_relative_to(Path(R.FIGHTERS_PATH).resolve()):
-        return R.data_files(folder)
-    return sorted(f for f in folder.glob("*.json") if not f.name.startswith("."))
 
 
 def parser() -> argparse.ArgumentParser:
@@ -4392,198 +3888,6 @@ def _default_settings() -> dict:
     }
 
 
-def _resume_settings(args: argparse.Namespace) -> dict:
-    """main() with --resume: the fight's settings; args.files becomes its sheets still there, then the given ones."""
-    saved = load_settings(args.resume)
-    found = []
-    for f in saved["sheets"]:
-        # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
-        # (a fight recorded before the sheets moved to a fighters folder finds them there), then a uuid-named sheet
-        # anywhere under it (moved into a subfolder)
-        alt = next(
-            (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
-            None,
-        ) or (str(moved) if (moved := FN.find_moved(f, args.fighters)) else None)
-        if Path(f).exists() or alt:
-            found.append(f if Path(f).exists() else alt)
-        else:
-            print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
-    known = {os.path.abspath(f) for f in found}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-    args.files = found + [f for f in args.files if os.path.abspath(f) not in known]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-    return saved
-
-
-def fight_log_path(folder: Path) -> Path:
-    """The log of the fight in `folder` (LOG_FILE in it), an older fight's log moved in first.
-
-    An older fight kept its log beside the folder as `<folder>.txt`: when only that one exists it is moved into the
-    folder, so the resumed fight appends to it; with both, the old one is left where it is (the log notes it).
-    """
-    path = folder / LOG_FILE
-    old = old_log(path)
-    if old.exists() and not path.exists():
-        folder.mkdir(parents=True, exist_ok=True)
-        old.replace(path)
-    return path
-
-
-def new_fight_folder(logs: str | Path) -> Path:
-    """A new fight's folder under `logs`: `<date>_<time>`, made unique.
-
-    `_2`, `_3` ... go after the name when that folder exists (two fights started from the start menu within a second).
-    """
-    stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
-    folder, n = Path(logs) / stamp, 2
-    while folder.exists():
-        folder, n = Path(logs) / f"{stamp}_{n}", n + 1
-    return folder
-
-
-def _open_main_fight(args: argparse.Namespace, grid: dict | None = None) -> R.Session:
-    """main(): the fight's folder (a new one, or --resume's) opened on `grid`, --reset applied; its session."""
-    # the fight's folder: its log, its state and its spawned creatures
-    creature_dir = new_fight_folder(args.logs)
-    if args.resume:  # the same folder, with its log
-        creature_dir = Path(args.resume)
-        args.logs = str(creature_dir.parent)
-    session = R.open_fight(creature_dir, grid, args.files)  # a new folder has no state: a new fight is fresh
-    if args.reset and args.resume:  # everyone back to their starting status, nothing on the ground, every trap live
-        session.reset(list(session.state.fighters))
-    elif args.reset:
-        print("--reset: a new fight always starts fresh (it only means something with --resume)", file=sys.stderr)
-    return session
-
-
-def _main_sheets(p: argparse.ArgumentParser, args: argparse.Namespace) -> list[dict]:
-    """main(): the sheets loaded and checked for a fight that can go on (before anything is written)."""
-    sheets = [R.load(f) for f in args.files]
-    if len({c["name"] for c in sheets}) != len(sheets):
-        p.error("character names must be unique")
-    if err := R.check_scene(sheets):
-        p.error(err)
-    templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
-    if sum(not R.fixed(c) for c in sheets + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight
-        p.error("need at least two characters")
-    return sheets
-
-
-def _main_chars(
-    p: argparse.ArgumentParser, args: argparse.Namespace, session: R.Session, sheets: list[dict]
-) -> list[dict]:
-    """main(): the sheets joined and the creatures spawned and joined, checked for a fight that can go on."""
-    creature_dir = session.folder
-    chars = [session.join(c) for c in sheets]
-    if args.resume:
-        for i in unknown_entries(session, chars, creature_dir):
-            print(f"{R.STATE}: no sheet for {i} (deleted?), its entry is kept", file=sys.stderr)
-    for cid in args.creature:
-        chars += [session.join(c) for c in R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])]
-    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < MIN_FIGHTERS or not any(
-        standing(c) and not R.fixed(c) for c in chars
-    ):
-        p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
-    return chars
-
-
-def _main_pairs(
-    p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict, chars: list[dict]
-) -> tuple[dict, dict, dict]:
-    """main(): the sides, lethality and attitudes (by fighter id), saved ones overridden by the command line's."""
-    sides = dict(chars[0].session.state.sides)  # the fight state's own
-    lethal = dict(saved["lethal"])
-    ids = {R.fid(c) for c in chars}
-    attitudes = {i: v for i, v in saved.get("attitude", {}).items() if i in ids}
-    for raw, out_, check, what in (
-        (args.side, sides, None, "side"),
-        (args.lethality, lethal, AI.LETHALITY, "lethality"),
-        (args.attitude, attitudes, AI.ATTITUDES, "attitude"),
-    ):
-        for item in raw:
-            name, _, value = item.partition("=")
-            if not _ or (c := R.find_fighter(chars, name)) is None:
-                p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
-            if check and value not in check:
-                p.error(f"{item!r}: {what} must be one of {', '.join(check)}")
-            out_[R.fid(c)] = value.strip()
-    return sides, lethal, attitudes
-
-
-def _main_map(p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict) -> tuple[str | None, list | None]:
-    """main(): the map's path (None: the default arena) and the map picker's catalog (None: no picker)."""
-    map_path = os.path.abspath(args.map) if args.map else saved["map"]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-    if map_path and not args.map and (moved := FN.find_moved(map_path, args.maps)) is not None:
-        map_path = str(moved)  # itself, or a uuid-named map moved into a subfolder of the maps folder
-    if map_path and not args.map and not Path(map_path).exists():
-        print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
-        map_path = None
-    catalog = None  # the map picker's maps: a fresh fight with no map and no cells given
-    if not (args.map or args.resume or args.place or args.zone):
-        try:
-            found = R.map_catalog(args.maps)
-        except SystemExit as e:
-            p.error(f"--maps: {e}")
-        usable = [m for m in found if m["grid"] is not None]
-        if not usable:
-            p.error(f"no usable map in {args.maps}" + "".join(f"\n  {m['error']}" for m in found))
-        if len(usable) == 1:
-            path = usable[0]["path"]
-            map_path = None if os.path.abspath(path) == os.path.abspath(R.default_map_path()) else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-        else:
-            catalog = found
-    return map_path, catalog
-
-
-def _main_zones(
-    p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict, grid: dict, *, chars: list[dict], sides: dict
-) -> dict:
-    """main(): the deploy zones, the resumed fight's that still fit, then --zone's."""
-    zones = {}
-    for side, written in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
-        rect = zone_on(written, grid)
-        if rect is not None and zone_problem(side, rect, grid, [], sides) is None:
-            zones[side] = rect
-        else:
-            print(f"--resume: the {side} zone doesn't fit {grid['name']}, going on without it", file=sys.stderr)
-    for item in args.zone:  # given ones win, side by side
-        try:
-            side, rect = parse_zone(item)
-            rect = R.zone_to_cells(rect, grid)
-        except ValueError as e:
-            p.error(f"--zone {item!r}: {e}")
-        if why := zone_problem(side, rect, grid, chars, sides):
-            p.error(f"--zone {item!r}: {why}")
-        zones[side] = rect
-    return zones
-
-
-def zone_on(rect: Sequence[int], grid: dict) -> tuple | None:
-    """A zone as written (a 5th number its level) as cells of `grid` (R.zone_to_cells()); None for a missing level."""
-    try:
-        return R.zone_to_cells(rect, grid)
-    except ValueError:
-        return None
-
-
-def _main_place(p: argparse.ArgumentParser, args: argparse.Namespace, chars: list[dict], grid: dict) -> None:
-    """main(): --place's fighters (a name or an id) put on their cells (and saved)."""
-    session = chars[0].session
-    for item in args.place:
-        name, _, cell = item.partition("=")
-        if not _ or (c := R.find_fighter(chars, name)) is None:
-            p.error(f"--place {item!r}: expected NAME=X,Y with the name of a fighter in this fight")
-        try:
-            session.place(c, R.parse_cell(cell, grid))
-        except (SystemExit, ValueError) as e:
-            p.error(f"--place {item!r}: {e}")
-
-
-def has_target(args: argparse.Namespace) -> bool:
-    """What to play is given: sheets, a creature, --resume, --scenario, --tournament, --campaign, --world."""
-    return bool(
-        args.files or args.creature or args.resume or args.scenario or args.tournament or args.campaign or args.world
-    )
-
-
 def main() -> int:
     """The fight screen's command line: the start menu, or what the command line says to play (run_target())."""
     p = parser()
@@ -4681,17 +3985,6 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         scenario_state=_scenario_state(session, saved, reset=args.reset),
     ).run()
     return 0
-
-
-def _scenario_state(session: R.Session, saved: dict, *, reset: bool = False) -> dict:
-    """main(): the scenario progress a fight goes on with.
-
-    The fight state's; else, for a fight saved before it moved there, its settings' (the round alone for a fight with
-    no scenario); a new one after --reset.
-    """
-    if session.state.scenario is not None:
-        return dict(session.state.scenario)
-    return {"round": 1} if reset else saved["scenario_state"] or {"round": saved["round"]}
 
 
 if __name__ == "__main__":

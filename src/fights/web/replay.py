@@ -53,11 +53,11 @@ from fights.present.map import (
 )
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
-from fights.ui.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
-from fights.ui.fight.layout import screen_layout
-from fights.ui.fight.roster import roster_text, side_words
-from fights.ui.fight.text import SUMMARY_STYLE
-from fights.ui.panels import title_with_key
+from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
+from fights.present.fight.layout import screen_layout
+from fights.present.fight.roster import roster_text, side_words
+from fights.present.fight.text import SUMMARY_STYLE
+from fights.present.keys import title_with_key
 from fights.web import spans as SP
 
 TITLE = "Brawl"  # the header's title, as the fight screen's

@@ -1,4 +1,4 @@
-// Protocol v1.1: the messages between the web host (src/fights/web/server.py, host.py) and this client.
+// Protocol v1.2 (1.2 adds `copy`: a text for the clipboard): the messages between the web host (src/fights/web/server.py, host.py) and this client.
 //
 // The server draws every cell; the client paints regions: a region is a rectangle in cells with its lines of spans,
 // and a map region also carries its cells for the canvas. A `view` holds every region of a screen; a `patch` the rows
@@ -75,6 +75,12 @@ export interface ErrorMessage {
   message: string;
 }
 
-export type ServerMessage = ViewMessage | PatchMessage | PlayMessage | ExitMessage | ErrorMessage;
+/** 1.2: a text for the browser's clipboard (a presenter copied it: `s`, ctrl+c on the log's selection). */
+export interface CopyMessage {
+  type: "copy";
+  text: string;
+}
+
+export type ServerMessage = ViewMessage | PatchMessage | PlayMessage | CopyMessage | ExitMessage | ErrorMessage;
 
 export const BAD_TOKEN = 4401; // the server closes a hello without the LAN token with this code
