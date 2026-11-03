@@ -6,6 +6,7 @@ set -euo pipefail
 cd "${CLAUDE_PROJECT_DIR:-.}"
 uv python install 3.14
 uv sync
+command -v openspec >/dev/null || npm install -g @fission-ai/openspec@1.2.0 --no-audit --no-fund
 if [ -f web/client/package-lock.json ]; then
     (cd web/client && npm ci --no-audit --no-fund)
 fi
