@@ -1,7 +1,7 @@
 // The map on a canvas, cell by cell: the grid of cells the server sent, patches applied cell by cell, a glyph cache.
 import type { Cell, CellPatch } from "./protocol";
 
-export const CELL_CHARS = 2; // characters per map cell (map_text())
+export const CELL_CHARS = 2; // characters per map cell (map_text()); the overview's cells are one
 const BOLD = 1;
 const ITALIC = 2;
 const UNDERLINE = 4;
@@ -54,14 +54,17 @@ export class MapCanvas {
   private m: Metrics | null = null;
   private offset: [number, number] = [0, 0];
   private bg = "#121212";
+  private width = CELL_CHARS;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d", { alpha: false })!;
   }
 
   /** Size the canvas for a frame of `chars` x `lines` and place the window's first cell at `offset`. */
-  setup(m: Metrics, chars: number, lines: number, offset: [number, number], bg: string): void {
+  setup(m: Metrics, chars: number, lines: number, offset: [number, number], bg: string, width = CELL_CHARS): void {
     if (this.m && (this.m.dpr !== m.dpr || this.m.cw !== m.cw || this.m.lh !== m.lh)) this.glyphs.clear();
+    if (this.width !== width) this.glyphs.clear();
+    this.width = width;
     this.m = m;
     this.offset = offset;
     this.bg = bg;
@@ -91,10 +94,10 @@ export class MapCanvas {
     const m = this.m;
     if (!m) return;
     const [glyph, fg, bg, flags] = cell;
-    const col = this.offset[0] + x * CELL_CHARS;
+    const col = this.offset[0] + x * this.width;
     const line = this.offset[1] + y;
     const x0 = Math.round(col * m.cw * m.dpr);
-    const x1 = Math.round((col + CELL_CHARS) * m.cw * m.dpr);
+    const x1 = Math.round((col + this.width) * m.cw * m.dpr);
     const y0 = Math.round(line * m.lh * m.dpr);
     const y1 = Math.round((line + 1) * m.lh * m.dpr);
     this.ctx.fillStyle = bg;
@@ -111,7 +114,7 @@ export class MapCanvas {
     if (bmp) return bmp;
     const m = this.m!;
     bmp = document.createElement("canvas");
-    bmp.width = Math.ceil(CELL_CHARS * m.cw * m.dpr) + 1;
+    bmp.width = Math.ceil(this.width * m.cw * m.dpr) + 1;
     bmp.height = Math.ceil(m.lh * m.dpr) + 1;
     const g = bmp.getContext("2d")!;
     g.scale(m.dpr, m.dpr);
@@ -124,8 +127,8 @@ export class MapCanvas {
     // cell is drawn on its own (the tilesets' pairs have none to join), and optimizeSpeed turns them off in the cell
     (g as CanvasRenderingContext2D & { textRendering?: string }).textRendering = "optimizeSpeed";
     g.fillText(glyph, 0, m.ascent);
-    if (flags & UNDERLINE) g.fillRect(0, m.ascent + 1, CELL_CHARS * m.cw, 1);
-    if (flags & STRIKE) g.fillRect(0, Math.round(m.lh / 2), CELL_CHARS * m.cw, 1);
+    if (flags & UNDERLINE) g.fillRect(0, m.ascent + 1, this.width * m.cw, 1);
+    if (flags & STRIKE) g.fillRect(0, Math.round(m.lh / 2), this.width * m.cw, 1);
     this.glyphs.set(key, bmp);
     return bmp;
   }

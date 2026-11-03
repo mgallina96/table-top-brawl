@@ -5,7 +5,8 @@
 //   requestAnimationFrame, then a zero timeout);
 // - keyFrames: the same keys to the start of that frame (the requestAnimationFrame callback, before it is painted);
 // - resizes: a resize to the full relayout drawn;
-// - views / patches: how many of each arrived.
+// - views / patches: how many of each arrived;
+// - frames: a motion's frames painted, as the intervals between two (the first of a motion starts none).
 
 export interface Timings {
   firstPaint: number | null;
@@ -15,6 +16,7 @@ export interface Timings {
   views: number;
   patches: number;
   entry: number | null;
+  frames: number[];
 }
 
 declare global {
@@ -23,7 +25,24 @@ declare global {
   }
 }
 
-export const timings: Timings = { firstPaint: null, keys: [], keyFrames: [], resizes: [], views: 0, patches: 0, entry: null };
+export const timings: Timings = {
+  firstPaint: null,
+  keys: [],
+  keyFrames: [],
+  resizes: [],
+  views: 0,
+  patches: 0,
+  entry: null,
+  frames: [],
+};
+
+let lastFrame: number | null = null;
+
+/** A motion's frame was painted at `now` (requestAnimationFrame's time): its interval from the one before. */
+export function framePainted(now: number): void {
+  if (lastFrame !== null && now - lastFrame < 1000) timings.frames.push(now - lastFrame);
+  lastFrame = now;
+}
 window.__fights = timings;
 
 let pendingKey: number | null = null;

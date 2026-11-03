@@ -1,0 +1,90 @@
+// A motion played on the client: frames on the display's frames, each at least its ms, then the after-cells;
+// finish() paints what was left at once. And the mouse's modifiers as a message carries them.
+import { describe, expect, it } from "vitest";
+import { modifiers } from "../src/input";
+import { Player } from "../src/player";
+import type { CellPatch, PlayFrame } from "../src/protocol";
+
+const cell = (x: number): CellPatch => [x, 0, "Ai", "#ffffff", "#000000", 0];
+
+/** A display whose frames the test runs by hand, at the times it gives. */
+function display() {
+  let pending: ((now: number) => void)[] = [];
+  return {
+    schedule: (fn: (now: number) => void) => {
+      pending.push(fn);
+    },
+    frame(now: number) {
+      const due = pending;
+      pending = [];
+      for (const fn of due) fn(now);
+    },
+    get waiting() {
+      return pending.length;
+    },
+  };
+}
+
+describe("the motion player", () => {
+  const frames: PlayFrame[] = [
+    { ms: 50, cells: [cell(1)] },
+    { ms: 50, cells: [cell(2)] },
+  ];
+
+  it("paints a frame once its predecessor has shown for its ms, then the after-cells", () => {
+    const d = display();
+    const painted: CellPatch[][] = [];
+    const p = new Player((c) => painted.push(c), d.schedule);
+    p.play(frames, [cell(3)]);
+    d.frame(0);
+    expect(painted).toEqual([[cell(1)]]);
+    d.frame(16);
+    d.frame(33);
+    expect(painted.length).toBe(1); // the first frame still shows
+    d.frame(50);
+    expect(painted).toEqual([[cell(1)], [cell(2)]]);
+    d.frame(99);
+    expect(painted.length).toBe(2);
+    d.frame(100);
+    expect(painted).toEqual([[cell(1)], [cell(2)], [cell(3)]]);
+    expect(p.playing).toBe(false);
+    expect(d.waiting).toBe(0);
+  });
+
+  it("never shows a frame for less than a display frame, even when its ms is shorter", () => {
+    const d = display();
+    const painted: CellPatch[][] = [];
+    const p = new Player((c) => painted.push(c), d.schedule);
+    p.play(
+      [
+        { ms: 1, cells: [cell(1)] },
+        { ms: 1, cells: [cell(2)] },
+      ],
+      [],
+    );
+    d.frame(0);
+    expect(painted.length).toBe(1);
+    d.frame(16);
+    expect(painted.length).toBe(2); // one a display frame
+  });
+
+  it("drops what was left on finish(): the rest painted at once, in order, the after-cells last", () => {
+    const d = display();
+    const painted: CellPatch[][] = [];
+    const p = new Player((c) => painted.push(c), d.schedule);
+    p.play(frames, [cell(3)]);
+    d.frame(0);
+    p.finish();
+    expect(painted).toEqual([[cell(1)], [cell(2)], [cell(3)]]);
+    d.frame(16); // the display frame scheduled before does nothing now
+    expect(painted.length).toBe(3);
+  });
+});
+
+describe("the mouse's modifiers", () => {
+  it("carry only what is held", () => {
+    expect(modifiers({ shiftKey: true, ctrlKey: false, altKey: false })).toEqual({ shift: true });
+    expect(modifiers({ shiftKey: false, ctrlKey: true, altKey: true })).toEqual({ ctrl: true, alt: true });
+    expect(modifiers({ shiftKey: false, ctrlKey: false, altKey: false })).toEqual({});
+  });
+});

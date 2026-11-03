@@ -1,9 +1,10 @@
-// Protocol v1: the messages between the web host (src/fights/web/server.py, host.py) and this client.
+// Protocol v1.1: the messages between the web host (src/fights/web/server.py, host.py) and this client.
 //
 // The server draws every cell; the client paints regions: a region is a rectangle in cells with its lines of spans,
 // and a map region also carries its cells for the canvas. A `view` holds every region of a screen; a `patch` the rows
 // that changed, the regions new or moved, those gone, and the map cells that changed. The client sends keys (Textual's
-// key names), typed text, mouse events as cells, and its size.
+// key names), typed text, mouse events as cells (with shift, ctrl and alt), and its size. 1.1 adds `play`: a map's
+// motion, its frames as the cells each changes and their milliseconds, then the cells after the last.
 
 /** A span's style: colours resolved by the server (`#rrggbb`), the flags bold, italic, underline, strike when on. */
 export type Style = { fg: string; bg: string; b?: 1; i?: 1; u?: 1; s?: 1 };
@@ -14,12 +15,28 @@ export type Cell = [string, string, string, number];
 /** A changed map cell: its column and row in the map, then the cell. */
 export type CellPatch = [number, number, string, string, string, number];
 
-/** A map in a region: where its frame starts in the region, the first cell's offset in it, the frame, the cells. */
+/** A map in a region: where its frame starts in the region, the first cell's offset in it, the frame, the cells;
+ * `width`: a cell's characters (2, or 1 in the overview); `motion`: the motion playing (a `play` carries it). */
 export interface MapData {
   at: [number, number];
   offset: [number, number];
   frame: [number, number];
   cells: Cell[][];
+  width?: number;
+  motion?: number;
+}
+
+/** One frame of a motion: the cells it changes from the frame before, and how long it shows. */
+export interface PlayFrame {
+  ms: number;
+  cells: CellPatch[];
+}
+
+export interface PlayMessage {
+  type: "play";
+  region: string;
+  frames: PlayFrame[];
+  after: CellPatch[];
 }
 
 /** A region: its id, its place in cells ([x, y, width, height]), its lines; `exact`: glyphs on the cell grid. */
@@ -33,7 +50,7 @@ export interface Region {
 
 export interface ViewMessage {
   type: "view";
-  version: number;
+  version: string;
   size: [number, number];
   regions: Region[];
   session?: string;
@@ -58,6 +75,6 @@ export interface ErrorMessage {
   message: string;
 }
 
-export type ServerMessage = ViewMessage | PatchMessage | ExitMessage | ErrorMessage;
+export type ServerMessage = ViewMessage | PatchMessage | PlayMessage | ExitMessage | ErrorMessage;
 
 export const BAD_TOKEN = 4401; // the server closes a hello without the LAN token with this code
