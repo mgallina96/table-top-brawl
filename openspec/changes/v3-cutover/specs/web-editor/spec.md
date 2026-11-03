@@ -68,6 +68,12 @@ aside, as the JSON tab's is.
 - **THEN** every cell equals the frozen one (character, colours, bold, italic, underline, strike), the outline's
   preview included
 
+#### Scenario: The tileset at three sizes
+
+- **WHEN** `dark` is open with `wood_table` selected and is laid out at 200×50, 160×50 and 120×40
+- **THEN** at each size the tile list's, the tile's fields' and the preview strip's rectangles equal the frozen
+  regions of `ts-tiles`, its tile fields and its preview
+
 #### Scenario: The scenario beside or above
 
 - **WHEN** Dogs in the Alley is laid out at 200×50 and at 120×40
@@ -85,9 +91,18 @@ half of `tests/bench_ui.py --editor` are gone.
 by the records' smoke test (`web-app`: A browser smoke test per screen), and the speed by `tests/bench_ui.py
 --editor`'s web rows against the Textual figures kept in `docs/dev/web.md`.
 
+### Requirement: Maps and tilesets at parity
+
+**Reason**: As for the records: the gate `web-editor-maps` (wave 7a) set for the maps and tilesets closed at the
+cut-over.
+
+**Migration**: Their cells by the frozen references (`The map side drawn as Textual draws it`), the browser by the
+painter's smoke test, the speed by `tests/bench_ui.py --editor`'s web rows.
+
 ### Requirement: The whole editor at parity
 
-**Reason**: As for the records: the gate closed at the cut-over.
+**Reason**: As for the records: the gate `web-editor-scenarios` (wave 7b) set for the rest of the map side closed at
+the cut-over.
 
 **Migration**: The map side's cells by the frozen references (`The map side drawn as Textual draws it`), the browser by
-the maps' smoke test, the speed by `tests/bench_ui.py --editor`'s web rows.
+the placer's smoke test, the speed by `tests/bench_ui.py --editor`'s web rows.

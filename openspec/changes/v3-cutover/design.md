@@ -101,9 +101,10 @@ re-exports existed for the Textual side and the tests; both change in this commi
 
 **`src/fights/ui/` goes whole.** After wave 7b (`web-editor-scenarios`, which removed the kit's `Native` slot and the
 editor's hooks) it holds the adapter, the Textual widgets the adapter draws with (`MapView`, `FittedMap`, `Tick`,
-`TickList`, `StripLog`, `Selector`, the editor's and the fight's widgets), and re-exports. Deleting the package is the clearest statement of the cut-over, and `tests/test_layout.py` keeps it gone.
-`fights.engine.settings`' table of module locations to retarget loses its `fights.ui.mapview` and `fights.editor`
-rows (their paths live in `fights.present` now, or are read from `paths`).
+`TickList`, `StripLog`, `Selector`, the editor's and the fight's widgets), and re-exports. Deleting the package is the
+clearest statement of the cut-over, and `tests/test_layout.py` keeps it gone. `fights.engine.settings`' table of module
+locations to retarget loses its `fights.ui.mapview` and `fights.editor` rows (their paths live in `fights.present` now,
+or are read from `paths`).
 
 **Rich stays, declared.** The presenters build `rich.text.Text`, `spans.py` resolves colours with
 `rich.terminal_theme.MONOKAI`, and `rich.style`, `rich.segment`, `rich.markup` are used. Rich arrives today only

@@ -61,7 +61,7 @@ animation on the client, so waves 4 to 7 only move screens.
 ## Dependencies
 
 `web-shell` (the host, protocol v1, the layout engine and the renderer), merged before this one is implemented and
-archived before this one is. Comes before `web-fight` (wave 4) and `web-editor-maps` (wave 7).
+archived before this one is. Comes before `web-fight` (wave 4) and `web-editor-maps` (wave 7a).
 
 ## Impact
 

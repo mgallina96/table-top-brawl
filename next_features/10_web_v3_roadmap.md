@@ -112,10 +112,11 @@ implementers at `-n 8` at most).
 | 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity | 1 |
 | 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
-| 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps) | 4 |
-| 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app | 4 |
+| 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5 | 4 |
+| 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app; the last of wave 5: no start-menu choice left "not in the web version yet", `web-fight`'s compatibility layer (`HOOKS`, `FIGHT_STATE`) deleted | 4, `web-campaign-tournament` |
 | 6 | `web-editor-records` | The editor shell (tree, folders, generated forms, the JSON tab, the checks pane, New / Copy / Delete, saving), actions, sheets, creatures, objects, step lists | 2 |
-| 7 | `web-editor-maps` | Maps (painter, legend, layers, levels), tilesets, scenarios (placer, rating), tournaments, campaigns, worlds (placer, NPCs, arcs), the map picker | 3, 6 |
+| 7a | `web-editor-maps` | Maps (painter, palette and legend panel, layer and level bars, legend dialog), tilesets; the kit and context the map side needs (`Map`'s `bindings` and `fit`, `Sized`, `scroll_to()`, `Input`'s options, an option's tooltip) | 3, 6 |
+| 7b | `web-editor-scenarios` | Scenarios (placer, entries, briefing, rating), tournaments, campaigns, worlds (placer, groups, NPCs, arcs), the map picker; the `Native` slot and the hooks removed; the editor's parity row closed | 7a |
 | 8 | `v3-cutover` | The web becomes the default; the screenshots and the manual come from the web client; the Textual apps, the adapter and the `textual` dependency are deleted; `docs/dev/ui.md` becomes the web's, `test_layout.py`'s rules and CLAUDE.md are updated. Tag `v3.0` | all |
 
 ## Rules while it lasts

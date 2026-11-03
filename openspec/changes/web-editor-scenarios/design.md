@@ -60,12 +60,12 @@ world's) that `EditorPresenter` owns, building its subtree of the Form tab under
 `wd-placer`, `tn-people`, `cp-step`, ...). What the hooks did becomes plain writes on the presenter's state, as 7a's
 areas do, so the hooks, `Native` and the app's form registry are removed. The pure halves move to
 `fights.present.editor`: `ScenarioDoc`, `TournamentDoc`, `CampaignDoc`, `WorldDoc` where wave 6 left them in
-`ui/editor/docs.py`, and every module-level function and table of the ten modules (`objective_words()`,
-`wave_lines()`, `where_text()`, `answers_text()`, `parse_answers()`, `render_difficulty()`, `rounds_line()`,
-`playoff_line()`, `when_text()`, `parse_when()`, `flags_text()`, `free_id()`, `Mark`, `mark_cells()`,
-`mark_numbers()`, `marks_at()`, `describe_marks()`, ...). The old modules re-export every moved name; `FittedMap`
-stays a widget only where the adapter draws a fitted `Map` with it. The scenario, tournament, campaign and world lints run on the
-model, the last of wave 6's map-side lint hook in `blocking_errors()` gone.
+`ui/editor/docs.py`, and every module-level function and table of the ten modules (`objective_words()`, `wave_lines()`,
+`where_text()`, `answers_text()`, `parse_answers()`, `render_difficulty()`, `rounds_line()`, `playoff_line()`,
+`when_text()`, `parse_when()`, `flags_text()`, `free_id()`, `Mark`, `mark_cells()`, `mark_numbers()`, `marks_at()`,
+`describe_marks()`, ...). The old modules re-export every moved name; `FittedMap` stays a widget only where the adapter
+draws a fitted `Map` with it. The scenario, tournament, campaign and world lints run on the model, the last of wave 6's
+map-side lint hook in `blocking_errors()` gone.
 
 **The placers are `Map` components with 7a's owner keys.** `ScenarioPlacer`, `WorldPlacer` and `PickMap` are
 `FittedMap` subclasses whose `BINDINGS` override `MapView`'s (Enter moves an entry, `z` is the zone and `v` the

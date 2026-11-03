@@ -33,7 +33,7 @@ presenters, so both front ends edit through one implementation. It needs only `w
   posts progress (the rating's rungs).
 - **The Textual editor on the presenters.** `EditorApp` becomes a `PresenterApp` running the editor presenter, with
   its constructor, its command line and `app.ready` unchanged. The map-side forms (`MapForm`, `ScenarioForm`,
-  `TilesetForm`, `TournamentForm`, `CampaignForm`, `WorldForm`) stay native until wave 7: the presenter holds a
+  `TilesetForm`, `TournamentForm`, `CampaignForm`, `WorldForm`) stay native until wave 7 (7a, 7b): the presenter holds a
   `Native` slot for them, and they reach the shared state through a named set of hooks (the checks, the right column,
   the help line, the sub-title, the dirty marks, the tree) instead of widgets the presenter now draws. The manual's
   editor shots stay the same.
@@ -57,8 +57,8 @@ presenters, so both front ends edit through one implementation. It needs only `w
 
 - `web-editor`: the editor in the browser (`editor --web`), its shell, tree, generated forms, step lists, JSON tab,
   checks and figures, New / Copy / Delete / Export, folders and marks, saving and quitting, the kinds not here yet,
-  the browser keys, cell parity, the tests counted, the speed, the records at parity. Wave 7 (`web-editor-maps`) adds
-  the map-side forms to it.
+  the browser keys, cell parity, the tests counted, the speed, the records at parity. Wave 7 (`web-editor-maps`, then
+  `web-editor-scenarios`) adds the map-side forms to it.
 
 ### Modified Capabilities
 
@@ -73,7 +73,8 @@ presenters, so both front ends edit through one implementation. It needs only `w
 
 `web-shell`, merged and archived before this one is. Independent of `web-mapview` and `web-fight`; it shares kit
 components with `web-fight` (whichever lands first adds `Select`, `Checkbox` and the notification's timeout, the other
-uses them). Comes before `web-editor-maps` (wave 7), which fills the `Native` slot's place with presenters.
+uses them). Comes before `web-editor-maps` (wave 7a) and `web-editor-scenarios` (wave 7b), which fill the `Native`
+slot's place with presenters, 7b removing it.
 
 ## Impact
 

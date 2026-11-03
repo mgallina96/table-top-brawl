@@ -39,7 +39,8 @@ Wave 6 of `next_features/10_web_v3_roadmap.md`, after `web-shell`. What exists:
 **Non-Goals:**
 
 - Maps (painter, legend, layers, levels), tilesets, scenarios (placer, rating), tournaments, campaigns, worlds
-  (placer, NPCs, arcs), the map picker: wave 7 (`web-editor-maps`). Their forms stay native widgets in Textual.
+  (placer, NPCs, arcs), the map picker: wave 7 (`web-editor-maps` for the maps and tilesets, then
+  `web-editor-scenarios`). Their forms stay native widgets in Textual.
 - New features in the editor; any change to a field, a key, a message or a file's format.
 - The light theme (the roadmap's one theme: `textual-dark`).
 
