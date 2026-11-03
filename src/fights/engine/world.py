@@ -20,6 +20,10 @@ scenario fight; this module decides everything that isn't a turn.
 - Roads (`sibling-exits-and-zone-painting`): a world's `roads` link two maps that need not be parent and child; `road
   {road}` takes the one whose end the party stands in to the other end's `arrive` (`road_at()`). Roads are not entries:
   the maps stay a tree for `leave`. A crossing longer than half a day is a long turn (its own risk and table).
+- Roaming groups (`roaming-encounters`): a map's `groups` walk their home zone as tokens (engine/roam.py moves them);
+  the state keeps each token's cell and state per map (`groups`), made on the party's first arrival. Every command that
+  moves the clock on such a map is planned (`Chronicle.plan_groups()`): its entry carries the tokens after it, the
+  cell a move stopped on (`stop`) and the group met (`met`, its fight an encounter); `apply()` copies them.
 - `Chronicle`: a chronicle's folder (`chronicle.commands`, `chronicle.state`, a fight folder per place): start, load
   (replay, then the load check), refresh (entries another process appended), do (check, append under the lock),
   undo, the place in progress.
@@ -46,6 +50,7 @@ from fights.engine import peace as PC
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import rest as RS
+from fights.engine import roam as RM
 from fights.engine import schema as S
 from fights.engine import session as SS
 from fights.engine import settings as SET
@@ -76,6 +81,22 @@ FIELD_HELP = {
     "a city.",
     "maps.sight": "How far the party sees on this map, in cells (default 2): the cells within it are seen.",
     "maps.entries": "The zones of the map that lead down to a child map or into a place.",
+    "maps.groups": "The roaming groups of the map: visible trouble that walks a home zone as tokens; touching one "
+    "starts its scenario's fight, as an encounter.",
+    "groups.id": "The group's id (snake_case): unique among the maps, entries, places, roads and groups. Its "
+    "tokens are `<id>`, `<id>_2`, ...",
+    "groups.name": 'The group\'s name, as the world screen and the chronicle say it ("the wolves").',
+    "groups.scenario": "The group's fight, by file name, name or path, found like an encounter table's scenario: it "
+    "needs a slot and a `party_zone` six fighters fit in.",
+    "groups.home": "The zone the group's tokens never leave, `[x1, y1, x2, y2]`: a token chasing the party stops "
+    "at its edge.",
+    "groups.at": "The first token's start cell, in the home (default: the home's first free cells, row by row).",
+    "groups.count": "How many tokens the group has (default 1); each is beaten and comes back on its own.",
+    "groups.pace": "How far a token goes in one map turn, in the map's step costs (default 2).",
+    "groups.sight": "How far a token sees the party, in cells (default: the map's `sight`).",
+    "groups.chase": "Whether a token that sees the party walks towards it (default true); otherwise it only wanders.",
+    "groups.when": "`day` or `night`: the only half of the day the group is out (default: always).",
+    "groups.respawn": "Days before a beaten token comes back on its home (default: never).",
     "entries.id": "The entry's id (snake_case): unique among the maps, entries and places.",
     "entries.name": "The entry's name, as the world screen shows it.",
     "entries.zone": "The cells of the entry, `[x1, y1, x2, y2]`: the party enters from any of them.",
@@ -217,6 +238,7 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
             "turn": m["turn"],
             "sight": m.get("sight", S.SIGHT_DEFAULT),
             "entries": copy.deepcopy(m.get("entries", [])),
+            "groups": [_group(g, grid, m.get("sight", S.SIGHT_DEFAULT)) for g in m.get("groups", [])],
             "parent": None,
             "via": None,
         }
@@ -272,6 +294,73 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
             for r in data.get("roads", [])
         },
     }
+
+
+def _group(g: dict, grid: dict, sight: int) -> dict:
+    """A map's group as load_world() lists it: its scenario found (like an encounter entry's), the defaults filled."""
+    return {
+        "id": g["id"],
+        "name": g["name"],
+        "scenario": find_encounter(g["scenario"], grid) or g["scenario"],
+        "home": list(g["home"]),
+        "at": list(g["at"]) if g.get("at") else None,
+        "count": g.get("count", 1),
+        "pace": g.get("pace", S.GROUP_PACE),
+        "sight": g.get("sight", sight),
+        "chase": g.get("chase", True),
+        "when": g.get("when"),
+        "respawn": g.get("respawn"),
+    }
+
+
+def groups_of(world: dict, mid: str) -> list[dict]:
+    """The groups of the world's map `mid`, in file order ([] for a map gone or without any)."""
+    return (world["maps"].get(mid) or {}).get("groups") or []
+
+
+def tokens_of(state: dict, mid: str) -> dict[str, dict]:
+    """The group tokens the chronicle keeps on map `mid` ({} before the party's first arrival)."""
+    return (state.get("groups") or {}).get(mid) or {}
+
+
+def group_of(world: dict, mid: str, token: dict) -> dict | None:
+    """The group a token of map `mid` belongs to, or None when the world no longer has it."""
+    return next((g for g in groups_of(world, mid) if g["id"] == token.get("group")), None)
+
+
+def visible_tokens(state: dict, world: dict) -> dict[str, dict]:
+    """The tokens the player sees on the party's map: out (not beaten, awake now), within the map's `sight`.
+
+    The sight is from the party's cell now: a group seen once isn't followed through the fog.
+    """
+    mid = state["at"]["map"]
+    m = world["maps"].get(mid)
+    if m is None:
+        return {}
+    when, party = RS.time_of(state["clock"]), cell_of(state["at"]["cell"])
+    out = {}
+    for tid, t in tokens_of(state, mid).items():
+        group = group_of(world, mid, t)
+        if group is None or t.get("state") == RM.BEATEN or not RM.awake(group, when):
+            continue
+        if RM.distance(t["cell"], party) <= m["sight"]:
+            out[tid] = t
+    return out
+
+
+def token_state(token: dict, group: dict | None, clock: int) -> str:
+    """A token's state as the DM view says it: active, asleep by day (or night), beaten until day N, sated."""
+    if token.get("state") == RM.BEATEN:
+        respawn = (group or {}).get("respawn")
+        if respawn is None:
+            return "beaten for good"
+        return f"beaten until day {day_of(int(token.get('beaten', 0)) + RM.HALF_DAYS * int(respawn))}"
+    if token.get("state") == RM.SATED:
+        return "sated"
+    when = RS.time_of(clock)
+    if group is not None and not RM.awake(group, when):
+        return f"asleep by {when}"
+    return "active"
 
 
 def world_catalog(folder: str | Path, scenarios: str | Path | None = None) -> list[dict]:
@@ -472,7 +561,8 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
     """The state a chronicle starts from: the party at the world's start, the cells around it seen, the clock at 0."""
     start = world["start"]
     m = world["maps"][start["map"]]
-    seen = seen_around(grid_of(world, start["map"]), [start["at"]], m["sight"])
+    grid = grid_of(world, start["map"])
+    seen = seen_around(grid, [start["at"]], m["sight"])
     return {
         "version": STATE_VERSION,
         "seq": 0,
@@ -492,6 +582,7 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
         "short_rest": True,
         "pending": None,
         "places": {},
+        **({"groups": {start["map"]: RM.start_tokens(grid, m["groups"])}} if m.get("groups") else {}),
     }
 
 
@@ -527,6 +618,13 @@ def _see(state: dict, mid: str, cells: Iterable[tuple[int, int]]) -> None:
     have = {cell_of(c) for c in state["seen"].get(mid, [])}
     have |= set(cells)
     state["seen"][mid] = sorted([list(c) for c in have])
+
+
+def _arrive(state: dict, world: dict, mid: str) -> None:
+    """The party on map `mid` (in place, on a state being made): its groups' tokens made on the first arrival."""
+    groups = groups_of(world, mid)
+    if groups and mid not in (state.get("groups") or {}):
+        state.setdefault("groups", {})[mid] = RM.start_tokens(grid_of(world, mid), groups)
 
 
 def seen_of(state: dict, mid: str) -> set[tuple[int, int]]:
@@ -670,11 +768,8 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
     s = copy.deepcopy(state)
     s["seq"] = entry.get("seq", s["seq"] + 1)
     op = entry["op"]
-    if op in (MOVE, WAIT, ROAD):  # a turn on the map (or a crossing), then a long turn's encounter or sleep
-        {MOVE: _apply_move, WAIT: _apply_wait, ROAD: _apply_road}[op](s, world, entry)
-        _after_turn(s, entry)
-    elif op == SLEEP:
-        _apply_sleep(s, entry)
+    if op in (MOVE, WAIT, ROAD, SLEEP):
+        _apply_turn(s, world, entry)
     elif op in (USE, TRADE):  # a trade in a peaceful place has no statuses: its fight's entry holds them
         s["status"].update(copy.deepcopy(entry.get("statuses") or {}))
     elif op == ENTER:
@@ -683,6 +778,7 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
         found = parent_cell(world, s["at"]["map"])
         if found is not None:
             s["at"] = {"map": found[0], "cell": list(found[1])}
+            _arrive(s, world, found[0])
     elif op == PLACE_RESULT:
         _apply_result(s, world, entry)
     elif op == CALM:
@@ -695,11 +791,29 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
     return s
 
 
+def _apply_turn(s: dict, world: dict, entry: dict) -> None:
+    """apply() of a move, a wait, a road or a sleep: the map's group tokens after it, the turn, then what came of it.
+
+    A group met begins its fight; else a long turn's encounter or sleep (_after_turn()), a sleep's (_apply_sleep()).
+    """
+    op = entry["op"]
+    if op != ROAD and entry.get("groups") is not None:  # the map's tokens after the command
+        s.setdefault("groups", {})[s["at"]["map"]] = copy.deepcopy(entry["groups"])
+    if op != SLEEP:
+        {MOVE: _apply_move, WAIT: _apply_wait, ROAD: _apply_road}[op](s, world, entry)
+    if entry.get("met"):
+        _begin_met(s, entry["met"])
+    elif op == SLEEP:
+        _apply_sleep(s, entry)
+    else:
+        _after_turn(s, entry)
+
+
 def _apply_move(s: dict, world: dict, entry: dict) -> None:
-    """apply() of a move: the party on `to`, the clock on by the map's turn, the cells along the way seen."""
+    """apply() of a move: the party on `to` (or where it stopped), the clock on by the map's turn, the way seen."""
     mid = s["at"]["map"]
     m = world["maps"].get(mid)
-    to = cell_of(entry["to"])
+    to = cell_of(entry.get("stop") or entry["to"])
     if m is None:
         s["at"]["cell"] = list(to)
         return
@@ -731,6 +845,7 @@ def _apply_road(s: dict, world: dict, entry: dict) -> None:
     cell = cell_of(far["arrive"])
     s["at"] = {"map": far["map"], "cell": list(cell)}
     s["clock"] += road["turn"]
+    _arrive(s, world, far["map"])
     _see(s, far["map"], seen_around(grid_of(world, far["map"]), [cell], world["maps"][far["map"]]["sight"]))
 
 
@@ -780,6 +895,17 @@ def _begin_encounter(s: dict, enc: dict, kind: str) -> None:
     s["pending"] = {"kind": kind, "encounter": copy.deepcopy(enc)}
 
 
+def _begin_met(s: dict, met: dict) -> None:
+    """A group met: its fight as an encounter naming the token (`group`), the rest it owes (`met.rest`) when any.
+
+    The place in progress keeps the map, the token and the cell the command began on (`back`): the result reads them.
+    """
+    _begin_encounter(s, met["encounter"], met.get("rest"))
+    s["current"] |= {"group": met["token"], "map": s["at"]["map"], "back": list(met["back"]), "met": met["name"]}
+    if met.get("rest") is None:  # a short turn owes no rest
+        s["pending"] = None
+
+
 def _apply_enter(s: dict, world: dict, entry: dict) -> None:
     """apply() of an enter: down to the child map, or into a place (its fight folder and fighters set)."""
     found = world["entries"].get(entry["entry"])
@@ -792,6 +918,7 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
             return
         s["at"] = {"map": child, "cell": list(cell)}
         _see(s, child, seen_around(grid_of(world, child), [cell], world["maps"][child]["sight"]))
+        _arrive(s, world, child)
         return
     place = world["places"].get(e["to"]["place"])
     if place is None:
@@ -826,6 +953,7 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
             "clock": s["clock"],
             "fighters": list(cur["fighters"]),
             **({"kind": ENCOUNTER} if cur.get("kind") == ENCOUNTER else {}),
+            **({"group": cur["group"]} if cur.get("group") else {}),
         }
     )
     never = cur.get("peace") or place.get("peace")  # a peaceful place is never done
@@ -838,10 +966,30 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
     ):
         s["done"].append(cur["place"])
     s["current"] = None
+    if cur.get("group"):
+        _group_result(s, cur, result)
     if cur.get("kind") == ENCOUNTER:
         _owed_rest(s, result)
     if not living(s):
         s["over"] = True
+
+
+def _group_result(s: dict, cur: dict, result: str) -> None:
+    """After a group's fight: a win beats the token (`beaten` the clock); else, someone alive, the token is sated.
+
+    A party driven back stands again on the cell its command began on.
+    """
+    token = tokens_of(s, cur["map"]).get(cur["group"])
+    if result == WIN:
+        if token is not None:
+            token.update(state=RM.BEATEN, beaten=s["clock"])
+        return
+    if not living(s):
+        return
+    if token is not None:
+        token["state"] = RM.SATED
+    if s["at"]["map"] == cur["map"]:
+        s["at"]["cell"] = list(cur["back"])
 
 
 def _settle_party(s: dict, fighters: Iterable[str], statuses: dict) -> None:
@@ -882,7 +1030,7 @@ def _owed_rest(s: dict, result: str) -> None:
     owed = s.get("pending") or {}
     s["pending"] = None
     kind = owed.get("kind")
-    if result == WIN:
+    if result == WIN and kind is not None:
         for fid in living(s):
             if fid in s["status"]:
                 s["status"][fid] = RS.slept(s["status"][fid])
@@ -950,6 +1098,10 @@ def reconcile(state: dict, world: dict, sheet_ok: dict[str, bool] | None = None)
     if notes:
         changes["places"] = places
         warnings += notes
+    groups, notes = _reconcile_groups(state, world)
+    if notes:
+        changes["groups"] = groups
+        warnings += notes
     names = {f["id"]: f["name"] for f in state["fighters"]}
     warnings += [f"{names.get(fid, fid)}'s sheet is missing" for fid, ok in (sheet_ok or {}).items() if not ok]
     return changes, warnings
@@ -989,6 +1141,65 @@ def _reconcile_places(places: dict, world: dict) -> tuple[dict, list[str]]:
             notes.append(f"{pid}: its scenario is on another map now: the floor it remembered is dropped")
         out[pid] = kept
     return out, notes
+
+
+def _reconcile_groups(state: dict, world: dict) -> tuple[dict, list[str]]:
+    """The load check of the group tokens: (the tokens kept, the warnings).
+
+    The tokens of a group gone (or of a map gone) are dropped; a group's extra tokens (a smaller `count`) too; a group
+    on a map the party has seen gets its missing tokens at their start cells; a token whose cell isn't to stand on or
+    outside its home moves to the nearest free one of its home (none: dropped). The token met by the encounter in
+    progress is left alone.
+    """
+    out: dict = {}
+    notes: list[str] = []
+    kept = state.get("groups") or {}
+    cur = state.get("current") or {}
+    for mid in dict.fromkeys([*kept, *state["seen"]]):
+        tokens, groups = copy.deepcopy(kept.get(mid) or {}), groups_of(world, mid)
+        by_id = {g["id"]: g for g in groups}
+        gone = list(dict.fromkeys(t["group"] for t in tokens.values() if t["group"] not in by_id))
+        notes += [f"groups: {gid} is gone" for gid in gone]
+        tokens = {tid: t for tid, t in tokens.items() if t["group"] in by_id}
+        if not groups:
+            if mid in kept and (tokens or gone):
+                out[mid] = tokens
+            continue
+        grid = grid_of(world, mid)
+        for g in groups:
+            wanted = RM.token_ids(g)
+            for tid in [t for t, tok in tokens.items() if tok["group"] == g["id"] and t not in wanted]:
+                del tokens[tid]
+                notes.append(f"groups: {tid} is gone (fewer tokens)")
+            for tid in wanted:
+                if tid in tokens and not (cur.get("group") == tid and cur.get("map") == mid):
+                    notes += _token_home(grid, g, tid, tokens)
+            missing = [t for t in wanted if t not in tokens]
+            if missing and (mid in kept or mid in state["seen"]):
+                taken = [RM.cell_of(t["cell"]) for t in tokens.values()]
+                made = RM.start_tokens(grid, [g | {"count": len(wanted)}], taken)
+                for tid in missing:
+                    if tid in made:
+                        tokens[tid] = made[tid]
+                        x, y = made[tid]["cell"]
+                        notes.append(f"groups: {tid} is new on {mid}: at {x},{y}")
+        out[mid] = {tid: tokens[tid] for g in groups for tid in RM.token_ids(g) if tid in tokens}
+    return out, notes
+
+
+def _token_home(grid: dict, group: dict, tid: str, tokens: dict) -> list[str]:
+    """_reconcile_groups(): token `tid` back in its home when its cell isn't to stand on or outside it (in place)."""
+    cell = RM.cell_of(tokens[tid]["cell"])
+    if RM.standable(grid, cell) and RM.in_home(cell, group["home"]):
+        return []
+    taken = {RM.cell_of(t["cell"]) for k, t in tokens.items() if k != tid}
+    free = RM.free_home(grid, group, taken)
+    if not free:
+        del tokens[tid]
+        return [f"groups: {tid} has no cell in its home: dropped"]
+    to = min(free, key=lambda c: (RM.distance(c, cell), c[1], c[0]))
+    tokens[tid]["cell"] = list(to)
+    return [f"groups: {tid} is off its home: moved to {to[0]},{to[1]}"]
 
 
 # ---------------------------------------------------------------------------- pace
@@ -1293,6 +1504,14 @@ class Chronicle(T.RunState):
             return self.plan_road(command, dice)
         if op not in (WAIT, SLEEP, MOVE):
             return {}
+        roamed = self.plan_groups(command, dice)
+        if roamed.get("met"):  # one encounter per command: no risk roll
+            return roamed
+        return self.plan_rest(command, dice) | roamed
+
+    def plan_rest(self, command: dict, dice: D.Dice) -> dict:
+        """plan() of a wait, a sleep or a move: the short rest, or the encounter roll and the slept statuses."""
+        op = command["op"]
         mid = self.state["at"]["map"]
         if RS.short_turn(self.world["maps"][mid]["turn"]) and op != SLEEP:
             return self.plan_short(op)
@@ -1310,6 +1529,41 @@ class Chronicle(T.RunState):
         if enc is not None:
             return {"encounter": enc}
         return {"encounter": None, "statuses": {f: RS.slept(self.fresh(f)) for f in self.living()}}
+
+    def plan_groups(self, command: dict, dice: D.Dice) -> dict:
+        """plan() of a move, a wait or a sleep on a map with groups (roam.turn()); {} on a map without any.
+
+        {groups: the map's tokens after it, stop: the cell a move stopped on (when short of `to`), met: the group met,
+        {token, group, how, name, rest (the rest it owes: sleep, turn or None), back (the party's cell before the
+        command), encounter (as roll_encounter() gives one)}}.
+        """
+        op, s = command["op"], self.state
+        mid = s["at"]["map"]
+        groups, tokens = groups_of(self.world, mid), tokens_of(s, mid)
+        if not groups or not tokens:
+            return {}
+        m = self.world["maps"][mid]
+        grid = grid_of(self.world, mid)
+        here = cell_of(s["at"]["cell"])
+        path: list[tuple[int, int]] = [here]
+        if op == MOVE:
+            found = cheapest(grid, here, command["to"])
+            path = found[1] if found is not None else [here, cell_of(command["to"])]
+        sleep = op == SLEEP
+        when = RS.NIGHT if sleep else RS.time_of(s["clock"])
+        after = RS.next_day_half(s["clock"]) if sleep else s["clock"] + m["turn"]
+        how = RM.CAMP if sleep else RM.CAME
+        res = RM.turn(grid, groups, tokens, path, when=when, clock=after, dice=dice, sight=m["sight"], how=how)
+        facts: dict = {"groups": res["tokens"]}
+        if res["stop"] is not None:
+            facts["stop"] = res["stop"]
+        met = res["met"]
+        group = next((g for g in groups if met is not None and g["id"] == met["group"]), None)
+        enc = None if group is None else self.place_encounter(group["scenario"], None, when, dice)
+        if met is not None and enc is not None:
+            rest = "sleep" if sleep else (None if RS.short_turn(m["turn"]) else "turn")
+            facts["met"] = met | {"name": group["name"], "rest": rest, "back": list(here), "encounter": enc}
+        return facts
 
     def plan_road(self, command: dict, dice: D.Dice) -> dict:
         """plan() of a road: the end left by (`from`) and its name; a long crossing's encounter roll, else its sleep.
@@ -1361,7 +1615,18 @@ class Chronicle(T.RunState):
         path = find_encounter(e["scenario"], grid)
         if path is None:
             return None
-        sc = R.load_scenario(path)
+        return self.place_encounter(path, area, when, dice)
+
+    def place_encounter(self, path: str, area: str | None, when: str, dice: D.Dice) -> dict | None:
+        """An encounter with the scenario at `path`: each living party fighter's cell in its `party_zone` (camp_cell).
+
+        Returns {scenario, scenario_name, area, when, side, cells: {fighter: [x, y]}}, or None for a scenario that
+        can't be loaded any more.
+        """
+        try:
+            sc = R.load_scenario(path)
+        except SystemExit, OSError, ValueError:
+            return None
         free = RS.camp_cells(sc, R.load_map(sc["map_path"]))
         people = self.living()
         cells = RS.place_party(free, [{"_id": f, "name": self.name_of(f)} for f in people], dice)
@@ -1460,7 +1725,7 @@ class Chronicle(T.RunState):
         refusals = (
             (last["op"] in (PLACE_RESULT, CALM, LEAVE_PLACE), RECORDED),
             (last["op"] == BRAWL, PC.BEGUN),
-            (bool(last.get("encounter")), ENCOUNTERED),
+            (bool(last.get("encounter")) or bool(last.get("met")), ENCOUNTERED),
             (last["op"] not in UNDOABLE, FIXED),
             (last["op"] == ENTER and self.state["current"] is not None and self.place_begun(), BEGUN),
         )
@@ -1631,7 +1896,23 @@ TOLD = {
     "grudge": "{preset} remembers the party: a fight breaks out at once.",
     "calm": "Things calm down in {place}.",
     "leaves": "The party leaves {place}.",
+    "runs_into": "The party runs into {group}.",
+    "catch_up": "{group} catch up with the party.",
+    "close_in": "{group} close in on the camp in the dark.",
+    "beaten": "{group} won't trouble the road for a while.",
+    "falls_back": "The party falls back.",
 }
+MET_WORDS = {RM.MOVED: "runs_into", RM.CAME: "catch_up", RM.CAMP: "close_in"}  # how a group was met: its words
+
+
+def met_words(met: dict) -> str:
+    """The words of a group met (an entry's `met`): the party ran into it, it caught up, it closed in on the camp."""
+    return _cap(TOLD[MET_WORDS.get(met.get("how"), "catch_up")].format(group=met.get("name") or "trouble"))
+
+
+def _cap(words: str) -> str:
+    """A sentence with its first letter up."""
+    return words[:1].upper() + words[1:]
 
 
 def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
@@ -1639,7 +1920,7 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
 
     `owed`: the encounter an earlier sleep or long turn began ({kind, side}), whose fight's result this entry may be.
     """
-    op, enc = row["op"], row.get("encounter")
+    op, enc, met = row["op"], row.get("encounter"), row.get("met")
     if op == TRADE:
         return TR.told(row), owed
     if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
@@ -1651,6 +1932,9 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
         out.append(TOLD["waited"])
         if row.get("short_rest"):
             out.append(TOLD["short_rest"])
+    if met:
+        out.append(met_words(met))
+        return out, {"kind": met.get("rest"), "side": met["encounter"]["side"], "group": met.get("name")}
     if op == SLEEP:
         out.append(TOLD["ambushed"] if enc else TOLD["slept"])
     elif op in (MOVE, WAIT, ROAD) and "encounter" in row:
@@ -1661,10 +1945,21 @@ def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     if enc:
         return out, {"kind": "sleep" if op == SLEEP else "turn", "side": enc["side"]}
     if op == PLACE_RESULT and owed is not None:
-        won = C.step_result(row["outcome"], owed["side"]) == WIN
-        out.append(TOLD["slept"] if won else TOLD["rough_night"])
-        return out, None
+        return out + _told_result(row, owed), None
     return out, owed
+
+
+def _told_result(row: dict, owed: dict) -> list[str]:
+    """told() of an encounter's result: a group beaten or the party driven back, then the rest it owed or not."""
+    out = []
+    won = C.step_result(row["outcome"], owed["side"]) == WIN
+    if owed.get("group"):
+        alive = any(not R.dead_status(st) for st in (row.get("statuses") or {}).values())
+        if won or alive:
+            out.append(_cap(TOLD["beaten"].format(group=owed["group"])) if won else TOLD["falls_back"])
+    if owed.get("kind") is not None:
+        out.append(TOLD["slept"] if won else TOLD["rough_night"])
+    return out
 
 
 def _told_peace(row: dict) -> str | None:

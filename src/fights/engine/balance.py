@@ -1250,6 +1250,7 @@ def world_lint(
         *(e["id"] for m in wmaps for e in m.get("entries", [])),
         *(p["id"] for p in places),
         *(r["id"] for r in data.get("roads", [])),
+        *(g["id"] for m in wmaps for g in m.get("groups", [])),
     ]
     errors += [
         f"id {i!r} is used twice (maps, entries and places share their ids)"
@@ -1273,7 +1274,9 @@ def world_lint(
     errors += [e for p in places if p.get("peace") for e in _peace_place_errors(p, hooks)]
     errors += _world_cells(data, grids)
     errors += _world_roads(data, grids, hooks)
-    warnings = _world_warnings(wmaps, start, grids)
+    group_errors, warnings = _world_groups(wmaps, grids, hooks)
+    errors += group_errors
+    warnings += _world_warnings(wmaps, start, grids)
     warnings += [
         f"places: {p['id']}: a peaceful place is never done: {key} means nothing here"
         for p in places
@@ -1467,6 +1470,47 @@ def _road_table_errors(r: dict, label: str, grids: dict[str, dict], hooks: dict)
     if long_risky and not all((grids.get(e["map"]) or {}).get("encounters") for e in r["ends"]):
         return [f"{label}: a long road with risk and no encounter table (its own or both ends' maps')"]
     return []
+
+
+def _world_groups(wmaps: list[dict], grids: dict[str, dict], hooks: dict) -> tuple[list[str], list[str]]:
+    """world_lint()'s checks of each map's roaming groups: (errors, warnings).
+
+    Errors: a scenario as an encounter table's (found, linted, a slot, a `party_zone` six fit in); a `home` outside
+    its map or with no cell to stand on; an `at` outside the home or not to stand on; more tokens than the home's cells
+    to stand on. Warnings: a home over an entry's zone (a token could wait at the door).
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    for m in wmaps:
+        grid = grids.get(m["id"])
+        for g in m.get("groups", []):
+            label = f"maps: {m['id']}: group {g['id']}"
+            entries = m.get("entries", [])
+            warnings += [f"{label}: home overlaps entry {e['id']}" for e in entries if _overlap(e["zone"], g["home"])]
+            if grid is not None:
+                errors += _encounter_errors(g["scenario"], grid, label, hooks)
+                errors += _group_home_errors(g, grid, label)
+    return errors, warnings
+
+
+def _group_home_errors(g: dict, grid: dict, label: str) -> list[str]:
+    """_world_groups(): the home on the map with cells to stand on, as many as the tokens; `at` in it, to stand on."""
+    x1, y1, x2, y2 = g["home"]
+    if max(x1, x2) >= grid["w"] or max(y1, y2) >= grid["h"]:
+        return [f"{label}: home {x1},{y1},{x2},{y2} is outside the map"]
+    cells = [c for c in _rect_cells(g["home"]) if _free(grid, c)]
+    if not cells:
+        return [f"{label}: home has no cell to stand on"]
+    out = []
+    if g.get("at") is not None:
+        ax, ay = g["at"]
+        if (ax, ay) not in set(_rect_cells(g["home"])):
+            out.append(f"{label}: at {ax},{ay} is outside its home")
+        elif not _free(grid, (ax, ay)):
+            out.append(f"{label}: at {ax},{ay} is not a cell to stand on")
+    if g.get("count", 1) > len(cells):
+        out.append(f"{label}: {g.get('count', 1)} tokens and only {len(cells)} cells to stand on in its home")
+    return out
 
 
 def _rect_cells(zone: list[int]) -> list[tuple[int, int]]:

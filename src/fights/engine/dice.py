@@ -50,6 +50,8 @@ ROLLS: dict[str, str] = {
     "encounter": "a chronicle's d100 for an encounter (a sleep, a long turn), about nobody",
     "encounter_pick": "a chronicle's pick of an encounter table's entry (1d<total weight>), about nobody",
     "camp_cell": "a chronicle's pick of a party fighter's cell in an encounter's party_zone (1d<free cells>)",
+    "roam": "a chronicle's pick of a wandering group token's cell among those it reaches (1d<cells>), on the token",
+    "roam_spawn": "a chronicle's pick of a beaten group token's cell when it comes back (1d<home cells>), on the token",
 }
 DEFAULT_TIE = 0.5  # a scripted tie-break nobody scripted
 
