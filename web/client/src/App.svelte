@@ -1,34 +1,29 @@
 <script lang="ts">
-  // The replay viewer's shell: measure a cell, connect (hello with the session id and the token), lay the panes out in
-  // cells as the server says, draw the map on its canvas, send keys and resizes, reconnect when the socket drops.
+  // The web client: measure a cell, connect (hello with the session id, the token and the size), paint the regions
+  // the server sends (a map region's cells on a canvas), send keys, typed text, the mouse as cells and resizes, and
+  // reconnect when the socket drops. It knows nothing of components: every cell is the server's.
   import { onMount, tick } from "svelte";
-  import Pane from "./Pane.svelte";
+  import Region from "./Region.svelte";
   import { CellGrid, MapCanvas, type Metrics } from "./grid";
-  import { BAD_TOKEN, keyName, type Pane as PaneData, type ServerMessage } from "./protocol";
+  import { MoveCoalescer, cellAt, keyMessage } from "./input";
+  import { BAD_TOKEN, type Region as RegionData, type ServerMessage } from "./protocol";
   import { drawn, keySent, resizeSent, timings } from "./timing";
 
   const FONT = "'Fira Code', monospace";
   const SESSION_KEY = "fights-session";
   const RECONNECT_MS = 500;
 
-  let panes = $state.raw<Record<string, PaneData>>({});
+  let regions = $state.raw<RegionData[]>([]);
   let status = $state("connecting…");
-  let canvasEl: HTMLCanvasElement | undefined = $state();
   let measureEl: HTMLSpanElement | undefined = $state();
 
-  const grid = new CellGrid();
-  let canvas: MapCanvas | null = null;
+  const canvases = new Map<string, HTMLCanvasElement>();
+  const maps = new Map<string, { grid: CellGrid; canvas: MapCanvas }>();
   let metrics: Metrics | null = null;
   let socket: WebSocket | null = null;
   let size: [number, number] = [0, 0];
-
-  const order = ["header", "side", "map", "turn", "details", "log", "footer"];
-
-  /** The map pane drawn as text: its border and title, blank lines where the canvas goes, then the foot line. */
-  function mapAsText(p: PaneData): PaneData {
-    const blank = { fg: p.bg ?? "#121212", bg: p.bg ?? "#121212" };
-    return { ...p, spans: [["\n".repeat(p.frame?.[1] ?? 0), blank], ...(p.foot ?? [])] };
-  }
+  let ended = false;
+  const moves = new MoveCoalescer((cell) => send({ type: "mouse", action: "move", cell }));
 
   function measure(): Metrics {
     const r = measureEl!.getBoundingClientRect();
@@ -57,11 +52,35 @@
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
   }
 
-  function setupMap(): void {
-    const p = panes.map;
-    if (!canvas || !metrics || !p || !p.frame) return;
-    const chars = Math.max(0, p.box[2] - 2 - (p.pad?.[1] ?? 0) - (p.pad?.[3] ?? 0));
-    canvas.setup(metrics, chars, p.frame[1], p.offset ?? [0, 0], p.bg ?? "#121212");
+  /** A canvas element registers itself under its region's id. */
+  function canvasFor(el: HTMLCanvasElement, id: string) {
+    canvases.set(id, el);
+    return {
+      destroy() {
+        if (canvases.get(id) === el) canvases.delete(id);
+        maps.delete(id);
+      },
+    };
+  }
+
+  /** Every map region set up on its canvas and drawn whole. */
+  function drawMaps(only?: Set<string>): void {
+    if (!metrics) return;
+    for (const r of regions) {
+      if (!r.map || (only && !only.has(r.id))) continue;
+      const el = canvases.get(r.id);
+      if (!el) continue;
+      let m = maps.get(r.id);
+      if (!m || (m.canvas as unknown as { el?: HTMLCanvasElement }).el !== el) {
+        m = { grid: new CellGrid(), canvas: new MapCanvas(el) };
+        (m.canvas as unknown as { el?: HTMLCanvasElement }).el = el;
+        maps.set(r.id, m);
+      }
+      m.grid.set(r.map.cells);
+      const bg = r.lines[r.map.at[1]]?.[0]?.[1]?.bg ?? "#121212";
+      m.canvas.setup(metrics, r.map.frame[0], r.map.frame[1], r.map.offset, bg);
+      m.canvas.drawAll(m.grid);
+    }
   }
 
   async function onMessage(msg: ServerMessage): Promise<void> {
@@ -69,28 +88,41 @@
       console.warn("server:", msg.message);
       return;
     }
+    if (msg.type === "exit") {
+      ended = true;
+      status = "the program ended: close the tab, or reload it for a new one";
+      sessionStorage.removeItem(SESSION_KEY);
+      return;
+    }
     if (msg.type === "view") {
       if (msg.session) sessionStorage.setItem(SESSION_KEY, msg.session);
-      panes = msg.panes;
-      grid.set(msg.panes.map?.cells ?? []);
-      timings.entry = msg.entry;
+      regions = msg.regions;
       await tick();
-      setupMap();
-      canvas?.drawAll(grid);
+      drawMaps();
       drawn("view");
       return;
     }
-    const mapWhole = "map" in msg.panes;
-    panes = { ...panes, ...msg.panes };
-    timings.entry = msg.entry;
-    if (mapWhole) grid.set(msg.panes.map.cells ?? []);
-    const changed = mapWhole ? [] : grid.apply(msg.cells);
+    const byId = new Map(regions.map((r) => [r.id, r]));
+    for (const id of msg.remove) byId.delete(id);
+    const whole = new Set<string>();
+    for (const r of msg.regions) {
+      byId.set(r.id, r);
+      whole.add(r.id);
+    }
+    for (const [id, y, line] of msg.rows) {
+      const r = byId.get(id);
+      if (!r) continue;
+      const lines = r.lines.slice();
+      lines[y] = line;
+      byId.set(id, { ...r, lines });
+    }
+    regions = [...byId.values()];
     await tick();
-    if (mapWhole) {
-      setupMap();
-      canvas?.drawAll(grid);
-    } else {
-      canvas?.drawCells(grid, changed);
+    drawMaps(whole);
+    for (const [id, changed] of Object.entries(msg.cells)) {
+      const m = maps.get(id);
+      if (!m) continue;
+      m.canvas.drawCells(m.grid, m.grid.apply(changed));
     }
     drawn("patch");
   }
@@ -118,17 +150,18 @@
         status = "refused: this address needs the token the server printed";
         return;
       }
+      if (ended) return;
       status = "reconnecting…";
       setTimeout(connect, RECONNECT_MS);
     };
   }
 
   function onKey(ev: KeyboardEvent): void {
-    const key = keyName(ev);
-    if (key === null) return;
-    ev.preventDefault();
+    const msg = keyMessage(ev);
+    if (msg === null) return;
+    ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
     keySent();
-    send({ type: "key", key });
+    send(msg);
   }
 
   function onResize(): void {
@@ -136,8 +169,7 @@
     metrics = { ...metrics, dpr: window.devicePixelRatio || 1 };
     const now = cellsOfWindow();
     if (now[0] === size[0] && now[1] === size[1]) {
-      setupMap();
-      canvas?.drawAll(grid);
+      drawMaps();
       return;
     }
     size = now;
@@ -145,22 +177,31 @@
     send({ type: "resize", cols: size[0], rows: size[1] });
   }
 
-  function onClick(ev: MouseEvent): void {
-    if (!metrics) return;
-    const col = Math.floor(ev.clientX / metrics.cw);
-    const row = Math.floor(ev.clientY / metrics.lh);
-    const hit = order.findLast((n) => {
-      const b = panes[n]?.box;
-      return b && col >= b[0] && col < b[0] + b[2] && row >= b[1] && row < b[1] + b[3];
-    });
-    if (hit) send({ type: "click", pane: hit, cell: [col - panes[hit].box[0], row - panes[hit].box[1]] });
+  function cell(ev: MouseEvent): [number, number] | null {
+    return metrics ? cellAt(ev.clientX, ev.clientY, metrics.cw, metrics.lh) : null;
+  }
+
+  function onMouse(action: "down" | "up", ev: MouseEvent): void {
+    const at = cell(ev);
+    if (at) send({ type: "mouse", action, cell: at, button: ev.button });
+  }
+
+  function onMove(ev: MouseEvent): void {
+    const at = cell(ev);
+    if (at) moves.move(at);
+  }
+
+  function onWheel(ev: WheelEvent): void {
+    const at = cell(ev);
+    if (!at || !ev.deltaY) return;
+    ev.preventDefault();
+    send({ type: "mouse", action: "wheel", cell: at, dy: ev.deltaY > 0 ? 1 : -1 });
   }
 
   onMount(() => {
     void (async () => {
       await Promise.all([document.fonts.load(`400 16px ${FONT}`), document.fonts.load(`700 16px ${FONT}`)]);
       metrics = measure();
-      canvas = new MapCanvas(canvasEl!);
       connect();
     })();
     return () => {
@@ -170,27 +211,29 @@
     };
   });
 
-  const mapPane = $derived(panes.map ? mapAsText(panes.map) : null);
 </script>
 
 <svelte:window onkeydown={onKey} onresize={onResize} />
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<main onclick={onClick}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<main
+  onmousedown={(ev) => onMouse("down", ev)}
+  onmouseup={(ev) => onMouse("up", ev)}
+  onmousemove={onMove}
+  onwheel={onWheel}
+  oncontextmenu={(ev) => ev.preventDefault()}
+>
   <span class="measure" bind:this={measureEl}>{"0".repeat(200)}</span>
-  {#each order as name (name)}
-    {#if name === "map" && mapPane}
-      <Pane {name} pane={mapPane} />
-    {:else if panes[name]}
-      <Pane {name} pane={panes[name]} />
+  {#each regions as region (region.id)}
+    <Region {region} />
+    {#if region.map}
+      <canvas
+        use:canvasFor={region.id}
+        class="map"
+        data-map={region.id}
+        style="left:{region.box[0] + region.map.at[0]}ch;top:calc({region.box[1] + region.map.at[1]} * var(--line))"
+      ></canvas>
     {/if}
   {/each}
-  <canvas
-    bind:this={canvasEl}
-    class="map"
-    style={panes.map
-      ? `left:${panes.map.box[0] + 1 + (panes.map.pad?.[3] ?? 0)}ch;top:calc(${panes.map.box[1] + 1 + (panes.map.pad?.[0] ?? 0)} * var(--line))`
-      : "display:none"}
-  ></canvas>
   {#if status}<div class="status">{status}</div>{/if}
 </main>

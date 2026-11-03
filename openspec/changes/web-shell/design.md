@@ -128,3 +128,34 @@ module of `fights.present` and `fights.web.host`, runs a start-menu session to i
 ## Migration Plan
 
 None for data. The Textual start menu stays the default (`uv run fight`); `--web` opts in until the cut-over.
+
+## What changed in practice
+
+- **The helpers' module** is `fights.engine.fightfiles` (they are pure data: a fight folder's settings, a sheet's
+  name and card, the sheets and scenarios a folder offers, a file as a picker shows it, and the constants they share
+  with the fight screen), re-exported by `fights.fight`. Its `FOLDER_OPTIONS` points the fighters folder at
+  `fights.engine.resolve` (the start menu's setting picker no longer reaches into `fights.fight`); `fights.fight`
+  keeps its own table, so `--fighters` still defaults through `F.FIGHTERS_PATH`.
+- **Regions** are the screen's own cells (`screen`: what no component covers) plus each component drawn as a unit
+  (the header, the footer, a pane, a button, a text, a list, a field), all cut from one drawn grid, so overlaps (a
+  toast, a dialog's backdrop) need no painting order. A map rides on the region of the pane that holds it
+  (`kit.MapCells`, its cells for the canvas). A row whose cells didn't change keeps its spans.
+- **The keys screen**: `KeysPresenter` now draws as the fight screen's `KeysScreen` (the hint, a block per group, in
+  a scroll box on `$surface`), so the web keys screen equals what `StartApp` shows (`F.KeysScreen`). `StartApp` keeps
+  its native keys screen.
+- **Not here yet** is `StartMenu(only_menu=True)`: Menu.action_open() says so for the five New entries (so New fight
+  doesn't open its picker, as the scenario says), and Picker.exit() for any Choice that would leave the menu (a saved
+  run, a chronicle loaded from its Load box). The Textual menu passes nothing and behaves as before.
+- **The command palette's key** (`^p palette`) is drawn in the footer as Textual's start menu draws it (the cells
+  must match); `Program.PALETTE` turns it off (the replay has none). Pressing it in the web does nothing yet.
+- **Typed text**: the client sends every printable character as `text` and the host gives it to a focused field at
+  its cursor, else turns it into its key name; the host keeps each field's cursor (the kit's `Input` didn't need a
+  field for it).
+- **Replay**: the presenter keeps its `view()` for the entry and size shown (the host asks for it more than once per
+  event and `map_text()` is the cost); the footer comes from its bindings (`←` Back, `→` Forward, `home` Opening, `end`
+  Last, as the spike's), the program has no app keys.
+- **Chromium**: Playwright's own build wasn't downloadable in the cloud VM; `tests/web_browser.py` falls back to
+  another Playwright build's Chromium in the browsers folder, so the `web` tests ran there.
+- **Speed** (`tests/bench_ui.py --only start`, the cloud VM): start-up met; key to paint 15.4 ms median, 23.3 ms p95,
+  over one frame at p95 on that machine, where the spike's own replay also read about twice its Windows numbers. The
+  server's share is 3.4 / 4.0 ms; recorded in the roadmap's "Wave 2: the numbers" to measure again before the cut-over.

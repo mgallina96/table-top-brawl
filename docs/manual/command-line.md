@@ -633,12 +633,37 @@ uv run fights-world data/logs/2026-11-02_201500_chronicle hp "Aida Grassi" -5 --
 uv run fights-world data/logs/2026-11-02_201500_chronicle flag cellar_key --hidden
 ```
 
+## The start menu in the browser
+
+`uv run fight --web` opens the start menu in the browser instead of the terminal: the same home, New and Resume lists,
+setting picker, Load box and keys screen (`?`), drawn cell for cell as the terminal draws them, with the same keys,
+and the mouse too (a click picks an option or presses a button, the wheel scrolls a list). It is a step of the move
+to a web front end: the screens the menu leads to (a fight, a scenario, a tournament, a campaign, a world, a saved
+run) aren't in the browser yet, and choosing one says so ("New fight isn't in the web version yet: run `uv run
+fight` for it") and leaves the menu as it was.
+
+- It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...), and nothing
+  to play: `fight --web` with sheets or `--resume` is refused.
+- `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
+  `--no-browser` is given.
+- `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is
+  refused.
+- Each browser tab has a menu of its own; reloading the page keeps it where it was. Keys the browser keeps for itself
+  (a new window or tab, closing one) never reach the page: a key bound to one of them has a second key, listed in the
+  [key reference](keys.md) (the editor's New: `ctrl+n` or `alt+n`). The page stops the browser's own action for the
+  keys it uses (`f5` doesn't reload it).
+
+```bash
+uv run fight --web
+uv run fight --web --port 8766 --no-browser
+uv run fight --web --lan --logs data/logs
+```
+
 ## The replay viewer in the browser
 
 `uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen draws it, one entry of
 its log at a time: the roster, the map, the log of the narrator's lines, the header saying which entry is shown. It
-only reads the folder, never writes it. It is a first step of the move to a web front end: nothing can be played in
-it yet.
+only reads the folder, never writes it. Nothing can be played in it yet.
 
 - `←` / `→` step one entry back and forward, `home` goes to the opening and `end` to the last entry. A fight opens at
   its last entry; reloading the page keeps the entry you were on.

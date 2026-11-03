@@ -38,14 +38,35 @@ main {
   font-family: "Fira Code", monospace;
   font-size: 16px;
   line-height: var(--line);
-  font-variant-ligatures: normal; /* ligatures on in the panes, as the terminal draws them */
+  font-variant-ligatures: normal; /* ligatures on in the regions, as the terminal draws them */
   -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
 }
 
-.pane {
+.region {
   position: absolute;
   overflow: hidden;
   white-space: pre;
+}
+
+/* a cell-exact region (the roster and its bars, a map's frame): every glyph on its own cell, nothing joining two
+   cells (no ligature, contextual alternate or kerning), so "12/20" sits and weighs as the terminal draws it */
+.region.exact {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0, "kern" 0;
+  font-kerning: none;
+}
+
+.region.exact .line {
+  position: relative;
+}
+
+.region.exact .cell {
+  position: absolute;
+  top: 0;
+  width: 1ch;
+  text-align: center;
 }
 
 /* a line is a hair taller than a cell and the next one paints over the extra: a line's top and bottom edges fall

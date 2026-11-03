@@ -14,7 +14,7 @@ from pathlib import Path
 
 from rich.text import Text
 
-from fights import fight as F
+from fights.engine import fightfiles as F
 from fights.engine import campaign as C
 from fights.engine import resolve as R
 from fights.engine import schema as S

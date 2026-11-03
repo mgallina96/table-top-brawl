@@ -518,6 +518,7 @@ class EditorApp(App):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+s", "save", "Save", priority=True),
         Binding("ctrl+n", "new", "New", priority=True),
+        Binding("alt+n", "new", "New", priority=True, show=False),  # ctrl+n never reaches a browser tab
         Binding("ctrl+e", "export", "Export", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
         Binding("escape", "leave_field", "Leave the field", priority=True, show=False),

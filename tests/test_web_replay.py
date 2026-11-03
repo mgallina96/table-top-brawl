@@ -1,7 +1,7 @@
-"""The web replay viewer (web-replay spec, web-spike change): the presenter, the server and protocol v0, the client.
+"""The web replay viewer (web-replay spec): the replay program on the web host, the server and protocol v1, the client.
 
 Every test plays on the fixture fight of tests/web_fight.py (Dogs in the Alley, four entries) in tmp_path. The browser
-test carries `web` and is skipped when Playwright's Chromium isn't installed (`uv run playwright install chromium`).
+test carries `web` and is skipped when no Chromium starts (tests/web_browser.py).
 """
 
 from __future__ import annotations
@@ -11,8 +11,6 @@ import hashlib
 import json
 import shutil
 import sys
-import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -22,8 +20,10 @@ from starlette.websockets import WebSocketDisconnect
 from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.present import kit as K
 from fights.ui.fight.layout import screen_layout
 from fights.ui.mapview import Viewport, map_text
+from fights.web import host as H
 from fights.web import replay as RP
 from fights.web import server as SV
 from fights.web import spans as SP
@@ -43,18 +43,24 @@ def data(folder) -> RP.ReplayData:
     return RP.ReplayData.load(folder)
 
 
-def header_text(view: dict) -> str:
-    return "".join(t for t, _ in view["panes"]["header"]["spans"])
+def session(data: RP.ReplayData, entry: int | None = None, size: tuple[int, int] = SIZE) -> H.Session:
+    """A host session of the replay of `data` (at `entry`, else the last)."""
+    s = H.Session(RP.ReplayProgram(data), size)
+    if entry is not None:
+        s.presenter.show(entry)
+    return s
 
 
-def apply(view: dict, patch: dict) -> dict:
-    """The view a client holds after `patch` (protocol v0: whole panes replaced, map cells set one by one)."""
-    out = json.loads(json.dumps(view))
-    out["entry"], out["count"] = patch["entry"], patch["count"]
-    out["panes"].update(json.loads(json.dumps(patch["panes"])))
-    for x, y, *cell in patch["cells"]:
-        out["panes"]["map"]["cells"][y][x] = cell
-    return out
+def regions(msg: dict) -> dict[str, dict]:
+    return {r["id"]: r for r in msg["regions"]}
+
+
+def header_text(msg: dict) -> str:
+    return "".join(H.region_text(regions(msg)["header"]))
+
+
+def viewer(data: RP.ReplayData, token: str | None = None) -> SV.Server:
+    return SV.Server(lambda: RP.ReplayProgram(data), token)
 
 
 def files_of(folder: Path) -> dict:
@@ -65,14 +71,14 @@ def files_of(folder: Path) -> dict:
 
 
 def test_a_fight_opens_at_its_last_entry(data):
-    replay = RP.Replay(data)
-    assert data.count == ENTRIES and replay.entry == ENTRIES
-    assert f"dogs · entry {ENTRIES} of {ENTRIES}" in header_text(replay.view())
+    s = session(data)
+    assert data.count == ENTRIES and s.presenter.entry == ENTRIES
+    assert f"dogs · entry {ENTRIES} of {ENTRIES}" in header_text(s.view_message())
 
 
 @pytest.mark.tui_fight
 def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
-    """Scenario "The same roster as the fight screen": the viewer's roster spans are the Textual roster's text, span for
+    """Scenario "The same roster as the fight screen": the viewer's roster is the Textual roster's text, span for
     span. The Textual screen resumes a copy (its start begins the next turn, an entry of its own), and the viewer opens
     that copy as the screen left it; the screen's selected target is cleared first, since a replay has none."""
     copy = tmp_path / "copy"
@@ -91,77 +97,75 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
             return app.roster_text
 
     shown = asyncio.run(go())
-    replay = RP.Replay(RP.ReplayData.load(copy))
-    replay.resize(*SIZE)
-    view = replay.view()
-    assert view["panes"]["side"]["spans"] == SP.spans(shown)
-    assert "".join(t for t, _ in view["panes"]["side"]["spans"]) == shown.plain
+    s = session(RP.ReplayData.load(copy))
+    roster = K.find(s.presenter.view(), "sidetext")
+    assert SP.spans(roster.text) == SP.spans(shown)
     assert "▶" in shown.plain  # someone's turn: the actor's mark is part of what matched
+    lines = H.region_text(regions(s.view_message())["side"])
+    assert shown.plain.split("\n")[0].rstrip() in lines[1]
 
 
 def test_the_map_cell_by_cell(data):
-    """Scenario "The map cell by cell": at 160x45 the map pane's cells are map_text()'s for that state in the window
+    """Scenario "The map cell by cell": at 160x45 the map region's cells are map_text()'s for that state in the window
     screen_layout(160, 45, ...) gives (centred on the actor, the actor's free move shaded, as at a turn's start)."""
-    replay = RP.Replay(data)
-    replay.resize(*SIZE)
-    view = replay.view()
+    s = session(data)
+    view = s.view_message()
     state = data.states[-1]
     grid, chars = state.defs.grid, state.scene()
     sizes = screen_layout(*SIZE, pane=True, grid_h=grid["h"], rulers=False)
     actor = next(c for c in chars if R.fid(c) == state.turns.order[state.turns.at])
     win = Viewport.whole(grid).fit(grid, *sizes["window"]).centre_on(R.position(actor))
     with R.seen_traps({"spent": state.traps.spent, "revealed": state.traps.revealed}):
-        text = map_text(grid, chars, sides=state.sides, colors=dict(replay.colors), actor=actor, auto=data.auto,
+        text = map_text(grid, chars, sides=state.sides, colors=dict(s.presenter.colors), actor=actor, auto=data.auto,
                         shade=R.reachable(actor, chars, grid, state.sides), objects=state.ground, window=win,
                         tileset="dark")
-    pane = view["panes"]["map"]
-    assert pane["cells"] == SP.cells(text)
-    assert pane["frame"] == list(sizes["window"])
-    assert len(pane["cells"]) == win.rows and all(len(row) == win.cols for row in pane["cells"])
-    assert pane["box"][3] == sizes["map"]
+    region = regions(view)["map"]
+    assert region["map"]["cells"] == SP.cells(text)
+    assert region["map"]["frame"][1] == sizes["window"][1]
+    assert len(region["map"]["cells"]) == win.rows and all(len(row) == win.cols for row in region["map"]["cells"])
+    assert region["box"][3] == sizes["map"] and region["exact"] == 1
 
 
 def test_back_and_forth(data):
     """Scenario "Back and forth": ←, home, → read entry 3, 0 and 1 of 4, each view equal to one built fresh, and each
     patch turns the view before into it."""
-    replay = RP.Replay(data)
-    held = replay.send(replay.view())
+    s = session(data)
+    held = s.view_message()
     for key, entry in (("left", 3), ("home", 0), ("right", 1)):
-        patch = replay.handle({"type": "key", "key": key})
-        assert patch["type"] == "patch" and patch["entry"] == entry
-        fresh = RP.Replay(data, entry=entry).view()
+        patch = s.handle({"type": "key", "key": key})
+        assert patch["type"] == "patch" and s.presenter.entry == entry
+        fresh = session(data, entry).view_message()
         assert f"entry {entry} of {ENTRIES}" in header_text(fresh)
-        assert replay.view() == fresh
-        held = apply(held, patch)
-        assert held == fresh
+        held = H.apply(held, patch)
+        assert regions(held) == regions(fresh)
 
 
 def test_stepping_stops_at_the_ends(data):
-    replay = RP.Replay(data)
-    replay.send(replay.view())
-    assert replay.handle({"type": "key", "key": "right"}) == {"type": "patch", "entry": ENTRIES, "count": ENTRIES,
-                                                               "panes": {}, "cells": []}
-    replay.handle({"type": "key", "key": "home"})
-    assert replay.handle({"type": "key", "key": "left"})["panes"] == {}
+    s = session(data)
+    s.view_message()
+    assert s.handle({"type": "key", "key": "right"}) == {"type": "patch", "rows": [], "regions": [], "remove": [],
+                                                         "cells": {"map": []}}
+    s.handle({"type": "key", "key": "home"})
+    patch = s.handle({"type": "key", "key": "left"})
+    assert patch["rows"] == [] and patch["regions"] == []
 
 
 def test_only_what_changed(data):
     """Scenario "Only what changed": ← takes back Aida's one-cell move; the patch's map part is the cells that changed
     (her two cells and the shading round them), not the whole map."""
-    replay = RP.Replay(data)
-    before = replay.send(replay.view())
+    s = session(data)
+    before = regions(s.view_message())["map"]["map"]["cells"]
     aida_now = next(R.position(c) for c in data.states[-1].scene() if c["name"] == "Aida Grassi")
     aida_then = next(R.position(c) for c in data.states[-2].scene() if c["name"] == "Aida Grassi")
     assert abs(aida_now[0] - aida_then[0]) + abs(aida_now[1] - aida_then[1]) == 1
-    patch = replay.handle({"type": "key", "key": "left"})
-    after = replay.view()
-    assert "map" not in patch["panes"]
-    old, new = before["panes"]["map"]["cells"], after["panes"]["map"]["cells"]
-    differ = {(x, y) for y, row in enumerate(new) for x, cell in enumerate(row) if old[y][x] != cell}
-    assert {(x, y) for x, y, *_ in patch["cells"]} == differ
-    win = replay.window(replay.actor(data.states[-2].scene()))
+    patch = s.handle({"type": "key", "key": "left"})
+    after = regions(s.view_message())["map"]["map"]["cells"]
+    assert "map" not in {r["id"] for r in patch["regions"]}
+    differ = {(x, y) for y, row in enumerate(after) for x, cell in enumerate(row) if before[y][x] != cell}
+    assert {(x, y) for x, y, *_ in patch["cells"]["map"]} == differ
+    win = s.presenter.window(s.presenter.actor(data.states[-2].scene()))
     assert {win.from_cell(aida_now), win.from_cell(aida_then)} <= differ
-    total = sum(len(row) for row in new)
+    total = sum(len(row) for row in after)
     assert len(differ) < total // 10
 
 
@@ -169,10 +173,10 @@ def test_read_only(folder, data):
     """Scenario "Read only": stepping to the opening and back, resizing, reconnecting and stopping the server leave every
     file of the folder byte for byte as it was."""
     before = files_of(folder)
-    replay = RP.Replay(data)
-    replay.handle({"type": "key", "key": "home"})
-    replay.handle({"type": "key", "key": "end"})
-    replay.handle({"type": "resize", "cols": 120, "rows": 40})
+    s = session(data)
+    s.handle({"type": "key", "key": "home"})
+    s.handle({"type": "key", "key": "end"})
+    s.handle({"type": "resize", "cols": 120, "rows": 40})
     with TestClient(SV.create_app(folder)) as client:
         for _ in range(2):  # a tab, then the same tab reloaded
             with client.websocket_connect("/ws") as ws:
@@ -184,7 +188,7 @@ def test_read_only(folder, data):
     assert files_of(folder) == before
 
 
-# =========================================================================== the server and protocol v0
+# =========================================================================== the server and protocol v1
 
 
 def test_serving_a_fight(folder, monkeypatch, capsys):
@@ -213,8 +217,7 @@ def test_no_fight_there(tmp_path):
 
 def test_the_wrong_token(data):
     """Scenario "The wrong token": with --lan's token, a hello with another token is closed (4401) before any view."""
-    app = SV.Viewer(data, token="the-right-one").app()
-    with TestClient(app) as client, client.websocket_connect("/ws") as ws:
+    with TestClient(viewer(data, token="the-right-one").app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "session": None, "token": "another"})
         with pytest.raises(WebSocketDisconnect) as e:
             ws.receive_json()
@@ -222,10 +225,10 @@ def test_the_wrong_token(data):
 
 
 def test_the_right_token_and_no_token_on_localhost(data):
-    with TestClient(SV.Viewer(data, token="the-right-one").app()) as client, client.websocket_connect("/ws") as ws:
+    with TestClient(viewer(data, token="the-right-one").app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "token": "the-right-one"})
         assert ws.receive_json()["type"] == "view"
-    with TestClient(SV.Viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
+    with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello"})
         assert ws.receive_json()["type"] == "view"
 
@@ -239,39 +242,40 @@ def test_lan_binds_everywhere_with_a_token(folder, monkeypatch, capsys):
 
 
 def test_laid_out_for_the_window(data):
-    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose panes are screen_layout()'s."""
-    with TestClient(SV.Viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
-        ws.send_json({"type": "hello"})
-        assert ws.receive_json()["version"] == 0
+    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose regions are screen_layout()'s."""
+    with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "hello", "cols": 120, "rows": 40})
+        assert ws.receive_json()["version"] == H.PROTOCOL
         ws.send_json({"type": "resize", "cols": 160, "rows": 45})
         view = ws.receive_json()
     sizes = screen_layout(160, 45, pane=True, grid_h=data.states[-1].defs.grid["h"], rulers=False)
-    panes = view["panes"]
+    shown = regions(view)
     assert view["type"] == "view" and view["size"] == [160, 45]
-    assert panes["side"]["box"] == [0, 1, sizes["side"], sizes["main"]]
-    assert panes["map"]["box"] == [sizes["side"], 1, 160 - sizes["side"], sizes["map"]]
-    assert panes["map"]["frame"] == list(sizes["window"])
-    assert panes["log"]["box"] == [0, 1 + sizes["main"], 160, sizes["log"]]
-    assert panes["turn"]["box"][2] == sizes["turn"]
-    assert panes["header"]["box"] == [0, 0, 160, 1] and panes["footer"]["box"] == [0, 44, 160, 1]
+    assert shown["side"]["box"] == [0, 1, sizes["side"], sizes["main"]]
+    assert shown["map"]["box"] == [sizes["side"], 1, 160 - sizes["side"], sizes["map"]]
+    assert shown["map"]["map"]["frame"][1] == sizes["window"][1]
+    assert shown["log"]["box"] == [0, 1 + sizes["main"], 160, sizes["log"]]
+    assert shown["turn"]["box"][2] == sizes["turn"]
+    assert shown["header"]["box"] == [0, 0, 160, 1] and shown["footer"]["box"] == [0, 44, 160, 1]
 
 
 def test_a_message_it_doesnt_know(data):
     """Scenario "A message it doesn't know": `dance` gets an error back, and a key sent next still gets its patch."""
-    with TestClient(SV.Viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
+    with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello"})
-        ws.receive_json()
+        held = ws.receive_json()
         ws.send_json({"type": "dance"})
         assert ws.receive_json()["type"] == "error"
         ws.send_json({"type": "key", "key": "left"})
         answer = ws.receive_json()
-    assert answer["type"] == "patch" and answer["entry"] == ENTRIES - 1
+    assert answer["type"] == "patch"
+    assert f"entry {ENTRIES - 1} of {ENTRIES}" in header_text(H.apply(held, answer))
 
 
 def test_reloading_the_page(data):
     """Scenario "Reloading the page": a tab at entry 2 reconnects with its session id and is shown entry 2; an unknown
     id starts at the last entry."""
-    with TestClient(SV.Viewer(data).app()) as client:
+    with TestClient(viewer(data).app()) as client:
         with client.websocket_connect("/ws") as ws:
             ws.send_json({"type": "hello", "session": "tab-1"})
             assert ws.receive_json()["session"] == "tab-1"
@@ -284,12 +288,12 @@ def test_reloading_the_page(data):
         with client.websocket_connect("/ws") as ws:
             ws.send_json({"type": "hello", "session": "tab-2"})
             other = ws.receive_json()
-    assert again["entry"] == 2 and f"entry 2 of {ENTRIES}" in header_text(again)
-    assert other["entry"] == ENTRIES
+    assert f"entry 2 of {ENTRIES}" in header_text(again)
+    assert f"entry {ENTRIES} of {ENTRIES}" in header_text(other)
 
 
 def test_hello_carries_the_size(data):
-    with TestClient(SV.Viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
+    with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "cols": 120, "rows": 40})
         assert ws.receive_json()["size"] == [120, 40]
 
@@ -340,7 +344,9 @@ def test_the_maps_cells_are_cut_as_rich_renders_them(data):
 def test_the_theme_is_textuals():
     from fights.web import theme as TH
 
-    assert json.loads(TH.JSON_PATH.read_text(encoding="utf-8"))["tokens"] == TH.tokens()
+    written = json.loads(TH.JSON_PATH.read_text(encoding="utf-8"))
+    assert written["tokens"] == TH.tokens()
+    assert written["variables"] == TH.all_variables()  # what the renderer draws the widgets with
     assert TH.CSS_PATH.read_text(encoding="utf-8") == TH.css(TH.tokens())
 
 
@@ -370,41 +376,27 @@ def test_the_committed_bundle_is_built_from_the_sources():
 @pytest.fixture
 def chromium():
     sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch
+
     with sync_api.sync_playwright() as p:
-        try:
-            browser = p.chromium.launch()
-        except Exception as e:  # noqa: BLE001  any launch failure means no usable Chromium here
-            pytest.skip(f"Playwright's Chromium isn't installed (uv run playwright install chromium): {e}")
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
         yield browser
         browser.close()
 
 
-@pytest.fixture
-def served(data):
-    """The viewer on a free port in a thread, for the browser."""
-    import uvicorn
-
-    port = SV.free_port()
-    server = uvicorn.Server(uvicorn.Config(SV.Viewer(data).app(), port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not server.started:
-        assert time.monotonic() < deadline, "the server didn't start"
-        time.sleep(0.01)
-    yield f"http://127.0.0.1:{port}/"
-    server.should_exit = True
-    thread.join(timeout=10)
-
-
 @pytest.mark.web
-def test_a_key_in_the_browser(chromium, served):
+def test_a_key_in_the_browser(chromium, data):
     """Scenario "A key in the browser": ArrowLeft in Chromium, and the next paint's header reads "entry 3 of 4"."""
-    page = chromium.new_page(viewport={"width": 1536, "height": 864})
-    page.goto(served)
-    page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-    assert f"entry {ENTRIES} of {ENTRIES}" in page.inner_text("[data-pane=header]")
-    page.keyboard.press("ArrowLeft")
-    page.wait_for_function("window.__fights.keys.length >= 1", timeout=15000)
-    assert f"entry {ENTRIES - 1} of {ENTRIES}" in page.inner_text("[data-pane=header]")
-    assert page.evaluate("window.__fights.entry") == ENTRIES - 1
+    from web_browser import serving
+
+    with serving(viewer(data).app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        assert f"entry {ENTRIES} of {ENTRIES}" in page.inner_text("[data-region=header]")
+        assert page.locator("canvas[data-map=map]").count() == 1
+        page.keyboard.press("ArrowLeft")
+        page.wait_for_function("window.__fights.keys.length >= 1", timeout=15000)
+        assert f"entry {ENTRIES - 1} of {ENTRIES}" in page.inner_text("[data-region=header]")

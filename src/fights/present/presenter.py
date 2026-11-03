@@ -230,6 +230,7 @@ class Program:
     TITLE: ClassVar[str] = ""
     SUB_TITLE: ClassVar[str] = ""
     HELP_GROUP: ClassVar[str | None] = None
+    PALETTE: ClassVar[bool] = True  # the footer shows the command palette's key, as a Textual app's does
     BINDINGS: ClassVar[tuple[KY.Binding, ...]] = (
         KY.Binding("ctrl+q", "quit", "Quit", priority=True),
         KY.Binding("question_mark", "keys", "Keys"),
@@ -238,6 +239,18 @@ class Program:
     def first(self) -> Presenter:
         """The presenter the app opens on."""
         raise NotImplementedError
+
+
+KEYS_HINT = "Keys. Esc, ? or q close (in a text field, Esc leaves it first)"
+KEYS_BOX = {
+    "width": "auto",
+    "height": "auto",
+    "max-height": "90%",
+    "max-width": "90%",
+    "border": "round $primary",
+    "background": "$surface",
+    "padding": "0 1",
+}
 
 
 class KeysPresenter(Presenter):
@@ -257,22 +270,24 @@ class KeysPresenter(Presenter):
         self.focused = "keysbox"
 
     def view(self) -> K.Root:
-        """The groups, one block each, in a scroll pane."""
+        """The hint and one block per group, in a scroll pane in the middle (the fight screen's KeysScreen)."""
         width = max((len(k) for _, rows in self.groups for k, _ in rows), default=0)
-        out = Text("Esc, ? or q: close\n", style="dim")
-        for name, rows in self.groups:
-            out.append(f"\n{name}\n", style="bold")
+        blocks: list[K.Component] = [
+            K.Static(KEYS_HINT, id="keyshint", style={"color": "$text-muted", "margin": "0 0 1 0"})
+        ]
+        for i, (name, rows) in enumerate(self.groups):
+            text = Text()
+            text.append(name, style="bold underline")  # a span: the rows under it stay plain
+            text.append("\n")
             for keys, desc in rows:
-                out.append(f"  {keys:<{width}}  {desc}\n")
-        body = K.Static(out, id="keystext")
-        pane = K.Pane(
-            title="Keys",
-            body=(body,),
-            id="keysbox",
-            scroll=True,
-            classes="",
-            style={"width": "auto", "height": "auto", "max-height": "90%", "border": "round $primary"},
-        )
+                if keys:
+                    text.append(f"  {keys:<{width}}  ", "bold")
+                    text.append(desc + "\n")
+                else:
+                    text.append(f"  {desc}\n", "dim italic")
+            text.rstrip()
+            blocks.append(K.Static(text, id=f"keygroup{i}", style={"width": "auto", "margin": "0 0 1 0"}))
+        pane = K.Pane(body=tuple(blocks), id="keysbox", scroll=True, classes="", style=KEYS_BOX)
         return K.Root(pane, style={"align": "center middle"})
 
     def action_close(self) -> None:

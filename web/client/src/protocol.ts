@@ -1,4 +1,9 @@
-// Protocol v0 (web spike): the messages between the replay server (src/fights/web/server.py) and this client.
+// Protocol v1: the messages between the web host (src/fights/web/server.py, host.py) and this client.
+//
+// The server draws every cell; the client paints regions: a region is a rectangle in cells with its lines of spans,
+// and a map region also carries its cells for the canvas. A `view` holds every region of a screen; a `patch` the rows
+// that changed, the regions new or moved, those gone, and the map cells that changed. The client sends keys (Textual's
+// key names), typed text, mouse events as cells, and its size.
 
 /** A span's style: colours resolved by the server (`#rrggbb`), the flags bold, italic, underline, strike when on. */
 export type Style = { fg: string; bg: string; b?: 1; i?: 1; u?: 1; s?: 1 };
@@ -6,41 +11,46 @@ export type Span = [string, Style];
 export type Line = Span[];
 /** A map cell: its two characters, fg, bg and the flags as a bit mask (1 bold, 2 italic, 4 underline, 8 strike). */
 export type Cell = [string, string, string, number];
-/** A changed map cell: its column and row in the window, then the cell. */
+/** A changed map cell: its column and row in the map, then the cell. */
 export type CellPatch = [number, number, string, string, string, number];
 
-/** A pane: where it sits in cells ([x, y, width, height]), its border, title, padding (top, right, bottom, left). */
-export interface Pane {
+/** A map in a region: where its frame starts in the region, the first cell's offset in it, the frame, the cells. */
+export interface MapData {
+  at: [number, number];
+  offset: [number, number];
+  frame: [number, number];
+  cells: Cell[][];
+}
+
+/** A region: its id, its place in cells ([x, y, width, height]), its lines; `exact`: glyphs on the cell grid. */
+export interface Region {
+  id: string;
   box: [number, number, number, number];
-  spans: Span[];
-  border?: string;
-  bg?: string;
-  title?: string;
-  pad?: [number, number, number, number];
-  gutter?: number;
-  // the map pane: the window's size in cells, where its first cell sits (characters, lines), its cells, the foot line
-  frame?: [number, number];
-  offset?: [number, number];
-  cells?: Cell[][];
-  foot?: Span[];
+  lines: Line[];
+  exact?: 1;
+  map?: MapData;
 }
 
 export interface ViewMessage {
   type: "view";
   version: number;
-  entry: number;
-  count: number;
   size: [number, number];
-  panes: Record<string, Pane>;
+  regions: Region[];
   session?: string;
 }
 
 export interface PatchMessage {
   type: "patch";
-  entry: number;
-  count: number;
-  panes: Record<string, Pane>;
-  cells: CellPatch[];
+  rows: [string, number, Line][];
+  regions: Region[];
+  remove: string[];
+  cells: Record<string, CellPatch[]>;
+}
+
+export interface ExitMessage {
+  type: "exit";
+  value: string | null;
+  session?: string;
 }
 
 export interface ErrorMessage {
@@ -48,29 +58,6 @@ export interface ErrorMessage {
   message: string;
 }
 
-export type ServerMessage = ViewMessage | PatchMessage | ErrorMessage;
+export type ServerMessage = ViewMessage | PatchMessage | ExitMessage | ErrorMessage;
 
 export const BAD_TOKEN = 4401; // the server closes a hello without the LAN token with this code
-
-/** Textual's key name for a browser key, or null for a key the browser keeps (shortcuts, function keys). */
-export function keyName(ev: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): string | null {
-  if (ev.ctrlKey || ev.metaKey || ev.altKey) return null;
-  const named: Record<string, string> = {
-    ArrowLeft: "left",
-    ArrowRight: "right",
-    ArrowUp: "up",
-    ArrowDown: "down",
-    Home: "home",
-    End: "end",
-    PageUp: "pageup",
-    PageDown: "pagedown",
-    Enter: "enter",
-    Escape: "escape",
-    Backspace: "backspace",
-    Delete: "delete",
-    " ": "space",
-  };
-  if (ev.key in named) return named[ev.key];
-  if (ev.key.length === 1) return ev.key; // a printable character: Textual names it by itself
-  return null; // Tab, F1 to F12, ...: the browser's own
-}

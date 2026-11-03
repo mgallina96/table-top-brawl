@@ -1,7 +1,8 @@
-"""The UI benchmark (web-spike): the Textual fight screen's baseline and the web replay viewer's numbers, on one fight.
+"""The UI benchmark: the Textual screens' baselines against the web host's, the fight's replay and the start menu.
 
     uv run python tests/bench_ui.py                    # every measurement, 50 runs each, on the fixture fight
     uv run python tests/bench_ui.py -n 10 --only web   # fewer runs; textual, server or browser (web: both)
+    uv run python tests/bench_ui.py -n 20 --only start # the start menu: Textual against the web host
     uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
 
 On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
@@ -11,11 +12,15 @@ result goes to a JSON beside the printout (--out).
 - Textual, headless (App.run_test() at 160x45, a fresh copy of the folder per run, `--resume`): start-up (run_test()
   entered to app.ready), a map cursor move (the map focused, `right`, until settled), an undo step (`u`, until
   settled). Headless times the Python side only: a real terminal adds its own drawing, so these are a floor.
-- The viewer's server: Replay.handle() for a step (←/→ in turn) and for a resize (two sizes in turn), and the JSON of
-  a patch and of a whole view.
+- The viewer's server: a host Session's handle() for a step (←/→ in turn) and for a resize (two sizes in turn), and
+  the JSON of a patch and of a whole view.
 - The viewer in Chromium (Playwright): start-up (navigation to the map's first paint), key to the next paint (←/→ in
   turn: to just after the paint, and `key_frame` to the start of that frame), a resize to the full relayout drawn;
   read from the client's timing hooks (window.__fights).
+- The start menu (`--only start`, and in a full run): Textual's StartApp headless (start-up to the first write after
+  `ready`; `down` in the New list to its last write) against the web host's (a Session's handle() of `down`, and in
+  Chromium start-up to the first paint and `down` / `up` in the New list to the next paint). The budget
+  (next_features/10_web_v3_roadmap.md): start-up no slower than Textual's, key to paint within a frame (16.7 ms) at p95.
 
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
@@ -134,12 +139,12 @@ def bench_textual(folder: Path, runs: int, work: Path) -> dict:
 
 
 def bench_server(folder: Path, runs: int) -> dict:
-    """Replay.handle() for a step and a resize, and the JSON of a patch and of a view."""
-    from fights.web.replay import Replay, ReplayData  # noqa: PLC0415
+    """A replay session's handle() for a step and a resize, and the JSON of a patch and of a view."""
+    from fights.web.host import Session  # noqa: PLC0415
+    from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415
 
-    replay = Replay(ReplayData.load(folder))
-    replay.resize(*SIZE)
-    replay.send(replay.view())
+    replay = Session(ReplayProgram(ReplayData.load(folder)), SIZE)
+    replay.view_message()
     out: dict[str, list[float]] = {"step": [], "resize": [], "patch_json": [], "view_json": []}
     for i in range(runs):
         t0 = time.perf_counter()
@@ -164,17 +169,18 @@ def bench_server(folder: Path, runs: int) -> dict:
 class Served:
     """The viewer on a free port in a thread (a context manager): `url` is its address."""
 
-    def __init__(self, folder: Path) -> None:
-        """Serve the fight in `folder`."""
+    def __init__(self, folder: Path | None, program: object = None) -> None:
+        """Serve the fight in `folder` (or `program()`, a Program factory)."""
         import uvicorn  # noqa: PLC0415
 
-        from fights.web.replay import ReplayData  # noqa: PLC0415
-        from fights.web.server import Viewer, free_port  # noqa: PLC0415
+        from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415
+        from fights.web.server import Server, free_port  # noqa: PLC0415
 
+        if program is None:
+            data = ReplayData.load(folder)
+            program = lambda: ReplayProgram(data)  # noqa: E731
         self.port = free_port()
-        self.server = uvicorn.Server(
-            uvicorn.Config(Viewer(ReplayData.load(folder)).app(), port=self.port, log_level="warning")
-        )
+        self.server = uvicorn.Server(uvicorn.Config(Server(program).app(), port=self.port, log_level="warning"))
         self.thread = threading.Thread(target=self.server.run, daemon=True)
         self.url = f"http://127.0.0.1:{self.port}/?cols={SIZE[0]}&rows={SIZE[1]}"
 
@@ -196,12 +202,14 @@ class Served:
 
 
 def chromium(p: object) -> object | None:
-    """Playwright's Chromium, or None (with a message) when it isn't installed."""
-    try:
-        return p.chromium.launch()
-    except Exception as e:  # noqa: BLE001  any launch failure: no usable Chromium
-        print(f"skipped the browser: Playwright's Chromium isn't installed (uv run playwright install chromium): {e}")
-        return None
+    """Playwright's Chromium (tests/web_browser.py's), or None (with a message) when none starts."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    from web_browser import launch  # noqa: PLC0415
+
+    browser, why = launch(p)
+    if browser is None:
+        print(f"skipped the browser: {why}")
+    return browser
 
 
 def bench_browser(folder: Path, runs: int) -> dict | None:
@@ -232,6 +240,109 @@ def bench_browser(folder: Path, runs: int) -> dict | None:
             page.set_viewport_size(OTHER_VIEWPORT if i % 2 == 0 else VIEWPORT)
             page.wait_for_function(f"window.__fights.resizes.length >= {i + 1}", timeout=30000)
         out["resize"] = page.evaluate("window.__fights.resizes")
+        browser.close()
+    return {k: summary(v) for k, v in out.items()}
+
+
+# --------------------------------------------------------------------------- the start menu
+
+
+def start_menu_kw(work: Path) -> dict:
+    """The start menu's folders over the benchmark's data, its logs in `work`."""
+    from fights import fight as F  # noqa: PLC0415
+    from fights.engine import resolve as R  # noqa: PLC0415
+
+    return {
+        "logs": work / "start-logs",
+        "fighters": F.FIGHTERS_PATH,
+        "scenarios": R.SCENARIOS_PATH,
+        "tournaments": R.TOURNAMENTS_PATH,
+    }
+
+
+def bench_start(runs: int, work: Path) -> dict:
+    """The start menu: Textual's start-up and `down` in the New list against the web host's, server and browser."""
+    from fights.present.start.screens import StartMenu  # noqa: PLC0415
+    from fights.ui.fight.start import StartApp  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    kw = start_menu_kw(work)
+    textual: dict[str, list[float]] = {"startup": [], "key": []}
+
+    async def one() -> None:
+        app = StartApp(**kw)
+        writes: list[float] = []
+        display = app._display  # noqa: SLF001  the hook: when the screen is written
+
+        def hooked(screen: object, renderable: object) -> None:
+            writes.append(time.perf_counter())
+            display(screen, renderable)
+
+        app._display = hooked  # noqa: SLF001
+        t0 = time.perf_counter()
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=30)
+            textual["startup"].append(1000 * (writes[-1] - t0))
+            await pilot.press("n")
+            await settled(pilot, timeout=30)
+            for i in range(5):
+                writes.clear()
+                t0 = time.perf_counter()
+                await pilot.press("down" if i % 2 == 0 else "up")
+                await settled(pilot, timeout=30)
+                textual["key"].append(1000 * (writes[-1] - t0))
+
+    for _ in range(runs):
+        asyncio.run(one())
+    server: dict[str, list[float]] = {"startup": [], "key": []}
+    for _ in range(runs):
+        t0 = time.perf_counter()
+        session = Session(StartMenu(**kw, only_menu=True), SIZE)
+        session.view_message()
+        server["startup"].append(1000 * (time.perf_counter() - t0))
+    session.handle({"type": "key", "key": "n"})
+    for i in range(runs):
+        t0 = time.perf_counter()
+        session.handle({"type": "key", "key": "down" if i % 2 == 0 else "up"})
+        server["key"].append(1000 * (time.perf_counter() - t0))
+    out = {"textual": {k: summary(v) for k, v in textual.items()}, "web_server": {k: summary(v) for k, v in
+                                                                                   server.items()}}
+    browser = bench_start_browser(runs, kw)
+    if browser is not None:
+        out["web_browser"] = browser
+    return out
+
+
+def bench_start_browser(runs: int, kw: dict) -> dict | None:
+    """The web start menu in Chromium: start-up to the first paint, `down` / `up` in the New list to the next paint."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from fights.present.start.screens import StartMenu  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {"startup": [], "key": [], "key_frame": []}
+    with sync_playwright() as p, Served(None, lambda: StartMenu(**kw, only_menu=True)) as served:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        for _ in range(runs):
+            page = browser.new_page(viewport=VIEWPORT)
+            page.goto(served.url)
+            page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+            out["startup"].append(page.evaluate("window.__fights.firstPaint"))
+            page.close()
+        page = browser.new_page(viewport=VIEWPORT)
+        page.goto(served.url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+        page.keyboard.press("n")
+        page.wait_for_function("window.__fights.views >= 2", timeout=30000)
+        page.evaluate("window.__fights.keys.length = 0; window.__fights.keyFrames.length = 0")
+        for i in range(runs):
+            page.keyboard.press("ArrowDown" if i % 2 == 0 else "ArrowUp")
+            page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
+        out["key"] = page.evaluate("window.__fights.keys")
+        out["key_frame"] = page.evaluate("window.__fights.keyFrames")
         browser.close()
     return {k: summary(v) for k, v in out.items()}
 
@@ -323,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the measurements (or the parity page) and print them; returns the exit code."""
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("-n", "--runs", type=int, default=50, help="runs per measurement (default 50)")
-    p.add_argument("--only", choices=("textual", "server", "browser", "web"), help="one side only")
+    p.add_argument("--only", choices=("textual", "server", "browser", "web", "start"), help="one side only")
     p.add_argument("--out", type=Path, default=SCRATCH / "bench_ui.json", help="the JSON of the results")
     p.add_argument("--parity", action="store_true", help="write the parity page instead (use with --shipped)")
     p.add_argument("--shipped", action="store_true", help=bench_data.SHIPPED_HELP)
@@ -342,10 +453,13 @@ def main(argv: list[str] | None = None) -> int:
             results["server"] = bench_server(folder, args.runs)
         if args.only in (None, "browser", "web"):
             results["browser"] = bench_browser(folder, args.runs)
+        if args.only in (None, "start"):
+            for side, found in bench_start(args.runs, work).items():
+                results[f"start_{side}"] = found
     for side, found in results.items():
         if isinstance(found, dict):
             for what, s in found.items():
-                print(f"{side:8} {what:11} median {s['median']:8.2f} ms   p95 {s['p95']:8.2f} ms   (n={s['n']})")
+                print(f"{side:18} {what:11} median {s['median']:8.2f} ms   p95 {s['p95']:8.2f} ms   (n={s['n']})")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(args.out)

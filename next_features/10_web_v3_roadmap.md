@@ -109,7 +109,7 @@ implementers at `-n 8` at most).
 |------|--------|--------------|-------|
 | 0 | `web-spike` | One read-only screen end to end: replaying a fight folder on the fight screen (server, protocol, client, canvas map, font, theme, `←` / `→` stepping). The Textual baseline benchmarks. Go or no-go on look and speed, and the framework choice. **Done (2026-11-03): provisional go, the look waits for its sign-off** (see "Wave 0: the verdict"). | - |
 | 1 | `ui-presenters-core` | The presenter framework in Python (component tree, key routing with binding groups, panel keys, focus and Esc rules, timers on a clock, workers), the Textual adapter, the presenter test harness; the start menu moved onto it in Textual. **Done (2026-11-03)**: `src/fights/present/`, `ui/presenter_host.py`, `tests/present.py`, the start menu's shots unchanged (`docs/dev/presenters.md`) | spike |
-| 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity | 1 |
+| 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity. **Done (2026-11-03)**: `src/fights/web/host.py`, protocol v1, `fights.present.layout` and `fights.present.render` held cell for cell to Textual by `tests/test_layout_engine.py` and `tests/test_render_parity.py`, `fight --web`, the replay on the host; the look waits for its sign-off (see "Wave 2: the numbers") | 1 |
 | 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
 | 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5 | 4 |
@@ -131,7 +131,7 @@ implementers at `-n 8` at most).
 
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
-| start menu | yes (wave 1) | | yes (wave 1: the harness; a few `tui_fight` adapter tests) | | |
+| start menu | yes (wave 1) | cells equal Textual's (wave 2's parity tests); the side-by-side page waits for the sign-off | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
 | fight, pickers, slots | | | | | |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
@@ -195,6 +195,17 @@ server exactly as Textual draws them (`MONOKAI`, `dim` at 66%), borders drawn as
 Fira Code's advance by twice that, side colours given out as at the fight's start, one gradient per line for the
 backgrounds (no seams), the map's cells cut straight from `map_text()`'s spans. Details: `docs/dev/web.md` and the
 change's design.md.
+
+## Wave 2: the numbers (2026-11-03)
+
+`tests/bench_ui.py -n 20 --only start` in the cloud VM (Linux, 4 CPUs, headless Chromium), median / p95 in ms: the
+start menu's start-up, Textual 140 / 352 (to the first write after ready) against the web 92 / 381 in Chromium
+(navigation to the first paint; 4 / 13 of it the server's); `down` in the New list, Textual 54 / 62 (to its last
+write) against the web 15.4 / 23.3 key to paint (13.4 / 22.0 to the start of that frame; the server's share 3.4 /
+4.0). Start-up: met (no slower). Key to paint: one frame at the median, past it at p95 on that machine (the spike's
+replay, measured there too, read 36 / 52 against its 15 / 17 on Windows: the VM is the slower part); to measure again
+on the machine that measured wave 0 before the cut-over. The look: the side-by-side page
+(`.scratch/web-shell/parity.html`, made by the change) waits for the user's sign-off.
 
 ## Open questions for the spike (closed 2026-11-03)
 

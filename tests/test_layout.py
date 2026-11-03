@@ -99,16 +99,16 @@ def test_the_apps_areas_do_not_import_each_other(area, other):
 
 
 def test_the_web_package_never_imports_textual():
-    """fights.web (the replay viewer's server, presenter and spans) imports no Textual module itself, lazily or under
-    TYPE_CHECKING either; it may import fights.ui.mapview and fights.ui.fight.roster for their drawing functions,
-    which still sit beside Textual widgets until ui-presenters-core. theme.py, the build-time tool that asks Textual
-    for its theme's tokens, is the one exception."""
+    """fights.web (the web host, the server, the replay program and spans) imports no Textual module itself, lazily or
+    under TYPE_CHECKING either; the replay may import fights.ui.mapview and fights.ui.fight.roster for their drawing
+    functions, which still sit beside Textual widgets until web-mapview and web-fight. theme.py, the build-time tool
+    that asks Textual for its theme's variables, is the one exception."""
     found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "web").rglob("*.py") if f.name != "theme.py"
                    for name in imported_names(f) if name == "textual" or name.startswith("textual."))
     assert found == []
 
 
-PRESENT_BANNED = ("textual", "fights.ui", "fights.web")  # what a presenter may not import (ui-presenters)
+PRESENT_BANNED = ("textual", "fights.ui", "fights.web", "fights.fight", "fights.editor")  # they load Textual, or host
 
 
 def present_imports(root: Path = PACKAGE.parent) -> list[str]:
@@ -134,6 +134,16 @@ def test_a_presenter_that_imports_textual(tmp_path):
     (folder / "bad.py").write_text("def f():\n    from textual.widgets import Static\n", encoding="utf-8")
     assert present_imports(tmp_path) == ["fights.present.start.bad: textual.widgets",
                                          "fights.present.start.bad: textual.widgets.Static"]
+
+
+def test_the_web_host_imports_no_textual_app():
+    """fights.web.host (the web host) imports neither Textual nor the apps nor the replay (which draws with the fight
+    screen's Textual-side functions): a web start menu loads no Textual (tests/test_web_shell.py's fresh interpreter
+    checks the whole chain)."""
+    banned = ("textual", "fights.ui", "fights.fight", "fights.editor", "fights.web.replay", "fights.web.server")
+    found = sorted(name for name in imported_names(PACKAGE / "web" / "host.py")
+                   if any(name == b or name.startswith(b + ".") for b in banned))
+    assert found == []
 
 
 def test_the_engine_imports_no_presenter():
