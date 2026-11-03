@@ -418,7 +418,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `^s` | Save |
-| `^n` | New |
+| `^n` `alt+n` | New |
 | `^e` | Export |
 | `^q` | Quit |
 | `esc` | Leave the field |

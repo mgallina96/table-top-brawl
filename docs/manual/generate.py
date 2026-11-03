@@ -228,13 +228,8 @@ EDITOR_SCREENS = [
 ]
 
 
-def keys_section() -> list[str]:
-    """The `keys` section: the fight screen's keys, the fight's other screens, then the editor's."""
-    app = App()
-    out = ["## The fight screen", ""]
-    for group, rows in F.key_rows(app):
-        out += [f"### {group}", "", *key_table(rows), ""]
-    out += ["## The fight's other screens", ""]
+def other_screens() -> list[type]:
+    """The fight's other screens and widgets with keys, in FIGHT_OTHER's order (one missing there stops the run)."""
     found = {
         c.__name__: c
         for m in FIGHT_MODULES
@@ -244,10 +239,11 @@ def keys_section() -> list[str]:
     if missing := sorted(set(found) - set(FIGHT_OTHER)):
         msg = f"generate.py: fight classes with keys and no place in FIGHT_OTHER: {missing}"
         raise SystemExit(msg)
-    for cls in (found[n] for n in FIGHT_OTHER if n in found):
-        title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
-        out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
-    out += ["## The editor", ""]
+    return [found[n] for n in FIGHT_OTHER if n in found]
+
+
+def editor_tables() -> list[tuple[str, list]]:
+    """The editor's tables: (title, bindings), in EDITOR_SCREENS' order (a class with keys missing there stops it)."""
     named = {n for _, cs in EDITOR_SCREENS for n in cs}
     missing = [
         c.__name__
@@ -258,16 +254,52 @@ def keys_section() -> list[str]:
     if missing:
         msg = f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}"
         raise SystemExit(msg)
-    for title, names in EDITOR_SCREENS:
-        bindings = [
-            b
-            for n in names
-            for b in (
-                bindings_of(getattr(E, n))
-                if n in ("MapPainter", "ScenarioPlacer", "WorldPlacer")
-                else getattr(E, n).__dict__["BINDINGS"]
-            )
-        ]
+    return [
+        (
+            title,
+            [
+                b
+                for n in names
+                for b in (
+                    bindings_of(getattr(E, n))
+                    if n in ("MapPainter", "ScenarioPlacer", "WorldPlacer")
+                    else getattr(E, n).__dict__["BINDINGS"]
+                )
+            ],
+        )
+        for title, names in EDITOR_SCREENS
+    ]
+
+
+def binding_tables() -> list[tuple[str, str, list]]:
+    """Every table of the key reference as bindings: (part, title, bindings), in the reference's order.
+
+    The browser-key audit (tests/test_web_shell.py) reads every binding of every app from here.
+    """
+    out = [
+        ("The fight screen", name, [*bindings, *(MV.MapView.BINDINGS if name == "Map" else [])])
+        for name, bindings in F.KEY_GROUPS
+    ]
+    out += [
+        ("The fight's other screens", FIGHT_SCREENS.get(c.__name__, c.HELP_GROUP), list(c.__dict__["BINDINGS"]))
+        for c in other_screens()
+    ]
+    out += [("The editor", title, bindings) for title, bindings in editor_tables()]
+    return out
+
+
+def keys_section() -> list[str]:
+    """The `keys` section: the fight screen's keys, the fight's other screens, then the editor's."""
+    app = App()
+    out = ["## The fight screen", ""]
+    for group, rows in F.key_rows(app):
+        out += [f"### {group}", "", *key_table(rows), ""]
+    out += ["## The fight's other screens", ""]
+    for cls in other_screens():
+        title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
+        out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
+    out += ["## The editor", ""]
+    for title, bindings in editor_tables():
         out += [f"### {title}", "", *key_table(merged(app, bindings)), ""]
     return out[:-1]
 
