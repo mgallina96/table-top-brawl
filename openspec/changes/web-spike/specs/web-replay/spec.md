@@ -1,0 +1,120 @@
+## ADDED Requirements
+
+### Requirement: Starting the replay viewer
+
+`uv run fights-web --replay DIR` SHALL start a local web server for the fight in `DIR`, bound to 127.0.0.1 on `--port`
+(default: a free port), print the address it serves, and open it in the default browser unless `--no-browser` is
+given. A `DIR` without a command log SHALL stop with the engine's message ("<DIR>: no fight.commands") and a non-zero
+exit. `GET /` SHALL serve the client page from the committed bundle (`src/fights/web/static/`), with no Node needed.
+
+#### Scenario: Serving a fight
+
+- **WHEN** the viewer is started with `--replay <a fight folder> --port 8765 --no-browser`
+- **THEN** it prints `http://127.0.0.1:8765/` and `GET /` answers 200 with the client page
+
+#### Scenario: No fight there
+
+- **WHEN** the viewer is started with `--replay` on an empty folder
+- **THEN** it exits non-zero with "<folder>: no fight.commands"
+
+### Requirement: Opening it on the network
+
+`--lan` SHALL bind the server to every interface and print an address carrying a random token (`?token=...`); a
+connection without that token SHALL be refused. Without `--lan` the server SHALL listen on 127.0.0.1 only and ask for
+no token.
+
+#### Scenario: The wrong token
+
+- **WHEN** the viewer runs with `--lan` and a client opens the websocket with another token
+- **THEN** the connection is closed before any view is sent
+
+### Requirement: The fight screen as the viewer draws it
+
+For a size in cells the client sends, the viewer's view SHALL lay the fight screen out with the fight screen's own
+arithmetic (`screen_layout()`) and hold: the header (the title "Brawl" and, as the sub-title, the folder's name and
+"entry N of M"), the roster sidebar (the lines `roster_text()` gives for the fight at that entry, the Textual roster's
+own function), the map pane (the cells `map_text()` draws for that entry's state in the window the layout gives, with
+the fight's tileset and side colours), the turn panel and the details as their titled, bordered panes, the log (the
+narrator's lines of the entries up to that one, styled as the fight screen's log styles them) and the footer (the
+viewer's keys). A fight opens at its last entry.
+
+#### Scenario: The same roster as the fight screen
+
+- **WHEN** a fight folder of Dogs in the Alley played four entries is opened in the viewer and, on a copy, in the
+  Textual fight screen with `--resume`
+- **THEN** the viewer's roster spans and the Textual roster's text are the same `roster_text()` output, character for
+  character and style for style
+
+#### Scenario: The map cell by cell
+
+- **WHEN** the viewer is resized to 160×45 cells at that fight's last entry
+- **THEN** the map pane's cells are exactly what `map_text()` draws for that state in the window `screen_layout(160,
+  45, ...)` gives
+
+### Requirement: Stepping through a fight
+
+`→` SHALL show the next entry of the command log and `←` the previous one, `home` the opening state and `end` the last
+entry; `→` at the last entry and `←` at the opening SHALL change nothing. A step SHALL send a patch holding only the
+panes that changed and, for the map, only the cells that changed.
+
+#### Scenario: Back and forth
+
+- **WHEN** a fight with four entries is opened, and `←`, `home`, `→` are pressed
+- **THEN** the sub-title reads "entry 3 of 4", then "entry 0 of 4", then "entry 1 of 4", and each view equals the one
+  built fresh for that entry
+
+#### Scenario: Only what changed
+
+- **WHEN** `←` is pressed and the entry taken back moved one fighter one cell
+- **THEN** the patch's map part holds the cells that changed (the two cells and any mark on them), not the whole map
+
+### Requirement: The viewer never writes
+
+The viewer SHALL never write to the fight folder: stepping, resizing, reconnecting and quitting leave every file in it
+byte for byte as it was.
+
+#### Scenario: Read only
+
+- **WHEN** a fight is opened and stepped to the opening and back to the end, then the server stops
+- **THEN** every file of the folder has the same bytes as before
+
+### Requirement: Protocol v0
+
+The server and the client SHALL talk JSON over one websocket per tab. The server SHALL send `{"type": "view",
+"version": 0, ...}` (the whole view) on connect and after a resize, and `{"type": "patch", ...}` after any other event.
+The client SHALL send `{"type": "key", "key": <Textual's key name>}`, `{"type": "resize", "cols", "rows"}` and
+`{"type": "click", "pane", "cell"}`. A message the server doesn't know SHALL get `{"type": "error", "message": ...}`
+back, and the connection stays open.
+
+#### Scenario: Laid out for the window
+
+- **WHEN** the client sends `{"type": "resize", "cols": 160, "rows": 45}`
+- **THEN** the server answers with a whole view whose pane sizes are `screen_layout(160, 45, ...)`'s
+
+#### Scenario: A message it doesn't know
+
+- **WHEN** the client sends `{"type": "dance"}`
+- **THEN** the server answers `{"type": "error", ...}` and still answers a `key` sent next
+
+### Requirement: Reconnecting
+
+Each tab SHALL keep a session id (in the tab's session storage) and send it on connect; a connection with the id of
+a session the server still holds SHALL resume it at its entry, and one with an unknown id SHALL start a new session at
+the last entry.
+
+#### Scenario: Reloading the page
+
+- **WHEN** a tab steps to entry 2 and the page is reloaded
+- **THEN** the view after the reload shows entry 2
+
+### Requirement: The client draws it in the browser
+
+The client SHALL draw the panes in HTML in the bundled Cascadia Mono, sized and placed in cells (one cell: one
+character wide, one line high), with Textual's theme tokens as CSS variables and borders and border titles as the
+fight screen draws them; the map SHALL be drawn on a canvas, cell by cell. It SHALL send the window's size in cells
+on load and on every resize, and every key press that isn't the browser's own.
+
+#### Scenario: A key in the browser
+
+- **WHEN** the viewer is open in Chromium (Playwright) on a fight with four entries and `ArrowLeft` is pressed
+- **THEN** the next paint's header reads "entry 3 of 4"
