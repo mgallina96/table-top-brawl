@@ -18,12 +18,15 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from fights.engine import ai as AI
+from fights.engine import campaign as C
 from fights.engine import filenames as FN
 from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import settings as SET
+from fights.engine import tournament as T
+from fights.engine import world as W
 from fights.engine.fightfiles import (
     MIN_FIGHTERS,
     ZONE_NUMS,
@@ -766,3 +769,39 @@ def picker_entries(args: argparse.Namespace) -> list[dict] | None:
     if any(e["scenario"] is not None and not e["error"] for e in args.entries):
         return args.entries
     return None
+
+
+WEB_NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # what `fight --web` can't play yet
+
+
+def web_elsewhere(args: argparse.Namespace) -> str | None:
+    """What `fight --web` is asked to play that the web can't yet (a tournament, a campaign, a world, the DM), or None.
+
+    Named as the command line names it (the tournament's name, ...); a resumed folder of one by its kind.
+    """
+    for flag in ("tournament", "campaign", "world", "dm"):
+        if getattr(args, flag, None):
+            return str(getattr(args, flag)) if flag != "dm" else "The DM's view"
+    if args.resume:
+        folder = Path(args.resume)
+        kinds = (("A tournament", T.STATE_FILE), ("A campaign", C.STATE_FILE), ("A chronicle", W.STATE_FILE))
+        for kind, state in kinds:
+            if (folder / state).is_file():
+                return kind
+    return None
+
+
+def web_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSetup | str:
+    """The fight `fight --web` plays from its command line (sheets, --creature, --resume, --scenario), or what not.
+
+    A str: what it can't play yet (WEB_NOT_HERE's subject; a scenario whose slots aren't all given needs the slot
+    screen).
+    """
+    if (what := web_elsewhere(args)) is not None:
+        return what
+    if args.scenario:
+        sc = scenario_given(p, scenario_file(p, args), list(args.files))
+        if len(args.files) < len(sc["slots"]):
+            return "The slot screen"
+        return scenario_fight_setup(p, args, sc, list(args.files))
+    return fight_setup(p, args)

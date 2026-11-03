@@ -901,7 +901,8 @@ def draw_options(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.
         index, line = rows[at]
         option = comp.options[index]
         room = c.width - gutter
-        if line.cell_len > room and "ellipsis" in (st.rules.get("text-overflow"), getattr(option.label, "overflow", None)):
+        cut = "ellipsis" in (st.rules.get("text-overflow"), getattr(option.label, "overflow", None))
+        if cut and line.cell_len > room:
             line = ellipsised(line, room)  # an option cut short (`text-overflow`, or the label's own overflow)
         look = option_look(st, state, node, index, option)
         cells = text_cells(line, look, c.width - gutter)

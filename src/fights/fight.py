@@ -306,6 +306,8 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     scenario_given,
     scenario_fight_setup,
     picker_entries,
+    WEB_NOT_HERE,
+    web_setup,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
     scenario_stubs,
@@ -2252,7 +2254,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="the start menu in the browser instead of the terminal (the screens it leads to aren't there yet)",
+        help="play in the browser instead of the terminal: the start menu, or the fight given (sheets, --resume, "
+        "--scenario); tournaments, campaigns and worlds aren't there yet",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(
@@ -2328,16 +2331,28 @@ def main() -> int:
     apply_setting(p, args)
     _apply_paths(p, args)
     if args.web:
-        if has_target(args):
-            p.error("--web opens the start menu: give nothing to play with it")
-        from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
-
-        return WEB.serve_start_menu(args)
+        return run_web(p, args)
     if not has_target(args):
         from fights.ui.fight import start as FS  # noqa: PLC0415  it builds on this module (the paths below)
 
         return FS.menu(p, args)
     return run_target(p, args)
+
+
+def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """`fight --web`: the start menu, or the fight the command line gives, served to the browser (web_setup()).
+
+    What the web can't play yet (a tournament, a campaign, a world, a scenario's slot screen) is said, status 1.
+    """
+    first = web_setup(p, args) if has_target(args) else None
+    if isinstance(first, str):
+        print(WEB_NOT_HERE.format(first), file=sys.stderr)
+        return 1
+    from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
+
+    if first is None:
+        return WEB.serve_start_menu(args)
+    return WEB.serve_fight(args, first, lambda: web_setup(p, args))
 
 
 def run_target(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:

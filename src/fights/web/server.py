@@ -219,6 +219,18 @@ def serve_start_menu(args: argparse.Namespace) -> int:
     return serve(lambda: start_menu(args), port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
+def serve_fight(args: argparse.Namespace, first: object, again: Callable[[], object]) -> int:
+    """`fight --web` with a fight: `first` (its FightSetup) for the first tab, a new one (`again()`) for each other."""
+    from fights.present.fight.screen import FightProgram  # noqa: PLC0415  the fight only when one is played
+
+    setups = [first]
+
+    def make() -> Program:
+        return FightProgram(setups.pop() if setups else again())  # type: ignore[arg-type]
+
+    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Serve the replay of `--replay DIR` until interrupted; returns the exit code."""
     from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415  the replay draws with the fight screen's code

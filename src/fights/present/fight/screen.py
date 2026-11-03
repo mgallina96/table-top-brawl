@@ -71,7 +71,7 @@ class FightPresenter(FightLogic, Presenter):
 
     # the app's own ctrl+q first, as Textual orders an App's bindings (its default, then the class's)
     BINDINGS: ClassVar[list[KY.Binding]] = [
-        KY.Binding("ctrl+q", "quit", "Quit", priority=True),
+        KY.Binding("ctrl+q", "close_fight", "Quit", priority=True),  # the hosts' `quit` ends with no closing
         *(b for _, group in FK.KEY_GROUPS for b in group if b.action != "quit"),
     ]
     PANELS = FK.FIGHT_PANELS
@@ -205,6 +205,7 @@ class FightPresenter(FightLogic, Presenter):
         self.started = True
         if self.map_catalog is not None:
             self.use_map(self.map_path)
+            self.not_here("The map picker")
         self.fit_map()
         self.start()
 
@@ -218,7 +219,7 @@ class FightPresenter(FightLogic, Presenter):
             _Timer(self, name).stop()
         self.is_running = False
 
-    def action_quit(self) -> None:
+    def action_close_fight(self) -> None:
         """ctrl+q: the fight closed, the program ends (the start menu comes back on the web's play loop)."""
         self.close()
         if self.ctx is not None:
