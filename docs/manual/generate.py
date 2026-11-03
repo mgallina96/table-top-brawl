@@ -61,6 +61,7 @@ from fights.engine import tournament as T
 from fights.engine import campaign as C
 from fights.engine import world as W
 from fights.ui.fight import actions as FA
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
 from fights.ui.fight import campaign as FC
@@ -156,18 +157,19 @@ FIGHT_MODULES = (
     FW,
     FP,
     FS,
+    PS,
     FD,
     FSV,
 )  # fight.py and the fight screen's widget modules with keys (bracket, campaign, world, peace, menu, DM, saves)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "StartApp",
-    "HomeScreen",
-    "SettingScreen",
-    "MenuScreen",
-    "FighterPickScreen",
-    "TournamentPickScreen",
-    "CampaignPickScreen",
-    "WorldPickScreen",
+    "Home",
+    "SettingPick",
+    "Menu",
+    "FighterPick",
+    "TournamentPick",
+    "CampaignPick",
+    "WorldPick",
     "PlacementScreen",
     "SpawnScreen",
     "Selector",

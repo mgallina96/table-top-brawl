@@ -21,6 +21,7 @@ from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.ui.fight import campaign as FC
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from tui import press, settled, until
 
@@ -354,15 +355,15 @@ def test_starting_a_campaign(monkeypatch, tmp_path):
 
     async def menu(app, pilot):
         await press(pilot, "n")
-        await until(pilot, lambda: isinstance(app.screen, FS.MenuScreen))
+        await until(pilot, lambda: isinstance(app.presenter, PS.Menu))
         ol = app.screen.query_one("#menu", OptionList)
         shown["ids"] = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
         ol.highlighted = ol.get_option_index("new_campaign")
         await settled(pilot)
         await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.screen, FS.CampaignPickScreen))
+        await until(pilot, lambda: isinstance(app.presenter, PS.CampaignPick))
         await settled(pilot)
-        shown["summary"] = app.screen.summary.plain
+        shown["summary"] = app.presenter.summary.plain
         await press(pilot, "enter")
 
     async def party(app, pilot):
@@ -370,7 +371,7 @@ def test_starting_a_campaign(monkeypatch, tmp_path):
         await press(pilot, "escape")
 
     async def menu_again(app, pilot):
-        shown["home"] = type(app.screen)
+        shown["home"] = type(app.presenter)
         await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [menu, party, menu_again])
@@ -381,7 +382,7 @@ def test_starting_a_campaign(monkeypatch, tmp_path):
     assert shown["party"] == (FC.PartyScreen, "Fixture Night")
     for words in ("Fixture Night", "Party: 2 fighters", "any fighter or creature", "Steps: 2, with 2 endings"):
         assert words in shown["summary"], words
-    assert shown["home"] is FS.HomeScreen
+    assert shown["home"] is PS.Home
 
 
 def test_a_campaign_to_resume(tmp_path):

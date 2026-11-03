@@ -17,15 +17,16 @@ from fights.engine import dm as DM
 from fights.engine import saves as SV
 from fights.engine import world as W
 from fights.ui.fight import saves as FSV
+from fights.present.saves import LoadSaves
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import world as FW
 from test_campaign_screens import argv, new_state, scripted, text_of, win_step
-from test_start_menu import highlight, menu_ids
+from test_start_menu import fight_folder
+from test_start_menu import highlight, menu_ids, open_list
+from test_start_menu import scripted as scripted_menu
 from test_world_screens import at_the_bar, new_chronicle
 from tui import press, settled, until
-
-pytestmark = pytest.mark.tui_fight
-
 
 def fix(chron: W.Chronicle, **changes) -> None:
     """The DM sets state keys (a reconcile entry: no autosave)."""
@@ -68,6 +69,7 @@ async def enter_the_bar(app, pilot):
 # =========================================================================== the keys
 
 
+@pytest.mark.tui_fight
 def test_quick_save_and_save_as(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     shown = {}
@@ -91,6 +93,7 @@ def test_quick_save_and_save_as(monkeypatch, tmp_path):
     assert all(e["op"] != "save" for e in W.Chronicle.load(chron.folder).entries)
 
 
+@pytest.mark.tui_fight
 def test_no_quick_save_yet(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     shown = {}
@@ -108,6 +111,7 @@ def test_no_quick_save_yet(monkeypatch, tmp_path):
     assert SV.find(chron.folder, SV.BACKUP_ID) is None
 
 
+@pytest.mark.tui_fight
 def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
     chron = at_the_bar(tmp_path)
     shown = {}
@@ -138,6 +142,7 @@ def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
 # =========================================================================== loading
 
 
+@pytest.mark.tui_fight
 def test_into_a_fight(monkeypatch, tmp_path):
     chron = at_the_bar(tmp_path)
     shown = {}
@@ -170,6 +175,7 @@ def test_into_a_fight(monkeypatch, tmp_path):
     assert SV.find(chron.folder, SV.BACKUP_ID)["place"] is None  # the backup: back on the map, the bar won
 
 
+@pytest.mark.tui_fight
 def test_the_list(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -198,6 +204,7 @@ def test_the_list(monkeypatch, tmp_path):
     assert not shown["back"]
 
 
+@pytest.mark.tui_fight
 def test_no_saves_yet(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     shown = {}
@@ -216,6 +223,7 @@ def test_no_saves_yet(monkeypatch, tmp_path):
     assert shown["said"] == "no saves yet" and shown["still"]
 
 
+@pytest.mark.tui_fight
 def test_deleting(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -246,6 +254,7 @@ def test_deleting(monkeypatch, tmp_path):
     assert not (chron.folder / "saves" / "named-docks-1").exists()
 
 
+@pytest.mark.tui_fight
 def test_loading_from_the_load_screen(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -273,6 +282,7 @@ def test_loading_from_the_load_screen(monkeypatch, tmp_path):
 # =========================================================================== the start menu
 
 
+@pytest.mark.tui_fight
 def test_from_the_start_menu(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -280,21 +290,22 @@ def test_from_the_start_menu(monkeypatch, tmp_path):
     at_day(chron, 6)
     shown = {}
 
-    async def menu(app, pilot):
-        await highlight(app, pilot, "run0")
-        await press(pilot, "l")
-        await until(pilot, lambda: isinstance(app.screen, FSV.LoadScreen))
-        await settled(pilot)
-        await pick_save(app, pilot, "auto-day3")
+    def menu(h):
+        highlight(h, "run0")
+        h.press("l")
+        assert isinstance(h.presenter, LoadSaves)
+        h.highlight("loadlist", "auto-day3")
+        h.press("enter")
+        h.press("y")
 
     async def world(app, pilot):
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    async def menu_again(app, pilot):
-        await press(pilot, "ctrl+q")
+    def menu_again(h):
+        h.press("ctrl+q")
 
-    seen = scripted(monkeypatch, [menu, world, menu_again])
+    seen = scripted_menu(monkeypatch, [menu, world, menu_again])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FS.StartApp, FW.WorldApp, FS.StartApp]
@@ -306,22 +317,49 @@ def test_a_campaign_row(monkeypatch, tmp_path):
     new_state(tmp_path)
     shown = {}
 
-    async def menu(app, pilot):
-        await highlight(app, pilot, "run0")
-        shown["row"] = menu_ids(app)
-        await press(pilot, "l")
-        shown["screen"] = type(app.screen)
-        await press(pilot, "ctrl+q")
+    def menu(h):
+        highlight(h, "run0")
+        shown["row"] = menu_ids(h)
+        h.press("l")
+        shown["screen"] = type(h.presenter)
+        h.press("ctrl+q")
 
-    scripted(monkeypatch, [menu])
+    scripted_menu(monkeypatch, [menu])
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
-    assert shown["row"] == ["run0"] and shown["screen"] is FS.MenuScreen
+    assert shown["row"] == ["run0"] and shown["screen"] is PS.Menu
+
+
+def test_a_chronicles_saves_from_the_start_menu(monkeypatch, tmp_path):
+    """Resume on a chronicle with a quick-save, `l`, then Esc: the Load screen listed the quick-save, and the
+    Resume list is back with the chronicle still highlighted."""
+    chron = new_chronicle(tmp_path)
+    SV.save(chron.folder, SV.QUICK)
+    fight_folder(tmp_path / "logs", "2026-11-01_090000", "aida_grassi", "zoie_ross")  # an older run below it
+    shown = {}
+
+    def menu(h):
+        resume = open_list(h, FS.RESUME_MENU)
+        h.press("down", "up")  # to the chronicle, the newest run
+        shown["before"] = h.find("menu").highlighted
+        h.press("l")
+        shown["listed"] = h.option_ids("loadlist")
+        shown["row"] = h.options("loadlist")[0]
+        h.press("escape")
+        shown["back"] = (h.presenter is resume, h.find("menu").highlighted, resume.current_run()["kind"])
+        h.press("ctrl+q")
+
+    scripted_menu(monkeypatch, [menu])
+    argv(monkeypatch, tmp_path)
+    assert F.main() == 0
+    assert shown["listed"] == [SV.QUICK_ID] and "quick-save" in shown["row"].lower()
+    assert shown["back"] == (True, shown["before"], FS.CHRONICLE)
 
 
 # =========================================================================== the DM at the table
 
 
+@pytest.mark.tui_fight
 def test_players_cant_load(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     SV.save(chron.folder, SV.QUICK)
@@ -342,6 +380,7 @@ def test_players_cant_load(monkeypatch, tmp_path):
     assert shown["saved"] == "Quick-saved." and SV.find(chron.folder, SV.BACKUP_ID) is None
 
 
+@pytest.mark.tui_fight
 def test_the_dm_loads(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 2)
@@ -366,6 +405,7 @@ def test_the_dm_loads(monkeypatch, tmp_path):
     assert shown["said"] == "The DM loaded a save."
 
 
+@pytest.mark.tui_fight
 def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 2)
@@ -390,6 +430,7 @@ def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
     assert SV.find(chron.folder, SV.BACKUP_ID)["day"] == 4
 
 
+@pytest.mark.tui_fight
 def test_the_dm_app_waits_for_the_party_in_a_place(monkeypatch, tmp_path):
     chron = at_the_bar(tmp_path)
     SV.save(chron.folder, SV.QUICK)

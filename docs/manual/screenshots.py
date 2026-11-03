@@ -45,6 +45,7 @@ from fights.ui.fight import dm as FD  # noqa: E402  after tests/ is on the path,
 from fights.engine import dm as DM  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import trade as FTR  # noqa: E402  after tests/ is on the path, like the others
 from fights.engine import world as W  # noqa: E402  after tests/ is on the path, like the others
+from fights.present.start import screens as PS  # noqa: E402
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
 from fights.ui.editor import scenario_rating as SR  # noqa: E402
@@ -708,7 +709,7 @@ RECIPES = [
         start_menu,
         steps=[
             Press("r"),
-            Wait(lambda app: isinstance(app.screen, FS.MenuScreen), "the Resume list"),
+            Wait(lambda app: isinstance(app.presenter, PS.Menu), "the Resume list"),
             Do(highlight("#menu", lambda t: t.startswith("Dogs in the Alley"))),
         ],
     ),

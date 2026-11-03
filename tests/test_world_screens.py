@@ -15,6 +15,7 @@ from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
 from fights.ui.fight import campaign as FC
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import world as FW
 from test_campaign_screens import argv, pick, scripted, text_of, win_step
@@ -230,15 +231,15 @@ def test_starting_a_world(monkeypatch, tmp_path):
 
     async def menu(app, pilot):
         await press(pilot, "n")
-        await until(pilot, lambda: isinstance(app.screen, FS.MenuScreen))
+        await until(pilot, lambda: isinstance(app.presenter, PS.Menu))
         ol = app.screen.query_one("#menu", OptionList)
         shown["ids"] = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
         ol.highlighted = ol.get_option_index("new_world")
         await settled(pilot)
         await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.screen, FS.WorldPickScreen))
+        await until(pilot, lambda: isinstance(app.presenter, PS.WorldPick))
         await settled(pilot)
-        shown["summary"] = app.screen.summary.plain
+        shown["summary"] = app.presenter.summary.plain
         await press(pilot, "enter")
 
     async def party(app, pilot):
@@ -246,7 +247,7 @@ def test_starting_a_world(monkeypatch, tmp_path):
         await press(pilot, "escape")
 
     async def menu_again(app, pilot):
-        shown["home"] = type(app.screen)
+        shown["home"] = type(app.presenter)
         await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [menu, party, menu_again])
@@ -257,7 +258,7 @@ def test_starting_a_world(monkeypatch, tmp_path):
     assert shown["party"] == (FC.PartyScreen, "Ashford")
     for words in ("Ashford", "Party: 2 fighters", "Maps: 2, with 1 place", "Start: Ashford Region"):
         assert words in shown["summary"], words
-    assert shown["home"] is FS.HomeScreen
+    assert shown["home"] is PS.Home
 
 
 def test_a_chronicle_to_resume(tmp_path):
