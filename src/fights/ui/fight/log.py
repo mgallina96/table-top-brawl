@@ -29,6 +29,7 @@ from fights.ui.fight.keys import LOG
 from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
 from fights.ui.fight.undo import Undo
 from fights.ui.panels import title_with_key
+from fights.present.fight.setup import LOG_FILE, old_log  # re-exported (moved there)
 from fights.ui.widgets import SelectableLog  # re-exported: the log's widget (moved to ui/widgets.py)
 
 if TYPE_CHECKING:
@@ -58,16 +59,9 @@ STRIP_SIZES = (STRIP_ROWS, 8, 0)
 STRIP_BORDER = 1  # the strip's top border, which carries its title: a row on top of the lines of STRIP_SIZES
 STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
 
-LOG_FILE = "log.txt"  # the fight's log, in its folder (not *.json: the roster never takes it for a sheet)
-
 NARRATION_FILE = "narration.txt"  # the narrator lines only, by round, beside it
 
 HEADING_END = re.compile(r"(?:\A|(?<=\n\n))Round \d+\n\Z")  # a paragraph that is only its heading, at a text's end
-
-
-def old_log(log_path: Path) -> Path:
-    """Where a fight's log was kept before it moved into the fight's folder: `<folder>.txt` beside the folder."""
-    return log_path.parent.parent / f"{log_path.parent.name}.txt"
 
 
 class NarrationLog:

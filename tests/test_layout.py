@@ -108,6 +108,23 @@ def test_the_web_package_never_imports_textual():
     assert found == []
 
 
+def test_the_web_package_imports_nothing_of_fights_ui():
+    """fights.web imports nothing of fights.ui (web-fight): the replay viewer reads the fight screen's layout, roster,
+    panels and words from fights.present.fight. theme.py, the build-time tool, is the one exception."""
+    found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "web").rglob("*.py") if f.name != "theme.py"
+                   for name in imported_names(f) if name == "fights.ui" or name.startswith("fights.ui."))
+    assert found == []
+
+
+def test_the_fights_setup_is_under_the_presenters_rule():
+    """fights.present.fight and fights.present.scenario (the fight's setup, its words, layout, keys and roster) are
+    checked as every presenter module is, and hold no banned import."""
+    for module in ("fight/setup.py", "fight/text.py", "fight/layout.py", "fight/keys.py", "fight/roster.py",
+                   "scenario.py"):
+        assert (PACKAGE / "present" / module).is_file()
+    assert not [m for m in present_imports() if m.startswith(("fights.present.fight", "fights.present.scenario"))]
+
+
 PRESENT_BANNED = ("textual", "fights.ui", "fights.web", "fights.fight", "fights.editor")  # they load Textual, or host
 
 
