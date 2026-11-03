@@ -198,6 +198,7 @@ from fights.ui.fight.roster import (  # re-exported: F.Roster, F.meter, ...
     RosterPane,
     meter,
     pack,
+    side_words,
     status_order,
 )
 
@@ -2706,8 +2707,7 @@ class FightApp(App):
 
     def side_label(self, c: dict) -> str:
         """A fighter's side in words ("on their own", a pack's name with "pack")."""
-        s = AI.side_of(c, self.sides)
-        return "on their own" if s is None else s.removeprefix("pack:") + (" pack" if s.startswith("pack:") else "")
+        return side_words(c, self.sides)
 
     # ------------------------------------------------------------------ actions
     def action_focus_pane(self, wid: str) -> None:
