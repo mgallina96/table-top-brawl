@@ -162,7 +162,7 @@ FIGHT_MODULES = (
     FD,
     FSV,
     UW,
-)  # fight.py and the fight screen's widget modules (ui/widgets.py: the Selector) with keys (bracket, campaign, world, peace, menu, DM, saves)
+)  # fight.py and the widget modules with keys (Selector; bracket, campaign, world, peace, menu, DM, saves)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "StartApp",
     "Home",
