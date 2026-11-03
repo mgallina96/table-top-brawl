@@ -41,6 +41,8 @@ from fights.engine import settings as SET  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
 from fights.ui.fight import campaign as FC  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import world as FW  # noqa: E402  after tests/ is on the path, like the others
+from fights.ui.fight import dm as FD  # noqa: E402  after tests/ is on the path, like the others
+from fights.engine import dm as DM  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import trade as FTR  # noqa: E402  after tests/ is on the path, like the others
 from fights.engine import world as W  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import start as FS  # noqa: E402
@@ -58,6 +60,7 @@ if TYPE_CHECKING:
 
 IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7
+DANGER_RUNS = 8  # the danger overlay's playouts per rating in its shot (the game plays difficulty.RUNS)
 FIGHT_SIZE = (160, 45)
 EDITOR_SIZE = (200, 50)
 
@@ -300,6 +303,27 @@ def journal(work: Path) -> FW.WorldApp:
     statuses = {n: chron.fresh(n) for n in chron.state["current"]["fighters"]}
     chron.record_place({"side": "players", "result": "win", "text": "the dogs are done"}, statuses, {})
     return FW.WorldApp(chron, tiles="dark")
+
+
+def dm_app(work: Path) -> FW.DMApp:
+    """Harbor County's DM app: the party in Harbor City, the danger ratings played short (a few runs each)."""
+    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
+    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
+    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+    chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"at": {"map": "city", "cell": [6, 5]}}, "notes": []})
+
+    def rate(job: dict, party: list, statuses: dict, **kw: object) -> dict | None:
+        return DM.rate(job, party, statuses, runs=DANGER_RUNS, **kw)  # type: ignore[arg-type]
+
+    return FW.DMApp(chron, tiles="dark", rater=rate)
+
+
+def all_rated(app: FW.WorldApp) -> bool:
+    """Every danger job of the map rated."""
+    jobs, results = app.danger.get("jobs") or [], app.danger.get("results") or {}
+    return bool(jobs) and all(
+        "band" in (results.get(k) or {}) or "error" in (results.get(k) or {}) for k in range(len(jobs))
+    )
 
 
 def peace_place(work: Path) -> F.FightApp:
@@ -965,6 +989,24 @@ RECIPES += [
     ),
 ]
 RECIPES += [Recipe("world-screen", "Harbor County's world screen after three moves", world_screen)]
+RECIPES += [
+    Recipe(
+        "dm-menu",
+        "the DM app on Harbor City with its DM menu open",
+        dm_app,
+        steps=[Press("M"), Wait(lambda app: isinstance(app.screen, FD.DMMenuScreen), "the DM menu")],
+    ),
+    Recipe(
+        "danger-overlay",
+        "the DM app's danger overlay on Harbor City, every place and table rated for the party",
+        dm_app,
+        steps=[
+            Press("R", settle=False),
+            Wait(all_rated, "the danger ratings", timeout=600),
+            Do(lambda app: app.draw()),
+        ],
+    ),
+]
 RECIPES += [
     Recipe(
         "journal",

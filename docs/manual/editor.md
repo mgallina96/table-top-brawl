@@ -436,4 +436,12 @@ uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --t
 `--maps`, `--scenarios`, `--tournaments`, `--campaigns`, `--worlds` and `--tilesets` choose the folders, each replacing that
 kind's folders of the setting
 (or, for the first three, a single file); `--tiles` the tileset the painter draws with
-([Maps](maps.md#tiles-and-tilesets)).
+([Maps](maps.md#tiles-and-tilesets)). `--open world:NAME/ID` opens a world's form at once, at its place, way in or NPC
+with that id (the DM's `E` during play does this; [Running a world as its DM](dm.md)):
+
+```bash
+uv run editor --open "world:Harbor County/the_lantern"
+```
+
+An unknown world or id opens the editor as usual, with a warning naming it ("Harbor County has no place, entry or NPC
+'nowhere'").

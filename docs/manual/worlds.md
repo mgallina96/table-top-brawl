@@ -290,13 +290,17 @@ the player wouldn't see it) with its home zone shaded and, under Groups, each to
 17,8  active", "asleep by day", "beaten until day 12", "sated"),
 the risk as a heat (no colour for `0`, warmer for higher digits) with the cursor cell's area and chance in the info
 pane ("risk at 9,4: the docks, 50%"), the world flags set and what became of each NPC ("Vince: at home", "Dez:
-hostile"), and "DM view" in the title. It only shows; the commands are the same.
+hostile"), and "DM view" in the title. The commands are the same, and three keys of its own run the world as its
+DM ([Running a world as its DM](dm.md)): `M` the DM menu (give, take, heal, move the party, flags, NPCs, encounters,
+results, stories, hidden notes), `R` the overlay (none, the risk heat, the danger of each place and table for the party
+as it is) and `E` the editor on the world, read again when it is saved. While a DM app (`uv run fight --dm <folder>`)
+is open on the chronicle, `D` is refused ("the DM is at the table") and the title says "DM present".
 
 ### Resuming and undo
 
 Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
 and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
-the last move, wait, sleep, tending, trade, enter, road or leave; a place's result can't be taken back (nor a peaceful place's
+the last move, wait, sleep, tending, trade, enter, road or leave (never a DM's change: "the DM did that"); a place's result can't be taken back (nor a peaceful place's
 calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter or a group
 (undoing a move among the groups puts their tokens back too). The start menu's Resume lists chronicles with the world's
 name and where and when the party is ("Ashford Town, day 3, night"), and `uv run fight --resume <folder>` goes back to
