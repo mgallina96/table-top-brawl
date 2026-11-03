@@ -95,3 +95,32 @@ the manual's generated keys list them.
 ## Migration Plan
 
 None: no data change. The manual's editor and worlds pages and the new screenshot land with the code.
+
+## What changed in practice
+
+- **The details are display-toggled boxes, not a `ContentSwitcher`.** An entry into a place shows two boxes at once
+  (the entry's fields and the place's), so `#wd-details` holds `#wd-keys`, `#wd-mapnote` (an unplaced map),
+  `#wd-entrybox`, `#wd-placebox`, `#wd-roadbox` and `#wd-groupbox`, each shown or hidden by `refresh_details()`. The
+  moved boxes kept their widget ids (`#wd-placebox`, `#wd-roadbox`, `#wd-groupbox`, `#wd-premove` is now the place's
+  `remove place`).
+- **The details sit under the placer and the list, full width**, not in the list's column: the place and road boxes
+  have many inputs and a 40-wide column would cramp them. Side by side the list column holds the list and the
+  unplaced list; stacked, everything is one column (`fit_body()`, the placer `min(h + 2, 24)` rows tall).
+- **Nothing is selected** when a world opens or another map is shown (`show_map()`); the details then list the keys.
+- **Delete on an entry selects what it led to**, now unplaced (the place or the map), so `z` puts it back at once and
+  `remove place` is one press away. Delete on an unplaced place or map changes nothing and says which button removes
+  it (`remove place`, or the Maps section's `remove`).
+- **`>` on something that is not an entry into a map**: "a place has no map below" for an entry into a place, "select
+  an entry into a map first" otherwise.
+- **The road's near arrival** is the zone's first cell, row by row, that isn't `solid` on the map's grid (else its
+  first cell). Its name is "<near map file's name> to <far map file's name>".
+- **The picker's labels changed** with the shared `Mark` list: an entry is named by its name, as on the placer ("The
+  Anchor → place anchor", was "bar_door → place anchor"), and group homes are numbered in the picker too.
+- **Panel keys**: `M` (the Map panel) serves the world placer as well (`painter|placer|wd-placer`). The placer's `p`
+  and `g` are also the People and Glyphs panel keys; those panels never show with the world form, so
+  `test_panel_keys.py` lists them in `SHARED`, as the painter's `e` was.
+- **Tests**: "A pack for the woods" runs on Ashford's `region` (the fixture world has no `county`); "A second way into
+  the town refused" applies the JSON tab, as the scenario says. `GroupFields` lost `add_group()`, the group selector and
+  its buttons (`g` and Delete replace them); its `group()` reads the form's selection.
+- **Not changed, noticed**: opening Harbor County marks it unsaved, because the arcs section rewrites an arc's
+  `campaign` from the campaign's name to its file stem on the first refresh (it predates this change).

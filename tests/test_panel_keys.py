@@ -24,6 +24,7 @@ from fights.ui import mapview as MV
 from fights.ui.editor import maps as EM
 from fights.ui.editor import scenarios as ES
 from fights.ui.editor import tree as ET
+from fights.ui.editor import world_placer as EW
 from fights.ui.fight import actions as FA
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
@@ -94,6 +95,7 @@ ONE_PANEL = {
     "RoundPickScreen": "one list",
     "StepScenarioPickScreen": "one list",
     "MapFilePickScreen": "one list",
+    "FarMapPickScreen": "one list",
 }
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
@@ -117,7 +119,7 @@ TABLES = {
         "form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world": "F",
         "json": "n",
         "right": "i",
-        "painter|placer": "M",
+        "painter|placer|wd-placer": "M",
         "palette": "g",
         "entries": "e",
         "entry-fields": "d",
@@ -131,11 +133,16 @@ TABLES = {
 # the widget classes whose bindings are active when a table's panels have the focus
 WIDGETS = {
     "FightApp": [MV.MapView, FA.Selector, OptionList, RichLog],
-    "EditorApp": [ET.TreePane, EM.MapPainter, ES.ScenarioPlacer, Tree, OptionList, TextArea],
+    "EditorApp": [ET.TreePane, EM.MapPainter, ES.ScenarioPlacer, EW.WorldPlacer, Tree, OptionList, TextArea],
 }
 DEFAULT_WIDGETS = [OptionList]
 # the painter's eyedropper `e` and the scenario's Entries `e`: the painter and the entries are never shown together
-SHARED = {("EditorApp", "e", "eyedrop")}
+SHARED = {
+    ("EditorApp", "e", "eyedrop"),
+    # the world placer's group and place keys: the glyphs (map form) and the people (tournament form) never show with it
+    ("EditorApp", "g", "key('group')"),
+    ("EditorApp", "p", "key('place')"),
+}
 
 
 def bound_keys(cls: type) -> list[tuple[str, str]]:

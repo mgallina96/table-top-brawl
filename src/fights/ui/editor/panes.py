@@ -29,9 +29,10 @@ if TYPE_CHECKING:
     from fights.editor import EditorApp
 
 # The editor's panel keys (ui/panels.py). Plain letters, active whenever no text field has the focus; `F` and `n`
-# open their tab first, `M` serves the painter or the placer (only one is ever shown). The key is on the border, or
-# on the tab's label for the form and the JSON. The letters avoid the tree's `m`, the painter's `r o e -`, the
-# placer's `f s o w z c v x` and the map's `h j k l H J K L c z`.
+# open their tab first, `M` serves the painter, the scenario placer or the world placer (only one is ever shown).
+# The key is on the border, or on the tab's label for the form and the JSON. The letters avoid the tree's `m`, the
+# painter's `r o e -`, the scenario placer's `f s o w z c v x` and the map's `h j k l H J K L c z`; the world
+# placer's `p` and `g` are the People and Glyphs keys, panels never shown with it.
 TREE = Panel("tree", "Records", "t")
 FORM = Panel(
     "form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world", "Form", "F"
@@ -42,7 +43,7 @@ EDITOR_PANELS = (
     FORM,
     JSON,
     Panel("right", "Figures", "i"),
-    Panel("painter|placer", "Map", "M"),
+    Panel("painter|placer|wd-placer", "Map", "M"),
     Panel("palette", "Glyphs", "g"),
     Panel("entries", "Entries", "e"),
     Panel("entry-fields", "Entry", "d"),

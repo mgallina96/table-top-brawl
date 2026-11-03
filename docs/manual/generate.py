@@ -47,6 +47,7 @@ from fights.ui.editor import docs as editor_docs
 from fights.ui.editor import legend as editor_legend
 from fights.ui.editor import maps as editor_maps
 from fights.ui.editor import mappick as editor_mappick
+from fights.ui.editor import world_placer as editor_world_placer
 from fights.ui.editor import scenarios as editor_scenarios
 from fights.ui.editor import tiles as editor_tiles
 from fights.ui.editor import tournaments as editor_tournaments
@@ -200,6 +201,7 @@ EDITOR_MODULES = (
     editor_docs,
     editor_maps,
     editor_mappick,
+    editor_world_placer,
     editor_scenarios,
     editor_tiles,
     editor_dialogs,
@@ -213,6 +215,7 @@ EDITOR_SCREENS = [
     ("The map painter", ["MapPainter"]),
     ("The map form", ["MapForm"]),
     ("The scenario placer", ["ScenarioPlacer"]),
+    ("The world placer", ["WorldPlacer"]),
     ("The map picker (the world form's pick buttons)", ["PickMap"]),
     ("The scenario form", ["ScenarioForm"]),
     ("The tileset form", ["TilesetForm"]),
@@ -259,7 +262,7 @@ def keys_section() -> list[str]:
             for n in names
             for b in (
                 bindings_of(getattr(E, n))
-                if n in ("MapPainter", "ScenarioPlacer")
+                if n in ("MapPainter", "ScenarioPlacer", "WorldPlacer")
                 else getattr(E, n).__dict__["BINDINGS"]
             )
         ]

@@ -507,6 +507,30 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `<` | Previous level (the tab on the left) |
 | `>` | Next level (the tab on the right) |
 
+### The world placer
+
+| Keys | What they do |
+| --- | --- |
+| `p` | Place |
+| `m` | Map below |
+| `r` | Road |
+| `g` | Group |
+| `s` | Start here |
+| `z` | Re-mark zone |
+| `del` | Remove |
+| `<` | Map above |
+| `>` | Map below the entry |
+| `⏎` | Select |
+| `esc` | Cancel marking |
+| `v` | Overview |
+| `←` `→` `↑` `↓` `h` `l` `k` `j` | Move the cursor (overview: move the window) |
+| `shift+←` `shift+→` `shift+↑` `shift+↓` `H` `L` `K` `J` | Pan the window |
+| `pgup` | Page up |
+| `pgdn` | Page down |
+| `c` | Recentre |
+| `[` | Previous fighter |
+| `]` | Next fighter |
+
 ### The map picker (the world form's pick buttons)
 
 | Keys | What they do |

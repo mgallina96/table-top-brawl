@@ -1,9 +1,10 @@
-"""The world form's roaming groups (ui/editor/worlds.py): the groups of the map shown, one at a time.
+"""The world form's roaming groups (ui/editor/worlds.py): the selected group's fields in the placer's details.
 
-`GroupFields` is mixed into `WorldForm`: the group list of the map shown (`+ group`, `remove`), and the group shown's
-id, name, scenario (picked among the editor's scenarios), home (typed `x1,y1,x2,y2` or picked on the map), `at`
-(typed `x,y` or picked; blank removes it), `count`, `pace`, `sight` and `respawn` (blank: the default, unwritten),
-`when` (always, day or night) and `chase`. Every change is one undo step of the world form (`on_map()`), linted live.
+`GroupFields` is mixed into `WorldForm`: a group is made with `g` on the world placer and selected there (the form's
+`selection`, `("group", id)`); its details hold its id, name, scenario (picked among the editor's scenarios), home
+(typed `x1,y1,x2,y2`, picked on the map, or re-marked with `z`), `at` (typed `x,y` or picked; blank removes it),
+`count`, `pace`, `sight` and `respawn` (blank: the default, unwritten), `when` (always, day or night) and `chase`.
+Every change is one undo step of the world form (`on_map()`), linted live.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from rich.text import Text
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Input, Label, Select
 
-from fights.ui.editor.campaigns import StepScenarioPickScreen, free_id
+from fights.ui.editor.campaigns import StepScenarioPickScreen
 from fights.ui.ticks import Tick
 
 if TYPE_CHECKING:
@@ -27,8 +28,6 @@ GROUP_NUMBERS = {"wd-gcount": "count", "wd-gpace": "pace", "wd-gsight": "sight",
 GROUP_CELLS = {"wd-ghome": "home", "wd-gat": "at"}  # a group's cells and zones, typed (a blank `at` removed)
 ALWAYS = "always"  # the `when` select's value for no `when`
 GROUP_BUTTONS = {  # a button's id -> the form's method
-    "wd-gadd": "add_group",
-    "wd-gremove": "remove_group",
     "wd-gscenario": "pick_group_scenario",
     "wd-pickhome": "pick_group_home",
     "wd-pickgat": "pick_group_at",
@@ -36,23 +35,19 @@ GROUP_BUTTONS = {  # a button's id -> the form's method
 
 
 class GroupFields:
-    """The world form's groups of the map shown.
+    """The world form's selected group.
 
-    A mixin of WorldForm: it uses the form's `wmap()`, `on_map()`, `ids()`, `put()`, `open_picker()` and `editor`.
+    A mixin of WorldForm: it uses the form's `wmap()`, `on_map()`, `selection`, `put()`, `open_picker()` and `editor`.
     """
 
-    at_group = 0  # the group the form shows (an index into the map shown's `groups`)
+    selection: tuple | None = None  # the form's selection: ("group", id) for a group
 
     def compose_groups(self) -> ComposeResult:
-        """The group list of the map shown and the group shown's fields."""
-        yield Label(
-            "Groups (roaming trouble: tokens that walk their home; touching one starts its fight)", classes="cphead"
-        )
-        with Horizontal(classes="cpbar"):
-            yield Select([], id="wd-group", prompt="(no group)", compact=True)
-            yield Button("+ group", id="wd-gadd", compact=True, tooltip="Add a roaming group to the map shown")
-            yield Button("remove", id="wd-gremove", compact=True, tooltip="Remove the group shown")
+        """The selected group's fields (shown in the placer's details)."""
         with Vertical(id="wd-groupbox"):
+            yield Label(
+                "Group (roaming trouble: tokens that walk their home; touching one starts its fight)", classes="cphead"
+            )
             for wid, label, hint in (
                 ("wd-gid", "id", "The group's id (snake_case, unique among the world's ids); tokens <id>, <id>_2"),
                 ("wd-gname", "name", 'The group\'s name, as the world screen says it ("the wolves")'),
@@ -94,18 +89,14 @@ class GroupFields:
         return [g for g in v if isinstance(g, dict)] if isinstance(v, list) else []
 
     def group(self, m: dict | None = None) -> dict | None:
-        """The group the form shows (of map `m`, default the map shown)."""
-        items = self.groups(m)
-        return items[min(self.at_group, len(items) - 1)] if items else None
+        """The selected group (in map `m`, default the map shown), or None."""
+        sel = self.selection
+        if not sel or sel[0] != "group":
+            return None
+        return next((g for g in self.groups(m) if g.get("id") == sel[1]), None)
 
     def refresh_groups(self) -> None:
-        """The group list of the map shown and the group shown (none: the box hidden)."""
-        items = self.groups()
-        sel = self.query_one("#wd-group", Select)
-        sel.set_options([(f"{k + 1}. {g.get('id')}", str(k)) for k, g in enumerate(items)])
-        if items:
-            self.at_group = min(self.at_group, len(items) - 1)
-            sel.value = str(self.at_group)
+        """The selected group's fields (none: the box hidden)."""
         g = self.group()
         box = self.query_one("#wd-groupbox", Vertical)
         box.display = g is not None
@@ -126,11 +117,14 @@ class GroupFields:
             chase.value = g.get("chase", True) is not False
 
     # ------------------------------------------------------------------ editing
-    def on_group(self, change: Callable[[dict], None], *, rows: bool = False) -> None:
-        """`change` on the group shown."""
+    def on_group(self, change: Callable[[dict], None], *, rows: bool = False, gid: object = None) -> None:
+        """`change` on the selected group (or on the group `gid` of the map shown)."""
+        if gid is None:
+            gid = self.selection[1] if self.selection and self.selection[0] == "group" else None
 
         def apply(m: dict) -> None:
-            if (g := self.group(m)) is not None:
+            g = next((x for x in self.groups(m) if x.get("id") == gid), None)
+            if gid is not None and g is not None:
                 change(g)
 
         self.on_map(apply, rows=rows)
@@ -138,10 +132,12 @@ class GroupFields:
     def group_input(self, wid: str | None, value: str) -> bool:
         """A group's field typed (False: not a group's field)."""
         if wid in GROUP_TEXT:
-            key = GROUP_TEXT[wid]
-            self.on_group(lambda g: g.__setitem__(key, value))
-            if wid == "wd-gid":
-                self.refresh_groups()
+            g = self.group()
+            if g is not None:
+                key, gid = GROUP_TEXT[wid], g.get("id")
+                if wid == "wd-gid":
+                    self.selection = ("group", value)  # the selection is by id: it follows the rename
+                self.on_group(lambda x: x.__setitem__(key, value), gid=gid)
         elif wid in GROUP_NUMBERS:
             text = value.strip()
             self.on_group(_set_or_drop(GROUP_NUMBERS[wid], int(text) if text.isdigit() else text))
@@ -154,16 +150,11 @@ class GroupFields:
         return True
 
     def group_select(self, sid: str | None, value: str) -> bool:
-        """The group list or `when` changed (False: not a group's select)."""
-        if sid == "wd-group":
-            if value.isdigit() and int(value) != self.at_group:  # an emptied list says Select.NULL
-                self.at_group = int(value)
-                self.refresh_groups()
-        elif sid == "wd-gwhen":
+        """`when` changed (False: not a group's select)."""
+        if sid == "wd-gwhen":
             self.on_group(_set_or_drop("when", "" if value == ALWAYS else value))
-        else:
-            return False
-        return True
+            return True
+        return False
 
     def group_chase(self, on: bool) -> None:  # noqa: FBT001  a Tick's value, as the form's other ticks hand it over
         """`chase` ticked (the default, unwritten) or not (false written)."""
@@ -179,26 +170,19 @@ class GroupFields:
 
         self.on_group(change)
 
-    def add_group(self) -> None:
-        """+ group: a new group on the map shown (a free id, one token), shown; its scenario and home to be picked."""
-        if self.wmap() is None:
-            return
-        gid = free_id(set(self.ids()), "group")
-        self.at_group = len(self.groups())
-        new = {"id": gid, "name": gid, "scenario": "", "home": [1, 1, 1, 1]}
-        self.on_map(lambda m: m.setdefault("groups", []).append(new), rows=True)
-
     def remove_group(self) -> None:
-        """remove: the group shown leaves the map (an emptied list is removed)."""
-        if self.group() is None:
+        """Delete on the placer: the selected group leaves the map (an emptied list is removed)."""
+        g = self.group()
+        if g is None:
             return
-        at = min(self.at_group, len(self.groups()) - 1)
+        gid = g.get("id")
 
         def change(m: dict) -> None:
-            m["groups"].pop(at)
+            m["groups"] = [x for x in m.get("groups") or [] if not (isinstance(x, dict) and x.get("id") == gid)]
             if not m["groups"]:
                 m.pop("groups")
 
+        self.selection = None
         self.on_map(change, rows=True)
 
     def pick_group_scenario(self) -> None:
