@@ -1,0 +1,356 @@
+"""The UI benchmark (web-spike): the Textual fight screen's baseline and the web replay viewer's numbers, on one fight.
+
+    uv run python tests/bench_ui.py                    # every measurement, 50 runs each, on the fixture fight
+    uv run python tests/bench_ui.py -n 10 --only web   # fewer runs; textual, server or browser (web: both)
+    uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
+
+On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
+made in a scratch folder, at 160x45 cells. Each measurement reports its median and p95 over the runs and the whole
+result goes to a JSON beside the printout (--out).
+
+- Textual, headless (App.run_test() at 160x45, a fresh copy of the folder per run, `--resume`): start-up (run_test()
+  entered to app.ready), a map cursor move (the map focused, `right`, until settled), an undo step (`u`, until
+  settled). Headless times the Python side only: a real terminal adds its own drawing, so these are a floor.
+- The viewer's server: Replay.handle() for a step (←/→ in turn) and for a resize (two sizes in turn), and the JSON of
+  a patch and of a whole view.
+- The viewer in Chromium (Playwright): start-up (navigation to the map's first paint), key to the next paint (←/→ in
+  turn: to just after the paint, and `key_frame` to the start of that frame), a resize to the full relayout drawn;
+  read from the client's timing hooks (window.__fights).
+
+--parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
+fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
+SVG's terminal area too, and writes the side-by-side page with both.
+"""
+
+from __future__ import annotations
+
+import bench_data  # noqa: F401  sets FIGHTS_DATA before anything imports fights
+
+import argparse
+import asyncio
+import json
+import math
+import shutil
+import statistics
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRATCH = ROOT / ".scratch" / "web-spike"
+SIZE = (160, 45)
+CELL_PX = (12.2, 24.4)  # a cell in Textual's SVG export
+FONT_PX = 16  # the client's font size
+CELL_CSS = (FONT_PX * 1200 / 1950, FONT_PX * 2400 / 1950)  # a cell in CSS px: Fira Code's advance, a line twice that
+VIEWPORT = {"width": math.ceil(SIZE[0] * CELL_CSS[0]), "height": math.ceil(SIZE[1] * CELL_CSS[1])}
+OTHER_VIEWPORT = {"width": 1440, "height": 800}
+
+
+def p95(xs: list[float]) -> float:
+    """The 95th percentile (nearest rank)."""
+    s = sorted(xs)
+    return s[min(len(s) - 1, max(0, round(0.95 * len(s) + 0.5) - 1))]
+
+
+def summary(xs: list[float]) -> dict:
+    """Median, p95, min, max and the count of samples (milliseconds)."""
+    return {"median": statistics.median(xs), "p95": p95(xs), "min": min(xs), "max": max(xs), "n": len(xs)}
+
+
+def make_fight(work: Path) -> Path:
+    """The benchmark's fight folder (tests/web_fight.py) under `work`."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    from web_fight import dogs_fight  # noqa: PLC0415  after FIGHTS_DATA is set
+
+    return dogs_fight(work / "dogs")
+
+
+# --------------------------------------------------------------------------- Textual
+
+
+def bench_textual(folder: Path, runs: int, work: Path) -> dict:
+    """Start-up, a map cursor move and an undo step of the Textual fight screen, a fresh copy of the fight per run.
+
+    Each sample ends at the screen's last write to the (headless) terminal the event caused (App._display(), hooked),
+    so the test helpers' polling adds nothing: start-up ends at the first write after start() set `ready`.
+    """
+    from fights import fight as F  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {"startup": [], "cursor": [], "undo": []}
+    apps: list = []
+    F.FightApp.run = lambda self: apps.append(self)  # main() builds the app; the benchmark runs it headless
+
+    async def timed(pilot: object, key: str, writes: list[float]) -> float:
+        writes.clear()
+        t0 = time.perf_counter()
+        await pilot.press(key)
+        await settled(pilot, timeout=30)
+        assert writes, f"{key}: the screen wrote nothing"
+        return 1000 * (writes[-1] - t0)
+
+    async def one(app: F.FightApp) -> None:
+        writes: list[float] = []
+        ready: list[float] = []
+        display, begin = app._display, app.start  # noqa: SLF001  the hook: when the screen is written
+
+        def hooked_display(screen: object, renderable: object) -> None:
+            writes.append(time.perf_counter())
+            display(screen, renderable)
+
+        def hooked_start() -> None:
+            begin()
+            ready.append(time.perf_counter())
+
+        app._display, app.start = hooked_display, hooked_start  # noqa: SLF001
+        t0 = time.perf_counter()
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=30)
+            first = next(w for w in writes if w >= ready[0])
+            out["startup"].append(1000 * (first - t0))
+            await pilot.press("m")  # the map focused: its cursor moves
+            await settled(pilot, timeout=30)
+            out["cursor"].append(await timed(pilot, "right", writes))
+            await pilot.press("escape")
+            await settled(pilot, timeout=30)
+            before = len(app.session.entries)
+            out["undo"].append(await timed(pilot, "u", writes))
+            assert len(app.session.entries) < before, "the undo took nothing back"
+
+    for i in range(runs):
+        copy = work / f"textual-{i}"
+        shutil.copytree(folder, copy)
+        apps.clear()
+        sys.argv = ["fight.py", "--resume", str(copy), "--tiles", "dark"]
+        F.main()
+        asyncio.run(one(apps[0]))
+    return {k: summary(v) for k, v in out.items()}
+
+
+# --------------------------------------------------------------------------- the viewer's server
+
+
+def bench_server(folder: Path, runs: int) -> dict:
+    """Replay.handle() for a step and a resize, and the JSON of a patch and of a view."""
+    from fights.web.replay import Replay, ReplayData  # noqa: PLC0415
+
+    replay = Replay(ReplayData.load(folder))
+    replay.resize(*SIZE)
+    replay.send(replay.view())
+    out: dict[str, list[float]] = {"step": [], "resize": [], "patch_json": [], "view_json": []}
+    for i in range(runs):
+        t0 = time.perf_counter()
+        patch = replay.handle({"type": "key", "key": "left" if i % 2 == 0 else "right"})
+        out["step"].append(1000 * (time.perf_counter() - t0))
+        t0 = time.perf_counter()
+        json.dumps(patch)
+        out["patch_json"].append(1000 * (time.perf_counter() - t0))
+        cols, rows = (150, 40) if i % 2 == 0 else SIZE
+        t0 = time.perf_counter()
+        view = replay.handle({"type": "resize", "cols": cols, "rows": rows})
+        out["resize"].append(1000 * (time.perf_counter() - t0))
+        t0 = time.perf_counter()
+        json.dumps(view)
+        out["view_json"].append(1000 * (time.perf_counter() - t0))
+    return {k: summary(v) for k, v in out.items()}
+
+
+# --------------------------------------------------------------------------- the browser
+
+
+class Served:
+    """The viewer on a free port in a thread (a context manager): `url` is its address."""
+
+    def __init__(self, folder: Path) -> None:
+        """Serve the fight in `folder`."""
+        import uvicorn  # noqa: PLC0415
+
+        from fights.web.replay import ReplayData  # noqa: PLC0415
+        from fights.web.server import Viewer, free_port  # noqa: PLC0415
+
+        self.port = free_port()
+        self.server = uvicorn.Server(
+            uvicorn.Config(Viewer(ReplayData.load(folder)).app(), port=self.port, log_level="warning")
+        )
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+        self.url = f"http://127.0.0.1:{self.port}/?cols={SIZE[0]}&rows={SIZE[1]}"
+
+    def __enter__(self) -> Served:
+        """Start the server and wait until it listens."""
+        self.thread.start()
+        deadline = time.monotonic() + 10
+        while not self.server.started:
+            if time.monotonic() > deadline:
+                msg = "the viewer didn't start"
+                raise RuntimeError(msg)
+            time.sleep(0.01)
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Stop the server."""
+        self.server.should_exit = True
+        self.thread.join(timeout=10)
+
+
+def chromium(p: object) -> object | None:
+    """Playwright's Chromium, or None (with a message) when it isn't installed."""
+    try:
+        return p.chromium.launch()
+    except Exception as e:  # noqa: BLE001  any launch failure: no usable Chromium
+        print(f"skipped the browser: Playwright's Chromium isn't installed (uv run playwright install chromium): {e}")
+        return None
+
+
+def bench_browser(folder: Path, runs: int) -> dict | None:
+    """Start-up to the map's first paint, key to next paint and a resize, in Chromium."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {"startup": [], "key": [], "key_frame": [], "resize": []}
+    with sync_playwright() as p, Served(folder) as served:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        url = served.url.split("?")[0]  # the window decides the size: a resize relays out
+        for _ in range(runs):
+            page = browser.new_page(viewport=VIEWPORT)
+            page.goto(url)
+            page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+            out["startup"].append(page.evaluate("window.__fights.firstPaint"))
+            page.close()
+        page = browser.new_page(viewport=VIEWPORT)
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+        for i in range(runs):
+            page.keyboard.press("ArrowLeft" if i % 2 == 0 else "ArrowRight")
+            page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
+        out["key"] = page.evaluate("window.__fights.keys")
+        out["key_frame"] = page.evaluate("window.__fights.keyFrames")
+        for i in range(runs):
+            page.set_viewport_size(OTHER_VIEWPORT if i % 2 == 0 else VIEWPORT)
+            page.wait_for_function(f"window.__fights.resizes.length >= {i + 1}", timeout=30000)
+        out["resize"] = page.evaluate("window.__fights.resizes")
+        browser.close()
+    return {k: summary(v) for k, v in out.items()}
+
+
+# --------------------------------------------------------------------------- the parity page
+
+
+def parity(out_dir: Path) -> Path:
+    """The manual's `fight` recipe shot by Textual and its fight folder shot by the viewer, side by side."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    sys.path.insert(0, str(ROOT / "docs" / "manual"))
+    import screenshots as SS  # noqa: PLC0415  the manual's recipes
+
+    from fights.engine import settings as SET  # noqa: PLC0415
+
+    SET.activate(SET.choose(env=False))
+    work = out_dir / "parity-work"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    svg = asyncio.run(SS.shoot(SS.BY_NAME["fight"], out_dir, work))
+    folder = work / "fight"
+    scale = CELL_PX[0] / CELL_CSS[0]  # the viewer's cell at the SVG's 12.2 px
+    with sync_playwright() as p, Served(folder) as served:
+        browser = chromium(p)
+        if browser is None:
+            msg = "the parity page needs Playwright's Chromium"
+            raise SystemExit(msg)
+        page = browser.new_page(viewport=VIEWPORT, device_scale_factor=scale)
+        page.goto(served.url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+        page.screenshot(path=str(out_dir / "web.png"))
+        shot = browser.new_page(viewport={"width": 1970, "height": 1148})
+        shot.goto(svg.resolve().as_uri())
+        shot.wait_for_timeout(500)  # the SVG's web font
+        shot.screenshot(path=str(out_dir / "textual.png"), clip={"x": 9, "y": 41, "width": 1952, "height": 1098})
+        browser.close()
+    page_path = out_dir / "parity.html"
+    page_path.write_text(PARITY_PAGE, encoding="utf-8")
+    return page_path
+
+
+PARITY_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Web spike parity</title>
+<style>
+body { background: #0b0b0b; color: #ddd; font: 14px system-ui, sans-serif; margin: 16px; }
+h1 { font-size: 18px; } p { max-width: 70em; color: #aaa; }
+.modes button { margin-right: 8px; } .pair { display: flex; gap: 12px; flex-wrap: wrap; }
+figure { margin: 0; } figcaption { color: #aaa; margin: 4px 0; } img { width: 100%; max-width: 976px; }
+.stack { position: relative; max-width: 1952px; } .stack img { position: absolute; left: 0; top: 0; max-width: none; }
+.diff #web { mix-blend-mode: difference; }
+</style></head><body>
+<h1>Web spike: the fight screen at 160x45, Textual (left) and the web viewer (right)</h1>
+<p>Textual: the manual's <code>fight</code> recipe (Dogs in the Alley, six turns in), exported as SVG and shot in
+Chromium. Web: the same fight folder in <code>fights-web --replay</code>, at the last entry, 160x45 cells at the SVG's
+cell size (12.2 x 24.4 px). Expected differences, by design: the header's sub-title (the folder and the entry), the
+footer's keys, the turn panel's and the details' content (a replay plays nothing), the log (the narrator's lines
+only), and the live screen's selection (the target, the action's preview on the map). Look at the header line, the
+borders and titles, the roster and the map: their characters, colours and places should match.</p>
+<p class="modes">Show: <button onclick="mode('pair')">side by side</button><button onclick="mode('flip')">flip
+(click the image)</button><button onclick="mode('diff')">difference</button></p>
+<div id="view"></div>
+<script>
+function mode(m) {
+  const v = document.getElementById('view');
+  if (m === 'pair') {
+    v.className = 'pair';
+    v.innerHTML = '<figure><figcaption>Textual</figcaption><img src="textual.png"></figure>' +
+                  '<figure><figcaption>Web</figcaption><img src="web.png"></figure>';
+  } else {
+    v.className = 'stack' + (m === 'diff' ? ' diff' : '');
+    v.innerHTML = '<img id="textual" src="textual.png"><img id="web" src="web.png">';
+    v.style.height = '1098px';
+    if (m === 'flip') {
+      const w = document.getElementById('web');
+      v.onclick = () => { w.style.visibility = w.style.visibility === 'hidden' ? 'visible' : 'hidden'; };
+    } else { v.onclick = null; }
+  }
+}
+mode('pair');
+</script></body></html>
+"""
+
+
+# --------------------------------------------------------------------------- the command line
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the measurements (or the parity page) and print them; returns the exit code."""
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("-n", "--runs", type=int, default=50, help="runs per measurement (default 50)")
+    p.add_argument("--only", choices=("textual", "server", "browser", "web"), help="one side only")
+    p.add_argument("--out", type=Path, default=SCRATCH / "bench_ui.json", help="the JSON of the results")
+    p.add_argument("--parity", action="store_true", help="write the parity page instead (use with --shipped)")
+    p.add_argument("--shipped", action="store_true", help=bench_data.SHIPPED_HELP)
+    args = p.parse_args(argv)
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    if args.parity:
+        print(parity(SCRATCH))
+        return 0
+    results: dict = {"size": list(SIZE), "runs": args.runs}
+    with tempfile.TemporaryDirectory(prefix="fights_bench_ui_") as tmp:
+        work = Path(tmp)
+        folder = make_fight(work)
+        if args.only in (None, "textual"):
+            results["textual"] = bench_textual(folder, args.runs, work)
+        if args.only in (None, "server", "web"):
+            results["server"] = bench_server(folder, args.runs)
+        if args.only in (None, "browser", "web"):
+            results["browser"] = bench_browser(folder, args.runs)
+    for side, found in results.items():
+        if isinstance(found, dict):
+            for what, s in found.items():
+                print(f"{side:8} {what:11} median {s['median']:8.2f} ms   p95 {s['p95']:8.2f} ms   (n={s['n']})")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    print(args.out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

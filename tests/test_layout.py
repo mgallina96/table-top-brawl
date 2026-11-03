@@ -97,6 +97,16 @@ def test_the_apps_areas_do_not_import_each_other(area, other):
     assert found == []
 
 
+def test_the_web_package_never_imports_textual():
+    """fights.web (the replay viewer's server, presenter and spans) imports no Textual module itself, lazily or under
+    TYPE_CHECKING either; it may import fights.ui.mapview and fights.ui.fight.roster for their drawing functions,
+    which still sit beside Textual widgets until ui-presenters-core. theme.py, the build-time tool that asks Textual
+    for its theme's tokens, is the one exception."""
+    found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "web").rglob("*.py") if f.name != "theme.py"
+                   for name in imported_names(f) if name == "textual" or name.startswith("textual."))
+    assert found == []
+
+
 def test_no_test_waits_real_time():
     """No test waits a set time (a pause with a number of seconds): an app's timers go through tests/tui.py's
     ManualTimers, and "nothing happened" is asserted on the state that rules it out, so how fast the machine is
@@ -237,14 +247,15 @@ def test_scenario_paths_resolve_under_data(tmp_path):
 
 
 @pytest.mark.parametrize("module", ["fights.engine.resolve", "fights.engine.rating", "fights.engine.balance",
-                                    "fights.fight", "fights.editor"])
+                                    "fights.fight", "fights.editor", "fights.web"])
 def test_command_lines_run_as_modules(module):
     out = run("-m", module, "--help")
     assert out.returncode == 0, out.stderr
     assert "usage:" in out.stdout
 
 
-@pytest.mark.parametrize("name", ["fights-resolve", "fights-rating", "fights-balance", "fights-world", "fight", "editor"])
+@pytest.mark.parametrize("name", ["fights-resolve", "fights-rating", "fights-balance", "fights-world", "fight", "editor",
+                                  "fights-web"])
 def test_entry_points_run(name):
     out = entry(name, "--help")
     assert out.returncode == 0, out.stderr

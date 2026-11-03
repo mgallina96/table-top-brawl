@@ -1,0 +1,17 @@
+{
+  "theme": "textual-dark",
+  "tokens": {
+    "background": "#121212",
+    "foreground": "#E0E0E0",
+    "surface": "#1E1E1E",
+    "panel": "#242F38",
+    "boost": "#FFFFFF0A",
+    "primary": "#0178D4",
+    "secondary": "#004578",
+    "warning": "#FEA62B",
+    "footer-background": "#242F38",
+    "footer-foreground": "#E0E0E0",
+    "footer-key-foreground": "#FFA62B",
+    "footer-description-foreground": "#E0E0E0"
+  }
+}

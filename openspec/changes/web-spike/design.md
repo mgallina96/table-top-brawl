@@ -138,3 +138,87 @@ practice".
 ## Migration Plan
 
 None: a new command beside the existing ones; nothing the Textual apps do changes.
+
+## What changed in practice
+
+### The verdict (provisional: criterion 1 waits for the user's sign-off)
+
+Measured on this machine (Windows 11, Chromium from Playwright 1.64, headless), on the fixture fight
+(`tests/web_fight.py`: Dogs in the Alley, four entries) at 160x45 cells, 50 runs each, with `tests/bench_ui.py`.
+Milliseconds, median / p95:
+
+| Measurement | Textual (headless) | Web viewer |
+|---|---|---|
+| Start-up (Textual: `run_test()` to the first screen write after `ready`; web: navigation to the map's first paint) | 123.5 / 195.9 | 77.8 / 86.0 |
+| A step (Textual: map cursor move to the screen's last write; web: key to the paint after the patch) | 46.7 / 64.6 | 15.4 / 17.1 |
+| The same web step to the start of the frame that paints it | | 14.3 / 15.6 |
+| An undo step (Textual, `u`) | 158.6 / 224.2 | |
+| A resize to the full relayout drawn | | 20.4 / 22.0 |
+| Server: `handle()` for a step / a resize | | 4.7 / 6.3, 4.7 / 6.3 |
+| Server: JSON of a patch / a whole view | | 0.05 / 0.12, 0.17 / 0.25 |
+
+1. **Look: pending the user's sign-off** on `.scratch/web-spike/parity.html` (the manual's `fight` recipe, Textual's
+   SVG shot in Chromium beside the viewer's PNG of the same fight folder at the same 12.2 x 24.4 px cells, with a
+   flip and a difference mode). As far as I can see the header line, the borders and titles, the roster and the map
+   match cell for cell (characters, colours, places). Differences by design: the header's sub-title, the footer's
+   keys, the turn panel's and the details' content, the log (narrator lines only) and the live screen's selection.
+   Font pixels: the text sits about a pixel higher in its cell, and a block glyph such as the bench's shows the
+   font's side bearings where the SVG export stretches each run of glyphs to its cells.
+2. **Step speed: met at one frame (provisional pass).** The answer to a key is painted on the very next frame: p95
+   15.6 ms to the start of that frame, 17.1 ms to just after its paint (the stamp waits for a zero timeout after
+   `requestAnimationFrame`). A 60 Hz frame is 16.7 ms and Chromium aligns input to frames, so nothing can paint
+   sooner; read strictly, the after-paint p95 is 1.1 ms over 16. The Python side is 4.7 ms of it. The Textual floor
+   for the same kind of step is 46.7 / 64.6 ms.
+3. **Start-up: met.** 77.8 / 86.0 ms against Textual's 123.5 / 195.9 ms (the Textual figure leaves out reading the
+   folder and building the app, the fair side to err on).
+4. **Resize: met.** p95 22.0 ms (bar: 50).
+5. **No Node to run it: met.** A fresh clone of the branch, `uv sync` and `uv run fights-web --replay DIR
+   --no-browser` served the page and the client from the committed bundle (checked by hand; the hash test keeps the
+   bundle in step with `web/client/src/`).
+
+Provisional verdict: **go**, once the look is signed off. The roadmap's open questions: **Svelte 5** held up (no
+friction; one JS of 45 kB, 18 kB gzipped; Preact not tried) and the **committed bundle** stays (the hash test catches a
+stale one).
+
+### Decisions taken where the design left a gap or didn't hold
+
+- **Borders are characters, not CSS borders.** A pane's border is Textual's box characters (`╭─ Title ─╮`, `│`,
+  `╰─╯`) in the font: criterion 1 asks for each cell's character, and a CSS border is none.
+- **Colours are resolved on the server, fully.** Named colours through `MONOKAI` (the terminal theme Textual's dark
+  mode uses; Rich ships the same table, and a test checks they agree), `dim` blended 66% from the background
+  (Textual's `DIM_FACTOR`), `reverse` swapped, default colours taken from the pane. The wire style is therefore
+  `fg`, `bg` and the flags `b`, `i`, `u`, `s`; `dim` and `reverse` don't travel.
+- **theme.py writes theme.json too**, the server's copy of the tokens (spans.py needs the pane colours to resolve
+  defaults and `dim`). theme.py is the one module of `fights.web` that imports Textual (build time only);
+  `test_layout.py` exempts it by name.
+- **The header and the footer are server-made lines** (as Textual's Header and Footer draw them: the icon, the
+  centred title and dim sub-title; each key bold then its words), not client components.
+- **The cell is Fira Code's real advance** (1200/1950 em, not 0.6 em) and the line twice that, the aspect of
+  Textual's SVG export, so the parity shot lines up cell for cell.
+- **Line backgrounds as one gradient** per line, and lines overlapping by a pixel: separate span backgrounds showed
+  seams at fractional device pixels.
+- **The map pane on the wire** carries `frame` (the window in cells), `offset` (characters and lines: the centring
+  of a map smaller than the window, as `fit_window()` pads it), `cells` (the window's only) and `foot` (the off-screen
+  line). The window is centred on the actor (`follow_actor()`), and the actor's free move is shaded, as the fight
+  screen shows a turn's start with no action picked.
+- **Side colours are given out as at the fight's start** (the first state with a turn order: the map row by row,
+  then the roster, as `start()` draws them), not at the entry shown: the colours of a long fight's replay would
+  otherwise flip from the live ones.
+- **`hello` carries the window's size**, so the first view is laid out for it; `resize` still lays out again.
+- **The log** shows the narrator's line of each `act` entry (resolved again from the entry with its recorded dice),
+  wrapped by Rich on the server to the pane's width, a column narrower once it overflows (the scrollbar), cut to its
+  end. `say` entries (they go to `narration.txt`) and upkeep outcomes aren't shown.
+- **The details pane** says which entry is shown and what it did ("Entry 4 of 4: act: Aida Grassi, wait"); the turn
+  panel is its action list's titled border under the selector's row, empty.
+- **`?cols=&rows=`** in the address fixes the size in cells (the parity shot, the benchmark's key runs).
+- **`fights-web --setting NAME`**, as every program, and a folder with a `fight.settings` opens in its own setting.
+- **The fixture fight's log holds exactly four entries:** `tests/web_fight.py` sets the fight up, then makes the log's
+  opening that set-up state (it rewrites the log through the session), so "entry 3 of 4" is what the spec says.
+- **"The same roster" opens the viewer on the Textual copy after the screen's start**: resuming begins the next turn
+  (an entry of the screen's own), so the original folder's last entry has another actor; the screen's selected
+  target is cleared first (a replay has none).
+- **The Textual benchmark ends each sample at the screen's last write** (`App._display()` hooked): the test helpers'
+  polling sleeps about 15 ms a time on Windows and would have inflated Textual's numbers.
+- **The `web` test runs in the core** (skipped without Chromium); `src/fights/web/*` and `tests/test_web_replay.py`
+  select `tui_fight` (the roster test starts the fight screen).
+- **Starlette's test client wants `httpx2`**, so the dev group has it rather than `httpx`.

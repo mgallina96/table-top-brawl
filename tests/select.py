@@ -102,6 +102,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_saves_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
+    ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
+    # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
+    ("src/fights/web/*", frozenset({FIGHT})),
+    ("tests/web_fight.py", frozenset({FIGHT})),
     # both: the engine modules both screens read, the shared test machinery, the dependencies
     ("src/fights/engine/schema.py", BOTH),
     ("src/fights/engine/vocab.py", BOTH),

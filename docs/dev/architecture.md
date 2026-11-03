@@ -29,6 +29,7 @@ The doc map, one file per area:
 - [ui.md](ui.md): the two Textual apps, timers, drawing, the editor
 - [scenarios.md](scenarios.md): objectives, waves, tournaments
 - [testing.md](testing.md): tiers, fixtures, named rolls, TUI helpers, snapshots, benchmarks
+- [web.md](web.md): the web spike (the browser replay viewer): its layout, building the client, what bit
 
 ## The model
 
@@ -88,6 +89,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `ui/mapview.py`, `ui/ticks.py` | the map widget and the shared timers |
 | `ui/fight/`, `ui/editor/` | the areas of the fight screen and of the editor |
 | `fight.py`, `editor.py` | the two Textual apps |
+| `web/` | the web spike: the browser replay viewer's server, presenter and spans (`fights-web`), the built client in `web/static/`; the client's sources are `web/client/` at the root |
 
 Import rules, all checked by `tests/test_layout.py`: `engine/` never imports Textual (a fresh interpreter proves it);
 `ui/editor/` never imports `fights.ui.fight` or `fights.fight`, nor the reverse (any import, lazy or

@@ -16,7 +16,7 @@ from fights.engine import paths
 
 ROOT = paths.ROOT
 DEV = ROOT / "docs" / "dev"
-DEV_DOCS = ("architecture.md", "engine.md", "grid.md", "narration.md", "ai.md", "ui.md", "scenarios.md", "testing.md")
+DEV_DOCS = ("architecture.md", "engine.md", "grid.md", "narration.md", "ai.md", "ui.md", "scenarios.md", "testing.md", "web.md")
 # Names from Textual, pydantic, pytest, the standard library and the tools that the docs may name.
 THIRD_PARTY = frozenset({
     "run_test", "export_screenshot", "model_validate", "model_dump", "model_copy", "model_fields", "pilot", "pause",

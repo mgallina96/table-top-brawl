@@ -1,0 +1,79 @@
+/* The page: the bundled Fira Code, cells one character wide and one line high, the one theme's background. */
+@font-face {
+  font-family: "Fira Code";
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  src: url("/fonts/FiraCode-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fira Code";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("/fonts/FiraCode-Bold.woff2") format("woff2");
+}
+
+:root {
+  /* a cell is twice as high as it is wide, as in Textual's SVG export (12.2 x 24.4 px): Fira Code's advance is
+     1200/1950 em, so a line is 2400/1950 em */
+  --line: 1.2308em;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+main {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  font-family: "Fira Code", monospace;
+  font-size: 16px;
+  line-height: var(--line);
+  font-variant-ligatures: normal; /* ligatures on in the panes, as the terminal draws them */
+  -webkit-font-smoothing: antialiased;
+}
+
+.pane {
+  position: absolute;
+  overflow: hidden;
+  white-space: pre;
+}
+
+/* a line is a hair taller than a cell and the next one paints over the extra: a line's top and bottom edges fall
+   between device pixels, and without the overlap a faint seam of the page's background shows between two lines */
+.line {
+  height: calc(var(--line) + 1px);
+  margin-bottom: -1px;
+  overflow: hidden;
+}
+
+
+
+.map {
+  position: absolute;
+  image-rendering: pixelated;
+}
+
+.measure {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.status {
+  position: absolute;
+  right: 1ch;
+  bottom: calc(1 * var(--line));
+  padding: 0 1ch;
+  background: var(--warning);
+  color: var(--background);
+}

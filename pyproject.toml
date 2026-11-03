@@ -4,7 +4,9 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
     "pydantic>=2.14.1",
+    "starlette>=1.10.0",
     "textual>=8.2.8",
+    "uvicorn[standard]>=0.54.0",
     "wcwidth>=0.9.2",
 ]
 
@@ -17,6 +19,7 @@ fights-balance = "fights.engine.balance:main"
 fights-world = "fights.dmcli:main"
 fights-uuid-names = "fights.engine.filenames:main"
 fights-migrate-actions = "fights.engine.steps.migrate:main"
+fights-web = "fights.web.server:main"
 
 [build-system]
 requires = ["uv_build>=0.8.22,<2"]
@@ -35,6 +38,8 @@ dev = [
     "hypothesis>=6.170.8",
     "pytest-timeout>=2.4.0",
     "syrupy>=6.1.1",
+    "playwright>=1.64.1",
+    "httpx2>=2.16.0",
 ]
 
 [tool.pytest.ini_options]
@@ -47,5 +52,6 @@ timeout_method = "thread"
 markers = [
     "tui_editor: starts EditorApp (the editor's UI); run when the editor or what it shows changes",
     "tui_fight: starts FightApp or another app or screen of the fight screen; run when the fight screen or the engine behind it changes",
+    "web: drives the browser replay viewer in Chromium through Playwright; skipped when its Chromium isn't installed (uv run playwright install chromium)",
     "slow: statistical or exhaustive, over a few seconds; only full runs (nightly, dispatch, the full-tests label) include it",
 ]
