@@ -163,6 +163,12 @@ class TreePane(Vertical):
         o.nodes["owner"] = node
         self.fill_owner(o)
 
+    @staticmethod
+    def drop_owner_node(o: Owner) -> None:
+        """An owner's node out of the tree (Inherit moves a creature to another file)."""
+        if (node := o.nodes.get("owner")) is not None:
+            node.remove()
+
     def fill_owner(self, o: Owner, show: dict | None = None) -> None:
         """(Re)build an owner's subtree: a node per category, its actions sorted by id.
 
