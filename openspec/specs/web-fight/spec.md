@@ -1,5 +1,8 @@
-## ADDED Requirements
+# web-fight Specification
 
+## Purpose
+TBD - created by archiving change web-fight. Update Purpose after archive.
+## Requirements
 ### Requirement: A fight in the browser
 
 `uv run fight --web` SHALL play in a browser tab, through the web host, what `uv run fight` plays in the terminal for
@@ -30,6 +33,7 @@ fight's flags (`--seed`, `--auto`, `--delay`, `--motion`, `--callouts`, `--map`,
 
 ### Requirement: The start menu's fights in the browser
 
+The start menu's fights SHALL play in the browser.
 In the web start menu, New fight (the fighter picker), New scenario (the scenario picker) and Resume of a fight's folder
 SHALL open their screens in the same tab, as in the terminal; quitting what they opened (ctrl+q) SHALL bring the start
 menu back with its resume list read again, and a setup error (what `p.error()` says) SHALL come back as the menu's
@@ -55,6 +59,7 @@ a chronicle SHALL still notify "<what> isn't in the web version yet: run `uv run
 
 ### Requirement: The fight's logic free of Textual
 
+The fight's logic SHALL be free of Textual.
 The fight screen's presenter, its areas (`board`, `actions`, `roster`, `log_strip` with its `undo`, `autoplay`), its
 screens' presenters (the map picker, placement, the roster dialog, the sides screen, the add-object screen, the target
 list, the scene tags, the scenario picker, the slot screen), the play loop and the fight's setup (`FightSetup` from the
@@ -190,3 +195,4 @@ test SHALL assert the timings.
 - **WHEN** `uv run python tests/bench_ui.py --fight` runs with Chromium available
 - **THEN** it prints a row each for the start-up, the list move, `t`, the dry run, the act, the undo and the AI turn,
   for Textual and for the web
+

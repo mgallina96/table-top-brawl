@@ -2,6 +2,7 @@
 
 ### Requirement: The fight's screens run on presenters, as before
 
+The fight's screens SHALL run on presenters, as before.
 The fight screen, its dialogs (the map picker, placement, the roster dialog, the sides screen, the add-object screen,
 the target list, the scene tags and the keys screen), the scenario picker and the slot screen SHALL run on presenters
 through the Textual adapter, with every key, message, toast, log line, file written and result of the fight-screen

@@ -2,16 +2,16 @@
 
 ## Purpose
 TBD - created by archiving change web-shell. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: The start menu in the browser
 
 `uv run fight --web` SHALL serve the start menu to a browser tab through the web host, with `fight`'s folder and
 setting flags and `--port`, `--lan` and `--no-browser` as `fights-web` has them, and open the browser unless
-`--no-browser`. Every key, message and result of the start menu SHALL be as in the terminal. Choosing something whose
-screen isn't in the web version yet SHALL notify "<what> isn't in the web version yet: run `uv run fight` for it" and
-leave the menu as it was.
+`--no-browser`. Every key, message and result of the start menu SHALL be as in the terminal. New fight, New scenario
+and Resume of a fight's folder SHALL open their screens in the tab (the `web-fight` capability). Choosing something
+whose screen isn't in the web version yet (New tournament, New campaign, New world, Resume of a tournament, a campaign
+or a chronicle) SHALL notify "<what> isn't in the web version yet: run `uv run fight` for it" and leave the menu as it
+was.
 
 #### Scenario: The home in a tab
 
@@ -20,9 +20,14 @@ leave the menu as it was.
 
 #### Scenario: Not here yet
 
-- **WHEN** in the web start menu New is opened and New fight is chosen
-- **THEN** a notification says "New fight isn't in the web version yet: run `uv run fight` for it" and the New list
+- **WHEN** in the web start menu New is opened and New campaign is chosen
+- **THEN** a notification says "New campaign isn't in the web version yet: run `uv run fight` for it" and the New list
   is still shown
+
+#### Scenario: A fight is here
+
+- **WHEN** in the web start menu New is opened and New fight is chosen
+- **THEN** the fighter picker is shown and no not-here-yet notification is given
 
 ### Requirement: The web host runs a program
 
@@ -84,15 +89,15 @@ equal Textual's screen cell for cell.
 
 ### Requirement: Protocol v1
 
-The server and the client SHALL talk JSON over one websocket per tab, at version "1.1". The server SHALL send the
+The server and the client SHALL talk JSON over one websocket per tab, at version "1.2". The server SHALL send the
 screen as regions (an id, a rectangle in cells, and lines of spans, or a map's cells with their width of one or two
 characters) in a `view` on connect, on a new screen and after a resize, `patch`es holding the regions, rows or map
 cells that changed after any other event, `play` (a map region, its animation's frames as the cells each changes
-and its duration in milliseconds, and the cells to show after the last) when a map's motion starts, and `exit` when
-the program ends. The client SHALL send `hello` (session id, token, size), `key` (Textual's key name), `text` (a typed
-character for a focused text field), `mouse` (`down`, `up`, `move` or `wheel`, the cell, the button, the wheel's
-direction, and whether `shift`, `ctrl` and `alt` are held) and `resize`. A message the server doesn't know SHALL get
-an `error` back and the connection stays open.
+and its duration in milliseconds, and the cells to show after the last) when a map's motion starts, `copy` (a text
+for the browser's clipboard) when a presenter copies, and `exit` when the program ends. The client SHALL send `hello`
+(session id, token, size), `key` (Textual's key name), `text` (a typed character for a focused text field), `mouse`
+(`down`, `up`, `move` or `wheel`, the cell, the button, the wheel's direction, and whether `shift`, `ctrl` and `alt`
+are held) and `resize`. A message the server doesn't know SHALL get an `error` back and the connection stays open.
 
 #### Scenario: Only the rows that changed
 
@@ -109,6 +114,11 @@ an `error` back and the connection stays open.
 
 - **WHEN** the client sends a mouse `wheel` down over a map region with `shift` held
 - **THEN** the host's mouse event for the map has `shift` set
+
+#### Scenario: A copy reaches the client
+
+- **WHEN** a presenter on the web host copies "Aida jabs Zoie."
+- **THEN** the client receives `{"type": "copy", "text": "Aida jabs Zoie."}` and writes it to the clipboard
 
 ### Requirement: The mouse as Textual answers it
 
@@ -161,3 +171,4 @@ page of its screens signed off by the user, and its speed within the roadmap's b
 
 - **WHEN** the web start menu is open in Chromium (Playwright), `n` is pressed and New world's option is clicked
 - **THEN** the next paints show the New list and then New world highlighted with the not-here-yet notification
+
