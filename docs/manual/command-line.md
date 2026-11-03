@@ -9,7 +9,7 @@ A sheet is given by its fighter's name (any case, quoted when it has a space) or
 (`--map`) are found by name too. The examples use Aida Grassi and Zoie Ross; any sheets do.
 
 Every program works in one setting ([Settings](settings.md)): `--setting NAME` on `fight`, `editor`, `fights-resolve`,
-`fights-rating`, `fights-balance` and `fights-world` (the id or the name, any case), else the `FIGHTS_SETTING` environment variable,
+`fights-rating`, `fights-balance`, `fights-world` and `fights-web` (the id or the name, any case), else the `FIGHTS_SETTING` environment variable,
 else the default in `data/settings.json`. Names are looked up in that setting's library, its parent's included.
 
 ```bash
@@ -631,6 +631,27 @@ DM](dm.md#fights-world).
 uv run fights-world data/logs/2026-11-02_201500_chronicle status
 uv run fights-world data/logs/2026-11-02_201500_chronicle hp "Aida Grassi" -5 --note "the fall"
 uv run fights-world data/logs/2026-11-02_201500_chronicle flag cellar_key --hidden
+```
+
+## The replay viewer in the browser
+
+`uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen draws it, one entry of
+its log at a time: the roster, the map, the log of the narrator's lines, the header saying which entry is shown. It
+only reads the folder, never writes it. It is a first step of the move to a web front end: nothing can be played in
+it yet.
+
+- `←` / `→` step one entry back and forward, `home` goes to the opening and `end` to the last entry. A fight opens at
+  its last entry; reloading the page keeps the entry you were on.
+- `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
+  `--no-browser` is given.
+- `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is
+  refused. Without `--lan` only this machine can open it.
+- `--setting NAME` as for the other programs (a fight folder opens in the setting it was played in).
+
+```bash
+uv run fights-web --replay data/logs/2026-11-02_201500
+uv run fights-web --replay data/logs/2026-11-02_201500 --port 8765 --no-browser
+uv run fights-web --replay data/logs/2026-11-02_201500 --lan
 ```
 
 ## File names
