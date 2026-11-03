@@ -22,8 +22,8 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
-from fights.ui.fight import auto as AP
-from fights.ui.fight import log as FL
+from fights.present.fight import auto as AP  # the modules that read the constants patched (moved from ui/fight/)
+from fights.present.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
@@ -6772,7 +6772,7 @@ class TestPack:
     def test_choosing_what_to_draw(self, make_char):
         async def t(app, pilot):
             await choose(app, pilot, "draw")
-            sel = app.query_one("#pool", AP.Selector)
+            sel = app.query_one("#pool", F.Selector)
             await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i0", "i1"])
             assert sel.title == "Item"
             sel.set_items(sel.items, "i1")
@@ -6789,7 +6789,7 @@ class TestPack:
     def test_an_item_without_a_use_is_dimmed(self, make_char):
         async def t(app, pilot):
             await choose(app, pilot, "use_packed")
-            sel = app.query_one("#pool", AP.Selector)
+            sel = app.query_one("#pool", F.Selector)
             await until(pilot, lambda: sel.display and len(sel.items) == 2)
             styles = {i: str(label.style) for i, label in sel.items}
             assert styles["i1"] == "dim" and styles["i0"] != "dim"
@@ -6842,7 +6842,7 @@ class TestWorn:
 
         async def t(app, pilot):
             await choose(app, pilot, "wear")
-            sel = app.query_one("#pool", AP.Selector)
+            sel = app.query_one("#pool", F.Selector)
             await until(pilot, lambda: sel.display and [i for i, _ in sel.items] == ["i1"])
             assert str(dict(sel.items)["i1"].style) == "dim"  # the head is taken
             await choose(app, pilot, "take_off")

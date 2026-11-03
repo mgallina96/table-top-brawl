@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from fights import fight as F
-from fights.ui.fight import map as FM
+from fights.present.fight import board as FM  # the module that draws the map pane (moved from ui/fight/map.py)
 from fights.ui import mapview as M
 from fights.present.map import draw as MD  # the module that reads the motion and callout constants
 from fights.engine import events as EV

@@ -11,6 +11,7 @@ import datetime as dt
 import math
 import os
 import sys
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -19,10 +20,19 @@ from rich.text import Text
 from fights.engine import ai as AI
 from fights.engine import filenames as FN
 from fights.engine import npcs as NP
+from fights.engine import objectives as OB
 from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine import settings as SET
-from fights.engine.fightfiles import MIN_FIGHTERS, ZONE_NUMS, load_settings, map_file, sheet_name
+from fights.engine.fightfiles import (
+    MIN_FIGHTERS,
+    ZONE_NUMS,
+    lint_scenario_file,
+    load_settings,
+    map_file,
+    scenario_entries,
+    sheet_name,
+)
 from fights.present.map.draw import legend_text, overview_text, standing
 from fights.present.scenario import scenario_stubs
 
@@ -539,3 +549,220 @@ def _scenario_state(session: R.Session, saved: dict, *, reset: bool = False) -> 
     if session.state.scenario is not None:
         return dict(session.state.scenario)
     return {"round": 1} if reset else saved["scenario_state"] or {"round": saved["round"]}
+
+
+# ---------------------------------------------------------------------------- the setup: what FightApp is built with
+
+
+@dataclass
+class FightSetup:
+    """The arguments a fight screen is built with (FightApp's, FightPresenter's), Textual-free.
+
+    A mapping too, so `FightApp(**setup)` builds the app: the first five are FightApp's positional arguments, given
+    by keyword. `delay` None is the fight screen's default (`DELAY`, read where the screen is built, so a test that
+    patches it is heard).
+    """
+
+    chars: list[dict]
+    env: str
+    seed: int | None
+    log_path: Path | None = None
+    creature_dir: Path | None = None
+    sides: dict | None = None
+    lethal: dict | None = None
+    attitudes: dict | None = None
+    auto: Iterable[str] | None = None
+    delay: float | None = None
+    map_path: str | None = None
+    placement: bool = False
+    zones: dict | None = None
+    maps: list | None = None
+    maps_folder: str | None = None
+    tiles: str | None = None
+    motion: bool = False
+    variety: bool = True
+    callouts: bool = False
+    fold_blocked: bool = False
+    intro: list[str] | None = None
+    scenario: str | None = None
+    scenario_name: str | None = None
+    objectives: list | None = None
+    waves: list | None = None
+    scenario_state: dict | None = None
+
+    def keys(self) -> list[str]:
+        """The arguments' names (a mapping's keys: `**setup`)."""
+        return [f.name for f in fields(self)]
+
+    def __getitem__(self, name: str) -> object:
+        """The argument `name`."""
+        return getattr(self, name)
+
+
+def default_settings() -> dict:
+    """The settings of a fresh fight (what load_settings() gives back for a resumed one); delay None: the default."""
+    return {
+        "sheets": [],
+        "sides": {},
+        "lethal": {},
+        "attitude": {},
+        "env": "",
+        "auto": [],
+        "delay": None,
+        "map": None,
+        "zones": {},
+        "scenario": None,
+        "scenario_name": None,
+        "objectives": None,
+        "waves": [],
+        "scenario_state": None,
+        "round": 1,
+    }
+
+
+def fight_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSetup:
+    """A fight of the sheets and creatures given, or the fight in --resume's folder (its folder opened); p.error()s."""
+    saved = default_settings()
+    if args.resume:
+        saved = _resume_settings(args)
+    if len(args.files) + len(args.creature) < MIN_FIGHTERS:
+        p.error("need at least two characters")
+    map_path, catalog = _main_map(p, args, saved)
+    grid = R.load_map(map_path)
+    sheets = _main_sheets(p, args)
+    session = _open_main_fight(args, grid)
+    creature_dir = session.folder
+    chars = _main_chars(p, args, session, sheets)
+    log_path = None if args.no_log else fight_log_path(creature_dir)
+    sides, lethal, attitudes = _main_pairs(p, args, saved, chars)
+    ids = {R.fid(c) for c in chars}
+    for name in args.auto:
+        if R.find_fighter(chars, name) is None:
+            p.error(f"--auto {name!r}: not the name of a fighter in this fight")
+    # a saved fighter no longer here is dropped
+    auto = {n for n in saved["auto"] if n in ids} | set(by_fighter(chars, dict.fromkeys(args.auto)))
+    zones = _main_zones(p, args, saved, grid, chars=chars, sides=sides)
+    _main_place(p, args, chars, grid)
+    return FightSetup(
+        chars,
+        args.env or ",".join(sorted(session.state.env)),
+        args.seed,
+        log_path,
+        creature_dir,
+        sides=sides,
+        lethal=lethal,
+        attitudes=attitudes,
+        auto=auto,
+        delay=saved["delay"] if args.delay is None else args.delay,
+        map_path=map_path,
+        placement=not args.auto_place,
+        zones=zones,
+        maps=catalog,
+        maps_folder=args.maps,
+        tiles=args.tiles,
+        motion=args.motion == "on",
+        callouts=args.callouts == "on",
+        fold_blocked=True,
+        scenario=saved["scenario"],
+        scenario_name=saved["scenario_name"],
+        objectives=saved["objectives"],
+        waves=saved["waves"],
+        scenario_state=_scenario_state(session, saved, reset=args.reset),
+    )
+
+
+def scenario_file(p: argparse.ArgumentParser, args: argparse.Namespace) -> str:
+    """--scenario: the file found (a path or a name in --scenarios), loaded and linted; p.error()s."""
+    if args.resume or args.map or args.place or args.zone or args.creature:
+        p.error(SCENARIO_EXCLUSIVE)
+    path = find_scenario(args.scenario, args.scenarios)
+    if path is None:
+        p.error(f"--scenario {args.scenario!r}: no such file, nor a scenario of that name in {args.scenarios}")
+    try:
+        R.load_scenario(path)
+    except SystemExit as e:
+        p.error(f"--scenario: {e}")
+    errors, _ = lint_scenario_file(path)
+    if errors:
+        p.error(f"--scenario {args.scenario!r}:" + "".join(f"\n  {e}" for e in errors))
+    return path
+
+
+def scenario_given(p: argparse.ArgumentParser, path: str, files: list[str]) -> dict:
+    """The scenario at `path` loaded, `files` (the slot sheets given) checked against it; p.error()s."""
+    sc = R.load_scenario(path)
+    if len(files) > len(sc["slots"]):
+        p.error(f"the scenario has {len(sc['slots'])} slots")
+    presets = set(preset_names(sc))
+    names = [sheet_name(f) for f in files]
+    for f, n in zip(files, names, strict=True):
+        if n is None:
+            R.load(f)  # says why
+        if n in presets or names.count(n) > 1:
+            p.error(f"{n} is already in the scene")
+    return sc
+
+
+def scenario_fight_setup(
+    p: argparse.ArgumentParser, args: argparse.Namespace, sc: dict, files: list[str]
+) -> FightSetup:
+    """The fight of scenario `sc` with its slots filled by `files`: its folder opened, scenario_setup(); p.error()s."""
+    pairs = _scenario_pairs(p, args)
+    creature_dir = new_fight_folder(args.logs)
+    grid = R.load_map(sc["map_path"])
+    session = R.open_fight(creature_dir, grid)
+    try:
+        chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
+            session,
+            sc,
+            files,
+            creature_dir,
+            grid,
+            sides=pairs["sides"],
+            lethal=pairs["lethal"],
+            auto=args.auto,
+            env=args.env,
+        )
+    except ValueError as e:
+        p.error(f"--scenario: {e}")
+    for name in [*pairs["sides"], *pairs["lethal"], *pairs["attitude"], *args.auto]:
+        if R.find_fighter(chars, name) is None:
+            p.error(f"{name!r}: not the name of a fighter in this fight")
+    attitudes = scenario_attitudes(sc, chars, pairs["attitude"])
+    log_path = None if args.no_log else creature_dir / LOG_FILE
+    return FightSetup(
+        chars,
+        env,
+        args.seed,
+        log_path,
+        creature_dir,
+        sides=sides,
+        lethal=lethal,
+        attitudes=attitudes,
+        auto=auto,
+        delay=args.delay,
+        map_path=map_path,
+        placement=not args.auto_place,
+        zones=zones,
+        tiles=args.tiles,
+        motion=args.motion == "on",
+        callouts=args.callouts == "on",
+        fold_blocked=True,
+        intro=intro,
+        scenario=sc["path"],
+        scenario_name=sc["name"],
+        objectives=OB.defaults(sc),
+        waves=sc["waves"],
+        scenario_state={"refs": refs},
+    )
+
+
+def picker_entries(args: argparse.Namespace) -> list[dict] | None:
+    """The start menu's New scenario: the picker's entries (args.entries); None when no scenario there is usable."""
+    try:
+        args.entries = scenario_entries(args.scenarios)
+    except SystemExit:
+        args.entries = []
+    if any(e["scenario"] is not None and not e["error"] for e in args.entries):
+        return args.entries
+    return None

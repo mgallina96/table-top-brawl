@@ -55,6 +55,7 @@ from typing import TYPE_CHECKING, ClassVar
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
+from textual import events
 from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
@@ -213,6 +214,7 @@ from fights.ui.fight.roster import (  # re-exported: F.Roster, F.meter, ...
     STATUS_ORDERS,
     Roster,
     RosterPane,
+    RosterPanel,
     meter,
     pack,
     side_words,
@@ -252,7 +254,9 @@ from fights.ui.fight.layout import (  # re-exported: F.MAP_MIN, F.screen_layout,
     screen_layout,
 )
 
+from fights.present.fight import keys as FK
 from fights.ui.fight.keys import FIGHT_PANELS
+from fights.ui.presenter_host import textual_binding
 from fights.ui.panels import Panel, PanelKeys, focus_panel, hidden_message, panel_bindings, title_with_key
 from fights.ui.fight.panes import (  # re-exported: F.RightPane
     RightPane,
@@ -290,6 +294,13 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     _main_place,
     has_target,
     _scenario_state,
+    FightSetup,
+    default_settings,
+    fight_setup,
+    scenario_file,
+    scenario_given,
+    scenario_fight_setup,
+    picker_entries,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
     scenario_stubs,
@@ -313,7 +324,6 @@ from fights.ui.ticks import Tick  # re-exported: F.Tick (the sides screen's AI b
 
 if TYPE_CHECKING:
     from fights.engine.events import Outcome
-    from textual import events
     from collections.abc import Callable, Iterable, Sequence
 
     from textual.selection import Selection
@@ -1194,96 +1204,10 @@ class MapPickScreen(ModalScreen):
         self.dismiss(self.maps[self.default]["path"] if self.default is not None else None)
 
 
-# The fight screen's keys, by what they are for (the keys screen, ?, lists them in this order). FightApp.BINDINGS is
-# this table flattened: a new key goes in a group here (tests/test_fight.py checks it). Only the keys of every turn
-# are shown in the footer; MapView and the modal screens name their own group with HELP_GROUP.
+# The fight screen's keys (fights.present.fight.keys.KEY_GROUPS, the kit's rows) as Textual's Bindings: FightApp's
+# BINDINGS are this table flattened, and the manual's key reference reads it
 KEY_GROUPS: list[tuple[str, list[Binding]]] = [
-    (
-        "General",
-        [
-            Binding("question_mark", "keys", "Keys", priority=True),  # priority: works over the modal screens too
-            Binding("ctrl+c", "copy_log", "Copy the selected log text", show=False, priority=True),
-            Binding("ctrl+q", "quit", "Quit", priority=True),
-        ],
-    ),
-    (
-        "Turn",
-        [
-            Binding("x", "act", "Act"),
-            Binding("d", "dry_run", "Dry run"),
-            Binding("w", "where_away", "Slip away to", show=False),
-            Binding("W", "where_then", "Then move to", show=False),
-            Binding("r", "cycle_range", "Range", show=False),
-            Binding("h", "toggle_blocked", "Show or hide blocked actions", show=False),
-            Binding("u", "undo", "Undo", tooltip="Take the last turn back", show=False),
-            Binding("ctrl+z", "undo", "Undo", tooltip="Take the last turn back", show=False),
-        ],
-    ),
-    (
-        "Panes",
-        [
-            Binding("t", "cycle('targets')", "Next target (nearest first)", show=False),
-            Binding("T", "pick_target", "Choose the target from a list", show=False),
-            Binding("a", "focus_pane('actions')", "Actions", show=False),
-            Binding("o", "cycle('pool')", "Next object on the ground", show=False),
-            Binding("c", "cycle('compel')", "Next compel target", show=False),
-            Binding("F", "focus_pane('side')", "Fighters", show=False),
-            Binding("D", "focus_pane('detailbox')", "Details", show=False),
-            Binding("N", "focus_pane('log|strip')", "Log", show=False),
-            Binding("escape", "home_pane", "Back to the actions", show=False),
-        ],
-    ),
-    (
-        "AI",
-        [
-            Binding("i", "ai_suggest", "AI suggest"),
-            Binding("A", "toggle_auto", "AI plays them", show=False),
-            Binding("p", "pause_auto", "Pause AI", show=False),
-            Binding("full_stop", "step_auto", "Step AI", show=False),
-            Binding("plus", "faster", "AI faster", show=False),
-            Binding("equals_sign", "faster", "AI faster", show=False),
-            Binding("minus", "slower", "AI slower", show=False),
-        ],
-    ),
-    (
-        "Map",
-        [
-            Binding("m", "map", "Map"),
-            Binding("M", "expand", "Big map", show=False),
-            Binding("v", "status_order", "Order fighters", show=False),
-            Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
-            Binding("R", "rulers", "Rulers", show=False),
-            Binding("b", "strip_size", "Big map's log strip: 4, 8 lines, hidden", show=False),
-            Binding("B", "strip_mode", "Big map's log strip: narrator's lines or the whole log", show=False),
-            Binding(
-                "Z", "toggle_motion", "Motion", tooltip="Animate turns on the map (any key finishes one)", show=False
-            ),
-        ],
-    ),
-    (
-        "Fight",
-        [
-            Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
-            Binding("g", "sides", "Sides", show=False),
-            Binding("e", "scene_tags", "Scene tags", show=False),
-            Binding("n", "spawn_object", "Add object", show=False),
-            Binding("s", "copy_summary", "Copy summary", show=False),
-            Binding(
-                "P",
-                "toggle_positions",
-                "With positions",
-                tooltip="s also copies where everyone is, in words, before the summaries",
-                show=False,
-            ),
-            Binding(
-                "K",
-                "keep_going",
-                "Keep going",
-                tooltip="After a scenario's outcome: play on, with no more objectives",
-                show=False,
-            ),
-        ],
-    ),
+    (name, [textual_binding(b) for b in group]) for name, group in FK.KEY_GROUPS
 ]
 MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
 
@@ -1496,11 +1420,16 @@ class FightApp(App):
         self._init_turn_state(placement=placement)
         # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
         self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
-        self.autoplay = AutoPlay(self)  # auto-play and the AI's pick (fight/auto.py)
-        self.roster = RosterPane(self, id="side")  # the sidebar and its roster (fight/roster.py)
-        self.right = RightPane(self, id="right")  # the map, the log strip, the turn panel (fight/panes.py)
-        self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight/log.py)
-        self.board = Board(self)  # the map pane's logic (fight/map.py)
+        self._init_areas()
+
+    def _init_areas(self) -> None:
+        """__init__(): the areas (fights.present.fight), and the right column's widget."""
+        self.turn_panel = TurnPanel(self)  # the turn panel's logic (turn.py): app.actions
+        self.autoplay = AutoPlay(self)  # auto-play and the AI's pick (auto.py)
+        self.roster = RosterPanel(self)  # the sidebar's logic (roster.py)
+        self.right = RightPane(self, id="right")  # the map, the log strip, the turn panel (ui/fight/panes.py)
+        self.log_strip = LogStrip(self)  # the log file and the big map's log strip (log.py)
+        self.board = Board(self)  # the map pane's logic (board.py)
 
     def _init_ai_state(self) -> None:
         """__init__(): auto-play, the AI's thinking, its memory of the fight and the stall clock."""
@@ -1623,7 +1552,7 @@ class FightApp(App):
         """The header, the sidebar (roster), the map and its strip, the turn panel, the details and the log."""
         yield Header()
         with Horizontal(id="main"):
-            yield self.roster
+            yield RosterPane(id="side")
             yield self.right
         yield log_pane()
         yield Footer()
@@ -1828,8 +1757,41 @@ class FightApp(App):
 
     @property
     def actions(self) -> TurnPanel:
-        """The turn panel (fight/actions.py), in the right column."""
-        return self.right.turn
+        """The turn panel's logic (fights.present.fight.turn); its widget is in the right column."""
+        return self.turn_panel
+
+    def part(self, pid: str) -> object | None:
+        """The widget drawn under the id `pid` (what the areas draw to: fights.present.fight.owner), None if none."""
+        if not self.screen_stack:
+            return None
+        found = self.screen_stack[0].query(f"#{pid}")
+        return found.first() if found else None
+
+    def has_focus(self, pid: str) -> bool:
+        """The widget drawn under the id `pid` has the focus."""
+        return self.focused is not None and self.focused is self.part(pid)
+
+    def show_expanded(self, *, on: bool) -> None:
+        """The big map in (`on`) or out: the screen's `-expanded` class hides the sidebar, the work row and the log."""
+        self.screen_stack[0].set_class(on, "-expanded")
+
+    def after_refresh(self, fn: Callable[[], None]) -> None:
+        """`fn()` once the screen has been drawn again."""
+        self.call_after_refresh(fn)
+
+    def later(self, seconds: float, name: str, fn: Callable[[], None]) -> object:  # noqa: ARG002  the owner's signature (the presenter names its timers)
+        """`fn()` in `seconds`, on the app's clock (a Timer: stop() cancels it)."""
+        return self.set_timer(seconds, fn)
+
+    def in_worker(self, name: str, job: Callable[[], object], done: Callable[[object], None]) -> None:
+        """`job()` in a thread worker (group `name`); `done(result)` on the app's thread once it ends."""
+
+        def work() -> None:
+            got = job()
+            with contextlib.suppress(Exception):  # the app is closing: nobody is waiting for it
+                self.call_from_thread(done, got)
+
+        self.run_worker(work, thread=True, group=name, exit_on_error=False)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -1950,6 +1912,10 @@ class FightApp(App):
         if self.log_file:
             self.log_file.close()
             self.log_file = None
+
+    def dark_theme(self) -> bool:
+        """The theme is a dark one (the roster's backgrounds)."""
+        return self.current_theme.dark if self.current_theme else True
 
     def update_subtitle(self) -> None:
         """The ground objects, plus the auto-play delay while the AI plays anyone."""
@@ -2994,7 +2960,8 @@ class FightApp(App):
         Any key or click finishes a running animation first, then does what it does (a click is seen here
         before the screen gets it, and again when it bubbles back up: by then nothing plays).
         """
-        self.board.input_seen(event)
+        if isinstance(event, (events.Key, events.MouseDown)):
+            self.board.input_seen()
         await super().on_event(event)
 
     def action_toggle_motion(self) -> None:
@@ -3520,76 +3487,20 @@ class ScenarioApp(App):
 def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str | None, files: list[str]) -> int:
     """main() for a scenario: `path` (a scenario file; None: the picker), `files` the slot sheets given.
 
-    Missing slots are asked for (ScenarioApp); then the fight's folder is opened, scenario_setup() and FightApp.
+    Missing slots are asked for (ScenarioApp); then the fight's setup (scenario_fight_setup()) and FightApp.
     """
     if path is None:  # the picker
         result = ScenarioApp(args.entries, sheet_options(args.fighters), folder=args.scenarios, tiles=args.tiles).run()
         if not result:
             return 0
         path, files = result
-    sc = R.load_scenario(path)
-    if len(files) > len(sc["slots"]):
-        p.error(f"the scenario has {len(sc['slots'])} slots")
-    presets = set(preset_names(sc))
-    names = [sheet_name(f) for f in files]
-    for f, n in zip(files, names, strict=True):
-        if n is None:
-            R.load(f)  # says why
-        if n in presets or names.count(n) > 1:
-            p.error(f"{n} is already in the scene")
+    sc = scenario_given(p, path, files)
     if len(files) < len(sc["slots"]):
         result = ScenarioApp(fighters=sheet_options(args.fighters), scenario=sc, given=files, tiles=args.tiles).run()
         if not result:
             return 0
         files = result[1]
-    pairs = _scenario_pairs(p, args)
-    creature_dir = new_fight_folder(args.logs)
-    grid = R.load_map(sc["map_path"])
-    session = R.open_fight(creature_dir, grid)
-    try:
-        chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
-            session,
-            sc,
-            files,
-            creature_dir,
-            grid,
-            sides=pairs["sides"],
-            lethal=pairs["lethal"],
-            auto=args.auto,
-            env=args.env,
-        )
-    except ValueError as e:
-        p.error(f"--scenario: {e}")
-    for name in [*pairs["sides"], *pairs["lethal"], *pairs["attitude"], *args.auto]:
-        if R.find_fighter(chars, name) is None:
-            p.error(f"{name!r}: not the name of a fighter in this fight")
-    attitudes = scenario_attitudes(sc, chars, pairs["attitude"])
-    log_path = None if args.no_log else creature_dir / LOG_FILE
-    FightApp(
-        chars,
-        env,
-        args.seed,
-        log_path,
-        creature_dir,
-        sides=sides,
-        lethal=lethal,
-        attitudes=attitudes,
-        auto=auto,
-        delay=DELAY if args.delay is None else args.delay,
-        map_path=map_path,
-        placement=not args.auto_place,
-        zones=zones,
-        tiles=args.tiles,
-        motion=args.motion == "on",
-        callouts=args.callouts == "on",
-        fold_blocked=True,
-        intro=intro,
-        scenario=sc["path"],
-        scenario_name=sc["name"],
-        objectives=OB.defaults(sc),
-        waves=sc["waves"],
-        scenario_state={"refs": refs},
-    ).run()
+    FightApp(**scenario_fight_setup(p, args, sc, files)).run()
     return 0
 
 
@@ -3840,52 +3751,15 @@ def _apply_paths(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
 
 
 def _main_scenario(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """main() with --scenario: the file found, loaded and linted, then run_scenario()."""
-    if args.resume or args.map or args.place or args.zone or args.creature:
-        p.error(SCENARIO_EXCLUSIVE)
-    path = find_scenario(args.scenario, args.scenarios)
-    if path is None:
-        p.error(f"--scenario {args.scenario!r}: no such file, nor a scenario of that name in {args.scenarios}")
-    try:
-        R.load_scenario(path)
-    except SystemExit as e:
-        p.error(f"--scenario: {e}")
-    errors, _ = lint_scenario_file(path)
-    if errors:
-        p.error(f"--scenario {args.scenario!r}:" + "".join(f"\n  {e}" for e in errors))
-    return run_scenario(p, args, path, list(args.files))
+    """main() with --scenario: the file found, loaded and linted (scenario_file()), then run_scenario()."""
+    return run_scenario(p, args, scenario_file(p, args), list(args.files))
 
 
 def main_picker(p: argparse.ArgumentParser, args: argparse.Namespace) -> int | None:
     """The start menu's New scenario: the scenario picker, then its fight (None: no usable scenario, no picker)."""
-    try:
-        args.entries = scenario_entries(args.scenarios)
-    except SystemExit:
-        args.entries = []
-    if any(e["scenario"] is not None and not e["error"] for e in args.entries):
+    if picker_entries(args) is not None:
         return run_scenario(p, args, None, [])
     return None
-
-
-def _default_settings() -> dict:
-    """main(): the settings of a fresh fight (what load_settings() gives back for a resumed one)."""
-    return {
-        "sheets": [],
-        "sides": {},
-        "lethal": {},
-        "attitude": {},
-        "env": "",
-        "auto": [],
-        "delay": DELAY,
-        "map": None,
-        "zones": {},
-        "scenario": None,
-        "scenario_name": None,
-        "objectives": None,
-        "waves": [],
-        "scenario_state": None,
-        "round": 1,
-    }
 
 
 def main() -> int:
@@ -3936,54 +3810,8 @@ def run_target(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
 
 def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """A fight of the sheets and creatures given, or the fight in --resume's folder."""
-    saved = _default_settings()
-    if args.resume:
-        saved = _resume_settings(args)
-    if len(args.files) + len(args.creature) < MIN_FIGHTERS:
-        p.error("need at least two characters")
-    map_path, catalog = _main_map(p, args, saved)
-    grid = R.load_map(map_path)
-    sheets = _main_sheets(p, args)
-    session = _open_main_fight(args, grid)
-    creature_dir = session.folder
-    chars = _main_chars(p, args, session, sheets)
-    log_path = None if args.no_log else fight_log_path(creature_dir)
-    sides, lethal, attitudes = _main_pairs(p, args, saved, chars)
-    ids = {R.fid(c) for c in chars}
-    for name in args.auto:
-        if R.find_fighter(chars, name) is None:
-            p.error(f"--auto {name!r}: not the name of a fighter in this fight")
-    auto = {n for n in saved["auto"] if n in ids} | set(by_fighter(chars, dict.fromkeys(args.auto)))  # a saved
-    # fighter no longer here is dropped
-    zones = _main_zones(p, args, saved, grid, chars=chars, sides=sides)
-    _main_place(p, args, chars, grid)
-    FightApp(
-        chars,
-        args.env or ",".join(sorted(session.state.env)),
-        args.seed,
-        log_path,
-        creature_dir,
-        sides=sides,
-        lethal=lethal,
-        attitudes=attitudes,
-        auto=auto,
-        delay=saved["delay"] if args.delay is None else args.delay,
-        map_path=map_path,
-        placement=not args.auto_place,
-        zones=zones,
-        maps=catalog,
-        maps_folder=args.maps,
-        tiles=args.tiles,
-        motion=args.motion == "on",
-        callouts=args.callouts == "on",
-        fold_blocked=True,
-        scenario=saved["scenario"],
-        scenario_name=saved["scenario_name"],
-        objectives=saved["objectives"],
-        waves=saved["waves"],
-        scenario_state=_scenario_state(session, saved, reset=args.reset),
-    ).run()
+    """A fight of the sheets and creatures given, or the fight in --resume's folder (fight_setup())."""
+    FightApp(**fight_setup(p, args)).run()
     return 0
 
 
