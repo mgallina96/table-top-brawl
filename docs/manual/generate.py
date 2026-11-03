@@ -181,6 +181,7 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "MapPane",
     "WorldApp",
     "TendScreen",
+    "JournalScreen",
     "PeaceApp",
     "TalkScreen",
 ]

@@ -287,6 +287,21 @@ def world_screen(work: Path) -> FW.WorldApp:
     return FW.WorldApp(chron, tiles="dark")
 
 
+def journal(work: Path) -> FW.WorldApp:
+    """Harbor County with Night Shift under way: the back alley won (Zoie Ross joined), the park pending."""
+    world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
+    picks = [C.entry({"sheet": sheet(n)}, paths.DATA) for n in ("Aida Grassi", "Pete Rammer")]
+    chron = W.Chronicle.start(work / "chronicle", world, picks, seed=SEED)
+    arcs = {"night_shift": {"step": "alley", "since": 0, "history": [], "ending": None, "stalled": False}}
+    at = {"map": "city", "cell": [4, 4]}
+    chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"at": at, "arcs": arcs}, "notes": []})
+    if why := chron.do({"op": W.ENTER, "entry": "alley_mouth", "fighters": chron.living()}):
+        raise SystemExit(why)
+    statuses = {n: chron.fresh(n) for n in chron.state["current"]["fighters"]}
+    chron.record_place({"side": "players", "result": "win", "text": "the dogs are done"}, statuses, {})
+    return FW.WorldApp(chron, tiles="dark")
+
+
 def peace_place(work: Path) -> F.FightApp:
     """Harbor County's Lantern in peace: Aida Grassi and Zoie Ross walked in (the party put at the Lantern's door)."""
     world = W.load_world(by_name("Harbor County", R.WORLDS_PATH))
@@ -950,6 +965,14 @@ RECIPES += [
     ),
 ]
 RECIPES += [Recipe("world-screen", "Harbor County's world screen after three moves", world_screen)]
+RECIPES += [
+    Recipe(
+        "journal",
+        "the journal on Harbor County's world screen: Night Shift with the alley won and the park pending",
+        journal,
+        steps=[Press("j"), Wait(lambda app: isinstance(app.screen, FW.JournalScreen), "the journal")],
+    )
+]
 RECIPES += [
     Recipe(
         "peace",
