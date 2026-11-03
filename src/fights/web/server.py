@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     port = args.port or free_port(host)
     url = f"http://{lan_address()}:{port}/?token={viewer.token}" if args.lan else f"http://{LOCAL}:{port}/"
     print(url, flush=True)  # noqa: T201  the command line says where it serves
-    config = uvicorn.Config(viewer.app(), host=host, port=port, log_level="warning", ws="websockets")
+    config = uvicorn.Config(viewer.app(), host=host, port=port, log_level="warning", ws="websockets-sansio")
     server = uvicorn.Server(config)
     if not args.no_browser:
         threading.Thread(target=_open_when_up, args=(server, url), daemon=True).start()
