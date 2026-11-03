@@ -17,7 +17,6 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
 
-pytestmark = pytest.mark.tui_fight
 
 JAB = {"attack": 9, "defense": 5, "damage": 3}  # a hit for 3
 SIDES = {"A": "players", "B": "dogs", "C": "players"}

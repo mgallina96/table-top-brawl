@@ -16,7 +16,6 @@ from fights.ui import mapview as MV
 from test_fight import choose, drive, on_map
 from fight_harness import settled, until
 
-pytestmark = pytest.mark.tui_fight
 
 MOLOTOV = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
            "inflicts": ["burning"]}  # fmt: skip

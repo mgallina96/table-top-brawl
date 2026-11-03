@@ -63,12 +63,19 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   hover the renderer draws (a move that doesn't change the hovered component sends nothing), a wheel turn scrolls a
   list or a scroll pane three lines without moving its highlight. A list follows its highlight as Textual's does.
 - **Sessions** are kept by id (the tab's session storage) and dropped after an hour unused, so a reload resumes.
-- **`fight --web`** serves `StartMenu(only_menu=True)`: a choice that would leave the menu says "<what> isn't in the
-  web version yet: run `uv run fight` for it" (a warning) and stays. A wave that moves a screen narrows that.
+- **`fight --web`** serves the play loop (`fights.present.loop.PlayLoop`): the start menu, then what it chose in the
+  same tab (a new fight with its map picker and placement, the scenario picker and its slots, a fight folder's
+  resume), then the menu again, read afresh, an error on its message line (`Program.next()`: the session swaps its
+  stack for the next screen when the screens end). A choice it can't play yet (a tournament, a campaign, a world, a
+  chronicle and their folders: `PlayLoop.playable()`, the menu's `refuse`) says "<what> isn't in the web version
+  yet: run `uv run fight` for it" (a warning) and stays. `StartMenu(only_menu=True)` (`server.start_menu()`) is the
+  menu alone, for a host with no loop. The loop's app-level keys follow where it is: the menu's ctrl+q quits the
+  program, a fight's closes the fight (its own binding) and brings the menu back.
 - **`fight --web` with a fight** (`web-fight`): `run_web()` builds the fight's setup once from the command line
   (`web_setup()`: its errors are `p.error()`'s, before anything is served) and serves `FightProgram`; the first tab
-  gets that setup, every other tab a new one (its own fight folder), so two tabs never share a session. A tournament,
-  a campaign, a world, the DM or a scenario with slots left prints the not-here-yet line and exits 1. The fight's
+  gets that setup, every other tab a new one (its own fight folder), so two tabs never share a session. A scenario
+  with slots left serves `ScenarioFight` (its slot screen, then the fight; `SlotsToFill` from `web_setup()`). A
+  tournament, a campaign, a world or the DM prints the not-here-yet line and exits 1. The fight's
   ctrl+q is its own `close_fight` (the log file closed, the round written to narration.txt), not the hosts' `quit`.
 
 ## The map (web-mapview)

@@ -328,3 +328,54 @@ Part 3 (FightApp on the presenter, as the design intends; the user chose to fini
   tests and the thirteen fight shots are the proof the screen didn't change: shot with this branch and with
   origin/main's code, every cell and its style are equal (the committed SVGs already differed from main's own output
   for most of them before this change).
+
+Part 4 (the remaining dialogs and the scenario screens as presenters, the tests on the harness, the play loop):
+
+- **Every fight dialog is a presenter** (`fights.present.fight.screens`: `MapPick`, `Placement`, `Sides`, with
+  `RosterDialog`, `Spawn`, `TargetPick`, `SceneTags`), pushed by FightPresenter through its context and drawn by
+  FightApp through the adapter (`FightApp.push_dialog()`): the native `PlacementScreen`, `MapPickScreen`,
+  `SidesScreen` and `RosterScreen` are gone, their names now the adapter's screen classes (`FightDialog`, one class per
+  dialog shown, since a view's ids follow the fight: a row per fighter on the sides screen). A dialog's events draw
+  the fight below at once (`FightDialog.deliver()`); placement's map is a `kit.Map` over its own `MapState` (`z` its
+  zone through `MapState.on_z`), its legend under it, in a `pane`-class pane lit while the map has the focus. A
+  dialog with a fight answers `?` itself (`FightDialog.action_keys()`: its keys first, then the fight's groups), since
+  the fight's priority `?` is the fight presenter's and the top presenter routes the keys; in Textual FightApp's own
+  `?` still answers first. The match's and the step's sides screens are the `Sides` presenter with the locked sides
+  (`locked`, `locked_note`, `on_ai`): their screens' widgets carry the fighters' ids as names, as the native ones did.
+- **`KeysScreen` is `KeysPresenter` drawn** (a `PresenterModal` whose stylesheet covers 40 groups); every app that
+  pushes `F.KeysScreen(groups)` (the start menu, the tournament, the campaign, the world, peace, saves) gets it.
+- **ScenarioApp is a PresenterApp over `ScenarioProgram`** (`fights.present.scenario`: `ScenarioPick`, `Slots`). The
+  panes' arithmetic (`ScenarioPanes.fit()`'s) is the view's, from the screen's size; the map pane is a titled pane
+  holding a text (it never takes the focus). The slot screen's Enter ends the program with (scenario path, sheets),
+  as the native one ended its app (a campaign's and a world's too), not a pop back to the picker. `F.SlotScreen(sc,
+  options, given, back=)` still builds the screen a native app pushes: a `ViewScreen`, whose class is made per
+  presenter from its first view (a slot each), so not `screen_for()`, whose class is per presenter class; the
+  adapter's `screen_class()` now keys its cache by the stylesheet too, and `PresenterApp.screen_of()` lets an app
+  draw some presenters with its own classes (ScenarioApp: `ScenarioPickScreen`, `SlotScreen`). In Textual Enter in a
+  slot's open list is the list's (`SlotScreen.action_present()` steps aside: Textual's overlay holds its highlight),
+  where on the hosts that keep the overlay's highlight `Slots.action_start()` picks in the open list itself.
+- **The tests moved through a compatibility layer, not one by one.** `tests/fight_harness.py` gives the old tests'
+  shape on the harness: `RecordingFight` (FightPresenter from FightApp's arguments, with `logged` and `notes`, and
+  `run_test()` yielding a `HarnessPilot`), `press()` / `settled()` / `until()` / `start()` / `click()` taking either
+  pilot (Textual's: tests/tui.py's), `query_one("#id")` giving a `View` of the part or the component drawn under that
+  id with the widget's interface (a list's `highlighted = i` reported as the list reports it; a static's `render()`; a
+  map's MapState; the layout's `region`, `size`, `display`), `app.screen` the presenter on top, `ManualTimers` on the
+  harness's clock. So most test bodies didn't change; `.scratch/web-fight/port.py` did the mechanical part (imports,
+  markers, the screens' classes to their presenters). On the harness a motion's frames fall due one by one, as in
+  FightApp (`whole_motion` off); `until()` runs the workers, then the clock a timer at a time, so a test that waited
+  real time (the AI's motion and delay) reads the harness's clock. The AI-worker tests no longer sleep (the flaky
+  `TestAutoplay::test_a_result_that_lands_after_a_pause_is_dropped` is one: on the harness the worker runs when the
+  test says). Counts in `docs/dev/testing.md`.
+- **The play loop is a Program that goes on**: `Program.next(value)` (None by default: the end) is asked by the web
+  host and the harness whenever the screens end (a presenter's `ctx.exit()`, the app-level `quit`); `PlayLoop`
+  (`fights.present.loop`) answers the menu's choice's first screen, the scenario's fight after its slots, the menu
+  again after a fight (its app-level keys follow where it is: a fight has none, its own ctrl+q closes it). The start
+  menu's `refuse` hook says what the host can't play (the tournaments, campaigns, worlds and their folders keep
+  web-shell's notification); `choice_args()` and `errors_raised()` moved from `ui/fight/start.py` (re-exported).
+  `fight --web --scenario` with slots to fill serves `ScenarioFight` (the slot screen, then the fight).
+- **What parity found, fixed generically and small** (the other implementer's modules): the layout engine measured an
+  option list's auto height at its width less two (its options wrap at the full content width), a Static's
+  `content-align` was vertical only, a pane's `focus_style` is its `:focus-within` (the log's tint), the kit takes
+  `background-tint`. The fight's `OptionList:focus` rule (FIGHT_CSS) no longer borders a compact select's open list
+  (`SelectOverlay:focus { border: none }`): the renderer draws it as Textual draws a compact one, and no shot shows
+  it. The fight presenter's first focus is the log (FightApp's `AUTO_FOCUS`), behind a map picker or placement.

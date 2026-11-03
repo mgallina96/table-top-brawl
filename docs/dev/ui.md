@@ -11,8 +11,11 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
   the logic touches on a screen goes through the host's side named on `FightLogic` (`part(id)`, `apply_layout()`,
   `later()`, `in_worker()`, the dialogs' `open_*()`); the parts (`fights.present.fight.parts`) are what the view
   reads. `FightApp` keeps Textual's side: the fight's Textual bindings (`KEY_GROUPS`, so an owner's `BINDINGS` and
-  `check_action()` join them as before), the theme's tileset, the keys screen, the dialogs (still `ModalScreen`s,
-  pushed by its `open_*()`), the clipboard of a selection.
+  `check_action()` join them as before), the theme's tileset, the clipboard of a selection, and the dialogs' Textual side:
+  every dialog is a presenter of `fights.present.fight.screens` drawn by the adapter (`push_dialog()`; `FightDialog`
+  draws the fight below after each of the dialog's events), and `KeysScreen` is `KeysPresenter` drawn. `ScenarioApp`
+  is a `PresenterApp` over `ScenarioProgram`; `F.SlotScreen(sc, options, given, back=)` is still what a native app
+  (a campaign, a world) pushes, and its Enter ends that app with the scenario and the sheets.
 - **The compatibility layer for the subclass apps.** `MatchApp`, `StepApp`, `PlaceApp` and `PeaceApp` (and the
   tests) still read and write the fight on the app: `FightApp` forwards every `FightLogic` name (`FIGHT_STATE`: a
   forwarder per method and property, which draws the screen after the call) and any other name the presenter holds

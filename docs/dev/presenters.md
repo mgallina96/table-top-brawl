@@ -136,7 +136,16 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   [ui.md](ui.md)), and the parity tests compare the adapter's cells with the renderer's. The dialogs
   (`fights.present.fight.screens`): `TargetPick`, `SceneTags` and `Spawn` are drawn by the adapter in FightApp
   (`F.TargetScreen`, `F.EnvScreen`, `F.SpawnScreen` are their screens) and pushed by the fight presenter on the web;
-  `RosterDialog` only on the web and in the harness so far (FightApp keeps its `RosterScreen`). The footer shows a focused map's own keys (MapView's) first, as
+  `RosterDialog` only on the web and in the harness in part 3. Part 4: every dialog is a presenter, `MapPick`,
+  `Placement` (a `kit.Map` over its own MapState; `MapState.on_z` makes `z` its zone) and `Sides` too, drawn in
+  FightApp by `push_dialog()` (a screen class per dialog shown: the sides screen's ids follow the fight); a dialog
+  over the fight answers `?` itself (`FightDialog.action_keys()`: its keys, then the fight's); `F.KeysScreen` is
+  `KeysPresenter` drawn; the scenario picker and the slot screen are `ScenarioPick` and `Slots`
+  (`fights.present.scenario`, their program `ScenarioProgram`), which `ScenarioApp` draws (`PresenterApp.screen_of()`:
+  an app's own screen classes for some presenters; `screen_class()` is cached per stylesheet, so a presenter whose
+  ids follow its data gets a class per shape). `Program.next(value)`: a program that goes on once its screens end
+  (the web host and the harness ask it on every exit; `fights.present.loop.PlayLoop`, the web's play loop), and the
+  start menu's `refuse` hook (what a host can't play of the menu's choices). The footer shows a focused map's own keys (MapView's) first, as
   Textual's does. A border title is Textual markup in FightApp (`[cost]` is a tag and goes): the presenter reads its
   titles the same way (`markup_plain()`), and gives them to the adapter as written (`markup_titles`). `focused_component()` is built from the parts for the list, the selectors,
   the map and the logs, so routing a key builds no extra view.
