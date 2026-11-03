@@ -61,8 +61,9 @@
   fight's `Log`
 - [ ] 3.3 `PlaceApp` and `PeaceApp` as presenter apps (constructors and attributes kept; `place_app()`,
   `resumed_place_app()`, `encounter_app()` build them as before); the `HOOKS` and `FIGHT_STATE` entries only they and
-  `FightSaves` used removed; if `web-campaign-tournament` is already archived, the shared ones and the forwarding too,
-  and a test that `FightPresenter` has no `HOOKS` left and `FightApp` no forwarded attribute
+  `FightSaves` used removed, and the shared ones with them: `HOOKS`, `FIGHT_STATE`, the forwarding and the
+  unlisted-write check deleted (`web-campaign-tournament` landed first), and a test that `FightPresenter` has no
+  `HOOKS` left and `FightApp` no forwarded attribute
 - [ ] 3.4 Tests, one per scenario: a word with the barman as before
 
 ## 4. The world's loop
@@ -72,16 +73,19 @@
   app per answer with its signature kept
 - [ ] 4.2 `PlayLoop` learns the world: New world (the world picker, the party picker, `Chronicle.start()`, `set_auto()`),
   a chronicle's Resume and `l`, the world screen's ctrl+q back to the menu; `fight --web` with `--world`, `--resume` of
-  a chronicle, `--dm` (`DMProgram` on a server of its own, `DM.leave()` for each DM session on shutdown); only
-  tournaments and campaigns keep the not-here-yet line and status 1
+  a chronicle, `--dm` (`DMProgram` on a server of its own, `DM.leave()` for each DM session on shutdown); the
+  not-here-yet line, its notifications and its status 1 removed from the play loop and `fight --web` (no choice or
+  flag is left that says it)
 - [ ] 4.3 Tests, one per scenario (`tests/test_web_world.py`): Ashford in a tab, into the bar and back in one tab, New
   world from the menu, back to the menu, the DM's own address, a closed tab is a closed terminal, back at the table,
   two tabs on one chronicle, the DM in a terminal and the players in a browser, the DM loads under the players' tab,
   two tabs race, a move in a fresh interpreter, no console to open, a place added from the browser, a world is here, a
-  chronicle's saves from the menu, a world on the command line; `web-fight`'s and `web-shell`'s scenarios of these
-  requirements (two sheets in a tab, a scenario's slots first, a tournament on the command line, two sheets and a
-  wolf, a fight then the menu, the cup still waits, the home in a tab, not here yet, a fight is here) still green; the
-  chronicles scenarios the DM moved the party and a lost race still green
+  chronicle's saves from the menu, a world on the command line, the world doesn't wait, nothing not here yet;
+  `web-fight`'s and `web-shell`'s kept scenarios of these requirements (two sheets in a tab, a scenario's slots first,
+  two sheets and a wolf, a fight then the menu, the home in a tab, a fight is here, a campaign is here) still green,
+  and `web-campaign-tournament`'s tests of the world's not-here-yet lines (a world on the command line's status 1,
+  the world still waits, not here yet) dropped; the chronicles scenarios the DM moved the party and a lost race still
+  green
 
 ## 5. The tests to the harness
 
@@ -115,10 +119,9 @@
 - [ ] 7.4 Docs: `docs/manual/worlds.md` (a world in the browser, the save keys there), `docs/manual/dm.md` ("The DM
   app: a second terminal" gains the browser: `fight --web --dm` on its own server, the players and the DM on other
   devices with `--lan`, a closed tab freeing `D` a minute later, `E` from a browser), `docs/manual/command-line.md`
-  (`fight --web` with `--world`, `--dm`, a chronicle's `--resume`; the not-here-yet exit only for tournaments and
-  campaigns) and `uv run python docs/manual/generate.py`; `docs/dev/presenters.md` (the scoped bindings,
+  (`fight --web` with `--world`, `--dm`, a chronicle's `--resume`; no not-here-yet exit left) and `uv run python docs/manual/generate.py`; `docs/dev/presenters.md` (the scoped bindings,
   `binding_live()`, `Submitted`, the watch, the progress worker, `launch()`, `Attached`, the world's modules, the hooks
-  removed and which are left for the last wave-5 change); `docs/dev/web.md` (table play: a session per tab, nothing
+  removed and the compatibility layer gone); `docs/dev/web.md` (table play: a session per tab, nothing
   shared but the files, `ChronicleWatch`, the DM's server and its heartbeat, `E` on the web host, what bit);
   `docs/dev/ui.md` (where the world's logic lives now, the apps as shells); `docs/dev/testing.md` (the counts per
   screen before and after, the world's harness fixtures, the adapter tests kept and why); the roadmap's wave 5 row and

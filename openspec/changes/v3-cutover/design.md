@@ -57,7 +57,7 @@ Wave 8 of `next_features/10_web_v3_roadmap.md`. What the earlier waves leave beh
 
 ## Decisions
 
-**The gate is a task, not a check.** Task 0.1 reads the parity table: every row (seven, once wave 7 merged the
+**The gate is a task, not a check.** Task 0.1 reads the parity table: every row (seven, once wave 7b merged the
 editor's two) with "yes" in all of Presenter, Looks (signed off), Tests on presenters, Browser smoke and Speed, and the
 sign-off date of each side-by-side page. If one is missing the change stops there and says which. No test encodes the
 table: it is the user's sign-off, not a property of the code.
@@ -99,9 +99,9 @@ DM CLI. The `F.` and `E.` aliases in the tests become the modules that now hold 
 (`fights.present.fight`, `fights.present.editor`, `fights.present.map`, ...). No re-export module is kept: the waves'
 re-exports existed for the Textual side and the tests; both change in this commit.
 
-**`src/fights/ui/` goes whole.** After wave 7 it holds the adapter, the Textual widgets the adapter draws with
-(`MapView`, `FittedMap`, `Tick`, `TickList`, `StripLog`, `Selector`, the editor's and the fight's widgets), and
-re-exports. Deleting the package is the clearest statement of the cut-over, and `tests/test_layout.py` keeps it gone.
+**`src/fights/ui/` goes whole.** After wave 7b (`web-editor-scenarios`, which removed the kit's `Native` slot and the
+editor's hooks) it holds the adapter, the Textual widgets the adapter draws with (`MapView`, `FittedMap`, `Tick`,
+`TickList`, `StripLog`, `Selector`, the editor's and the fight's widgets), and re-exports. Deleting the package is the clearest statement of the cut-over, and `tests/test_layout.py` keeps it gone.
 `fights.engine.settings`' table of module locations to retarget loses its `fights.ui.mapview` and `fights.editor`
 rows (their paths live in `fights.present` now, or are read from `paths`).
 
@@ -136,7 +136,7 @@ non-empty PNG of the right size; it carries `web`.
 (`fights.present.keys.Binding`, the presenters' `BINDINGS`, `KEY_GROUPS`, `PANELS`) instead of Textual's `App` and
 `Binding`; the generated `keys.md` must come out the same but for the command palette's row (ctrl+p), which goes.
 
-**The tests.** The adapter's tests (every test still marked `tui_fight` or `tui_editor` after wave 7, listed in task
+**The tests.** The adapter's tests (every test still marked `tui_fight` or `tui_editor` after wave 7b, listed in task
 0.3 from `uv run pytest --collect-only -q -m "tui_fight or tui_editor"`) are deleted: each proves something only the
 Textual side drew. One that proves something the browser does too is moved to the harness or the `web` smoke tests
 instead, named in `docs/dev/testing.md`. The markers `tui_editor` and `tui_fight` leave `pyproject.toml`; with

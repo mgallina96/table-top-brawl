@@ -1,21 +1,20 @@
 ## 0. Before starting
 
-- [ ] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor, the map painter, the world
-  placer), `src/fights/present/editor/` and `src/fights/present/map/` as waves 6 and 3 left them, the `Native` slot
-  and the hooks in `src/fights/editor.py`, and the thirteen map-side modules of `src/fights/ui/editor/` (`maps.py`,
-  `legend.py`, `layers.py`, `tiles.py`, `scenarios.py`, `scenario_rating.py`, `tournaments.py`, `campaigns.py`,
-  `worlds.py`, `world_placer.py`, `world_groups.py`, `world_arcs.py`, `npcs.py`, `mappick.py`); check which of the
-  map-side docs (`MapDoc`, `ScenarioDoc`, ...) wave 6 already moved, and whether `web-fight` added an option's tooltip
-- [ ] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), check that they
-  are the map side's 196 of design.md's table, and keep the list in `.scratch/web-editor-maps/`
-- [ ] 0.3 If the user chose to split the wave (design.md's first open question): sections 2 and 3 with the kit of
-  section 1 are the first change, sections 4 and 5 the second, and `Native` and the hooks (6.1) go in the second
+- [ ] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor, the map painter),
+  `src/fights/present/editor/` and `src/fights/present/map/` as waves 6 and 3 left them, the `Native` slot and the
+  hooks in `src/fights/editor.py`, and the map and tileset modules of `src/fights/ui/editor/` (`maps.py`,
+  `legend.py`, `layers.py`, `tiles.py`) with what the ten native modules of wave 7b import from them; check which of
+  the map-side docs (`MapDoc`, `TilesetDoc`, ...) wave 6 already moved, and whether `web-fight` added an option's
+  tooltip
+- [ ] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), check that the
+  map side's are design.md's 196 and that this change's are its 76 (the "Moves here" column), and keep both lists in
+  `.scratch/web-editor-maps/`
 
 ## 1. The kit
 
 - [ ] 1.1 `fights.present.kit`: `Input`'s `max_length`, `suggestions` and `valid_range`; an `OptionList` option's
-  `tooltip`; `CodeEditor`'s `soft_wrap`; `Map`'s `bindings` and `fit`; a component's `report_size`; `Native` removed;
-  events `Sized` (and `Changed` carrying validity)
+  `tooltip`; `Map`'s `bindings` and `fit`; a component's `report_size`; events `Sized` (and `Changed` carrying
+  validity); `Native` kept
 - [ ] 1.2 `behave`: `max_length`, the suggestion (case-insensitive, `right` at the end takes it), the range's
   validity, an option row's tooltip on hover; `keys.route()`: a focused map's owner bindings before `MAP_BINDINGS`,
   `map.<action>` to the map's own action; `fit` on `MapState` (the window from the content size, the cursor kept on
@@ -24,26 +23,24 @@
   resize, from the layout engine in the web host and the harness, two layout passes at most per event; a focused
   component scrolled into view
 - [ ] 1.4 The adapter: `Input` with `max_length`, `SuggestFromList` and `Integer`; an option's tooltip (as
-  `PeopleList` does); a soft-wrapped `TextArea`; a `MapView` with the owner's bindings; `Native` and the form registry
-  removed
-- [ ] 1.5 The renderer: a suggestion drawn dim, an input drawn `-invalid`, an option's tooltip; the protocol's code
-  region with `wrap` (one minor version up), the client's CodeMirror `lineWrapping`; rebuild and commit the bundle
+  `PeopleList` does); a `MapView` with the owner's bindings; `Native` and the form registry kept for the four native
+  forms
+- [ ] 1.5 The renderer: a suggestion drawn dim, an input drawn `-invalid`, an option's tooltip
 - [ ] 1.6 Tests, one per scenario: an input's options in Textual, a suggestion taken, two characters at most, out of
   range, a row's tooltip (parity: Textual's widget and `behave` with the same keys), the placer's z and v, a fitted
-  window, beside then above, the placer scrolled to the top (harness and adapter), a wrapping region (`web`,
-  Chromium); the kept ones (a pane's title, a map in Textual, forty nodes, letters in a number, an edit reaches the
-  presenter, a stale edit dropped, Esc from the text) still pass
+  window, beside then above, the placer scrolled to the top (harness and adapter, on a presenter of the tests' own);
+  the kept ones (a pane's title, a map in Textual, a native widget kept, forty nodes, letters in a number) still pass
 
-## 2. The map side's model out of Textual
+## 2. The map and tileset model out of Textual
 
-- [ ] 2.1 `fights.present.editor`: the map-side docs and their undo where wave 6 left them (`MapDoc`, `ScenarioDoc`,
-  `TournamentDoc`, `CampaignDoc`, `WorldDoc`, `TilesetDoc`, `_SourceDoc`, `_WholeDocUndo`), `layers.py` whole, and
-  every module-level function and table of the thirteen modules (design.md's list), re-exported where they were (the
-  re-export test lists the names)
-- [ ] 2.2 The overlays as pure functions over `map_text()`: `paint_text()`, `placer_text()`, `world_placer_text()`,
-  `pick_text()`, drawing what `MapPainter.draw()`, `ScenarioPlacer.draw()`, `WorldPlacer`'s and `PickMap`'s draw today
-- [ ] 2.3 The lints on the model (map, scenario, tileset, tournament, campaign, world), replacing wave 6's map-side
-  lint hook in `blocking_errors()`
+- [ ] 2.1 `fights.present.editor`: `MapDoc`, `TilesetDoc` and their undo where wave 6 left them (`_SourceDoc`,
+  `_WholeDocUndo`), `layers.py` whole, and every module-level function and table of `maps.py`, `legend.py` and
+  `tiles.py` (design.md's list), re-exported where they were (the re-export test lists the names); `FittedMap` stays
+  in `maps.py` for wave 7b's native placers
+- [ ] 2.2 The painter's overlays as a pure function over `map_text()`: `paint_text()`, drawing what
+  `MapPainter.draw()` draws today
+- [ ] 2.3 The map and tileset lints on the model, replacing their part of wave 6's map-side lint hook in
+  `blocking_errors()` (the other kinds' part kept)
 
 ## 3. Maps and tilesets on the presenter
 
@@ -62,97 +59,63 @@
   a cost changed, a taken glyph, the pressure plate's effects, a risk digit, a level added, a table's colour, a tile's
   glyph is two characters, a new map, a map too small for walls, a map a scenario uses
 
-## 4. Scenarios on the presenter
+## 4. The Textual editor with the map and tileset forms from the presenter
 
-- [ ] 4.1 The scenario area: the fields, the briefing (`CodeEditor` with `soft_wrap`), the status line, the placer (a
-  `Map` with the placer's bindings, `drags` while zoning, `z` / `y` / `x` by two corners or a drag), the entry list,
-  the entry's, objective's and wave's fields (the sides with `suggestions`, an objective's `who` as a
-  `SelectionList`), the body beside or above the list from `Sized` (`fit_scenario_body()`'s rule), undo and redo
-- [ ] 4.2 The rating: a context timer of `DELAY`, a worker with progress, the cache, `gen`; `render_difficulty()` in
-  the right column
-- [ ] 4.3 The pickers (`PickScreen`, `PresetPickScreen`, `ObjectPickScreen`) on wave 6's pick presenter; the New
-  scenario dialog; New, Copy, Delete, Apply JSON of a scenario
-- [ ] 4.4 Tests, one per scenario: a slot added, a zone by a drag, a side suggested, rated for two, an edit while
-  rating
+- [ ] 4.1 `src/fights/editor.py`: the `map` and `tileset` `Native` components and their registration removed, the
+  map and tileset forms' calls of the hooks replaced by the areas' writes (the hooks kept for the scenario,
+  tournament, campaign and world forms and the map picker); `map_form`, `tileset_doc`, `tile_sel` as properties over
+  the model and the areas
+- [ ] 4.2 `src/fights/ui/editor/`: `maps.py` (but `FittedMap`), `legend.py`, `layers.py` and `tiles.py` reduced to
+  re-exports; `panes.py`'s `EDITOR_PANELS` rows of these forms (`M` on a map, `g`, `T`, `R`) moved to the
+  presenter's `PANELS`, the native forms' rows (`M` on a scenario or a world, `e`, `d`, `b`, `p`) kept;
+  `docs/manual/generate.py`'s `EDITOR_MODULES` and `EDITOR_SCREENS` read the painter's owner bindings from the
+  presenter (the key reference unchanged)
+- [ ] 4.3 `docs/manual/screenshots.py`: the steps of `map-painter`, `map-levels`, `legend-effects` and
+  `tileset-editor` through the presenter (`select_level()`, `legend_more()`, `tile()`), the pictures unchanged
+- [ ] 4.4 Tests, one per scenario: the same pictures (the fourteen editor shots, ids normalised), a map's form in the
+  shell, a map edit marks the tree, a tileset from the presenter; the highlight follows the presenter still passes;
+  and the adapter tests of design.md (the painter drawn by a `MapView`, the legend dialog)
 
-## 5. Tournaments, campaigns, worlds and the map picker on the presenter
+## 5. The tests onto the harness
 
-- [ ] 5.1 The tournament area: the fields, the entrants list with a tooltip per row, the buttons, the rounds with
-  their extra turns (`valid_range` 0 to `HIGH_RISK_MAX`), the lines; the participant and round pickers (dimmed
-  options); New, Copy, Delete
-- [ ] 5.2 The campaign area: the fields, the step choice and its fields and rows, the endings; the step scenario
-  picker; New, Copy, Delete
-- [ ] 5.3 The world area: the fields, the roster, the start, the maps one at a time, the world placer (a `Map` with
-  its bindings, the `making` state machine with its pickers in turn, one `edit()` at the end), the details, the
-  unplaced, `fit_body()`'s rule from `Sized`, the groups (`GroupFields`), the people (`NpcSection`), the stories
-  (`ArcSection`), the map file and far map pickers, `open_record()` for `--open`; New, Copy, Delete
-- [ ] 5.4 The map picker (`MapPickScreen`) as a modal presenter: the map with its marks numbered, cell and zone mode,
-  Enter, a click, a drag, Esc; dismissed with the cell, the zone or None
-- [ ] 5.5 Tests, one per scenario: the Back Alley Cup's rounds, extra turns out of range, a fighter already in, the
-  park step, the start put on the map, a person added, a story added, To town re-zoned by a drag
+- [ ] 5.1 Move the maps' and tilesets' 76 tests one for one (design.md's table, the "Moves here" column:
+  `test_editor.py` 34, `test_editor_records.py` 2, `test_panel_keys_editor.py` 3, `test_editor_settings.py` 2,
+  `test_editor_levels.py` 18, `test_editor_rules.py` 4, `test_editor_tilesets.py` 11, `test_editor_rest.py` 2), same
+  names and assertions, no marker; `test_panel_keys_editor.py`'s `every row was seen` over the presenter's `PANELS`
+  and `panes.py`'s remaining rows
+- [ ] 5.2 Test, one per scenario: no map or tileset test left in Textual; the counts before and after per file in the
+  roadmap's wave 7a notes (at least as many on presenters; wave 7b's 119 still `tui_editor`)
 
-## 6. The Textual editor without native forms
+## 6. The web
 
-- [ ] 6.1 `src/fights/editor.py`: the `Native` components, the form registry and the hooks (`show_problems()`,
-  `show_side()`, `show_help()`, `set_subtitle()`, `tree_added()`, `tree_removed()`, `tree_cursor()`, `opened()`,
-  `cleared()`) removed; the attributes the tests and the recipes read (`map_form`, `scenario_form`, `world_form`,
-  `tileset_doc`, `tile_sel`, `entry`, ...) as properties over the model and the areas
-- [ ] 6.2 `src/fights/ui/editor/`: the thirteen modules reduced to re-exports; `panes.py`'s map-side `EDITOR_PANELS`
-  rows (`M`, `g`, `e`, `d`, `b`, `p`, `T`, `R`) moved to the presenter's `PANELS`; `docs/manual/generate.py`'s
-  `EDITOR_MODULES` and `EDITOR_SCREENS` read the presenters' bindings and the maps' owner bindings (the key reference
-  unchanged)
-- [ ] 6.3 `docs/manual/screenshots.py`: the editor recipes' steps through the presenter (`select_level()`, the step
-  choice's value, `world_on_city()`'s focus and `scroll_to()`, `legend_more()`, `tile()`, `select_entry()`), the
-  pictures unchanged
-- [ ] 6.4 Tests, one per scenario: the same pictures (the fourteen shots, ids normalised), a map's form in the shell,
-  a map edit marks the tree, a drag on the placer in Textual, no native form left; the highlight follows the presenter
-  still passes; and the adapter tests of design.md (the painter drawn by a `MapView`, the legend dialog, the
-  briefing's `TextArea` applied, a picker, the world form's `scroll_to()`)
+- [ ] 6.1 `editor --web`: maps and tilesets open; the not-here-yet text and notifications narrowed to scenarios,
+  tournaments, campaigns and worlds (`--open` still notifies); the client's guard for ctrl+z and ctrl+y outside a
+  client-edited text; rebuild and commit the bundle
+- [ ] 6.2 Tests (`tests/test_editor_presenter.py`, `tests/test_web_editor.py`), one per scenario: the painter after a
+  field, undo stays in the page (`web`), a fresh interpreter paints a map, a scenario not here yet, new scenario not
+  here yet; the kept ones (the first action in a tab, quitting with nothing unsaved, from a field to the tree, export
+  stays in the page, a fresh interpreter edits a record, a map moved in the browser) still pass, and wave 6's tests
+  of a map and New map not here yet replaced by the scenario ones
 
-## 7. The tests onto the harness
+## 7. Parity, speed and docs
 
-- [ ] 7.1 Move the map side's 195 tests one for one (design.md's table: `test_editor.py`, `test_editor_records.py`,
-  `test_panel_keys_editor.py`, `test_editor_settings.py`, `test_editor_attitudes.py`, `test_editor_world_placer.py`,
-  `test_editor_levels.py`, `test_editor_tournaments.py`, `test_editor_rules.py`, `test_editor_tilesets.py`,
-  `test_editor_roads.py`, `test_editor_campaigns.py`, `test_editor_worlds.py`, `test_editor_peace.py`,
-  `test_editor_npcs.py`, `test_editor_dm.py`, `test_editor_arcs.py`, `test_editor_rest.py`, `test_editor_night.py`,
-  `test_editor_roam.py`), same names and assertions, no marker; `test_panel_keys_editor.py`'s `every row was seen`
-  over the presenter's `PANELS` for every kind
-- [ ] 7.2 `tests/tui.py`: the editor's tree helpers kept for the adapter tests only
-- [ ] 7.3 Test, one per scenario: no map-side test left in Textual; the counts before and after per file in the
-  roadmap's parity table note (at least as many on presenters; 311 `tui_editor` before wave 6)
-
-## 8. The web
-
-- [ ] 8.1 `editor --web`: every kind opens; the not-here-yet text and notifications removed; `--open world:NAME[/ID]`
-  through `open_record()`; the client's guard for ctrl+z and ctrl+y outside a client-edited text
-- [ ] 8.2 Tests (`tests/test_editor_presenter.py`, `tests/test_web_editor.py`), one per scenario: a world opened from
-  the command line, the painter after a field, undo stays in the page (`web`), a fresh interpreter paints a map, the
-  briefing wraps (`web`); the kept ones (the first action in a tab, quitting with nothing unsaved, from a field to the
-  tree, export stays in the page, a fresh interpreter edits a record) still pass, and wave 6's tests of the removed
-  notices are dropped
-
-## 9. Parity, speed and docs
-
-- [ ] 9.1 `tests/test_editor_maps_parity.py`: the layout at 200×50, 160×50 and 120×40 of the forms the requirement
-  lists, and every cell at 200×50 of those forms and dialogs; tests, one per scenario: Night Alley cell for cell, the
-  scenario beside or above
-- [ ] 9.2 The browser smoke test (`web`): the painter and the placer in Chromium
-- [ ] 9.3 `tests/bench_ui.py --editor`: the map side's rows (the painter's cursor, a stroke, an outline, opening
-  Night Alley, the placer's cursor, opening Ashford, the tile list's cursor), Textual against the web, median and p95
-  beside the budget; test: the map side's rows; the numbers in the roadmap's wave 7 notes
-- [ ] 9.4 The side-by-side page of the ten map-side shots (`map-painter`, `map-levels`, `scenario-placer`,
-  `legend-effects`, `scenario-objectives`, `scenario-difficulty`, `tileset-editor`, `editor-tournament`,
-  `editor-campaign`, `editor-world`) at `.scratch/web-editor-maps/parity.html`; say where it is (the user signs it
-  off, with wave 6's four if not signed yet)
-- [ ] 9.5 Docs: `docs/manual/editor.md` ("In the browser": the whole editor, the not-here-yet lines gone),
-  `docs/manual/command-line.md` (`editor --web` with `--open`), `uv run python docs/manual/generate.py`; no
-  screenshot changes (the shots of 6.4 rerun to prove it: `uv run python docs/manual/screenshots.py --only
-  editor-action editor-strength editor-object editor-folders map-painter map-levels scenario-placer legend-effects
-  scenario-objectives scenario-difficulty tileset-editor editor-tournament editor-campaign editor-world`);
-  `docs/dev/presenters.md` (a map's owner bindings and `fit`, `Sized` and `scroll_to()`, `Input`'s options, `Native`
-  and the hooks gone), `docs/dev/ui.md` (the editor's map side in `fights.present.editor`, the painter and the world
-  placer as areas over `MapState`, `EditorApp` a shell), `docs/dev/web.md` (the wrapping code region, what bit),
-  `docs/dev/testing.md` (`tui_editor` holds the adapter's tests only); the roadmap's wave 7 row, and the parity
-  table's two editor rows merged into one "editor" row, ticked as design.md's "Closing the editor's rows" says
-- [ ] 9.6 `uv run ruff format . && uv run ruff check --fix .`, then `uv run python tests/select.py --run`
+- [ ] 7.1 `tests/test_editor_maps_parity.py`: the layout at 200×50, 160×50 and 120×40 of the map form (Night Alley,
+  the Two Level Loft on its mezzanine) and the tileset form, and every cell at 200×50 of those forms, the legend
+  dialog and the New map dialog; tests, one per scenario: Night Alley cell for cell, the tileset at three sizes
+- [ ] 7.2 The browser smoke test (`web`): the painter in Chromium
+- [ ] 7.3 `tests/bench_ui.py --editor`: the painter's rows (the painter's cursor, a stroke, an outline, opening Night
+  Alley, the tile list's cursor), Textual against the web, median and p95 beside the budget; test: the painter's rows;
+  the numbers in the roadmap's wave 7a notes
+- [ ] 7.4 The side-by-side page of the four map and tileset shots (`map-painter`, `map-levels`, `legend-effects`,
+  `tileset-editor`) at `.scratch/web-editor-maps/parity.html`; say where it is (the user signs it off, with wave 6's
+  four if not signed yet)
+- [ ] 7.5 Docs: `docs/manual/editor.md` ("In the browser": maps and tilesets; the not-here-yet lines for scenarios,
+  tournaments, campaigns and worlds), `uv run python docs/manual/generate.py`; no screenshot changes (the shots of 4.4
+  rerun to prove it: `uv run python docs/manual/screenshots.py --only editor-action editor-strength editor-object
+  editor-folders map-painter map-levels scenario-placer legend-effects scenario-objectives scenario-difficulty
+  tileset-editor editor-tournament editor-campaign editor-world`); `docs/dev/presenters.md` (a map's owner bindings
+  and `fit`, `Sized` and `scroll_to()`, `Input`'s options, an option's tooltip), `docs/dev/ui.md` (the map and
+  tileset forms in `fights.present.editor`, the painter as an area over `MapState`, the native forms left for wave
+  7b), `docs/dev/web.md` (what bit), `docs/dev/testing.md` (the counts moved, the 119 left); the roadmap's wave 7a
+  row and notes (the parity table's map-side editor row stays open for wave 7b)
+- [ ] 7.6 `uv run ruff format . && uv run ruff check --fix .`, then `uv run python tests/select.py --run`

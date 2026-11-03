@@ -63,7 +63,7 @@ Wave 5 of `next_features/10_web_v3_roadmap.md`, after `web-fight`, beside `web-w
 
 - The world's screens and apps (`WorldApp`, `PlaceApp`, `PeaceApp`, `FightSaves`, the journal, the DM): `web-world`.
 - Anything new on these screens; no new key, word or file.
-- The editor's tournament and campaign forms (wave 7).
+- The editor's tournament and campaign forms (wave 7b, `web-editor-scenarios`).
 
 ## Decisions
 
@@ -114,22 +114,20 @@ it, and in `FIGHT_STATE` only while one reads or writes it; a test lists both ag
 `action_sides`, `action_pause_auto`), and so do the names only they forwarded (`auto_paused`, `taken`, `match`;
 `step` stays for `FightSaves.save_folder()`). What stays is the world's: `PlaceApp`, `PeaceApp` and `FightSaves`
 (`begin_turn`, `scenario_tick`, `update_subtitle`, `undo_refusal`, `check_action`, `save_settings`, `after_turn`,
-`record_step`, the save actions, ...). Whichever of this change and `web-world` lands last finds both sets empty and
-deletes `HOOKS`, `FIGHT_STATE`, the forwarding and the unlisted-write check, and `StepApp`'s and `MatchApp`'s
-shells become plain `FightApp(presenter=...)` calls.
+`record_step`, the save actions, ...). `web-world`, which lands after this change as the last of wave 5, finds both
+sets empty and deletes `HOOKS`, `FIGHT_STATE`, the forwarding and the unlisted-write check entirely, and `StepApp`'s
+and `MatchApp`'s shells become plain `FightApp(presenter=...)` calls.
 
 **Order with `web-world`.** The two changes share `campaign.py`'s step and party picker. This change owns them:
 `StepFight`, `Step`, `StepRun`, `Party`, `candidates()`, `fighter_line()`, `CAMPAIGN_CSS` (as the presenters' shared
 style) and `fight_setup()` / `resumed_setup()` (what `fight_app()` and `resumed_app()` compute, as a `FightSetup`
 with the presenter class, so `place_app()` builds a `PlaceApp` from it as before), in `fights.present.campaign`;
 `fights.ui.fight.campaign` re-exports every name `world.py`, `peace.py`, `saves.py` and the tests import from it.
-`web-world` builds its `PlaceFight` and `PeaceFight` on `StepFight` and starts a world with `Party`, and its design
-merges it after this one, so the expected order is this change first and `web-world` deleting what is left of the
-compatibility layer. If `web-world` lands first after all, it brings these pieces as this design describes them (the
-same names and modules), and this change then only uses them. Nothing else is shared but `tests/loop_scripts.py`
-(below), the start menu's not-here-yet list, and the `web-fight` and `web-shell` requirements both modify (the one
-landing second re-bases its delta on the other's text at archive: only the lists of what is still not in the web
-version differ).
+`web-world` builds its `PlaceFight` and `PeaceFight` on `StepFight` and starts a world with `Party`. The order is
+decided: this change first, then `web-world`, which deletes what is left of the compatibility layer. Nothing else is
+shared but `tests/loop_scripts.py` (below), the start menu's not-here-yet list, and the `web-fight` and `web-shell`
+requirements both modify: this change leaves New world, the DM and a chronicle's Resume in the list, and
+`web-world`'s deltas build on this change's text and empty it.
 
 **Flows: one loop for both front ends.** `TournamentFlow(state, args)` and `CampaignFlow(state, args)`
 (`fights.present.tournament`, `fights.present.campaign`) have `first()` and `next(value)` (a presenter, or None when
@@ -165,7 +163,7 @@ the row), and the parity test pins it.
 `CampaignFlow` with a harness per screen, as `scripted()` drives `App.run()`. `scripted()`, `argv()`, `pick()`,
 `win_step()`, `text_of()` and `new_state()` move to `tests/loop_scripts.py`, working on Textual apps as before (for
 the world's tests until `web-world` moves them) and imported back by `test_campaign_screens.py`, so the world's
-`from test_campaign_screens import ...` lines keep working in either order of landing. Kept as `tui_fight`, one per
+`from test_campaign_screens import ...` lines keep working until `web-world` lands. Kept as `tui_fight`, one per
 thing only Textual shows: the bracket's panel-key check (`test_the_bracket`), the countdown under `ManualTimers`
 (`test_the_countdown`), the menu to the bracket and back in Textual (`test_starting_a_cup`), the menu to the party
 picker to the campaign in Textual (`test_starting_a_campaign`), a match resumed from the Textual loop
@@ -197,8 +195,8 @@ and a tab that reconnects sees it where it got to. Nothing pauses on a disconnec
   `tui_fight` tests run unchanged as the gate.
 - [Both wave-5 changes edit the start menu's not-here-yet list and the same `web-fight` / `web-shell` requirements]
   → each touches only its own entries of the play loop's list of choices still not in the web version (the
-  tournament and campaign ones here, the world and chronicle ones there), and the delta landing second is re-based at
-  archive.
+  tournament and campaign ones here, the world and chronicle ones there); `web-world` lands second and its deltas are
+  written on this change's text.
 - [A flow drives Textual apps one by one in tests, and a script that hangs ends the run at the timeout] → the flow
   tests run on the harness; only the six adapter tests start apps.
 - [The bracket's columns rebuilt on every view] → they are a few `Text`s; the patch sends only the rows that changed
@@ -217,8 +215,3 @@ driving the same `TournamentState`, `CampaignState` and `Session`. The Textual v
 - Should an all-AI tournament with auto-play on keep playing on the server when its last tab is closed? Default
   written: yes (as a terminal left open does; a reconnect sees it where it got to). The alternative pauses auto-play
   when a session's last tab disconnects, which adds a rule the Textual version doesn't have.
-- Which change owns the shared step fight and party picker? Default written: this one (they are the campaign's
-  today), merged before `web-world`, as `web-world`'s design also writes; `web-world` brings them unchanged if it
-  lands first. The alternatives are `web-world` owning them (this change rebases on its `StepApp` move), or a small
-  change before both that moves only `StepFight`, `Party` and the flows' base, at the cost of a third implementer
-  pass.

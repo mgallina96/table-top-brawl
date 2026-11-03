@@ -26,7 +26,8 @@ the browser, and makes table play (the players and the DM at different tabs or d
   presenter that `web-campaign-tournament` adds, replace `PlaceApp` and `PeaceApp`; the peace state, walking, talk,
   dialogue, trade, haggling, the brawl and the calm, leaving and undo in peace keep their code, now as overrides of
   the presenter instead of hooks called through `FightApp`. The entries of `web-fight`'s `HOOKS` and `FIGHT_STATE`
-  only these apps used go; the shared ones go with whichever wave-5 change lands last.
+  only these apps used go, and so do the shared ones: this change lands after `web-campaign-tournament`, the last of
+  wave 5, so it deletes `HOOKS`, `FIGHT_STATE` and the forwarding whole.
 - **The world's loop as one logic**: `play()`'s decisions (the world screen, the place it hands over, an encounter, a
   save loaded, the world screen again) become one function both front ends ask: Textual's `play()` runs an app per
   answer as before, the web's play loop a presenter per answer in one tab.
@@ -35,8 +36,9 @@ the browser, and makes table play (the players and the DM at different tabs or d
   re-exported where `src/` imports them.
 - **A world in the browser**: `fight --web --world NAME`, `--resume` of a chronicle's folder, and the web start menu's
   New world and Resume (and `l`, load then resume) of a chronicle play the party picker, the world screen, its places
-  and its fights in the tab; ctrl+q comes back to the menu. Only tournaments and campaigns still say "isn't in the
-  web version yet" (until `web-campaign-tournament`).
+  and its fights in the tab; ctrl+q comes back to the menu. `web-campaign-tournament`, before this, brought the
+  tournaments and campaigns, so after this change no choice of the start menu and no flag of `fight --web` says
+  "isn't in the web version yet".
 - **The DM app in the browser**: `fight --web --dm DIR` serves the DM app, a server of its own (its own port and LAN
   token, so the players' address never opens it); every tab on it is the DM app. Its heartbeat is beaten while a tab
   is connected, as a terminal that is open; a closed tab frees the players' `D` a minute later, as a closed terminal
@@ -75,18 +77,18 @@ the browser, and makes table play (the players and the DM at different tabs or d
 - `chronicles`: another writer's entries picked up when the chronicle's files change (MODIFIED: "on a timer"); the
   world's screens run on presenters, as before (ADDED).
 - `dm-tools`: the DM app in the browser and its heartbeat while a tab is connected (MODIFIED).
-- `web-shell`: the start menu's New world and Resume of a chronicle open in the browser (MODIFIED, on `web-fight`'s
-  text).
+- `web-shell`: the start menu's New world and Resume of a chronicle open in the browser, and no choice says "isn't in
+  the web version yet" any more (MODIFIED, on `web-campaign-tournament`'s text).
 - `web-fight`: `fight --web --world`, `--dm` and a chronicle's `--resume` no longer refused; the start menu's worlds
-  and chronicles open (MODIFIED).
+  and chronicles open; no flag or choice is refused any more (MODIFIED, on `web-campaign-tournament`'s text).
 
 ## Dependencies
 
 `web-fight`, merged and archived before this one is (it brings `FightPresenter`, `Select`, `Checkbox`, `Log`, the
 play loop and `Program.next()`). `web-campaign-tournament` (wave 5, alongside): this change builds `PlaceFight` and
-`PeaceFight` on its campaign step's fight presenter and starts a world with its party picker, so it merges after it
-(the world screen, the dialogs, the saves and the DM don't need it and can be done first; see the design's open
-questions). Comes before `web-editor-maps` (wave 7), whose world editor `E` will open in the browser.
+`PeaceFight` on its campaign step's fight presenter and starts a world with its party picker, so it merges after it,
+as decided (the world screen, the dialogs, the saves and the DM don't need it and can be done first). Comes before
+`web-editor-scenarios` (wave 7b), whose world editor `E` will open in the browser.
 
 ## Impact
 

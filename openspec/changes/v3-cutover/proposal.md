@@ -1,9 +1,10 @@
 ## Why
 
 Wave 8, the last, of `next_features/10_web_v3_roadmap.md`. Waves 2 to 7 (`web-shell`, `web-mapview`, `web-fight`,
-`web-campaign-tournament`, `web-world`, `web-editor-records`, `web-editor-maps`) put every screen on presenters, drew
-them in the browser cell for cell as Textual draws them, and ran the Textual apps on the same presenters through the
-adapter (`ui/presenter_host.py`), so that both front ends were one logic and Textual stayed the reference. Once every
+`web-campaign-tournament`, `web-world`, `web-editor-records`, `web-editor-maps`, `web-editor-scenarios`) put every
+screen on presenters, drew them in the browser cell for cell as Textual draws them, and ran the Textual apps on the
+same presenters through the adapter (`ui/presenter_host.py`), so that both front ends were one logic and Textual
+stayed the reference. Once every
 row of the roadmap's parity table is ticked, the reference has done its job: two front ends cost every feature twice,
 and the roadmap's rule is that only one is ever developed further. This change makes the web the only front end, takes
 the manual's pictures from it, deletes Textual and everything that existed only to keep it running, and tags `v3.0`.
@@ -74,7 +75,7 @@ the manual's pictures from it, deletes Textual and everything that existed only 
 ## Dependencies
 
 Every earlier wave merged and archived: `web-shell`, `web-mapview`, `web-fight`, `web-campaign-tournament`,
-`web-world`, `web-editor-records`, `web-editor-maps` (and the second half if wave 7 is cut in two). The parity table in
+`web-world`, `web-editor-records`, `web-editor-maps` (wave 7a) and `web-editor-scenarios` (wave 7b). The parity table in
 `next_features/10_web_v3_roadmap.md` fully ticked and signed off by the user.
 
 ## Impact

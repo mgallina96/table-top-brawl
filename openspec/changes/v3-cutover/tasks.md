@@ -5,7 +5,8 @@
   app; editor) has all of Presenter, Looks (signed off), Tests on presenters, Browser smoke and Speed ticked, and each
   side-by-side page has the user's sign-off date. If any is missing, stop here and report which; nothing below starts
 - [ ] 0.2 Check that every earlier wave is merged and archived (`openspec list` shows none of `web-shell`,
-  `web-mapview`, `web-fight`, `web-campaign-tournament`, `web-world`, `web-editor-records`, `web-editor-maps`)
+  `web-mapview`, `web-fight`, `web-campaign-tournament`, `web-world`, `web-editor-records`, `web-editor-maps`,
+  `web-editor-scenarios`)
 - [ ] 0.3 Read `docs/dev/web.md`, `docs/dev/presenters.md`, `docs/dev/ui.md`, `docs/dev/testing.md`,
   `src/fights/web/host.py`, `src/fights/ui/presenter_host.py`, `tests/present.py`, `docs/manual/screenshots.py`; list
   the adapter's tests (`uv run pytest --collect-only -q -m "tui_fight or tui_editor"`), each with "delete" (it proves

@@ -57,16 +57,23 @@ Wave 5 of `next_features/10_web_v3_roadmap.md`, after `web-fight` and beside `we
 - A world at parity in the browser: its screens look and behave as in Textual, as fast, every key there.
 - Table play over the server: tabs and devices on one server, several servers, and terminals mixed with browsers, on
   the chronicle's files as today.
-- `web-fight`'s compatibility layer gone where only this wave used it.
+- `web-fight`'s compatibility layer gone: this is the last wave-5 change, so `HOOKS`, `FIGHT_STATE` and the
+  forwarding are deleted whole.
 
 **Non-Goals:**
 
 - The campaign's screens and its step's fight presenter, the party picker, the tournament's: `web-campaign-tournament`.
-- The world editor in the browser (`web-editor-maps`, wave 7): until then `E` runs the Textual editor.
+- The world editor in the browser (`web-editor-scenarios`, wave 7b): until then `E` runs the Textual editor.
 - Anything new at the table (chat, the DM's private notes to one player, a shared cursor), fog or layers (v3.x).
 - A fight folder written by two sessions at once (two tabs in one place's fight): as two terminals today, not guarded.
 
 ## Decisions
+
+**After `web-campaign-tournament`, the last of wave 5.** The order is decided: `web-campaign-tournament` lands first
+(its `StepFight`, `Party` and step presenter are what a place's fight builds on), and this change after it. So this
+change finishes what both started: it builds on that change's text of the start menu's requirements and empties
+their not-here-yet list, and it removes `web-fight`'s compatibility layer entirely (`HOOKS`, `FIGHT_STATE`, the
+forwarding and the unlisted-write check), with nothing left for a later wave.
 
 **Both front ends on one logic, as `web-fight` did.** `WorldApp`, `DMApp`, `PlaceApp` and `PeaceApp` become
 `PresenterApp`s over `WorldScreen`, `DMWorld`, `PlaceFight` and `PeaceFight`, with their constructors (`WorldApp(chron,
@@ -99,8 +106,9 @@ keys with it. The panel keys (`m`, `p`, `l`) and their titles are the presenter'
 entries of `HOOKS` and `FIGHT_STATE` that only `PlaceApp`, `PeaceApp` and `FightSaves` used (as `web-fight`'s task
 0.2 lists them) are removed here. The shared ones (`finish`, `finish_scenario`, `scenario_tick`, `undo_refusal`,
 `update_subtitle`, `record_step`, `action_campaign`, `action_keep_going`, `action_toggle_auto`, `action_sides`, and the
-forwarding itself) are removed by whichever wave-5 change lands last; with the order proposed below that is this one,
-and a test then checks that `FightPresenter` has no `HOOKS` and `FightApp` no forwarded attribute.
+forwarding itself) are removed here too: the order is decided, `web-campaign-tournament` first and this change last
+of wave 5, so this one deletes `HOOKS`, `FIGHT_STATE`, the forwarding and the unlisted-write check entirely, and a
+test then checks that `FightPresenter` has no `HOOKS` and `FightApp` no forwarded attribute.
 
 **One loop, asked by both front ends.** `play()`'s body becomes `fights.present.world.loop.next_screen(chron, result,
 args) -> Step`: given what the last screen ended with (nothing yet, the world screen's `entering` and its picks, an
@@ -159,7 +167,8 @@ fallback included); the web host can't suspend a tab, so it starts the editor in
 gives one (Windows: `CREATE_NEW_CONSOLE`, as the fallback does), and elsewhere says "run `uv run editor --open
 world:<name>/<id>` in a terminal: the world is read again once saved" as the message line and copies that command
 (`ctx.copy()`). Either way the `"world"` watch reads the world again once it is saved. The injected `launcher` of the
-tests stays. When `web-editor-maps` brings worlds to the web editor, its tasks make the web host open it in a tab.
+tests stays. When `web-editor-scenarios` brings worlds to the web editor, its tasks make the web host open it in a
+tab.
 
 **What the kit gains for these screens.** Each has its behaviour parity test (the Textual widget and `behave` driven
 by the same input) and is drawn by the adapter and the web renderer:
@@ -216,9 +225,9 @@ browser's shots of the manual's six world recipes (`world-screen`, `dm-menu`, `d
   dialogs, the saves and the DM first, so the implementer can work before the campaign's presenter is merged and do
   the places last.
 - [Both wave-5 changes and `web-editor-records` change `ui-presenters` and the start menu's not-here-yet list] →
-  this change's kit additions are ADDED requirements (no MODIFIED text to clash); the start menu's requirement is
-  MODIFIED on `web-fight`'s text, and at archive time the later of the two wave-5 changes copies the archived text
-  and edits it (dropping the other's choices from the not-here-yet list).
+  this change's kit additions are ADDED requirements (no MODIFIED text to clash); the start menu's requirements
+  (`web-shell`'s and `web-fight`'s) are MODIFIED on `web-campaign-tournament`'s text, which lands first, and this
+  change empties the not-here-yet list: after it no choice of the start menu says it.
 - [Two tabs on one chronicle write as two terminals do: a race on an append] → the lock and the `seq` check
   (`chronicles`' "Another writer") already refuse the loser, who refreshes and checks again; the watch makes the window
   shorter than the 1 s poll did.
@@ -226,8 +235,8 @@ browser's shots of the manual's six world recipes (`world-screen`, `dm-menu`, `d
 - [The watch misses a change within the stat's resolution (same size, same mtime)] → every append grows the log, a
   rewind changes its size or its mtime, and `refresh()` compares the entries themselves; the presence timer covers the
   heartbeat going stale.
-- [`E` in a browser on Linux or macOS has no console of its own] → the command to run is said and copied; wave 7 opens
-  the web editor instead.
+- [`E` in a browser on Linux or macOS has no console of its own] → the command to run is said and copied; wave 7b
+  (`web-editor-scenarios`) opens the web editor instead.
 - [Speed: the world map is one `Static` redrawn on each cursor move] → the patch carries only the rows that changed
   (two, for a cursor move); `bench_ui.py --world` measures key to paint against the one-frame budget.
 - [The size of the wave: about 3,200 lines of UI and 88 tests, plus the table] → smaller than `web-fight`'s; the
@@ -240,13 +249,11 @@ None for data: chronicles, saves, place folders and the heartbeat open in either
 
 ## Open Questions
 
-- **The order of the two wave-5 changes**: this one after `web-campaign-tournament` (written), or first, moving
-  `StepApp` itself and leaving the campaign to rebase. Written: after, since a place's fight is a campaign step's.
 - **The DM app's server**: a server of its own (written), a route on the players' server with a DM token, or both.
 - **Joining over the LAN**: one token per server (written; the DM's server has its own), or a token per device.
 - **How changes reach a session**: the server's stat watch every second plus an at-once check after each session's
   event (written), a filesystem-notification package (`watchfiles`), or each world screen's own 1 s refresh as today.
-- **`E` in the browser before wave 7**: a console of its own where the system has one and the command said and copied
+- **`E` in the browser before wave 7b**: a console of its own where the system has one and the command said and copied
   elsewhere (written), always the command, or `E` refused in the browser until the web editor has worlds.
 - **One pass or two**: one change (written), or `web-world` (the world screen, its dialogs, saves, the DM, the table)
   and a `web-places` change (the place fights, peace, talk, trade in peace) once the campaign's step presenter exists.

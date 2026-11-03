@@ -36,8 +36,8 @@ tournament and campaign parts away.
   the attributes the tests and the other modules read kept. `StepApp` stays the base of the world's `PlaceApp` and
   `PeaceApp`, whose overrides keep being called through the hooks until `web-world` moves them.
 - **The compatibility layer shrinks.** The hooks and forwarded names only `MatchApp` and `StepApp` used leave
-  `HOOKS` and `FIGHT_STATE`; the rest stays for `PlaceApp`, `PeaceApp` and `FightSaves`, and goes with whichever of
-  this change and `web-world` lands last.
+  `HOOKS` and `FIGHT_STATE`; the rest stays for `PlaceApp`, `PeaceApp` and `FightSaves`, and goes with `web-world`,
+  which lands after this change and deletes the layer entirely.
 - **No new kit component.** The five screens use `Header`, `Footer`, `Pane` (scrolling), `Row`, `Column`, `Static`,
   `OptionList`, and `web-fight`'s `Select`, `Checkbox` and focus styles (the sides and slot screens). No `Tree`,
   `ContentSwitcher`, `Collapsible` or `TabbedContent`; the bracket is Rich text in columns. One layout case is added: a
@@ -77,8 +77,8 @@ tournament and campaign parts away.
 `web-fight`, merged and archived before this one is (this change's MODIFIED requirements are `web-fight`'s, and it
 builds on `FightPresenter`, `HOOKS`, `FIGHT_STATE`, `Sides`, `Slots`, `PlayLoop` and `Program.next()`). Run beside
 `web-world` (wave 5), which shares little with it: the pieces both need (`StepFight`, `Party`, `fighter_line()`, the
-shared test helpers) are this change's, and `web-world` builds on them and merges after it (both designs say so); if
-it lands first after all, it brings them as written here (see the design). The editor waves (6, 7) don't depend on it.
+shared test helpers) are this change's, and `web-world` builds on them and merges after it (decided; both designs say
+so). The editor waves (6, 7a, 7b) don't depend on it.
 
 ## Impact
 
