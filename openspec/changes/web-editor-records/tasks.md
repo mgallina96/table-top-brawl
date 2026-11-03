@@ -1,6 +1,6 @@
 ## 0. Before starting
 
-- [ ] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor), `src/fights/editor.py`,
+- [x] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor), `src/fights/editor.py`,
   `src/fights/ui/editor/` (`records.py`, `fields.py`, `steps.py`, `tree.py`, `folders.py`, `docs.py`, `objects.py`,
   `inherit.py`, `dialogs.py`, `panes.py`, `export.py`), where the map-side forms touch the app (`grep` for
   `query_one("#problems`, `#stats`, `#help`, `mark_dirty`, `show_dirty`, `add_doc`, `.node`, `clear_panel`),
@@ -12,19 +12,19 @@
 
 ## 1. The kit
 
-- [ ] 1.1 `fights.present.kit`: `Grid`, `Tree` and its nodes, `Tabs`, `Switcher`, `Collapsible`, `CodeEditor`,
+- [x] 1.1 `fights.present.kit`: `Grid`, `Tree` and its nodes, `Tabs`, `Switcher`, `Collapsible`, `CodeEditor`,
   `Native`, a component's `tooltip`, an integer `Input`, the new style keys; `Select` and `Checkbox` if `web-fight`
   hasn't added them; events `NodeHighlighted`, `NodeSelected`, `NodeToggled`, `WorkerProgress`
-- [ ] 1.2 `behave`: the tree's keys from `Tree.BINDINGS`, a collapsible's `enter`, the tabs' `left` / `right`, the
+- [x] 1.2 `behave`: the tree's keys from `Tree.BINDINGS`, a collapsible's `enter`, the tabs' `left` / `right`, the
   integer field's refusals, the clicks; `keys.route()`: bindings scoped to a pane, innermost first
-- [ ] 1.3 The context: `notify(..., timeout)` (if `web-fight` hasn't), `run_worker(fn, name, progress=True)` in the
+- [x] 1.3 The context: `notify(..., timeout)` (if `web-fight` hasn't), `run_worker(fn, name, progress=True)` in the
   adapter, the web host and the harness
 - [ ] 1.4 The adapter: a `Tree` with the kit's ids on its nodes, `TabbedContent`, `ContentSwitcher`, `Collapsible`,
   `TextArea`, `Grid`, a `Native` slot mounted once and kept, tooltips
 - [ ] 1.5 The layout engine: `layout: grid` (`grid-size`, `grid-columns`, `grid-gutter`), `min-height`, `max-height`,
   `content-align`; the renderer: the tree (guides, arrows, cursor with and without focus), tabs, collapsibles, a
   `Select` closed and open, a `Tick`, an integer field, a tooltip on a component, a `Native`'s text
-- [ ] 1.6 The harness: set a field, pick a choice, move a tree's cursor by id, edit a code editor, workers' progress
+- [x] 1.6 The harness: set a field, pick a choice, move a tree's cursor by id, edit a code editor, workers' progress
 - [ ] 1.7 Tests, one per scenario: a native widget kept, progress before the result, a binding scoped to the tree's
   pane (on the editor, after 3), the editor in the harness (after 3), forty nodes two closed, letters in a number;
   the kept ones (a pane's title, a map in Textual, a screen's result, focusing the details, a letter in a text field,
@@ -32,7 +32,7 @@
 
 ## 2. The model out of Textual
 
-- [ ] 2.1 `fights.present.editor`: the pure half of `ui/editor/docs.py` (`Source`, `Owner`, `ObjectDoc`, the loaders,
+- [x] 2.1 `fights.present.editor`: the pure half of `ui/editor/docs.py` (`Source`, `Owner`, `ObjectDoc`, the loaders,
   `get_path()`, `set_path()`, `sorted_actions()`, `numbered()`, `write_atomic()`), the field specs from `fields.py`,
   `step_fields()` and `allowed_kinds()` from `steps.py`, re-exported where they were (a test lists the names)
 - [ ] 2.2 `EditorModel`: the records of every kind, the open record, the trash, `gen`, the caches, `unsaved()`,
