@@ -59,6 +59,7 @@ ONE_PANEL = {
     "MapPickScreen": "one panel, the list",
     "TargetScreen": "one panel, the list",
     "TendScreen": "one panel, the list of what the fighter can do for the party",
+    "JournalScreen": "one scroll area, the journal",
     "TalkScreen": "one panel, the greeting's answers (the greeting above them is text)",
     "CountScreen": "one control, the number of a stack to move",
     "PartnerScreen": "one panel, the list of whom to trade with",

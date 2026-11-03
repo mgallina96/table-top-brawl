@@ -1,0 +1,109 @@
+"""The editor's arcs (the arcs change), from the editor spec's scenarios: placing the story, a step left out; and the
+campaign form's deadline and `late` result.
+
+Driven headless on test_editor's copies in tmp_path (`data`): the fixtures' Ashford (its one place `anchor`), with a
+three-step Night Shift written into the copies' campaigns folder."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from textual.widgets import Input, Select, Static
+
+from test_editor import data, drive, make_app  # noqa: F401  (fixtures)
+from test_editor_worlds import open_world, type_in, wdoc
+from tui import settled, until
+
+pytestmark = pytest.mark.tui_editor
+
+NIGHT = {
+    "name": "Night Shift",
+    "party": {"size": 2},
+    "start": "alley",
+    "steps": [
+        {"id": "alley", "scenario": "Dogs in the Alley", "next": [{"result": "win", "go": "park"}, {"go": "home"}]},
+        {"id": "park", "scenario": "Wolves in the Park", "deadline": 2,
+         "next": [{"result": "win", "go": "mezzanine"}, {"result": "late", "go": "home"}, {"go": "home"}]},
+        {"id": "mezzanine", "scenario": "Bar Brawl", "next": [{"result": "win", "go": "dawn"}, {"go": "home"}]},
+    ],
+    "endings": [{"id": "dawn", "result": "win", "text": "Dawn."}, {"id": "home", "result": "lose", "text": "Home."}],
+}
+
+
+@pytest.fixture
+def night(data):
+    (data / "campaigns" / "night_shift.json").write_text(json.dumps(NIGHT), encoding="utf-8")
+    return data
+
+
+def place_select(app, sid: str) -> Select:
+    return next(w for w in app.main.query("#wd-aplaces Select") if w.name == f"arcplace:{sid}")
+
+
+async def new_arc(app, pilot, steps=("alley", "park", "mezzanine")) -> None:
+    """+ arc on Night Shift, its id night_shift, a place for each of `steps`."""
+    app.world_form.query_one("#wd-arcs").add_arc()
+    await settled(pilot)
+    app.main.query_one("#wd-acampaign", Select).value = "night_shift"
+    await until(pilot, lambda: len(app.main.query("#wd-aplaces .wdarcplace")) == 3, what="the step rows")
+    await type_in(pilot, app.main.query_one("#wd-aid", Input), "night_shift")
+    for sid in steps:
+        place_select(app, sid).value = "anchor"
+        await settled(pilot)
+
+
+def test_placing_the_story(night):
+    path = night / "worlds" / "ashford.json"
+
+    async def test(app, pilot):
+        doc = await open_world(app, pilot)
+        await new_arc(app, pilot)
+        assert app.world_form.world_problems(doc)[0] == []
+        app.action_save()
+        await until(pilot, lambda: not wdoc(app).source.dirty)
+
+    drive(make_app(night), test)
+    arcs = json.loads(path.read_text(encoding="utf-8"))["arcs"]
+    assert arcs == [{"id": "night_shift", "campaign": "night_shift",
+                     "places": {"alley": "anchor", "park": "anchor", "mezzanine": "anchor"}}]
+
+
+def test_a_step_left_out(night):
+    path = night / "worlds" / "ashford.json"
+    before = path.read_text(encoding="utf-8")
+
+    async def test(app, pilot):
+        doc = await open_world(app, pilot)
+        await new_arc(app, pilot, steps=("alley", "park"))
+        assert "arcs: night_shift: step 'mezzanine' has no place" in app.world_form.world_problems(doc)[0]
+        app.world_form.show_world_problems()
+        await until(pilot, lambda: "has no place" in str(app.query_one("#problems", Static).render()),
+                    what="the problems pane")
+        app.action_save()
+        await settled(pilot)
+        assert wdoc(app).source.dirty
+
+    drive(make_app(night), test)
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_the_campaign_forms_deadline_and_late(night):
+    path = night / "campaigns" / "night_shift.json"
+
+    async def test(app, pilot):
+        doc = next(d for d in app.campaigns if d.name == "Night Shift")
+        form = app.campaign_form
+        form.select_campaign(doc)
+        await settled(pilot)
+        form.query_one("#cp-step", Select).value = "1"
+        await settled(pilot)
+        assert form.query_one("#cp-deadline", Input).value == "2"
+        results = [w.value for w in form.query("#cp-next Select") if (w.name or "").startswith("nextresult")]
+        assert results == ["win", "late", "any"]
+        await type_in(pilot, form.query_one("#cp-deadline", Input), "3")
+        app.action_save()
+        await until(pilot, lambda: not doc.source.dirty)
+
+    drive(make_app(night), test)
+    assert json.loads(path.read_text(encoding="utf-8"))["steps"][1]["deadline"] == 3
