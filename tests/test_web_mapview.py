@@ -168,7 +168,8 @@ def test_the_modifiers_reach_the_server(data, loop):
 
 
 def test_the_protocol_is_1_2(data, loop):
-    assert session(data, loop, 4).view_message()["version"] == "1.2"  # 1.2 since web-fight (`copy`)
+    version = session(data, loop, 4).view_message()["version"]
+    assert tuple(map(int, version.split("."))) >= (1, 2)  # 1.2 since web-fight (`copy`), 1.3 web-editor-records
 
 
 # =========================================================================== the replay viewer's map

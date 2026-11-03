@@ -277,7 +277,7 @@ def test_a_copy_reaches_the_client():
     session = WH.Session(PanelProgram(Panel()), SIZE)
     session.handle({"type": "key", "key": "s"})
     assert session.take_plays() == [{"type": "copy", "text": "Aida jabs Zoie."}]
-    assert session.view_message()["version"] == "1.2"
+    assert tuple(map(int, session.view_message()["version"].split("."))) >= (1, 2)  # `copy` since 1.2
 
 
 def test_the_log_on_the_web_host():
