@@ -607,13 +607,15 @@ def fight_app(
     """A run's fight set up as a scenario fight, as a `cls` (StepApp or a subclass).
 
     `m` is what the run opened ({folder, session, scenario, names, files, auto}, and for a peaceful place the `ground`
-    it remembers), `step` what it reports to, `head` the intro's first lines, `scenario_state` more of the scenario's
-    state to start from (a peaceful place's `peace`).
+    it remembers; `dark`: a world's fight that starts at night gets the scene tag `dark`), `step` what it reports to,
+    `head` the intro's first lines, `scenario_state` more of the scenario's state to start from (a peaceful place's
+    `peace`).
     """
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
+    env = ",".join(t for t in [args.env or "", R.DARK if m.get("dark") else ""] if t)  # a fight at night is dark
     chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
-        m["session"], sc, m["files"], m["folder"], grid, env=args.env
+        m["session"], sc, m["files"], m["folder"], grid, env=env
     )
     if m.get("ground") is not None:  # the floor a peaceful place remembers, in place of the scenario's objects
         m["session"].set_ground(m["ground"])

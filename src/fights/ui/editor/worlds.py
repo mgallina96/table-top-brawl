@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 TEXT_FIELDS = {"wd-name": "name", "wd-briefing": "briefing"}  # the world's own text fields (blank: key removed)
 MAP_FIELDS = {"wd-mid": "id"}
-NUMBER_FIELDS = {"wd-turn": "turn", "wd-sight": "sight"}  # a map's whole numbers (blank: key removed)
+NUMBER_FIELDS = {"wd-turn": "turn", "wd-sight": "sight", "wd-nsight": "night_sight"}  # blank: key removed
 PLACE_FIELDS = {
     "wd-pid": "id",
     "wd-pname": "name",
@@ -158,6 +158,11 @@ class WorldForm(GroupFields, VerticalScroll):
                 ("wd-mid", "id", "The map's id (snake_case, unique among the maps, entries and places)"),
                 ("wd-turn", "turn", "Half-days one move turn takes on this map (14: a week, 1: half a day)"),
                 ("wd-sight", "sight", "Cells the party sees around it (blank: 2)"),
+                (
+                    "wd-nsight",
+                    "night sight",
+                    "Cells seen at night on a half-day map (blank: half the sight, at least 1)",
+                ),
             ):
                 with Horizontal(classes="tnline"):
                     yield Label(label)
@@ -354,6 +359,7 @@ class WorldForm(GroupFields, VerticalScroll):
         self.put("#wd-mid", m.get("id"))
         self.put("#wd-turn", m.get("turn"))
         self.put("#wd-sight", m.get("sight"))
+        self.put("#wd-nsight", m.get("night_sight"))
         self.query_one("#wd-mapfile", Button).label = self.map_name(m.get("map"))
         self.refresh_entries()
         self.refresh_groups()
