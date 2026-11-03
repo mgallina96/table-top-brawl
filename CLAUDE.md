@@ -32,8 +32,8 @@ package-qualified with short aliases (`from fights.engine import resolve as R`).
   `src/fights/ui/editor/`, shared drawing in `src/fights/ui/`.
 - `src/fights/present/`: presenters (a screen's state, keys and view in plain Python; the start menu so far), drawn
   in Textual by `src/fights/ui/presenter_host.py` and tested in `tests/present.py`'s harness (`docs/dev/presenters.md`).
-- `src/fights/web/`: the web spike (a read-only replay viewer: server, presenter, the committed client bundle); its
-  client's sources are in `web/client/` (`docs/dev/web.md`).
+- `src/fights/web/`: the web front end (the host serving presenter programs to a browser tab, the server, the replay
+  viewer, the committed client bundle); its client's sources are in `web/client/` (`docs/dev/web.md`).
 - `src/fights/engine/`: the rules and everything else free of Textual; `paths.py` is the single source of every
   default location (never build a path from a module's `__file__`).
 - `data/settings/<setting>/` (one folder per setting, laid out alike: common actions, objects, creatures, fighters,
@@ -52,7 +52,8 @@ uv run editor                                          # actions, sheets, creatu
 uv run fight --setting base                            # every program takes --setting NAME (else $FIGHTS_SETTING, the default)
 uv run fights-resolve act A jab B [--to 4,5] [--seed N]    # one action, outcome as JSON; options, status, undo, reset, ...
 uv run fights-rating "Aida Grassi" -n 30               # strength rating;   fights-balance: lint and action figures
-uv run fights-web --replay DIR                         # the web spike: a fight folder replayed in the browser
+uv run fight --web                                     # the start menu in the browser (the screens moved so far)
+uv run fights-web --replay DIR                         # a fight folder replayed in the browser
 uv run python tests/select.py --run                    # the tests the branch's changed paths need
 uv run ruff format . && uv run ruff check --fix .      # before every commit
 ```

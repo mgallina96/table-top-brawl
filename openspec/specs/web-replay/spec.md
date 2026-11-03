@@ -3,7 +3,9 @@
 ## Purpose
 The browser replay viewer (`fights-web --replay DIR`), wave 0 of the web roadmap: a fight folder drawn as the fight
 screen draws it, stepped through entry by entry, never written to; the server, protocol v0 and the client that draw it.
+
 ## Requirements
+
 ### Requirement: Starting the replay viewer
 
 `uv run fights-web --replay DIR` SHALL start a local web server for the fight in `DIR`, bound to 127.0.0.1 on `--port`
@@ -82,24 +84,6 @@ byte for byte as it was.
 - **WHEN** a fight is opened and stepped to the opening and back to the end, then the server stops
 - **THEN** every file of the folder has the same bytes as before
 
-### Requirement: Protocol v0
-
-The server and the client SHALL talk JSON over one websocket per tab. The server SHALL send `{"type": "view",
-"version": 0, ...}` (the whole view) on connect and after a resize, and `{"type": "patch", ...}` after any other event.
-The client SHALL send `{"type": "key", "key": <Textual's key name>}`, `{"type": "resize", "cols", "rows"}` and
-`{"type": "click", "pane", "cell"}`. A message the server doesn't know SHALL get `{"type": "error", "message": ...}`
-back, and the connection stays open.
-
-#### Scenario: Laid out for the window
-
-- **WHEN** the client sends `{"type": "resize", "cols": 160, "rows": 45}`
-- **THEN** the server answers with a whole view whose pane sizes are `screen_layout(160, 45, ...)`'s
-
-#### Scenario: A message it doesn't know
-
-- **WHEN** the client sends `{"type": "dance"}`
-- **THEN** the server answers `{"type": "error", ...}` and still answers a `key` sent next
-
 ### Requirement: Reconnecting
 
 Each tab SHALL keep a session id (in the tab's session storage) and send it on connect; a connection with the id of
@@ -123,3 +107,24 @@ on load and on every resize, and every key press that isn't the browser's own.
 - **WHEN** the viewer is open in Chromium (Playwright) on a fight with four entries and `ArrowLeft` is pressed
 - **THEN** the next paint's header reads "entry 3 of 4"
 
+### Requirement: Served by the web host
+
+The replay viewer SHALL be a presenter program served by the web host over protocol v1, its panes regions and its map
+a region of cells; what it shows and how it steps SHALL be as before.
+
+#### Scenario: The same steps on the host
+
+- **WHEN** a fight with four entries is opened with `fights-web --replay` and `left`, `home`, `right` are pressed
+- **THEN** the header reads "entry 3 of 4", "entry 0 of 4", then "entry 1 of 4", as on the spike's viewer
+
+### Requirement: The roster's bars as the terminal draws them
+
+The text written over a roster's HP and stamina bars SHALL be drawn in the bars' cells exactly as Textual draws it:
+the same characters at the same cells, the same weight and colours, the same vertical place in the cell as the text
+around it, with no ligature or kerning joining two of its cells.
+
+#### Scenario: Twelve of twenty
+
+- **WHEN** a fighter at 12 of 20 HP is in the viewer's roster
+- **THEN** the bar's cells hold "12/20" centred as `meter()` makes it, each character in its own cell, bold on the
+  filled part and regular on the rest, as on the Textual roster
