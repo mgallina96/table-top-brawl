@@ -382,7 +382,11 @@ a scenario picked from the scenarios, home `x1,y1,x2,y2`, `at`, `count`, `pace`,
 `chase`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
 win, lose and done texts, `once`, `peace`: the place opens in peace), then its roads one at a time (picked in the
 road list, added or removed) with the id, name, `turn`, `risk`, the encounter table as a line of text (`Road Ambush
-x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival).
+x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival),
+then its people one at a time (picked in the NPC list, `+ NPC` or `remove`: id, name, sheet or creature, home place
+and preset, or home cell and side, attitude, pronoun, and a shop block: markup, discount, money, haggle dc and the
+stock as one line, `painkillers x2; hip flask x3 daily`; `no shop` removes it). A dialogue is edited in the JSON tab;
+the form shows its outline, and the checks' messages show as you type.
 Saving refuses a world with errors (a map reached by two entries, a road's end over an entry's zone, say) and shows
 its warnings beside a summary of its maps, where each entry leads and the maps each road links.
 

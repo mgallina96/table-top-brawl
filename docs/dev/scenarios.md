@@ -268,10 +268,39 @@ Code: `src/fights/engine/trade.py` (no Textual), `src/fights/ui/fight/trade.py` 
 - **`T` is shared**: in peace it is Trade, in a fight the target picker (the same two-bindings pattern as `F`, with
   `check_action()` turning the peace one off outside peace).
 
+## People, dialogue and shops
+
+Code: `src/fights/engine/npcs.py`, `src/fights/engine/dialogue.py` (no Textual), the dialogue in `PeaceApp`
+(`start_dialogue()`, `dialogue_chosen()`, the `TalkScreen` grown greyed choices), `h` in `TradeScreen`, the editor's
+`ui/editor/npcs.py`; behaviour in the `npcs`, `dialogue` and `shops` specs.
+
+- **NPCs vs presets.** A scenario never names a world's NPC: `npcs.setup()` rewrites the visit's scenario in memory,
+  replacing the preset an NPC's home names by an entry with `npc: true` and `name` (never validated again, like
+  `holding`). The fight loads it through `npcs.sheet_file()`: its own sheet when the names agree, else a sheet written
+  under `<place folder>/<slug of the name>.json`, so the fighter's id is what `tournament.fighter_id()` gives the NPC
+  once it joins. Its id in `sc.refs` is the NPC's id; `NP.without()` takes the NPCs out of what the place's own facts
+  are written from, and `Chronicle.npc_facts()` writes theirs (`npcs` on `calm`, `leave_place`, `place_result`).
+- **The provider interface** (`dialogue.Provider`, `Ctx`) is what an LLM fills later: it answers a node, and
+  `checked_reply()` validates it before it is shown (a `give` only of what the NPC carries or stocks, so the
+  authored "he has none left" greys out instead of failing validation). Effects are applied on copies all or none
+  (`play()`); their results are the `talk` entry's, and `apply()` replays only the chronicle's part (flags, cells
+  seen, a join); what changed hands is the fight log's `trade` op, written before the talk entry so peace's undo
+  takes both back.
+- **`fight_seq` of a talk or a haggle** names its first fight entry: the `trade` op when objects moved, else the
+  narrator's `say` written right after the chronicle entry (`fight_seq = session.seq + 1`). Peace's undo looks those
+  up (`SAID`).
+- **Restock is lazy**: `_restock()` in `apply()` of an `enter` refills a shop whose `shop.day` is older than today,
+  the same result as a nightly refill with no event on the clock and no work for places nobody visits.
+- **Net settlement**: a shop's `Deal` (`prices`) moves records without paying; `payment()` is the net exchange at the
+  shop's prices, `problem()` checks the running net, `statuses()` pays it. A haggle swaps `deal.prices` for the
+  visit's (`Prices.haggled()`), which is why the payment is never kept per move.
+- **A haggle's `met_dc`** (not `met`: a roaming group's `met` on an entry makes it an encounter that can't be undone).
+
 ## Tests
 
 `tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
-`tests/tavern.py`; `tests/test_trade.py` (no Textual), `tests/test_trade_screens.py`, `tests/test_editor_trade.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
+`tests/tavern.py` (its people: `npc_world()`); `tests/test_npcs.py` (no Textual), `tests/test_npcs_screens.py`,
+`tests/test_editor_npcs.py`; `tests/test_trade.py` (no Textual), `tests/test_trade_screens.py`, `tests/test_editor_trade.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
 `tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
 `tests/test_roads.py` (no Textual, a coast world written into tmp_path), `tests/test_road_screens.py`,
 `tests/test_editor_roads.py` (the road form, the map picker, the drags);

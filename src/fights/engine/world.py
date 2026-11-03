@@ -134,6 +134,53 @@ FIELD_HELP = {
     "ends.zone": "The cells of this end, `[x1, y1, x2, y2]`: the party takes the road from any of them. It may not "
     "overlap an entry or another road end on the same map.",
     "ends.arrive": "Where the party lands on this end's map when it comes from the other end, a cell to stand on.",
+    "npcs": "The world's people: each lives in a place, in place of one of its scenario's presets or on a cell of its "
+    "own, until they die, flee, hold a grudge or join the party. What becomes of them is remembered world-wide.",
+    "npcs.id": "The NPC's id (snake_case, unique among the world's NPCs). A chronicle stores it.",
+    "npcs.name": "The NPC's name, as the fight screen and the history say it.",
+    "npcs.sheet": "The NPC's sheet (a path, like a roster's); give a sheet or a `creature`.",
+    "npcs.creature": "A common creature's id the NPC is made from (named by `name`); give a creature or a `sheet`.",
+    "npcs.home": 'Where the NPC lives: `{"place", "preset"}` (standing in for that preset of the place\'s scenario, '
+    'which plays on its own with its plain preset) or `{"place", "at", "side"}` (a cell and a side of its own).',
+    "npcs.pronoun": "How the words say the NPC: he, she, it or they (default they).",
+    "npcs.attitude": "How the AI plays the NPC (default: the preset's, else the sheet's); aggressive once it holds a "
+    "grudge.",
+    "npcs.dialogue": "What the NPC says when talked to in peace: `{start, nodes}`, a tree of lines and choices.",
+    "npcs.shop": "What the NPC sells and buys: prices, money and stock (none: not a shopkeeper).",
+    "home.place": "The place the NPC lives in.",
+    "home.preset": "The preset of the place's scenario the NPC stands in for (its cell, side and slot).",
+    "home.at": "The NPC's own cell in the place, `[x, y]` (with `side`, and no `preset`).",
+    "home.side": "The NPC's side on its own cell.",
+    "dialogue.start": "The node a talk starts at.",
+    "dialogue.nodes": "The dialogue's nodes, each `{id, line, choices}`.",
+    "nodes.id": "The node's id (snake_case, unique in the dialogue).",
+    "nodes.line": "What the NPC says (at most 400 characters are shown).",
+    "nodes.choices": "The player's answers (at most six are shown); none: one that ends the talk.",
+    "choices.text": "What the player says.",
+    "choices.needs": "What the choice needs: `flags` and `not_flags` (else it is hidden), `items` (`[{object, count}]`) "
+    "and `money` (else it is greyed out with the reason).",
+    "choices.effects": "What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take "
+    "{object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `end`.",
+    "choices.go": "The node the talk goes on to (absent: the talk ends after the effects).",
+    "needs.flags": "World flags that must all be set for the choice to show.",
+    "needs.not_flags": "World flags none of which may be set for the choice to show.",
+    "needs.items": "Objects the talking fighter must carry, `[{object, count}]` (else greyed out).",
+    "needs.money": "Money the talking fighter must carry (else greyed out).",
+    "effects.effect": "The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place or end.",
+    "effects.flag": "set_flag: the world flag set (snake_case).",
+    "effects.object": "give, take: the object (by name) that changes hands.",
+    "effects.count": "give, take: how many (default 1).",
+    "effects.money": "take: the money the fighter pays the NPC.",
+    "effects.place": "reveal_place: the place whose entries the party now knows (their cells seen on the map).",
+    "shop.markup": "The shop sells at value times this, rounded up (at least 1, default 1.5).",
+    "shop.discount": "The shop buys at value times this, rounded down (0 to 1, default 0.5).",
+    "shop.money": "The shop's money: what it starts with, and what it is back to every new day.",
+    "shop.stock": "What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count every "
+    "new day, the others are sold for good.",
+    "shop.haggle_dc": "What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8).",
+    "stock.object": "The object sold (by name, from the setting's objects).",
+    "stock.count": "How many the shop has (at least 1).",
+    "stock.daily": "Refilled to `count` every new day (default false: sold is gone for good).",
 }
 STATE_FILE = SET.CHRONICLE_STATE  # in a chronicle's folder: the state after the last entry
 LOG_FILE = "chronicle.commands"  # the header line, then one JSON line per entry

@@ -450,6 +450,15 @@ def world_fields_section() -> list[str]:
         *(f"roads.{k}" for k in S.ROAD_FIELDS),
         *(f"ends.{k}" for k in S.ROAD_END_FIELDS),
         *(f"groups.{k}" for k in S.GROUP_FIELDS),
+        *(f"npcs.{k}" for k in S.NPC_FIELDS),
+        *(f"home.{k}" for k in S.NPC_HOME_FIELDS),
+        *(f"dialogue.{k}" for k in S.DIALOGUE_FIELDS),
+        *(f"nodes.{k}" for k in S.NODE_FIELDS),
+        *(f"choices.{k}" for k in S.CHOICE_FIELDS),
+        *(f"needs.{k}" for k in S.NEEDS_FIELDS),
+        *(f"effects.{k}" for k in S.DIALOGUE_EFFECT_FIELDS),
+        *(f"shop.{k}" for k in S.SHOP_FIELDS),
+        *(f"stock.{k}" for k in S.STOCK_FIELDS),
     ]
     if missing := sorted(n for n in names if n not in W.FIELD_HELP):
         msg = f"generate.py: world fields with no help in world.FIELD_HELP: {missing}"
