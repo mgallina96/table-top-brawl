@@ -15,7 +15,7 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 4    | `peace-mode`                             | done (2026-11-02)             | world-and-chronicle                     |
 | 5    | `money-and-loot`                         | done (2026-11-03)             | world-and-chronicle, peace-mode         |
 | 5    | `sibling-exits-and-zone-painting`        | done (2026-11-03)             | world-and-chronicle                     |
-| 6    | `trade`                                  | full artifacts                | money-and-loot, peace-mode              |
+| 6    | `trade`                                  | done (2026-11-03)             | money-and-loot, peace-mode              |
 | 6    | `roaming-encounters`                     | full artifacts                | rest-and-risk                           |
 | 7    | `npcs-and-shops`                         | full artifacts                | peace-mode, money-and-loot, trade       |
 | 8    | `arcs`                                   | full artifacts                | npcs-and-shops                          |
