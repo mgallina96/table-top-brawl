@@ -212,6 +212,8 @@ from fights.ui.editor.fields import (  # re-exported: editor.FIELDS, editor.Fiel
 )
 from fights.ui.editor.tournaments import TournamentForm  # re-exported: editor.TournamentForm
 from fights.ui.editor.campaigns import CampaignForm  # re-exported: editor.CampaignForm
+from fights.ui.editor.world_placer import WorldPlacer  # re-exported: editor.WorldPlacer
+from fights.ui.editor.worlds import PLACER_HELP as WORLD_HELP
 from fights.ui.editor.worlds import WorldForm  # re-exported: editor.WorldForm
 from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc, ...
     ConfirmScreen,
@@ -428,6 +430,19 @@ class EditorApp(App):
     #form-tournament { padding: 0 1; }
     #form-campaign { padding: 0 1; }
     #form-world { padding: 0 1; }
+    #wd-mapbox, #wd-details, #wd-entrybox, #wd-placebox, #wd-roadbox, #wd-groupbox, #wd-ends { height: auto; }
+    #wd-hint { height: auto; color: $text-muted; }
+    #wd-body { height: auto; }
+    #wd-placer { width: 1fr; height: 12; border: round $primary; }
+    #wd-placer:focus { border: round $accent; }
+    #wd-column { width: 1fr; height: auto; padding-left: 1; }
+    #wd-body.stacked { layout: vertical; }
+    #wd-body.stacked #wd-column { padding-left: 0; }
+    #wd-things { height: auto; max-height: 12; border: round $secondary; }
+    #wd-unhead { color: $text-muted; }
+    #wd-unplaced { height: auto; max-height: 6; }
+    #wd-keys, #wd-mapnote, #wd-eto { height: auto; margin-top: 1; }
+    #wd-premove { margin-top: 1; }
     .cphead { color: $text-muted; margin-top: 1; }
     .cpbar { height: 1; }
     .cpbar Button { margin-right: 1; min-width: 4; }
@@ -911,6 +926,8 @@ class EditorApp(App):
             self.main.query_one("#help", Static).update(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
         elif isinstance(ev.control, ScenarioPlacer):
             self.main.query_one("#help", Static).update(Text.assemble(("scenario", "bold"), "  ", SCENARIO_HELP))
+        elif isinstance(ev.control, WorldPlacer):
+            self.main.query_one("#help", Static).update(Text.assemble(("world map", "bold"), "  ", WORLD_HELP))
         elif self.mode in ("map", "scenario") and ev.control.tooltip and ev.control.screen is self.main:
             self.main.query_one("#help", Static).update(str(ev.control.tooltip))
 
