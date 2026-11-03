@@ -16,9 +16,26 @@ from typing import TYPE_CHECKING, ClassVar
 from rich.text import Text
 from textual.app import App
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, Footer, Header, Input, OptionList, SelectionList, Static
+from textual.widgets import (
+    Button,
+    Collapsible,
+    ContentSwitcher,
+    Footer,
+    Header,
+    Input,
+    OptionList,
+    Select,
+    SelectionList,
+    Static,
+    TabbedContent,
+    TabPane,
+    TextArea,
+    Tree,
+)
+from textual.widgets._collapsible import CollapsibleTitle
+from textual.widgets._tabbed_content import ContentTabs
 from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 from textual.worker import Worker, WorkerState
@@ -29,7 +46,7 @@ from fights.present import kit as K
 from fights.present import layout as L
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
 from fights.ui.mapview import MapView
-from fights.ui.ticks import TickList
+from fights.ui.ticks import Tick, TickList
 from fights.ui.widgets import SelectableLog, Selector
 
 if TYPE_CHECKING:
@@ -38,6 +55,7 @@ if TYPE_CHECKING:
     from textual import events
     from textual.timer import Timer
     from textual.widget import Widget
+    from textual.widgets.tree import TreeNode as TextualTreeNode
 
     from fights.present.events import Event
 
@@ -85,6 +103,29 @@ def pane_titles(root: K.Root) -> dict[str, tuple[str, str]]:
             if wid is not None:
                 out[wid] = (c.border_title, c.subtitle)
     return out
+
+
+SCOPED = "scoped"  # the screen's action a pane's own binding runs: the presenter's action, by name
+_PANE_CLASSES: dict[tuple[bool, tuple], type[Widget]] = {}
+
+
+def pane_class(c: K.Pane) -> type[Widget]:
+    """The container a pane is drawn as: a Vertical (a VerticalScroll when it scrolls), with the pane's bindings.
+
+    A pane's `bindings` act while the focus is inside it, as a widget's BINDINGS do; each runs the presenter's action
+    through the screen (`screen.scoped(action)`). One class per set of bindings.
+    """
+    key = (c.scroll, tuple(c.bindings))
+    if key not in _PANE_CLASSES:
+        base = VerticalScroll if c.scroll else Vertical
+        if not c.bindings:
+            _PANE_CLASSES[key] = base
+        else:
+            bindings = [textual_binding(b, f"screen.{SCOPED}({b.action!r})") for b in c.bindings]
+            name = f"Scoped{base.__name__}{len(_PANE_CLASSES)}"
+            attrs = {"BINDINGS": bindings, "__module__": __name__, "__qualname__": name}
+            _PANE_CLASSES[key] = type(name, (base,), attrs)
+    return _PANE_CLASSES[key]
 
 
 class TextualContext:
@@ -184,6 +225,8 @@ class PresenterHost:
         self.presenter = presenter
         self.last: K.Root | None = None
         self.widgets: dict[str, Widget] = {}
+        self.tree_nodes: dict[str, dict[str, TextualTreeNode]] = {}  # each tree's Textual nodes by kit node id
+        self.versions: dict[str, int] = {}  # each code editor's text version the TextArea shows
         self.ctx = TextualContext(self)
         presenter.attach(self.ctx)
 
@@ -212,9 +255,11 @@ class PresenterHost:
                     w.add_class(*c.classes.split())
             else:
                 kids = [x for x in (self.build(b) for b in c.body) if x is not None]
-                w = (VerticalScroll if c.scroll else Vertical)(*kids, id=c.id, classes=c.classes)
+                w = pane_class(c)(*kids, id=c.id, classes=c.classes)
             w.border_title = c.border_title
             w.border_subtitle = c.subtitle or None
+            if c.id is not None and not c.is_list:
+                self.widgets[c.id] = w
             return w
         if isinstance(c, (K.Row, K.Column)):
             kids = [x for x in (self.build(b) for b in c.children) if x is not None]
@@ -240,6 +285,8 @@ class PresenterHost:
             w = self.native(c)
         elif isinstance(c, K.Map):
             w = PresenterMap(self, c)
+        elif (made := self.build_editor_kind(c)) is not None:
+            w = made
         else:
             return None
         if c.tooltip is not None:
@@ -257,6 +304,80 @@ class PresenterHost:
                 text = w.selected_text()
                 if self.presenter.text_selected.get(cid, "") != text:
                     self.deliver(EV.TextSelected(cid, text))
+
+    def build_editor_kind(self, c: K.Component) -> Widget | None:  # noqa: PLR0911  one branch per kind
+        """The native widget of one of the editor's components (`web-editor-records`), else None."""
+        kids = lambda items: [x for x in (self.build(b) for b in items) if x is not None]  # noqa: E731  a one-line local helper
+        if isinstance(c, K.Grid):
+            return Grid(*kids(c.children), id=c.id, classes=c.classes)
+        if isinstance(c, K.Switcher):
+            return ContentSwitcher(*kids(c.body), id=c.id, classes=c.classes, initial=c.current)
+        if isinstance(c, K.Collapsible):
+            return Collapsible(*kids(c.body), title=c.title, collapsed=c.collapsed, id=c.id, classes=c.classes)
+        if isinstance(c, K.Tabs):
+            tabbed = TabbedContent(id=c.id, classes=c.classes, initial=c.active_id or "")
+            for p in c.panes:
+                tabbed.compose_add_child(TabPane(p.label, *kids(p.body), id=p.id))  # what `with TabbedContent()` does
+            return tabbed
+        if isinstance(c, K.CodeEditor):
+            w = TextArea(c.text, id=c.id, classes=c.classes, tab_behavior=c.tab_behavior)  # type: ignore[arg-type]
+            if c.language is not None:
+                w.language = c.language
+            self.versions[c.id or ""] = c.version
+            return w
+        if isinstance(c, K.Select):
+            return Select(
+                list(c.options),
+                value=c.value if c.value != K.BLANK else Select.NULL,
+                prompt=c.prompt,
+                allow_blank=c.allow_blank,
+                id=c.id,
+                classes=c.classes,
+            )
+        if isinstance(c, K.Checkbox):
+            return Tick(c.label, c.value, id=c.id, classes=c.classes)
+        if isinstance(c, K.Tree):
+            return self.build_tree(c)
+        return None
+
+    def build_tree(self, c: K.Tree) -> Tree:
+        """A tree (root hidden) with a node per kit node, each node's data its kit id; the cursor put on its node."""
+        w: Tree = Tree("root", id=c.id, classes=c.classes)
+        w.show_root = False
+        w.root.expand()
+        self.tree_nodes[c.id or ""] = {}
+        self.fill_tree(w, c)
+        if c.cursor is not None:
+            self.move_tree_cursor(w, c.cursor)
+        return w
+
+    def fill_tree(self, w: Tree, c: K.Tree) -> None:
+        """(Re)build tree `w`'s nodes from `c` (the old ones dropped)."""
+        index = self.tree_nodes.setdefault(c.id or "", {})
+        index.clear()
+        w.root.remove_children()
+
+        def add(parent: TextualTreeNode, nodes: tuple[K.TreeNode, ...]) -> None:
+            for n in nodes:
+                if n.can_expand:
+                    tn = parent.add(n.label, data=n.id, expand=n.expanded, allow_expand=True)
+                    add(tn, n.children)
+                else:
+                    tn = parent.add_leaf(n.label, data=n.id)
+                index[n.id] = tn
+
+        add(w.root, c.nodes)
+
+    def move_tree_cursor(self, w: Tree, nid: str) -> None:
+        """Put tree `w`'s cursor on node `nid` once its lines are laid out (a new node's line isn't known before)."""
+        tid = w.id or ""
+
+        def move() -> None:
+            node = self.tree_nodes.get(tid, {}).get(nid)
+            if node is not None and (w.cursor_node is None or w.cursor_node.data != nid):
+                w.move_cursor(node)
+
+        w.call_after_refresh(move)
 
     def native(self, c: K.Native) -> Widget:
         """The widget the app registered as `c.name` (PresenterApp.natives), its id the component's.
@@ -347,9 +468,119 @@ class PresenterHost:
         if (wid := self.known(ev.input)) is not None and self.presenter.values.get(wid) != ev.value:
             self.deliver(EV.Changed(wid, ev.value))
 
+    def action_scoped(self, action: str) -> None:
+        """A pane's own binding (pane_class()): the presenter runs `action`, then the view is drawn again."""
+        self.presenter.run_action(action)
+        self.redraw()
+
+    def shown_now(self, wid: str) -> K.Component | None:
+        """Component `wid` as the last view drew it."""
+        return K.find(self.last, wid) if self.last is not None else None
+
+    def deliver_new(self, event: Event, same: bool) -> None:  # noqa: FBT001  whether the view says it already
+        """Deliver a native widget's event unless the view already says what it reports (the adapter set it)."""
+        if not same:
+            self.deliver(event)
+
+    def tree_event(self, w: Tree, node: TextualTreeNode) -> tuple[str, str] | None:
+        """(tree id, kit node id) of a native tree's event on `node`, or None when the tree isn't this screen's."""
+        wid = self.known(w)
+        return None if wid is None or node.data is None else (wid, str(node.data))
+
+    def on_tree_node_highlighted(self, ev: Tree.NodeHighlighted) -> None:
+        """A tree's cursor moved: NodeHighlighted (unless it is the cursor the view put there)."""
+        if (hit := self.tree_event(ev.control, ev.node)) is not None:
+            ev.stop()
+            comp = self.shown_now(hit[0])
+            self.deliver_new(EV.NodeHighlighted(*hit), isinstance(comp, K.Tree) and comp.cursor == hit[1])
+
+    def on_tree_node_selected(self, ev: Tree.NodeSelected) -> None:
+        """A tree's node selected (enter, a click on its label)."""
+        if (hit := self.tree_event(ev.control, ev.node)) is not None:
+            ev.stop()
+            self.deliver(EV.NodeSelected(*hit))
+
+    def tree_toggled(self, w: Tree, node: TextualTreeNode, *, expanded: bool) -> None:
+        """A tree's node opened or closed: NodeToggled (unless the view says it so already)."""
+        if (hit := self.tree_event(w, node)) is not None:
+            comp = self.shown_now(hit[0])
+            kit = comp.node(hit[1]) if isinstance(comp, K.Tree) else None
+            self.deliver_new(EV.NodeToggled(*hit, expanded=expanded), kit is not None and kit.expanded == expanded)
+
+    def on_tree_node_expanded(self, ev: Tree.NodeExpanded) -> None:
+        """A tree's node opened."""
+        ev.stop()
+        self.tree_toggled(ev.control, ev.node, expanded=True)
+
+    def on_tree_node_collapsed(self, ev: Tree.NodeCollapsed) -> None:
+        """A tree's node closed."""
+        ev.stop()
+        self.tree_toggled(ev.control, ev.node, expanded=False)
+
+    def on_select_changed(self, ev: Select.Changed) -> None:
+        """A choice picked a value: Changed with the value (K.BLANK for none)."""
+        if (wid := self.known(ev.select)) is not None:
+            ev.stop()
+            value = K.BLANK if ev.value is Select.NULL else str(ev.value)
+            comp = self.shown_now(wid)
+            self.deliver_new(EV.Changed(wid, value), isinstance(comp, K.Select) and comp.value == value)
+
+    def on_checkbox_changed(self, ev: Tick.Changed) -> None:
+        """A tick box ticked or unticked: Toggled(box, box, on)."""
+        if (wid := self.known(ev.checkbox)) is not None:
+            ev.stop()
+            comp = self.shown_now(wid)
+            same = isinstance(comp, K.Checkbox) and comp.value == ev.value
+            self.deliver_new(EV.Toggled(wid, wid, on=ev.value), same)
+
+    def section_toggled(self, w: Collapsible, *, expanded: bool) -> None:
+        """A section opened or closed: NodeToggled(section, "", expanded) (unless the view says it so already)."""
+        if (wid := self.known(w)) is not None:
+            comp = self.shown_now(wid)
+            same = isinstance(comp, K.Collapsible) and comp.collapsed != expanded
+            self.deliver_new(EV.NodeToggled(wid, "", expanded=expanded), same)
+
+    def on_collapsible_expanded(self, ev: Collapsible.Expanded) -> None:
+        """A section opened."""
+        ev.stop()
+        self.section_toggled(ev.collapsible, expanded=True)
+
+    def on_collapsible_collapsed(self, ev: Collapsible.Collapsed) -> None:
+        """A section closed."""
+        ev.stop()
+        self.section_toggled(ev.collapsible, expanded=False)
+
+    def on_tabbed_content_tab_activated(self, ev: TabbedContent.TabActivated) -> None:
+        """A tab activated: Highlighted(tabs, pane id, index) (unless it is the tab the view shows)."""
+        if (wid := self.known(ev.tabbed_content)) is not None and ev.pane is not None:
+            ev.stop()
+            comp = self.shown_now(wid)
+            if not isinstance(comp, K.Tabs):
+                return
+            ids = [p.id for p in comp.panes]
+            pid = ev.pane.id or ""
+            if pid in ids:
+                self.deliver_new(EV.Highlighted(wid, pid, ids.index(pid)), comp.active_id == pid)
+
+    def on_text_area_changed(self, ev: TextArea.Changed) -> None:
+        """A code editor's text changed: Changed(id, text) (unless it is the text the view set)."""
+        if (wid := self.known(ev.text_area)) is not None:
+            ev.stop()
+            comp = self.shown_now(wid)
+            text = ev.text_area.text
+            same = self.presenter.values.get(wid, comp.text if isinstance(comp, K.CodeEditor) else None) == text
+            self.deliver_new(EV.Changed(wid, text), same)
+
     def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
-        """A widget took the focus: the presenter is told (no redraw needed)."""
-        if (wid := self.known(ev.widget)) is not None:
+        """A widget took the focus: the presenter is told (no redraw needed).
+
+        A section's title and a tab bar stand for their component (the kit's Collapsible and Tabs take the focus).
+        """
+        w: Widget = ev.widget
+        if isinstance(w, (CollapsibleTitle, ContentTabs)):
+            kind = Collapsible if isinstance(w, CollapsibleTitle) else TabbedContent
+            w = next((a for a in w.ancestors if isinstance(a, kind)), w)  # type: ignore[assignment]
+        if (wid := self.known(w)) is not None:
             self.presenter.focused = wid
 
     def on_key(self, ev: events.Key) -> None:
@@ -402,7 +633,11 @@ class PresenterHost:
         if want is None or (focused is not None and focused.id == want):
             return
         w = self.widgets.get(want) or next(iter(self.query(f"#{want}")), None)  # type: ignore[attr-defined]
-        if w is not None and w.focusable:
+        if isinstance(w, Collapsible):
+            w = next(iter(w.query(CollapsibleTitle)), None)
+        elif isinstance(w, TabbedContent):
+            w = next(iter(w.query(ContentTabs)), None)
+        if w is not None and w.focusable and w is not focused:
             w.focus()
 
     def update(self, w: Widget, old: K.Component | None, new: K.Component) -> None:
@@ -425,11 +660,69 @@ class PresenterHost:
             w.value = new.value
         elif isinstance(new, K.Map) and isinstance(w, PresenterMap):
             w.show(old if isinstance(old, K.Map) else None, new)
+        else:
+            self.update_editor_kind(w, old, new)
 
     def after_map(self) -> None:
         """A map acted: its events to the presenter, then the view again."""
         self.presenter.drain_maps()
         self.redraw()
+
+    def update_editor_kind(self, w: Widget, old: K.Component | None, new: K.Component) -> None:  # noqa: PLR0912  one branch per kind
+        """update() for the editor's components: only what the widget doesn't have already."""
+        if isinstance(new, K.Tree) and isinstance(w, Tree):
+            self.update_tree(w, old if isinstance(old, K.Tree) else None, new)
+        elif isinstance(new, K.Select) and isinstance(w, Select):
+            if old is None or not isinstance(old, K.Select) or old.options != new.options:
+                with w.prevent(Select.Changed):
+                    w.set_options(list(new.options))
+            want = Select.NULL if new.value == K.BLANK else new.value
+            if w.value != want:
+                with w.prevent(Select.Changed):
+                    w.value = want
+        elif isinstance(new, K.Checkbox) and isinstance(w, Tick):
+            if w.value != new.value:
+                with w.prevent(Tick.Changed):
+                    w.value = new.value
+            if str(w.label) != new.label:
+                w.label = new.label
+        elif isinstance(new, K.Collapsible) and isinstance(w, Collapsible):
+            if w.collapsed != new.collapsed:
+                w.collapsed = new.collapsed
+            if w.title != new.title:
+                w.title = new.title
+        elif isinstance(new, K.Tabs) and isinstance(w, TabbedContent):
+            if new.active_id is not None and w.active != new.active_id:
+                w.active = new.active_id
+        elif isinstance(new, K.Switcher) and isinstance(w, ContentSwitcher):
+            if w.current != new.current:
+                w.current = new.current
+        elif (
+            isinstance(new, K.CodeEditor) and isinstance(w, TextArea) and self.versions.get(new.id or "") != new.version
+        ):
+            self.versions[new.id or ""] = new.version
+            if w.text != new.text:
+                w.load_text(new.text)
+
+    def update_tree(self, w: Tree, old: K.Tree | None, new: K.Tree) -> None:
+        """A tree brought to `new`: rebuilt when its nodes' ids or places changed, else relabelled.
+
+        Its nodes open and close as the view says; the cursor moves when the view moved it.
+        """
+        index = self.tree_nodes.setdefault(new.id or "", {})
+        if old is None or tree_shape(old.nodes) != tree_shape(new.nodes):
+            self.fill_tree(w, new)
+        else:
+            for n, _ in walk_tree(new.nodes):
+                tn = index.get(n.id)
+                if tn is None:
+                    continue
+                if tn.label != w.process_label(n.label):
+                    tn.set_label(n.label)
+                if n.can_expand and tn.is_expanded != n.expanded:
+                    (tn.expand if n.expanded else tn.collapse)()
+        if new.cursor is not None and (w.cursor_node is None or w.cursor_node.data != new.cursor):
+            self.move_tree_cursor(w, new.cursor)
 
     def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:
         """An option list (or selection list) brought to `new`: its options, its ticks, its highlight."""
@@ -573,6 +866,20 @@ class PresenterMap(MapView):
             self.update(padded(new))
         if old is None or old.tooltip != new.tooltip:
             self.tooltip = new.tooltip
+
+
+def walk_tree(nodes: tuple[K.TreeNode, ...]) -> Iterable[tuple[K.TreeNode, K.TreeNode | None]]:
+    """Every kit tree node under `nodes` (shown or not), with its parent, in order."""
+    stack: list[tuple[K.TreeNode, K.TreeNode | None]] = [(n, None) for n in reversed(nodes)]
+    while stack:
+        n, parent = stack.pop()
+        yield n, parent
+        stack.extend((c, n) for c in reversed(n.children))
+
+
+def tree_shape(nodes: tuple[K.TreeNode, ...]) -> list[tuple[str, str | None, bool]]:
+    """A tree's shape: each node's id, its parent's and whether it can open (labels and open states aside)."""
+    return [(n.id, p.id if p is not None else None, n.can_expand) for n, p in walk_tree(nodes)]
 
 
 PANEL_ACTION = "focus_panel"  # a panel key keeps its action: the panel-key checks read it as one

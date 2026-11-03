@@ -84,7 +84,8 @@ DEFAULTS: dict[str, dict[str, str]] = {
 DEFAULTS["selection"] = DEFAULTS["options"] | {"text-wrap": "nowrap"}
 DEFAULTS["map"] = {}
 DEFAULTS["log"] = {"overflow-y": "scroll", "background": "$surface", "color": "$foreground"}  # RichLog's
-CONTAINERS = frozenset({"screen", "modal", "vertical", "horizontal", "scroll"})
+DEFAULTS["grid"] = {"width": "1fr", "height": "1fr", "layout": "grid"}
+CONTAINERS = frozenset({"screen", "modal", "vertical", "horizontal", "scroll", "grid"})
 FOCUS_KINDS = frozenset({"button", "options", "selection", "input", "scroll", "log"})
 EDGES = ("top", "right", "bottom", "left")
 NO_SPACING = (0, 0, 0, 0)
@@ -481,8 +482,12 @@ class Node:
         *,
         greedy: bool = True,
         parent: Node | None = None,
+        constrain_width: bool = False,
     ) -> tuple[Fraction, Fraction, tuple[int, int, int, int]]:
-        """(width, height, margin): its size with border and padding (Widget._get_box_model)."""
+        """(width, height, margin): its size with border and padding (Widget._get_box_model).
+
+        `constrain_width`: the width kept within the container's (a grid's cell).
+        """
         st = self.styles
         g = st.gutter
         gw, gh = g[1] + g[3], g[0] + g[2]
@@ -508,6 +513,8 @@ class Node:
         ):
             content_w = min(content_w, max_w)
         content_w = max(Fraction(0), content_w)
+        if constrain_width:
+            content_w = min(Fraction(container[0] - gw), content_w)
         height_s = st.height
         if height_s is None:
             content_h = Fraction(content_container[1] - mh)
@@ -679,6 +686,82 @@ def arrange_horizontal(parent: Node, kids: list[Node], size: tuple[int, int], *,
     return out
 
 
+def resolve_track(scalars: list[Scalar], total: int, gutter: int, size: tuple[int, int]) -> list[tuple[int, int]]:
+    """A grid's columns or rows as (offset, length) (textual._resolve.resolve, without expand or shrink)."""
+    fixed = [None if s.is_fraction else s.resolve(size) for s in scalars]
+    total_fraction = sum((Fraction(s.value) for s, f in zip(scalars, fixed, strict=True) if f is None), Fraction(0))
+    total_gutter = gutter * (len(scalars) - 1)
+    if total_fraction:
+        consumed = sum((f for f in fixed if f is not None), Fraction(0))
+        remaining = max(Fraction(0), Fraction(total - total_gutter) - consumed)
+        unit = remaining / total_fraction
+        values = [Fraction(s.value) * unit if f is None else f for s, f in zip(scalars, fixed, strict=True)]
+    else:
+        values = [f for f in fixed if f is not None]
+    offsets = [0]
+    acc = Fraction(0)
+    for v in values:
+        for step in (v, Fraction(gutter)):
+            acc += step
+            offsets.append(acc.__floor__())
+    return [(a, b - a) for a, b in zip(offsets[::2], offsets[1::2], strict=False)]
+
+
+def grid_scalars(text: str | None, count: int, default: str) -> list[Scalar]:
+    """A grid's column (or row) sizes repeated to `count` (`grid-columns: 1fr 3` over five columns)."""
+    parts = [parse_scalar(t, "w") for t in (text or default).split()]
+    out: list[Scalar] = []
+    while len(out) < count:
+        out.extend(parts)
+    return out[:count]
+
+
+def arrange_grid(parent: Node, kids: list[Node], size: tuple[int, int], *, greedy: bool) -> list[Placement]:
+    """textual.layouts.grid.GridLayout.arrange, for the kit's grids: no spans, no keylines, no column limits."""
+    st = parent.styles
+    columns_n, _, rows_text = (st.get("grid-size") or "1").partition(" ")
+    columns_n = max(1, int(columns_n))
+    gutter = [int(v) for v in (st.get("grid-gutter") or "0").split()]
+    gutter_h, gutter_v = (gutter[0], gutter[0]) if len(gutter) == 1 else (gutter[0], gutter[1])
+    rows_n = int(rows_text) if rows_text.strip() else 0
+    cells = [(i % columns_n, i // columns_n) for i in range(len(kids))]
+    rows_n = rows_n or (cells[-1][1] + 1 if cells else 1)
+    columns = grid_scalars(st.get("grid-columns"), columns_n, "1fr")
+    auto_rows = not size[1] or _auto_h(parent)
+    rows = grid_scalars(None, rows_n, "auto" if auto_rows else "1fr")
+    by_cell = dict(zip(cells, kids, strict=True))
+    for c, scalar in enumerate(columns):
+        if scalar.is_auto:
+            widths = [
+                k.content_width(size) + k.styles.gutter[1] + k.styles.gutter[3]
+                for (cc, _), k in by_cell.items()
+                if cc == c
+            ]
+            columns[c] = Scalar(max(widths, default=0), "cells")
+    col_track = resolve_track(columns, size[0], gutter_v, size)
+    for r, scalar in enumerate(rows):
+        if scalar.is_auto:
+            heights = []
+            for (cc, rr), k in by_cell.items():
+                if rr != r:
+                    continue
+                g = k.styles.gutter
+                inner = col_track[cc][1] - g[1] - g[3]
+                heights.append(k.content_height(size, inner) + g[0] + g[2])
+            rows[r] = Scalar(max(heights, default=0), "cells")
+    row_track = resolve_track(rows, size[1], gutter_h, size)
+    out = []
+    for (c, r), k in by_cell.items():
+        if r >= len(row_track):
+            break
+        x, cw = col_track[c]
+        y, ch = row_track[r]
+        w, h, m = k.box_model((cw, ch), Fraction(cw), Fraction(ch), greedy=greedy, parent=parent, constrain_width=True)
+        full = Rect(x, y, min(int(w) + m[1] + m[3], cw), min(int(h) + m[0] + m[2], ch))
+        out.append(Placement(full.shrink(m), k, m))
+    return out
+
+
 class Arranged(list):
     """A container's placements, and the cells its docks take on the right and at the bottom."""
 
@@ -719,7 +802,8 @@ def arrange(parent: Node, size: tuple[int, int], *, optimal: bool = False) -> Ar
         region = region.shrink((top, right, bottom, left))
         out.spacing = (right, bottom)
     if flow:
-        layout = arrange_horizontal if parent.styles.layout == "horizontal" else arrange_vertical
+        layouts = {"horizontal": arrange_horizontal, "grid": arrange_grid}
+        layout = layouts.get(parent.styles.layout, arrange_vertical)
         placed = layout(parent, flow, (region.width, region.height), greedy=not optimal)
         dx, dy = region.x, region.y
         ah, av = parent.styles.align
@@ -746,7 +830,7 @@ def _align(how: str, size: int, parent: int, centre: str) -> int:
 # ============================================================================ the tree of a view
 
 
-def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911  one case per component
+def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911, PLR0912  one case per component
     """The widget kind a component becomes (None: nothing is mounted for it)."""
     match c:
         case K.Header():
@@ -757,6 +841,8 @@ def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911  one case per comp
             return "options" if c.is_list else ("scroll" if c.scroll else "vertical")
         case K.Row():
             return "horizontal"
+        case K.Grid():
+            return "grid"
         case K.Column():
             return "vertical"
         case K.Static():

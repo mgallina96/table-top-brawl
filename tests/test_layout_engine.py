@@ -100,3 +100,60 @@ def test_a_hidden_component_takes_no_room():
     view = K.Root(K.Static("x", id="x", style={"display": "none"}), K.Static("y", id="y", style={"height": "1"}))
     rects = L.lay_out(view, 40, 10).rects
     assert "x" not in rects and rects["y"] == L.Rect(0, 0, 40, 1)
+
+
+# ---------------------------------------------------------------------- grids (web-editor-records)
+
+
+class GridProbe:
+    """The editor's grids: the tree's seven buttons (#tools) and a field's ticks (.ticks), in a column."""
+
+    @staticmethod
+    def view() -> K.Root:
+        tools = K.Grid(
+            *(K.Button(label=name, id=f"b-{name.lower()}", style={"width": "100%", "min-width": "6"})
+              for name in ("New", "Copy", "Export", "Delete", "Folder", "Rename", "Move")),
+            id="tools", style={"height": "6", "grid-size": "4", "grid-columns": "1fr", "grid-gutter": "0 1"},
+        )
+        ticks = K.Grid(
+            *(K.Static(f"tick {i}", id=f"t{i}", style={"width": "1fr"}) for i in range(6)),
+            id="ticks", style={"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"},
+        )
+        rows = K.Grid(
+            K.Static("a", id="ra"), K.Static("b", id="rb"), K.Static("c", id="rc"),
+            id="cprow", style={"height": "1", "grid-size": "3", "grid-columns": "1fr 10 3", "grid-gutter": "0 1"},
+        )
+        return K.Root(K.Column(tools, ticks, rows, id="col", style={"width": "42", "height": "auto"}))
+
+
+@pytest.mark.tui_fight
+@pytest.mark.parametrize("cols", [42, 100])
+def test_grids_are_placed_as_textual_places_them(cols):
+    import asyncio
+
+    from fights.present.presenter import Presenter, Program
+    from fights.ui import presenter_host as PH
+    from tui import settled, until
+
+    class Probe(Presenter):
+        def view(self) -> K.Root:
+            return GridProbe.view()
+
+    class One(Program):
+        def first(self) -> Presenter:
+            return Probe()
+
+    app = PH.PresenterApp(One())
+    regions = {}
+
+    async def go():
+        async with app.run_test(size=(cols, 20)) as pilot:
+            await until(pilot, lambda: app.ready)
+            await settled(pilot)
+            regions.update({w.id: tuple(w.region) for w in app.screen.walk_children() if w.id})
+
+    asyncio.run(go())
+    engine = {k: tuple(v) for k, v in L.lay_out(GridProbe.view(), cols, 20).rects.items()}
+    names = [k for k in engine if k in regions]
+    assert len(names) >= 17
+    assert {k: engine[k] for k in names} == {k: regions[k] for k in names}

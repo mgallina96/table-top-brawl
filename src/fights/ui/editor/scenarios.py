@@ -36,6 +36,7 @@ from textual.widgets.option_list import Option
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import paths
+from fights.present.editor.model import _at, _resolve_in  # re-exported
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor.dialogs import Tick
@@ -590,32 +591,6 @@ class NewScenarioScreen(ModalScreen[dict | None]):
         self.dismiss(None)
 
 
-def _resolve_in(
-    doc: ScenarioDoc,
-    raw: object,
-    bases: Callable[[], list[Path]],
-    at: Callable[[Path], object],
-    *,
-    own: bool = True,
-    search: Path | None = None,
-) -> object:
-    """What `at` finds at the path `raw` names in scenario `doc`, or None.
-
-    What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path() over the scenario's folder
-    when `own`, then `bases()`), or None (EditorApp.scenario_map, EditorApp.preset_owner).
-    """
-    if not isinstance(raw, str) or not raw:
-        return None
-    folder = doc.source.path.resolve().parent if own else None
-    p = R.resolve_scenario_path(raw, folder, bases(), exists=lambda q: at(q) is not None, search=search)
-    return None if p is None else at(p)
-
-
-def _at(src: Source, key: Path) -> bool:
-    """Whether a record's file is `key` (resolved), or was until a move that ctrl+s hasn't made yet."""
-    return src.path.resolve() == key or (src.moved_from is not None and src.moved_from.resolve() == key)
-
-
 def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
     """Which lines of the scenario's entry fields show for entry `e` of `kind`.
 
@@ -1078,11 +1053,7 @@ class ScenarioForm(Vertical):
 
     def scenario_sheet_bases(self) -> tuple:
         """... and a preset's sheet: the folder holding the editor's fighters folder, then the project."""
-        return (
-            R.scenario_sheet_bases()
-            if self.editor.fighters_root is None
-            else (Path(self.editor.fighters_root).parent, paths.ROOT)
-        )
+        return self.editor.model.scenario_sheet_bases()
 
     def map_doc_at(self, p: str | Path) -> MapDoc | None:
         """The map the editor holds at file `p` (or that a move not saved yet takes from there), or None."""
@@ -1091,8 +1062,7 @@ class ScenarioForm(Vertical):
 
     def sheet_owner_at(self, p: str | Path) -> Owner | None:
         """The sheet the editor holds at file `p` (or that a move not saved yet takes from there), or None."""
-        key = Path(p).resolve()
-        return next((o for o in self.editor.owners if o.scope == "sheet" and _at(o.source, key)), None)
+        return self.editor.model.sheet_owner_at(p)
 
     def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
         """The editor's map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
@@ -1101,7 +1071,7 @@ class ScenarioForm(Vertical):
 
     def preset_owner(self, doc: ScenarioDoc, raw: object) -> Owner | None:
         """The fighter a preset's `sheet` names (the editor's), or None."""
-        return _resolve_in(doc, raw, self.scenario_sheet_bases, self.sheet_owner_at, search=self.editor.fighters_root)
+        return self.editor.model.preset_owner(doc, raw)
 
     @staticmethod
     def ref_to(path: Path, base: Path | None, folder: Path) -> str:

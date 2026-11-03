@@ -255,3 +255,22 @@ rest lands):
 - **Re-exports.** `ui/editor/docs.py`, `fields.py` and `steps.py` import the moved names explicitly (the house ruff
   rules don't select `F`, so lint doesn't police the lists; `tests/test_editor_model.py` checks each name is the same
   object in both modules).
+
+Second pass (2026-11-03, part 2 of N; merged as `web-editor-records (part 2)`):
+
+- **The model is the app's state now.** `EditorApp.__init__` builds an `EditorModel` and every record attribute is a
+  property over it (`editor.MODEL_ATTRS`), so the 311 `tui_editor` tests exercise the model before any presenter does.
+  The widgets' bookkeeping (`groups`, `creature_files`, `new_file`, `rows`, `step_lists`, the timers) stays on the app
+  until section 4. The map-side lint reaches `blocking_errors()` through `model.lint_hooks`, saving's setting and
+  folder sides through `model.saving` (`SaveHooks`): duck-typed objects, so the model imports nothing of
+  `fights.ui`.
+- **The tree is computed, not yet used.** `fights.present.editor.tree.tree_nodes(model, dirs, expanded, marks)` gives
+  the Textual tree's nodes and labels exactly (`tests/test_editor_tree.py` compares them on the running editor). The
+  ids are those design.md lists with paths for keys (`owner:<Owner.key>`, `map:<path>`, `object:<path>:<name>`); a
+  repeated id gets `~2`. `Folders` and `Inherit` still work on `TreeNode`s (the rest of task 2.3); their pure helpers
+  (`parent_rel()`, `note()`, ...) moved to `fights.present.editor.folders`.
+- **The condition rows' codec** is separate from the field codec (`cond_row_parts()`, `cond_row_entry()`,
+  `cond_list_value()`): a `conds` field's `to_parts()` still carries the list whole, and the presenter will build a
+  row per entry from these.
+- **Panes' widgets are registered by id** in the adapter (they were found by query before), so a scroll pane's focus
+  reaches the presenter.

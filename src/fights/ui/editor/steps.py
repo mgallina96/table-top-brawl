@@ -25,15 +25,25 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
     from textual.widget import Widget
 
+from fights.present.editor import steps as PS
 from fights.present.editor.steps import (
     LIST_TITLES,
     NESTED,
     NEW_STEP,
     PATH_KINDS,
+    add_step,
     allowed_kinds,
+    collect_step,
     help_of,
+    margin_shown,
     model_paths,
+    new_step,
+    remove_step,
+    rolled,
+    slot_index,
     step_fields,
+    step_title,
+    write_list,
 )
 
 if TYPE_CHECKING:
@@ -90,36 +100,21 @@ class StepBlock(Vertical):
 
     def retitle(self) -> None:
         """The title line: what the step does, in words."""
-        a = self.list.action or {}
-        lines = (
-            ST.STEPS[self.kind].describe(self.step, ST.View(None, None, a, self.where)) if self.kind in ST.STEPS else []
-        )
-        self.query_one(".steptitle", Static).update(f"{self.kind}: " + "; ".join(lines) if lines else self.kind)
+        self.query_one(".steptitle", Static).update(PS.step_title(self.step, self.where, self.list.action))
 
     def show_margin(self, *, rolled: bool) -> None:
         """The margin box only where a roll decides (an on_hit or on_crit step of an action that rolls)."""
         row = self.rows.get("min_margin")
         if row is not None:
-            row.display = (rolled and self.where in Q.HIT_LISTS) or bool(self.step.get("min_margin"))
+            row.display = PS.margin_shown(self.step, self.where, rolled=rolled)
 
     def collect(self) -> dict | None:
         """The step as the rows say it (keys the form doesn't know are kept); None while a number is half typed."""
-        known = set(model_paths(S.STEP_MODELS[self.kind])) | {"step"} if self.kind in S.STEP_MODELS else set()
-        out: dict = {"step": self.kind}
-        for path, row in self.rows.items():
-            try:
-                v = row.read()
-            except ValueError:
-                return None
-            if v is None:
-                continue
-            *heads, last = path.split(".")
-            cur = out
-            for h in heads:
-                cur = cur.setdefault(h, {})
-            cur[last] = v
-        out |= {k: v for k, v in self.step.items() if k not in known and k not in NESTED}
-        return out
+        try:
+            read = {path: row.read() for path, row in self.rows.items()}
+        except ValueError:
+            return None
+        return PS.collect_step(self.step, read)
 
 
 class StepList(Vertical):
@@ -164,8 +159,7 @@ class StepList(Vertical):
 
     def rolled(self) -> bool:
         """Whether a roll decides the outcome of the open action (a margin means something)."""
-        a = self.action or {}
-        return Q.rolls(a) and not Q.vs_clinchers(a)
+        return PS.rolled(self.action)
 
     def refresh_margins(self) -> None:
         """Every block's margin box follows the action's roll."""
@@ -183,12 +177,7 @@ class StepList(Vertical):
 
     def add(self, kind: str) -> None:
         """Add a step of this type at the place the engine plays it (its old values when it was removed just now)."""
-        step = self.stash.pop(kind, None) or {"step": kind, **copy.deepcopy(NEW_STEP.get(kind, {}))}
-        slot = ST.STEPS[kind].slot(step, self.list_name)
-        at = next(
-            (i for i, s in enumerate(self.items) if ST.STEPS[s["step"]].slot(s, self.list_name) > slot), len(self.items)
-        )
-        self.items.insert(at, step)
+        step, at = PS.add_step(self.items, self.stash, kind, self.list_name)
         blocks = self.blocks
         before: Widget = blocks[at] if at < len(blocks) else self.query_one(".stepadd")
         self.mount(StepBlock(step, self.list_name), before=before)
@@ -196,8 +185,7 @@ class StepList(Vertical):
 
     def remove_block(self, block: StepBlock) -> None:
         """Remove a step (its values kept for adding it back)."""
-        self.stash[block.kind] = copy.deepcopy(block.step)
-        self.items[:] = [s for s in self.items if s is not block.step]
+        PS.remove_step(self.items, self.stash, block.step)
         block.remove()
         self.written()
 
@@ -211,10 +199,7 @@ class StepList(Vertical):
         """The list changed: write it into the action as a whole (an emptied one is removed) and let the editor know."""
         if self.action is None:
             return
-        if self.items:
-            self.action[self.list_name] = self.items
-        else:
-            self.action.pop(self.list_name, None)
+        PS.write_list(self.action, self.list_name, self.items)
         self.refresh_options()
         for lst in self.app.step_lists.values():
             lst.refresh_options()  # a `once` step moved from one list to another

@@ -26,6 +26,7 @@ from rich.markup import escape
 from fights.engine import paths
 from fights.engine import settings as SET
 from fights.engine.steps.migrate import migrate_action, migrate_sheet
+from fights.present.editor.folders import note  # re-exported
 from fights.ui.editor.docs import ObjectDoc, Owner, Source, write_atomic
 
 if TYPE_CHECKING:
@@ -58,16 +59,6 @@ ROOTS = (  # the app's roots and the module constant each defaults to (refresh()
     ("worlds_root", "fights.engine.resolve", "WORLDS_PATH"),
     ("tilesets_root", "fights.engine.tilesets", "TILES_PATH"),
 )
-
-
-def note(text: str, source: Source, key: str | None = None) -> str:
-    """A tree label marked by where its record comes from: dimmed "from base", or "overrides base"."""
-    if source.origin is not None:
-        return f"[dim]{escape(text)} · from {source.origin}[/dim]"
-    over = source.overrides if key is None else source.entry_overrides.get(key.lower())
-    if over:
-        return f"{escape(text)} [dim]· overrides {over}[/dim]"
-    return text
 
 
 def normal(kind: str, entry: object) -> object:

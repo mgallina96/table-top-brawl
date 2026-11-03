@@ -21,6 +21,7 @@ from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
 
+from fights.present.editor import codec as CD
 from fights.ui.ticks import Tick
 
 if TYPE_CHECKING:
@@ -38,33 +39,27 @@ class CondRow(Horizontal):
         With `stats` (a consumable's `gives`), the row has a check instead of a margin: a stat and a dc.
         """
         super().__init__(classes="condrow")
-        cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
-        chk = (entry.get("check") if isinstance(entry, dict) else None) or {}
+        parts = CD.cond_row_parts(entry, choices, stats)
+        vals = parts.values
         self.stats = stats
-        stat_opts = [(x, x) for x in stats] + (
-            [(chk["stat"], chk["stat"])] if chk.get("stat") not in (None, *stats) else []
-        )
         self.stat = Select(
-            stat_opts,
-            value=chk.get("stat") or Select.NULL,
+            list(parts.stat_options),
+            value=vals["stat"] or Select.NULL,
             prompt="no check",
             compact=True,
             tooltip="check: the stat the person rolls (d10 + stat) to avoid it (empty = no check)",
         )
         self.dc = Input(
-            str(chk.get("dc", "")),
+            vals["dc"],
             placeholder="dc",
             type="integer",
             compact=True,
             classes="small",
             tooltip="check: meeting this dc avoids it",
         )
-        margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
-        turns = "" if isinstance(entry, str) or entry is None else str(entry.get("turns", ""))
-        opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
-        self.sel = Select(opts, value=cond if cond else Select.NULL, prompt="condition", compact=True)
+        self.sel = Select(list(parts.cond_options), value=vals["cond"] or Select.NULL, prompt="condition", compact=True)
         self.margin = Input(
-            margin,
+            vals["min_margin"],
             placeholder="any margin",
             type="integer",
             compact=True,
@@ -72,7 +67,7 @@ class CondRow(Horizontal):
             tooltip="min_margin: hit margin needed for this condition (empty = any hit)",
         )
         self.turns = Input(
-            turns,
+            vals["turns"],
             placeholder="std turns",
             type="integer",
             compact=True,
@@ -88,7 +83,7 @@ class CondRow(Horizontal):
         The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint warns about
         it). A row with a check never shows it.
         """
-        self.margin.display = not self.stats and (rolled or bool(self.margin.value.strip()))
+        self.margin.display = CD.cond_margin_shown(self.values(), rolled=rolled, stats=self.stats)
 
     def compose(self) -> ComposeResult:
         """The row's widgets: the condition, the margin, the turns and the remove button."""
@@ -100,17 +95,20 @@ class CondRow(Horizontal):
             yield self.dc
         yield Button("x", classes="del", compact=True, tooltip="remove this condition")
 
+    def values(self) -> dict[str, str]:
+        """The row's components' values (codec.COND_KEYS: a choice's BLANK when nothing is picked)."""
+        pick = lambda sel: CD.BLANK if sel.is_blank() else str(sel.value)  # noqa: E731  a one-line local helper
+        return {
+            "cond": pick(self.sel),
+            "min_margin": self.margin.value,
+            "turns": self.turns.value,
+            "stat": pick(self.stat),
+            "dc": self.dc.value,
+        }
+
     def entry(self) -> dict | str | None:
         """The row as the file writes it: a name or a dict (min_margin, turns); None when removed or blank."""
-        if self.gone or self.sel.is_blank():
-            return None
-        e = {"cond": self.sel.value}
-        for key, inp in (("min_margin", self.margin), ("turns", self.turns)):
-            if inp.value.strip() and not (key == "min_margin" and self.stats):
-                e[key] = int(inp.value)
-        if self.stats and not self.stat.is_blank() and self.dc.value.strip():
-            e["check"] = {"stat": self.stat.value, "dc": int(self.dc.value)}
-        return e["cond"] if len(e) == 1 else e
+        return None if self.gone else CD.cond_row_entry(self.values(), self.stats)
 
 
 class CondList(Vertical):
