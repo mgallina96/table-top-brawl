@@ -529,12 +529,12 @@ class Bracket(Presenter):
     PANELS = (KY.Panel("stages", "Bracket", "b"), KY.Panel(PEOPLE, "Still in", "s"))
     BINDINGS: ClassVar[list[KY.Binding]] = [
         KY.Binding("enter", "play", "Play the next match", priority=True),
+        KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # second: where the app's ctrl+q showed in the footer
         KY.Binding("a", "toggle", "AI or you"),
         KY.Binding("A", "toggle_all", "Everyone to the AI, or back"),
         KY.Binding("p", "pause", "Pause or resume auto-play"),
         KY.Binding("left", "day(-1)", "Matchday before"),
         KY.Binding("right", "day(1)", "Matchday after"),
-        KY.Binding("ctrl+q", "quit", "Quit", priority=True),
         KY.Binding("question_mark", "keys", "Keys"),
         *KY.panel_bindings(PANELS),
     ]
@@ -712,7 +712,7 @@ class Bracket(Presenter):
         if self.ctx is not None:
             self.ctx.show_keys()
 
-    def selected(self) -> str | None:
+    def highlighted_fighter(self) -> str | None:
         """The fighter highlighted in the list."""
         people = self.state.fighters_in()
         i = self.highlighted.get(PEOPLE)
@@ -720,7 +720,7 @@ class Bracket(Presenter):
 
     def action_toggle(self) -> None:
         """`a`: the selected fighter to the AI, or back to the player (saved at once)."""
-        name = self.selected()
+        name = self.highlighted_fighter()
         if name is None:
             return
         self.state.set_control(name, T.PLAYER if self.state.control.get(name) == T.AI else T.AI)

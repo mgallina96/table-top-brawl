@@ -31,6 +31,7 @@ from fights.present.loop import PlayLoop
 from fights.present.presenter import KeysPresenter
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
+from fights.present import tournament as PT
 from fights.ui.fight import tournament as FT
 from present import Harness
 from tui import press, settled, until
@@ -82,7 +83,7 @@ def scripted(monkeypatch, scripts: list) -> list:
         return _textual(self, script, seen)
 
     monkeypatch.setattr(App, "run", run)
-    monkeypatch.setattr(FT, "COUNTDOWN", 0)
+    monkeypatch.setattr(PT, "COUNTDOWN", 0)
     return seen
 
 
@@ -95,7 +96,7 @@ def scripted_tui(monkeypatch, scripts: list) -> list:
         return _textual(self, scripts.pop(0), seen)
 
     monkeypatch.setattr(App, "run", run)
-    monkeypatch.setattr(FT, "COUNTDOWN", 0)
+    monkeypatch.setattr(PT, "COUNTDOWN", 0)
     return seen
 
 

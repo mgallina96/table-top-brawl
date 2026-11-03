@@ -1,83 +1,50 @@
-"""Campaigns on the fight screen: the party picker (PartyApp), the campaign screen (CampaignApp), a step's fight
-(StepApp), the loop between them and the start menu's campaigns, from the campaigns and fight-screen specs.
+"""Campaigns: the party picker (Party), the campaign screen (Campaign), a step's fight (StepFight), the flow between
+them and the start menu's campaigns, from the campaigns and fight-screen specs.
 
-Every app the loop opens runs through `scripted()`: App.run() becomes a headless run_test() driven by the next
-script of the test's list, so fight.main() runs as it does for a player. The campaign is the fixtures' Fixture Night
-(the alley, then the park; Zoie Ross joins after the alley) or one written in tmp_path."""
+The flow runs on the presenter harness (`loop_scripts.flow_scripted()`): every screen it shows is driven by the next
+script of the test's list, so fight.main() runs as it does for a player, with no app. The campaign is the fixtures'
+Fixture Night (the alley, then the park; Zoie Ross joins after the alley) or one written in tmp_path. The menu to the
+party picker in Textual is the one adapter test (`tui_fight`). The world's tests import the Textual loop's helpers
+from here (`scripted`, `argv`, `pick`, `win_step`, `text_of`, `new_state`, `party_lines`: tests/loop_scripts.py)."""
 
 from __future__ import annotations
 
-import asyncio
 import json
-import sys
 from pathlib import Path
 
 import pytest
-from textual.app import App
-from textual.widgets import OptionList, Select
 
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import resolve as R
-from fights.ui.fight import campaign as FC
+from fights.present import campaign as PC
+from fights.present import kit as K
+from fights.present.scenario import Slots
 from fights.present.start import screens as PS
+from fights.ui.fight import campaign as FC
 from fights.ui.fight import start as FS
-from tui import press, settled, until
+from fight_harness import press, settled, until
+from loop_scripts import (  # noqa: F401  the world's tests import them from here
+    AIDA,
+    NIGHT,
+    SIZE,
+    WOLF,
+    argv,
+    flow_scripted,
+    new_state,
+    pick,
+    scripted,
+    survive_step,
+    text_of,
+    win_step,
+)
 
-pytestmark = pytest.mark.tui_fight
-
-SIZE = (160, 48)
-NIGHT = paths.DATA / "campaigns" / "fixture_night.json"
-AIDA = {"sheet": "fighters/aida_grassi.json"}
 PETE = {"sheet": "fighters/pete_rammer.json"}
-WOLF = {"creature": "wolf"}
-
-
-def exited(app) -> bool:
-    return bool(getattr(app, "_exit", False)) or not app.is_running
-
-
-def scripted(monkeypatch, scripts: list) -> list:
-    """Every App.run() runs headless, driven by the next script `async (app, pilot)`; returns the apps run."""
-    seen = []
-
-    def run(self, **_kw):
-        script = scripts.pop(0)
-        seen.append(self)
-
-        async def go():
-            async with self.run_test(size=SIZE) as pilot:
-                await until(pilot, lambda: getattr(self, "ready", False) or exited(self),
-                            what=f"{type(self).__name__} to start")
-                await script(self, pilot)
-                await until(pilot, lambda: exited(self), timeout=30, what=f"{type(self).__name__} to exit")
-
-        asyncio.run(go())
-        return self.return_value
-
-    monkeypatch.setattr(App, "run", run)
-    return seen
-
-
-def argv(monkeypatch, tmp_path, *extra) -> None:
-    """fight.py with the logs in tmp_path, no placement screen, no animation."""
-    monkeypatch.setattr(sys, "argv", ["fight.py", "--logs", str(tmp_path / "logs"), "--auto-place", "--delay", "0",
-                                      "--motion", "off", "--callouts", "off", *map(str, extra)])
-
-
-def new_state(tmp_path, picks=(AIDA, WOLF), path=NIGHT) -> C.CampaignState:
-    record = C.load_campaign(path)
-    folder = tmp_path / "logs" / "2026-10-30_101500_campaign"
-    return C.CampaignState.start(folder, record, [C.entry(p, paths.DATA) for p in picks])
-
-
-def text_of(app, wid: str) -> str:
-    return str(app.query_one(wid).render())
 
 
 def party_lines(app) -> list[str]:
-    ol = app.query_one("#party", OptionList)
+    ol = app.query_one("#party")
     return [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
 
 
@@ -85,49 +52,20 @@ async def quit_app(app, pilot):
     await press(pilot, "ctrl+q")
 
 
-async def pick(app, pilot, *names: str):
-    """The party screen: each candidate named added (space), then Enter."""
-    ol = app.screen.query_one("#cands", OptionList)
-    for name in names:
-        ol.highlighted = next(i for i, o in enumerate(app.screen.options) if o["name"] == name)
-        await press(pilot, "space")
-    await press(pilot, "enter")
-
-
-async def slots(app, pilot) -> F.SlotScreen:
+async def slots(app, pilot) -> Slots:
     """The campaign screen's Enter: the slot screen for the next step."""
     await press(pilot, "enter")
-    await until(pilot, lambda: isinstance(app.screen, F.SlotScreen))
+    await until(pilot, lambda: isinstance(app.harness.presenter, Slots))
     await settled(pilot)
-    return app.screen
+    return app.harness.presenter
 
 
 def picks_of(screen) -> list[str | None]:
-    return [None if v is Select.NULL else F.sheet_name(v) for v in screen.picks()]
+    return [None if v == K.BLANK else F.sheet_name(v) for v in screen.picks()]
 
 
 def offered(screen) -> list[str]:
     return [n for n, _ in screen.options]
-
-
-async def win_step(app, pilot):
-    """A step's fight: every foe goes down, the objectives are checked, then Enter back to the campaign."""
-    for c in app.chars:
-        if R.fid(c) not in app.step.names:
-            R.st(c)["hp"] = 0
-            R.st(c)["conditions"]["down"] = 1
-    app.session.save()
-    app.scenario_tick()
-    await until(pilot, lambda: app.over and app.sc.outcome)
-    await press(pilot, "enter")
-
-
-async def survive_step(app, pilot):
-    """The park's fight: the rounds it asks for are over (its `survive` objective), then Enter back."""
-    app.sc.round = 9
-    app.scenario_tick(round_started=True)
-    await until(pilot, lambda: app.over and app.sc.outcome)
-    await press(pilot, "enter")
 
 
 # =========================================================================== the party and the first look
@@ -147,10 +85,10 @@ def test_picking_the_crew_and_the_first_look(monkeypatch, tmp_path):
         shown["picks"] = picks_of(screen)
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [party, look])
+    seen = flow_scripted(monkeypatch, [party, look])
     argv(monkeypatch, tmp_path, "--campaign", "Fixture Night")
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FC.PartyApp, FC.CampaignApp]
+    assert [type(a) for a in seen] == [PC.Party, PC.Campaign]
     state = C.CampaignState.load(next((tmp_path / "logs").glob("*_campaign")))
     assert [state.name_of(n) for n in state.party] == ["Aida Grassi", "Wolf"]
     assert "No steps played yet." in shown["story"]
@@ -164,15 +102,39 @@ def test_the_party_must_be_full(monkeypatch, tmp_path):
     shown = {}
 
     async def party(app, pilot):
-        await pick(app, pilot, "Aida Grassi", "Aida Grassi")
-        shown["msg"] = app.screen.message
+        await pick(app, pilot, "Aida Grassi")
+        shown["one"] = (app.message, app.harness.presenter is app, text_of(app, "#crewtext").split("\n")[0])
+        await pick(app, pilot, "Aida Grassi")
+        shown["msg"] = app.message
         await press(pilot, "escape")
 
-    scripted(monkeypatch, [party])
+    scripted_screens = flow_scripted(monkeypatch, [party])
     argv(monkeypatch, tmp_path, "--campaign", "Fixture Night")
     assert F.main() == 0
+    assert shown["one"] == ("pick 1 more for the party (space adds the highlighted one)", True, "1 of 2")
     assert "pick 1 more" in shown["msg"]
+    assert [type(a) for a in scripted_screens] == [PC.Party]
     assert not list((tmp_path / "logs").glob("*_campaign"))  # nothing written before the party is picked
+
+
+def test_a_sheet_once_a_creature_twice(monkeypatch, tmp_path):
+    record = C.load_campaign(NIGHT)
+    party = PC.Party(record, PC.candidates(record, paths.DATA / "fighters"))
+    from present import Harness  # noqa: PLC0415
+
+    h = Harness(party, SIZE)
+
+    def add(name: str) -> None:
+        h.highlight("cands", f"cand{next(i for i, o in enumerate(party.options) if o['name'] == name)}")
+        h.press("space")
+
+    add("Aida Grassi")
+    add("Aida Grassi")
+    assert h.message == "Aida Grassi is in the party already" and h.text("crewtext").startswith("1 of 2")
+    h.press("minus")
+    add("Wolf")
+    add("Wolf")
+    assert "1. Wolf\n2. Wolf 2" in h.text("crewtext") and h.text("crewtext").startswith("2 of 2")
 
 
 def test_more_fighters_than_slots(monkeypatch, tmp_path):
@@ -185,7 +147,7 @@ def test_more_fighters_than_slots(monkeypatch, tmp_path):
         shown["picks"] = picks_of(screen)
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    flow_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert shown["offered"] == ["Aida Grassi", "Pete Rammer", "Wolf"]
@@ -209,10 +171,10 @@ def test_back_from_a_step(monkeypatch, tmp_path):
         shown["next"] = text_of(app, "#nexttext")
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [go, win_step, back])
+    seen = flow_scripted(monkeypatch, [go, win_step, back])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
-    assert [type(a) for a in seen] == [FC.CampaignApp, FC.StepApp, FC.CampaignApp]
+    assert [type(a) for a in seen] == [PC.Campaign, PC.StepFight, PC.Campaign]
     assert "1. Dogs in the Alley  won" in shown["story"] and "The dogs are done with you." in shown["story"]
     assert [line.split()[0] for line in shown["party"]] == ["Aida", "Wolf", "Zoie"]  # Zoie Ross joined
     assert "Next: Wolves in the Park" in shown["next"] and "The park, and its wolves." in shown["next"]
@@ -229,13 +191,13 @@ def test_gone_for_good(monkeypatch, tmp_path):
     shown = {}
 
     async def look(app, pilot):
-        ol = app.query_one("#party", OptionList)
+        ol = app.query_one("#party")
         shown["pete"] = ol.get_option_at_index(1).prompt
         screen = await slots(app, pilot)
         shown["offered"] = offered(screen)
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    flow_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert shown["pete"].plain.startswith("Pete Rammer") and "dead" in shown["pete"].plain
@@ -260,7 +222,7 @@ def test_quit_mid_step(monkeypatch, tmp_path):
         app.save_settings()
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go, leave])
+    flow_scripted(monkeypatch, [go, leave])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert C.CampaignState.load(state.folder).current["step"] == "park"
@@ -274,10 +236,10 @@ def test_quit_mid_step(monkeypatch, tmp_path):
         shown["story"] = text_of(app, "#storytext")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [resumed, back])
+    flow_scripted(monkeypatch, [resumed, back])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
-    assert shown["kind"] is FC.StepApp and shown["round"] == 3
+    assert shown["kind"] is PC.StepFight and shown["round"] == 3
     assert "1. Dogs in the Alley" in shown["story"] and "2. Wolves in the Park" in shown["story"]
 
 
@@ -298,14 +260,38 @@ def test_a_step_refuses_keep_going_and_undo_once_recorded(monkeypatch, tmp_path)
         await until(pilot, lambda: app.over and app.sc.outcome)
         shown["undo"] = app.undo_refusal()
         shown["sub"] = app.sub_title
+        before = len(app.harness.notifications)
         await press(pilot, "K")
+        shown["k"] = app.harness.notifications[before:]
         await press(pilot, "enter")
 
-    scripted(monkeypatch, [go, step, quit_app])
+    flow_scripted(monkeypatch, [go, step, quit_app])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert shown["undo"] == "The step is recorded: it can't be taken back"
     assert shown["sub"].startswith("Fixture Night · Dogs in the Alley")
+    assert shown["k"] == [(PC.NO_KEEP_GOING, "warning")]
+
+
+def test_the_slot_screen_from_a_campaign(monkeypatch, tmp_path):
+    """The campaign screen pushes the slot presenter for the living party; Enter there ends it with the pick."""
+    state = new_state(tmp_path)
+    shown = {}
+
+    async def go(app, pilot):
+        screen = await slots(app, pilot)
+        shown["pushed"] = (type(screen), app.harness.screens[0] is app, screen.sub_title())
+        await press(pilot, "enter")
+
+    async def step(app, pilot):
+        shown["step"] = (type(app), sorted(app.step.names))
+        await press(pilot, "ctrl+q")
+
+    flow_scripted(monkeypatch, [go, step])
+    argv(monkeypatch, tmp_path, "--resume", state.folder)
+    assert F.main() == 0
+    assert shown["pushed"] == (Slots, True, "Dogs in the Alley: fill the slots")
+    assert shown["step"] == (PC.StepFight, ["aida_grassi", "wolf"])
 
 
 # =========================================================================== the end
@@ -323,10 +309,10 @@ def test_after_the_ending(monkeypatch, tmp_path):
         shown["next"] = text_of(app, "#nexttext")
         await press(pilot, "enter")
         shown["msg"] = app.message
-        shown["screens"] = len(app.screen_stack)
+        shown["screens"] = len(app.harness.screens)
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    flow_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert "The end: a loss" in shown["next"] and "You limp home." in shown["next"]
@@ -337,11 +323,11 @@ def test_the_ai_toggle_is_saved(monkeypatch, tmp_path):
     state = new_state(tmp_path)
 
     async def toggle(app, pilot):
-        app.query_one("#party", OptionList).highlighted = 1
+        app.query_one("#party").highlighted = 1
         await press(pilot, "a")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [toggle])
+    flow_scripted(monkeypatch, [toggle])
     argv(monkeypatch, tmp_path, "--resume", state.folder)
     assert F.main() == 0
     assert C.CampaignState.load(state.folder).control == {"aida_grassi": "player", "wolf": "ai"}
@@ -350,29 +336,37 @@ def test_the_ai_toggle_is_saved(monkeypatch, tmp_path):
 # =========================================================================== the start menu
 
 
+@pytest.mark.tui_fight
 def test_starting_a_campaign(monkeypatch, tmp_path):
+    """The menu to the party picker and back, in Textual (the adapter: PartyApp over the Party presenter)."""
+    from textual.widgets import OptionList  # noqa: PLC0415
+
+    import tui  # noqa: PLC0415
+
     shown = {}
 
     async def menu(app, pilot):
-        await press(pilot, "n")
-        await until(pilot, lambda: isinstance(app.presenter, PS.Menu))
+        await tui.press(pilot, "n")
+        await tui.until(pilot, lambda: isinstance(app.presenter, PS.Menu))
         ol = app.screen.query_one("#menu", OptionList)
         shown["ids"] = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
         ol.highlighted = ol.get_option_index("new_campaign")
-        await settled(pilot)
-        await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.presenter, PS.CampaignPick))
-        await settled(pilot)
+        await tui.settled(pilot)
+        await tui.press(pilot, "enter")
+        await tui.until(pilot, lambda: isinstance(app.presenter, PS.CampaignPick))
+        await tui.settled(pilot)
         shown["summary"] = app.presenter.summary.plain
-        await press(pilot, "enter")
+        await tui.press(pilot, "enter")
 
     async def party(app, pilot):
         shown["party"] = (type(app.screen), app.record["name"])
-        await press(pilot, "escape")
+        await tui.press(pilot, "space")
+        shown["crew"] = str(app.screen.query_one("#crewtext").render()).split("\n")[0]
+        await tui.press(pilot, "escape")
 
     async def menu_again(app, pilot):
         shown["home"] = type(app.presenter)
-        await press(pilot, "ctrl+q")
+        await tui.press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [menu, party, menu_again])
     argv(monkeypatch, tmp_path)
@@ -380,9 +374,11 @@ def test_starting_a_campaign(monkeypatch, tmp_path):
     assert [type(a) for a in seen] == [FS.StartApp, FC.PartyApp, FS.StartApp]
     assert shown["ids"][-3:] == ["new_tournament", "new_campaign", "new_world"]  # New world after New campaign
     assert shown["party"] == (FC.PartyScreen, "Fixture Night")
+    assert shown["crew"] == "1 of 2"
     for words in ("Fixture Night", "Party: 2 fighters", "any fighter or creature", "Steps: 2, with 2 endings"):
         assert words in shown["summary"], words
     assert shown["home"] is PS.Home
+    assert not list((tmp_path / "logs").glob("*_campaign"))  # Esc on the party picker writes nothing
 
 
 def test_a_campaign_to_resume(tmp_path):
@@ -403,3 +399,18 @@ def test_a_campaign_to_resume(tmp_path):
     assert run["started"] == "30 Oct 10:15"
     assert "campaign · Default · 30 Oct 10:15 · next: Warehouse Brawl" in FS.run_label(run).plain  # its setting
     assert "Party: Aida Grassi, Wolf, Zoie Ross" in FS.run_detail(run).plain
+
+
+# =========================================================================== the old names
+
+
+def test_the_old_names_still_work():
+    from fights.present import tournament as PT  # noqa: PLC0415
+    from fights.ui.fight import tournament as FT  # noqa: PLC0415
+
+    for name in ("fighter_line", "StepRun", "fight_app", "resumed_app", "PartyApp", "PartyScreen", "CAMPAIGN_CSS"):
+        assert getattr(FC, name) is not None, name
+    for name in ("bracket_text", "fighter_hp", "screen_options"):
+        assert getattr(FT, name) is getattr(PT, name), name
+    for name in ("fighter_line", "story_text", "next_text", "candidates", "StepRun", "CAMPAIGN_CSS"):
+        assert getattr(FC, name) is getattr(PC, name), name

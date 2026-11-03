@@ -323,8 +323,8 @@ class Campaign(Presenter):
     PANELS = (KY.Panel("story", "Story", "s"), KY.Panel(PARTY, "Party", "p"), KY.Panel("nextpane", "Next", "n"))
     BINDINGS: ClassVar[list[KY.Binding]] = [
         KY.Binding("enter", "play", "Play the next step", priority=True),
+        KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # second: where the app's ctrl+q showed in the footer
         KY.Binding("a", "toggle", "AI or you"),
-        KY.Binding("ctrl+q", "quit", "Quit", priority=True),
         KY.Binding("question_mark", "keys", "Keys"),
         *KY.panel_bindings(PANELS),
     ]
@@ -391,7 +391,7 @@ class Campaign(Presenter):
         msg = K.Static(self.message, id="cmsg", style=MESSAGE)
         return K.Root(K.Header(title=TITLE, sub_title=self.sub_title), panes, msg, K.Footer())
 
-    def selected(self) -> str | None:
+    def highlighted_fighter(self) -> str | None:
         """The fighter highlighted in the party."""
         i = self.highlighted.get(PARTY)
         party = self.state.party
@@ -399,7 +399,7 @@ class Campaign(Presenter):
 
     def action_toggle(self) -> None:
         """`a`: the highlighted living fighter to the AI, or back to the player (saved at once)."""
-        fid = self.selected()
+        fid = self.highlighted_fighter()
         if fid is None or fid in self.state.dead:
             return
         self.state.set_control(fid, T.PLAYER if self.state.control.get(fid) == T.AI else T.AI)
@@ -413,7 +413,7 @@ class Campaign(Presenter):
         mine = [s for s in sc["slots"] if s.get("side") == st["side"]][: len(living)]
         options = [(state.name_of(n), str(Path(state.sheet_for(n)).resolve())) for n in living]
         given = [p for _, p in options[: len(mine)]]
-        return Slots(sc | {"slots": mine}, options, given, back=True, tileset=self.tileset)
+        return Slots(sc | {"slots": mine}, options, given, back=True, tileset=self.tileset, quit_keys=True)
 
     def action_play(self) -> None:
         """Enter: the slot screen for the next step (over: says so); Enter there plays it."""

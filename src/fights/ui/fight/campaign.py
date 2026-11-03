@@ -83,6 +83,15 @@ class PartyScreen(PH.PresenterScreen):
         return getattr(presenter, name)
 
 
+class CampaignScreen(F.ViewScreen):
+    """The campaign screen (fights.present.campaign.Campaign) as Textual draws it (its stylesheet from its view)."""
+
+    PRESENTER = _moved.Campaign
+    BINDINGS: ClassVar[list[BindingType]] = PH.screen_bindings(_moved.Campaign)
+    PANELS = _moved.Campaign.PANELS
+    HELP_GROUP = _moved.Campaign.HELP_GROUP
+
+
 class PartyApp(PH.PresenterApp):
     """The party picker, run before a new campaign's (or a world's) state exists; run() returns the picks, or None."""
 
@@ -162,9 +171,11 @@ class CampaignApp(PH.PresenterApp):
         return self.campaign.message
 
     def screen_of(self, presenter: Presenter) -> Screen:
-        """The slot screen as the scenario app draws it (F.SlotScreen)."""
+        """The campaign screen's own class (CampaignScreen), the slot screen as the scenario app draws it."""
         if isinstance(presenter, _Slots):
             return F.SlotScreen(presenter)
+        if isinstance(presenter, _moved.Campaign):
+            return CampaignScreen(presenter)
         return super().screen_of(presenter)
 
     def keys_screen(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> Screen:

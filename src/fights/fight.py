@@ -1065,6 +1065,8 @@ class ViewScreen(PresenterScreen):
         given = len(args) == 1 and not kw and isinstance(args[0], cls.PRESENTER)
         presenter = args[0] if given else cls.PRESENTER(*args, **kw)
         attrs = {"CSS": stylesheet(presenter.view(), cls.__name__), "__module__": cls.__module__}
+        if "BINDINGS" in vars(presenter):  # keys of its own (a campaign's slot screen: ctrl+q and ?)
+            attrs["BINDINGS"] = screen_bindings(presenter)  # type: ignore[arg-type]
         screen = super().__new__(type(cls.__name__, (cls,), attrs))
         screen.__dict__["made_for"] = presenter
         return screen

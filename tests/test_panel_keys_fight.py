@@ -281,11 +281,11 @@ def test_the_bracket(monkeypatch, tmp_path):
             await until(pilot, lambda: app.ready)
             await settled(pilot)
             assert problems(app) == [] and focus_id(app) == "people"
-            assert app.query_one("#stages").border_title == f"{state.record['name']} (b)"
+            assert app.screen.query_one("#stages").border_title == f"{state.record['name']} (b)"
             await press(pilot, "b")
             assert focus_id(app) == "stages"
             await press(pilot, "s")
-            assert focus_id(app) == "people" and app.query_one("#people").border_title == "Still in (s)"
+            assert focus_id(app) == "people" and app.screen.query_one("#people").border_title == "Still in (s)"
             await press(pilot, "q")  # a plain q does not quit
             assert app.is_running and not getattr(app, "_exit", False)
             await press(pilot, "ctrl+q")

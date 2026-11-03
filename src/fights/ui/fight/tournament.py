@@ -67,6 +67,19 @@ class MatchApp(F.FightApp):
         self.fight.back()
 
 
+class BracketScreen(F.ViewScreen):
+    """The bracket (fights.present.tournament.Bracket) as Textual draws it: a class per tournament's shape of columns.
+
+    Its stylesheet is made from the bracket's first view (a column per stage: `#stage0` ...); its keys are the
+    bracket's, `left` and `right` hidden and off on a knockout (the adapter's check_action()).
+    """
+
+    PRESENTER = _moved.Bracket
+    HELP_GROUP = _moved.Bracket.HELP_GROUP
+    PANELS = _moved.Bracket.PANELS
+    BINDINGS: ClassVar[list[BindingType]] = PH.screen_bindings(_moved.Bracket)
+
+
 class TournamentApp(PH.PresenterApp):
     """The bracket in Textual: the `Bracket` presenter (fights.present.tournament) drawn by the adapter.
 
@@ -113,6 +126,12 @@ class TournamentApp(PH.PresenterApp):
     def day(self) -> int | None:
         """The round robin's matchday shown (None: the current one)."""
         return self.bracket.day
+
+    def screen_of(self, presenter: Presenter) -> Screen:
+        """The bracket's own screen class (BracketScreen)."""
+        if isinstance(presenter, _moved.Bracket):
+            return BracketScreen(presenter)
+        return super().screen_of(presenter)
 
     def keys_screen(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> Screen:
         """The fight screen's keys screen."""

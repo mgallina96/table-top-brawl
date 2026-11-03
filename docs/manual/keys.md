@@ -257,12 +257,12 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `⏎` | Play the next match |
+| `^q` | Quit |
 | `a` | AI or you |
 | `A` | Everyone to the AI, or back |
 | `p` | Pause or resume auto-play |
 | `←` | Matchday before |
 | `→` | Matchday after |
-| `^q` | Quit |
 | `?` | Keys |
 | `b` | Focus Bracket |
 | `s` | Focus Still in |
@@ -290,8 +290,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `⏎` | Play the next step |
-| `a` | AI or you |
 | `^q` | Quit |
+| `a` | AI or you |
 | `?` | Keys |
 | `s` | Focus Story |
 | `p` | Focus Party |

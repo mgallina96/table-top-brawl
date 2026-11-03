@@ -30,6 +30,7 @@ from fights.present import keys as KY
 from fights.present.presenter import Presenter
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
+from fights.present import tournament as PT
 from fights.ui.fight import tournament as FT
 from fights.ui.panels import Panel
 
@@ -61,6 +62,8 @@ ONE_PANEL = {
     "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
     "StartApp": "a frame for the home, menu and picker screens, which carry the keys",
     "PartyApp": "a frame for the party screen, which carries the keys",
+    "TournamentApp": "a frame for the bracket's screen (BracketScreen), which carries the keys",
+    "CampaignApp": "a frame for the campaign screen (CampaignScreen), which carries the keys",
     "Home": "two buttons, no panel",
     "Picker": "the start menu's presenters' base: they carry the keys",
     "Presenter": "the base of every presenter",
@@ -97,8 +100,6 @@ ONE_PANEL = {
     "EnvScreen": "one panel, the tags list",
     "SpawnScreen": "one panel, the object list",
     "SidesScreen": "one scroll area around its controls",
-    "MatchSidesScreen": "the sides screen of a tournament match",
-    "StepSidesScreen": "the sides screen of a campaign's step",
     "KeysScreen": "one scroll area",
     "AskScreen": "a dialog of controls",
     "NewCreatureScreen": "a dialog of controls",
@@ -136,12 +137,15 @@ TABLES = {
     "TournamentPick": {"tourlist": "t", "toursum": "s"},
     "Menu": {"menu": "m", "detail": "d"},
     "SettingPick": {"settinglist": "l"},
-    "TournamentApp": {"stages": "b", "people": "s"},
-    "CampaignApp": {"story": "s", "party": "p", "nextpane": "n"},
+    "BracketScreen": {"stages": "b", "people": "s"},
+    "Bracket": {"stages": "b", "people": "s"},
+    "CampaignScreen": {"story": "s", "party": "p", "nextpane": "n"},
+    "Campaign": {"story": "s", "party": "p", "nextpane": "n"},
     "CampaignPick": {"tourlist": "c", "toursum": "s"},
     "WorldPick": {"tourlist": "w", "toursum": "s"},
     "WorldApp": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "PartyScreen": {"cands": "f", "crew": "p"},
+    "Party": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
     "RosterDialog": {"rosterlist": "l", "rostersummary": "d"},
     "TradeScreen": {"tradeleft": "a", "traderight": "b"},
@@ -234,7 +238,7 @@ def test_a_table_is_well_formed(cls):
 def test_the_panel_bindings_are_the_tables():
     """Each table row has its binding on the class (or, for the fight, in KEY_GROUPS)."""
     for cls in (F.RosterScreen, F.ScenarioPickScreen, PS.FighterPick, PS.Menu, PS.TournamentPick, PS.SettingPick,
-                FT.TournamentApp, E.EditorApp):
+                FT.BracketScreen, E.EditorApp):
         panel_keys = {b.key for b in cls.BINDINGS if isinstance(b, BINDINGS) and "focus_panel" in b.action}
         assert panel_keys == {p.key for p in table(cls)}, cls.__name__
     fight_keys = {b.key for b in F.FightApp.BINDINGS if "focus_pane" in b.action}
@@ -256,14 +260,15 @@ def test_no_screen_binds_a_plain_q_to_quit():
                 assert not (b.key == "q" and quits(b.action)), f"{c.__name__} binds q to {b.action}"
 
 
-@pytest.mark.parametrize("cls", [F.FightApp, FT.MatchApp, FS.StartApp, F.ScenarioApp, FT.TournamentApp, E.EditorApp],
+@pytest.mark.parametrize("cls", [F.FightApp, FT.MatchApp, FS.StartApp, F.ScenarioApp, PT.Bracket, E.EditorApp],
                          ids=lambda c: c.__name__)
 def test_ctrl_q_quits_every_top_level_app(cls):
-    found = [b for b in cls.BINDINGS if isinstance(b, Binding) and b.key == "ctrl+q"]
+    """The bracket's ctrl+q is its presenter's (its app is a frame); the others' their app's."""
+    found = [b for b in cls.BINDINGS if isinstance(b, BINDINGS) and b.key == "ctrl+q"]
     assert len(found) == 1 and found[0].priority and quits(found[0].action)
 
 
-@pytest.mark.parametrize("cls", [FS.StartApp, FT.TournamentApp], ids=lambda c: c.__name__)
+@pytest.mark.parametrize("cls", [FS.StartApp, PT.Bracket], ids=lambda c: c.__name__)
 def test_the_start_menu_and_the_bracket_show_their_quit(cls):
-    (b,) = [b for b in cls.BINDINGS if isinstance(b, Binding) and b.key == "ctrl+q"]
+    (b,) = [b for b in cls.BINDINGS if isinstance(b, BINDINGS) and b.key == "ctrl+q"]
     assert b.show and b.description == "Quit"
