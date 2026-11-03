@@ -307,7 +307,7 @@ class PresenterHost:
 
     def build_editor_kind(self, c: K.Component) -> Widget | None:  # noqa: PLR0911  one branch per kind
         """The native widget of one of the editor's components (`web-editor-records`), else None."""
-        kids = lambda items: [x for x in (self.build(b) for b in items) if x is not None]  # noqa: E731
+        kids = lambda items: [x for x in (self.build(b) for b in items) if x is not None]  # noqa: E731  a one-line local helper
         if isinstance(c, K.Grid):
             return Grid(*kids(c.children), id=c.id, classes=c.classes)
         if isinstance(c, K.Switcher):

@@ -97,7 +97,7 @@ class CondRow(Horizontal):
 
     def values(self) -> dict[str, str]:
         """The row's components' values (codec.COND_KEYS: a choice's BLANK when nothing is picked)."""
-        pick = lambda sel: CD.BLANK if sel.is_blank() else str(sel.value)  # noqa: E731
+        pick = lambda sel: CD.BLANK if sel.is_blank() else str(sel.value)  # noqa: E731  a one-line local helper
         return {
             "cond": pick(self.sel),
             "min_margin": self.margin.value,
