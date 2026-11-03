@@ -36,8 +36,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def menu(tmp_path, **kw) -> PS.StartMenu:
     """The web start menu over the fixtures (only its own screens), its logs in tmp_path/logs."""
-    return PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
-                        tournaments=R.TOURNAMENTS_PATH, only_menu=True, **kw)
+    return PS.StartMenu(
+        logs=tmp_path / "logs",
+        fighters=F.FIGHTERS_PATH,
+        scenarios=R.SCENARIOS_PATH,
+        tournaments=R.TOURNAMENTS_PATH,
+        only_menu=True,
+        **kw,
+    )
 
 
 def regions(msg: dict) -> dict[str, dict]:
@@ -70,8 +76,9 @@ def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
     is first shown the home: the title, New focused (its label reversed) and Resume beside it."""
     served = []
     monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
-    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "--port", "8766", "--logs",
-                                      str(tmp_path / "logs")])
+    monkeypatch.setattr(
+        sys, "argv", ["fight", "--web", "--no-browser", "--port", "8766", "--logs", str(tmp_path / "logs")]
+    )
     assert F.main() == 0
     assert capsys.readouterr().out.strip() == "http://127.0.0.1:8766/"
     assert served[0].port == 8766
@@ -104,8 +111,7 @@ def test_not_here_yet(tmp_path):
     assert toasts(s) == ["New fight isn't in the web version yet: run `uv run fight` for it"]
     assert s.toasts[0].severity == "warning"
     assert isinstance(s.presenter, PS.Menu) and s.presenter.kind == PS.RN.NEW_MENU
-    assert patch["type"] == "patch" and any("web version yet" in "".join(t for t, _ in row[2]) for row in
-                                             patch["rows"])
+    assert patch["type"] == "patch" and any("web version yet" in "".join(t for t, _ in row[2]) for row in patch["rows"])
 
 
 def test_a_saved_run_isnt_here_either(tmp_path):
@@ -121,8 +127,12 @@ def test_the_terminal_menu_still_leaves(tmp_path):
     """Without only_menu (the Textual menu) the choices leave the menu as before."""
     from present import Harness
 
-    h = Harness(PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
-                             tournaments=R.TOURNAMENTS_PATH), SIZE)
+    h = Harness(
+        PS.StartMenu(
+            logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH
+        ),
+        SIZE,
+    )
     h.press("n", "down", "enter")
     assert h.exited and h.return_value == PS.RN.Choice(PS.RN.SCENARIO)
 
@@ -303,8 +313,9 @@ def test_hovering_an_option(tmp_path):
     x, y = cell_of(s, "menu", 3)
     patch = s.handle({"type": "mouse", "action": "move", "cell": [x, y]})
     assert seen == []
-    hover = (RD.Colour.parse("$surface").tint(RD.Colour.parse("$foreground 5%")) +
-             RD.Colour.parse("$block-hover-background")).hex
+    hover = (
+        RD.Colour.parse("$surface").tint(RD.Colour.parse("$foreground 5%")) + RD.Colour.parse("$block-hover-background")
+    ).hex
     rows = [(y, line) for rid, y, line in patch["rows"] if rid == "menu"]
     assert rows and all(any(st["bg"] == hover for _, st in line) for _, line in rows)
     assert s.handle({"type": "mouse", "action": "move", "cell": [x + 1, y]})["rows"] == []  # the same option
@@ -416,8 +427,13 @@ print(json.dumps(sorted(n for n in sys.modules if n == "textual" or n.startswith
 def textual_loaded(tmp_path, *extra: str) -> list[str]:
     """The textual modules a fresh interpreter has after importing every presenter module (and `extra`), the web
     host, and drawing a start-menu session."""
-    out = subprocess.run([sys.executable, "-c", CHECK, json.dumps(list(extra)), str(tmp_path / "logs")],
-                         capture_output=True, text=True, check=True, cwd=ROOT)
+    out = subprocess.run(
+        [sys.executable, "-c", CHECK, json.dumps(list(extra)), str(tmp_path / "logs")],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    )
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
@@ -509,8 +525,7 @@ def dogs(tmp_path) -> Path:
 
 
 def header(msg_or_regions) -> str:
-    rs = msg_or_regions if isinstance(msg_or_regions, dict) and "header" in msg_or_regions else regions(
-        msg_or_regions)
+    rs = msg_or_regions if isinstance(msg_or_regions, dict) and "header" in msg_or_regions else regions(msg_or_regions)
     return text_of(rs["header"])
 
 
@@ -536,17 +551,20 @@ def test_twelve_of_twenty():
 
     class Roster(Presenter):
         def view(self) -> K.Root:
-            pane = K.Pane(title="Fighters", body=(K.Static(Text("HP ").append_text(bar), id="rostertext",
-                                                           classes="exact"),), id="roster",
-                          style={"width": "30", "height": "3"})
+            pane = K.Pane(
+                title="Fighters",
+                body=(K.Static(Text("HP ").append_text(bar), id="rostertext", classes="exact"),),
+                id="roster",
+                style={"width": "30", "height": "3"},
+            )
             return K.Root(pane)
 
     s = H.Session(One(Roster()), (40, 5))
     region = regions(s.view_message())["roster"]
     assert region["exact"] == 1
     cells = [(ch, st) for text, st in region["lines"][1] for ch in text]
-    start = next(i for i in range(len(cells)) if "".join(c for c, _ in cells[i:i + 3]) == "HP ") + 3
-    shown = cells[start:start + METER_W]
+    start = next(i for i in range(len(cells)) if "".join(c for c, _ in cells[i : i + 3]) == "HP ") + 3
+    shown = cells[start : start + METER_W]
     assert "".join(c for c, _ in shown) == "12/20".center(METER_W)
     filled = round(12 / 20 * METER_W)
     assert all(st.get("b") == 1 for _, st in shown[:filled])
@@ -591,7 +609,7 @@ def test_keys_and_a_click_in_chromium(chromium, tmp_path):
         box = page.locator("[data-region=menu]").bounding_box()
         line = box["height"] / 42  # the list's rows (160x45: 42 lines from the header to the message line)
         page.mouse.click(box["x"] + 30, box["y"] + line * (1 + 8) + line / 2)  # New world's first line
-        page.wait_for_function("document.body.innerText.includes(\"isn't in the web version yet\")", timeout=15000)
+        page.wait_for_function('document.body.innerText.includes("isn\'t in the web version yet")', timeout=15000)
         assert "New world isn't in the web version yet" in page.inner_text("body")
 
 
@@ -620,3 +638,15 @@ def test_quick_save_stays_in_the_page(chromium, tmp_path):
         page.wait_for_function("document.body.innerText.includes('saves 1')", timeout=15000)
         assert page.evaluate("window.__stayed === true")
     assert got == ["f5"]
+
+
+def test_a_typed_character_is_named_as_textual_names_it():
+    """Every printable ASCII character typed outside a text field becomes the key Textual would name (`>`: a level)."""
+    import string
+
+    from textual.keys import _character_to_key
+
+    from fights.web.host import key_of_char
+
+    for ch in string.printable.strip() + " ":
+        assert key_of_char(ch) == _character_to_key(ch), ch

@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -409,7 +410,7 @@ class Session:
         focused = self.presenter.focused_component()
         if not isinstance(focused, K.Input):
             for ch in chars:
-                self.key(KEY_OF_CHAR.get(ch, ch))
+                self.key(key_of_char(ch))
             return
         cid = focused.id or ""
         value = focused.value
@@ -731,7 +732,30 @@ class Session:
         return {"type": "view", "version": PROTOCOL, "size": list(self.size), "regions": list(regions.values())}
 
 
-KEY_OF_CHAR = {" ": "space", "?": "question_mark", "+": "plus", "-": "minus"}
+# Textual's names for the characters whose Unicode names it shortens (textual.keys.KEY_NAME_REPLACEMENTS)
+KEY_NAME_REPLACEMENTS = {
+    "solidus": "slash",
+    "reverse_solidus": "backslash",
+    "commercial_at": "at",
+    "hyphen_minus": "minus",
+    "plus_sign": "plus",
+    "low_line": "underscore",
+}
+
+
+def key_of_char(ch: str) -> str:
+    """A typed character's key as Textual names it (`>`: `greater_than_sign`, `[`: `left_square_bracket`).
+
+    Letters and digits are themselves; any other character is its Unicode name in lower case with underscores, as
+    textual.keys._character_to_key() makes it, so a binding on `<`, `>`, `[` or `]` is found.
+    """
+    if ch.isalnum():
+        return ch
+    try:
+        name = unicodedata.name(ch).lower().replace("-", "_").replace(" ", "_")
+    except ValueError:
+        return "tab" if ch == "\t" else ch
+    return KEY_NAME_REPLACEMENTS.get(name, name)
 
 
 def map_region(lay: L.Laid, region: L.Rect) -> dict:
