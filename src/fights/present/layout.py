@@ -830,7 +830,7 @@ def _align(how: str, size: int, parent: int, centre: str) -> int:
 # ============================================================================ the tree of a view
 
 
-def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911  one case per component
+def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911, PLR0912  one case per component
     """The widget kind a component becomes (None: nothing is mounted for it)."""
     match c:
         case K.Header():
