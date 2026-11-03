@@ -1,4 +1,4 @@
-// The replay viewer's client (web spike, protocol v0): the fight screen drawn in the browser from the server's views.
+// The web client (protocol v1): the regions the web host draws, painted in the browser.
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./theme.css";

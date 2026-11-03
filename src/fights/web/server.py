@@ -1,26 +1,31 @@
-"""The replay viewer's server (web spike): `fights-web --replay DIR`, the committed client bundle and protocol v0.
+"""The web server: a presenter program served to browser tabs over protocol v1 (`fights-web --replay`, `fight --web`).
 
     uv run fights-web --replay data/logs/<fight folder>        # a free port on 127.0.0.1, opens the browser
     uv run fights-web --replay DIR --port 8765 --no-browser    # a fixed port, no browser
     uv run fights-web --replay DIR --lan                       # every interface, with a token in the address
+    uv run fight --web                                         # the start menu (fight's flags, and the three above)
 
 Starlette on uvicorn (with websockets): `GET /` serves the client page from src/fights/web/static/ (the committed
-bundle: running it never needs Node), `/ws` speaks protocol v0, one websocket per tab. The first message of a tab is
-`hello` (its session id, from the tab's session storage, and the token); a session the server still holds is resumed
-at its entry, an unknown id starts one at the last entry. With `--lan` a hello without the token is closed with code
-4401 before any view is sent. The fight folder is read once and never written. Spike code: waves 1 to 3 reshape it.
+bundle: running it never needs Node), `/ws` speaks protocol v1, one websocket per tab, each tab a `host.Session` of
+the program. The first message of a tab is `hello` (its session id, from the tab's session storage, the token and its
+size in cells); a session the server still holds is resumed as it was, an unknown id starts one. With `--lan` a hello
+without the token is closed with code 4401 before any view is sent. Then the tab sends `key`, `text`, `mouse` and
+`resize`, and gets `view`, `patch`, `exit` and `error` back, plus the patches a timer, a worker or a toast going
+makes on its own.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import secrets
 import socket
 import sys
 import threading
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,34 +37,32 @@ from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from fights.engine import settings as SET
-from fights.web.replay import Replay, ReplayData
+from fights.web import host as H
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from starlette.requests import Request
+
+    from fights.present.presenter import Program
 
 STATIC = Path(__file__).resolve().parent / "static"
 LOCAL = "127.0.0.1"
 EVERYWHERE = "0.0.0.0"  # noqa: S104  --lan: every interface, on purpose (the token guards it)
 BAD_TOKEN = 4401  # the close code of a hello without the LAN token
 TOKEN_BYTES = 16
+WORKERS = 4  # the threads the sessions' workers share
 
 
-class Viewer:
-    """The server's state: the fight read once, the sessions by id (kept while the server runs), the LAN token."""
+class Server:
+    """The server's state: the program each session runs, the sessions by id, the LAN token."""
 
-    def __init__(self, data: ReplayData, token: str | None = None) -> None:
-        """Serve `data`; `token`: what a hello must carry (None: no token asked)."""
-        self.data = data
+    def __init__(self, make_program: Callable[[], Program], token: str | None = None) -> None:
+        """Serve a new `make_program()` to each new session; `token`: what a hello must carry (None: none asked)."""
+        self.make_program = make_program
         self.token = token
-        self.sessions: dict[str, Replay] = {}
-
-    def session(self, sid: str | None) -> tuple[str, Replay]:
-        """The session `sid` (resumed), or a new one at the last entry (under `sid`, else a fresh id)."""
-        if sid and sid in self.sessions:
-            return sid, self.sessions[sid]
-        sid = sid or secrets.token_hex(8)
-        self.sessions[sid] = Replay(self.data)
-        return sid, self.sessions[sid]
+        self.pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="fights-web")
+        self.sessions = H.Sessions(lambda size: H.Session(self.make_program(), size, pool=self.pool))
 
     async def index(self, _request: Request) -> FileResponse | PlainTextResponse:
         """`GET /`: the client page from the committed bundle."""
@@ -68,39 +71,65 @@ class Viewer:
             return PlainTextResponse("the client bundle is missing: npm run build in web/client/", status_code=500)
         return FileResponse(page, headers={"Cache-Control": "no-store"})
 
+    def allowed(self, hello: object) -> bool:
+        """Whether `hello` may open a session (the token, when one is asked)."""
+        if self.token is None:
+            return True
+        given = hello.get("token") if isinstance(hello, dict) else None
+        return isinstance(given, str) and secrets.compare_digest(given, self.token) and hello.get("type") == "hello"  # type: ignore[union-attr]
+
+    def session_for(self, hello: object) -> tuple[str, H.Session]:
+        """The session a hello names (resumed), or a new one, laid out for the size it carries."""
+        hello = hello if isinstance(hello, dict) else {}
+        sid = hello.get("session") if isinstance(hello.get("session"), str) and hello.get("session") else None
+        sid = sid or secrets.token_hex(8)
+        size = (hello.get("cols") or H.DEFAULT_SIZE[0], hello.get("rows") or H.DEFAULT_SIZE[1])
+        session = self.sessions.get(sid, H.Session.clamp(size))
+        if "cols" in hello and "rows" in hello:
+            session.resize(hello["cols"], hello["rows"])
+        return sid, session
+
     async def socket(self, ws: WebSocket) -> None:
-        """`/ws`: one tab's protocol v0 (hello first, then key, resize and click; view, patch and error back)."""
+        """`/ws`: one tab's protocol v1."""
         await ws.accept()
         try:
             hello = json.loads(await ws.receive_text())
         except ValueError, WebSocketDisconnect:
             await ws.close(code=1002)
             return
-        given = hello.get("token") if isinstance(hello, dict) else None
-        if self.token is not None and not (
-            isinstance(given, str) and secrets.compare_digest(given, self.token) and hello.get("type") == "hello"
-        ):
+        if not self.allowed(hello):
             await ws.close(code=BAD_TOKEN)
             return
-        sid, replay = self.session(hello.get("session") if isinstance(hello, dict) else None)
-        if isinstance(hello, dict) and "cols" in hello and "rows" in hello:  # the window's size, on load
-            replay.resize(hello["cols"], hello["rows"])
-        await ws.send_text(json.dumps({**replay.send(replay.view()), "session": sid}))
+        sid, session = self.session_for(hello)
+        session.loop = asyncio.get_running_loop()
+        out: asyncio.Queue[dict] = asyncio.Queue()
+        session.send = out.put_nowait
+        first = session.exit_message() if session.exited else session.view_message()
+        await ws.send_text(json.dumps({**first, "session": sid}))
+        sender = asyncio.create_task(self.forward(ws, out))
         try:
             while True:
                 raw = await ws.receive_text()
                 try:
-                    event = json.loads(raw)
+                    msg = json.loads(raw)
                 except ValueError:
-                    event = None
-                answer = (
-                    replay.handle(event)
-                    if isinstance(event, dict)
-                    else {"type": "error", "message": "not a JSON object"}
-                )
-                await ws.send_text(json.dumps(answer))
+                    msg = None
+                out.put_nowait(session.handle(msg))
         except WebSocketDisconnect:
             return
+        finally:
+            if session.send == out.put_nowait:
+                session.send = None
+            sender.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sender
+
+    @staticmethod
+    async def forward(ws: WebSocket, out: asyncio.Queue[dict]) -> None:
+        """Send what the session puts out, in order."""
+        while True:
+            msg = await out.get()
+            await ws.send_text(json.dumps(msg))
 
     def app(self) -> Starlette:
         """The Starlette app: `/`, `/ws` and the bundle's files."""
@@ -111,8 +140,11 @@ class Viewer:
 
 
 def create_app(folder: str | Path, token: str | None = None) -> Starlette:
-    """The viewer's app for the fight in `folder` (SystemExit "<folder>: no fight.commands" without a log)."""
-    return Viewer(ReplayData.load(folder), token).app()
+    """The replay viewer's app for the fight in `folder` (SystemExit "<folder>: no fight.commands" without a log)."""
+    from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415  the replay draws with the fight screen's code
+
+    data = ReplayData.load(folder)
+    return Server(lambda: ReplayProgram(data), token).app()
 
 
 def free_port(host: str = LOCAL) -> int:
@@ -132,19 +164,62 @@ def lan_address() -> str:
             return LOCAL
 
 
+def add_serving(p: argparse.ArgumentParser) -> None:
+    """The serving options every web command takes: --port, --lan, --no-browser."""
+    p.add_argument("--port", type=int, default=0, help="the port to serve on (default: a free one)")
+    p.add_argument("--lan", action="store_true", help="serve on every interface, with a token in the address")
+    p.add_argument("--no-browser", action="store_true", help="don't open the browser")
+
+
 def parser() -> argparse.ArgumentParser:
     """The command line of fights-web."""
     p = argparse.ArgumentParser(prog="fights-web", description="A read-only replay of a fight folder in the browser.")
     p.add_argument("--replay", required=True, metavar="DIR", help="the fight folder to replay (its fight.commands)")
-    p.add_argument("--port", type=int, default=0, help="the port to serve on (default: a free one)")
-    p.add_argument("--lan", action="store_true", help="serve on every interface, with a token in the address")
-    p.add_argument("--no-browser", action="store_true", help="don't open the browser")
+    add_serving(p)
     SET.add_argument(p)
     return p
 
 
+def serve(make_program: Callable[[], Program], *, port: int = 0, lan: bool = False, browser: bool = True) -> int:
+    """Serve `make_program()` to every tab until interrupted (prints the address); returns the exit code."""
+    server = Server(make_program, secrets.token_urlsafe(TOKEN_BYTES) if lan else None)
+    host = EVERYWHERE if lan else LOCAL
+    port = port or free_port(host)
+    url = f"http://{lan_address()}:{port}/?token={server.token}" if lan else f"http://{LOCAL}:{port}/"
+    print(url, flush=True)  # noqa: T201  the command line says where it serves
+    config = uvicorn.Config(server.app(), host=host, port=port, log_level="warning", ws="websockets-sansio")
+    running = uvicorn.Server(config)
+    if browser:
+        threading.Thread(target=_open_when_up, args=(running, url), daemon=True).start()
+    running.run()
+    return 0
+
+
+def start_menu(args: argparse.Namespace) -> Program:
+    """The start menu of `fight --web` for a new tab: fight's folders, only its own screens (the rest say so)."""
+    from fights.present.start.screens import StartMenu  # noqa: PLC0415  what `fight --web` serves
+
+    return StartMenu(
+        logs=args.logs,
+        fighters=args.fighters,
+        scenarios=args.scenarios,
+        tournaments=args.tournaments,
+        campaigns=args.campaigns,
+        worlds=getattr(args, "worlds", None),
+        given=getattr(args, "given_folders", set()),
+        only_menu=True,
+    )
+
+
+def serve_start_menu(args: argparse.Namespace) -> int:
+    """`fight --web`: the start menu served to every tab until interrupted (each tab a menu of its own)."""
+    return serve(lambda: start_menu(args), port=args.port, lan=args.lan, browser=not args.no_browser)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Serve the replay of `--replay DIR` until interrupted; returns the exit code."""
+    from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415  the replay draws with the fight screen's code
+
     p = parser()
     args = p.parse_args(argv)
     folder = Path(args.replay)
@@ -153,17 +228,8 @@ def main(argv: list[str] | None = None) -> int:
         SET.activate(SET.for_run(folder, args.setting) if recorded else SET.choose(args.setting))
     except SystemExit as e:
         p.error(str(e))
-    viewer = Viewer(ReplayData.load(folder), secrets.token_urlsafe(TOKEN_BYTES) if args.lan else None)
-    host = EVERYWHERE if args.lan else LOCAL
-    port = args.port or free_port(host)
-    url = f"http://{lan_address()}:{port}/?token={viewer.token}" if args.lan else f"http://{LOCAL}:{port}/"
-    print(url, flush=True)  # noqa: T201  the command line says where it serves
-    config = uvicorn.Config(viewer.app(), host=host, port=port, log_level="warning", ws="websockets-sansio")
-    server = uvicorn.Server(config)
-    if not args.no_browser:
-        threading.Thread(target=_open_when_up, args=(server, url), daemon=True).start()
-    server.run()
-    return 0
+    data = ReplayData.load(folder)
+    return serve(lambda: ReplayProgram(data), port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
 def _open_when_up(server: uvicorn.Server, url: str) -> None:

@@ -1,0 +1,683 @@
+"""The web host: a presenter `Program` run for a browser tab, drawn cell for cell as Textual draws it.
+
+One `Session` per tab: the program, its stack of presenters (each with its drawing state: the hover, each list's and
+scroll pane's offset), the toasts, the timers (on the server's event loop), the workers (on threads; their results
+come back as `WorkerDone` on the loop), and the regions last sent. A client message (protocol v1: `key`, `text`,
+`mouse`, `resize`) goes through the same code the harness runs (`fights.present.keys.route`, `behave`, `focus`);
+after it the screen is laid out (`fights.present.layout`), drawn (`fights.present.render`) and cut into regions, and
+the client gets a `view` (a new screen, a new size) or a `patch` of the rows that changed. A presenter acts through
+its `WebContext`, the host's side of `fights.present.presenter.Context`.
+
+Regions: the screen's own cells (`screen`, what no component covers), then each component the screen draws as a
+unit (the header, the footer, a pane, a button, a text, a list, a field), each a rectangle with its lines of spans
+cut from the drawn grid, and a map (`kit.MapCells`) as its cells for the client's canvas. A row of a region is sent
+again only when one of its cells changed.
+
+The mouse is answered as Textual answers it: a press and release on the same component is a click (an option
+chosen, a button pressed, a pane focused), a move sets the hover the renderer draws (no event reaches the
+presenter), a wheel turn over a list or a scroll pane scrolls it three lines without moving its highlight.
+
+Free of Textual: it imports the presenters' package and Rich only (`tests/test_web_shell.py` checks it in a fresh
+interpreter).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from fights.present import behave as BH
+from fights.present import events as EV
+from fights.present import keys as KY
+from fights.present import kit as K
+from fights.present import layout as L
+from fights.present import render as RD
+from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from concurrent.futures import ThreadPoolExecutor
+
+PROTOCOL = 1
+WHEEL_LINES = 3  # a wheel turn scrolls three lines, as Textual's
+IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
+DEFAULT_SIZE = (160, 45)
+MIN_SIZE = (20, 6)
+REGION_KINDS = frozenset({"header", "footer", "static", "button", "options", "selection", "input", "map"})
+SCREEN = "screen"  # the region of the screen's own cells
+COVERED = RD.Cell(" ", "#000000", "#000000")  # a screen cell under a component's region (never seen)
+EDIT_KEYS = frozenset({"left", "right", "home", "end", "delete", "backspace"})
+PAGE_KEYS = frozenset({"pageup", "pagedown"})
+
+
+def style_of(cell: RD.Cell) -> dict:
+    """A cell's wire style: `{"fg", "bg"}` and the flags that are on (`b`, `i`, `u`, `s`)."""
+    out: dict = {"fg": cell.fg, "bg": cell.bg}
+    for key, bit in RD.FLAG_KEYS:
+        if cell.flags & bit:
+            out[key] = 1
+    return out
+
+
+def spans_of(cells: list[RD.Cell]) -> list[list]:
+    """A row of cells as spans `[text, style]`, neighbours with the same look merged."""
+    out: list[list] = []
+    last: RD.Cell | None = None
+    for c in cells:
+        if out and last is not None and (c.fg, c.bg, c.flags) == (last.fg, last.bg, last.flags):
+            out[-1][0] += c.char
+        else:
+            out.append([c.char, style_of(c)])
+        last = c
+    return out
+
+
+@dataclass
+class Frame:
+    """A presenter on the stack: who pushed it, what its pop answers to, its drawing state."""
+
+    presenter: Presenter
+    on_result: Callable[[object], None] | str | None = None
+    pusher: Presenter | None = None
+    state: RD.ScreenState = field(default_factory=RD.ScreenState)
+    highlights: dict[str, int | None] = field(default_factory=dict)  # each list's highlight last drawn
+    cursors: dict[str, int] = field(default_factory=dict)  # each text field's cursor
+
+
+class WebContext:
+    """The context a presenter gets on the web host (fights.present.presenter.Context)."""
+
+    def __init__(self, session: Session, presenter: Presenter) -> None:
+        """The context of `presenter` in `session`."""
+        self.session = session
+        self.presenter = presenter
+
+    def push(self, presenter: Presenter, on_result: Callable[[object], None] | str | None = None) -> None:
+        """Push `presenter`'s screen over this one."""
+        self.session.push(presenter, on_result, self.presenter)
+
+    def pop(self, value: object = None) -> None:
+        """Close this presenter's screen, answering `value`."""
+        self.session.pop(self.presenter, value)
+
+    def exit(self, value: object = None) -> None:
+        """End the program with `value`."""
+        self.session.end(value)
+
+    def notify(self, text: str, severity: str = INFO) -> None:
+        """A toast, for TOAST_TIMEOUT seconds."""
+        self.session.notify(text, severity)
+
+    def say(self, text: str) -> None:
+        """The message line."""
+        self.presenter.message = text
+
+    def set_timer(self, seconds: float, name: str) -> None:
+        """A Timer(name) event in `seconds`, on the session's loop."""
+        self.session.set_timer(self.presenter, seconds, name)
+
+    def cancel(self, name: str) -> None:
+        """Drop the timer `name`."""
+        self.session.cancel(self.presenter, name)
+
+    def run_worker(self, fn: Callable[[], object], name: str) -> None:
+        """`fn` on a thread; its result comes back as WorkerDone(name)."""
+        self.session.run_worker(self.presenter, fn, name)
+
+    def show_keys(self) -> None:
+        """The keys screen."""
+        self.session.show_keys()
+
+
+class Session:
+    """One tab's run of a program: see the module's docstring.
+
+    `send`: where messages go that no client message asked for (a timer, a worker, a toast going): the server sets
+    it while a tab is connected. `loop`: the event loop timers and workers report on (the running one by default).
+    """
+
+    def __init__(
+        self,
+        program: Program,
+        size: tuple[int, int] = DEFAULT_SIZE,
+        *,
+        loop: asyncio.AbstractEventLoop | None = None,
+        pool: ThreadPoolExecutor | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """A session of `program` at `size` (its first presenter pushed)."""
+        self.program = program
+        self.size = self.clamp(size)
+        self.loop = loop
+        self.pool = pool
+        self.clock = clock
+        self.stack: list[Frame] = []
+        self.toasts: list[RD.Toast] = []
+        self.timers: dict[tuple[int, str], asyncio.TimerHandle] = {}
+        self.exited = False
+        self.value: object = None
+        self.send: Callable[[dict], None] | None = None
+        self.sent: dict | None = None  # the regions the client holds, by id, and the screen they belong to
+        self.cut: dict[str, tuple[list, list[list[RD.Cell]]]] = {}  # each region's box and cells, as last cut
+        self.screen_key: tuple | None = None
+        self.used = clock()
+        self.press_at: tuple[str, int | None] | None = None
+        self.push(program.first(), None, None)
+
+    @staticmethod
+    def clamp(size: tuple[int, int]) -> tuple[int, int]:
+        """A size no smaller than MIN_SIZE."""
+        return max(MIN_SIZE[0], int(size[0])), max(MIN_SIZE[1], int(size[1]))
+
+    # ------------------------------------------------------------------ the stack
+
+    @property
+    def top(self) -> Frame:
+        """The frame on top."""
+        return self.stack[-1]
+
+    @property
+    def presenter(self) -> Presenter:
+        """The presenter on top."""
+        return self.top.presenter
+
+    def push(
+        self, presenter: Presenter, on_result: Callable[[object], None] | str | None, pusher: Presenter | None
+    ) -> None:
+        """Push `presenter`, attach its context and start it."""
+        presenter.attach(WebContext(self, presenter))
+        presenter.handle(EV.Resized(*self.size))
+        self.stack.append(Frame(presenter, on_result, pusher))
+        presenter.mounted()
+
+    def pop(self, presenter: Presenter, value: object) -> None:
+        """Pop `presenter` (on top) and answer `value` to whoever pushed it."""
+        if not self.stack or self.presenter is not presenter:
+            return
+        frame = self.stack.pop()
+        for key in [k for k in self.timers if k[0] == id(presenter)]:
+            self.timers.pop(key).cancel()
+        if isinstance(frame.on_result, str) and frame.pusher is not None:
+            frame.pusher.handle(EV.Result(frame.on_result, value))
+        elif callable(frame.on_result):
+            frame.on_result(value)
+
+    def end(self, value: object) -> None:
+        """The program ended with `value`."""
+        self.exited, self.value = True, value
+
+    def show_keys(self) -> None:
+        """The keys screen of the presenter on top (not over another keys screen)."""
+        if isinstance(self.presenter, KeysPresenter):
+            return
+        groups = KY.key_groups(self.presenter, self.program.HELP_GROUP, self.program.BINDINGS)
+        self.push(KeysPresenter(groups), None, self.presenter)
+
+    # ------------------------------------------------------------------ toasts, timers and workers
+
+    def notify(self, text: str, severity: str = INFO) -> None:
+        """A toast that goes after RD.TOAST_TIMEOUT seconds."""
+        toast = RD.Toast(text, severity, self.clock() + RD.TOAST_TIMEOUT)
+        self.toasts.append(toast)
+        loop = self.running_loop()
+        if loop is not None:
+            loop.call_later(RD.TOAST_TIMEOUT, self.toast_gone, toast)
+
+    def toast_gone(self, toast: RD.Toast) -> None:
+        """A toast's time is up: it goes, and the tab is told."""
+        if toast in self.toasts:
+            self.toasts.remove(toast)
+            self.changed()
+
+    def running_loop(self) -> asyncio.AbstractEventLoop | None:
+        """The loop timers run on (the session's, else the running one, else None)."""
+        if self.loop is not None:
+            return self.loop
+        with contextlib.suppress(RuntimeError):
+            return asyncio.get_running_loop()
+        return None
+
+    def set_timer(self, presenter: Presenter, seconds: float, name: str) -> None:
+        """A Timer(name) for `presenter` in `seconds` (a timer of the same name replaced)."""
+        self.cancel(presenter, name)
+        loop = self.running_loop()
+        if loop is None:
+            return
+        self.timers[(id(presenter), name)] = loop.call_later(seconds, self.timer_due, presenter, name)
+
+    def cancel(self, presenter: Presenter, name: str) -> None:
+        """Drop `presenter`'s timer `name`."""
+        if (handle := self.timers.pop((id(presenter), name), None)) is not None:
+            handle.cancel()
+
+    def timer_due(self, presenter: Presenter, name: str) -> None:
+        """A timer fell due: its event to its presenter, then the screen again."""
+        self.timers.pop((id(presenter), name), None)
+        presenter.handle(EV.Timer(name))
+        self.changed()
+
+    def run_worker(self, presenter: Presenter, fn: Callable[[], object], name: str) -> asyncio.Future | None:
+        """`fn` on the pool's thread; its result (or error) to `presenter` as WorkerDone on the loop."""
+        loop = self.running_loop()
+        if loop is None:
+            try:
+                result, error = fn(), None
+            except Exception as e:  # noqa: BLE001  a worker's error is its event
+                result, error = None, e
+            presenter.handle(EV.WorkerDone(name, result, error))
+            return None
+        future = loop.run_in_executor(self.pool, fn)
+
+        def done(f: asyncio.Future) -> None:
+            error = f.exception()
+            presenter.handle(EV.WorkerDone(name, None if error else f.result(), error))
+            self.changed()
+
+        future.add_done_callback(done)
+        return future
+
+    def changed(self) -> None:
+        """Something changed with no message from the tab: what to draw goes out (when a tab is connected)."""
+        if self.send is not None:
+            self.send(self.frame())
+
+    # ------------------------------------------------------------------ messages in
+
+    def handle(self, msg: object) -> dict:
+        """A client message answered: the next `view` or `patch`, `exit` once the program ended, or an `error`."""
+        self.used = self.clock()
+        if not isinstance(msg, dict):
+            return {"type": "error", "message": "not a JSON object"}
+        kind = msg.get("type")
+        if self.exited and kind != "resize":
+            return self.exit_message()
+        if kind == "key" and isinstance(msg.get("key"), str):
+            self.key(msg["key"])
+        elif kind == "text" and isinstance(msg.get("text"), str):
+            self.text(msg["text"])
+        elif kind == "mouse" and isinstance(msg.get("cell"), list) and len(msg["cell"]) == 2:  # noqa: PLR2004  x, y
+            if not self.mouse(str(msg.get("action")), int(msg["cell"][0]), int(msg["cell"][1]), msg):
+                return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
+        elif kind == "resize":
+            self.resize(msg.get("cols", self.size[0]), msg.get("rows", self.size[1]))
+        else:
+            return {"type": "error", "message": f"unknown message {kind!r}"}
+        return self.frame()
+
+    def exit_message(self) -> dict:
+        """What the tab is told once the program ended."""
+        return {"type": "exit", "value": None if self.value is None else str(self.value)}
+
+    def page(self) -> int:
+        """The focused list's page: its laid-out height."""
+        layout = self.layout()
+        focused = layout.of(self.presenter.focused) if self.presenter.focused else None
+        return max(1, focused.content.height) if focused is not None else BH.DEFAULT_PAGE
+
+    def key(self, name: str) -> None:
+        """A key, where Textual would send it (a text field's editing keys first)."""
+        focused = self.presenter.focused_component()
+        if isinstance(focused, K.Input) and name in EDIT_KEYS:
+            self.edit(focused, name)
+            return
+        page = self.page() if name in PAGE_KEYS else BH.DEFAULT_PAGE  # only a page key needs the layout
+        outcome = KY.route(self.presenter, self.program.BINDINGS, name, page)
+        if outcome == "quit":
+            self.end(None)
+        elif outcome == "keys":
+            self.show_keys()
+
+    def edit(self, field_: K.Input, name: str) -> None:
+        """A text field's editing key: the cursor moved, or a character taken off."""
+        cid = field_.id or ""
+        value = field_.value
+        at = min(self.top.cursors.get(cid, len(value)), len(value))
+        if name == "left":
+            at = max(0, at - 1)
+        elif name == "right":
+            at = min(len(value), at + 1)
+        elif name == "home":
+            at = 0
+        elif name == "end":
+            at = len(value)
+        elif name == "backspace" and at > 0:
+            self.presenter.handle(EV.Changed(cid, value[: at - 1] + value[at:]))
+            at -= 1
+        elif name == "delete" and at < len(value):
+            self.presenter.handle(EV.Changed(cid, value[:at] + value[at + 1 :]))
+        self.top.cursors[cid] = at
+
+    def text(self, chars: str) -> None:
+        """Characters typed: into the focused text field at its cursor (else each as its key)."""
+        focused = self.presenter.focused_component()
+        if not isinstance(focused, K.Input):
+            for ch in chars:
+                self.key(KEY_OF_CHAR.get(ch, ch))
+            return
+        cid = focused.id or ""
+        value = focused.value
+        at = min(self.top.cursors.get(cid, len(value)), len(value))
+        self.presenter.handle(EV.Changed(cid, value[:at] + chars + value[at:]))
+        self.top.cursors[cid] = at + len(chars)
+
+    def resize(self, cols: object, rows: object) -> None:
+        """The tab is now `cols` x `rows` cells."""
+        self.size = self.clamp((int(cols), int(rows)))  # type: ignore[call-overload]
+        for frame in self.stack:
+            frame.presenter.handle(EV.Resized(*self.size))
+
+    # ------------------------------------------------------------------ the mouse
+
+    def hit(self, x: int, y: int) -> tuple[L.Laid, int | None] | None:
+        """The topmost component under cell (x, y) that answers the mouse, and the option under it (a list's)."""
+        _, layout = self.draw()
+        for lay in layout.at(x, y):
+            node = lay.node
+            if node.name is None or node.kind in {"screen", "modal"}:
+                continue
+            if node.kind in {"options", "selection"} and lay.content.contains(x, y):
+                rows = RD.option_rows(node, lay.content.width)
+                at = y - lay.content.y + self.top.state.scroll.get(node.name, 0)
+                return lay, rows[at][0] if 0 <= at < len(rows) else None
+            if isinstance(node.comp, (K.Button, K.OptionList, K.Input, K.Footer)) or (
+                node.comp is not None and (node.comp.focusable or isinstance(node.comp, K.MapCells))
+            ):
+                return lay, None
+        return None
+
+    def mouse(self, action: str, x: int, y: int, msg: dict) -> bool:  # noqa: PLR0911  one answer per action
+        """A mouse event at cell (x, y); whether the screen may have changed."""
+        hit = self.hit(x, y)
+        state = self.top.state
+        if action == "move":
+            hover = None
+            if hit is not None and hit[0].node.kind in {"options", "selection", "button"}:
+                hover = (hit[0].node.name or "", hit[1])
+            if hover == state.hover:
+                return False
+            state.hover = hover
+            return True
+        if action == "wheel":
+            return self.wheel(x, y, 1 if msg.get("dy", 1) > 0 else -1)
+        if action == "down":
+            self.press_at = (hit[0].node.name or "", hit[1]) if hit is not None else None
+            return False
+        if action == "up":
+            pressed, self.press_at = self.press_at, None
+            if hit is None or pressed is None or pressed[0] != (hit[0].node.name or ""):
+                return False
+            self.click(hit[0], hit[1], x, y)
+            return True
+        return False
+
+    def wheel(self, x: int, y: int, direction: int) -> bool:
+        """A wheel turn over a list or a scroll pane: three lines, the highlight left where it is."""
+        _, layout = self.draw()
+        for lay in layout.at(x, y):
+            if lay.scrollbar is not None and lay.node.name is not None:
+                scroll = self.top.state.scroll
+                most = max(0, lay.virtual_height - lay.content.height)
+                new = max(0, min(most, scroll.get(lay.node.name, 0) + direction * WHEEL_LINES))
+                if new == scroll.get(lay.node.name, 0):
+                    return False
+                scroll[lay.node.name] = new
+                return True
+        return False
+
+    def click(self, lay: L.Laid, option: int | None, x: int, y: int) -> None:
+        """A click on a component: the focus moves there, then its events (Textual's answers to a click)."""
+        comp = lay.node.comp
+        name = lay.node.name or ""
+        if isinstance(comp, K.Footer):
+            if (key := self.footer_key(lay, x)) is not None:
+                self.key(key)
+            return
+        if comp is None:
+            return
+        if comp.focusable:
+            self.presenter.handle(EV.Focused(name))
+        option_id = comp.options[option].id if isinstance(comp, K.OptionList) and option is not None else None
+        events = BH.click(comp, option_id)
+        if not events and isinstance(comp, K.MapCells):
+            events = [EV.Click(name, None, (x - lay.content.x, y - lay.content.y))]
+        for event in events:
+            self.presenter.handle(event)
+
+    def footer_key(self, lay: L.Laid, x: int) -> str | None:
+        """The key of the footer item at column `x` (Textual's FooterKey runs its binding when clicked)."""
+        at = lay.region.x
+        focused = self.presenter.focused
+        _, layout = self.draw()
+        node = layout.of(focused) if focused else None
+        rows = RD.footer_bindings(self.presenter, self.program.BINDINGS, node.node.kind if node else None)
+        for b in rows:
+            width = len(KY.key_display(b)) + 2 + len(b.description) + 1
+            if at <= x < at + width:
+                return b.keys[0]
+            at += width
+        return None
+
+    # ------------------------------------------------------------------ drawing
+
+    def layout(self) -> L.Layout:
+        """The top screen laid out at the session's size."""
+        frame = self.top
+        return L.lay_out(frame.presenter.view(), *self.size, modal=frame.presenter.MODAL, scroll=frame.state.scroll)
+
+    def draw(self) -> tuple[RD.Grid, L.Layout]:
+        """The screen drawn at the session's size, and its layout."""
+        layout = self.layout()
+        self.follow_highlights(layout)  # a list's offset: drawn from, not laid out by (the layout still holds)
+        states = {id(f.presenter): f.state for f in self.stack}
+        now = self.clock()
+        self.toasts = [t for t in self.toasts if t.until > now]
+        stack = [f.presenter for f in self.stack]
+        return RD.draw_screen(stack, self.program, self.size, states, toasts=self.toasts, layout=layout)
+
+    def follow_highlights(self, layout: L.Layout) -> None:
+        """Each list of the top screen scrolled to keep its highlight in sight when it moved (OptionList does)."""
+        frame = self.top
+        for lay in layout.laid:
+            comp = lay.node.comp
+            name = lay.node.name
+            if not isinstance(comp, K.OptionList) or name is None:
+                continue
+            if frame.highlights.get(name, -1) == comp.highlighted:
+                continue
+            frame.highlights[name] = comp.highlighted
+            if comp.highlighted is None or lay.scrollbar is None:
+                continue
+            rows = RD.option_rows(lay.node, lay.content.width)
+            lines = [i for i, (index, _) in enumerate(rows) if index == comp.highlighted]
+            if not lines:
+                continue
+            top, height = frame.state.scroll.get(name, 0), lay.content.height
+            if lines[0] < top:
+                top = lines[0]
+            elif lines[-1] >= top + height:
+                top = min(lines[0], lines[-1] - height + 1)
+            frame.state.scroll[name] = max(0, min(top, lay.virtual_height - height))
+
+    def regions(self, grid: RD.Grid, layout: L.Layout) -> dict[str, dict]:
+        """The screen cut into regions (see the module's docstring), by id, in painting order."""
+        out: dict[str, dict] = {}
+        boxes: list[tuple[str, L.Laid]] = []
+
+        def visit(lay_node: L.Node) -> None:
+            for child in lay_node.shown_children:
+                lay = by_node.get(id(child))
+                if lay is None:
+                    continue
+                if child.name is not None and (child.kind in REGION_KINDS or child.pane is not None):
+                    boxes.append((child.name, lay))
+                else:
+                    visit(child)
+
+        by_node = {id(lay.node): lay for lay in layout.laid}
+        visit(layout.root)
+        cut: dict[str, tuple[list, list[list[RD.Cell]]]] = {}
+        screen = [list(row) for row in grid.cells]
+        for _, lay in boxes:
+            r = lay.region if lay.clip is None else lay.region.intersection(lay.clip)
+            for y in range(max(0, r.y), min(grid.rows, r.bottom)):
+                screen[y][max(0, r.x) : min(grid.cols, r.right)] = [COVERED] * (min(grid.cols, r.right) - max(0, r.x))
+        out[SCREEN] = {
+            "id": SCREEN,
+            "box": [0, 0, grid.cols, grid.rows],
+            "lines": self.lines(SCREEN, [0, 0, grid.cols, grid.rows], screen, cut),
+        }
+        for name, lay in boxes:
+            r = lay.region if lay.clip is None else lay.region.intersection(lay.clip)
+            rows = self.lines(name, list(r), [grid.cells[y][r.x : r.right] for y in range(r.y, r.bottom)], cut)
+            region: dict = {"id": name, "box": list(r), "lines": rows}
+            for inner in lay.node.walk():
+                if inner.comp is not None and "exact" in inner.comp.classes.split():
+                    region["exact"] = 1
+                if isinstance(inner.comp, K.MapCells) and (laid := by_node.get(id(inner))) is not None:
+                    region["map"] = map_region(laid, r)
+                    region["exact"] = 1
+            out[name] = region
+        self.cut = cut
+        return out
+
+    def lines(self, rid: str, box: list, rows: list[list[RD.Cell]], cut: dict) -> list[list]:
+        """A region's rows as spans, a row the same as last frame's taking its spans again (no new strings)."""
+        before = self.cut.get(rid)
+        old = self.sent.get(rid) if self.sent is not None else None
+        out = []
+        for y, row in enumerate(rows):
+            if (
+                before is not None
+                and old is not None
+                and before[0] == box
+                and y < len(before[1])
+                and before[1][y] == row
+            ):
+                out.append(old["lines"][y])
+            else:
+                out.append(spans_of(row))
+        cut[rid] = (box, rows)
+        return out
+
+    def frame(self) -> dict:
+        """The next message: a `view` for a new screen or size, else a `patch` of what changed (or `exit`)."""
+        if self.exited:
+            return self.exit_message()
+        grid, layout = self.draw()
+        regions = self.regions(grid, layout)
+        key = (id(self.presenter), len(self.stack), self.size)
+        old, self.sent = self.sent, regions
+        if old is None or key != self.screen_key:
+            self.screen_key = key
+            return self.view_message(regions)
+        return diff(old, regions)
+
+    def view_message(self, regions: dict[str, dict] | None = None) -> dict:
+        """A whole `view` (the regions drawn now)."""
+        if regions is None:
+            grid, layout = self.draw()
+            regions = self.regions(grid, layout)
+            self.sent = regions
+            self.screen_key = (id(self.presenter), len(self.stack), self.size)
+        return {"type": "view", "version": PROTOCOL, "size": list(self.size), "regions": list(regions.values())}
+
+
+KEY_OF_CHAR = {" ": "space", "?": "question_mark", "+": "plus", "-": "minus"}
+
+
+def map_region(lay: L.Laid, region: L.Rect) -> dict:
+    """A map's cells for the client's canvas, by row.
+
+    `at`: where the canvas's frame starts in `region` (characters, lines); `offset`: the first cell's place in the
+    frame; `frame`: its width in characters and height in lines.
+    """
+    comp = lay.node.comp
+    cells = comp.cells if isinstance(comp, K.MapCells) else []
+    offset = comp.offset if isinstance(comp, K.MapCells) else (0, 0)
+    c = lay.content
+    return {
+        "at": [c.x - region.x, c.y - region.y],
+        "offset": list(offset),
+        "frame": [c.width, c.height],
+        "cells": cells,
+    }
+
+
+def diff(old: dict[str, dict], new: dict[str, dict]) -> dict:
+    """A patch from regions `old` to `new`: the rows that changed, the regions new or moved, those gone."""
+    rows: list[list] = []
+    whole: list[dict] = []
+    cells: dict[str, list[list]] = {}
+    for rid, region in new.items():
+        before = old.get(rid)
+        if before is None or before["box"] != region["box"] or before.get("exact") != region.get("exact"):
+            whole.append(region)
+            continue
+        for y, (a, b) in enumerate(zip(before["lines"], region["lines"], strict=True)):
+            if a != b:
+                rows.append([rid, y, b])
+        if "map" in region:
+            cells[rid] = map_diff(before.get("map"), region["map"])
+            if cells[rid] is None:
+                whole.append(region)
+                del cells[rid]
+    remove = [rid for rid in old if rid not in new]
+    return {"type": "patch", "rows": rows, "regions": whole, "remove": remove, "cells": cells}
+
+
+def map_diff(old: dict | None, new: dict) -> list[list] | None:
+    """The map cells that changed, as `[x, y, glyph, fg, bg, flags]` (None: send the map whole)."""
+    same = ("at", "offset", "frame")
+    if old is None or any(old[k] != new[k] for k in same) or len(old["cells"]) != len(new["cells"]):
+        return None
+    out = []
+    for y, (a, b) in enumerate(zip(old["cells"], new["cells"], strict=True)):
+        if len(a) != len(b):
+            return None
+        out += [[x, y, *cb] for x, (ca, cb) in enumerate(zip(a, b, strict=True)) if ca != cb]
+    return out
+
+
+def apply(view: dict, patch: dict) -> dict:
+    """The view a client holds after `patch` (what the client's painter does, for tests and the benchmark)."""
+    regions = {r["id"]: {**r, "lines": [list(map(list, ln)) for ln in r["lines"]]} for r in view["regions"]}
+    for rid in patch.get("remove", ()):
+        regions.pop(rid, None)
+    for r in patch.get("regions", ()):
+        regions[r["id"]] = r
+    for rid, y, line in patch.get("rows", ()):
+        regions[rid]["lines"][y] = line
+    for rid, changed in patch.get("cells", {}).items():
+        grid = regions[rid]["map"]["cells"]
+        for x, y, *cell in changed:
+            grid[y][x] = cell
+    return {**view, "regions": list(regions.values())}
+
+
+def region_text(region: dict) -> list[str]:
+    """A region's lines as plain text."""
+    return ["".join(t for t, _ in line) for line in region["lines"]]
+
+
+class Sessions:
+    """The server's sessions by id, each kept while it is used (IDLE_SECONDS without a message drops it)."""
+
+    def __init__(self, make: Callable[[tuple[int, int]], Session], clock: Callable[[], float] = time.monotonic) -> None:
+        """Sessions made by `make(size)`."""
+        self.make = make
+        self.clock = clock
+        self.by_id: dict[str, Session] = {}
+
+    def get(self, sid: str, size: tuple[int, int]) -> Session:
+        """Session `sid` as it was (a new one when unknown or gone idle); idle ones dropped."""
+        now = self.clock()
+        for old in [k for k, s in self.by_id.items() if now - s.used > IDLE_SECONDS]:
+            del self.by_id[old]
+        if sid not in self.by_id:
+            self.by_id[sid] = self.make(size)
+        session = self.by_id[sid]
+        session.used = now
+        return session

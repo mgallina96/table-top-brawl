@@ -2,7 +2,7 @@
   "name": "fights-web-client",
   "private": true,
   "version": "0.0.0",
-  "description": "The web spike's client: the replay viewer drawn in the browser (protocol v0). Built into src/fights/web/static/.",
+  "description": "The web client: the regions the web host draws, painted in the browser (protocol v1). Built into src/fights/web/static/.",
   "type": "module",
   "scripts": {
     "build": "vite build && node scripts/build-info.mjs",
