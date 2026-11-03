@@ -3,8 +3,9 @@
 `CampaignForm` (`#form-campaign`, `app.campaign_form`) edits the name, the briefing, the party's size and roster
 (entries added from the editor's fighters and creatures, removed, moved), the start step, and the steps one at a
 time (picked in the step list; added, removed, moved): each with its id, a scenario picked from the editor's
-scenarios, its side, briefing and texts, and its rows of `sets` (a flag and a `when`), `joins` (who, and a `when`)
-and `next` (a result, flags, not_flags and a `go` among the steps and endings); then the endings (id, result, text).
+scenarios, its side, briefing and texts, its `deadline` (whole days; a world's arcs only), and its rows of `sets` (a
+flag and a `when`), `joins` (who, and a `when`) and `next` (a result among either, win, lose and late, flags,
+not_flags and a `go` among the steps and endings); then the endings (id, result, text).
 A `when` is typed as written ("win", "lose", "always") or as "alive: boss", "dead: boss", "fled: boss" (a `joins`
 one: "flag: name"). Its lint is balance.campaign_lint() on what the editor holds; New / Copy / Delete come through
 the app's dispatch().
@@ -39,7 +40,7 @@ TEXT_FIELDS = {"cp-name": "name", "cp-briefing": "briefing"}  # the campaign's o
 STEP_FIELDS = {"cp-sid": "id", "cp-side": "side", "cp-sbrief": "briefing", "cp-win": "win_text", "cp-lose": "lose_text"}
 KEEP_BLANK = ("name", "id")  # fields written even when blank (the lint says what is wrong)
 ANY = "any"  # a `next` row's result Select when the option takes either result
-RESULT_OPTIONS = [("either", ANY), ("win", "win"), ("lose", "lose")]
+RESULT_OPTIONS = [("either", ANY), ("win", "win"), ("lose", "lose"), ("late", S.LATE)]
 ENDING_RESULTS = [("win", "win"), ("lose", "lose")]
 ROSTER_BUTTONS = (
     ("cp-radd", "+ fighter or creature", "Add a fighter or a creature to the roster"),
@@ -139,6 +140,7 @@ class CampaignForm(VerticalScroll):
                 ("cp-sbrief", "briefing", "What the campaign screen says before the step"),
                 ("cp-win", "win text", "What the story says when the party wins it"),
                 ("cp-lose", "lose text", "What the story says when the party loses it"),
+                ("cp-deadline", "deadline", "Days the step waits in a world's arc before it is late (blank: none)"),
             ):
                 with Horizontal(classes="tnline"):
                     yield Label(label)
@@ -272,6 +274,7 @@ class CampaignForm(VerticalScroll):
             return
         for wid, key in STEP_FIELDS.items():
             self.put(f"#{wid}", st.get(key))
+        self.put("#cp-deadline", st.get("deadline"))
         self.query_one("#cp-scenario", Button).label = self.scenario_name(st.get("scenario"))
         self.refresh_rows()
 
@@ -319,7 +322,7 @@ class CampaignForm(VerticalScroll):
 
     def next_row(self, i: int, o: dict) -> Horizontal:
         """A `next` row: the result, the flags, the not_flags, the go, an up and an x."""
-        result = o.get("result") if o.get("result") in ("win", "lose") else ANY
+        result = o.get("result") if o.get("result") in S.NEXT_RESULTS else ANY
         go = o.get("go")
         value = go if isinstance(go, str) and go else Select.BLANK
         go_sel = Select(self.go_options(go), value=value, name=f"nextgo:{i}", prompt="(go)", compact=True)
@@ -416,6 +419,10 @@ class CampaignForm(VerticalScroll):
             self.edit(lambda d: self.party(d).__setitem__("size", size), rows=False)
         elif wid in STEP_FIELDS:
             self.set_step_field(STEP_FIELDS[wid], value)
+        elif wid == "cp-deadline":
+            text = value.strip()
+            days: object = int(text) if text.isdigit() else text
+            self.edit_step(lambda s: s.__setitem__("deadline", days) if text else s.pop("deadline", None))
         elif what in ROW_TEXT:
             self.set_row_text(what, int(i), value)
 
