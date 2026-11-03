@@ -135,6 +135,18 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   first line; `space` with no cursor toggles the last line (index -1); `enter` selects and toggles (the tree's auto expand).
   The editor's documents, field specs, step specs and the value codec (`codec.to_parts()` / `from_parts()` /
   `canon()`, which `FieldRow` now runs on) are in `fights.present.editor`, re-exported by `fights.ui.editor`.
+  Second part: the adapter draws the editor's components with Textual's widgets (`Tree` with each node's kit id as
+  its data, `TabbedContent` built with Textual's compose_add_child(), `ContentSwitcher`, `Collapsible`, `TextArea`, `Grid`,
+  `Select`, the editor's `Tick`) and a pane's `bindings` as the bindings of a generated container class
+  (`pane_class()`, running `screen.scoped(action)`). A native widget's message becomes the kit's event only when the
+  view doesn't say it already (`deliver_new()`): the adapter sets the cursor, a node's open state, a choice's value,
+  and Textual reports it back; without that check the presenter would hear its own changes. A tree whose shape (ids,
+  parents) changed is rebuilt in the same widget, else relabelled; its cursor is moved after the next refresh (a new
+  node's line isn't known before). A section's title and a tab bar stand for their component in the focus. A tab
+  pane's id must differ from every component's (Textual's `TabPane` takes the id as a widget id). The layout engine
+  places grids (`layout: grid`, `grid-size`, `grid-columns`, `grid-gutter`: Textual's grid layout without spans or
+  keylines). Tests: `test_the_adapter_draws_the_editors_components` (the same keys, the same presenter state in
+  Textual and the harness), `test_the_view_drives_the_widgets`, `test_grids_are_placed_as_textual_places_them`.
 - `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
   `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`
