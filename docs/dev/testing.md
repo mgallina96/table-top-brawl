@@ -7,8 +7,9 @@ What each test file covers is in its docstring.
 
 - Markers (`pyproject.toml`, `--strict-markers`): `tui_editor` (the test starts `EditorApp`), `tui_fight` (it starts
   any other app, screens and the screenshot recipe included), `slow` (statistical or exhaustive; a UI test is never
-  also `slow`), `web` (it drives the browser replay viewer in Chromium through Playwright; part of the core, skipped
-  when Playwright's Chromium isn't installed: `uv run playwright install chromium`). `conftest.py`'s `_app_marker_guard` fails a test that starts an app without its marker, at the
+  also `slow`), `web` (it drives the web client in Chromium through Playwright; part of the core, skipped when no
+  Chromium starts: `uv run playwright install chromium`, or another Playwright build's in the browsers folder,
+  `tests/web_browser.py`). `conftest.py`'s `_app_marker_guard` fails a test that starts an app without its marker, at the
   `run_test()` call.
 - **The core** is every test that is none of the three: about 2100 tests, 35 s with 16 workers.
   `uv run python tests/select.py --run` runs the core plus the UI groups the branch's changed paths can affect;
@@ -117,7 +118,8 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
 Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and
 `frozen_cases()` for the snapshot), `bench_quality.py --what versus` (mirror duels), `bench_rating.py`,
 `bench_search.py` (playout candidates), `bench_fidelity.py`, `bench_data.py`, `bench_ui.py` (the Textual fight
-screen's baseline against the web replay viewer, and `--parity --shipped` for the side-by-side page; see
+screen's and the start menu's baselines against the web host's (`--only start`), and `--parity --shipped` for the
+side-by-side page; see
 [web.md](web.md)). No gate; odd AI behaviour is fixed as it shows up.
 
 ## The docs are tests too

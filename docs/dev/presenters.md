@@ -27,10 +27,14 @@ so, and the recipe for moving a screen.
 - **A `Program`** is what a host runs: its title and sub-title, the app-level `BINDINGS` (`quit`, `keys`, the hosts'
   own actions) with their `HELP_GROUP`, and `first()`. `StartMenu` also carries the menu's shared state (folders,
   settings, runs); each presenter is given it in its constructor.
-- **Import rule** (`tests/test_layout.py`): `fights.present` imports neither `textual`, `fights.ui` nor `fights.web`,
-  lazily or under `TYPE_CHECKING` either; the engine imports nothing of it. It may import `fights.fight` for its
-  helper functions (`sheet_options()`, `sheet_card()`, `scenario_entries()`): that module still loads Textual, so a
-  web process that imports a presenter pays for it until those helpers move (a wave that needs it moves them).
+- **Import rule** (`tests/test_layout.py`): `fights.present` imports neither `textual`, `fights.ui`, `fights.web`,
+  `fights.fight` nor `fights.editor`, lazily or under `TYPE_CHECKING` either; the engine imports nothing of it. The
+  start menu's helpers (`sheet_options()`, `sheet_card()`, `scenario_entries()`, `map_file()`, `load_settings()`)
+  live in `fights.engine.fightfiles` (re-exported by `fights.fight`). `tests/test_web_shell.py` imports every module
+  of `fights.present` and the web host in a fresh interpreter, runs a start-menu session, and finds no `textual`
+  module loaded: an import that loads Textual through another module fails there.
+- **Layout and drawing** are Textual-free too: `layout.py` (the layout engine) and `render.py` (the renderer) sit
+  here, so the harness has rectangles and the web host draws (`docs/dev/web.md`).
 
 ## Keys and focus
 
@@ -79,8 +83,9 @@ widget and `behave` with the same keys and compare after each one. A new behavio
 `options()`, `highlight()`, `title()`, `message`, `notifications`, `advance()` (the only clock), `run_workers()`, the
 stack with results. A test on it starts no app and carries no `tui_*` marker. The start menu's loop tests run
 `fight.main()` with the menu in the harness and what it starts in Textual (`test_start_menu.scripted()`).
-Until `web-shell` brings a layout engine the harness has no rectangles: a list's page is the size's rows less five
-(header, footer, message line, border), and a layout assertion (the home's buttons centred) stays a `tui_fight` test.
+The harness lays out through the layout engine: `layout()`, `rect(cid)` (a component's rectangle), `click_at(x, y)`
+(a click on what is at a cell, a list's option under it), and a list's page is its laid-out height. `draw_states`
+holds each presenter's `render.ScreenState` (a hover, a list's offset) for `tests/parity.py`'s `drawn()`.
 
 ## Moving a screen (the recipe)
 
@@ -91,6 +96,8 @@ Until `web-shell` brings a layout engine the harness has no rectangles: a list's
    rest. Pure helpers move beside it (`start/runs.py`) and are re-exported where they were.
 3. The old module keeps its app (a `PresenterApp`) or pushes `screen_for(...)`; generate.py's `FIGHT_MODULES` and
    `FIGHT_OTHER` learn the presenter's module and names (the key reference must not change).
+   A style the layout engine or the renderer doesn't know yet (a widget kind, a CSS property) is ported from
+   Textual with the screen, and `tests/test_layout_engine.py` / `tests/test_render_parity.py` gain the screen.
 4. Tests move to the harness one for one; a few stay `tui_fight` to prove the drawing; shoot the screen's pictures
    and compare them, ids normalised.
 
@@ -100,3 +107,7 @@ Until `web-shell` brings a layout engine the harness has no rectangles: a list's
   minimal text field, the router, focus and panel keys, timers and workers, the adapter, the harness, and the start
   menu with its Load screen and question. The world screen and the places keep the native `LoadScreen` until
   `web-world`; both lists are built on `fights.present.saves.save_row()`.
+- `web-shell` (wave 2): the layout engine and the renderer (held equal to Textual by the parity tests), the harness's
+  rectangles, `kit.MapCells` and the `exact` class (for the web client), `Program.PALETTE`, `StartMenu(only_menu=
+  True)` (a host with the menu's screens only), `KeysPresenter` drawn as the fight screen's keys screen, the helpers
+  moved out of `fights.fight`, and the web host that runs any program in a browser tab (`docs/dev/web.md`).
