@@ -439,7 +439,7 @@ def campaign_fields_section() -> list[str]:
 
 
 def world_fields_section() -> list[str]:
-    """The `world-fields` section: the fields of a world file, its party, start, maps, entries, places and roads."""
+    """The `world-fields` section: a world file's fields, its party, start, maps, entries, places, roads and groups."""
     names = [
         *S.WORLD_FIELDS,
         *(f"party.{k}" for k in S.PARTY_FIELDS),
@@ -449,6 +449,7 @@ def world_fields_section() -> list[str]:
         *(f"places.{k}" for k in S.PLACE_FIELDS),
         *(f"roads.{k}" for k in S.ROAD_FIELDS),
         *(f"ends.{k}" for k in S.ROAD_END_FIELDS),
+        *(f"groups.{k}" for k in S.GROUP_FIELDS),
     ]
     if missing := sorted(n for n in names if n not in W.FIELD_HELP):
         msg = f"generate.py: world fields with no help in world.FIELD_HELP: {missing}"
