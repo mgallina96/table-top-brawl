@@ -123,8 +123,8 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   widget's `BINDINGS`). `ctx.notify(text, severity, timeout)` and `ctx.run_worker(fn, name, progress=True)` (`fn(post)`;
   each post a `WorkerProgress` before the `WorkerDone`) in every host. The adapter fills a `Native` with the widget
   the app put in `PresenterApp.natives` under its name and never touches it again. The parity tests of the tree and
-  the integer field are in `tests/test_editor_kit.py`. Pitfalls the tree's parity showed: Textual's cursor is a line
+  the integer field are in `tests/test_kit_components.py`. Pitfalls the tree's parity showed: Textual's cursor is a line
   clamped to the shown lines, so a move to the hidden root (`shift+left` on a top node) or to no sibling lands on the
-  first line; `space` with no cursor toggles the last line (index -1); `enter` selects and toggles (`auto_expand`).
+  first line; `space` with no cursor toggles the last line (index -1); `enter` selects and toggles (the tree's auto expand).
   The editor's documents, field specs, step specs and the value codec (`codec.to_parts()` / `from_parts()` /
   `canon()`, which `FieldRow` now runs on) are in `fights.present.editor`, re-exported by `fights.ui.editor`.
