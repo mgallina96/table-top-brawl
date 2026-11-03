@@ -4321,6 +4321,12 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--no-log", action="store_true", help="don't write log.txt and narration.txt")
     p.add_argument(
+        "--dm",
+        metavar="DIR",
+        help="open a chronicle's folder as its DM: the world screen's DM view, locked on, with the DM menu, the "
+        "overlays and the editor; no player command. The players' world screen keeps its DM view off meanwhile",
+    )
+    p.add_argument(
         "--resume",
         metavar="DIR",
         help="go on with a fight: its folder (data/logs/<date>_<time>/). Its sheets, sides, lethality, scene "
@@ -4730,6 +4736,8 @@ def main() -> int:
     """The fight screen's command line: the start menu, or what the command line says to play (run_target())."""
     p = parser()
     args = p.parse_args()
+    if args.dm:  # the chronicle's own setting, as --resume finds it
+        args.resume = args.dm
     apply_setting(p, args)
     _apply_paths(p, args)
     if not has_target(args):
@@ -4744,6 +4752,10 @@ def run_target(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
     What the command line says to play, and what the start menu chose (its Choice made into these arguments).
     """
+    if getattr(args, "dm", None):
+        from fights.ui.fight import world as FW  # noqa: PLC0415  it builds on this module (FightApp)
+
+        return FW.dm_world(p, args)
     if args.world or (args.resume and (Path(args.resume) / W.STATE_FILE).is_file()):
         from fights.ui.fight import world as FW  # noqa: PLC0415  it builds on this module (FightApp)
 

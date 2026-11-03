@@ -356,6 +356,43 @@ editor's `ui/editor/world_arcs.py`; behaviour in the `arcs` spec.
   story that waited out an edit isn't late the moment it comes back. `begin` arcs added to the world after the
   chronicle started begin at the next load (a `reconcile` change), the closest thing to "the arc simply appears".
 
+## The DM
+
+Code: `src/fights/engine/dm.py` (no Textual: the `dm_*` commands, undo by author, the heartbeat, the danger jobs),
+the dispatch in `src/fights/engine/world.py` (`why_not()`, `apply()`, `told()`, `Chronicle.plan()`,
+`Chronicle.undo()`), `src/fights/ui/fight/dm.py` (the menu and its forms), `WorldApp` and `DMApp` in
+`src/fights/ui/fight/world.py`, `src/fights/dmcli.py` (`fights-world`); behaviour in the `dm-tools` spec.
+
+- **A DM command is an ordinary entry**, by `dm`, so one fold replays everything and the load check, refresh and the
+  race rule need nothing new. Commands that need sheets (a gift, an HP change, a spawn's placement) are planned like a
+  `use` (`dm.plan()` from `Chronicle.plan()`): the entry carries the statuses or the encounter, `apply()` only copies.
+  A spawn's encounter is the entry's `spawn`, never `encounter`: an `encounter` key means "a rest is owed" to undo,
+  `told()` and `_after_turn()`, and the DM's encounter owes none (`pending` is cleared, `current.spawned` is set).
+- **Two writers on one chronicle.** The DM app and the players' world screen are two processes appending through
+  `chronicle.lock`; each `poll()` picks up the other's entries (`Chronicle.refresh()`) and a lost race is checked
+  again. The DM app never opens a fight: a fight in progress is a separate `Session` with its own log, and a second
+  writer there would need a second lock design. That is why the party commands (`dm.PARTY_OPS`) are refused while
+  `current` is set: the fight screen holds the party's statuses until its `place_result`, which would overwrite them.
+- **The heartbeat is advisory.** `chronicle.dm` is rewritten every `dm.BEAT` seconds and stale after `dm.STALE`, like
+  the lock; a players' screen that ignores it (an old version) breaks nothing: only the fog lock (`D`) is lost.
+- **Undo by author** (`dm.undo_refusal()` before the common refusals): the player's undo stops at any DM entry, so a
+  player can never take back the DM's gift by undoing their own move behind it; the DM's undo stops at the player's.
+  Undo is still "drop the last entry and replay".
+- **Hidden entries** are left out by the readers, never by the fold: `told()` returns nothing for them (so
+  `narration()` and the fight screen's words skip them) and the world screen's `log_text()` lists them only in the
+  DM view. A DM entry's own `arc`/`go` would read as an arc step's result to `arcs.told()`: `dm.arc_view()` hides them.
+- **A DM's stall is `held`, not `stalled`**: the load check resumes a `stalled` arc as soon as it is whole again, and
+  must never resume the DM's (`arcs.pending()` reads both).
+- **An NPC's home and attitude** are world facts, so the DM's change lives in the chronicle's `npcs` and is laid over
+  the world where a visit is set up (`npcs.overlaid()`: `open_place()`, `npcs_here()`, the restock).
+- **The danger overlay's worker** gets the jobs, the sheets and the statuses up front (`dm.danger_jobs()`,
+  `dm.party_of()`), never the chronicle, which the app's thread keeps changing; its results are keyed by the
+  chronicle's `seq`, the world file's time and the party's map, and a newer worker's generation drops an older one's
+  posts. Tests inject a rater (`WorldApp(rater=...)`) and an editor launcher (`WorldApp(launcher=...)`).
+- **Editing during play** reads the world again on the world file's time (`Chronicle.world_stamp()`,
+  `Chronicle.reload_world()`), whether the editor ran suspended or in a console of its own: the same check covers
+  an edit made in another terminal.
+
 ## Tests
 
 `tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
@@ -368,6 +405,8 @@ editor's `ui/editor/world_arcs.py`; behaviour in the `arcs` spec.
 `tests/test_editor_roam.py`;
 `tests/test_arcs.py` (no Textual, the town of `tests/arcs_world.py`), `tests/test_arcs_screens.py`,
 `tests/test_editor_arcs.py`;
+`tests/test_dm.py` (no Textual, `fights-world` too), `tests/test_dm_screens.py` (a second Chronicle on the same folder
+is the other terminal: never a second app), `tests/test_editor_dm.py`;
 `tests/test_night.py` (no Textual), `tests/test_night_screens.py`, `tests/test_editor_night.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

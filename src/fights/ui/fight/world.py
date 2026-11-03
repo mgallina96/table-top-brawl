@@ -8,19 +8,28 @@ a place picks its fighters on the campaign's slot screen; the place is played as
 on a chronicle's folder calls `resume_world()`: the world screen, or the place in progress. The chronicle is the
 engine's `Chronicle` (src/fights/engine/world.py). `j` opens the journal (`JournalScreen`): the arcs started, their
 story so far, what is pending where; the entries to a place with a pending arc step are marked on the map.
+
+The DM's side (dm-tools): in the DM view `M` opens the DM menu (ui/fight/dm.py), `R` cycles the overlay (none, the
+risk heat, the danger of each place and table for the party as it is, rated in a background worker) and `E` opens the
+editor on the world (`launch_editor()`, injectable); the world is read again when its file changes. `fight --dm` runs
+`DMApp`: the DM view locked on, the DM's keys only, a heartbeat file that keeps the players' `D` off.
 """
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import datetime as dt
+import os
+import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
 from textual.actions import SkipAction
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
@@ -29,6 +38,7 @@ from textual.widgets.option_list import Option
 
 from fights import fight as F
 from fights.engine import arcs as AR
+from fights.engine import dm as DM
 from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
@@ -38,15 +48,21 @@ from fights.engine import trade as TR
 from fights.engine import world as W
 from fights.ui import mapview as MV
 from fights.ui.fight import campaign as FC
+from fights.ui.fight import dm as FD
 from fights.ui.fight import peace as FP
 from fights.ui.fight import trade as FTR
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable, Sequence
 
 TITLE = "Brawl"
 DM_TITLE = "Brawl · DM view"
+DM_APP_TITLE = "Brawl · DM"
+PRESENT_TITLE = "Brawl · DM present"
+OVERLAYS = ("none", "risk", "danger")  # what `R` cycles in the DM view (it opens on the risk heat)
+DANGER_TINT = {"trivial": None, "easy": "on #1d3a5c", "hard": "on #7a4810", "deadly": "on #a01818"}
 TOKEN = ("@@", "bold reverse")  # the party on the map
 GROUP_STYLE = "bold red"  # a roaming group's token on the map
 GROUP_STYLE_OUT = "dim red"  # one the player doesn't see (the DM view: beaten, asleep)
@@ -151,15 +167,22 @@ def world_map_text(
     cursor: tuple[int, int] | None = None,
     shade: frozenset | set = frozenset(),
     tileset: str | dict | None = None,
+    overlay: str = "risk",
+    tint: Callable[[tuple[int, int]], str | None] | None = None,
 ) -> Text:
-    """The party's map, the party a token on its cell; in the player view the cells not seen yet blank."""
+    """The party's map, the party a token on its cell; in the player view the cells not seen yet blank.
+
+    The DM view draws `overlay`: "risk" (the risk heat), "danger" (`tint`: the danger overlay's), or "none".
+    """
     mid = chron.state["at"]["map"]
     grid = W.grid_of(chron.world, mid)
     party = W.cell_of(chron.state["at"]["cell"])
-    overlay = MV.heat_overlay(grid) if dm else None
+    overlay_fn = {"risk": MV.heat_overlay(grid), "danger": tint}.get(overlay) if dm else None
     marks = {**story_marks(chron, dm=dm), **group_marks(chron, dm=dm), party: TOKEN}
     homes = {c for g in W.groups_of(chron.world, mid) for c in W.zone_cells(g["home"])} if dm else ()
-    drawn = MV.map_text(grid, [], shade=shade, cursor=cursor, marks=marks, tileset=tileset, overlay=overlay, zone=homes)
+    drawn = MV.map_text(
+        grid, [], shade=shade, cursor=cursor, marks=marks, tileset=tileset, overlay=overlay_fn, zone=homes
+    )
     if dm:
         return drawn
     seen = W.seen_of(chron.state, mid) | set(marks)  # a group in sight is drawn even where the fog was
@@ -240,8 +263,13 @@ def cursor_risk(chron: W.Chronicle, cursor: tuple[int, int]) -> str:
     return f"{area['name']}, {chance}" if area else chance
 
 
-def info_text(chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] | None = None) -> Text:
-    """The map's name, the clock, the pace, the short rest, the place in progress or the end; the DM's cursor risk."""
+def info_text(
+    chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] | None = None, look: str | None = None
+) -> Text:
+    """The map's name, the clock, the pace, the short rest, the place in progress or the end; the DM's cursor line.
+
+    `look`: what the DM's overlay says of the cursor's cell (None: the risk there; "": nothing).
+    """
     s = chron.state
     out = Text(W.map_name(chron.world, s["at"]["map"]), style="bold")
     x, y = s["at"]["cell"]
@@ -251,8 +279,10 @@ def info_text(chron: W.Chronicle, *, dm: bool = False, cursor: tuple[int, int] |
     if s.get("short_rest", True):
         out.append("   short rest ready", "green")
     out.append(f"\n{purse_text(chron)}", "yellow")
-    if dm and cursor is not None:
+    if dm and cursor is not None and look is None:
         out.append(f"\nrisk at {cursor[0]},{cursor[1]}: {cursor_risk(chron, cursor)}", "magenta")
+    elif dm and look:
+        out.append(f"\n{look}", "magenta")
     if cursor is not None and (group := cursor_group(chron, cursor, dm=dm)) is not None:
         out.append(f"\n{group}", "bold red")
     if dm and (people := dm_people_text(chron)):
@@ -342,9 +372,18 @@ def entries_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
     return out or Text("No way in seen on this map.", style="dim")
 
 
-def entry_line(chron: W.Chronicle, row: dict) -> Text | None:
-    """One log entry as the world screen's log says it (None: nothing to say)."""
+def entry_line(chron: W.Chronicle, row: dict, *, dm: bool = False) -> Text | None:  # noqa: PLR0911  one line per kind
+    """One log entry as the world screen's log says it (None: nothing to say).
+
+    A DM command is said by its words only, but in the DM view: there its command and note (greyed when hidden).
+    """
     op = row["op"]
+    if op in DM.OPS:
+        if not dm:
+            return None
+        return Text(
+            f"DM{' (hidden)' if DM.hidden(row) else ''}: {DM.entry_text(row)}", "dim" if DM.hidden(row) else "magenta"
+        )
     who = "DM: " if row.get("by") == W.DM and op != W.RECONCILE else ""
     plain = {W.LEAVE: "left by the exit", W.WAIT: "waited", W.SLEEP: "slept", W.ROAD: f"took {row.get('name')}"}
     if op in plain:
@@ -370,8 +409,11 @@ def party_entry_line(chron: W.Chronicle, row: dict, who: str) -> Text | None:
     return None if row.get("place") else Text(who + " ".join(TR.told(row)))
 
 
-def log_text(chron: W.Chronicle) -> Text:
-    """The log: the briefing, each entry, each place's result, then the load check's warnings."""
+def log_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
+    """The log: the briefing, each entry, each place's result, then the load check's warnings.
+
+    A hidden DM entry is in the DM view's log only (`dm`).
+    """
     out = Text()
     if chron.world.get("briefing"):
         out.append(chron.world["briefing"] + "\n\n", "italic")
@@ -379,6 +421,8 @@ def log_text(chron: W.Chronicle) -> Text:
     owed = None
     for row in chron.entries:
         told, owed = W.told(row, owed)
+        if DM.hidden(row) and not dm:
+            continue
         if row["op"] == W.PLACE_RESULT:
             h = next(results, None)
             if h is not None:
@@ -388,7 +432,7 @@ def log_text(chron: W.Chronicle) -> Text:
                 if h.get("text") and not h.get("arc"):  # an arc step's text is in its words below
                     out.append(f"   {h['text']}\n")
         else:
-            line = entry_line(chron, row)
+            line = entry_line(chron, row, dm=dm)
             if line is not None:
                 out.append_text(line)
                 out.append("\n")
@@ -437,19 +481,41 @@ class WorldApp(PanelKeys, App):
         Binding("a", "toggle", "AI or you"),
         Binding("j", "journal", "Journal"),
         Binding("D", "dm", "DM view"),
+        Binding("M", "dm_menu", "DM menu"),
+        Binding("R", "overlay", "Overlay"),
+        Binding("E", "edit_world", "Edit the world"),
         Binding("ctrl+q", "quit", "Quit", priority=True),
         Binding("question_mark", "keys", "Keys"),
         *panel_bindings(PANELS),
     ]
     CSS = FC.CAMPAIGN_CSS + WORLD_CSS
+    DM_ONLY = ("dm_menu", "overlay", "edit_world")  # the actions of the DM view only
 
-    def __init__(self, chron: W.Chronicle, *, tiles: str | None = None) -> None:
-        """The world screen of `chron` (`tiles`: the map's and the slot screen's tileset)."""
+    def __init__(
+        self,
+        chron: W.Chronicle,
+        *,
+        tiles: str | None = None,
+        launcher: Callable[[App, list[str]], bool] | None = None,
+        rater: Callable[..., dict | None] | None = None,
+    ) -> None:
+        """The world screen of `chron` (`tiles`: the map's and the slot screen's tileset).
+
+        `launcher(app, argv)` runs the editor with `argv` (default launch_editor()); `rater(job, party, statuses, *,
+        stop, progress)` rates one danger job (default dm.rate()). Tests inject both.
+        """
         super().__init__()
         self.chron = chron
         self.tiles = tiles
         self.tileset = F.load_tileset(tiles or "dark")
+        self.launcher = launcher or launch_editor
+        self.rater = rater or DM.rate
         self.dm = False
+        self.overlay = "risk"  # the DM view's overlay (OVERLAYS)
+        self.danger: dict = {}  # the danger overlay: {key, jobs, results}
+        self.danger_gen = 0  # the danger worker's generation (a newer one drops the older's results)
+        self.world_stamp = chron.world_stamp()
+        self.dm_present = False  # a DM app is open on the chronicle (its heartbeat is fresh)
         self.cursor: tuple[int, int] = W.cell_of(chron.state["at"]["cell"])
         self.message = ""
         self.entering: str | None = None  # the entry of the place whose slot screen is open
@@ -479,6 +545,7 @@ class WorldApp(PanelKeys, App):
         self.query_one("#worldmapbox").border_title = title_with_key(self.PANELS[0])
         self.query_one("#entries").border_title = "Ways in"
         self.query_one("#worldinfo").border_title = self.chron.world["name"]
+        self.dm_present = DM.present(self.chron.folder)
         self.draw()
         self.query_one("#worldmap").focus()
         self.set_interval(REFRESH, self.poll)
@@ -497,16 +564,28 @@ class WorldApp(PanelKeys, App):
     def draw(self) -> None:
         """Everything, from the chronicle."""
         chron = self.chron
-        self.title = DM_TITLE if self.dm else TITLE
+        self.title = self.title_now()
         mid = chron.state["at"]["map"]
         self.sub_title = (
             f"{chron.world['name']} · {W.map_name(chron.world, mid)} · {W.clock_text(chron.state['clock'])}"
         )
         shade = set(self.reach()) - {W.cell_of(chron.state["at"]["cell"])}
+        if self.dm and self.overlay == "danger":
+            self.start_danger()
         self.query_one("#worldmap", MapPane).update(
-            world_map_text(chron, dm=self.dm, cursor=self.cursor, shade=shade, tileset=self.tileset)
+            world_map_text(
+                chron,
+                dm=self.dm,
+                cursor=self.cursor,
+                shade=shade,
+                tileset=self.tileset,
+                overlay=self.overlay,
+                tint=self.danger_tint(),
+            )
         )
-        self.query_one("#worldinfo", Static).update(info_text(chron, dm=self.dm, cursor=self.cursor))
+        self.query_one("#worldinfo", Static).update(
+            info_text(chron, dm=self.dm, cursor=self.cursor, look=self.cursor_look())
+        )
         party = self.query_one("#party", OptionList)
         keep = party.highlighted
         party.clear_options()
@@ -514,7 +593,13 @@ class WorldApp(PanelKeys, App):
         if party.option_count:
             party.highlighted = min(keep or 0, party.option_count - 1)
         self.query_one("#entries", Static).update(entries_text(chron, dm=self.dm))
-        self.query_one("#logtext", Static).update(log_text(chron))
+        self.query_one("#logtext", Static).update(log_text(chron, dm=self.dm))
+
+    def title_now(self) -> str:
+        """The title: the DM view's, "DM present" while a DM app is open, else the game's."""
+        if self.dm:
+            return DM_TITLE
+        return PRESENT_TITLE if self.dm_present else TITLE
 
     def say(self, text: str) -> None:
         """A line under the panes."""
@@ -522,9 +607,38 @@ class WorldApp(PanelKeys, App):
         self.query_one("#wmsg", Static).update(text)
 
     def poll(self) -> None:
-        """The timer: entries another process appended, drawn."""
-        if self.chron.refresh():
+        """The timer: entries another process appended, an edit of the world file, the DM's presence; drawn.
+
+        An encounter the DM began (a spawn from another terminal) ends the world screen: its fight comes first.
+        """
+        changed = bool(self.chron.refresh())
+        changed |= self.watch_world()
+        present = DM.present(self.chron.folder)
+        changed |= present != self.dm_present
+        self.dm_present = present
+        if changed:
             self.draw()
+        if changed and self.chron.is_encounter() and not self.busy():
+            self.encounter = True
+            self.exit(("encounter",))
+
+    def watch_world(self) -> bool:
+        """The world read again when its file changed since (an edit during play), with the load check; whether it was.
+
+        The load check's fixes are a `reconcile` entry by the DM, its warnings in the log; a world that no longer loads
+        is said and the old one kept.
+        """
+        stamp = self.chron.world_stamp()
+        if stamp == self.world_stamp:
+            return False
+        self.world_stamp = stamp
+        try:
+            warnings = self.chron.reload_world()
+        except SystemExit as e:
+            self.say(f"the world doesn't load: {e}")
+            return True
+        self.say(warnings[0] if warnings else "the world was read again")
+        return True
 
     def busy(self) -> bool:
         """A screen over the world screen (the slot screen, the keys) has the keys."""
@@ -539,9 +653,9 @@ class WorldApp(PanelKeys, App):
         self.cursor = (x, y)
         self.draw()
 
-    def command(self, command: dict) -> bool:
-        """Give `command` to the chronicle; a refusal said, the screen drawn; whether it was applied."""
-        why = self.chron.do(command)
+    def command(self, command: dict, by: str = W.PLAYER) -> bool:
+        """Give `command` to the chronicle (by `by`); a refusal said, the screen drawn; whether it was applied."""
+        why = self.chron.do(command, by=by)
         if why is not None:
             self.say(why)
             self.draw()
@@ -704,12 +818,165 @@ class WorldApp(PanelKeys, App):
             self.push_screen(JournalScreen(journal_text(self.chron, dm=self.dm)))
 
     def action_dm(self) -> None:
-        """`D`: the DM view (every cell, every entry with its ids) on or off."""
+        """`D`: the DM view (every cell, every entry with its ids) on or off; refused while the DM app is open."""
         if self.busy():
             return
+        if not self.dm and DM.present(self.chron.folder):
+            self.dm_present = True
+            self.say(DM.AT_TABLE)
+            self.draw()
+            return
         self.dm = not self.dm
+        self.overlay = "risk"
         self.say("DM view: everything shown" if self.dm else "")
         self.draw()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:  # noqa: ARG002  Textual's
+        """The DM view's keys (M, R, E) only in the DM view."""
+        return self.dm if action in self.DM_ONLY else True
+
+    # ------------------------------------------------------------------ the DM
+    def action_dm_menu(self) -> None:
+        """`M` (the DM view): the DM menu."""
+        if self.dm and not self.busy():
+            self.push_screen(FD.DMMenuScreen())
+
+    def dm_command(self, command: dict) -> str | None:
+        """A DM command from the menu, appended by the DM: None, or its refusal (the menu shows it)."""
+        why = self.chron.do(command, by=W.DM)
+        if why is None:
+            self.say(DM.entry_text(self.chron.entries[-1]))
+            self.cursor = W.cell_of(self.chron.state["at"]["cell"])
+            self.draw()
+            if self.chron.is_encounter() and self.ends_for_encounters():
+                self.encounter = True
+                self.call_later(self.exit, ("encounter",))
+        return why
+
+    def ends_for_encounters(self) -> bool:
+        """Whether an encounter ends this screen (the players' screen: yes; the DM app: never)."""
+        return True
+
+    def dm_undo(self) -> None:
+        """The menu's "Undo DM entry": the DM's last entry taken back, or why not."""
+        why = self.chron.undo(by=W.DM)
+        self.say(why or "DM entry undone")
+        self.cursor = W.cell_of(self.chron.state["at"]["cell"])
+        self.draw()
+
+    def action_overlay(self) -> None:
+        """`R` (the DM view): the overlay cycled: none, risk, danger."""
+        if not self.dm or self.busy():
+            return
+        self.overlay = OVERLAYS[(OVERLAYS.index(self.overlay) + 1) % len(OVERLAYS)]
+        self.say(f"overlay: {self.overlay}")
+        self.draw()
+
+    def danger_key(self) -> tuple:
+        """What the danger results hold for: the chronicle's last entry, the world file, the party's map."""
+        return (self.chron.seq, self.world_stamp, self.chron.state["at"]["map"])
+
+    def start_danger(self) -> None:
+        """The danger worker started anew when the results are stale (a new entry, a world edit, another map)."""
+        key = self.danger_key()
+        if self.danger.get("key") == key:
+            return
+        jobs = DM.danger_jobs(self.chron, self.cursor)
+        self.danger = {"key": key, "jobs": jobs, "results": {}}
+        self.danger_gen += 1
+        if not jobs:
+            return
+        party, statuses = DM.party_of(self.chron)
+        gen = self.danger_gen
+        self.run_worker(
+            lambda: self.danger_worker(gen, jobs, party, statuses),
+            thread=True,
+            group="danger",
+            exclusive=True,
+            exit_on_error=False,
+        )
+
+    def danger_worker(self, gen: int, jobs: list[dict], party: list[dict], statuses: dict[int, dict]) -> None:
+        """The worker: each job rated in turn (nearest first), every batch posted; dropped when a newer one started."""
+
+        def stop() -> bool:
+            return gen != self.danger_gen or not self.is_running
+
+        for k, job in enumerate(jobs):
+            if stop():
+                return
+
+            def batch(partial: dict, k: int = k) -> None:
+                self.post_danger(gen, k, partial)
+
+            got = self.rater(job, party, statuses, stop=stop, progress=batch)
+            if got is None:
+                return
+            self.post_danger(gen, k, got)
+
+    def post_danger(self, gen: int, k: int, result: dict) -> None:
+        """From the worker: job `k`'s result handed to the app's thread."""
+        with contextlib.suppress(RuntimeError):
+            self.call_from_thread(self.got_danger, gen, k, dict(result))
+
+    def got_danger(self, gen: int, k: int, result: dict) -> None:
+        """Job `k`'s result kept (unless a newer worker started) and the map drawn with it."""
+        if gen != self.danger_gen:
+            return
+        self.danger.setdefault("results", {})[k] = result
+        if self.dm and self.overlay == "danger":
+            self.draw()
+
+    def danger_cells(self) -> dict[tuple[int, int], int]:
+        """Each cell of a danger job and the job it shows (an entry over an area over the map's table)."""
+        out: dict[tuple[int, int], int] = {}
+        order = {"table": 0, "area": 1, "entry": 2}
+        jobs = self.danger.get("jobs") or []
+        for k in sorted(range(len(jobs)), key=lambda i: order[jobs[i]["kind"]]):
+            for c in jobs[k]["cells"]:
+                out[tuple(c)] = k
+        return out
+
+    def danger_tint(self) -> Callable[[tuple[int, int]], str | None] | None:
+        """The danger overlay's tint (a cell's band, once rated), or None outside it."""
+        if not (self.dm and self.overlay == "danger"):
+            return None
+        cells, results = self.danger_cells(), self.danger.get("results") or {}
+
+        def tint(cell: tuple[int, int]) -> str | None:
+            r = results.get(cells.get(cell, -1))
+            return DANGER_TINT.get(r.get("band")) if r and "band" in r else None
+
+        return tint
+
+    def cursor_look(self) -> str | None:
+        """What the DM's overlay says of the cursor's cell: the risk (None), the band and its range, or nothing."""
+        if not self.dm or self.overlay == "risk":
+            return None
+        if self.overlay == "none":
+            return ""
+        k = self.danger_cells().get(self.cursor)
+        if k is None:
+            return f"danger at {self.cursor[0]},{self.cursor[1]}: nothing to meet"
+        return DM.band_line(self.danger["jobs"][k], (self.danger.get("results") or {}).get(k))
+
+    def action_edit_world(self) -> None:
+        """`E` (the DM view): the editor on the world, at the place (or entry) under the cursor; read again after."""
+        if not self.dm or self.busy():
+            return
+        chron = self.chron
+        target = f"world:{chron.world['name']}"
+        m = chron.world["maps"].get(chron.state["at"]["map"])
+        here = next((e for e in (m or {}).get("entries", []) if W.in_zone(self.cursor, e["zone"])), None)
+        if here is not None:
+            target += "/" + here["to"].get("place", here["id"])
+        argv = ["--open", target, "--setting", chron.state.get("setting") or chron.header.get("setting") or ""]
+        if not argv[-1]:
+            argv = argv[:-2]
+        if not self.launcher(self, argv):
+            self.say("editing the world... (it is read again once saved)")
+        if self.watch_world():
+            self.draw()
 
     def action_keys(self) -> None:
         """`?`: the keys screen."""
@@ -719,6 +986,97 @@ class WorldApp(PanelKeys, App):
         if getattr(self.screen, "HELP_GROUP", None) and self.screen is not self.screen_stack[0]:
             groups.insert(0, (self.screen.HELP_GROUP, F.binding_rows(self, type(self.screen).BINDINGS)))
         self.push_screen(F.KeysScreen(groups))
+
+
+def launch_editor(app: App, argv: Sequence[str]) -> bool:
+    """The editor run as a child process with `argv`: the game suspended until it exits (True), or, where the terminal
+    can't suspend, in a console of its own while the game goes on (False). The world screen reads the world again
+    when its file changes.
+    """  # noqa: D205  the summary is one sentence over two lines
+    cmd = [sys.executable, "-m", "fights.editor", *argv]
+    try:
+        with app.suspend():
+            subprocess.run(cmd, check=False)  # noqa: S603  our own editor, our own arguments
+    except SuspendNotSupported:
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
+        subprocess.Popen(cmd, creationflags=flags)  # noqa: S603  our own editor, our own arguments
+        return False
+    return True
+
+
+class DMApp(WorldApp, inherit_bindings=False):
+    """The DM app (`fight --dm FOLDER`): the world screen in the DM view, locked on, with the DM's keys only.
+
+    No player command is bound (move, enter, leave, wait, sleep, tend, trade, undo, the AI toggle, `D`). While it is
+    open it keeps the heartbeat file `chronicle.dm` (every dm.BEAT seconds; removed when it closes), so the players'
+    world screen keeps its DM view off. A fight the players are in is theirs: the DM sees "the party is in <place>",
+    and the commands that touch the party wait for its end.
+    """
+
+    HELP_GROUP = "DM"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("M", "dm_menu", "DM menu"),
+        Binding("R", "overlay", "Overlay"),
+        Binding("E", "edit_world", "Edit the world"),
+        Binding("j", "journal", "Journal"),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
+        Binding("question_mark", "keys", "Keys"),
+        *panel_bindings(WorldApp.PANELS),
+    ]
+
+    def __init__(self, chron: W.Chronicle, **kw: object) -> None:
+        """The DM app of `chron` (WorldApp's options)."""
+        super().__init__(chron, **kw)  # type: ignore[arg-type]
+        self.dm = True
+
+    def on_mount(self) -> None:
+        """The world screen's, then the heartbeat written and kept."""
+        self.chron.refresh()
+        DM.beat(self.chron.folder)
+        self.set_interval(DM.BEAT, lambda: DM.beat(self.chron.folder))
+        super().on_mount()
+
+    def on_unmount(self) -> None:
+        """The heartbeat removed: the players' DM view is theirs again."""
+        DM.leave(self.chron.folder)
+
+    def title_now(self) -> str:
+        """The DM app's title."""
+        return DM_APP_TITLE
+
+    def draw(self) -> None:
+        """The world screen's, and the party's fight said."""
+        super().draw()
+        cur = self.chron.state["current"]
+        if cur is not None and not self.message:
+            self.say(f"the party is in {cur['name']}")
+
+    def poll(self) -> None:
+        """The world screen's refresh (the DM app never ends for an encounter: it is the players')."""
+        changed = bool(self.chron.refresh()) | self.watch_world()
+        if changed:
+            self.draw()
+
+    def ends_for_encounters(self) -> bool:
+        """The DM app stays open whatever the party meets."""
+        return False
+
+    def action_dm(self) -> None:
+        """The DM view can't be turned off in the DM app."""
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:  # noqa: ARG002  Textual's
+        """Every DM key, always."""
+        return True
+
+
+def dm_world(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """main() with --dm on a chronicle's folder: the DM app on it until quit."""
+    try:
+        chron = W.Chronicle.load(args.dm)
+    except SystemExit as e:
+        p.error(f"--dm: {e}")
+    DMApp(chron, tiles=args.tiles).run()
+    return 0
 
 
 def journal_text(chron: W.Chronicle, *, dm: bool = False) -> Text:
@@ -895,7 +1253,9 @@ def encounter_app(chron: W.Chronicle, args: argparse.Namespace) -> PlaceApp:
     """The encounter in progress as a scenario fight in its own folder, the party on its rolled cells."""
     m = chron.open_encounter()
     cur = chron.state["current"]
-    if cur.get("group"):  # a roaming group met: the words of how
+    if cur.get("spawned"):  # the DM's: out of nowhere
+        words = DM.WORDS["spawn"]
+    elif cur.get("group"):  # a roaming group met: the words of how
         met = next((e["met"] for e in reversed(chron.entries) if e.get("met")), {"name": cur.get("met")})
         words = W.met_words(met)
     elif (chron.state.get("pending") or {}).get("kind") == "sleep":

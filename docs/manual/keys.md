@@ -311,6 +311,9 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `a` | AI or you |
 | `j` | Journal |
 | `D` | DM view |
+| `M` | DM menu |
+| `R` | Overlay |
+| `E` | Edit the world |
 | `^q` | Quit |
 | `?` | Keys |
 | `m` | Focus Map |
@@ -328,6 +331,32 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `esc` `j` | Close |
+
+### DM
+
+| Keys | What they do |
+| --- | --- |
+| `M` | DM menu |
+| `R` | Overlay |
+| `E` | Edit the world |
+| `j` | Journal |
+| `^q` | Quit |
+| `?` | Keys |
+| `m` | Focus Map |
+| `p` | Focus Party |
+| `l` | Focus Log |
+
+### DM menu
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Close |
+
+### DM command
+
+| Keys | What they do |
+| --- | --- |
+| `esc` | Back |
 
 ### A peaceful place
 

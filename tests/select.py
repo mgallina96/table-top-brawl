@@ -97,6 +97,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_npcs_screens.py", frozenset({FIGHT})),
     ("tests/test_roam_screens.py", frozenset({FIGHT})),
     ("tests/test_arcs_screens.py", frozenset({FIGHT})),
+    ("tests/test_dm_screens.py", frozenset({FIGHT})),
     ("tests/test_night_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
@@ -119,6 +120,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/npcs.py", BOTH),  # the world's people: the peaceful place, the editor's world form and lint
     ("src/fights/engine/dialogue.py", BOTH),  # the talk screen's dialogue, the editor's world lint
     ("src/fights/engine/arcs.py", BOTH),  # a world's stories: the world screen's journal, the editor's world lint
+    ("src/fights/engine/dm.py", frozenset({FIGHT})),  # the DM's commands: the world screen's DM menu and DM app
+    ("src/fights/dmcli.py", frozenset({FIGHT})),  # fights-world: the DM commands the world screen shows
     ("tests/arcs_world.py", BOTH),  # the arc tests' town (its screens' tests too)
     ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
     ("tests/panel_check.py", BOTH),  # the panel-key tests' helper

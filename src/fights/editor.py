@@ -541,6 +541,7 @@ class EditorApp(App):
         self.worlds_root = None if worlds is None else root_of(worlds)
         self.worlds, self.skipped_worlds = load_worlds(self.worlds_root)
         self.world: WorldDoc | None = None  # the world the middle panel is editing (mode "world")
+        self.open_at: str | None = None  # --open world:NAME[/ID]: shown once the editor is up
         self._world_timer = None
         self._init_owners(common, creatures, fighters, mirror)
         self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
@@ -718,8 +719,9 @@ class EditorApp(App):
             if o.scope != "sheet":  # the fighters are in (fill_all())
                 self.tree_pane.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
+        target = self.open_target(self.open_at) if self.open_at else None
         first = next((o for o in self.owners if o.actions), None)
-        if first:
+        if first and target is None:
             a = sorted_actions(first.actions)[0]
             self.select(first, a)
             first.nodes[id(a)].parent.expand()
@@ -727,6 +729,36 @@ class EditorApp(App):
         # after the cursor's move(), queued before it
         tree.call_after_refresh(setattr, self, "ready", True)  # noqa: FBT003  setattr is positional-only
         tree.focus()
+        if target is not None:
+            tree.call_after_refresh(self.show_target, *target)
+
+    def open_target(self, what: str) -> tuple[WorldDoc, str | None] | None:
+        """--open world:NAME[/ID]: the world it names and the id in it (None, with a warning, for no such world)."""
+        kind, _, rest = what.partition(":")
+        doc, rid = None, None
+        if kind == "world":
+            doc = self.world_named(rest)
+            if doc is None and "/" in rest:
+                name, rid = rest.rsplit("/", 1)
+                doc = self.world_named(name)
+        if doc is None:
+            self.notify(f"--open: no world {rest or what!r}", severity="warning", timeout=8)
+            return None
+        return doc, rid
+
+    def show_target(self, doc: WorldDoc, rid: str | None) -> None:
+        """--open: the world's form, at its place, entry or NPC `rid`; a warning when it has none by that id."""
+        self.world_form.select_world(doc)
+        if rid and (why := self.world_form.open_record(rid)):
+            self.notify(why, severity="warning", timeout=8)
+
+    def world_named(self, name: str) -> WorldDoc | None:
+        """The world whose name, file stem or path is `name` (any case), or None."""
+        low = name.lower()
+        for d in self.worlds:
+            if low in (str(d.name).lower(), d.source.path.stem.lower()) or str(d.source.path) == name:
+                return d
+        return None
 
     # ------------------------------------------------------------------ selection
     def select(self, o: Owner, a: dict) -> None:
@@ -1373,6 +1405,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--campaigns", default=R.CAMPAIGNS_PATH, help="folder of campaign files (subfolders included)")
     p.add_argument("--worlds", default=R.WORLDS_PATH, help="folder of world files (subfolders included)")
     p.add_argument(
+        "--open",
+        metavar="world:NAME[/ID]",
+        help="open a world's form at once, scrolled to its place, entry or NPC with that id (the DM's E during play)",
+    )
+    p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
         help=f"how the painter draws maps: a tileset's name ({', '.join(MV.TILESETS)}) or a file "
@@ -1396,7 +1433,7 @@ def main(argv: list[str] | None = None) -> int:
         except SystemExit as e:
             p.error(f"--tiles: {e}")
     R.use_library(R.library(args.common, args.objects, args.creatures))
-    EditorApp(
+    app = EditorApp(
         args.common,
         args.creatures,
         args.fighters,
@@ -1409,7 +1446,9 @@ def main(argv: list[str] | None = None) -> int:
         tournaments=args.tournaments,
         campaigns=args.campaigns,
         worlds=args.worlds,
-    ).run()
+    )
+    app.open_at = args.open
+    app.run()
     return 0
 
 

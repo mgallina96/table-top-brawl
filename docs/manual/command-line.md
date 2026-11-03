@@ -9,7 +9,7 @@ A sheet is given by its fighter's name (any case, quoted when it has a space) or
 (`--map`) are found by name too. The examples use Aida Grassi and Zoie Ross; any sheets do.
 
 Every program works in one setting ([Settings](settings.md)): `--setting NAME` on `fight`, `editor`, `fights-resolve`,
-`fights-rating` and `fights-balance` (the id or the name, any case), else the `FIGHTS_SETTING` environment variable,
+`fights-rating`, `fights-balance` and `fights-world` (the id or the name, any case), else the `FIGHTS_SETTING` environment variable,
 else the default in `data/settings.json`. Names are looked up in that setting's library, its parent's included.
 
 ```bash
@@ -613,6 +613,24 @@ it, in the setting it was started in.
 ```bash
 uv run fight --world "Harbor County" --auto "Aida Grassi"
 uv run fight --resume data/logs/2026-11-02_201500_chronicle
+uv run fight --dm data/logs/2026-11-02_201500_chronicle
+```
+
+`--dm` on a chronicle's folder opens it as its DM: the world screen's DM view, locked on, with the DM menu, the
+overlays and the editor, and none of the players' keys ([Running a world as its DM](dm.md)).
+
+## The DM's command line
+
+`uv run fights-world <chronicle folder> COMMAND` changes a chronicle as its DM, one line of the chronicle per command:
+`status`, `list`, `flag`, `give`, `take`, `hp`, `wounds`, `put`, `npc`, `reveal`, `hide`, `spawn`, `result`,
+`forget`, `say`, `arc`, `roam-spawn`, `roam-move`, `roam-remove` and `undo`; every change takes `--hidden` and
+`--note TEXT`, and `--json` prints what was written. The full list is in [Running a world as its
+DM](dm.md#fights-world).
+
+```bash
+uv run fights-world data/logs/2026-11-02_201500_chronicle status
+uv run fights-world data/logs/2026-11-02_201500_chronicle hp "Aida Grassi" -5 --note "the fall"
+uv run fights-world data/logs/2026-11-02_201500_chronicle flag cellar_key --hidden
 ```
 
 ## File names
