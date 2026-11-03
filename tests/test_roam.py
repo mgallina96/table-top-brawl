@@ -156,7 +156,7 @@ def test_a_world_without_groups(tmp_path):
     chron = start(tmp_path, county([]))
     assert "groups" not in chron.state
     assert do(chron, {"op": W.MOVE, "to": [4, 2]}) is None
-    assert set(chron.entries[-1]) == {"seq", "op", "by", "to", "rolls"}
+    assert set(chron.entries[-1]) == {"seq", "op", "by", "to", "half", "rolls"}  # the move goes into the night
 
 
 def test_a_home_in_the_river(tmp_path):
@@ -250,7 +250,8 @@ def test_asleep_by_day(tmp_path):
     assert do(chron, {"op": W.WAIT}) is None  # the wolves at 10,2 are next to the party: by day nothing happens
     assert cells(chron) == {"wolves": [10, 2], "wolves_2": [11, 2]}
     assert chron.state["current"] is None and rolled(chron) == []
-    assert set(W.visible_tokens(chron.state, chron.world)) == {"wolves", "wolves_2"}  # clock 5: the night
+    # clock 5: the night; the party sees only its night sight (1) far, so the wolf two cells away stays unseen
+    assert set(W.visible_tokens(chron.state, chron.world)) == {"wolves"}
 
 
 def test_a_token_never_enters_another(tmp_path):
@@ -315,7 +316,7 @@ def test_the_wolves_fight(tmp_path):
 
 
 def test_close_in_on_the_camp(tmp_path):
-    chron = start(tmp_path, county(one(sight=4)))
+    chron = start(tmp_path, county(one(sight=6)))  # at night a group notices the party within half its sight: 3
     place(chron, (13, 5), clock=3, wolves=(10, 2))
     assert do(chron, {"op": W.SLEEP}, {"camp_cell": 1}) is None
     row = chron.entries[-1]
