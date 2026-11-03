@@ -127,3 +127,5 @@ Decided while implementing (autonomous run: the option closest to the design, re
 - **The editor**: the world form's map row has "night sight"; the NPC section an "at night" select and the shop's
   "hours" select; the scenario editor's preset fields an "at night" select.
 - **Screenshots**: none moved (the recipes play by day; the world screen's rerun was identical).
+- **Arc steps (after the rebase on `arcs`)**: the night rules (who is absent or asleep) don't apply to an arc's step
+  played at a place: the step is its own scenario, so the place's people aren't in that fight.

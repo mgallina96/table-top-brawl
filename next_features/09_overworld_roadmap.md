@@ -19,7 +19,7 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 6    | `roaming-encounters`                     | done (2026-11-03)             | rest-and-risk                           |
 | 7    | `npcs-and-shops`                         | done (2026-11-03)             | peace-mode, money-and-loot, trade       |
 | 8    | `arcs`                                   | done (2026-11-03)             | npcs-and-shops                          |
-| 8    | `night-that-matters`                     | full artifacts                | npcs-and-shops (roaming optional)       |
+| 8    | `night-that-matters`                     | done (2026-11-03)             | npcs-and-shops (roaming optional)       |
 | 9    | `dm-tools`                               | full artifacts                | all the above                           |
 | 10   | `save-games`                             | full artifacts                | world-and-chronicle (after dm-tools)    |
 
