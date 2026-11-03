@@ -343,3 +343,163 @@ def test_the_harness_drives_the_editors_components():
     assert h.presenter.opened["stat"] is True
     h.click("stat", K.BLANK)
     assert h.presenter.values["stat"] == K.BLANK and h.presenter.opened["stat"] is False
+
+
+# ---------------------------------------------------------------------- the adapter draws them
+
+
+class EditorKit(Presenter):
+    """Every editor component in one view, their state kept as a presenter keeps it (the adapter's probe)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.focused = "tree"
+        self.marks: list[str | None] = []
+        self.picked: list[str] = []
+        self.version = 1
+        self.extra: tuple = ()
+
+    def view(self) -> K.Root:
+        open_nodes = self.expanded.setdefault("tree", {"g0"})
+        nodes = tuple(
+            K.TreeNode(g, g, tuple(K.TreeNode(f"{g}.{i}", f"leaf {i}", allow_expand=False) for i in range(3)),
+                       expanded=g in open_nodes)
+            for g in ("g0", "g1")
+        ) + self.extra
+        tree = K.Tree(id="tree", nodes=nodes, cursor=self.cursors.get("tree"), style={"height": "10"})
+        left = K.Pane(title="Records", key="t", body=(tree,), id="left", bindings=(KY.Binding("m", "mark"),),
+                      style={"width": "30"})
+        section = K.Collapsible(
+            id="sec", title="Basics", collapsed=not self.opened.get("sec", True),
+            body=(K.Checkbox(id="tick", label="ranged", value=self.ticked("tick")),
+                  K.Select(id="stat", options=(("STR", "STR"), ("DEX", "DEX")), value=self.values.get("stat", K.BLANK),
+                           prompt="none", expanded=self.opened.get("stat", False)),
+                  K.Input(id="cost", type=K.INTEGER, value=self.values.get("cost", ""))),
+        )
+        tabs = ("formtab", "jsontab")
+        active = tabs[self.highlighted.get("tabs") or 0]
+        center = K.Tabs(id="tabs", active=active, panes=(
+            K.TabPane("formtab", "Form", (K.Switcher(id="forms", current="fa", body=(K.Column(section, id="fa"),)),)),
+            K.TabPane("jsontab", "JSON", (K.CodeEditor(id="json", text=self.values.get("json", "{}"),
+                                                    version=self.version),)),
+        ))
+        grid = K.Grid(K.Button(id="new", label="New"), K.Button(id="copy", label="Copy"), id="tools",
+                      style={"grid-size": "2", "height": "3"})
+        return K.Root(K.Row(left, K.Column(center, grid, id="center"), id="main"))
+
+    def action_mark(self) -> None:
+        self.marks.append(self.cursors.get("tree"))
+
+    def on_pressed(self, event: EV.Pressed) -> None:
+        self.picked.append(event.target)
+
+    def state(self) -> tuple:
+        return (self.cursors.get("tree"), sorted(self.expanded.get("tree", ())), self.opened.get("sec", True),
+                self.highlighted.get("tabs") or 0, self.ticked("tick"), self.values.get("stat", K.BLANK),
+                self.values.get("cost", ""), list(self.marks), list(self.picked))
+
+
+class KitApp(PH.PresenterApp):
+    def __init__(self) -> None:
+        class One(Program):
+            def first(self) -> Presenter:
+                return EditorKit()
+
+        super().__init__(One())
+
+
+# (focus, keys): the same in Textual's widgets and the kit's behaviours
+STEPS = [
+    ("tree", ["down", "down", "m", "enter", "down", "m"]),
+    ("sec", ["enter", "enter"]),
+    ("tick", ["space"]),
+    ("cost", ["1", "a", "2"]),
+    ("stat", ["enter", "down", "down", "enter"]),
+    ("new", ["enter"]),
+    ("tabs", ["right"]),
+]
+
+
+@pytest.mark.tui_fight
+def test_the_adapter_draws_the_editors_components():
+    """Each component is its Textual widget (by id), and the same keys leave the presenter in the same state."""
+    from textual.containers import Grid
+    from textual.widgets import Collapsible, ContentSwitcher, Select, TabbedContent, TextArea
+
+    from fights.ui.ticks import Tick
+
+    h = Harness(EditorKit(), size=(100, 30))
+    seen_kit = []
+    for focus, keys in STEPS:
+        h.presenter.focused = focus
+        h.press(*keys)
+        seen_kit.append(h.presenter.state())
+    app = KitApp()
+    seen_textual = []
+
+    async def go():
+        async with app.run_test(size=(100, 30)) as pilot:
+            await until(pilot, lambda: app.ready)
+            await settled(pilot)
+            kinds = {"tree": Tree, "sec": Collapsible, "tick": Tick, "stat": Select, "cost": Input,
+                     "tabs": TabbedContent, "forms": ContentSwitcher, "json": TextArea, "tools": Grid}
+            for cid, kind in kinds.items():
+                assert isinstance(app.screen.query_one(f"#{cid}"), kind), cid
+            for focus, keys in STEPS:
+                app.presenter.focused = focus
+                app.screen.redraw()
+                await settled(pilot)
+                for key in keys:
+                    await pilot.press(key)
+                    await settled(pilot)
+                seen_textual.append(app.presenter.state())
+
+    asyncio.run(go())
+    assert seen_textual == seen_kit
+    assert seen_kit[-1][7] == ["g0.0", "g0.1"] and seen_kit[-1][3] == 1 and seen_kit[-1][5] == "DEX"
+
+
+@pytest.mark.tui_fight
+def test_the_view_drives_the_widgets():
+    """A state the presenter sets is the widgets': the cursor, an opened node, a section, a tick, a choice, a tab,
+    a new text (its version up); then a tree with a new node rebuilt in the same widget, the cursor on it."""
+    from textual.widgets import Collapsible, Select, TabbedContent, TextArea
+
+    from fights.ui.ticks import Tick
+
+    app = KitApp()
+
+    async def go():
+        async with app.run_test(size=(100, 30)) as pilot:
+            await until(pilot, lambda: app.ready)
+            await settled(pilot)
+            p = app.presenter
+            p.cursors["tree"] = "g0.2"
+            p.expanded["tree"] = {"g0", "g1"}
+            p.opened["sec"] = False
+            p.selected["tick"] = ["tick"]
+            p.values["stat"] = "DEX"
+            p.values["json"] = '{"cost": 4}'
+            p.version = 2
+            p.highlighted["tabs"] = 1
+            app.screen.redraw()
+            await settled(pilot)
+            tree = app.screen.query_one("#tree", Tree)
+            assert tree.cursor_node.data == "g0.2"
+            assert [n.is_expanded for n in tree.root.children] == [True, True]
+            assert app.screen.query_one("#sec", Collapsible).collapsed
+            assert app.screen.query_one("#tick", Tick).value is True
+            assert app.screen.query_one("#stat", Select).value == "DEX"
+            assert app.screen.query_one("#tabs", TabbedContent).active == "jsontab"
+            assert app.screen.query_one("#json", TextArea).text == '{"cost": 4}'
+            state = p.state()
+            assert state[4] is True and state[5] == "DEX" and state[3] == 1  # no echo changed them back
+            p.extra = (K.TreeNode("g2", "g2 (new)", allow_expand=False),)
+            p.cursors["tree"] = "g2"
+            app.screen.redraw()
+            await settled(pilot)
+            assert [str(n.label) for n in tree.root.children] == ["g0", "g1", "g2 (new)"]
+            assert tree.cursor_node.data == "g2"
+            assert app.screen.query_one("#tree", Tree) is tree
+
+    asyncio.run(go())
