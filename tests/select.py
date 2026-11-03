@@ -99,6 +99,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_arcs_screens.py", frozenset({FIGHT})),
     ("tests/test_dm_screens.py", frozenset({FIGHT})),
     ("tests/test_night_screens.py", frozenset({FIGHT})),
+    ("tests/test_saves_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
     # both: the engine modules both screens read, the shared test machinery, the dependencies
@@ -113,6 +114,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/campaign.py", BOTH),  # the campaign screen and the editor's campaign form
     ("src/fights/engine/world.py", BOTH),
     ("src/fights/engine/roam.py", frozenset({FIGHT})),  # the world screen's roaming groups (pure: no editor form)
+    ("src/fights/engine/saves.py", frozenset({FIGHT})),  # a chronicle's saves: the world screen, places, the start menu
     ("src/fights/engine/rest.py", BOTH),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
     ("src/fights/engine/peace.py", BOTH),  # a peaceful place's rules: the fight screen, the editor's lint
     ("src/fights/engine/trade.py", frozenset({FIGHT})),  # the trade panel's rules: the peaceful place, the world screen
