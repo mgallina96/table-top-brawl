@@ -97,6 +97,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_npcs_screens.py", frozenset({FIGHT})),
     ("tests/test_roam_screens.py", frozenset({FIGHT})),
     ("tests/test_arcs_screens.py", frozenset({FIGHT})),
+    ("tests/test_night_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
     # both: the engine modules both screens read, the shared test machinery, the dependencies

@@ -236,6 +236,7 @@ def turn(
     dice: D.Dice,
     sight: int,
     how: str,
+    dark: bool = False,
 ) -> dict:
     """One command of the party on a map with groups: {tokens (after it), stop (a cell, or None), met (or None)}.
 
@@ -245,7 +246,8 @@ def turn(
     the first cell of its path within one step of a token that can touch (met, MOVED); else the beaten tokens due
     come back (`roam_spawn`), then every token that can touch moves once in file order, chasing the party in its
     sight or wandering (`roam`); the first that ends within one step of the party is met (`how`). Every sated token
-    is active again after the command. met: {token, group, how}.
+    is active again after the command. met: {token, group, how}. `dark`: the night on a half-day map, where a token
+    notices the party only within half its sight (rounded down, at least 1).
     """
     by_id = {g["id"]: g for g in groups}
     out = copy.deepcopy(tokens)
@@ -259,11 +261,16 @@ def turn(
             stop, met = c, {"token": hit, "group": out[hit]["group"], "how": MOVED if k else _still(how)}
             break
     if met is None:
-        met = _round(grid, by_id, out, order, stop, when=when, clock=clock, dice=dice, sight=sight, how=how)
+        met = _round(grid, by_id, out, order, stop, when=when, clock=clock, dice=dice, sight=sight, how=how, dark=dark)
     for t in out.values():
         if t.get("state") == SATED:
             t["state"] = ACTIVE
     return {"tokens": out, "stop": list(stop) if stop != cell_of(path[-1]) else None, "met": met}
+
+
+def notice(sight: int, *, dark: bool) -> int:
+    """How far a token notices the party: its sight, or at night on a half-day map half of it (at least 1)."""
+    return max(1, sight // 2) if dark else sight
 
 
 def _still(how: str) -> str:
@@ -283,6 +290,7 @@ def _round(
     dice: D.Dice,
     sight: int,
     how: str,
+    dark: bool = False,
 ) -> dict | None:
     """turn() once nobody was met on the way: the respawns, the moves, the touch (`out` changed in place)."""
     for tid in order:
@@ -298,7 +306,7 @@ def _round(
             continue
         here = cell_of(token["cell"])
         others = {cell_of(o["cell"]) for k, o in out.items() if k != tid and o.get("state") != BEATEN}
-        seen = distance(here, party) <= int(group.get("sight") or sight)
+        seen = distance(here, party) <= notice(int(group.get("sight") or sight), dark=dark)
         to = chase(grid, group, here, party, others) if group.get("chase", True) and seen else None
         if to is None:
             to = wander(grid, group, tid, here, others | {party}, dice=dice)

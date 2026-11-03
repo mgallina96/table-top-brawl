@@ -28,6 +28,11 @@ stands there. The footer adds `F` Pick a fight (the whole action list: an attack
 highlights the next party fighter. When a fight breaks
 out the screen is an ordinary fight on the same map until things calm down, then in peace again.
 
+At night ([Night](worlds.md#night)) some of the place's people may be gone home, and a sleeper lies on their cell,
+dimmed as the prone are, their label's second letter a "z" ("Lz"); `y` next to them wakes them before their greeting,
+and a fight that breaks out wakes every sleeper prone and dazed for a turn. A fight that starts at night shows the
+scene tag `dark` with the others (`e`).
+
 ![A peaceful place: the Lantern in peace](images/peace.svg)
 
 ## From the keyboard

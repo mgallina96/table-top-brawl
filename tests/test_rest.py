@@ -468,7 +468,8 @@ def test_the_rest_of_the_narration(tmp_path):
     hurt(chron, "aida_grassi", hp=3)
     do(chron, {"op": W.WAIT})
     do(chron, {"op": W.WAIT})
-    assert W.narration(chron.entries) == [W.TOLD["waited"], W.TOLD["short_rest"], W.TOLD["waited"]]
+    told = [W.TOLD["waited"], W.TOLD["short_rest"], W.TOLD["nightfall"], W.TOLD["waited"], W.TOLD["daybreak"]]
+    assert W.narration(chron.entries) == told  # from the day into the night, and back (night-that-matters)
     rough = W.narration([{"op": W.SLEEP, "encounter": {"side": "players"}}, {"op": W.PLACE_RESULT, "outcome": FLED}])
     assert rough == [W.TOLD["ambushed"], W.TOLD["rough_night"]]
     road = W.narration([{"op": W.MOVE, "encounter": {"side": "players", "area": "the docks"}}])

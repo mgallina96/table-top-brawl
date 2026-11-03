@@ -443,6 +443,7 @@ class _Cells(NamedTuple):
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
+SLEEP_GLYPH = "z"  # the second character of a sleeper's label (night-that-matters)
 
 
 def _top_of(c: dict, frame: object) -> tuple | None:
@@ -573,7 +574,10 @@ def _fighter_content(c: dict, look: tuple) -> tuple:
         style += " reverse"
     if R.fid(c) in auto:
         style += " underline"
-    return (label_of(c["name"], names), style)
+    label = label_of(c["name"], names)
+    if R.st(c).get("asleep"):  # a sleeper of a peaceful place at night: their initial and a "z", dim as the prone
+        label = label[0] + SLEEP_GLYPH
+    return (label, style)
 
 
 def _ground_content(cell: tuple[int, int], spots: tuple) -> tuple | None:

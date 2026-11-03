@@ -239,7 +239,8 @@ def test_a_move_is_logged(tmp_path):
     assert chron.do({"op": W.MOVE, "to": [10, 4]}) is None
     assert chron.do({"op": W.ENTER, "entry": "to_town"}) is None
     assert chron.do({"op": W.MOVE, "to": [2, 7]}) is None
-    assert log_lines(chron)[-1] == '{"seq": 5, "op": "move", "by": "player", "to": [2, 7], "rolls": []}'
+    # the town's move crosses into the night (night-that-matters: the entry says so for its words)
+    assert log_lines(chron)[-1] == '{"seq": 5, "op": "move", "by": "player", "to": [2, 7], "half": "night", "rolls": []}'
 
 
 def test_too_far(tmp_path):

@@ -211,6 +211,38 @@ the checks in `balance._world_groups()`, the form in `src/fights/ui/editor/world
 - **Seed stability**: `roam` is rolled only when a wandering token has a choice, `roam_spawn` only with more than one
   free cell; a chase rolls nothing. A map without groups plans and logs exactly as before (no `groups` key).
 
+## Night
+
+Code: the clock's helpers in `src/fights/engine/world.py` (`sight_now()`, `half_crossed()`, `Chronicle.plan_half()`),
+`peace.at_night()` / `peace.woken()`, `npcs.shop_closed()`, `PeaceApp.wake()` / `wake_all()`; behaviour in the
+`night` spec.
+
+- **Which half counts.** A move is made in the half it starts in (`_apply_move()` reads the sight before it moves the
+  clock); an arrival (enter, a road) reads the clock as the party lands. A place's night is the clock at its `enter`
+  (`current.night`), and the clock never moves inside a place, so a visit is all night or all day. An encounter is
+  night when its `when` is (a sleep's always is) and it isn't a long turn's: a long-turn map has no night of its own.
+- **Why long-turn maps have no night.** A turn of fourteen half-days keeps the clock's parity, so a "night" there would
+  last the party's whole stay. That is also why the lint warns about a group's `when` on a long-turn map (Harbor
+  County's night wolves only ever showed up when the party came onto the county at night: the data dropped `when`).
+- **The crossing is a fact of the entry** (`half` on a short-turn `move` or `wait`), not worked out from the clock in
+  `told()`: the words read entries only, and an entry doesn't know the map's turn. A map without crossings logs as
+  before.
+- **A sleeper is a status key, `asleep`** (optional, absent reads as awake, like `provoked_by`), set by
+  `R.preset_status()` from the in-memory `asleep` that `peace.at_night()` puts on a preset's entry. Being in the fight
+  state, it is saved, resumed and replayed with the place's fight and needs no place fact (the next night they sleep
+  again whatever happened). A wake is the fight's `trade` op (the statuses replaced at once) plus the chronicle's
+  `wake` entry, so peace's undo takes a wake by a word back like a trade.
+- **An absent preset is simply not placed**: it is not in `refs`, so neither `peace.facts()` nor `npcs.facts()` ever
+  sees it, and nothing is remembered against it.
+- **Why no darkness rule.** A to-hit or sight rule for the dark would move the frozen AI snapshots and every rating;
+  the scene tag `dark` (`vocab.DARK`, added by `ui/fight/campaign.py`'s `fight_app()` when the run opened a fight at
+  night) lets content opt in through `requires.env_tag` now and a rule come later with its refreeze. The tag is set
+  when the place opens, peace state included: nothing in peace reads it, and the visit is all night anyway.
+- **A shop's hours** refuse only the trade panel and a dialogue's `trade` effect (`Sides.closed`); the keeper talks,
+  restocks and haggles' once-a-visit rule are unchanged.
+- **Groups at night** notice the party within half their sight (`roam.notice()`) on half-day maps; the player sees a
+  token within the party's own night sight (`visible_tokens()`).
+
 ## Peaceful places
 
 Code: `src/fights/engine/peace.py` (the rules, no Textual), `src/fights/ui/fight/peace.py` (`PeaceApp`, `TalkScreen`),
@@ -336,5 +368,6 @@ editor's `ui/editor/world_arcs.py`; behaviour in the `arcs` spec.
 `tests/test_editor_roam.py`;
 `tests/test_arcs.py` (no Textual, the town of `tests/arcs_world.py`), `tests/test_arcs_screens.py`,
 `tests/test_editor_arcs.py`;
+`tests/test_night.py` (no Textual), `tests/test_night_screens.py`, `tests/test_editor_night.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.

@@ -55,6 +55,34 @@ leaving take no time, and neither does a fight.
 A map whose turn is one half-day (a city) is a **short-turn** map; a map whose turn is longer (a region's week) is a
 **long-turn** map: its turns include the nights, so they include the party's sleep (see below).
 
+### Night
+
+On a short-turn map the night changes how the party plays:
+
+- **Less sight.** A move made at night (the clock at night when it starts) sees only the map's `night_sight` around
+  its way, and so does arriving on the map at night: by default half its `sight`, rounded down, at least 1. A lit
+  city can set `night_sight` as high as its `sight`. A long-turn map has no night of its own (a turn of a week keeps
+  the half of the day it started in) and always sees its `sight`.
+- **The narrator says when it changes**: "Night falls." after a move or a wait that goes from the day into the night,
+  "Day breaks." after one that goes from the night into the day. A sleep keeps its own words.
+- **Shops shut.** A shop trades by day unless its `hours` say `night` or `always`: at night the trade panel refuses
+  ("Vince has shut up shop for the night.") and a dialogue's answer that opens it is greyed out with the same words.
+  The shopkeeper still talks.
+- **People go home or sleep.** In a peaceful place entered at night, a preset (or an NPC) whose `night` is `absent`
+  isn't there (gone home: nothing is remembered against them, and they are back by day); one whose `night` is
+  `asleep` lies on their cell, prone, drawn with a "z" ("Lz"), and doesn't trade. Talking to a sleeper wakes them
+  ("The barman wakes up.") and the talk goes on as usual (undo puts them back to sleep). A fight that starts in the
+  place wakes every sleeper: they start it prone and dazed for a turn ("The barman wakes with a start."). That is
+  the edge of a party that comes at night.
+- **Fights in the dark.** A fight that starts at night (a place entered at night, an encounter in the camp, a group
+  met on a short-turn map at night) has the scene tag `dark`. No rule reads it yet, but an action can ask for it
+  (`requires.env_tag: "dark"`), so a night-only move works only in such a fight. A long turn's encounter is never
+  dark.
+- **Groups notice less.** At night on a short-turn map a roaming group notices the party only within half its sight
+  (rounded down, at least 1), and the player sees a token only within the party's night sight.
+
+The clock doesn't move inside a place: a visit is all night or all day, as the party found it.
+
 ### Resting
 
 Nothing heals between fights in a world: only resting does, and actions and consumables for wounds.
@@ -97,9 +125,10 @@ night.
 ### Roaming groups
 
 Some trouble can be seen coming. A map's **groups** walk it as tokens (two letters in red, "WW" for the wolves), each
-inside its own **home** zone, which it never leaves. The player sees a token only while it is within the map's sight of
-the party (the cursor on it names its group in the info pane); a group out only by night (`when`) is nowhere to be seen
-by day, and a beaten one is gone.
+inside its own **home** zone, which it never leaves. The player sees a token only while it is within the party's sight
+(its night sight at night; the cursor on it names its group in the info pane); a group out only by night (`when`) is
+nowhere to be seen by day, and a beaten one is gone. On a long-turn map the half of the day never changes while the
+party is there (a turn is a week), so a group's `when` there decides whole visits: the check warns about it.
 
 - **They move when you do.** After every move, wait or sleep on their map, each token moves once: towards the party
   when it sees it (the cheapest way, as far as its pace allows, stopping at the edge of its home), else a few cells at
@@ -114,7 +143,7 @@ by day, and a beaten one is gone.
   the command began ("The party falls back."), and that token leaves it alone for the party's next command there. A
   sleep or a long turn the group interrupted owes its rest as for any encounter.
 
-Harbor County's wolves, two tokens in the woods of the county, are out only at night.
+Harbor County's wolves, two tokens in the woods of the county, are out day and night (the county's turn is a week).
 
 ### Ways in and out
 
@@ -218,8 +247,9 @@ grudge (the next visit opens in a fight, "Dez remembers the party"), or joined t
   someone join or started a fight ("words can't be taken back now"); a haggle taken back and tried again rolls the
   same.
 
-Harbor County's Lantern has two: **Vince** the barman (a shop with three hip flasks every day and two painkillers;
-ask him whether he has seen anything odd, or whether there is any work going) and **Dez** the bouncer.
+Harbor County's Lantern has two: **Vince** the barman (a shop with three hip flasks every day and two painkillers,
+open by day; ask him whether he has seen anything odd, or whether there is any work going; at night he sleeps behind
+the bar) and **Dez** the bouncer. The regular goes home at night.
 
 ### Stories (arcs)
 
@@ -333,7 +363,8 @@ A map's roaming groups are its `groups`:
 
 The scenario is found like an encounter table's and needs a party zone. `count` tokens (`wolves`, `wolves_2`) start
 at `at`, else on the home's first free cells; `pace` (default 2) is how far one goes in a map turn, `sight` (default
-the map's) how far it sees the party, `chase: false` makes a group that only wanders. A home as large as the road it
+the map's) how far it sees the party, `chase: false` makes a group that only wanders, `when` keeps it out only by day
+or only by night (on a short-turn map: on a long-turn one the half never changes). A home as large as the road it
 guards makes a group hard to slip past; a small one is easy to walk around.
 
 A world's people are its `npcs`:
@@ -394,7 +425,9 @@ on"), whose `at` is outside its home, or with more tokens than its home has cell
 an entry's zone ("maps: county: group wolves: home overlaps entry to_town"), a map below the start with no exit
 (the party couldn't leave it), two entries whose zones overlap, an area painted on no cell, and, on a short-turn map,
 a table with risk on its cells and nothing for the night, and about `once` or `done_text` on a peaceful place (it is
-never done). For the people they refuse two NPCs with one id ("npcs: duplicate id 'vince'"), a sheet or creature
+never done). A map's `night_sight` above its `sight` is refused ("maps: city: night_sight 3 is above sight 2"); one on
+a long-turn map is warned about ("maps: county: night_sight is unused on a long-turn map"), and so is a group's `when`
+there. For the people they refuse two NPCs with one id ("npcs: duplicate id 'vince'"), a sheet or creature
 that isn't found, a home in a place the world doesn't have ("npcs: vince: home: unknown place 'cellar'"), a preset its
 scenario doesn't have or that another NPC stands in for already, an own cell that can't be stood on, a dialogue whose
 start or a `go` names no node ("npcs: vince: dialogue: choice 'Seen anything odd?' goes to unknown node 'rumor'"), a
@@ -409,16 +442,17 @@ with a dot (only an arc's flags have one).
 ### In the editor
 
 The editor's **Worlds** section edits a world in a form: its name, briefing, party size and roster, its start (a map and
-a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `turn`, `sight`, and its entries: id,
+a cell `x,y`), its maps one at a time (id, a map file picked from the maps, `turn`, `sight`, `night_sight`, and its entries: id,
 name, zone `x1,y1,x2,y2`, where it goes, arrival `x,y`), its places one at a time (id, name, a scenario, side, the
 texts, `once`, `peace`), each map's groups one at a time (id, name, a scenario, home, `at`, `count`, `pace`,
 `sight`, `respawn`, `when`, `chase`) and its roads one at a time (id, name, `turn`, `risk`, the encounter table as a line of text,
 and both ends: a map, a zone, an arrival), and its people one at a time (id, name, sheet or creature, home, attitude,
-pronoun, and a shop: markup, discount, money, haggle dc and the stock as one line, `painkillers x2; hip flask x3
-daily`). A dialogue is written in the JSON tab; the form shows its outline (each node, its line's first words, its
-answers and where they go). Its stories come last, one at a time: an id, a campaign picked from the campaigns, how it
-starts (talk, begin, a flag or entering a place, with the flag's name or the place's id) and a row per step of the
-campaign with the place it happens at. Every cell and zone has a **pick** button beside it that opens the map in a
+pronoun, where they are at night, and a shop: markup, discount, money, haggle dc, the stock as one line,
+`painkillers x2; hip flask x3 daily`, and its hours). A dialogue is written in the JSON tab; the form shows its
+outline (each node, its line's first words, its answers and where they go). Its stories come last, one at a time: an
+id, a campaign picked from the campaigns, how it starts (talk, begin, a flag or entering a place, with the flag's name
+or the place's id) and a row per step of the campaign with the place it happens at. Every cell and zone has a
+**pick** button beside it that opens the map in a
 picker: Enter (or a click) picks a cell, a zone takes two corners or a mouse drag, Esc cancels. Saving runs the checks;
 an error blocks the save. See [The editor](editor.md#worlds).
 
@@ -441,6 +475,7 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `maps.map` | The map file, by file name, name or path (like --map). An overworld map has no levels; its cells' `blocks` and `cost` count, their effects, objects and cover don't. |
 | `maps.turn` | How many half-days one move turn takes on this map: 14 for a region where a turn is a week, 1 for a city. |
 | `maps.sight` | How far the party sees on this map, in cells (default 2): the cells within it are seen. |
+| `maps.night_sight` | How far the party sees at night on a half-day map (`turn` 1), from 1 to `sight` (default: half the sight, rounded down, at least 1). A move made at night, and an arrival at night, see only that far. A long-turn map has no night of its own and always uses `sight`. |
 | `maps.entries` | The zones of the map that lead down to a child map or into a place. |
 | `maps.groups` | The roaming groups of the map: visible trouble that walks a home zone as tokens; touching one starts its scenario's fight, as an encounter. |
 | `groups.id` | The group's id (snake_case): unique among the maps, entries, places, roads and groups. Its tokens are `<id>`, `<id>_2`, ... |
@@ -490,6 +525,7 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `npcs.attitude` | How the AI plays the NPC (default: the preset's, else the sheet's); aggressive once it holds a grudge. |
 | `npcs.dialogue` | What the NPC says when talked to in peace: `{start, nodes}`, a tree of lines and choices. |
 | `npcs.shop` | What the NPC sells and buys: prices, money and stock (none: not a shopkeeper). |
+| `npcs.night` | Where the NPC is when its place opens in peace at night: `present` (the default), `absent` (gone home: not there, nothing remembered against them) or `asleep` (there, prone; talking wakes them, a fight wakes them prone and dazed). |
 | `home.place` | The place the NPC lives in. |
 | `home.preset` | The preset of the place's scenario the NPC stands in for (its cell, side and slot). |
 | `home.at` | The NPC's own cell in the place, `[x, y]` (with `side`, and no `preset`). |
@@ -519,6 +555,7 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `shop.money` | The shop's money: what it starts with, and what it is back to every new day. |
 | `shop.stock` | What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count every new day, the others are sold for good. |
 | `shop.haggle_dc` | What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8). |
+| `shop.hours` | When the shop trades: `day` (the default), `night` or `always`. A closed shop refuses to trade (its keeper still talks). |
 | `stock.object` | The object sold (by name, from the setting's objects). |
 | `stock.count` | How many the shop has (at least 1). |
 | `stock.daily` | Refilled to `count` every new day (default false: sold is gone for good). |

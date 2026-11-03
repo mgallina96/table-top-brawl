@@ -2,8 +2,9 @@
 
 `NpcSection` sits at the end of the world form (ui/editor/worlds.py's `WorldForm`, its parent): a list of the world's
 NPCs (added, removed), the one shown with its id, name, sheet or creature, home (a place, then a preset of its
-scenario, or a cell and a side), attitude and pronoun, a shop block (markup, discount, money, haggle dc, and the stock
-as one line of text, `painkillers x2; hip flask x3 daily`), and a read-only outline of its dialogue (each node, the
+scenario, or a cell and a side), attitude, pronoun and where it is at night, a shop block (markup, discount, money,
+haggle dc, the stock as one line of text, `painkillers x2; hip flask x3 daily`, and its hours), and a read-only
+outline of its dialogue (each node, the
 start of its line, its choices and where they go). The dialogue itself is edited in the JSON tab; the world lint's
 messages show live in the problems pane, as for the rest of the form. Every change goes through the form's edit().
 """
@@ -30,7 +31,12 @@ if TYPE_CHECKING:
 TEXT = {"wd-nid": "id", "wd-nname": "name", "wd-nsheet": "sheet", "wd-ncreature": "creature"}  # the NPC's own text
 HOME = {"wd-nplace": "place", "wd-npreset": "preset", "wd-nside": "side"}  # the home's text fields
 SHOP_NUMBERS = {"wd-smarkup": "markup", "wd-sdiscount": "discount", "wd-smoney": "money", "wd-sdc": "haggle_dc"}
-SELECTS = {"wd-nattitude": ("attitude", S.ATTITUDES), "wd-npronoun": ("pronoun", S.PRONOUNS)}
+SELECTS = {
+    "wd-nattitude": ("attitude", S.ATTITUDES),
+    "wd-npronoun": ("pronoun", S.PRONOUNS),
+    "wd-nnight": ("night", S.NIGHT_PRESENCE),
+}
+SHOP_SELECTS = {"wd-shours": ("hours", S.SHOP_HOURS)}  # a shop's choices (blank: the default, unwritten)
 KEEP_BLANK = ("id", "name")
 COUNT = re.compile(r"x(\d+)")
 LINE_START = 32  # the characters of a node's line the outline shows
@@ -129,7 +135,8 @@ class NpcSection(Vertical):
                     yield Label(label)
                     yield Input(id=wid, compact=True, tooltip=hint)
             for wid, label, (_, values) in (
-                (w, k, SELECTS[w]) for w, k in (("wd-nattitude", "attitude"), ("wd-npronoun", "pronoun"))
+                (w, k, SELECTS[w])
+                for w, k in (("wd-nattitude", "attitude"), ("wd-npronoun", "pronoun"), ("wd-nnight", "at night"))
             ):
                 with Horizontal(classes="tnline"):
                     yield Label(label)
@@ -145,6 +152,15 @@ class NpcSection(Vertical):
                 with Horizontal(classes="tnline"):
                     yield Label(label)
                     yield Input(id=wid, compact=True, tooltip=hint)
+            with Horizontal(classes="tnline"):
+                yield Label("hours")
+                yield Select(
+                    [(v, v) for v in S.SHOP_HOURS],
+                    id="wd-shours",
+                    prompt="(default: day)",
+                    compact=True,
+                    tooltip="When the shop trades: day, night or always",
+                )
             yield Button("no shop", id="wd-noshop", compact=True, tooltip="Remove the NPC's shop")
             yield Label("Dialogue (edit it in the JSON tab)", classes="cphead")
             yield Static("", id="wd-outline")
@@ -184,13 +200,19 @@ class NpcSection(Vertical):
             self.put(wid, shop.get(key))
         self.put("wd-sstock", stock_text(shop.get("stock")))
         for wid, (key, values) in SELECTS.items():
-            box_ = self.query_one(f"#{wid}", Select)
-            if n.get(key) in values:
-                if box_.value != n[key]:
-                    box_.value = n[key]
-            elif not box_.is_blank():
-                box_.clear()
+            self.put_select(wid, n.get(key), values)
+        for wid, (key, values) in SHOP_SELECTS.items():
+            self.put_select(wid, shop.get(key), values)
         self.query_one("#wd-outline", Static).update(outline(n.get("dialogue")))
+
+    def put_select(self, wid: str, value: object, values: tuple[str, ...]) -> None:
+        """A select's value from a record's (not one of `values`: blank), set only when it differs."""
+        box = self.query_one(f"#{wid}", Select)
+        if value in values:
+            if box.value != value:
+                box.value = value
+        elif not box.is_blank():
+            box.clear()
 
     def put(self, wid: str, value: object) -> None:
         """An input's text from a value (None: blank), set only when it differs."""
@@ -269,6 +291,11 @@ class NpcSection(Vertical):
             value = "" if blank else str(ev.value)
             if (self.npc() or {}).get(key, "") != value:
                 self.on_npc(lambda n: self.set_key(n, key, value))
+        elif ev.select.id in SHOP_SELECTS and self.npc() is not None:
+            key = SHOP_SELECTS[ev.select.id][0]
+            value = "" if blank else str(ev.value)
+            if ((self.npc() or {}).get("shop") or {}).get(key, "") != value:
+                self.on_npc(lambda n: self.set_key(self.shop(n), key, value))
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         """+ NPC, remove, no shop."""

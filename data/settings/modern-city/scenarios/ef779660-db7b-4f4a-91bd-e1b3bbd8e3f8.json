@@ -10,6 +10,7 @@
       "at": [12, 4],
       "side": "bar",
       "attitude": "passive",
+      "night": "asleep",
       "greeting": {
         "text": "What'll it be? Kitchen's closed, the beer isn't.",
         "choices": [
@@ -48,6 +49,7 @@
       "at": [21, 2],
       "side": "bar",
       "attitude": "passive",
+      "night": "absent",
       "greeting": {
         "text": "Buy me a drink and I'll tell you about the dogs in the back alley."
       }

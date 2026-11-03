@@ -127,7 +127,7 @@ stand on. In the editor, `y` on the placer marks it (Enter on two corners), `Y` 
 
 ## Greetings and triggers
 
-Two fields only a world's [peaceful place](worlds.md#peaceful-places) reads; played any other way (from the menu, a
+Three fields only a world's [peaceful place](worlds.md#peaceful-places) reads; played any other way (from the menu, a
 campaign, an encounter) the scenario ignores them and plays as a straight fight.
 
 - A preset's `greeting` is what they say when a party fighter talks to them: `{"text": ..., "choices": [...]}`, each
@@ -137,6 +137,9 @@ campaign, an encounter) the scenario ignores them and plays as a straight fight.
   remember them by.
 - `triggers` is a list of zones (`[x1, y1, x2, y2]`, a 5th number for a level), or `{"zone": [...], "text": "..."}`: a
   party fighter who walks into one in peace starts the fight, and the place says the text ("That's staff only.").
+- A preset's `night` is where they are when the place opens at night ([Night](worlds.md#night)): `present` (the
+  default), `absent` (gone home: not placed, and nothing is remembered against them) or `asleep` (on their cell,
+  prone, not trading; a word wakes them, a fight wakes them prone and dazed for a turn).
 
 ```json
 "fighters": [
@@ -147,11 +150,15 @@ campaign, an encounter) the scenario ignores them and plays as a straight fight.
 "triggers": [{"zone": [9, 4, 16, 9], "text": "Behind the bar is staff only."}]
 ```
 
-The checks refuse a greeting with no text, a choice with no text or another `then`, and a trigger zone off the map,
+The checks refuse a preset's `night` other than those three ("presets: barman: night must be present, absent or
+asleep"), a greeting with no text, a choice with no text or another `then`, and a trigger zone off the map,
 with no cell to stand on, or over one of the party's slots (the party would start a fight as it walks in). In the
 editor a preset has a greeting field and an answers line (`Two beers.; Or what? > fight`: `;` between answers, `>
-leave` or `> fight` after one), and `x` on the placer marks a trigger zone (Enter on two corners), `X` clears them; a
-trigger's text is written in the JSON tab.
+leave` or `> fight` after one) and an "at night" select, and `x` on the placer marks a trigger zone (Enter on two
+corners), `X` clears them; a trigger's text is written in the JSON tab.
+
+A world's fight that starts at night gets the scene tag `dark` on top of the scenario's `tags`
+([Night](worlds.md#night)): an action with `requires.env_tag: "dark"` works only there.
 
 ## Objectives
 

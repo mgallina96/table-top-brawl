@@ -283,7 +283,8 @@ SECTIONS = [
                 "requires.env_tag",
                 "text",
                 "env_tag",
-                "A scene tag that must be present (standard: wall, blinding; anything else must be passed with --env).",
+                "A scene tag that must be present (standard: wall, blinding, dark: a world's fight that starts at "
+                "night; anything else must be passed with --env).",
             ),
             Field(
                 "requires.self_near",

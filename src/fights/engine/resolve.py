@@ -92,6 +92,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     COND_LISTS,
     CONDITIONS,
     CREATURE_TYPES,
+    DARK,
     DIRECTIONS,
     FOOTPRINT,
     GEAR_MOD_KEYS,
@@ -185,15 +186,19 @@ def preset_status(c: dict, entry: dict) -> dict | None:
     """The status a scenario's preset starts with when its entry carries its own `pack` (or a remembered `holding`).
 
     The preset's `pack` replaces the sheet's or creature's starting pack, its equal stacks merged; `holding` (a
-    peaceful place's memory, `peace.setup()`) replaces what they start holding. None: the sheet's own fresh status.
+    peaceful place's memory, `peace.setup()`) replaces what they start holding; `asleep` (a peaceful place at night,
+    `peace.at_night()`) starts them prone with the status key `asleep`. None: the sheet's own fresh status.
     """
-    if "pack" not in entry and "holding" not in entry:
+    if "pack" not in entry and "holding" not in entry and not entry.get("asleep"):
         return None
     s = fresh_status(c)
     if "pack" in entry:
         s["pack"] = merged(copy.deepcopy(entry["pack"] or []))
     if "holding" in entry:
         s["holding"] = copy.deepcopy(entry["holding"])
+    if entry.get("asleep"):  # a sleeper of a peaceful place at night (peace.at_night()): prone, marked asleep
+        s["conditions"]["prone"] = None
+        s["asleep"] = True
     return s
 
 

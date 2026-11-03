@@ -145,6 +145,7 @@ class Sides:
     reveal: Callable[[str], dict]  # a place id -> {name, seen: [{map, cells}]}: what the entries leading there show
     started: Collection[str] = ()  # the arcs started already (arcs): a start_arc on one is refused
     arc_name: Callable[[str], str] = str  # an arc id -> its name (the campaign's), for the words
+    closed: str | None = None  # why the NPC's shop won't trade now (its hours), greying out a `trade` effect
 
 
 def play(choice: Mapping, sides: Sides) -> Played | str:
@@ -176,6 +177,8 @@ def _effect(e: Mapping, me: TR.Trader, them: TR.Trader, sides: Sides, out: Playe
         return PARTY_FULL
     if kind == START_ARC and e["arc"] in sides.started:
         return KNOWN
+    if kind == TRADE and sides.closed:
+        return sides.closed
     result: dict = {"effect": kind}
     if kind == JOIN:
         out.join = True
@@ -440,6 +443,7 @@ class Talk:
             chron.reveal,  # type: ignore[attr-defined]
             started=set(chron.state.get("arcs") or {}),  # type: ignore[attr-defined]
             arc_name=lambda a: names.get(a, a),
+            closed=NP.shop_closed(self.npc, chron.state["clock"]),  # type: ignore[attr-defined]
         )
 
     def choices(self) -> list[tuple[dict, str | None]]:

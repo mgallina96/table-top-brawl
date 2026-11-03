@@ -48,7 +48,7 @@ NO_EXIT = "stand a party fighter on an exit to leave"
 NOBODY = "nobody to talk to here: stand next to someone with something to say"
 NO_TRADER = "nobody to trade with here: stand next to a companion or someone who isn't hostile"
 PEACE_HINT = "x act · y talk · T trade · F fight · L leave"
-UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK, W.TRADE, W.HAGGLE)  # the chronicle's entries undo in peace takes back
+UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK, W.TRADE, W.HAGGLE, W.WAKE)  # the chronicle's entries undo in peace takes back
 SAID = (W.TALK, W.HAGGLE)  # the chronicle's entries whose fight entry is a narrator's `say` (or a talk's trade)
 UNDONE_OPS = ("place", "act", "trade")  # the fight log's entries undo in peace takes back
 PEACE_KEYS = 5  # the first bindings of PeaceApp: its own group on the keys screen
@@ -186,6 +186,7 @@ class PeaceApp(FC.StepApp):
                 whom = {"npc": True, "whom": npc["name"]} if npc is not None else {}
                 row = self.write_peace(W.BRAWL, how=PC.GRUDGE, preset=self.grudge, **whom)
                 self.intro += W.told(row, None)[0]
+                self.intro += self.wake_all()
                 self.grudge = None
             super().start()
             return
@@ -409,11 +410,43 @@ class PeaceApp(FC.StepApp):
             self.notify(NOBODY, severity="warning")
             return
         pid, o = next((t for t in targets if R.fid(t[1]) == self.target_id), targets[0])
+        if PC.asleep(o):  # a word wakes a sleeper; the talk goes on as usual
+            for words in self.wake(pid, o, by_fight=False, fighter=R.fid(c)):
+                self.log_strip.log_news(words)
         if pid in self.npc_ids:
             self.start_dialogue(c, pid, o)
             return
         g = PC.greeting(self.place_sc, pid) or {}
         self.push_screen(TalkScreen(o["name"], g), lambda k: self.talked(R.fid(c), pid, o, g, k))
+
+    # ------------------------------------------------------------------ sleepers (night-that-matters)
+    def preset_of(self, fid: str) -> str | None:
+        """The scenario id (a preset's, or an NPC's) of fighter `fid`, or None."""
+        return next((p for p, f in self.sc.refs.items() if f == fid), None)
+
+    def wake(self, pid: str, o: dict, *, by_fight: bool, fighter: str | None = None) -> list[str]:
+        """Sleeper `o` (scenario id `pid`) woken: their status (a fight's `trade` op), a `wake` entry; its words.
+
+        By a word they get up; by a fight they stay prone and are dazed for a turn (peace.woken()).
+        """
+        self.session.trade({R.fid(o): PC.woken(R.st(o), by_fight=by_fight)})
+        fields: dict = {"preset": pid, "how": W.WOKEN_BY_FIGHT if by_fight else W.WOKEN_BY_TALK}
+        if pid in self.npc_ids:
+            fields |= {"npc": True, "whom": o["name"]}
+        if fighter is not None:
+            fields |= {"fighter": fighter, "who": self.by_id(fighter)["name"]}
+        row = self.write_peace(W.WAKE, **fields)
+        self.refresh_status()
+        return W.told(row, None)[0]
+
+    def wake_all(self) -> list[str]:
+        """A fight starts in the place: every sleeper woken by it (prone, dazed); the words, one line each."""
+        out = []
+        for c in list(self.chars):
+            pid = self.preset_of(R.fid(c))
+            if pid is not None and PC.asleep(c):
+                out += self.wake(pid, c, by_fight=True)
+        return out
 
     # ------------------------------------------------------------------ dialogue (npcs-and-shops)
     def start_dialogue(self, c: dict, nid: str, o: dict) -> None:
@@ -514,7 +547,8 @@ class PeaceApp(FC.StepApp):
         """Whom party fighter `c` may trade with here (engine/trade.py's rules, this visit's hostility counted)."""
         before = self.step.chron.place_facts(self.step.chron.state["current"]["place"]) or {}
         hostile = TR.hostile_ids(self.chars, self.party, self.sc.refs, before.get("hostile") or [])
-        return TR.partners(c, self.chars, self.party, hostile=hostile, attitudes=self.attitudes, grid=self.grid)
+        found = TR.partners(c, self.chars, self.party, hostile=hostile, attitudes=self.attitudes, grid=self.grid)
+        return [o for o in found if not PC.asleep(o)]  # a sleeper doesn't trade
 
     def action_trade(self) -> None:
         """`T` in peace: the trade panel with a partner next to the highlighted fighter (the target, or picked)."""
@@ -537,6 +571,9 @@ class PeaceApp(FC.StepApp):
         a = TR.Trader(c.sheet, R.st(c), party=True)
         b = TR.Trader(o.sheet, R.st(o), party=R.fid(o) in self.party)
         npc = self.npc_of(R.fid(o)) if R.fid(o) not in self.party else None
+        if npc is not None and (closed := NP.shop_closed(npc, self.step.chron.state["clock"])) is not None:
+            self.notify(closed, severity="warning")
+            return
         shop = (npc or {}).get("shop")
         haggled = bool(((self.step.chron.state["current"] or {}).get("haggled") or {}).get((npc or {}).get("id")))
         deal = TR.Deal(a, b, NP.Prices.of(shop, haggled=haggled) if shop else None)
@@ -600,6 +637,8 @@ class PeaceApp(FC.StepApp):
         self.write_peace(W.BRAWL, **fields)
         if text:
             self.log_strip.log_news(text)
+        for words in self.wake_all():
+            self.log_strip.log_news(words)
         self.log_line("A fight breaks out!", "bold red")
         self.sc.peace, self.full = False, False
         self.turn_no = self.kept_turn_no

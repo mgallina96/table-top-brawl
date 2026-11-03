@@ -631,6 +631,7 @@ def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dic
         "ent-id-line": kind == "fighters",
         "ent-greet-line": kind == "fighters",
         "ent-answers-line": kind == "fighters",
+        "ent-night-line": kind == "fighters",
     }
     otype = e.get("type") if kind == "objectives" else None
     takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
@@ -685,6 +686,8 @@ def _show_people_fields(main: Screen, e: dict, kind: str) -> None:
     else:
         sel.clear()
     _choose_entry(main, "ent-attitude", e["attitude"] if e.get("attitude") in R.ATTITUDES else None)
+    night = e.get("night") if kind == "fighters" and e.get("night") in R.schema.NIGHT_PRESENCE else None
+    _choose_entry(main, "ent-night", night)
     main.query_one("#ent-auto", Tick).value = bool(e.get("auto", kind != "slots"))
 
 
@@ -764,6 +767,10 @@ def _entry_field(w: Input | Select | Tick, kind: str) -> tuple | None:
         if kind == "slots":
             return None
         r = "attitude", None if w.is_blank() else w.value, None
+    elif w.id == "ent-night":
+        if kind != "fighters":
+            return None
+        r = "night", None if w.is_blank() else w.value, None
     else:
         r = "auto", w.value, kind != "slots"
     return r
@@ -877,7 +884,7 @@ class ScenarioForm(Vertical):
             return
         if ev.select.id == "scn-map":
             self.scenario_field_changed(ev.select)
-        elif ev.select.id in ("ent-lethal", "ent-attitude"):
+        elif ev.select.id in ("ent-lethal", "ent-attitude", "ent-night"):
             self.entry_field_changed(ev.select)
         elif ev.select.id in ("ob-type", "ob-object", "wv-when"):
             self.rule_field_changed(ev.select)
@@ -1042,6 +1049,16 @@ class ScenarioForm(Vertical):
                     compact=True,
                     tooltip="how the AI plays them: aggressive, defensive, passive, avoiding, follow (empty: the "
                     "sheet's own)",
+                )
+            with Horizontal(classes="mapline", id="ent-night-line"):
+                yield Label("at night")
+                yield Select(
+                    [(x, x) for x in R.schema.NIGHT_PRESENCE],
+                    prompt="present",
+                    id="ent-night",
+                    compact=True,
+                    tooltip="where they are when a peaceful place opens at night: present, absent (gone home) or "
+                    "asleep (prone; a word or a fight wakes them); ignored anywhere else",
                 )
             yield Tick(
                 "AI plays them",
