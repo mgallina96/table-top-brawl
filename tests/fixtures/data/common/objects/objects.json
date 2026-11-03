@@ -274,7 +274,21 @@
       ],
       "use": {
         "heal": "2d4"
-      }
+      },
+      "value": 5
+    },
+    {
+      "name": "hip flask",
+      "tags": [
+        "light",
+        "throwable",
+        "consumable"
+      ],
+      "uses": 3,
+      "use": {
+        "stamina": 3
+      },
+      "value": 3
     },
     {
       "name": "smelling salts",

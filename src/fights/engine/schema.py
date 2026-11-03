@@ -2581,6 +2581,149 @@ class Road(Strict):
     encounters: list[EncounterEntry] = []
 
 
+# --------------------------------------------------------------------------- npcs, dialogue, shops (npcs-and-shops)
+
+EFFECT_KINDS = ("set_flag", "give", "take", "trade", "join", "start_fight", "reveal_place", "end")
+PRONOUNS = ("he", "she", "it", "they")  # an NPC's pronoun, for the words about them ("he doesn't have it")
+EFFECT_ARGS = {"set_flag": ("flag",), "give": ("object",), "reveal_place": ("place",)}  # what each kind needs
+MARKUP_DEFAULT, DISCOUNT_DEFAULT, HAGGLE_DC_DEFAULT = 1.5, 0.5, 8
+
+
+def _number_from(low: float, high: float | None = None) -> PlainValidator:
+    """A number (an int or a float, not a boolean) from `low` (to `high`)."""
+
+    def check(v: object) -> object:
+        if not (type(v) in (int, float) and v >= low and (high is None or v <= high)):
+            fail(f"must be a number from {low:g}" + (f" to {high:g}" if high is not None else ""))
+        return v
+
+    return PlainValidator(check)
+
+
+class DialogueEffect(Strict):
+    """What a dialogue choice does (`effect`, one of EFFECT_KINDS), with the arguments its kind takes."""
+
+    effect: Literal[EFFECT_KINDS]
+    flag: Snake | None = None
+    object: Text | None = None
+    count: Annotated[int, _at_least(1)] | None = None
+    money: Annotated[int, _at_least(1)] | None = None
+    place: Snake | None = None
+
+    @model_validator(mode="after")
+    def _args(self) -> Self:
+        for key in EFFECT_ARGS.get(self.effect, ()):
+            if getattr(self, key) is None:
+                fail(f"effects: {self.effect} needs '{key}'", whole=True)
+        if self.effect == "take" and (self.object is None) == (self.money is None):
+            fail("effects: take needs 'object' or 'money'", whole=True)
+        return self
+
+
+class ItemNeed(Strict):
+    """An item a choice needs the talking fighter to carry."""
+
+    object: Text
+    count: Annotated[int, _at_least(1)] = 1
+
+
+class ChoiceNeeds(Strict):
+    """What a dialogue choice needs: world flags set and not set (else hidden), items and money (else greyed)."""
+
+    flags: list[Snake] = []
+    not_flags: list[Snake] = []
+    items: list[ItemNeed] = []
+    money: Annotated[int, _at_least(1)] | None = None
+
+
+class DialogueChoice(Strict):
+    """One answer in a dialogue node: its text, what it needs, its effects and the node it goes to (none: the end)."""
+
+    text: Text
+    needs: ChoiceNeeds | None = None
+    effects: list[DialogueEffect] = []
+    go: Snake | None = None
+
+
+class DialogueNode(Strict):
+    """A node of a dialogue: the NPC's line and the player's choices."""
+
+    id: Snake
+    line: str = ""
+    choices: list[DialogueChoice] = []
+
+
+class Dialogue(Strict):
+    """An NPC's dialogue tree: the node a talk starts at and the nodes."""
+
+    start: Snake
+    nodes: Annotated[list[DialogueNode], AfterValidator(_not_empty)]
+
+
+class StockEntry(Strict):
+    """An object a shop sells: how many, and whether they come back every day (`daily`)."""
+
+    object: Text
+    count: Annotated[int, _at_least(1)]
+    daily: bool = False
+
+
+class Shop(Strict):
+    """A shopkeeper's prices, money, stock and how hard they haggle."""
+
+    markup: Annotated[float, _number_from(1)] = MARKUP_DEFAULT
+    discount: Annotated[float, _number_from(0, 1)] = DISCOUNT_DEFAULT
+    money: Annotated[int, _at_least(0)] = 0
+    stock: list[StockEntry] = []
+    haggle_dc: Annotated[int, _at_least(0)] = HAGGLE_DC_DEFAULT
+
+
+class NpcHome(Strict):
+    """Where an NPC lives: a place, and either the preset it stands in for or its own cell and side."""
+
+    place: Snake
+    preset: Snake | None = None
+    at: CellXY | None = None
+    side: Side = None
+
+    @model_validator(mode="after")
+    def _preset_or_cell(self) -> Self:
+        if self.preset is not None and (self.at is not None or self.side is not None):
+            fail("home: a preset, or a cell and a side, not both", whole=True)
+        if self.preset is None and (self.at is None or self.side is None):
+            fail('home: give {"place", "preset"} or {"place", "at", "side"}', whole=True)
+        return self
+
+
+class Npc(Strict):
+    """A person of a world: who they are, where they live, what they say and sell."""
+
+    id: Snake
+    name: Text
+    sheet: Text | None = None
+    creature: Snake | None = None
+    home: NpcHome
+    pronoun: Literal[PRONOUNS] | None = None
+    attitude: Attitude | None = None
+    dialogue: Dialogue | None = None
+    shop: Shop | None = None
+
+    @model_validator(mode="after")
+    def _sheet_or_creature(self) -> Self:
+        if (self.sheet is None) == (self.creature is None):
+            fail(f"npcs: {self.id}: a 'sheet' or a 'creature', one of them", whole=True)
+        return self
+
+
+def _unique_npcs(v: list) -> list:
+    """A world's NPC ids are unique."""
+    ids = [n.id for n in v]
+    for i in dict.fromkeys(ids):
+        if ids.count(i) > 1:
+            fail(f"npcs: duplicate id {i!r}", whole=True)
+    return v
+
+
 class World(Strict):
     """A world (<setting>/worlds/*.json; `_` keys are notes): a tree of overworld maps and the places on them."""
 
@@ -2591,6 +2734,7 @@ class World(Strict):
     maps: Annotated[list[WorldMap], AfterValidator(_not_empty)]
     places: list[Place] = []
     roads: list[Road] = []
+    npcs: Annotated[list[Npc], AfterValidator(_unique_npcs)] = []
 
 
 def world_errors(data: object) -> list[str]:
@@ -2642,6 +2786,15 @@ PLACE_FIELDS = frozenset(Place.model_fields)
 ROAD_FIELDS = frozenset(Road.model_fields)
 ROAD_END_FIELDS = frozenset(RoadEnd.model_fields)
 GROUP_FIELDS = frozenset(WorldGroup.model_fields)
+NPC_FIELDS = frozenset(Npc.model_fields)
+NPC_HOME_FIELDS = frozenset(NpcHome.model_fields)
+SHOP_FIELDS = frozenset(Shop.model_fields)
+STOCK_FIELDS = frozenset(StockEntry.model_fields)
+DIALOGUE_FIELDS = frozenset(Dialogue.model_fields)
+NODE_FIELDS = frozenset(DialogueNode.model_fields)
+CHOICE_FIELDS = frozenset(DialogueChoice.model_fields)
+NEEDS_FIELDS = frozenset(ChoiceNeeds.model_fields)
+DIALOGUE_EFFECT_FIELDS = frozenset(DialogueEffect.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

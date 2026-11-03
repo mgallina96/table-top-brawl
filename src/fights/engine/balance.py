@@ -29,6 +29,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fights.engine import dialogue as DL
 from fights.engine import objectives as OB
 from fights.engine import filenames as FN
 from fights.engine import dice as D
@@ -1217,6 +1218,7 @@ def world_lint(
     creatures: Iterable[object] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
     sheet_root: Path | str | None = None,
+    objects: Iterable[object] | None = None,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) of a world record (schema.World) as written; `path`: its file.
 
@@ -1226,8 +1228,9 @@ def world_lint(
     folder, then `maps`, default R.MAPS_PATH), has lint errors (`map_for(path)`: (record, errors), default
     read_world_map()) or has levels; an entry zone outside its map or with no cell to stand on; an `arrive` or a
     `start.at` that isn't a cell to stand on; a place's scenario not found, with lint errors, or with slots off the
-    party's side (as a campaign step's); the party's roster (as a campaign's). Warnings: a map other than the start
-    map with no exit cell, two entry zones of a map that overlap.
+    party's side (as a campaign step's); the party's roster (as a campaign's); the NPCs (_world_npcs()). Warnings: a
+    map other than the start map with no exit cell, two entry zones of a map that overlap, a dialogue flag tested
+    and never set or set and never tested.
     """
     errors = S.world_errors(data)
     if errors:
@@ -1243,6 +1246,11 @@ def world_lint(
         "search": R.FIGHTERS_PATH if sheet_root is None else sheet_root,
         "scenarios": R.SCENARIOS_PATH if scenarios is None else scenarios,
         "scenario_for": scenario_for or read_scenario_file,
+        "objects": {
+            str(o["name"]).lower()
+            for o in (R.common_objects() if objects is None else objects)
+            if isinstance(o, dict) and o.get("name")
+        },
     }
     wmaps, places = data["maps"], data.get("places", [])
     ids = [
@@ -1277,6 +1285,10 @@ def world_lint(
     group_errors, warnings = _world_groups(wmaps, grids, hooks)
     errors += group_errors
     warnings += _world_warnings(wmaps, start, grids)
+    errors += _world_npcs(data, hooks)
+    flags_set, flags_tested = DL.flags_used(data.get("npcs", []))
+    warnings += [f"flag {f!r} is tested but never set" for f in flags_tested if f not in flags_set]
+    warnings += [f"flag {f!r} is set but never tested" for f in flags_set if f not in flags_tested]
     warnings += [
         f"places: {p['id']}: a peaceful place is never done: {key} means nothing here"
         for p in places
@@ -1511,6 +1523,55 @@ def _group_home_errors(g: dict, grid: dict, label: str) -> list[str]:
     if g.get("count", 1) > len(cells):
         out.append(f"{label}: {g.get('count', 1)} tokens and only {len(cells)} cells to stand on in its home")
     return out
+
+
+def _world_npcs(data: dict, hooks: dict) -> list[str]:
+    """world_lint()'s NPC checks: sheet or creature, home, dialogue, shop; two NPCs never on one preset."""
+    out: list[str] = []
+    places = {p["id"]: p for p in data.get("places", [])}
+    taken: dict[tuple[str, str], str] = {}
+    for npc in data.get("npcs", []):
+        label = f"npcs: {npc['id']}"
+        out += _entrant_errors(npc, label, hooks, [])
+        home = npc["home"]
+        place = places.get(home["place"])
+        if place is None:
+            out.append(f"{label}: home: unknown place {home['place']!r}")
+        else:
+            out += _npc_home_errors(npc, place, hooks)
+            if home.get("preset"):
+                key = (home["place"], home["preset"])
+                if key in taken:
+                    out.append(f"{label}: home: {taken[key]} stands in for preset {home['preset']!r} already")
+                taken.setdefault(key, npc["id"])
+        out += DL.lint(npc, hooks["objects"], set(places))
+        shop = npc.get("shop") or {}
+        out += [
+            f"{label}: shop: unknown object {s['object']!r}"
+            for s in shop.get("stock") or []
+            if s["object"].lower() not in hooks["objects"]
+        ]
+    return out
+
+
+def _npc_home_errors(npc: dict, place: dict, hooks: dict) -> list[str]:
+    """_world_npcs(): the preset an NPC stands in for is in its place's scenario, or its own cell is one to stand on."""
+    label, home = f"npcs: {npc['id']}: home", npc["home"]
+    found = R.find_scenario(place["scenario"], hooks["scenarios"], hooks["folder"])
+    if found is None:
+        return []
+    sc, errs = hooks["scenario_for"](found)
+    if errs or sc is None:
+        return []
+    if home.get("preset"):
+        ids = {f.get("id") for f in sc.get("fighters", [])}
+        return [] if home["preset"] in ids else [f"{label}: no preset {home['preset']!r} in {place['id']}'s scenario"]
+    try:
+        grid = R.load_map(R.load_scenario(found)["map_path"])
+    except SystemExit, OSError, ValueError:
+        return []
+    x, y = home["at"][:2]
+    return [] if _free(grid, (x, y)) else [f"{label}: {x},{y} is not a cell to stand on in {place['id']}"]
 
 
 def _rect_cells(zone: list[int]) -> list[tuple[int, int]]:

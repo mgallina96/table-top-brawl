@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import peace as PC
 from fights.engine import resolve as R
+from fights.engine.npcs import Prices
 from fights.engine.state import Fighter, copy_status
 
 if TYPE_CHECKING:
@@ -132,11 +133,12 @@ def items(status: Mapping) -> list[Item]:
     return out + [Item(PACK, i, o) for i, o in enumerate(status.get("pack") or [])]
 
 
-def problem(giver: Trader, receiver: Trader, item: Item, n: int | None = None) -> str | None:
+def problem(giver: Trader, receiver: Trader, item: Item, n: int | None = None, *, paid: bool = True) -> str | None:
     """Why `n` of `item` (default all) can't go from `giver` to `receiver` now (None: it can).
 
     Money with someone who isn't a party fighter moves only as payment; an item with no `value` on such a side is not
-    for sale; it must fit the receiver's pack (a bulky object never does); the payer must afford its price.
+    for sale; it must fit the receiver's pack (a bulky object never does); the payer must afford its price (`paid`:
+    a shop's deal checks the net payment instead, Deal.problem()).
     """
     free = giver.party and receiver.party
     o, n = item.obj, R.count_of(item.obj) if n is None else n
@@ -148,7 +150,7 @@ def problem(giver: Trader, receiver: Trader, item: Item, n: int | None = None) -
     taker = receiver.fighter
     if R.fits_count(taker, part) < n:
         return f"no room: pack {R.pack_load(taker)}/{R.capacity(taker)}"
-    cost = price(o, n, free=free)
+    cost = price(o, n, free=free) if paid else 0
     if cost > (have := R.money_carried(receiver.status)):
         return f"can't afford: {R.money_label(cost)}, {receiver.name} has {R.money_label(have)}"
     return None
@@ -185,6 +187,24 @@ def _give(status: dict, o: dict) -> None:
     pack = list(status.get("pack") or [])
     R.add_to(pack, o)
     status["pack"] = pack
+
+
+give_to = _give  # a dialogue's `give` and `take` put what changes hands into the pack like a trade
+
+
+def take_named(status: dict, name: str, n: int) -> list[dict]:
+    """`n` of the object called `name` taken out of `status` (its pack first, then the hand): the parts taken."""
+    out: list[dict] = []
+    left = n
+    while left > 0:
+        found = [x for x in items(status) if x.obj["name"].lower() == name.lower()]
+        if not found:
+            break
+        x = next((y for y in found if y.where == PACK), found[0])
+        take = min(left, R.count_of(x.obj))
+        out.append(_take(status, x, take))
+        left -= take
+    return out
 
 
 def pay(payer: dict, payee: dict, amount: int) -> None:
@@ -238,29 +258,95 @@ def _counts(status: Mapping) -> Counter:
 
 
 class Deal:
-    """A trade panel's session: the two sides on copies of their statuses; nothing touches a state until settled."""
+    """A trade panel's session: the two sides on copies of their statuses; nothing touches a state until settled.
 
-    def __init__(self, a: Trader, b: Trader) -> None:
-        """A deal between `a` (the acting party fighter) and `b`; their statuses are copied."""
+    With a shopkeeper (`prices`, side 1 the shop) nothing is paid while the panel is open: the payment is the net
+    exchange's, computed once (payment()), so an item moved and moved back costs nothing; statuses() settles it.
+    """
+
+    def __init__(self, a: Trader, b: Trader, prices: Prices | None = None) -> None:
+        """A deal between `a` (the acting party fighter) and `b` (a shop when `prices`); their statuses are copied."""
         self.before = (copy_status(a.status), copy_status(b.status))
         self.sides = (Trader(a.sheet, copy_status(a.status), a.party), Trader(b.sheet, copy_status(b.status), b.party))
         self.free = a.party and b.party
+        self.prices = None if self.free else prices
+
+    @property
+    def shop(self) -> bool:
+        """The deal is with a shopkeeper (net settlement at its prices)."""
+        return self.prices is not None
+
+    def unit_price(self, k: int, o: Mapping) -> int:
+        """What one of side `k`'s object `o` costs: free between companions, a shop's price, else its `value`."""
+        if self.free:
+            return 0
+        if self.prices is None:
+            return o.get("value") or 0
+        return self.prices.sell(o.get("value")) if k == 1 else self.prices.buy(o.get("value"))
 
     def items(self, k: int) -> list[Item]:
         """Side `k`'s items (the hand, then the pack)."""
         return items(self.sides[k].status)
 
     def problem(self, k: int, item: Item, n: int | None = None) -> str | None:
-        """Why `n` of side `k`'s `item` can't go to the other side now (None: it can)."""
-        return problem(self.sides[k], self.sides[1 - k], item, n)
+        """Why `n` of side `k`'s `item` can't go to the other side now (None: it can).
+
+        With a shop the payer must afford the net payment the move would leave (the running net, not each move).
+        """
+        if not self.shop:
+            return problem(self.sides[k], self.sides[1 - k], item, n)
+        if (why := problem(self.sides[k], self.sides[1 - k], item, n, paid=False)) is not None:
+            return why
+        n = R.count_of(item.obj) if n is None else n
+        owed = self.payment((k, item.obj["name"], n))
+        payer = 0 if owed > 0 else 1
+        have = R.money_carried(self.sides[payer].status)
+        if abs(owed) > have:
+            return f"can't afford: {R.money_label(abs(owed))}, {self.sides[payer].name} has {R.money_label(have)}"
+        return None
 
     def move(self, k: int, item: Item, n: int | None = None) -> str | None:
-        """`n` of side `k`'s `item` moved to the other side, paid for; or why it can't."""
-        return move(self.sides[k], self.sides[1 - k], item, n)
+        """`n` of side `k`'s `item` moved to the other side, paid for (a shop: at the end); or why it can't."""
+        if not self.shop:
+            return move(self.sides[k], self.sides[1 - k], item, n)
+        if (why := self.problem(k, item, n)) is not None:
+            return why
+        n = R.count_of(item.obj) if n is None else n
+        _give(self.sides[1 - k].status, _take(self.sides[k].status, item, n))
+        return None
+
+    def value_of(self, name: str) -> int | None:
+        """The `value` of the object called `name`, from any record of it on either side, before or now."""
+        for status in (*self.before, *(s.status for s in self.sides)):
+            for x in items(status):
+                if x.obj["name"] == name:
+                    return x.obj.get("value")
+        return None
+
+    def payment(self, moving: tuple[int, str, int] | None = None) -> int:
+        """What side 0 owes the shop for the net exchange (negative: the shop owes them), a move `moving` added.
+
+        `moving` is (side, name, count) of a move not made yet. Each object's net count to side 0 costs the shop's
+        selling price apiece; each one's net count away pays its buying price.
+        """
+        if self.prices is None:
+            return 0
+        diff = _counts(self.sides[0].status)
+        diff.subtract(_counts(self.before[0]))
+        if moving is not None:
+            k, name, n = moving
+            diff[name] += n if k == 1 else -n
+        total = 0
+        for name, d in diff.items():
+            v = self.value_of(name)
+            total += d * self.prices.sell(v) if d > 0 else d * self.prices.buy(v)
+        return total
 
     def money(self, k: int) -> int:
-        """The money side `k` carries now."""
-        return R.money_carried(self.sides[k].status)
+        """The money side `k` carries now (a shop's deal: as it will be once the net is paid)."""
+        carried = R.money_carried(self.sides[k].status)
+        owed = self.payment()
+        return carried - owed if k == 0 else carried + owed
 
     def balance(self) -> int:
         """The money side 0 has gained (negative: paid) since the panel opened."""
@@ -288,8 +374,14 @@ class Deal:
         return bool(ex["gave"] or ex["got"] or ex["paid"] or ex["received"])
 
     def statuses(self) -> tuple[dict, dict]:
-        """The two sides' statuses as the deal leaves them (copies)."""
-        return copy_status(self.sides[0].status), copy_status(self.sides[1].status)
+        """The two sides' statuses as the deal leaves them (copies; a shop's net payment made)."""
+        mine, theirs = copy_status(self.sides[0].status), copy_status(self.sides[1].status)
+        owed = self.payment()
+        if owed > 0:
+            pay(mine, theirs, owed)
+        elif owed < 0:
+            pay(theirs, mine, -owed)
+        return mine, theirs
 
 
 # --------------------------------------------------------------------------- words
