@@ -492,6 +492,8 @@ class Session:
         state = self.top.state
         if self.select(action, x, y):
             return True
+        if action in {"down", "up"} and (target := RD.editor_hit(self.layout(), state.scroll, x, y)) is not None:
+            return self.editor_press(action, target)
         on_map = hit is not None and isinstance(hit[0].node.comp, K.Map)
         if action == "move":
             state.mouse = (x, y)
@@ -535,6 +537,21 @@ class Session:
             self.click(hit[0], hit[1], x, y)
             return True
         return False
+
+    def editor_press(self, action: str, target: tuple[str, str | None]) -> bool:
+        """A press or release on an editor widget (RD.editor_hit()): a release where it went down is its click."""
+        if action == "down":
+            self.press_at = ("@" + target[0], target[1])
+            return False
+        pressed, self.press_at = self.press_at, None
+        comp = K.find(self.presenter.view(), target[0])
+        if pressed != ("@" + target[0], target[1]) or comp is None:
+            return False
+        if comp.focusable:
+            self.presenter.handle(EV.Focused(target[0]))
+        for event in BH.click(comp, target[1]):
+            self.presenter.handle(event)
+        return True
 
     def select(self, action: str, x: int, y: int) -> bool:
         """The mouse selecting a log's text (a press, a drag, the release); whether it was that."""

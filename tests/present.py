@@ -308,6 +308,9 @@ class Harness:
             self.mouse_up(x, y)
             return
         layout = self.layout()
+        if (hit := RD.editor_hit(layout, self.draw_state().scroll, x, y)) is not None:
+            self.click(*hit)  # a tree's node or arrow, a tab, a section's title, a choice, a tick box
+            return
         for lay in layout.at(x, y):
             node = lay.node
             if node.name is None or node.comp is None or node.kind in {"screen", "modal"}:

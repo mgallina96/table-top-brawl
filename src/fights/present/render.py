@@ -49,6 +49,7 @@ BORDER_CHARS = {
     "tall": (("▊", "▔", "▎"), ("▊", " ", "▎"), ("▊", "▁", "▎")),
     "outer": (("▛", "▀", "▜"), ("▌", " ", "▐"), ("▙", "▄", "▟")),
     "vkey": (("▏", " ", "▕"), ("▏", " ", "▕"), ("▏", " ", "▕")),
+    "hkey": (("▔", "▔", "▔"), (" ", " ", " "), ("▁", "▁", "▁")),
     "blank": ((" ", " ", " "), (" ", " ", " "), (" ", " ", " ")),
 }
 # where a border character takes its colours (textual._border.BORDER_LOCATIONS): 0 the widget's, 1 the parent's,
@@ -58,6 +59,7 @@ BORDER_LOCATIONS = {
     "tall": ((2, 0, 1), (2, 0, 1), (2, 0, 1)),
     "outer": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "vkey": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
+    "hkey": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "blank": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
 }
 VERTICAL_BARS = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", " ")
@@ -407,6 +409,7 @@ class DrawState:
     beneath: Grid | None = None  # the screen under a dialog
     mouse: tuple[int, int] | None = None  # the mouse's cell (a map's tooltip is drawn under it)
     selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # a log's, by id
+    highlights: dict[str, int | None] = field(default_factory=dict)  # each open choice's overlay highlight, by id
 
 
 # ============================================================================ the styles of a node
@@ -464,9 +467,16 @@ class Styled:
         return Look(self.background + self.colour, self.background)
 
 
+FOCUS_PARTS = frozenset({"tabbar", "ctitle", "overlay"})  # the parts that take their component's focus
+
+
 def has_focus(node: L.Node, state: DrawState) -> bool:
-    """Whether `node` has the focus."""
-    return state.focused is not None and node.name == state.focused
+    """Whether `node` has the focus (a section's title, a tab bar, an open overlay: their component's)."""
+    if state.focused is None:
+        return False
+    if node.part in FOCUS_PARTS:
+        return node.comp is not None and node.comp.id == state.focused
+    return node.name == state.focused
 
 
 def focus_within(node: L.Node, state: DrawState) -> bool:
@@ -479,29 +489,34 @@ def hovered(node: L.Node, state: DrawState) -> bool:
     return state.hover is not None and node.name is not None and state.hover[0] == node.name
 
 
-def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:
+def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: PLR0912  one case per widget kind
     """A node's CSS rules with the pseudo-classes that apply now (:focus, :focus-within, :hover, a variant)."""
     rules = dict(node.styles.rules)
     focus = has_focus(node, state)
     if node.kind == "button":
         variant = node.comp.variant if isinstance(node.comp, K.Button) else "default"
         rules.update({"text-style": "bold", "color": "$button-foreground", "background": "$surface"})
-        if variant == "primary":
+        if variant in BUTTON_VARIANTS:
+            top, bottom, _ = BUTTON_VARIANTS[variant]
             rules.update(
                 {
                     "color": "$button-color-foreground",
-                    "background": "$primary",
-                    "border-top": "tall $primary-lighten-3",
-                    "border-bottom": "tall $primary-darken-3",
+                    "background": f"${variant}",
+                    "border-top": f"tall ${variant}-{top}",
+                    "border-bottom": f"tall ${variant}-{bottom}",
                 }
             )
         if hovered(node, state):
-            if variant == "primary":
-                rules.update({"background": "$primary-darken-2", "border-top": "tall $primary"})
+            if variant in BUTTON_VARIANTS:
+                rules.update(
+                    {"background": f"${variant}-{BUTTON_VARIANTS[variant][2]}", "border-top": f"tall ${variant}"}
+                )
             else:
                 rules.update({"border-top": "tall $surface", "background": "$surface-darken-1"})
         if focus:
             rules.update({"text-style": "$button-focus-text-style", "background-tint": "$foreground 5%"})
+        if isinstance(node.comp, K.Button) and node.comp.compact:
+            rules |= L.COMPACT  # `border: none !important`, over the variants' edges
         rules |= node.comp.style if node.comp is not None else {}
     elif node.kind in {"options", "selection", "input"}:
         if focus:
@@ -514,9 +529,50 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:
         rules["border"] = L.PANE_FOCUS_BORDER
     if node.kind == "log" and focus:
         rules["background-tint"] = "$foreground 5%"  # RichLog:focus
+    editor_rules(node, rules, state, focus=focus)
     if focus and node.comp is not None and node.comp.focus_style:
         rules |= node.comp.focus_style  # `#id:focus`, after the widget's own :focus rules
     return rules
+
+
+TINT = "$foreground 5%"  # a focused widget's background-tint
+# a button variant's top and bottom edges and its hovered background (Button.-style-default.-<variant>)
+BUTTON_VARIANTS = {
+    "primary": ("lighten-3", "darken-3", "darken-2"),
+    "success": ("lighten-2", "darken-3", "darken-2"),
+    "warning": ("lighten-2", "darken-3", "darken-2"),
+    "error": ("lighten-2", "darken-3", "darken-1"),
+}
+
+
+def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus: bool) -> None:
+    """The pseudo-class rules of the editor's widgets that apply now (Tree:focus, Select:focus > SelectCurrent...)."""
+    kind = node.kind
+    if kind in {"tree", "checkbox", "code"} and focus:
+        rules["background-tint"] = TINT
+        if kind != "tree" and "border" not in (node.comp.style if node.comp is not None else {}):
+            rules["border"] = "tall $border"
+    elif kind == "collapsible" and focus_within(node, state):
+        rules["background-tint"] = TINT  # Collapsible:focus-within
+    elif kind == "ctitle":
+        if focus:
+            rules.update(
+                {
+                    "text-style": "$block-cursor-text-style",
+                    "background": "$block-cursor-background",
+                    "color": "$block-cursor-foreground",
+                }
+            )
+        else:
+            rules.update(
+                {"text-style": "$block-cursor-blurred-text-style", "color": "$block-cursor-blurred-foreground"}
+            )
+    elif kind == "selcur" and node.comp is not None and state.focused == node.comp.id:
+        comp = node.comp
+        if not (isinstance(comp, K.Select) and comp.expanded):  # an open choice's focus is its overlay's
+            rules.update({"border": "tall $border", "background-tint": TINT})
+    elif kind == "overlay" and focus:
+        rules.update({"background-tint": TINT, "border": "tall $border"})
 
 
 # ============================================================================ drawing
@@ -531,7 +587,7 @@ def draw(layout: L.Layout, state: DrawState, program: Program | None = None) -> 
         for c in n.children:
             parents[id(c)] = n
     for lay in layout.laid:
-        chain = [lay.node]
+        chain = [lay.node] if lay.over is None else [lay.over, lay.node]
         while id(chain[0]) in parents:
             chain.insert(0, parents[id(chain[0])])
         draw_node(grid, lay, Styled(chain, state), state)
@@ -540,7 +596,7 @@ def draw(layout: L.Layout, state: DrawState, program: Program | None = None) -> 
     return grid
 
 
-def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:
+def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:  # noqa: PLR0912  one case per widget kind
     """One laid-out node: its background, border and what it shows."""
     node = lay.node
     clip = lay.clip
@@ -564,11 +620,22 @@ def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:
         "input",
         "map",
         "log",
+        "tree",
+        "checkbox",
+        "code",
+        "overlay",
+        "tabbar",
+        "ctitle",
+        "sellabel",
+        "selarrow",
+        "native",
     }:
         grid.fill(lay.region, st.plain.cell(" "), clip)
     draw_border(grid, lay, st, state)
     kind = node.kind
-    if kind == "static":
+    if (drawer := EDITOR_DRAWERS.get(kind)) is not None:
+        drawer(grid, lay, st, state, clip)
+    elif kind == "static":
         draw_static(grid, lay, st, clip)
     elif kind == "button":
         draw_button(grid, lay, st, clip)
@@ -580,7 +647,7 @@ def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:
         draw_map(grid, lay, st, clip)
     elif kind == "log":
         draw_log(grid, lay, st, state, clip)
-    if lay.scrollbar is not None:
+    if lay.scrollbar is not None and kind != "overlay":
         draw_scrollbar(grid, lay, state.scroll.get(node.name or "", 0), clip)
 
 
@@ -715,8 +782,11 @@ def draw_static(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     align = st.rules.get("text-align", "left")
     look = st.look
     inner = c if clip is None else c.intersection(clip)
+    _, vertical = content_align(st.rules)
+    room = max(0, c.height - len(lines))
+    top = {"middle": room // 2, "bottom": room}.get(vertical, 0)
     for i, line in enumerate(lines[: c.height]):
-        grid.write(c.x, c.y + i, text_cells(line, look, c.width, align), inner)
+        grid.write(c.x, c.y + top + i, text_cells(line, look, c.width, align), inner)
 
 
 def ellipsised(line: Text, width: int) -> Text:
@@ -804,11 +874,14 @@ def tooltip_box(text: str, mouse: tuple[int, int], size: tuple[int, int]) -> tup
 def tooltip_at(
     layout: L.Layout, mouse: tuple[int, int] | None, size: tuple[int, int]
 ) -> tuple[L.Rect, list[Text]] | None:
-    """The tooltip of the map under `mouse` (its `tooltip`): its rectangle and lines; None: none shows."""
+    """The tooltip under `mouse` (the topmost component's there that has one, a map's for its cell).
+
+    Its rectangle and lines; None: none shows.
+    """
     if mouse is None:
         return None
-    lay = next((lay for lay in layout.at(*mouse) if isinstance(lay.node.comp, K.Map)), None)
-    if lay is None or not isinstance(lay.node.comp, K.Map) or not lay.node.comp.tooltip:
+    lay = next((lay for lay in layout.at(*mouse) if lay.node.comp is not None and lay.node.comp.tooltip), None)
+    if lay is None or lay.node.comp is None or not lay.node.comp.tooltip:
         return None
     return tooltip_box(lay.node.comp.tooltip, mouse, size)
 
@@ -830,6 +903,12 @@ def draw_tooltip(grid: Grid, layout: L.Layout, state: DrawState) -> L.Rect | Non
     return box
 
 
+def content_align(rules: dict[str, str], default: str = "left top") -> tuple[str, str]:
+    """A widget's `content-align` as (horizontal, vertical)."""
+    h, _, v = rules.get("content-align", default).partition(" ")
+    return h, v or "top"
+
+
 def draw_button(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> None:
     """A Button: its label, padded by a cell each side, centred in its content (bold; reversed when focused)."""
     comp = lay.node.comp
@@ -840,9 +919,10 @@ def draw_button(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
         return
     label = f" {comp.label} "
     look = st.look
-    y = c.y + (c.height - 1) // 2
+    _, vertical = content_align(st.rules, "center middle")
+    y = c.y + {"top": 0, "bottom": c.height - 1}.get(vertical, (c.height - 1) // 2)
     pad = max(0, c.width - len(label))
-    left = pad // 2
+    left = {"left": 0, "right": pad}.get(st.rules.get("text-align", "center"), pad // 2)
     cells = [st.plain.cell(" ")] * left + [look.cell(ch) for ch in label][: c.width]
     cells += [st.plain.cell(" ")] * (c.width - len(cells))
     grid.write(c.x, y, cells, clip)
@@ -929,14 +1009,284 @@ def draw_input(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Re
     if comp.value:
         cells = text_cells(Text(comp.value), look, c.width)
     else:
-        muted = Colour.parse("$text-disabled")
-        ph = Look(st.background + (st.background.contrast(muted.a) if muted.auto else muted), st.background)
-        cells = text_cells(Text(comp.placeholder), ph, c.width)
+        ph = composed(st, {"color": "$text-disabled"} | comp.parts.get("placeholder", {}), st.look)
+        first = L.wrap(Text(comp.placeholder), c.width + 1)[0] if comp.placeholder else Text("")  # Input's width + 1
+        cells = text_cells(first, ph, c.width)
     if has_focus(lay.node, state):
         at = min(len(comp.value), c.width - 1)
         cur = Look(Colour.parse("$input-cursor-foreground"), Colour.parse("$input-cursor-background"))
         cells[at] = cur.cell(cells[at].char)
     grid.write(c.x, y, cells, clip)
+
+
+# ============================================================================ the editor's widgets
+
+
+def composed(st: Styled, rules: dict[str, str], base: Look | None = None) -> Look:
+    """The look of a component part styled by `rules` (its colour, background, text style) over `base` (st's)."""
+    base = base or st.plain
+    bg = base.bg
+    if (text := rules.get("background")) is not None:
+        b = Colour.parse(text)
+        bg = bg + b
+    colour = None
+    if (text := rules.get("color")) is not None:
+        c = Colour.parse(text)
+        colour = bg.contrast(c.a) if c.auto else c
+    fg = bg + colour if colour is not None else (bg + st.colour if "background" in rules else base.fg)
+    flags = base.flags
+    if (text := rules.get("text-style")) is not None:
+        flags, reverse = text_style_flags(resolve_css(text))
+        if reverse:
+            fg, bg = bg, fg
+    return Look(fg, bg, flags)
+
+
+def tree_guides(tree: K.Tree) -> list[tuple[K.TreeNode, list[tuple[str, bool]]]]:
+    """Each shown line: its node, and its guides as (text, drawn in the selected style) (Tree._render_line)."""
+    out: list[tuple[K.TreeNode, list[tuple[str, bool]]]] = []
+    space, vertical, terminator, cross = "    ", "│   ", "└── ", "├── "
+
+    def visit(nodes: tuple[K.TreeNode, ...], path: list[tuple[K.TreeNode, bool]]) -> None:
+        for i, n in enumerate(nodes):
+            last = i == len(nodes) - 1
+            full = [*path, (n, last)]
+            selected = full[0][0].id == tree.cursor
+            style = False  # the guide style in force: selected once a node above was the cursor's
+            guides: list[tuple[str, bool]] = []
+            for node, node_last in full[1:]:
+                style = style or selected
+                if node is not n:
+                    guides.append((space if node_last else vertical, style))
+                selected = selected or node.id == tree.cursor
+            if len(full) > 1:
+                guides.append((terminator if last else cross, style))
+            out.append((n, guides))
+            if n.expanded and n.can_expand:
+                visit(n.children, full)
+
+    visit(tree.nodes, [])
+    return out
+
+
+def draw_tree(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:
+    """A Tree: each shown line's guides, its open / closed icon and its label, the cursor's line highlighted."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.Tree):
+        return
+    c = lay.content
+    inner = c if clip is None else c.intersection(clip)
+    focus = has_focus(lay.node, state)
+    line_look = st.look
+    guide = Look(st.background + Colour.parse("$surface-lighten-3" if focus else "$surface-lighten-2"), st.background)
+    chosen = Look(st.background + Colour.parse("$block-cursor-background"), st.background) if focus else guide
+    if focus:
+        cursor_bg = st.background + Colour.parse("$block-cursor-background")
+        fg = Colour.parse("$block-cursor-foreground")
+        cursor_fg = cursor_bg + (cursor_bg.contrast(fg.a) if fg.auto else fg)
+        cursor_style = Style(color=cursor_fg.hex, bgcolor=cursor_bg.hex, bold=True)
+    else:
+        cursor_bg = st.background + Colour.parse("$block-cursor-blurred-background")
+        cursor_style = Style(color=(cursor_bg + st.colour).hex, bgcolor=cursor_bg.hex)
+    offset = state.scroll.get(lay.node.name or "", 0)
+    lines = tree_guides(comp)
+    for y in range(c.height):
+        at = offset + y
+        if at >= len(lines):
+            break
+        node, guides = lines[at]
+        cells: list[Cell] = []
+        for text, selected in guides:
+            cells += [(chosen if selected else guide).cell(ch) for ch in text]
+        if node.can_expand:
+            cells += [line_look.cell(ch) for ch in ("▼ " if node.expanded else "▶ ")]
+        label = L.as_text(node.label).copy()
+        if node.id == comp.cursor:
+            label.stylize(cursor_style)
+        cells += text_cells(label, line_look)
+        cells += [line_look.cell(" ")] * max(0, c.width - len(cells))
+        grid.write(c.x, c.y + y, cells[: c.width], inner)
+
+
+def draw_tabbar(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:
+    """A tab bar (ContentTabs): each tab's label padded a cell each side, the underline under the active one."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.Tabs):
+        return
+    r = lay.region
+    focus = has_focus(lay.node, state)
+    back = st.background
+    cells: list[Cell] = []
+    span = (0, 0)
+    for p in comp.panes:
+        active = p.id == comp.active_id
+        if active and focus:
+            bg = back + Colour.parse("$block-cursor-background")
+            fg = Colour.parse("$block-cursor-foreground")
+            flags, _ = text_style_flags(variables()["block-cursor-text-style"])
+            look = Look(bg + (bg.contrast(fg.a) if fg.auto else fg), bg, flags)
+        else:
+            look = Look(back + Colour.parse("$foreground" if active else "$foreground 50%"), back)
+        if active:
+            span = (len(cells) + 1, len(cells) + 1 + Text(p.label).cell_len)
+        cells += [look.cell(ch) for ch in f" {p.label} "]
+    plain = st.plain
+    cells += [plain.cell(" ")] * max(0, r.width - len(cells))
+    grid.write(r.x, r.y, cells[: r.width], clip)
+    if r.height > 1:
+        bar = Colour.parse("$foreground 30%" if focus else "$foreground 10%")
+        dim = Look(back + bar, back)
+        lit = Look(back + Colour.parse("$block-cursor-background"), back)
+        grid.write(r.x, r.y + 1, [c.cell(ch) for c, ch in underline(span, r.width, dim, lit)], clip)
+
+
+def underline(span: tuple[int, int], width: int, dim: Look, lit: Look) -> list[tuple[Look, str]]:
+    """The Underline's bar of `width` with `span` lit (textual.renderables.bar.Bar for whole-cell ends)."""
+    start, end = max(0, span[0]), min(span[1], width)
+    if start == end == 0 or end < 0 or start > end:
+        return [(dim, "━")] * width
+    out = [(dim, "━")] * int(start - 0.5)
+    if start > 0:
+        out.append((dim, "╸"))
+    out += [(lit, "━")] * (end - start)
+    if end - width != 0:
+        out.append((dim, "╺"))
+    out += [(dim, "━")] * (width - end - 1)
+    return out
+
+
+def draw_part_text(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:  # noqa: ARG001  the drawers' signature
+    """A section's title, a choice's label or arrow, a native slot's text: drawn as a Static draws its text."""
+    node, comp = lay.node, lay.node.comp
+    text: Text | str = ""
+    if node.kind == "ctitle" and isinstance(comp, K.Collapsible):
+        text = Text(f"{'▶' if comp.collapsed else '▼'} {comp.title}")
+    elif node.kind == "sellabel" and isinstance(comp, K.Select):
+        text = Text(comp.label)
+    elif node.kind == "selarrow" and isinstance(comp, K.Select):
+        text = Text("▲" if comp.expanded else "▼")
+    elif node.kind == "native" and isinstance(comp, K.Native):
+        text = comp.text
+    c = lay.content
+    inner = c if clip is None else c.intersection(clip)
+    for i, line in enumerate(L.wrap(L.as_text(text), c.width)[: c.height]):
+        grid.write(c.x, c.y + i, text_cells(line, st.look, c.width), inner)
+
+
+def draw_checkbox(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:
+    """A tick box (the editor's Tick): `[x]` / `[ ]` in the button's look, then ` label ` in the label's."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.Checkbox):
+        return
+    on = comp.value
+    parts = comp.parts
+    button = {"color": "$text-success" if on else "$panel-darken-2", "background": "$panel"}
+    button |= parts.get("button", {}) | (parts.get("button-on", {}) if on else {})
+    label: dict[str, str] = {}
+    if has_focus(lay.node, state):
+        label = {
+            "color": "$block-cursor-foreground",
+            "background": "$block-cursor-background",
+            "text-style": "$block-cursor-text-style",
+        }
+    label |= parts.get("label", {})  # an app's rules beat a widget's default CSS, its :focus rules too
+    if on:
+        label |= parts.get("label-on", {})
+    cells = [composed(st, button).cell(ch) for ch in ("[x]" if on else "[ ]")]
+    if comp.label:
+        look = composed(st, label)
+        cells += [look.cell(ch) for ch in f" {comp.label} "]
+    c = lay.content
+    if len(cells) > c.width:  # text-overflow: ellipsis
+        cells = [*cells[: max(0, c.width - 1)], cells[min(len(cells), c.width) - 1]._replace(char="…")]
+    grid.write(c.x, c.y, cells[: c.width], clip if clip is None else c.intersection(clip))
+
+
+def draw_code(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:  # noqa: ARG001
+    """A code editor's text, a line per row, not wrapped (the web client draws its own editor over it)."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.CodeEditor):
+        return
+    c = lay.content
+    inner = c if clip is None else c.intersection(clip)
+    cursor_line = Look(st.look.fg, st.background + Colour.parse("$boost"), st.look.flags)  # text-area--cursor-line
+    for i, line in enumerate(comp.text.split("\n")[: c.height]):
+        grid.write(c.x, c.y + i, text_cells(Text(line), cursor_line if i == 0 else st.look, c.width), inner)
+
+
+def draw_overlay(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:
+    """An open choice's overlay: its options (the prompt dim), each padded a cell each side, the highlight shown."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.OptionList):
+        return
+    highlighted = state.highlights.get(comp.id or "")
+    c = lay.content
+    offset = 0 if highlighted is None else max(0, highlighted - c.height + 1)
+    listing = K.OptionList(options=comp.options, highlighted=highlighted, id=comp.id)
+    rows = option_rows(lay.node, c.width)
+    for y in range(c.height):
+        at = offset + y
+        if at >= len(rows):
+            break
+        index, line = rows[at]
+        look = option_look(
+            st, state, L.Node("overlay", listing, lay.node.styles, part="overlay"), index, listing.options[index]
+        )
+        text = Text(line.plain, style="dim") if index == 0 and comp.options[0].id == K.BLANK else line
+        grid.write(c.x, c.y + y, [look.cell(" "), *text_cells(text, look, c.width - 2), look.cell(" ")], clip)
+    if lay.scrollbar is not None:
+        draw_scrollbar(grid, lay, offset, clip)
+
+
+def editor_hit(layout: L.Layout, scroll: dict[str, int], x: int, y: int) -> tuple[str, str | None] | None:  # noqa: PLR0911  one answer per widget
+    """What a click at (x, y) is on, when the topmost thing there is one of the editor's widgets.
+
+    (The component's id, the option): a tree's node id (`>` before it: its arrow), a tab bar's pane id, an open
+    choice's overlay option; None for the option on a section's title, a choice, a tick box. None: not one of them.
+    """
+    for lay in layout.at(x, y):
+        node, comp = lay.node, lay.node.comp
+        if comp is None or comp.id is None or node.kind in {"screen", "modal"}:
+            continue
+        if node.kind == "overlay" and isinstance(comp, K.OptionList):
+            rows = option_rows(node, lay.content.width)
+            at = y - lay.content.y
+            inside = lay.content.contains(x, y) and 0 <= at < len(rows)
+            return comp.id, comp.options[rows[at][0]].id if inside else None
+        if node.kind == "tree" and isinstance(comp, K.Tree):
+            at = y - lay.content.y + scroll.get(comp.id, 0)
+            depths = L.tree_depths(comp)
+            if not lay.content.contains(x, y) or not 0 <= at < len(depths):
+                return comp.id, None
+            tnode, depth = depths[at]
+            col = x - lay.content.x - depth * L.TREE_GUIDE
+            return comp.id, (">" if tnode.can_expand and 0 <= col < L.TREE_ICON else "") + tnode.id
+        if node.kind == "tabbar" and isinstance(comp, K.Tabs):
+            col = x - lay.region.x
+            for p in comp.panes:
+                width = Text(p.label).cell_len + 2
+                if y == lay.region.y and 0 <= col < width:
+                    return comp.id, p.id
+                col -= width
+            return comp.id, None
+        if node.kind in {"ctitle", "selcur", "sellabel", "selarrow", "checkbox"}:
+            return comp.id, None
+        if node.kind not in {"tabbed", "switcher", "tabpane", "contents", "collapsible", "select"}:
+            return None
+    return None
+
+
+EDITOR_DRAWERS = {
+    "tree": draw_tree,
+    "tabbar": draw_tabbar,
+    "ctitle": draw_part_text,
+    "sellabel": draw_part_text,
+    "selarrow": draw_part_text,
+    "native": draw_part_text,
+    "checkbox": draw_checkbox,
+    "code": draw_code,
+    "overlay": draw_overlay,
+}
 
 
 def draw_scrollbar(grid: Grid, lay: L.Laid, offset: int, clip: L.Rect | None) -> None:
@@ -1206,5 +1556,6 @@ def draw_screen(
         beneath=beneath,
         mouse=st.mouse,
         selections=st.selections,
+        highlights=dict(top.highlighted),
     )
     return draw(layout, state), layout

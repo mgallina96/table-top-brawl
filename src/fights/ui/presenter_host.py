@@ -78,11 +78,31 @@ def style_rules(selector: str, style: dict[str, str]) -> str:
     return f"{selector} {{ " + " ".join(f"{k}: {v};" for k, v in style.items()) + " }\n"
 
 
+# a part's selector after the component's `#id` (kit.PART_KEYS: the widget's component classes and children)
+PART_SELECTORS: dict[str, str | dict[str, str]] = {
+    "placeholder": " > .input--placeholder",
+    "label": {"Select": " SelectCurrent Static#label", "Checkbox": " > .toggle--label"},
+    "label-value": " SelectCurrent.-has-value Static#label",
+    "button": " > .toggle--button",
+    "button-on": ".-on > .toggle--button",
+    "label-on": ".-on > .toggle--label",
+    "contents": " > Contents",
+}
+
+
+def part_selector(c: K.Component, part: str) -> str:
+    """The CSS selector of component `c`'s part `part` (`#id > Contents`, ...)."""
+    tail = PART_SELECTORS[part]
+    if isinstance(tail, dict):
+        tail = tail[type(c).__name__]
+    return f"#{c.id}{tail}"
+
+
 def stylesheet(root: K.Root, screen_name: str) -> str:
-    """The CSS of a view: the root's style on the screen, every other component's on its id."""
+    """The CSS of a view: the root's style on the screen, every other component's (and its parts') on its id."""
     out = style_rules(screen_name, root.style) if root.style else ""
     for c in K.walk(root):
-        if c is root or not (c.style or c.focus_style):
+        if c is root or not (c.style or c.focus_style or c.parts):
             continue
         if c.id is None:
             msg = f"{screen_name}: a {type(c).__name__} with a style needs an id"
@@ -91,6 +111,8 @@ def stylesheet(root: K.Root, screen_name: str) -> str:
             out += style_rules(f"#{c.id}", c.style)
         if c.focus_style:
             out += style_rules(f"#{c.id}:focus", c.focus_style)
+        for part, style in c.parts.items():
+            out += style_rules(part_selector(c, part), style)
     return out
 
 
@@ -271,7 +293,7 @@ class PresenterHost:
         elif isinstance(c, K.Log):
             w = PresenterLog(c)
         elif isinstance(c, K.Button):
-            w = Button(c.label, id=c.id, classes=c.classes, variant=c.variant)  # type: ignore[arg-type]
+            w = Button(c.label, id=c.id, classes=c.classes, variant=c.variant, compact=c.compact)  # type: ignore[arg-type]
         elif isinstance(c, K.SelectionList):
             options = [Selection(o.label, o.id, o.id in c.selected, disabled=o.disabled) for o in c.options]
             w = TickList(*options, id=c.id, classes=c.classes)
@@ -280,7 +302,9 @@ class PresenterHost:
                 *(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes
             )
         elif isinstance(c, K.Input):
-            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type)  # type: ignore[arg-type]
+            w = Input(
+                c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type, select_on_focus=False
+            )  # type: ignore[arg-type]  # the kit has no selection
         elif isinstance(c, K.Native):
             w = self.native(c)
         elif isinstance(c, K.Map):
@@ -326,7 +350,8 @@ class PresenterHost:
             self.versions[c.id or ""] = c.version
             return w
         if isinstance(c, K.Select):
-            return Select(
+            return PresenterSelect(
+                self,
                 list(c.options),
                 value=c.value if c.value != K.BLANK else Select.NULL,
                 prompt=c.prompt,
@@ -680,6 +705,9 @@ class PresenterHost:
             if w.value != want:
                 with w.prevent(Select.Changed):
                     w.value = want
+            if isinstance(w, PresenterSelect) and w.expanded != new.expanded:
+                w.quiet = True
+                w.expanded = new.expanded
         elif isinstance(new, K.Checkbox) and isinstance(w, Tick):
             if w.value != new.value:
                 with w.prevent(Tick.Changed):
@@ -720,7 +748,9 @@ class PresenterHost:
                 if tn.label != w.process_label(n.label):
                     tn.set_label(n.label)
                 if n.can_expand and tn.is_expanded != n.expanded:
-                    (tn.expand if n.expanded else tn.collapse)()
+                    # quietly: a click's own NodeCollapsed may still be queued behind the event drawn now
+                    with w.prevent(Tree.NodeExpanded, Tree.NodeCollapsed):
+                        (tn.expand if n.expanded else tn.collapse)()
         if new.cursor is not None and (w.cursor_node is None or w.cursor_node.data != new.cursor):
             self.move_tree_cursor(w, new.cursor)
 
@@ -749,6 +779,25 @@ class PresenterHost:
                     (w.select if o.id in new.selected else w.deselect)(o.id)
         if new.highlighted != w.highlighted and new.highlighted is not None:
             w.highlighted = new.highlighted
+
+
+class PresenterSelect(Select):
+    """A kit `Select`: its overlay opening and closing reported as NodeToggled(id, "", expanded)."""
+
+    def __init__(self, host: PresenterHost, *args: object, **kw: object) -> None:
+        """Textual's Select reporting to `host`."""
+        super().__init__(*args, **kw)  # type: ignore[arg-type]
+        self.host = host
+        self.quiet = False  # the view opened or closed it: no report
+
+    def _watch_expanded(self, expanded: bool) -> None:  # noqa: FBT001  Textual's watcher signature
+        """Select's watcher, then the report (unless the view set it, or says it already)."""
+        super()._watch_expanded(expanded)
+        quiet, self.quiet = self.quiet, False
+        comp = self.host.shown_now(self.id or "")
+        if quiet or not isinstance(comp, K.Select) or comp.expanded == expanded:
+            return
+        self.host.deliver(EV.NodeToggled(self.id or "", "", expanded=expanded))
 
 
 class PresenterSelector(Selector):
