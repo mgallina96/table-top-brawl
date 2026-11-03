@@ -7,7 +7,7 @@
   `src/fights/present/`, `src/fights/ui/presenter_host.py`, `src/fights/web/host.py`, `tests/present.py`,
   `tests/tui.py`; check which of `Select`, `Checkbox`, focus styles, the notification's timeout, tooltips, scoped
   bindings and worker progress `web-fight` has already landed, and use those
-- [ ] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), mark each as the
+- [x] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), mark each as the
   record half's or the map side's as design.md's table does, and keep the list in `.scratch/web-editor-records/`
 
 ## 1. The kit
@@ -19,7 +19,7 @@
   integer field's refusals, the clicks; `keys.route()`: bindings scoped to a pane, innermost first
 - [x] 1.3 The context: `notify(..., timeout)` (if `web-fight` hasn't), `run_worker(fn, name, progress=True)` in the
   adapter, the web host and the harness
-- [ ] 1.4 The adapter: a `Tree` with the kit's ids on its nodes, `TabbedContent`, `ContentSwitcher`, `Collapsible`,
+- [x] 1.4 The adapter: a `Tree` with the kit's ids on its nodes, `TabbedContent`, `ContentSwitcher`, `Collapsible`,
   `TextArea`, `Grid`, a `Native` slot mounted once and kept, tooltips
 - [ ] 1.5 The layout engine: `layout: grid` (`grid-size`, `grid-columns`, `grid-gutter`), `min-height`, `max-height`,
   `content-align`; the renderer: the tree (guides, arrows, cursor with and without focus), tabs, collapsibles, a
@@ -40,7 +40,7 @@
   the scenario lookups the record half uses (`preset_owner()` moved beside it)
 - [ ] 2.3 `Folders` and `LinkRewriter` by `(kind, rel)` and by record; `Inherit` on the model; the tree's nodes and
   labels computed from the model (`fights.present.editor.tree`), with the ids design.md lists
-- [ ] 2.4 `codec`: `to_parts()`, `from_parts()` and `canon()` per field kind, every rule of `FieldRow.read()`,
+- [x] 2.4 `codec`: `to_parts()`, `from_parts()` and `canon()` per field kind, every rule of `FieldRow.read()`,
   `write()` and `canon()`; the step lists' state (add at the slot, the stash, the allowed kinds, the margins, the
   titles); the condition lists' rows
 - [ ] 2.5 The record areas' logic on the model: an action's, a sheet's, a creature's and an object's field changes,

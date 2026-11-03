@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
+from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.present.editor.docs import (
@@ -59,6 +60,31 @@ MODE_KIND = {
 DOC_LISTS = ("maps", "scenarios", "tournaments", "campaigns", "worlds", "tilesets")  # the whole-file kinds' lists
 LINTED = ("objects", "tilesets", *DOC_LISTS[:-1])  # the lists whose unsaved records' lint blocks a save
 MATCHUP_BASES = range(2, 10)  # the every-stat-N baselines the matchup offers
+
+
+def _resolve_in(
+    doc: ScenarioDoc,
+    raw: object,
+    bases: Callable[[], list[Path] | tuple],
+    at: Callable[[Path], object],
+    *,
+    own: bool = True,
+    search: Path | None = None,
+) -> object:
+    """What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path()'s order), or None.
+
+    The scenario's folder first when `own`, then `bases()`.
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    folder = doc.source.path.resolve().parent if own else None
+    p = R.resolve_scenario_path(raw, folder, bases(), exists=lambda q: at(q) is not None, search=search)
+    return None if p is None else at(p)
+
+
+def _at(src: Source, key: Path) -> bool:
+    """Whether a record's file is `key` (resolved), or was until a move that ctrl+s hasn't made yet."""
+    return src.path.resolve() == key or (src.moved_from is not None and src.moved_from.resolve() == key)
 
 
 def root_of(folder: str | Path) -> Path:
@@ -304,6 +330,22 @@ class EditorModel:
             if any(test(doc, e) for e in entries):
                 out.append(doc.name)
         return out
+
+    def scenario_sheet_bases(self) -> tuple:
+        """Where a scenario's preset `sheet` is looked up: the folder holding the fighters folder, then the project."""
+        if self.fighters_root is None:
+            return tuple(R.scenario_sheet_bases())
+        return (Path(self.fighters_root).parent, paths.ROOT)
+
+    def sheet_owner_at(self, p: str | Path) -> Owner | None:
+        """The sheet held at file `p` (or that a move not saved yet takes from there), or None."""
+        key = Path(p).resolve()
+        return next((o for o in self.owners if o.scope == "sheet" and _at(o.source, key)), None)
+
+    def preset_owner(self, doc: ScenarioDoc, raw: object) -> Owner | None:
+        """The fighter a scenario preset's `sheet` names (the model's), or None."""
+        bases, at = self.scenario_sheet_bases, self.sheet_owner_at
+        return _resolve_in(doc, raw, bases, at, search=self.fighters_root)  # type: ignore[return-value]
 
     @staticmethod
     def used_by(names: list[str], what: str) -> str:

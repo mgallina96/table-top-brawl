@@ -900,7 +900,7 @@ class Records:
         key = o.source.path.resolve()
         users = self.scenarios_naming(
             lambda doc, e: (
-                (p := self.editor.scenario_form.preset_owner(doc, e.get("sheet"))) is not None
+                (p := self.editor.model.preset_owner(doc, e.get("sheet"))) is not None
                 and p.source.path.resolve() == key
             )
         )

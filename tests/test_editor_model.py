@@ -375,6 +375,21 @@ def test_the_confirmations_words_about_scenarios():
     assert PM.EditorModel.used_by(["Dock", "Bar"], "it") == " Dock, Bar name it: their lint will show the error."
 
 
+def test_a_scenarios_presets_are_the_models_sheets():
+    """preset_owner() finds the sheet a preset names among the model's own (scenarios_naming() uses it)."""
+    m = model()
+    sheet = m.sheet_owners()[0]
+    raw = sheet.source.path.resolve().relative_to(Path(m.fighters_root).resolve().parent).as_posix()
+    doc = m.scenarios[0]
+    doc.data.setdefault("fighters", []).append({"sheet": raw})
+    assert m.preset_owner(doc, raw) is sheet
+    assert m.preset_owner(doc, "no_such_sheet.json") is None
+    key = sheet.source.path.resolve()
+    names = m.scenarios_naming(lambda d, e: (o := m.preset_owner(d, e.get("sheet"))) is not None
+                               and o.source.path.resolve() == key)
+    assert names == [doc.name]
+
+
 def test_the_matchup_keys():
     m = model()
     opts = m.matchup_options(attacker=True)
