@@ -102,6 +102,7 @@ be answered.
 
 ### Requirement: Copying to the clipboard
 
+The fight SHALL copy text through the context.
 `s` (the latest summary, with the positions line first under `P`) and ctrl+c (the text selected in the log with the
 mouse) SHALL copy through the context: in Textual to the terminal's clipboard as before, in the browser by a `copy`
 message the client writes to the browser's clipboard. A copy the browser refuses SHALL warn "Copy failed: the browser
@@ -147,6 +148,7 @@ target list filtered, the scene tags, the keys screen; the scenario picker and t
 
 ### Requirement: The fight's tests on the presenters, counted
 
+The fight's tests SHALL run on the presenter harness, counted per screen.
 The `tui_fight` tests of the fight screen and its dialogs, the map picker, placement, the scenario picker and slot
 screen, and the free fight from the menu (415 on 2026-11-03: 375, 10, 12, 14 and 4) SHALL run on the presenter
 harness, one for one, except the adapter tests that prove what only Textual draws (15, named in the design), which
