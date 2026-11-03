@@ -20,9 +20,9 @@ from fights.engine import schema as S
 from fights.engine import trade as TR
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
 
-SET_FLAG, GIVE, TAKE, TRADE, JOIN, START_FIGHT, REVEAL_PLACE, END = S.EFFECT_KINDS
+SET_FLAG, GIVE, TAKE, TRADE, JOIN, START_FIGHT, REVEAL_PLACE, END, START_ARC = S.EFFECT_KINDS
 ENDS_TALK = (TRADE, JOIN, START_FIGHT, END)  # the effects after which the talk closes whatever `go` says
 LINE_MAX = 400  # the longest line a reply may have
 CHOICES_MAX = 6  # the most choices a reply may offer
@@ -33,6 +33,7 @@ NOT_CARRIED = "you don't have it"
 NO_MONEY = "you don't have the money"
 PARTY_FULL = "the party is full"
 NO_ROOM = "no room in your pack"
+KNOWN = "you already know about it"  # a start_arc on an arc already started
 
 
 @dataclass
@@ -54,6 +55,7 @@ class Ctx:
     talk: list[dict] = field(default_factory=list)
     node: dict | None = None
     known: dict = field(default_factory=dict)
+    arcs: list[str] = field(default_factory=list)  # the arcs started (a start_arc on one of them is greyed out)
 
 
 class Provider(Protocol):
@@ -141,13 +143,15 @@ class Sides:
     npc_fid: str
     living: int  # the party's living fighters (a join is refused at PARTY_MAX)
     reveal: Callable[[str], dict]  # a place id -> {name, seen: [{map, cells}]}: what the entries leading there show
+    started: Collection[str] = ()  # the arcs started already (arcs): a start_arc on one is refused
+    arc_name: Callable[[str], str] = str  # an arc id -> its name (the campaign's), for the words
 
 
 def play(choice: Mapping, sides: Sides) -> Played | str:
     """A choice's effects applied in order on copies of the two statuses, all or nothing: what they did, or why not.
 
     The needs are checked first (needs_problem()), then each effect: `give` needs the NPC to carry it and the fighter
-    room for it, `take` the fighter to carry it, `join` a party under six.
+    room for it, `take` the fighter to carry it, `join` a party under six, `start_arc` an arc not started yet.
     """
     if (why := needs_problem(choice, sides.fighter.status)) is not None:
         return why
@@ -170,6 +174,8 @@ def _effect(e: Mapping, me: TR.Trader, them: TR.Trader, sides: Sides, out: Playe
         return _take(e, me, them, out)
     if kind == JOIN and sides.living >= PARTY_MAX:
         return PARTY_FULL
+    if kind == START_ARC and e["arc"] in sides.started:
+        return KNOWN
     result: dict = {"effect": kind}
     if kind == JOIN:
         out.join = True
@@ -178,6 +184,8 @@ def _effect(e: Mapping, me: TR.Trader, them: TR.Trader, sides: Sides, out: Playe
         result |= {"place": e["place"], **sides.reveal(e["place"])}
     elif kind == SET_FLAG:
         result["flag"] = e["flag"]
+    elif kind == START_ARC:
+        result |= {"arc": e["arc"], "name": sides.arc_name(e["arc"])}
     out.trade |= kind == TRADE
     out.fight |= kind == START_FIGHT
     out.results.append(result)
@@ -250,7 +258,7 @@ def _choice_problems(c: object, ctx: Ctx) -> list[str]:
     if not isinstance(c, dict):  # the schema says so already: for the type checker
         return ["a choice must be an object"]
     known = ctx.known
-    objects, places, nodes = known.get("objects"), known.get("places"), known.get("nodes")
+    objects, places, nodes, arcs = known.get("objects"), known.get("places"), known.get("nodes"), known.get("arcs")
     has = {n.lower() for n in [*(i["name"] for i in ctx.npc.get("carry") or []), *(ctx.npc.get("stock") or [])]}
     out = []
     for e in c.get("effects") or []:
@@ -261,6 +269,8 @@ def _choice_problems(c: object, ctx: Ctx) -> list[str]:
             out.append(f"{c['text']!r}: {ctx.npc.get('name')} has no {name!r} to give")
         if e["effect"] == REVEAL_PLACE and places is not None and e["place"] not in places:
             out.append(f"{c['text']!r}: unknown place {e['place']!r}")
+        if e["effect"] == START_ARC and arcs is not None and e["arc"] not in arcs:
+            out.append(f"{c['text']!r}: unknown arc {e['arc']!r}")
     if c.get("go") and nodes is not None and c["go"] not in nodes:
         out.append(f"{c['text']!r}: goes to unknown node {c['go']!r}")
     return out
@@ -293,8 +303,8 @@ def items_of(status: Mapping) -> list[dict]:
 # --------------------------------------------------------------------------- the lint
 
 
-def lint(npc: Mapping, objects: set[str], places: set[str]) -> list[str]:
-    """A dialogue's static errors: its start and every `go` a node, node ids unique, effects' objects and places."""
+def lint(npc: Mapping, objects: set[str], places: set[str], arcs: Collection[str] = ()) -> list[str]:
+    """A dialogue's static errors: its start and every `go` a node, node ids unique, effects' objects, places, arcs."""
     d = npc.get("dialogue")
     if not d:
         return []
@@ -315,6 +325,11 @@ def lint(npc: Mapping, objects: set[str], places: set[str]) -> list[str]:
                 f"{label}: choice {c['text']!r}: unknown place {e['place']!r}"
                 for e in c.get("effects") or []
                 if e["effect"] == REVEAL_PLACE and e["place"] not in places
+            ]
+            out += [
+                f"{label}: choice {c['text']!r}: unknown arc {e['arc']!r}"
+                for e in c.get("effects") or []
+                if e["effect"] == START_ARC and e["arc"] not in arcs
             ]
     return out
 
@@ -403,7 +418,9 @@ class Talk:
                 "objects": {o["name"].lower() for o in R.common_objects()},
                 "places": set(world["places"]),
                 "nodes": set(self.tree.nodes),
+                "arcs": {a["id"] for a in world.get("arcs") or []},
             },
+            arcs=list(state.get("arcs") or {}),
         )
 
     def ask(self) -> dict:
@@ -412,7 +429,18 @@ class Talk:
 
     def sides(self) -> Sides:
         """The two sides as play() takes them."""
-        return Sides(self.me, self.them, self.npc, self.npc_fid, len(self.party), self.chron.reveal)  # type: ignore[attr-defined]
+        chron = self.chron
+        names = {a["id"]: a["name"] for a in chron.world.get("arcs") or []}  # type: ignore[attr-defined]
+        return Sides(
+            self.me,
+            self.them,
+            self.npc,
+            self.npc_fid,
+            len(self.party),
+            chron.reveal,  # type: ignore[attr-defined]
+            started=set(chron.state.get("arcs") or {}),  # type: ignore[attr-defined]
+            arc_name=lambda a: names.get(a, a),
+        )
 
     def choices(self) -> list[tuple[dict, str | None]]:
         """The reply's choices, each with why it can't be taken (None: it can)."""

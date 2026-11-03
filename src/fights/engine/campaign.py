@@ -52,10 +52,13 @@ FIELD_HELP = {
     "Flags only accumulate.",
     "steps.joins": 'Fighters who join the party at the step\'s end: `{"sheet": ...}` or `{"creature": ...}`, with '
     '`when` "win" (the default), "lose", "always" or `{"flag": name}`. They join fresh, played by you.',
-    "steps.next": 'Where the campaign goes after the step, tried in order: `{"result": "win" | "lose", "flags": '
-    '[...], "not_flags": [...], "go": id}`; the first whose result (absent: either) matches, whose flags are all '
-    "set and whose not_flags none, goes to its step or ending. Every step needs an option without flags for a win "
-    "and one for a loss.",
+    "steps.next": 'Where the campaign goes after the step, tried in order: `{"result": "win" | "lose" | "late", '
+    '"flags": [...], "not_flags": [...], "go": id}`; the first whose result (absent: win or lose) matches, whose '
+    "flags are all set and whose not_flags none, goes to its step or ending. Every step needs an option without "
+    "flags for a win and one for a loss. A `late` option is taken only in a world, when the step missed its "
+    "`deadline`; played on its own, a campaign never takes one.",
+    "steps.deadline": "Whole days (at least 1) the step waits once it is pending in a world's arc: past them it is "
+    "late (its `late` option, else the built-in ending `too_late`). Played on its own, a campaign ignores it.",
     "endings": 'How the campaign can end: `{"id", "result": "win" | "lose", "text"}`. A party with nobody left '
     "alive ends at the built-in `party_lost`.",
     "endings.id": "The ending's id (snake_case): unique among the steps and the endings.",
@@ -65,6 +68,7 @@ FIELD_HELP = {
 STATE_FILE = "campaign.json"  # in a campaign's folder, beside each step's fight folder
 STATE_VERSION = 1
 PARTY_LOST_TEXT = "No one is left to go on."
+TOO_LATE_TEXT = "Too late."
 WIN, LOSE = S.RESULTS
 
 
@@ -122,6 +126,7 @@ def load_campaign(path: str | Path, scenarios: str | Path | None = None) -> dict
                 "sets": copy.deepcopy(st.get("sets", [])),
                 "joins": [entry(j, path.parent) | {"when": j.get("when", WIN)} for j in st.get("joins", [])],
                 "next": copy.deepcopy(st["next"]),
+                "deadline": st.get("deadline"),
             }
         )
     return {
@@ -185,14 +190,27 @@ def join_holds(when: object, result: str, flags: Iterable[str]) -> bool:
 
 
 def next_go(options: Sequence[dict], result: str, flags: Iterable[str]) -> str | None:
-    """The `go` of the first `next` option whose result (absent: either) matches, all flags set, no not_flags."""
+    """The `go` of the first `next` option whose result (absent: either) matches, all flags set, no not_flags.
+
+    A `late` result matches only the options that say `late` (an option with no result is for a win or a loss).
+    """
     have = set(flags)
     for o in options:
-        if o.get("result") not in (None, result):
+        if o.get("result") != result and (result == S.LATE or o.get("result") is not None):
             continue
         if all(f in have for f in o.get("flags", [])) and not any(f in have for f in o.get("not_flags", [])):
             return o["go"]
     return None
+
+
+def ending_of(record: dict, eid: str) -> dict | None:
+    """Campaign `record`'s ending `eid`: its own, else the built-in `party_lost` or `too_late` (None: no ending)."""
+    found = next((e for e in record["endings"] if e["id"] == eid), None)
+    if found is None and eid == S.PARTY_LOST:
+        return {"id": S.PARTY_LOST, "result": LOSE, "text": PARTY_LOST_TEXT}
+    if found is None and eid == S.TOO_LATE:
+        return {"id": S.TOO_LATE, "result": LOSE, "text": TOO_LATE_TEXT}
+    return found
 
 
 def carry(status: dict) -> dict:
@@ -325,10 +343,7 @@ class CampaignState(T.RunState):
 
     def ending_record(self, eid: str) -> dict:
         """The ending with id `eid` (the built-in `party_lost` unless the campaign has its own)."""
-        found = next((e for e in self.record["endings"] if e["id"] == eid), None)
-        if found is None and eid == S.PARTY_LOST:
-            return {"id": S.PARTY_LOST, "result": LOSE, "text": PARTY_LOST_TEXT}
-        return found
+        return ending_of(self.record, eid)
 
     @property
     def over(self) -> bool:
