@@ -352,7 +352,9 @@ def start_menu(work: Path) -> FS.StartApp:
     """The start menu over a logs folder built for the shot: a tournament, a scenario fight and a free fight."""
     logs = work / "logs"
     T.TournamentState.start(
-        logs / "2026-10-27_095200_tournament", T.load_tournament(by_name("Back Alley Cup", R.TOURNAMENTS_PATH))
+        logs / "2026-10-27_095200_tournament",
+        T.load_tournament(by_name("Back Alley Cup", R.TOURNAMENTS_PATH)),
+        seed=SEED,
     )
     saved = {
         "2026-10-26_213000": {
