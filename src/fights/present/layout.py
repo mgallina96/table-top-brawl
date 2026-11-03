@@ -729,7 +729,7 @@ def arrange_grid(parent: Node, kids: list[Node], size: tuple[int, int], *, greed
     columns = grid_scalars(st.get("grid-columns"), columns_n, "1fr")
     auto_rows = not size[1] or _auto_h(parent)
     rows = grid_scalars(None, rows_n, "auto" if auto_rows else "1fr")
-    by_cell = {cell: k for cell, k in zip(cells, kids, strict=True)}
+    by_cell = dict(zip(cells, kids, strict=True))
     for c, scalar in enumerate(columns):
         if scalar.is_auto:
             widths = [
