@@ -83,6 +83,7 @@ PART_SELECTORS: dict[str, str | dict[str, str]] = {
     "placeholder": " > .input--placeholder",
     "label": {"Select": " SelectCurrent Static#label", "Checkbox": " > .toggle--label"},
     "label-value": " SelectCurrent.-has-value Static#label",
+    "arrow": " SelectCurrent .arrow",
     "button": " > .toggle--button",
     "button-on": ".-on > .toggle--button",
     "label-on": ".-on > .toggle--label",

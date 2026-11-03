@@ -215,7 +215,7 @@ class EditorPresenter(Presenter):
         self.fields: dict[str, FM.FieldState] = {}  # the open record's fields, by path
         self.steps: dict[str, list[dict[str, FM.FieldState]]] = {}  # the action's step blocks' fields, per list
         self.step_stash: dict[str, dict[str, dict]] = {}  # a step removed this session, per list
-        self.index = FM.FormIndex()
+        self.index = FM.FormIndex(self.opened)
         self.refs: dict[str, tuple] = {}  # each tree node's record
         self.problems = Text()
         self.stats = Text()
@@ -1136,6 +1136,7 @@ class EditorPresenter(Presenter):
             blocks.append(
                 K.Select(
                     id=f"{STEP_ADD}{name}",
+                    expanded=self.opened.get(f"{STEP_ADD}{name}", False),
                     options=opts,
                     prompt="+ step",
                     compact=True,
@@ -1164,6 +1165,7 @@ class EditorPresenter(Presenter):
                     K.Static(wid, classes="mlabel", style=MLABEL),
                     K.Select(
                         id=wid,
+                        expanded=self.opened.get(wid, False),
                         options=opts,
                         value=value,
                         allow_blank=False,
@@ -1246,6 +1248,12 @@ ASKLABEL = {"width": "16", "color": "$text-muted", "padding": "1 0 0 0"}
 ASKBUTTONS = {"height": "auto", "margin": "1 0 0 0"}
 ASKBUTTON = {"margin": "0 2 0 0"}
 ASKERROR = {"color": "$error", "height": "auto"}
+# `AskScreen .askline Static { width: 16; padding-top: 1 }` reaches a choice's label (its padding) and arrow (both)
+ASKCHOICE = {
+    "label": FM.CHOICE["label"] | {"padding": "1 0 0 0"},
+    "label-value": FM.CHOICE["label-value"],
+    "arrow": {"width": "16", "padding": "1 0 0 0", "color": "$text-muted"},
+}  # with the editor's own looks (EditorApp.CSS reaches the dialogs too)
 CONFIRMBOX = {"width": "64", "height": "auto", "border": "thick $warning", "background": "$surface", "padding": "1 2"}
 CONFIRMROW = {"height": "3", "margin": "1 0 0 0"}
 
@@ -1313,7 +1321,7 @@ class AskPresenter(Presenter):
             if a.kind == "tick":
                 rows.append(
                     K.Row(
-                        K.Checkbox(id=cid, label=a.label, value=self.ticked(cid), compact=True),
+                        K.Checkbox(id=cid, label=a.label, value=self.ticked(cid), compact=True, parts=FM.TICK),
                         classes="askline",
                         style=ASKLINE,
                     )
@@ -1323,15 +1331,21 @@ class AskPresenter(Presenter):
             if a.kind == "select":
                 field: K.Component = K.Select(
                     id=cid,
+                    expanded=self.opened.get(cid, False),
                     options=tuple(a.options or []),
                     value=self.values.get(cid, K.BLANK),
                     prompt=a.placeholder or "pick",
                     allow_blank=a.default is None,
+                    parts=ASKCHOICE,
                     style={"width": "1fr"},
                 )
             else:
                 field = K.Input(
-                    id=cid, value=self.values.get(cid, ""), placeholder=a.placeholder, style={"width": "1fr"}
+                    id=cid,
+                    value=self.values.get(cid, ""),
+                    placeholder=a.placeholder,
+                    parts=FM.PLACEHOLDER,
+                    style={"width": "1fr"},
                 )
             rows.append(K.Row(label, field, classes="askline", style=ASKLINE))
         rows.append(K.Static(self.error, id="ask-error", style=ASKERROR))

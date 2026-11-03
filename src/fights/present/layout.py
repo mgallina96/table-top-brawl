@@ -1047,7 +1047,8 @@ def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
         if c.value != K.BLANK:
             label |= {"color": "$foreground"} | c.parts.get("label-value", {})
         cur = DEFAULTS["selcur"] | (COMPACT_CURRENT if c.compact else {})
-        current = part("selcur", c, cur, [part("sellabel", c, label), part("selarrow", c, DEFAULTS["selarrow"])])
+        arrow = DEFAULTS["selarrow"] | c.parts.get("arrow", {})
+        current = part("selcur", c, cur, [part("sellabel", c, label), part("selarrow", c, arrow)])
         node.children = [current]
     return node
 

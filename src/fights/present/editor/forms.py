@@ -95,8 +95,9 @@ def field_state(f: Field, v: object, base: str, templates: list[dict] | None) ->
 class FormIndex:
     """Which field (and which of its parts) each component id of the shown forms stands for."""
 
-    def __init__(self) -> None:
-        """Nothing indexed."""
+    def __init__(self, opened: dict[str, bool] | None = None) -> None:
+        """Nothing indexed; `opened`: the presenter's open choices (their overlays), by id."""
+        self.opened = opened if opened is not None else {}
         self.parts: dict[str, tuple[FieldState, str]] = {}  # component id -> (field, part)
         self.cond: dict[str, tuple[FieldState, int, str]] = {}  # a condition row's component -> (field, row, key)
 
@@ -171,8 +172,10 @@ def choice(
     opts = list(options)
     known = {v for _, v in opts}
     opts += [e for e in st.parts.extra if e[1] == value and e[1] not in known]
+    cid = index.add(st, part)
     return K.Select(
-        id=index.add(st, part),
+        id=cid,
+        expanded=index.opened.get(cid, False),
         options=tuple(opts),
         value=value,
         prompt=prompt,
@@ -273,6 +276,7 @@ def cond_row(st: FieldState, index: FormIndex, i: int, row: CD.CondRowParts, *, 
     items: list[K.Component] = [
         K.Select(
             id=cid("cond"),
+            expanded=index.opened.get(f"f-{st.base}-{i}-cond", False),
             options=row.cond_options,
             value=vals["cond"],
             prompt="condition",
@@ -305,6 +309,7 @@ def cond_row(st: FieldState, index: FormIndex, i: int, row: CD.CondRowParts, *, 
         items += [
             K.Select(
                 id=cid("stat"),
+                expanded=index.opened.get(f"f-{st.base}-{i}-stat", False),
                 options=row.stat_options,
                 value=vals["stat"],
                 prompt="no check",

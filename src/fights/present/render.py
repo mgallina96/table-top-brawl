@@ -50,6 +50,7 @@ BORDER_CHARS = {
     "outer": (("▛", "▀", "▜"), ("▌", " ", "▐"), ("▙", "▄", "▟")),
     "vkey": (("▏", " ", "▕"), ("▏", " ", "▕"), ("▏", " ", "▕")),
     "hkey": (("▔", "▔", "▔"), (" ", " ", " "), ("▁", "▁", "▁")),
+    "thick": (("█", "▀", "█"), ("█", " ", "█"), ("█", "▄", "█")),
     "blank": ((" ", " ", " "), (" ", " ", " "), (" ", " ", " ")),
 }
 # where a border character takes its colours (textual._border.BORDER_LOCATIONS): 0 the widget's, 1 the parent's,
@@ -60,6 +61,7 @@ BORDER_LOCATIONS = {
     "outer": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "vkey": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "hkey": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
+    "thick": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
     "blank": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
 }
 VERTICAL_BARS = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", " ")
@@ -112,6 +114,40 @@ WIDGET_KEYS = {
         "ctrl+x",
         "ctrl+c",
         "ctrl+v",
+    ),
+    "code": (  # TextArea.BINDINGS (8.2): ctrl+e there puts the app's Export first in the footer
+        "up",
+        "down",
+        "left",
+        "right",
+        "ctrl+left",
+        "ctrl+right",
+        "home,ctrl+a",
+        "end,ctrl+e",
+        "pageup",
+        "pagedown",
+        "ctrl+shift+left",
+        "ctrl+shift+right",
+        "shift+home",
+        "shift+end",
+        "shift+up",
+        "shift+down",
+        "shift+left",
+        "shift+right",
+        "f6",
+        "f7",
+        "backspace",
+        "ctrl+w,ctrl+backspace,alt+backspace",
+        "delete,ctrl+d",
+        "alt+delete",
+        "ctrl+x,super+x",
+        "ctrl+c,super+c",
+        "ctrl+v",
+        "ctrl+u,super+backspace",
+        "ctrl+k",
+        "ctrl+shift+k",
+        "ctrl+z,super+z",
+        "ctrl+y,super+y",
     ),
 }
 APP_KEYS = (  # Textual's App bindings under every program's (none shown but the palette, which is drawn apart)
@@ -552,7 +588,8 @@ def editor_rules(node: L.Node, rules: dict[str, str], state: DrawState, *, focus
     """The pseudo-class rules of the editor's widgets that apply now (Tree:focus, Select:focus > SelectCurrent...)."""
     kind = node.kind
     if kind in {"tree", "checkbox", "code"} and focus:
-        rules["background-tint"] = TINT
+        if kind != "code":  # TextArea:focus changes its border only
+            rules["background-tint"] = TINT
         compact = isinstance(node.comp, K.Checkbox) and node.comp.compact  # `border: none !important`
         if kind != "tree" and not compact and "border" not in (node.comp.style if node.comp is not None else {}):
             rules["border"] = "tall $border"
@@ -1024,7 +1061,8 @@ def draw_input(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Re
             for i in range(min(len(comp.value), c.width)):
                 cells[i] = sel.cell(cells[i].char)
         at = min(len(comp.value), c.width - 1)
-        cur = Look(Colour.parse("$input-cursor-foreground"), Colour.parse("$input-cursor-background"))
+        flags = 0 if comp.value else cells[at].flags  # on the placeholder, its style stays under the cursor
+        cur = Look(Colour.parse("$input-cursor-foreground"), Colour.parse("$input-cursor-background"), flags)
         cells[at] = cur.cell(cells[at].char)
     grid.write(c.x, y, cells, clip)
 
