@@ -20,7 +20,8 @@ from fights.engine import playout as PO
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.ui.fight.keys import MAP
-from fights.ui.fight.text import is_self, out_label, risk_text
+from fights.present.map.describe import describe_cell
+from fights.ui.fight.text import is_self
 from fights.ui.mapview import (
     OVERLAYS,
     MapView,
@@ -480,35 +481,9 @@ class Board:
         return sub
 
     def describe_cell(self, cell: tuple[int, int], *, short: bool = False) -> str | None:
-        """What a cell of the map is, for the hover tooltip and the cursor's line.
-
-        What a cell of the map is, for the hover tooltip (and, `short`, the cursor's line under the map): the
-        feature as the fight sees it (an unrevealed trap is floor) with its cost and what it does, who stands or lies
-        there, and the objects on it.
-        """
-        e = R.shown_entry(self.fight.grid, cell, self.fight.traps)
-        if e is None:
-            return None
-        bits = []
-        floor = e["name"] == self.fight.grid.get("floor")
-        if not floor or not short:
-            name = e["name"] + terrain_mark(e)
-            if e["blocks"] and not e.get("cross"):
-                name += " (blocks)"
-            effects = [
-                f"{eff['when']}: {risk_text(eff)}"
-                for _, eff in R.live_effects(self.fight.grid, cell, known=True, state=self.fight.traps)
-            ]
-            bits.append(name + (f" — {'; '.join(effects)}" if effects and not short else ""))
-        for c in self.fight.chars:
-            if tuple(cell) in R.cells_of(c):
-                bits.append(c["name"] + out_label(c) + f" ({self.fight.side_label(c)})")
-            elif R.dead(c) and R.st(c).get("died_at") and tuple(R.st(c)["died_at"]) == tuple(cell):
-                bits.append(f"{c['name']}'s body")
-        objs = [o["name"] for o in self.fight.session.state.ground if o.get("at") and tuple(o["at"]) == tuple(cell)]
-        if objs:
-            bits.append("on the ground: " + ", ".join(objs))
-        return (" · " if short else "\n").join(bits) or None
+        """The words for a cell of the map: the hover tooltip (`short`: the cursor's line), from the fight's fields."""
+        f = self.fight
+        return describe_cell(f.grid, cell, f.chars, f.session.state.ground, f.traps, f.side_label, short=short)
 
     def map_overlay(self, actor: dict | None, chars: list) -> Callable[[tuple[int, int]], Look | None] | None:
         """The map's overlay hook for the active overlays (O).

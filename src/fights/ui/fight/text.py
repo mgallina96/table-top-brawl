@@ -15,6 +15,7 @@ from fights.engine.steps import query as Q
 from fights.engine.steps.requires import FLAGS as REQUIRES_FLAGS
 from fights.engine.steps.requires import groups_text
 from fights.engine.vocab import STATS
+from fights.present.map.describe import out_label, risk_text  # re-exported: the fight screen's names
 from fights.ui.mapview import standing
 
 SELF = "__self__"
@@ -61,28 +62,9 @@ def obj_label(o: dict) -> str:
     return " ".join(bits)
 
 
-def out_label(c: dict) -> str:
-    """What the roster adds after the name of a fighter who is out: " (dead)", " (unconscious)", " (down)"."""
-    if R.dead(c):
-        return " (dead)"
-    if standing(c):
-        return ""
-    return " (unconscious)" if R.st(c)["hp"] > 0 else " (down)"
-
-
 def is_self(a: dict) -> bool:
     """The action targets its user."""
     return a.get("target", "opponent") == "self"
-
-
-def risk_text(eff: dict) -> str:
-    """A cell effect as the details say it: "AGI 6 or prone", "bleeding", "1d6 damage"."""
-    what = ", ".join(
-        [c for c, _ in R.cond_entries(eff.get("conditions", []))]
-        + ([f"{eff['damage']} damage"] if eff.get("damage") else [])
-    )
-    chk = eff.get("check")
-    return f"{chk['stat']} {chk['dc']} or {what}" if chk else what
 
 
 def terrain_risks(

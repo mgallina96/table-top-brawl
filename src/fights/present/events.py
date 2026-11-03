@@ -2,7 +2,8 @@
 
 Key names are Textual's (`enter`, `ctrl+q`, `question_mark`, a letter as itself), so a screen's binding table carries
 over as data. `target` is a component's id. A component's own events (`Highlighted`, `Selected`, `Toggled`,
-`Pressed`, `Changed`) come from its widget in Textual, from `fights.present.behave` in the other hosts.
+`Pressed`, `Changed`) come from its widget in Textual, from `fights.present.behave` in the other hosts; a map's
+(`MapPicked`, `MapCleared`, `FighterClicked`, `ZoneMarked`, `CellHovered`, `MotionDone`) from its `MapState`.
 """
 
 from __future__ import annotations
@@ -140,6 +141,55 @@ class Result:
     value: object = None
 
 
+@dataclass(frozen=True)
+class MapPicked:
+    """Map `target`: Enter on its cursor's shaded cell, or a click on a shaded cell."""
+
+    target: str
+    cell: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class MapCleared:
+    """Map `target`: Esc out of the detail view."""
+
+    target: str
+
+
+@dataclass(frozen=True)
+class FighterClicked:
+    """Map `target`: a click on a cell the cursor can't go to (a fighter there, say)."""
+
+    target: str
+    cell: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class ZoneMarked:
+    """Map `target`: a drag from corner `a` to corner `b` (while the map's drags mark a zone)."""
+
+    target: str
+    a: tuple[int, int]
+    b: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class CellHovered:
+    """Map `target`: the mouse is now over `cell` (None: it left the map's cells)."""
+
+    target: str
+    cell: tuple[int, int] | None
+
+
+@dataclass(frozen=True)
+class MotionDone:
+    """Map `target`: its motion ended (the last frame's time is up, or a key or a press finished it)."""
+
+    target: str
+
+
+MapEvent = MapPicked | MapCleared | FighterClicked | ZoneMarked | CellHovered | MotionDone
+
 Event = (
     Key
     | Click
@@ -157,4 +207,5 @@ Event = (
     | NodeToggled
     | Resized
     | Result
+    | MapEvent
 )
