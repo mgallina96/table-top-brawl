@@ -333,3 +333,124 @@ def flags_used(npcs: Sequence[Mapping]) -> tuple[list[str], list[str]]:
                 tested += [*needs.get("flags", []), *needs.get("not_flags", [])]
                 set_ += [e["flag"] for e in c.get("effects") or [] if e["effect"] == SET_FLAG]
     return list(dict.fromkeys(set_)), list(dict.fromkeys(tested))
+
+
+# --------------------------------------------------------------------------- a talk
+
+
+class Talk:
+    """One talk between a party fighter and an NPC: the node shown, its reply, what each choice would do, the log.
+
+    `chron` is the chronicle (its world, state and reveal()); `me` and `them` the two sides as traders (their sheets
+    and statuses as the place has them now); `npc_fid` the NPC's fighter id; `party` the party's names, `living` how
+    many are alive. The provider defaults to the tree; `warn` gets a bad reply's warning.
+    """
+
+    def __init__(
+        self,
+        chron: object,
+        npc: Mapping,
+        me: TR.Trader,
+        them: TR.Trader,
+        npc_fid: str,
+        party: Sequence[str],
+        *,
+        provider: Provider | None = None,
+        warn: Callable[[str], None] = lambda _w: None,
+    ) -> None:
+        """A talk with `npc` (its world record) at its dialogue's start."""
+        self.chron, self.npc, self.me, self.them, self.npc_fid = chron, npc, me, them, npc_fid
+        self.party = list(party)
+        self.tree = AuthoredProvider(npc.get("dialogue") or {"start": "", "nodes": []})
+        self.provider = provider or self.tree
+        self.warn = warn
+        self.at: str | None = self.tree.start
+        self.said: list[dict] = []
+        self.reply = self.ask()
+
+    def ctx(self) -> Ctx:
+        """The context of the node the talk is at."""
+        chron, npc = self.chron, self.npc
+        state, world = chron.state, chron.world  # type: ignore[attr-defined]
+        cur = state.get("current") or {}
+        shop = npc.get("shop") or {}
+        prices = NP.Prices.of(shop) if shop else None
+        carry = items_of(self.them.status)
+        return Ctx(
+            npc={
+                "id": npc["id"],
+                "name": npc["name"],
+                "attitude": npc.get("attitude"),
+                "fate": NP.fate(state, npc["id"]),
+                "pronoun": NP.pronoun(npc),
+                "carry": carry,
+                "stock": [s["object"] for s in shop.get("stock") or []],
+                "prices": {
+                    i["name"]: {"sell": prices.sell(v), "buy": prices.buy(v)}
+                    for i in carry
+                    if prices is not None and (v := (NP.template(i["name"]) or {}).get("value")) is not None
+                },
+            },
+            place={"id": cur.get("place"), "name": cur.get("name")},
+            night=state["clock"] % 2 == 1,
+            flags=list(state.get("flags") or []),
+            fighter={
+                "id": R.fid(self.me.sheet),
+                "name": self.me.name,
+                "money": R.money_carried(self.me.status),
+                "items": items_of(self.me.status),
+            },
+            party=self.party,
+            talk=list(self.said),
+            node=self.tree.node(self.at),
+            known={
+                "objects": {o["name"].lower() for o in R.common_objects()},
+                "places": set(world["places"]),
+                "nodes": set(self.tree.nodes),
+            },
+        )
+
+    def ask(self) -> dict:
+        """The provider's reply for the node the talk is at, validated (a bad one: silence())."""
+        return checked_reply(self.provider, self.ctx(), self.warn)
+
+    def sides(self) -> Sides:
+        """The two sides as play() takes them."""
+        return Sides(self.me, self.them, self.npc, self.npc_fid, len(self.party), self.chron.reveal)  # type: ignore[attr-defined]
+
+    def choices(self) -> list[tuple[dict, str | None]]:
+        """The reply's choices, each with why it can't be taken (None: it can)."""
+        out = []
+        for c in self.reply["choices"]:
+            got = play(c, self.sides())
+            out.append((c, got if isinstance(got, str) else None))
+        return out
+
+    def take(self, k: int) -> tuple[dict, Played | str]:
+        """Choice `k` played (nothing written): the choice and what it did, or why it can't be taken."""
+        c = self.reply["choices"][k]
+        return c, play(c, self.sides())
+
+    def fields(self, c: Mapping, played: Played) -> dict:
+        """The `talk` entry's fields for choice `c` played."""
+        return {
+            "fighter": R.fid(self.me.sheet),
+            "who": self.me.name,
+            "npc": self.npc["id"],
+            "whom": self.npc["name"],
+            "node": self.at,
+            "line": self.reply["line"],
+            "choice": c["text"],
+            "effects": played.results,
+        }
+
+    def go_on(self, c: Mapping, played: Played) -> bool:
+        """After choice `c`: the next node asked for (True), or the talk is over (False). The statuses carried on."""
+        self.said.append({"line": self.reply["line"], "choice": c["text"]})
+        self.me.status, self.them.status = played.fighter, played.npc
+        if played.ends or not c.get("go"):
+            self.at = None
+            return False
+        self.at = c["go"]
+        self.reply = self.ask()
+        return True

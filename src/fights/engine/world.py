@@ -817,7 +817,7 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
         _apply_talk(s, entry)
     elif op == HAGGLE:
         if s["current"] is not None:
-            s["current"].setdefault("haggled", {})[entry["npc"]] = bool(entry.get("met"))
+            s["current"].setdefault("haggled", {})[entry["npc"]] = bool(entry.get("met_dc"))
     elif op == LEAVE_PLACE:
         _apply_leave_place(s, entry)
     elif op == RECONCILE:
@@ -1676,7 +1676,7 @@ class Chronicle(T.RunState):
         roll = dice.roll("haggle", sheet, "1d10")
         total = roll + sheet["stats"]["WIT"]
         dc = shop.get("haggle_dc", S.HAGGLE_DC_DEFAULT)
-        return {"roll": roll, "total": total, "dc": dc, "met": total >= dc}
+        return {"roll": roll, "total": total, "dc": dc, "met_dc": total >= dc}
 
     def haggle(self, fighter: str, npc: str, **fields: object) -> tuple[dict | None, str | None]:
         """A haggle by `fighter` with the shopkeeper `npc` in the place in progress: (the entry written, or why not)."""
@@ -1846,7 +1846,6 @@ class Chronicle(T.RunState):
             (last["op"] == BRAWL, PC.BEGUN),
             (bool(last.get("encounter")) or bool(last.get("met")), ENCOUNTERED),
             (last["op"] == TALK and bool(spoke), SPOKEN),
-            (bool(last.get("encounter")), ENCOUNTERED),
             (last["op"] not in UNDOABLE, FIXED),
             (last["op"] == ENTER and self.state["current"] is not None and self.place_begun(), BEGUN),
         )
@@ -2130,7 +2129,7 @@ def _told_peace(row: dict) -> str | None:
     if op == UNLOCK:
         key = "unlocks" if row.get("opened") else "lock_holds"
     if op == HAGGLE:
-        key = "haggled" if row.get("met") else "no_deal"
+        key = "haggled" if row.get("met_dc") else "no_deal"
     if key is None:
         return None
     words = TOLD[key].format(
