@@ -3,10 +3,10 @@
     uv run python -m fights.web.theme      # writes web/client/src/theme.css and src/fights/web/theme.json
 
 A build-time tool, not part of the server: it starts no app, asks an unmounted Textual `App` with the `textual-dark`
-theme for its CSS variables (`App.get_css_variables()`) and keeps only the tokens the panes use (TOKENS). The CSS
-file is the client's (`--name: #rrggbb` on :root); the JSON is the server's copy, which spans.py reads to resolve a
-pane's default colours and `dim` the way Textual does. It is the one module of fights.web that imports Textual
-(tests/test_layout.py allows it). Spike code: waves 1 to 3 reshape it.
+theme for its CSS variables (`App.get_css_variables()`). The CSS file is the client's (`--name: #rrggbb` on :root,
+the TOKENS the page itself uses); the JSON is the server's copy: `tokens`, and `variables` (every variable, which
+`fights.present.render` reads to draw the widgets as Textual's default CSS does). It is the one module of
+fights.web that imports Textual (tests/test_layout.py allows it).
 """
 
 from __future__ import annotations
@@ -35,13 +35,18 @@ CSS_PATH = paths.ROOT / "web" / "client" / "src" / "theme.css"
 JSON_PATH = Path(__file__).resolve().parent / "theme.json"
 
 
-def tokens() -> dict[str, str]:
-    """The kept tokens of `textual-dark` as Textual resolves them (`#RRGGBB`, `#RRGGBBAA` with an alpha)."""
+def all_variables() -> dict[str, str]:
+    """Every CSS variable of `textual-dark` as Textual resolves it (`#RRGGBB`, `#RRGGBBAA`, `auto 87%`, a style)."""
     from textual.app import App  # noqa: PLC0415  build time only: the server never imports Textual
 
     app = App()
     app.theme = THEME
-    found = app.get_css_variables()
+    return dict(sorted(app.get_css_variables().items()))
+
+
+def tokens() -> dict[str, str]:
+    """The kept tokens of `textual-dark` (the client's CSS), as Textual resolves them."""
+    found = all_variables()
     return {k: found[k] for k in TOKENS}
 
 
@@ -57,7 +62,9 @@ def main() -> int:
     values = tokens()
     CSS_PATH.write_text(css(values), encoding="utf-8", newline="\n")
     JSON_PATH.write_text(
-        json.dumps({"theme": THEME, "tokens": values}, indent=2) + "\n", encoding="utf-8", newline="\n"
+        json.dumps({"theme": THEME, "tokens": values, "variables": all_variables()}, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     print(CSS_PATH)  # noqa: T201  the build tool says what it wrote
     print(JSON_PATH)  # noqa: T201  the build tool says what it wrote

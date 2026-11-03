@@ -22,6 +22,7 @@ from textual.actions import SkipAction
 
 from fights import fight as F
 from fights.engine import settings as SET
+from fights.present import layout as L
 from fights.present.start import screens as PS
 
 # the menu's data, re-exported from where it lived before the presenters (FS.saved_runs(), FS.Choice, ...)
@@ -82,11 +83,11 @@ class StartApp(PresenterApp):
 
     HELP_GROUP = PS.StartMenu.HELP_GROUP
     BINDINGS: ClassVar[list[BindingType]] = [textual_binding(b) for b in PS.StartMenu.BINDINGS]
-    CSS = """
-    .pane { border: round $secondary; padding: 0 1; }
-    .pane:focus, .pane:focus-within { border: round $warning; }
-    * { scrollbar-size-vertical: 1; }
-    """
+    CSS = f"""
+    .pane {{ border: {L.PANE_STYLE["border"]}; padding: {L.PANE_STYLE["padding"]}; }}
+    .pane:focus, .pane:focus-within {{ border: {L.PANE_FOCUS_BORDER}; }}
+    * {{ scrollbar-size-vertical: {L.SCROLLBAR_SIZE}; }}
+    """  # the layout engine's host CSS (fights.present.layout), so the web host lays out and draws the same
 
     def __init__(
         self,

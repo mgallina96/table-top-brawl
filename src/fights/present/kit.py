@@ -3,8 +3,10 @@
 A presenter's `view()` returns a `Root` holding components, each with an id (the host finds its widget by it) and its
 layout as a small subset of Textual CSS (`STYLE_KEYS`), which the Textual adapter applies as a stylesheet keyed by id.
 Containers: `Row`, `Column` and `Pane` (a border, a title and the panel key shown in it). Leaves: `Static` (Rich text),
-`Button`, `OptionList`, `SelectionList`, `Input`, `Header` and `Footer`. The interactive components' state (the
-highlighted option, the ticked ones, a field's value) is part of them: the presenter holds it and the view says it.
+`Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer` and `MapCells` (a map the web client draws on a
+canvas). A component with the class `exact` is painted by the web client glyph by glyph on the cell grid. The
+interactive components' state (the highlighted option, the ticked ones, a field's value) is part of them: the
+presenter holds it and the view says it.
 """
 
 from __future__ import annotations
@@ -242,6 +244,18 @@ class Header(Component):
 
     title: str | None = None
     sub_title: str | None = None
+
+
+@dataclass
+class MapCells(Component):
+    """A map the web client draws on a canvas: rows of cells `[glyph, fg, bg, flags]`, two characters a cell.
+
+    The cells start `offset` (characters, lines) into the component's content; the host sends them with its map
+    region. A click on it is a Click with the cell (characters, lines inside the content).
+    """
+
+    cells: list = field(default_factory=list)
+    offset: tuple[int, int] = (0, 0)
 
 
 @dataclass
