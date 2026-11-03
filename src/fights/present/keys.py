@@ -7,7 +7,8 @@ shown in the pane's border (`title_with_key()`).
 
 `route()` is the order Textual sends a key in, for the hosts without Textual: the priority bindings (the program's,
 then the presenter's), the focused component's own keys (`fights.present.behave`; a text field takes every printable
-key, and Esc leaves it for its pane), the presenter's bindings, the program's, then Tab and shift+Tab.
+key, and Esc leaves it for its pane), the bindings of the panes holding it (`Pane.bindings`, the innermost first), the
+presenter's bindings, the program's, then Tab and shift+Tab.
 """
 
 from __future__ import annotations
@@ -147,6 +148,21 @@ def binding_for(bindings: Iterable[Binding], key: str, *, priority: bool | None 
     return next((b for b in bindings if key in b.keys and (priority is None or b.priority == priority)), None)
 
 
+def scoped_binding(presenter: Presenter, component: K.Component, key: str) -> Binding | None:
+    """The binding on `key` of the innermost pane holding `component` that binds it, or None.
+
+    A pane's bindings act while the focus is inside it, the innermost first (a Textual widget's own BINDINGS).
+    """
+    root = presenter.view()
+    up = K.parents(root)
+    node = K.find(root, component.id) if component.id else None
+    while node is not None:
+        if isinstance(node, K.Pane) and (b := binding_for(node.bindings, key)) is not None:
+            return b
+        node = up.get(id(node))
+    return None
+
+
 def route(  # noqa: PLR0911  one return per step of Textual's order
     presenter: Presenter, app_bindings: Iterable[Binding], key: str, page: int = BH.DEFAULT_PAGE
 ) -> str | bool:
@@ -165,10 +181,13 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
         if isinstance(component, K.Input) and key == ESCAPE:
             presenter.leave_field()
             return True
-        answer = BH.answer(component, key, page)
+        answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""))
         if answer is not None:
             for event in answer:
                 presenter.handle(event)
+            return True
+        if (scoped := scoped_binding(presenter, component, key)) is not None:
+            presenter.run_action(scoped.action)
             return True
     if binding_for(presenter.BINDINGS, key) is not None:
         presenter.handle(EV.Key(key))

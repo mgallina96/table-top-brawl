@@ -4,7 +4,9 @@ A presenter's `view()` returns a `Root` holding components, each with an id (the
 layout as a small subset of Textual CSS (`STYLE_KEYS`), which the Textual adapter applies as a stylesheet keyed by id.
 Containers: `Row`, `Column` and `Pane` (a border, a title and the panel key shown in it). Leaves: `Static` (Rich text),
 `Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer` and `MapCells` (a map the web client draws on a
-canvas). A component with the class `exact` is painted by the web client glyph by glyph on the cell grid. The
+canvas). The editor's (`web-editor-records`): `Grid`, `Select`, `Checkbox`, `Tree`, `Tabs`, `Switcher`,
+`Collapsible`, `CodeEditor` and `Native` (a native widget's slot in Textual); any component may carry a tooltip.
+A component with the class `exact` is painted by the web client glyph by glyph on the cell grid. The
 interactive components' state (the highlighted option, the ticked ones, a field's value) is part of them: the
 presenter holds it and the view says it.
 """
@@ -31,6 +33,7 @@ STYLE_KEYS = frozenset(
         "margin",
         "padding",
         "align",
+        "content-align",
         "text-align",
         "dock",
         "display",
@@ -38,6 +41,10 @@ STYLE_KEYS = frozenset(
         "background",
         "text-style",
         "border",
+        "layout",
+        "grid-size",
+        "grid-columns",
+        "grid-gutter",
     }
 )
 PANE_CLASS = "pane"  # the class a pane's widget carries: the app's stylesheet draws its border and its focus
@@ -52,11 +59,12 @@ def check_style(style: dict[str, str], where: str) -> None:
 
 @dataclass
 class Component:
-    """What every component has: an id (None: the host never needs to find it), its style and its classes."""
+    """What every component has: an id (None: the host never needs to find it), its style, classes and tooltip."""
 
     id: str | None = field(default=None, kw_only=True)
     style: dict[str, str] = field(default_factory=dict, kw_only=True)
     classes: str = field(default="", kw_only=True)
+    tooltip: str | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         """Check the style against the subset."""
@@ -66,6 +74,11 @@ class Component:
     def children(self) -> tuple[Component, ...]:
         """The components inside this one (none for a leaf)."""
         return ()
+
+    @property
+    def shown_children(self) -> tuple[Component, ...]:
+        """The components inside that are drawn now (a switcher's current one, an open section's body)."""
+        return self.children
 
     @property
     def focusable(self) -> bool:
@@ -87,12 +100,14 @@ class Container(Component):
         id: str | None = None,  # noqa: A002  a component is found by its id, as a Textual widget is
         style: dict[str, str] | None = None,
         classes: str = "",
+        tooltip: str | None = None,
     ) -> None:
-        """The container of `items`, with its id, style and classes."""
+        """The container of `items`, with its id, style, classes and tooltip."""
         self.items = tuple(items)
         self.id = id
         self.style = dict(style or {})
         self.classes = classes
+        self.tooltip = tooltip
         self.__post_init__()
 
     def __repr__(self) -> str:
@@ -117,6 +132,10 @@ class Column(Container):
     """Components one under the other (Textual's Vertical)."""
 
 
+class Grid(Container):
+    """Components in a grid (Textual's Grid): `grid-size`, `grid-columns` and `grid-gutter` in its style."""
+
+
 @dataclass
 class Pane(Component):
     """A bordered pane: `title` and the panel `key` in its border, holding `body`.
@@ -130,6 +149,7 @@ class Pane(Component):
     key: str = ""
     body: tuple[Component, ...] = ()
     scroll: bool = False
+    bindings: tuple = ()  # keys.Binding rows that act while the focus is inside the pane (a widget's BINDINGS)
     classes: str = field(default=PANE_CLASS, kw_only=True)
 
     @property
@@ -225,17 +245,231 @@ class SelectionList(OptionList):
     selected: tuple[str, ...] = ()
 
 
+INTEGER = "integer"  # an Input's type that takes only what Textual's integer Input takes
+
+
 @dataclass
 class Input(Component):
-    """A one-line text field: its value and the placeholder shown while it is empty."""
+    """A one-line text field: its value, the placeholder shown while it is empty, and its `type` (text or integer)."""
 
     value: str = ""
     placeholder: str = ""
+    type: str = "text"
 
     @property
     def focusable(self) -> bool:
         """A field takes the focus."""
         return True
+
+
+BLANK = ""  # a Select's value while nothing is picked (its prompt shows)
+
+
+@dataclass
+class Select(Component):
+    """A choice (Textual's Select): `options` as (label, value), the `value` (BLANK: none), its prompt.
+
+    Also whether blank is allowed, and whether its overlay is open (`expanded`; the overlay's highlight is in the
+    presenter's state).
+    """
+
+    options: tuple[tuple[str, str], ...] = ()
+    value: str = BLANK
+    prompt: str = "Select"
+    allow_blank: bool = True
+    expanded: bool = False
+
+    @property
+    def focusable(self) -> bool:
+        """A choice takes the focus."""
+        return True
+
+    @property
+    def overlay(self) -> tuple[Option, ...]:
+        """The options its overlay lists: the prompt first when blank is allowed (Textual's), then each option."""
+        head = (Option(BLANK, self.prompt),) if self.allow_blank else ()
+        return head + tuple(Option(value, label) for label, value in self.options)
+
+    @property
+    def label(self) -> str:
+        """What it shows closed: the picked option's label, else the prompt."""
+        return next((lab for lab, value in self.options if value == self.value), self.prompt)
+
+
+@dataclass
+class Checkbox(Component):
+    """A tick box with a label (drawn as the editor's `Tick`); `enter`, `space` or a click toggles it."""
+
+    label: str = ""
+    value: bool = False
+
+    @property
+    def focusable(self) -> bool:
+        """A tick box takes the focus."""
+        return True
+
+
+@dataclass
+class TreeNode:
+    """One node of a tree: its id (stable across rebuilds), its Rich label, its children, open or not.
+
+    `allow_expand` None: a node with children can open (Textual's `add()`), one without can't (`add_leaf()`).
+    """
+
+    id: str
+    label: Text | str
+    children: tuple[TreeNode, ...] = ()
+    expanded: bool = False
+    allow_expand: bool | None = None
+
+    @property
+    def can_expand(self) -> bool:
+        """Whether the node opens and closes."""
+        return bool(self.children) if self.allow_expand is None else self.allow_expand
+
+
+@dataclass
+class Tree(Component):
+    """A tree (Textual's Tree): its top nodes (the root hidden, as `show_root=False`), the cursor's node id."""
+
+    nodes: tuple[TreeNode, ...] = ()
+    cursor: str | None = None
+
+    @property
+    def focusable(self) -> bool:
+        """A tree takes the focus."""
+        return True
+
+    def lines(self) -> list[tuple[TreeNode, TreeNode | None]]:
+        """The shown nodes in order, each with its parent (None: a top node)."""
+        out: list[tuple[TreeNode, TreeNode | None]] = []
+
+        def visit(nodes: tuple[TreeNode, ...], parent: TreeNode | None) -> None:
+            for n in nodes:
+                out.append((n, parent))
+                if n.expanded and n.can_expand:
+                    visit(n.children, n)
+
+        visit(self.nodes, None)
+        return out
+
+    def node(self, nid: str) -> TreeNode | None:
+        """The node `nid` anywhere in the tree (shown or not), or None."""
+        stack = list(self.nodes)
+        while stack:
+            n = stack.pop()
+            if n.id == nid:
+                return n
+            stack.extend(n.children)
+        return None
+
+
+@dataclass
+class TabPane:
+    """One tab of a `Tabs`: its id, its label and what it holds."""
+
+    id: str
+    label: str
+    body: tuple[Component, ...] = ()
+
+
+@dataclass
+class Tabs(Component):
+    """Tabbed content (Textual's TabbedContent): the panes and the active one's id; only the active pane is drawn."""
+
+    panes: tuple[TabPane, ...] = ()
+    active: str | None = None
+
+    @property
+    def children(self) -> tuple[Component, ...]:
+        """Every pane's components."""
+        return tuple(c for p in self.panes for c in p.body)
+
+    @property
+    def shown_children(self) -> tuple[Component, ...]:
+        """The active pane's components."""
+        return next((p.body for p in self.panes if p.id == self.active_id), ())
+
+    @property
+    def active_id(self) -> str | None:
+        """The active pane's id (the first when none is named)."""
+        return self.active if self.active is not None else (self.panes[0].id if self.panes else None)
+
+    @property
+    def focusable(self) -> bool:
+        """The tab bar takes the focus."""
+        return True
+
+
+@dataclass
+class Switcher(Component):
+    """A content switcher (Textual's ContentSwitcher): its children by id, only the `current` one drawn."""
+
+    body: tuple[Component, ...] = ()
+    current: str | None = None
+
+    @property
+    def children(self) -> tuple[Component, ...]:
+        """Every child."""
+        return self.body
+
+    @property
+    def shown_children(self) -> tuple[Component, ...]:
+        """The current child."""
+        return tuple(c for c in self.body if c.id == self.current)
+
+
+@dataclass
+class Collapsible(Component):
+    """A section (Textual's Collapsible): its title (which takes the focus), collapsed or not, its body."""
+
+    title: str = ""
+    collapsed: bool = True
+    body: tuple[Component, ...] = ()
+
+    @property
+    def children(self) -> tuple[Component, ...]:
+        """The body."""
+        return self.body
+
+    @property
+    def shown_children(self) -> tuple[Component, ...]:
+        """The body while open."""
+        return () if self.collapsed else self.body
+
+    @property
+    def focusable(self) -> bool:
+        """Its title takes the focus."""
+        return True
+
+
+@dataclass
+class CodeEditor(Component):
+    """A code text (Textual's TextArea; the web client's CodeMirror): its text, the text's version, the tab key's use.
+
+    The version goes up whenever the presenter sets a new text, so a host drops an edit made on an older one.
+    """
+
+    text: str = ""
+    version: int = 0
+    language: str | None = None
+    tab_behavior: str = "indent"
+
+    @property
+    def focusable(self) -> bool:
+        """The text takes the focus."""
+        return True
+
+
+@dataclass
+class Native(Component):
+    """A slot the Textual adapter fills with the native widget its app registered as `name`, kept across redraws.
+
+    The hosts without Textual show `text` there.
+    """
+
+    name: str = ""
+    text: str = ""
 
 
 @dataclass
@@ -275,7 +509,7 @@ def shown_walk(root: Component) -> Iterator[Component]:
     if not root.shown:
         return
     yield root
-    for child in root.children:
+    for child in root.shown_children:
         yield from shown_walk(child)
 
 

@@ -8,7 +8,10 @@
     h.find("menu").highlighted                     # the view, a component by id
     h.message, h.notifications, h.presenter        # the message line, the toasts, the presenter on top
     h.advance(1.5)                                 # the clock: timers fall due only here
-    h.run_workers()                                # workers run only here, their results as events
+    h.run_workers()                                # workers run only here: their progress, then their results
+    h.set_field("cost", "4"); h.pick("stat", "STR") # a field's value, a choice's option, as their widgets report them
+    h.tree_to("tree", "action:common:jab")         # a tree's cursor to a node by id (its ancestors opened first)
+    h.edit_code("json", 10, 11, "2")               # a code editor's text edited as the web client's edits are
     h.exited, h.return_value                       # what the app ended with
 
 The screen stack is a list: a push attaches the new presenter and calls its `mounted()`, a pop hands its value to the
@@ -52,6 +55,7 @@ class _Worker:
     name: str
     fn: object
     owner: Presenter
+    progress: bool = False
 
 
 class HarnessContext:
@@ -69,8 +73,9 @@ class HarnessContext:
     def exit(self, value=None) -> None:
         self.h.exited, self.h.return_value = True, value
 
-    def notify(self, text, severity=INFO) -> None:
+    def notify(self, text, severity=INFO, timeout=None) -> None:
         self.h.notifications.append((text, severity))
+        self.h.timeouts.append(timeout)
 
     def say(self, text) -> None:
         self.presenter.message = text
@@ -82,8 +87,8 @@ class HarnessContext:
     def cancel(self, name) -> None:
         self.h.timers = [t for t in self.h.timers if not (t.name == name and t.owner is self.presenter)]
 
-    def run_worker(self, fn, name) -> None:
-        self.h.workers.append(_Worker(name, fn, self.presenter))
+    def run_worker(self, fn, name, *, progress=False) -> None:
+        self.h.workers.append(_Worker(name, fn, self.presenter, progress))
 
     def show_keys(self) -> None:
         self.h.show_keys()
@@ -104,6 +109,7 @@ class Harness:
     size: tuple[int, int] = (160, 45)
     stack: list[_Frame] = field(default_factory=list)
     notifications: list[tuple[str, str]] = field(default_factory=list)
+    timeouts: list[float | None] = field(default_factory=list)  # each notification's timeout (None: the default)
     timers: list[_Timer] = field(default_factory=list)
     workers: list[_Worker] = field(default_factory=list)
     now: float = 0.0
@@ -249,6 +255,46 @@ class Harness:
         if index != comp.highlighted:
             self.presenter.handle(EV.Highlighted(cid, option, index))
 
+    def set_field(self, cid: str, value: str) -> None:
+        """Set field (or code editor) `cid` to `value`, as its widget reports a change (none when it holds it)."""
+        comp = self.find(cid)
+        assert isinstance(comp, (K.Input, K.CodeEditor)), f"{cid!r} is not a field"
+        if (comp.value if isinstance(comp, K.Input) else comp.text) != value:
+            self.presenter.handle(EV.Changed(cid, value))
+
+    def pick(self, cid: str, value: str) -> None:
+        """Pick option `value` of choice `cid` (K.BLANK: clear it), as Textual's Select reports it."""
+        comp = self.find(cid)
+        assert isinstance(comp, K.Select), f"{cid!r} is not a choice"
+        assert value == K.BLANK or value in [v for _, v in comp.options], f"no option {value!r} in {cid!r}"
+        if comp.value != value:
+            self.presenter.handle(EV.Changed(cid, value))
+
+    def tick(self, cid: str, *, on: bool = True) -> None:
+        """Tick (or untick) tick box `cid`."""
+        comp = self.find(cid)
+        assert isinstance(comp, K.Checkbox), f"{cid!r} is not a tick box"
+        if comp.value != on:
+            self.presenter.handle(EV.Toggled(cid, cid, on))
+
+    def tree_to(self, cid: str, node: str) -> None:
+        """Move tree `cid`'s cursor onto `node` (its closed ancestors opened first), as Textual's Tree reports it."""
+        comp = self.find(cid)
+        assert isinstance(comp, K.Tree), f"{cid!r} is not a tree"
+        path = tree_path(comp.nodes, node)
+        assert path is not None, f"no node {node!r} in {cid!r}"
+        for anc in path[:-1]:
+            if not anc.expanded:
+                self.presenter.handle(EV.NodeToggled(cid, anc.id, expanded=True))
+        if comp.cursor != node:
+            self.presenter.handle(EV.NodeHighlighted(cid, node))
+
+    def edit_code(self, cid: str, start: int, end: int, insert: str) -> None:
+        """Replace characters `start`..`end` of code editor `cid`'s text with `insert` (the client's `edit`)."""
+        comp = self.find(cid)
+        assert isinstance(comp, K.CodeEditor), f"{cid!r} is not a code editor"
+        self.presenter.handle(EV.Changed(cid, comp.text[:start] + insert + comp.text[end:]))
+
     def title(self, cid: str) -> str | None:
         """The border title of the pane drawn as (or with id) `cid`."""
         for c in K.walk(self.view()):
@@ -283,10 +329,24 @@ class Harness:
         ran = 0
         while self.workers:
             w = self.workers.pop(0)
+
+            def post(value, w=w) -> None:
+                w.owner.handle(EV.WorkerProgress(w.name, value))
+
             try:
-                result, error = w.fn(), None
+                result, error = (w.fn(post) if w.progress else w.fn()), None
             except Exception as e:  # noqa: BLE001  a worker's error is its event
                 result, error = None, e
             w.owner.handle(EV.WorkerDone(w.name, result, error))
             ran += 1
         return ran
+
+
+def tree_path(nodes: tuple[K.TreeNode, ...], nid: str) -> list[K.TreeNode] | None:
+    """The nodes from a top node down to `nid`, or None."""
+    for n in nodes:
+        if n.id == nid:
+            return [n]
+        if (below := tree_path(n.children, nid)) is not None:
+            return [n, *below]
+    return None

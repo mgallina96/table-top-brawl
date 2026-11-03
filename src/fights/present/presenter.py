@@ -42,8 +42,8 @@ class Context(Protocol):
     def exit(self, value: object = None) -> None:
         """End the app, which returns `value`."""
 
-    def notify(self, text: str, severity: str = INFO) -> None:
-        """A toast: `text`, with `severity` (INFO, WARNING or ERROR)."""
+    def notify(self, text: str, severity: str = INFO, timeout: float | None = None) -> None:
+        """A toast: `text`, with `severity` (INFO, WARNING or ERROR), for `timeout` s (None: the default)."""
 
     def say(self, text: str) -> None:
         """Put `text` on the screen's message line."""
@@ -54,8 +54,12 @@ class Context(Protocol):
     def cancel(self, name: str) -> None:
         """Drop the timer `name` (none: nothing happens)."""
 
-    def run_worker(self, fn: Callable[[], object], name: str) -> None:
-        """Run `fn` off the screen; its result (or error) comes back as a WorkerDone(name) event."""
+    def run_worker(self, fn: Callable[..., object], name: str, *, progress: bool = False) -> None:
+        """Run `fn` off the screen; its result (or error) comes back as a WorkerDone(name) event.
+
+        With `progress`, `fn` is called with a `post(value)` function: each value comes back as a
+        WorkerProgress(name, value) event, in order, before the WorkerDone.
+        """
 
     def show_keys(self) -> None:
         """The keys screen: this presenter's keys, then the program's."""
@@ -77,6 +81,9 @@ class Presenter:
         self.highlighted: dict[str, int | None] = {}
         self.selected: dict[str, list[str]] = {}
         self.values: dict[str, str] = {}
+        self.cursors: dict[str, str | None] = {}  # each tree's cursor node
+        self.expanded: dict[str, set[str]] = {}  # each tree's open nodes
+        self.opened: dict[str, bool] = {}  # each section's (open: True) and choice's overlay (open: True)
         self.size: tuple[int, int] | None = None
 
     # ------------------------------------------------------------------ the host's side
@@ -120,6 +127,16 @@ class Presenter:
                 self.on_timer(event)
             case EV.WorkerDone():
                 self.on_worker_done(event)
+            case EV.WorkerProgress():
+                self.on_worker_progress(event)
+            case EV.NodeHighlighted(target, node):
+                self.cursors[target] = node
+                self.on_node_highlighted(event)
+            case EV.NodeSelected():
+                self.on_node_selected(event)
+            case EV.NodeToggled(target, node, expanded):
+                self.record_toggle(target, node, expanded=expanded)
+                self.on_node_toggled(event)
             case EV.Resized(cols, rows):
                 self.size = (cols, rows)
             case EV.Result():
@@ -151,6 +168,33 @@ class Presenter:
     def on_worker_done(self, event: EV.WorkerDone) -> None:
         """A worker finished."""
 
+    def on_worker_progress(self, event: EV.WorkerProgress) -> None:
+        """A worker run with progress posted a value."""
+
+    def on_node_highlighted(self, event: EV.NodeHighlighted) -> None:
+        """A tree's cursor moved (already recorded in `cursors`)."""
+
+    def on_node_selected(self, event: EV.NodeSelected) -> None:
+        """A tree's node was selected."""
+
+    def on_node_toggled(self, event: EV.NodeToggled) -> None:
+        """A tree's node, a section or a choice's overlay opened or closed (already recorded)."""
+
+    def record_toggle(self, target: str, node: str, *, expanded: bool) -> None:
+        """Record a NodeToggled: a tree's node in `expanded`, a section's or a choice's state in `opened`."""
+        if node:
+            opened = self.expanded.setdefault(target, set())
+            if expanded:
+                opened.add(node)
+            else:
+                opened.discard(node)
+        else:
+            self.opened[target] = expanded
+
+    def ticked(self, cid: str) -> bool:
+        """Whether tick box `cid` is ticked (its Toggled events recorded in `selected`)."""
+        return cid in self.selected.get(cid, ())
+
     def on_result(self, event: EV.Result) -> None:
         """A pushed screen answered (pushed with a token)."""
 
@@ -164,9 +208,13 @@ class Presenter:
         binding = KY.binding_for(self.BINDINGS, key)
         if binding is None:
             return False
-        name, args = KY.parse_action(binding.action)
-        getattr(self, f"action_{name}")(*args)
+        self.run_action(binding.action)
         return True
+
+    def run_action(self, action: str) -> None:
+        """Run `action` (`name(args)`): this presenter's `action_<name>`."""
+        name, args = KY.parse_action(action)
+        getattr(self, f"action_{name}")(*args)
 
     def focused_component(self) -> K.Component | None:
         """The component with the focus, or None."""
@@ -207,10 +255,13 @@ class Presenter:
         else:
             self.ctx.say(text)
 
-    def notify(self, text: str, severity: str = INFO) -> None:
-        """A toast."""
+    def notify(self, text: str, severity: str = INFO, timeout: float | None = None) -> None:
+        """A toast (`timeout`: its seconds on screen; None: the host's default)."""
         if self.ctx is not None:
-            self.ctx.notify(text, severity)
+            if timeout is None:
+                self.ctx.notify(text, severity)
+            else:
+                self.ctx.notify(text, severity, timeout)
 
     def panel_title(self, index: int, **kw: str) -> str:
         """The border title of `PANELS[index]` (keywords: title_with_key()'s)."""

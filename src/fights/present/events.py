@@ -92,6 +92,39 @@ class WorkerDone:
 
 
 @dataclass(frozen=True)
+class WorkerProgress:
+    """The worker `name` posted `value` while it runs (a worker run with progress; before its WorkerDone)."""
+
+    name: str
+    value: object = None
+
+
+@dataclass(frozen=True)
+class NodeHighlighted:
+    """Tree `target`'s cursor moved onto node `node` (its id)."""
+
+    target: str
+    node: str
+
+
+@dataclass(frozen=True)
+class NodeSelected:
+    """Tree `target`'s node `node` was selected (Enter or a click on its label)."""
+
+    target: str
+    node: str
+
+
+@dataclass(frozen=True)
+class NodeToggled:
+    """Tree `target`'s node `node` opened (`expanded`) or closed; a section or a choice's overlay (`node` "") too."""
+
+    target: str
+    node: str
+    expanded: bool
+
+
+@dataclass(frozen=True)
 class Resized:
     """The screen is now `cols` x `rows` cells."""
 
@@ -108,5 +141,20 @@ class Result:
 
 
 Event = (
-    Key | Click | Highlighted | Selected | Toggled | Pressed | Changed | Focused | Timer | WorkerDone | Resized | Result
+    Key
+    | Click
+    | Highlighted
+    | Selected
+    | Toggled
+    | Pressed
+    | Changed
+    | Focused
+    | Timer
+    | WorkerDone
+    | WorkerProgress
+    | NodeHighlighted
+    | NodeSelected
+    | NodeToggled
+    | Resized
+    | Result
 )
