@@ -33,11 +33,11 @@
 
 ## 2. The fight's logic out of Textual
 
-- [ ] 2.1 (part 1: the helpers moved and re-exported; `FightSetup` and the split of `_main_fight()`, `run_scenario()`, `_main_scenario()`, `main_picker()` left) The setup: `fights.present.fight.setup` (`FightSetup` and the command line's paths: `_main_fight()`,
+- [x] 2.1 (part 2: FightSetup, fight_setup(), scenario_fight_setup(), scenario_file(), picker_entries(), web_setup()) (part 1: the helpers moved and re-exported; `FightSetup` and the split of `_main_fight()`, `run_scenario()`, `_main_scenario()`, `main_picker()` left) The setup: `fights.present.fight.setup` (`FightSetup` and the command line's paths: `_main_fight()`,
   `run_scenario()`, `_main_scenario()`, `main_picker()`, their helpers, `scenario_setup()`, `load_settings()`,
   `misfits()`, ...) and `fights.present.scenario` (`scenario_map()`, `scenario_briefing()`, `bottom_rows()`, ...);
   `fight.py` builds a setup and runs `FightApp(**setup)`; everything re-exported from `fights.fight`
-- [ ] 2.2 (part 1: `text.py`, `layout.py`, `keys.py` and the roster's drawing moved; `board`, `turn`, `log`, `auto`, `undo` left, with the presenter) The areas as Textual-free controllers in `fights.present.fight` (`board.py`, `turn.py`, `roster.py`,
+- [x] 2.2 (part 1: `text.py`, `layout.py`, `keys.py` and the roster's drawing moved; `board`, `turn`, `log`, `auto`, `undo` left, with the presenter) (part 2: turn, board, auto, log, undo and RosterPanel draw to the fight's parts; KEY_GROUPS kit Bindings) The areas as Textual-free controllers in `fights.present.fight` (`board.py`, `turn.py`, `roster.py`,
   `log.py`, `auto.py`, `undo.py`, `text.py`, `layout.py`, `keys.py` with `KEY_GROUPS` and `FIGHT_PANELS` as
   `keys.Binding` rows), with the same names and methods; `ui/fight/*.py` re-export them
 - [x] 2.3 `tests/test_layout.py`: `fights.present.fight`, `fights.present.scenario` and `fights.present.loop` under the
@@ -47,7 +47,7 @@
 
 ## 3. The fight on presenters, in Textual
 
-- [ ] 3.1 `FightPresenter` (`fights.present.fight.screen`): the state of `FightApp`'s `_init_*` groups, the areas, the
+- [ ] 3.1 (part 2: FightPresenter in fights.present.fight.screen over FightLogic: the view, the parts, BINDINGS, PANELS, the worker `ai`, the timer `auto`, the motion through MotionDone, `s` and ctrl+c through copy(); the dialogs wait for 3.2) `FightPresenter` (`fights.present.fight.screen`): the state of `FightApp`'s `_init_*` groups, the areas, the
   view with the widget ids and `screen_layout()`'s sizes, the expanded map, the hidden map, `BINDINGS` from
   `KEY_GROUPS`, `PANELS`, every action; the AI's worker (`"ai"`) and the delay's timer (`"auto"`) through the context;
   the motion through the map's `play()` and `MotionDone`; `s` and ctrl+c through `copy()`
@@ -55,11 +55,11 @@
   `Spawn`, `TargetPick`, `SceneTags`; the keys screen through `KeysPresenter` with `key_rows()`'s groups
 - [ ] 3.3 `ScenarioPick` and `Slots` (`fights.present.scenario`), the panes' arithmetic in the view; `ScenarioApp` a
   `PresenterApp` with its constructor and `run()`; `CampaignApp` pushes `screen_for(Slots(...))`
-- [ ] 3.4 `FightApp` a `PresenterApp` over `FightPresenter`, constructor, `run()`, `ready` and the attributes kept;
+- [ ] 3.4 (part 2: replaced by FightLogic shared by FightApp and FightPresenter, see design.md; HOOKS and FIGHT_STATE not needed; the subclass apps' tests run unchanged) `FightApp` a `PresenterApp` over `FightPresenter`, constructor, `run()`, `ready` and the attributes kept;
   `FIGHT_STATE` forwarded (an unlisted write raises in tests); `HOOKS` called on an owner that overrides them; an
   owner's `BINDINGS` and `HELP_GROUP` joined; `MatchApp`, `StepApp`, `PlaceApp`, `PeaceApp` and `FightSaves` changed
   only where they reached a widget the presenter now draws
-- [ ] 3.5 `docs/manual/generate.py`: `FIGHT_MODULES` and `FIGHT_OTHER` learn the presenters' modules and names; `uv run
+- [ ] 3.5 (part 2: KEY_GROUPS kit Bindings, fights.fight.KEY_GROUPS Textual's: generate.py's key reference unchanged) `docs/manual/generate.py`: `FIGHT_MODULES` and `FIGHT_OTHER` learn the presenters' modules and names; `uv run
   python docs/manual/generate.py` leaves the key reference unchanged
 - [ ] 3.6 Tests, one per scenario: a jab as before (`tui_fight`), a tournament match's undo is still refused, the slot
   screen from a campaign; the tournament, campaign, world, peace, saves, DM, night, NPC, trade, roam, rest, money,
@@ -80,9 +80,9 @@
 
 ## 5. Parity in cells
 
-- [ ] 5.1 `tests/test_fight_parity.py`: the layout engine's rectangles and the renderer's cells against Textual's for
+- [ ] 5.1 (part 2: the fight screen in tests/test_fight_parity.py: cells at three sizes and after keys; the dialogs and the scenario screens left) `tests/test_fight_parity.py`: the layout engine's rectangles and the renderer's cells against Textual's for
   every screen the requirement lists (the keys screen's "Command palette" row left out)
-- [ ] 5.2 Tests, one per scenario: the fight screen at three sizes, the sides screen with a select open, the slot
+- [ ] 5.2 (part 2: the fight screen at three sizes; the sides screen and the slot screen left) Tests, one per scenario: the fight screen at three sizes, the sides screen with a select open, the slot
   screen
 - [ ] 5.3 The pictures: `uv run python docs/manual/screenshots.py --only scenario-picker slot-screen map-picker
   placement fight move-preview then-preview ai-suggestion big-map overview levels threat-overlay keys`; test, one per
@@ -92,14 +92,14 @@
 
 - [ ] 6.1 `fights.present.loop.PlayLoop` and `Program.next()`; the web host asks it on every exit; test, one per
   scenario: from the menu to a fight and back
-- [ ] 6.2 `fight --web` with a fight's target (sheets, `--creature`, `--resume` of a fight folder, `--scenario`) as
+- [ ] 6.2 (part 2: `fight --web` with sheets, --creature, --resume of a fight folder, --scenario with its slots given; the not-here-yet line and status 1; the menu's choices through the loop left) `fight --web` with a fight's target (sheets, `--creature`, `--resume` of a fight folder, `--scenario`) as
   the program's first screen; the not-here-yet line and status 1 for the others; the start menu's New fight, New
   scenario and fight Resume through the loop, setup errors as the menu's note
 - [x] 6.3 Protocol "1.2": `copy` in the host and the server; the client writes the clipboard (the fallback for a
   page that isn't a secure context, the warning when refused); Vitest for the fallback; rebuild and commit the bundle
 - [ ] 6.4 (part 1: `ctrl+c` guarded; the fight's bindings' audit comes with the fight in the browser) The key guard: `ctrl+z`, `ctrl+c` and `ctrl+r` forwarded and prevented outside a text field; the audit
   passes for the fight's bindings
-- [ ] 6.5 Tests, one per scenario (`tests/test_web_fight.py`): two sheets in a tab, a scenario's slots first, a
+- [ ] 6.5 (part 2: in tests/test_web_fight.py: two sheets in a tab, a tournament on the command line, a turn in a fresh interpreter, a result that lands after a pause, the screen answers while the AI thinks, the delay on the clock, the summary in the browser, the log's selection, a fight is here; the menu's and the scenario's left) Tests, one per scenario (`tests/test_web_fight.py`): two sheets in a tab, a scenario's slots first, a
   tournament on the command line, two sheets and a wolf in the browser, a fight then the menu in the browser, the cup
   still waits, a turn in a fresh interpreter, a result that lands after a pause, the screen answers while the AI
   thinks, the delay on the clock, the summary in the browser, the log's selection, the home in a tab, not here yet,
@@ -108,14 +108,14 @@
 
 ## 7. Parity, speed and docs
 
-- [ ] 7.1 The browser smoke tests (`web`, Chromium): a turn in Chromium, undo stays in the page; and the scenario
+- [ ] 7.1 (part 2: a turn in Chromium and undo stays in the page (with `]` on the focused map); the scenario screens left) The browser smoke tests (`web`, Chromium): a turn in Chromium, undo stays in the page; and the scenario
   picker to the slots to the fight with keys and clicks
-- [ ] 7.2 `tests/bench_ui.py --fight`: start-up, the list move, `t`, the dry run, the act, the undo, the AI turn,
+- [x] 7.2 (part 2: --fight's rows, Textual against the web host and Chromium; the numbers in the roadmap; no test runs the benchmark) `tests/bench_ui.py --fight`: start-up, the list move, `t`, the dry run, the act, the undo, the AI turn,
   Textual against the web, median and p95 beside the budget; test, one per scenario: the fight's rows; record the
   numbers in the roadmap's wave 4 notes
-- [ ] 7.3 The side-by-side page of the thirteen fight recipes, the dialogs and the scenario screens at
+- [ ] 7.3 (part 2: the fight screen's ten pairs at .scratch/web-fight/parity.html; the dialogs and the scenario screens left) The side-by-side page of the thirteen fight recipes, the dialogs and the scenario screens at
   `.scratch/web-fight/parity.html`; say where it is (the user signs it off)
-- [ ] 7.4 Docs: `docs/manual/command-line.md` (`fight --web` with a fight, the not-here-yet exit) and `uv run python
+- [ ] 7.4 (part 2: command-line.md, presenters.md, ui.md, web.md, testing.md, the roadmap's wave 4 notes and parity row) Docs: `docs/manual/command-line.md` (`fight --web` with a fight, the not-here-yet exit) and `uv run python
   docs/manual/generate.py`; `docs/dev/presenters.md` (the new components, `copy()`, timeouts, `Program.next()`, the
   fight's hooks and why the subclass apps are forwarded, what this wave added); `docs/dev/ui.md` (where the fight's
   logic lives now, `FightApp` a shell); `docs/dev/web.md` (`copy` and the clipboard's fallback, the play loop, what

@@ -1,0 +1,102 @@
+"""The fight screen drawn as Textual draws it (web-fight, "The fight drawn as Textual draws it").
+
+FightApp (Textual, its own widgets) and FightPresenter (the same FightLogic, drawn by the layout engine and the
+renderer) on two fixture fights built alike (the same sheets, map, seed and keys): every cell of the screen equal, at
+three sizes, after a jab, with the map focused, with the big map, with the details focused.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from fights import fight as F
+from fights.engine import resolve as R
+from fights.present.fight import setup as FS
+from fights.present.fight.screen import FightProgram
+from fights.web import host as WH
+from parity import differences, report, textual_cells
+from tui import press, settled, start
+
+SIZES = [(160, 45), (120, 40), (100, 30)]
+PLACES = ("--place", "Zoie Ross=2,5", "--place", "Aida Grassi=3,5")  # side by side: the jab lands
+
+
+def setup_of(tmp_path, n: int, *extra: str) -> FS.FightSetup:
+    """The fixture duo on the Night Alley, seed 3, in its own fight folder (`n`); `extra`: more options."""
+    p = F.parser()
+    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--map", str(R.MAPS_PATH / "alley.json"),
+                         "--logs", str(tmp_path / f"logs{n}"), "--seed", "3", *extra])
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    return FS.fight_setup(p, args)
+
+
+def jab(fight) -> None:
+    """The actor's action set to the jab (as a highlight in the list would)."""
+    fight.action_id = "jab"
+    fight.actions.rebuild_actions()
+
+
+def textual_fight(tmp_path, size, keys, *, jabbed: bool) -> list:
+    """FightApp's screen as cells after `keys` (and a jab played first when `jabbed`)."""
+    app = F.FightApp(**setup_of(tmp_path, 1, *PLACES))
+    out = {}
+
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await start(app, pilot)
+            if jabbed:
+                jab(app)
+                await press(pilot, "x")
+            for k in keys:
+                await press(pilot, k)
+            await settled(pilot)
+            out["cells"] = textual_cells(app)
+
+    asyncio.run(go())
+    return out["cells"]
+
+
+def presenter_fight(tmp_path, size, keys, *, jabbed: bool) -> list:
+    """FightPresenter's screen on the web host (its layout and renderer) after the same."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, 2, *PLACES)), size)
+    if jabbed:
+        jab(session.presenter)
+        session.handle({"type": "key", "key": "x"})
+        settle(session.presenter)
+    for k in keys:
+        session.handle({"type": "key", "key": k})
+        settle(session.presenter)
+    return session.draw()[0].cells
+
+
+def settle(fight) -> None:
+    """A turn's motion played to its end (its timer due), as Textual's settled() waits for it."""
+    state = fight.maps["map"]
+    if state.playing:
+        state.on_timer("motion")
+        fight.drain_maps()
+
+
+@pytest.mark.tui_fight
+@pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
+def test_the_fight_screen_at_three_sizes(tmp_path, size):
+    """web-fight, "The fight screen at three sizes": after one jab, every cell equals Textual's."""
+    want = textual_fight(tmp_path, size, (), jabbed=True)
+    got = presenter_fight(tmp_path, size, (), jabbed=True)
+    assert not differences(want, got), report(want, got, limit=20)
+
+
+@pytest.mark.tui_fight
+@pytest.mark.parametrize("keys", [("m",), ("M",), ("down", "D"), ("t",), ("m", "right", "enter")], ids="-".join)
+def test_the_fight_screen_after_keys(tmp_path, keys):
+    """The map focused, the big map, the details focused, the next target, a destination: Textual's cells.
+
+    (A dry run's long line is left out: a headless Textual measures a log line against its console's 80 columns, so
+    RichLog wraps it there at 80 where a terminal of the screen's width doesn't; the kit wraps at the log's width.)
+    """
+    want = textual_fight(tmp_path, (160, 45), keys, jabbed=False)
+    got = presenter_fight(tmp_path, (160, 45), keys, jabbed=False)
+    assert not differences(want, got), report(want, got, limit=20)

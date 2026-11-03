@@ -118,6 +118,18 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   rectangles, `kit.MapCells` and the `exact` class (for the web client), `Program.PALETTE`, `StartMenu(only_menu=
   True)` (a host with the menu's screens only), `KeysPresenter` drawn as the fight screen's keys screen, the helpers
   moved out of `fights.fight`, and the web host that runs any program in a browser tab (`docs/dev/web.md`).
+- `web-fight` part 2 (wave 4): `FightSetup` and `fight_setup()` (`fights.present.fight.setup`: the arguments
+  a fight screen is built with, a mapping, so `FightApp(**setup)`), `FightLogic` (`logic.py`, see `docs/dev/ui.md`),
+  `FightPresenter` and `FightProgram` (`screen.py`): its parts (`parts.py`: a selector's, the action list's, a
+  static's, a button's, a log's, and `MapPart`, a MapView's interface over the presenter's MapState) stand for
+  FightApp's widgets, its view lays them out with `screen_layout()`'s sizes and FightApp.CSS as styles (the ids kept:
+  `side`, `status`, `mappane` around the `map`, `strippane`, `work`, `turn`, `actions`, `detailbox`, `logpane` around
+  the `log`), the AI's pick is the worker `ai` and the delay the timer `auto`. Why not the adapter: FightApp keeps its
+  own widgets (the reference, and the 415 tests and the subclass apps unchanged), and the parity test holds the
+  presenter's cells to that reference directly. The footer shows a focused map's own keys (MapView's) first, as
+  Textual's does. A border title is Textual markup in FightApp (`[cost]` is a tag and goes): the presenter reads its
+  titles the same way (`markup_plain()`). `focused_component()` is built from the parts for the list, the selectors,
+  the map and the logs, so routing a key builds no extra view.
 - `web-editor-records` (wave 6, first part): the editor's kit (`Grid`, `Select`, `Checkbox`, `Tree` with its
   `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native`), a component's `tooltip`, an
   integer `Input` (`type=K.INTEGER`), the style keys `content-align`, `layout`, `grid-size`, `grid-columns`,

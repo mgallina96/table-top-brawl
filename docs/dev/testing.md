@@ -120,17 +120,26 @@ The fight's `tui_fight` tests move to the harness screen by screen (the `web-fig
 
 | Screen | `tui_fight` before | harness after | `tui_fight` after |
 | --- | --- | --- | --- |
-| the fight screen and its dialogs | 375 | (part 2) | (part 2) |
-| the map picker (`TestMapPicker`) | 10 | (part 2) | (part 2) |
-| placement | 12 | (part 2) | (part 2) |
-| the scenario picker and the slot screen | 14 | (part 2) | (part 2) |
-| the free fight from the menu | 4 | (part 2) | (part 2) |
+| the fight screen and its dialogs | 375 | (not moved yet) | 375 |
+| the map picker (`TestMapPicker`) | 10 | (not moved yet) | 10 |
+| placement | 12 | (not moved yet) | 12 |
+| the scenario picker and the slot screen | 14 | (not moved yet) | 14 |
+| the free fight from the menu | 4 | (not moved yet) | 4 |
 
 Per file: `test_fight.py` 323, `test_fight_undo.py` 22, `test_panel_keys_fight.py` 16 (13 of the fight),
 `test_motion.py` 9, `test_callouts.py` 9, `test_levels.py` 9, `test_start_menu.py` 8 (6 of the fight),
 `test_summary.py` 5, `test_yield.py` 5, `test_creatures.py` 4, `test_fight_area.py` 4, `test_compel.py` 3,
 `test_size_screens.py` 2, `test_scramble.py` 1. The kit's new components (`Selector`, `Log`) have their parity tests
 in `tests/test_kit_fight.py` (`tui_fight`, they drive Textual) beside harness and web-host tests with no marker.
+
+Part 2 put the fight's logic in `FightLogic` (`fights.present.fight.logic`), which `FightApp` and `FightPresenter`
+both are, so the 415 `tui_fight` tests above now run that logic in Textual as they are; none has moved to the
+harness yet. The presenter's own tests: `tests/test_web_fight.py` (the fight on the web host and in the harness:
+`fight --web`, a turn, the AI's worker and the delay on the harness's clock, copying, the not-here-yet screens; one
+`web` test in Chromium), `tests/test_fight_parity.py` (FightApp's screen and the web host's cell for cell, `tui_fight`:
+it starts FightApp). Two fight folders built alike are compared: build each with `FS.fight_setup()` from the same
+command line (its own `--logs`), never one session shared by both. A motion on the web host waits for its timer,
+which a test runs by hand (`maps["map"].on_timer("motion")`, then `drain_maps()`).
 
 ## Benchmarks
 

@@ -1,7 +1,7 @@
 """The fight screen's right column (fight.py): the map pane, the big map's log strip, the turn panel and the details.
 
 RightPane (#right) composes the map (MapView, #map), the log strip (#strip) and its note (#stripnote), and the work
-row (#work): the turn panel (TurnPanel, made with the pane: the app reaches it as app.actions) and the details
+row (#work): the turn panel (TurnBox; its logic, TurnPanel, is app.actions) and the details
 (#detailbox). The log under everything is the app's (fight.log.log_pane()).
 """
 
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Static
 
-from fights.ui.fight.actions import TurnPanel
+from fights.ui.fight.actions import TurnBox
 from fights.ui.fight.log import STRIP_KEEP, StripLog
 from fights.ui.mapview import MapView
 
@@ -29,7 +29,7 @@ class RightPane(Vertical):
         """Set up the column of `fight`, with its turn panel."""
         super().__init__(**kw)
         self.fight = fight
-        self.turn = TurnPanel(fight, id="turn")
+        self.turn = TurnBox(fight, id="turn")
 
     def compose(self) -> ComposeResult:
         """The map, the strip and its note, then the turn panel beside the details."""

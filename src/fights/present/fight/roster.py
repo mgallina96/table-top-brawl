@@ -2,8 +2,8 @@
 
 roster_text() draws the roster as a pure function of the fight (a fighter's lines with the actor's mark, the map
 label, HP and stamina bars, the distance, then their side and every condition), so the web replay presenter draws
-the same lines. RosterPane is the sidebar (#side); it composes the Roster (#status), draws it with roster_text()
-from what the app holds and makes a clicked opponent the target. The fight and the selection are the app's.
+the same lines. RosterPanel is the sidebar's logic (`app.roster`): it draws the roster with roster_text() from what
+the fight holds and makes a clicked opponent the target; the widgets (#side, #status) are fights.ui.fight.roster's.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from fights.present.keys import title_with_key
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
+
+    from fights.present.fight.owner import Fight
 
 
 BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order)
@@ -300,3 +302,64 @@ def _roster_row(c: dict, look: _RosterLook) -> Text:
     for line in pack(items, look.inner - 4):
         out.append("\n    " + line, style="dim")
     return out
+
+
+class RosterPanel:
+    """The sidebar's logic (#side, its list #status): drawn by roster_text() from the fight; a click targets.
+
+    A plain controller (`app.roster`); what it draws goes to the fight's parts `side` (its `border_title`) and
+    `status` (`update()`).
+    """
+
+    def __init__(self, fight: Fight) -> None:
+        """The roster of `fight` (the fight holds the order, the selection and the roster's mode)."""
+        self.fight = fight
+
+    def refresh_roster_text(self) -> None:
+        """The roster (the sidebar), drawn by roster_text() from what the fight holds, and its title.
+
+        Big fights: the title says the order v picks.
+        """
+        f = self.fight
+        if not f.panes_up() or not f.order:
+            return
+        actor = f.actor if not f.over and f.turn_no else None  # nobody's turn before the first one
+        big = len(f.order) > BIG_FIGHT
+        f.status_title = title_with_key(SIDE, f" · by {f.status_mode} (v)" if big else "")
+        if (box := f.part("side")) is not None:
+            box.border_title = f.status_title
+        lines: list = []
+        out = roster_text(
+            f.chars,
+            f.order,
+            actor,
+            sides=f.sides,
+            colors=f.side_colors,
+            palette=palette_of(f.tileset),
+            width=f.layout()["side"],
+            grid=f.grid,
+            mode=f.status_mode,
+            target=f.target_id,
+            auto=f.auto,
+            dark=f.dark_theme(),
+            lines=lines,
+        )
+        f.roster_lines, f.roster_text = lines, out
+        if (status := f.part("status")) is not None:
+            status.update(out)
+
+    def roster_click(self, line: int) -> None:
+        """A click on a fighter's lines in the roster: an opponent becomes the target."""
+        ids = getattr(self.fight, "roster_lines", [])
+        if self.fight.over or not 0 <= line < len(ids) or ids[line] is None:
+            return
+        if ids[line] in [R.fid(c) for c in self.fight.opponents()]:
+            self.fight.actions.set_target(ids[line])
+
+    def next_status_order(self) -> None:
+        """The roster's next order for a big fight (STATUS_ORDERS), said when the fight isn't big yet."""
+        f = self.fight
+        f.status_mode = STATUS_ORDERS[(STATUS_ORDERS.index(f.status_mode) + 1) % len(STATUS_ORDERS)]
+        if len(f.order) <= BIG_FIGHT:
+            f.notify(f"Fighters ordered by {f.status_mode} once more than {BIG_FIGHT} are in the fight")
+        f.refresh_status()

@@ -132,7 +132,7 @@ implementers at `-n 8` at most).
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
 | start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
-| fight, pickers, slots | | | | | |
+| fight, pickers, slots | the fight screen (wave 4 part 2); pickers, slots, dialogs: no | the fight screen: cells equal Textual's (test_fight_parity); the page waits for sign-off | no (the logic shared: the 415 `tui_fight` tests run it) | yes (a turn in Chromium) | see "Wave 4" |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
 | world, place, peace, trade, talk, journal, saves | | | | | |
@@ -227,6 +227,32 @@ keys, `ctx.copy()` in every host with protocol 1.2's `copy`, and the fight's Tex
 scenario screens', the words, the layout, the panel table, the roster's drawing) in `fights.present`. The fight
 presenter, `FightApp` on it, the dialogs, the scenario screens, the tests moved to the harness, the fight in the
 browser and its numbers are part 2.
+
+Part 2 is in: `FightSetup`, the fight's areas as Textual-free controllers, `FightLogic` (the logic `FightApp` and
+`FightPresenter` both are), `FightPresenter` on the web host (its cells equal FightApp's at 160x45, 120x40 and 100x30,
+after a jab, with the map focused, the big map, the details, a destination: `tests/test_fight_parity.py`), `fight
+--web` with sheets, `--resume` of a fight and a scenario whose slots are given, a Chromium smoke test (a turn, undo,
+ctrl+z, `]` on the map, a click on it) and `bench_ui.py --fight`. Left for part 3: the dialogs, the map picker,
+placement, the scenario picker and the slot screen on presenters, the menu's fights through a play loop, the tests
+moved to the harness and counted.
+
+The numbers (`uv run python tests/bench_ui.py -n 20 --fight`, the cloud VM, median / p95 ms; Textual headless to its
+last write, the web host's handle() of the key, Chromium's key to the next paint):
+
+| | Textual | web host | Chromium |
+| --- | --- | --- | --- |
+| start-up | 334 / 373 | 37 / 47 | 196 / 285 |
+| `down` in the list | 86 / 103 | 18 / 26 | 31 / 56 |
+| `t` | 90 / 194 | 22 / 36 | 42 / 66 |
+| dry run | 57 / 72 | 21 / 31 | 31 / 50 |
+| act (a jab) | 135 / 280 | 27 / 240 | 52 / 69 |
+| undo | 108 / 163 | 22 / 42 | 51 / 252 |
+| an AI turn (result to paint) | 170 / 383 | 24 / 48 | |
+
+The web is faster than headless Textual on every row and its server share for a list move (18 ms median) is under
+the map's (30 ms in wave 3), so no region caching yet; key to paint is past the frame's budget (16.7 ms at p95) on
+both, as in waves 2 and 3 on this VM. The look: `.scratch/web-fight/parity.html` and its `pair-N.png`, for the user's
+sign-off.
 
 ## Open questions for the spike (closed 2026-11-03)
 

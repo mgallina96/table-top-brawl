@@ -1,0 +1,349 @@
+"""The fight in the browser (web-fight): `fight --web` with a fight, the fight presenter on the web host and in the
+harness, the AI's worker and the delay through the context, copying, and what isn't in the web version yet.
+
+The web host's `Session` is driven as the client drives it (its messages); the server isn't started: `serve` is
+replaced by a function that keeps the program factory `fight --web` would serve.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+
+import pytest
+
+from fights import fight as F
+from fights.engine import resolve as R
+from fights.present import events as EV
+from fights.present.fight import setup as FS
+from fights.present.fight.screen import FightPresenter, FightProgram
+from fights.web import host as WH
+from fights.web import server as WEB
+from present import Harness
+
+SIZE = (160, 45)
+ALLEY = str(R.MAPS_PATH / "alley.json")
+
+
+@pytest.fixture
+def served(monkeypatch):
+    """What `fight --web` serves: the program factories handed to WEB.serve()."""
+    made = []
+    monkeypatch.setattr(WEB, "serve", lambda make, **kw: made.append(make) or 0)
+    return made
+
+
+def web_main(monkeypatch, tmp_path, *argv: str) -> int:
+    """`fight --web <argv>` with its logs in tmp_path."""
+    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "--logs", str(tmp_path / "logs"), *argv])
+    return F.main()
+
+
+def setup_of(tmp_path, *extra: str) -> FS.FightSetup:
+    """The fixture duo on the Night Alley side by side (seed 3), from a command line, as `fight` reads it."""
+    p = F.parser()
+    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--map", ALLEY, "--place", "Zoie Ross=2,5",
+                         "--place", "Aida Grassi=3,5", "--logs", str(tmp_path / "logs"), "--seed", "3", *extra])
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    return FS.fight_setup(p, args)
+
+
+def key(session: WH.Session, *names: str) -> None:
+    """Keys as the client sends them."""
+    for name in names:
+        session.handle({"type": "key", "key": name})
+
+
+def test_two_sheets_in_a_tab(monkeypatch, tmp_path, served):
+    """web-fight, "Two sheets in a tab": the fight screen first, both in the roster, the map, the list focused."""
+    assert web_main(monkeypatch, tmp_path, "Aida Grassi", "Zoie Ross", "--map", "Night Alley", "--auto-place",
+                    "--seed", "3") == 0
+    session = WH.Session(served[0](), SIZE)
+    fp = session.presenter
+    assert isinstance(fp, FightPresenter)
+    roster = fp.parts["status"].text.plain
+    assert "Aida Grassi" in roster and "Zoie Ross" in roster
+    assert fp.parts["map"].border_title.startswith("Night Alley")
+    assert fp.focused == "actions"
+    regions = {r["id"] for r in session.view_message()["regions"]}
+    assert {"actions", "mappane", "logpane", "side"} <= regions, regions
+
+
+def test_a_tournament_on_the_command_line(monkeypatch, tmp_path, served, capsys):
+    """web-fight, "A tournament on the command line": the not-here-yet line, status 1, nothing served."""
+    assert web_main(monkeypatch, tmp_path, "--tournament", "Back Alley Cup") == 1
+    assert "Back Alley Cup isn't in the web version yet: run `uv run fight` for it" in capsys.readouterr().err
+    assert served == []
+
+
+def test_a_scenario_with_slots_to_fill_waits(monkeypatch, tmp_path, served, capsys):
+    """A scenario whose slots the sheets don't fill needs the slot screen, which isn't on the web yet."""
+    assert web_main(monkeypatch, tmp_path, "--scenario", "Dogs in the Alley") == 1
+    assert "The slot screen isn't in the web version yet" in capsys.readouterr().err
+    assert served == []
+
+
+def test_a_fight_is_here(tmp_path):
+    """web-fight, "A fight is here": a jab in a web session, the log's lines and the next fighter up."""
+    session = WH.Session(FightProgram(setup_of(tmp_path)), SIZE)
+    fp = session.presenter
+    fp.action_id = "jab"
+    fp.actions.rebuild_actions()
+    key(session, "x")
+    assert any(line.startswith("[ACT] Zoie Ross tries: jab on Aida Grassi") for line in fp.parts["log"].buffer.plain)
+    fp.maps["map"].on_timer("motion")  # the motion's timer, which the session's loop would run
+    fp.drain_maps()
+    assert fp.actor["name"] == "Aida Grassi" and fp.turn_no == 2
+
+
+def test_a_turn_in_a_fresh_interpreter(tmp_path):
+    """web-fight, "A turn in a fresh interpreter": a jab with `x` on the web host, and no textual module loaded."""
+    code = f"""
+import sys
+from fights.engine import resolve as R
+from fights.present.fight import setup as FS
+from fights.present.fight.screen import FightProgram
+from fights.web import host as WH
+import argparse
+args = argparse.Namespace(files=[], creature=[], resume=None, map={ALLEY!r}, maps=None, place=["Zoie Ross=2,5",
+    "Aida Grassi=3,5"], zone=[], auto_place=False, logs={str(tmp_path / "logs")!r}, no_log=False, side=[],
+    lethality=[], attitude=[], auto=[], env="", seed=3, delay=None, tiles=None, motion="off", callouts="off",
+    reset=False, fighters=R.FIGHTERS_PATH, common=None, common_creatures=None)
+import fights.engine.filenames as FN
+args.files = [FN.lookup(n, R.FIGHTERS_PATH) for n in ("Aida Grassi", "Zoie Ross")]
+session = WH.Session(FightProgram(FS.fight_setup(argparse.ArgumentParser(), args)), (160, 45))
+fp = session.presenter
+fp.action_id = "jab"
+fp.actions.rebuild_actions()
+session.handle({{"type": "key", "key": "x"}})
+print(next(line for line in fp.parts["log"].buffer.plain if line.startswith("[ACT]")))
+print(sorted(m for m in sys.modules if m == "textual" or m.startswith("textual.")))
+"""
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert out.returncode == 0, out.stderr
+    last, mods = out.stdout.strip().splitlines()[-2:]
+    assert last.startswith("[ACT] Zoie Ross tries: jab on Aida Grassi")
+    assert mods == "[]"
+
+
+def test_the_summary_in_the_browser(tmp_path):
+    """web-fight, "The summary in the browser": `s` after a jab sends a `copy` of that turn's summary."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)
+    fp = session.presenter
+    fp.action_id = "jab"
+    fp.actions.rebuild_actions()
+    key(session, "x")
+    session.take_plays()
+    key(session, "s")
+    plays = session.take_plays()
+    assert plays == [{"type": "copy", "text": fp.summaries[-1]}] and fp.summaries[-1].startswith("[Zoie Ross")
+    assert session.toasts[-1].text == "Summary copied"
+
+
+def test_the_logs_selection(tmp_path):
+    """web-fight, "The log's selection": the mouse over the log's second and third lines, ctrl+c copies them."""
+    session = WH.Session(FightProgram(setup_of(tmp_path)), SIZE)
+    fp = session.presenter
+    lines = fp.parts["log"].buffer.plain
+    session.draw()
+    lay = session.layout().of("log")
+    top = session.top.state.scroll.get("log", 0)
+    x, y = lay.content.x, lay.content.y + 1 - top
+    end = len(lines[2]) - 1
+    for action, cell in (("down", (x, y)), ("move", (x + end, y + 1)), ("up", (x + end, y + 1))):
+        session.handle({"type": "mouse", "action": action, "cell": list(cell), "button": 1})
+    session.take_plays()
+    key(session, "ctrl+c")
+    assert session.take_plays() == [{"type": "copy", "text": f"{lines[1]}\n{lines[2]}"}]
+    assert session.toasts[-1].text == "Copied"
+
+
+def auto_fight(tmp_path, *extra: str) -> tuple[Harness, FightPresenter]:
+    """The duo with Zoie Ross (the first up) played by the AI, in the harness."""
+    h = Harness(FightProgram(setup_of(tmp_path, "--auto", "Zoie Ross", "--motion", "off", *extra)), SIZE)
+    return h, h.presenter
+
+
+def test_a_result_that_lands_after_a_pause(tmp_path):
+    """web-fight, "A result that lands after a pause": nothing played, no "AI (" line, auto-play paused."""
+    h, fp = auto_fight(tmp_path)
+    assert fp.thinking and [w.name for w in h.workers] == ["ai"]
+    before = list(fp.parts["log"].buffer.plain)
+    h.press("p")
+    h.run_workers()
+    assert fp.auto_paused and fp.auto_timer is None and h.timers == []
+    new = fp.parts["log"].buffer.plain[len(before) :]
+    assert not any(line.startswith("   AI (") for line in new) and not any("[ACT]" in line for line in new)
+
+
+def test_the_screen_answers_while_the_ai_thinks(tmp_path):
+    """web-fight, "The screen answers while the AI thinks": D focuses the details; x warns and logs nothing."""
+    h, fp = auto_fight(tmp_path)
+    assert fp.thinking
+    h.press("D")
+    assert fp.focused == "detailbox"
+    before = list(fp.parts["log"].buffer.plain)
+    h.press("x")
+    assert h.notifications[-1] == ("The AI is still thinking", "warning")
+    assert fp.parts["log"].buffer.plain == before
+
+
+def test_the_delay_on_the_clock(tmp_path):
+    """web-fight, "The delay on the clock": the pick lands with the delay at 0.8 s; 0.7 s plays nothing, 0.1 more does."""
+    h, fp = auto_fight(tmp_path, "--delay", "0.8")
+    h.run_workers()
+    assert fp.auto_best is not None and fp.turn_no == 1
+    h.advance(0.7)
+    assert fp.turn_no == 1
+    h.advance(0.1)
+    assert fp.turn_no == 2 and any("[ACT] Zoie Ross" in line for line in fp.parts["log"].buffer.plain)
+
+
+def test_quit_closes_the_fight(tmp_path):
+    """ctrl+q ends the program, the fight's log file closed and its round written to the narration log."""
+    h, fp = auto_fight(tmp_path)
+    h.press("ctrl+q")
+    assert h.exited and fp.log_file is None and not fp.panes_up()
+
+
+def test_a_dialog_not_here_yet(tmp_path):
+    """The fight's dialogs aren't presenters yet: g, f, n, T and e say so and change nothing."""
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    for k, what in (("g", "The sides screen"), ("f", "The roster screen"), ("n", "The add-object screen"),
+                    ("T", "The target list"), ("e", "The scene tags dialog")):
+        h.press(k)
+        assert h.notifications[-1] == (f"{what} isn't in the web version yet: run `uv run fight` for it", "warning")
+    assert len(h.screens) == 1
+
+
+def test_the_big_map_and_back(tmp_path):
+    """M gives the map the whole screen and takes it back (the panes hidden, then shown)."""
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    h.press("M")
+    assert fp.expanded and fp.focused == "map"
+    assert h.find("side").style["display"] == "none" and h.find("work").style["display"] == "none"
+    h.press("M")
+    assert not fp.expanded and "display" not in h.find("side").style
+
+
+def test_a_resize_lays_it_out_again(tmp_path):
+    """A narrow screen hides the map (as the Textual screen does under MAP_MIN_ROWS rows)."""
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    fp.handle(EV.Resized(100, 28))
+    assert h.find("mappane").style.get("display") == "none" and fp.sizes["side"] < 51
+
+
+# =========================================================================== the browser
+
+
+@pytest.fixture
+def chromium():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch
+
+    with sync_api.sync_playwright() as p:
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
+        yield browser
+        browser.close()
+
+
+def region_text(page, rid: str) -> str:
+    """The text of the client's region `rid`."""
+    return page.evaluate(f"document.querySelector('[data-region={rid}]').textContent")
+
+
+def poll(page, ok, tries: int = 200) -> None:
+    """Until `ok()` holds on the server's side (the page's messages are answered on the server's thread)."""
+    for _ in range(tries):
+        if ok():
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError("not reached in the browser")
+
+
+def wait_text(page, rid: str, text: str, count: int = 1) -> None:
+    """Until region `rid` holds `text` (`count` times)."""
+    page.wait_for_function(
+        f"document.querySelector('[data-region={rid}]').textContent.split({text!r}).length > {count}", timeout=15000
+    )
+
+
+@pytest.mark.web
+def test_a_turn_in_chromium(chromium, tmp_path):
+    """web-fight, "A turn in Chromium" and "Undo stays in the page": `down` moves the list's highlight, `x` plays,
+    `u` takes it back, ctrl+z too (the browser doing nothing of its own), `]` on the focused map jumps to the next
+    fighter (a punctuation key through the client), and a click south of the actor marks the destination (east is
+    the other fighter)."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--motion", "off", "--callouts", "off")))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url + "?cols=160&rows=45")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        fp = session.presenter
+        first = fp.actor["name"]
+        page.keyboard.press("ArrowDown")
+        poll(page, lambda: fp.parts["actions"].highlighted == 1)
+        page.keyboard.press("x")
+        wait_text(page, "logpane", "Turn 2")
+        assert fp.actor["name"] != first
+        page.keyboard.press("u")
+        wait_text(page, "logpane", "Undone")
+        assert fp.actor["name"] == first
+        assert f"Undone: back to the start of turn 1 ({first}'s turn)" in region_text(page, "logpane")
+        page.keyboard.press("x")
+        wait_text(page, "logpane", "Turn 2", 2)
+        page.keyboard.press("Control+z")  # guarded: the turn taken back, nothing of the browser's own
+        wait_text(page, "logpane", "Undone", 2)
+        assert fp.actor["name"] == first and page.url.startswith(url)
+        page.keyboard.press("m")
+        poll(page, lambda: fp.focused == "map")
+        page.keyboard.press("]")  # the next fighter: a punctuation binding through the client's key names
+        poll(page, lambda: fp.maps["map"].jumped is not None and not fp.maps["map"].follow)
+        page.keyboard.press("c")  # back on the actor
+        poll(page, lambda: fp.maps["map"].follow)
+        m = fp.maps["map"]
+        ax, ay = R.position(fp.actor)
+        lay = session.layout().of("map")
+        wx, wy = m.window.from_cell((ax, ay + 1))
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+        x, y = lay.content.x + m.pad[0] + 2 * wx, lay.content.y + m.pad[1] + wy
+        page.mouse.click((x + 1) * cw, (y + 0.5) * lh)
+        poll(page, lambda: fp.dest is not None)
+        assert fp.dest == (ax, ay + 1)
+
+
+@pytest.mark.tui_fight
+def test_the_keys_screen_has_the_fight_screens_groups(tmp_path):
+    """`?` opens the keys screen with FightApp's groups and rows (the Command palette row, Textual's only, left out)."""
+    import asyncio
+
+    from fights.present.presenter import KeysPresenter
+    from tui import start
+
+    app = F.FightApp(**setup_of(tmp_path))
+    want = {}
+
+    async def go():
+        async with app.run_test(size=SIZE) as pilot:
+            await start(app, pilot)
+            want["rows"] = F.key_rows(app)
+
+    asyncio.run(go())
+    h = Harness(FightProgram(setup_of(tmp_path)), SIZE)
+    h.press("question_mark")
+    assert isinstance(h.presenter, KeysPresenter)
+    palette = [(name, [r for r in rows if r[1] != "Command palette"]) for name, rows in want["rows"]]
+    assert h.presenter.groups == palette

@@ -4,6 +4,18 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
 
 ## Structure
 
+- **The fight's logic is Textual-free** (`web-fight`): `FightLogic` (`fights.present.fight.logic`) is the turn flow,
+  the order, the AI's turns, the roster, the scenario, the settings; `FightApp` is `FightLogic` plus Textual's `App`
+  with its own widgets and CSS (compose, the theme, `check_action`, the keys screen, the clipboard of a selection),
+  and `FightPresenter` (`fights.present.fight.screen`) is `FightLogic` plus `Presenter`, drawn by the kit. What the
+  logic touches on a screen goes through the host's side, named on `FightLogic` (`part(id)`, `apply_layout()`,
+  `later()`, `in_worker()`, the dialogs' `open_*()`): in `FightApp` a part is the widget of that id, in the presenter a
+  stand-in of `fights.present.fight.parts` that the view reads. The areas (`TurnPanel`, `Board`, `AutoPlay`,
+  `LogStrip`, `Undo`, `RosterPanel`) are plain controllers in `fights.present.fight`; `ui/fight/*.py` keep the
+  widgets (`TurnBox`, `ActionList`, `RosterPane`, `StripLog`, the log pane) and re-export every moved name. A
+  subclass app (`MatchApp`, `StepApp`, `PlaceApp`, `PeaceApp`) overrides `FightLogic`'s methods as it overrode
+  `FightApp`'s. A test that patches a moved module's constant patches `fights.present.fight.<module>` (`AUTO_ROUNDS`,
+  `STRIP_KEEP`, the board's `map_text`).
 - Two apps on the engine: `src/fights/fight.py` (`FightApp`, the pickers and modal screens, `ScenarioApp`) and `src/fights/editor.py` (`EditorApp`). Each hands its work to **areas**, plain objects or widgets built in `__init__` and reached as attributes: `app.board`, `app.actions`, `app.roster`, `app.log_strip`, `app.autoplay` for the fight screen (`src/fights/ui/fight/`), `app.map_form`, `app.records`, ... for the editor (`src/fights/ui/editor/`). Tests call `app.<area>.<method>()`.
 - Code both apps need lives in `src/fights/ui/` itself (`mapview.py`, `ticks.py`, `presenter_host.py`: the adapter that draws a presenter) or in the engine; the two area packages never import each other or the other app (`tests/test_layout.py`). The engine never imports Textual.
 - `fight.py` re-exports the names it held before the split (`F.Selector`, `F.StripLog`, ...). A test that patches a constant patches the module that reads it now (`fights.ui.fight.log.STRIP_KEEP`, `fights.ui.fight.auto.AUTO_ROUNDS`), not the re-export.

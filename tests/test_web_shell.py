@@ -95,11 +95,12 @@ def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
     assert label[1]["b"] == 1 and label[1]["bg"] != RD.Colour.parse("$primary").hex  # focused: reversed
 
 
-def test_web_takes_nothing_to_play(monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "a.json"])
+def test_web_plays_what_fight_plays(monkeypatch, capsys):
+    """web-fight: `fight --web` with something to play reads it as `fight` does (one sheet: `fight`'s own error)."""
+    monkeypatch.setattr(sys, "argv", ["fight", "--web", "--no-browser", "Aida Grassi"])
     with pytest.raises(SystemExit):
         F.main()
-    assert "--web opens the start menu" in capsys.readouterr().err
+    assert "need at least two characters" in capsys.readouterr().err
 
 
 def test_not_here_yet(tmp_path):
