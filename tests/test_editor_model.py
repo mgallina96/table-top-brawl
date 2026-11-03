@@ -16,10 +16,14 @@ from pathlib import Path
 import pytest
 
 from fights.engine import resolve as R
+from fights.engine import tilesets as T
 from fights.present.editor import codec as CD
 from fights.present.editor import docs as PD
 from fights.present.editor import fields as PF
+from fights.present.editor import folders as PFO
+from fights.present.editor import model as PM
 from fights.present.editor import steps as PS
+from fights.present.editor import tree as PT
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,13 +32,42 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_the_moved_names_are_re_exported(new, old):
     """Every name defined in the new module is the same object under the old module's name."""
     ui = importlib.import_module(f"fights.ui.editor.{old}")
-    defined = [n for n, v in vars(new).items()
-               if not n.startswith("__") and getattr(v, "__module__", new.__name__) == new.__name__
-               and n not in {"annotations"} and not isinstance(v, type(sys))
-               and (callable(v) or not n.startswith("_"))]  # a module-level loop's variables aside
+    defined = [
+        n
+        for n, v in vars(new).items()
+        if not n.startswith("__")
+        and getattr(v, "__module__", new.__name__) == new.__name__
+        and n not in {"annotations"}
+        and not isinstance(v, type(sys))
+        and (callable(v) or not n.startswith("_"))
+    ]  # a module-level loop's variables aside
     assert len(defined) > 5
     missing = [n for n in defined if getattr(ui, n, None) is not getattr(new, n)]
     assert missing == []
+
+
+def test_the_folder_helpers_are_re_exported():
+    from fights import editor as E
+    from fights.ui.editor import folders as UF
+    from fights.ui.editor import inherit as UI
+
+    for name in (
+        "KINDS",
+        "ROOT_ATTR",
+        "NODE_KEY",
+        "SOURCE_KIND",
+        "WORDS",
+        "MARK",
+        "ROOT_LABEL",
+        "parent_rel",
+        "join_rel",
+        "under",
+        "moved_rel",
+        "disk_dirs",
+    ):
+        assert getattr(UF, name) is getattr(PFO, name), name
+    assert UI.note is PFO.note
+    assert E.root_of is PM.root_of and E.MODE_KIND is PM.MODE_KIND and E.ERRORS_SHOWN == PM.ERRORS_SHOWN
 
 
 def test_the_widgets_stay_in_the_textual_modules():
@@ -98,11 +131,15 @@ def test_the_codecs_rules():
         CD.from_parts(num, CD.Parts({CD.VALUE: "-"}))  # half typed
     assert CD.from_parts(num, CD.Parts({CD.VALUE: "4"})) == 4
     groups = field_of("anygroups")
-    assert CD.from_parts(groups, CD.Parts({CD.VALUE: "prone+dazed, unconscious"})) == [["prone", "dazed"],
-                                                                                        "unconscious"]
+    assert CD.from_parts(groups, CD.Parts({CD.VALUE: "prone+dazed, unconscious"})) == [
+        ["prone", "dazed"],
+        "unconscious",
+    ]
     hurt = field_of("hurt")
     assert CD.from_parts(hurt, CD.to_parts(hurt, {"hp": 3, "check": {"stat": "CON", "dc": 12}})) == {
-        "hp": 3, "check": {"stat": "CON", "dc": 12}}
+        "hp": 3,
+        "check": {"stat": "CON", "dc": 12},
+    }
     assert CD.from_parts(hurt, CD.Parts({"hp": "3", "stat": CD.BLANK, "dc": "12"})) == 3
     flag = field_of("flag", default=True)
     assert CD.to_parts(flag, None).values == {CD.VALUE: True}
@@ -116,8 +153,9 @@ def test_a_holding_and_a_pack_keep_personal_objects():
     assert parts.values == {CD.VALUE: PF.CUSTOM} and parts.custom == own
     assert CD.holding_choices(parts, templates)[-1] == ("lucky coin (own object)", PF.CUSTOM)
     assert CD.from_parts(holding, parts, templates) == own
-    assert CD.from_parts(holding, CD.to_parts(holding, {"name": "bottle", "tags": ["light"]}, templates),
-                         templates) == {"name": "bottle", "tags": ["light"]}
+    assert CD.from_parts(
+        holding, CD.to_parts(holding, {"name": "bottle", "tags": ["light"]}, templates), templates
+    ) == {"name": "bottle", "tags": ["light"]}
     pack = field_of("pack")
     parts = CD.to_parts(pack, [own, {"name": "bottle", "tags": ["light"]}], templates)
     assert parts.values == {CD.VALUE: "lucky coin, bottle"} and set(parts.own) == {"lucky coin"}
@@ -144,6 +182,12 @@ cost = next(f for _, fs in PF.SECTIONS for f in fs if f.path == "cost")
 PD.set_path(haymaker, "cost", CD.from_parts(cost, CD.Parts({CD.VALUE: "4"})))
 PD.write_atomic(out, common.source.text())
 saved = json.loads(out.read_text())
+from fights.engine import tilesets as T
+from fights.present.editor import model as PM, tree as PT
+m = PM.EditorModel(R.COMMON_PATH, R.COMMON_CREATURES_PATH, R.FIGHTERS_PATH, None, R.MAPS_PATH,
+                   scenarios=R.SCENARIOS_PATH, objects=R.COMMON_OBJECTS_PATH, tilesets=T.TILES_PATH, logs=None,
+                   tournaments=R.TOURNAMENTS_PATH, campaigns=R.CAMPAIGNS_PATH, worlds=R.WORLDS_PATH)
+assert PT.tree_nodes(m, {}, PT.default_expanded(m)) and m.unsaved() == set()
 print(json.dumps([next(a["cost"] for a in saved["actions"] if a["id"] == "haymaker"),
                   sorted(n for n in sys.modules if n == "textual" or n.startswith("textual."))]))
 """
@@ -152,8 +196,143 @@ print(json.dumps([next(a["cost"] for a in saved["actions"] if a["id"] == "haymak
 def test_a_fresh_interpreter_edits_a_record(tmp_path):
     """Scenario "A fresh interpreter edits a record", up to the model: the haymaker's cost set to 4 through the
     codec and its common file written, with no textual module loaded."""
-    out = subprocess.run([sys.executable, "-c", EDIT, str(tmp_path / "common.json")],
-                         capture_output=True, text=True, check=True, cwd=ROOT)
+    out = subprocess.run(
+        [sys.executable, "-c", EDIT, str(tmp_path / "common.json")],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    )
     cost, loaded = json.loads(out.stdout.strip().splitlines()[-1])
     assert cost == 4
     assert loaded == []
+
+
+# ---------------------------------------------------------------------- the model and its tree
+
+
+def model() -> PM.EditorModel:
+    """The model of the fixture data's folders (as `uv run editor` builds it; nothing written)."""
+    return PM.EditorModel(
+        R.COMMON_PATH,
+        R.COMMON_CREATURES_PATH,
+        R.FIGHTERS_PATH,
+        None,
+        R.MAPS_PATH,
+        scenarios=R.SCENARIOS_PATH,
+        objects=R.COMMON_OBJECTS_PATH,
+        tilesets=T.TILES_PATH,
+        logs=None,
+        tournaments=R.TOURNAMENTS_PATH,
+        campaigns=R.CAMPAIGNS_PATH,
+        worlds=R.WORLDS_PATH,
+    )
+
+
+def test_the_model_holds_every_kind_and_nothing_unsaved():
+    m = model()
+    assert m.owners and m.objects and m.maps and m.scenarios and m.tilesets
+    assert m.mode == "action" and m.action is None and m.gen == 0
+    assert m.unsaved() == set()
+    assert m.blocking_errors() == []
+    assert m.json_view() is None
+
+
+def test_an_edit_is_unsaved_and_its_error_blocks_the_save():
+    m = model()
+    o = next(o for o in m.owners if o.scope == "common" and o.actions)
+    a = PD.sorted_actions(o.actions)[0]
+    a["cost"] = -3
+    o.source.dirty = True
+    assert m.unsaved() == {o.source.rel}
+    errors = m.blocking_errors()
+    assert errors and all(e.startswith(f"{o.label}.") for e in errors)
+    assert any(e.startswith(f"{o.label}.{a['id']}: ") for e in errors)
+
+
+def test_the_other_kinds_lint_through_their_hooks():
+    m = model()
+    doc = m.maps[0]
+    doc.source.dirty = True
+    linted = []
+    m.lint_hooks["maps"] = lambda d: (linted.append(d), (["no exit"], []))[1]
+    assert m.blocking_errors() == [f"{doc.label}: no exit"]
+    assert linted == [doc]
+    assert doc.source.rel in m.unsaved()
+
+
+def test_what_new_copy_and_delete_act_on():
+    m = model()
+    assert m.target_kind() == "action"
+    m.mode = "sheet"
+    assert m.target_kind() == "fighter"
+    m.new_kind = "map"
+    assert m.target_kind() == "map"
+    m.mode, m.new_kind = "tileset", None
+    assert m.target_kind(tile_focus=True) == "tile"
+    assert m.target_kind() == "tileset"
+
+
+def test_the_confirmations_words_about_scenarios():
+    assert PM.EditorModel.used_by([], "this sheet") == ""
+    assert PM.EditorModel.used_by(["Dock"], "this sheet") == " Dock names this sheet: its lint will show the error."
+    assert PM.EditorModel.used_by(["Dock", "Bar"], "it") == " Dock, Bar name it: their lint will show the error."
+
+
+def test_the_matchup_keys():
+    m = model()
+    opts = m.matchup_options(attacker=True)
+    assert opts[0] == ("its owner (common: every stat 5)", "owner")
+    keys = [k for _, k in opts]
+    assert "base:2" in keys and "base:9" in keys
+    chars = [o for o in m.owners if o.scope in ("creature", "sheet")]
+    assert {o.key for o in chars} <= set(keys) and set(m.matchup_keys) == {o.key for o in chars}
+    assert [k for _, k in m.matchup_options(attacker=False)][0] == "base:2"
+
+
+def tree_ids(nodes) -> list[str]:
+    out = []
+    for n in nodes:
+        out += [n.id, *tree_ids(n.children)]
+    return out
+
+
+def test_the_tree_ids_are_unique_and_stable():
+    m = model()
+    dirs = {k: PFO.disk_dirs(getattr(m, PFO.ROOT_ATTR[k])) for k in PFO.KINDS}
+    nodes = PT.tree_nodes(m, dirs, PT.default_expanded(m))
+    ids = tree_ids(nodes)
+    assert len(ids) == len(set(ids))
+    assert [n.id for n in nodes] == [f"group:{k}" for k, _ in PT.GROUPS]
+    assert [n.label for n in nodes][:4] == ["Common actions", "Creatures", "Fighters", "Objects"]
+    o = next(o for o in m.owners if o.scope == "sheet")
+    o.source.data["name"] = "Somebody Else"  # a rename keeps the node's id
+    assert tree_ids(PT.tree_nodes(m, dirs, set())) == ids
+    common = next(o for o in m.owners if o.scope == "common" and len(o.actions) > 1)
+    first, second = PD.sorted_actions(common.actions)[:2]
+    second["id"] = first["id"]  # two actions with one id: the second gets ~2
+    again = tree_ids(PT.tree_nodes(m, dirs, set()))
+    assert len(again) == len(set(again))
+    assert f"action:{common.key}:{first['id']}~2" in again
+
+
+def test_the_app_reads_and_sets_the_model():
+    """EditorApp's records and selection are its model's (properties over it), so the map side reads them as before."""
+    from fights import editor as E
+
+    app = E.EditorApp(
+        R.COMMON_PATH,
+        R.COMMON_CREATURES_PATH,
+        R.FIGHTERS_PATH,
+        None,
+        R.MAPS_PATH,
+        scenarios=R.SCENARIOS_PATH,
+        logs=None,
+    )
+    assert app.owners is app.model.owners and app.maps is app.model.maps
+    app.mode = "sheet"
+    assert app.model.mode == "sheet"
+    app.gen += 1
+    assert app.model.gen == 1
+    assert app.model.folders is app.folders
+    assert set(E.MODEL_ATTRS) <= set(vars(app.model))

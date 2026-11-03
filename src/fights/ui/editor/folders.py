@@ -20,6 +20,23 @@ from textual.widgets import Tree
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
+from fights.present.editor.folders import (  # re-exported
+    KINDS,
+    MARK,
+    NODE_KEY,
+    ROOT_ATTR,
+    ROOT_LABEL,
+    SOURCE_KIND,
+    WORDS,
+    disk_dirs,
+    join_rel,
+    moved_rel,
+    parent_rel,
+    under,
+)
+from fights.present.editor.folders import kind_of as _kind_of
+from fights.present.editor.folders import pending as _pending
+from fights.present.editor.folders import rel_dir as _rel_dir
 from fights.ui.editor.dialogs import Ask, AskScreen
 from fights.ui.editor.docs import ConfirmScreen
 from fights.ui.editor.tournaments import DimPickScreen
@@ -32,47 +49,6 @@ if TYPE_CHECKING:
     from fights.editor import EditorApp
 
 
-KINDS = ("fighter", "map", "scenario", "tournament", "campaign", "world", "tileset")  # the one-file kinds, with folders
-ROOT_ATTR = {
-    "fighter": "fighters_root",
-    "map": "maps_root",
-    "scenario": "scenarios_root",
-    "tournament": "tournaments_root",
-    "campaign": "campaigns_root",
-    "world": "worlds_root",
-    "tileset": "tilesets_root",
-}  # where the app keeps each kind's folder
-NODE_KEY = {
-    "fighter": "owner",
-    "map": "map",
-    "scenario": "scenario",
-    "tournament": "tournament",
-    "campaign": "campaign",
-    "world": "world",
-    "tileset": "tileset",
-}
-SOURCE_KIND = {
-    "sheet": "fighter",
-    "map": "map",
-    "scenario": "scenario",
-    "tournament": "tournament",
-    "campaign": "campaign",
-    "world": "world",
-    "tileset": "tileset",
-}
-WORDS = {
-    "fighter": "fighters",
-    "map": "maps",
-    "scenario": "scenarios",
-    "tournament": "tournaments",
-    "campaign": "campaigns",
-    "world": "worlds",
-    "tileset": "tilesets",
-}
-MARK = "● "  # before a marked record's label
-ROOT_LABEL = "(root)"  # the kind's own folder in the move picker
-
-
 class FolderPickScreen(DimPickScreen):
     """Move: the kind's folders by path, "(root)" first; the folder every record is in already dimmed."""
 
@@ -83,38 +59,6 @@ class FolderPickScreen(DimPickScreen):
     def option_id(cls, rel: str) -> str:
         """The option id of folder `rel` ("" the kind's root)."""
         return cls.PREFIX + rel
-
-
-def parent_rel(rel: str) -> str:
-    """The folder holding `rel` ("" for one at the root)."""
-    return rel.rpartition("/")[0]
-
-
-def join_rel(parent: str, name: str) -> str:
-    """Folder `name` inside `parent`."""
-    return f"{parent}/{name}" if parent else name
-
-
-def under(rel: str, folder: str) -> bool:
-    """Whether `rel` is `folder` or inside it."""
-    return rel == folder or rel.startswith(folder + "/")
-
-
-def moved_rel(rel: str, old: str, new: str) -> str:
-    """`rel` with its leading folder `old` replaced by `new` (`rel` under `old`)."""
-    return join_rel(new, rel[len(old) :].lstrip("/")) if rel != old else new
-
-
-def disk_dirs(root: Path | None) -> set[str]:
-    """Every folder under `root` (hidden ones and what they hold skipped), relative, posix."""
-    if root is None or not Path(root).is_dir():
-        return set()
-    out = set()
-    for d in Path(root).rglob("*"):
-        rel = d.relative_to(root)
-        if d.is_dir() and not any(p.startswith(".") for p in rel.parts):
-            out.add(rel.as_posix())
-    return out
 
 
 class Folders:
@@ -156,8 +100,7 @@ class Folders:
     @staticmethod
     def kind_of(rec: object) -> str | None:
         """A record's kind (fighter, map, scenario, tournament, tileset), None for any other."""
-        src = getattr(rec, "source", None)
-        return SOURCE_KIND.get(getattr(src, "kind", None))
+        return _kind_of(rec)
 
     @staticmethod
     def node_of(rec: object) -> TreeNode | None:
@@ -167,12 +110,7 @@ class Folders:
 
     def rel_dir(self, kind: str, rec: object) -> str:
         """The folder a record is in, relative to its kind's folder ("" at its root)."""
-        root = self.root(kind)
-        try:
-            rel = rec.source.path.parent.relative_to(root).as_posix()
-        except ValueError, TypeError:
-            return ""
-        return "" if rel == "." else rel
+        return _rel_dir(self.root(kind), rec)
 
     def record_of(self, node: TreeNode | None) -> object | None:
         """The record a tree node stands for (a fighter, map, scenario, tournament or tileset), else None."""
@@ -243,7 +181,7 @@ class Folders:
     @staticmethod
     def pending(rec: object) -> bool:
         """Whether ctrl+s writes or moves the record's file."""
-        return bool(rec.source.dirty or getattr(rec.source, "moved_from", None) is not None)
+        return _pending(rec)
 
     def relabel(self) -> None:
         """Every folder node's count again (after an add, a delete, a move)."""

@@ -155,6 +155,7 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_who,
     _summary_zones,
 )
+from fights.present.editor.model import ERRORS_SHOWN, MODE_KIND, EditorModel, root_of
 from fights.ui.editor.folders import Folders
 from fights.ui.editor.inherit import Inherit
 from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
@@ -308,18 +309,6 @@ FORM_MODES = (
     "campaign",
     "world",
 )  # with a form area: app.<mode>_form
-MODE_KIND = {
-    "action": "action",
-    "sheet": "fighter",
-    "creature": "creature",
-    "object": "object",
-    "map": "map",
-    "scenario": "scenario",
-    "tournament": "tournament",
-    "campaign": "campaign",
-    "world": "world",
-    "tileset": "tileset",
-}  # the open form -> what New / Copy / Delete act on
 
 
 # --------------------------------------------------------------------------- field specs
@@ -335,8 +324,6 @@ MODE_KIND = {
 
 
 # --------------------------------------------------------------------------- maps
-
-ERRORS_SHOWN = 3  # blocking errors a refused save lists
 
 
 # --------------------------------------------------------------------------- scenarios
@@ -544,91 +531,49 @@ class EditorApp(App):
     ) -> None:
         """Set up the editor on the folders it edits (`tiles`: the painter's tileset, None: by the theme)."""
         super().__init__()
-        self._init_records(objects, tilesets, logs, tiles)
-        self._init_maps_scenarios(maps, scenarios)
-        self.tournaments_root = None if tournaments is None else root_of(tournaments)
-        self.tournaments, self.skipped_tournaments = load_tournaments(self.tournaments_root)
-        self.tournament: TournamentDoc | None = None  # the tournament the middle panel is editing (mode "tournament")
-        self._tournament_timer = None
-        self.campaigns_root = None if campaigns is None else root_of(campaigns)
-        self.campaigns, self.skipped_campaigns = load_campaigns(self.campaigns_root)
-        self.campaign: CampaignDoc | None = None  # the campaign the middle panel is editing (mode "campaign")
-        self._campaign_timer = None
-        self.worlds_root = None if worlds is None else root_of(worlds)
-        self.worlds, self.skipped_worlds = load_worlds(self.worlds_root)
-        self.world: WorldDoc | None = None  # the world the middle panel is editing (mode "world")
-        self.open_at: str | None = None  # --open world:NAME[/ID]: shown once the editor is up
-        self._world_timer = None
-        self._init_owners(common, creatures, fighters, mirror)
+        start_rating_tracker()
+        self.model = EditorModel(
+            common,
+            creatures,
+            fighters,
+            mirror,
+            maps,
+            scenarios=scenarios,
+            objects=objects if objects is not None else R.COMMON_OBJECTS_PATH,
+            tilesets=tilesets if tilesets is not None else TILESETS_PATH,
+            logs=logs,
+            tournaments=tournaments,
+            campaigns=campaigns,
+            worlds=worlds,
+        )
+        self._init_view(tiles)
         self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
+        self.model.folders = self.folders
         self.inherit = Inherit(self)  # the active setting: inherited records, overrides, hides (editor/inherit.py)
 
-    def _init_records(self, objects: Path | None, tilesets: Path | None, logs: Path | None, tiles: str | None) -> None:
-        """__init__(): the objects, tilesets, the tree's bookkeeping and the tileset drawn with."""
-        self.objects_root = root_of(objects if objects is not None else R.COMMON_OBJECTS_PATH)
-        self.tilesets_root = root_of(tilesets if tilesets is not None else TILESETS_PATH)
-        self.logs_root = None if logs is None else Path(logs)  # saved fights, read only (a deleted map's users)
-        self.trash: list = []  # deleted records, still on disk until ctrl+s (Owner, ObjectDoc, MapDoc, ...)
-        self.matchup_keys: dict = {}  # matchup key -> Owner (matchup_options())
+    def _init_view(self, tiles: str | None) -> None:
+        """__init__(): what the app holds beside the model: the tree's nodes, the forms' rows, timers, the tileset."""
         self.groups: dict = {}  # the tree's group nodes by kind
         self.creature_files: dict = {}  # a creatures file's path -> its tree node
         self.new_file = None  # the creatures (or objects) file node last highlighted: where New puts the record
-        self.extra_creature_sources: list = []  # creatures files no template the editor holds is in (New uses them)
-        self.objects, self.object_sources, self.skipped_objects = load_objects(self.objects_root)
-        self.object: ObjectDoc | None = None  # the object the middle panel is editing (mode "object")
-        self.tilesets, self.skipped_tilesets = load_tilesets(self.tilesets_root)
-        self.tileset_doc: TilesetDoc | None = None  # the tileset the middle panel is editing (mode "tileset")
-        self.tile_sel: str | None = None  # the tile its form shows
         self.theme_tiles = "dark"  # what --tiles defaults to: dark or light by the theme (pick_tiles())
         self._ts_timer = None
         self.live_timer = None  # the drawing tileset's pending refresh (TilesetForm.tileset_live())
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
-        start_rating_tracker()
-
-    def _init_maps_scenarios(self, maps: Path | None, scenarios: Path | None) -> None:
-        """__init__(): the maps and the scenarios."""
-        self.maps_root = None if maps is None else root_of(maps)
         self.ready = False  # True once the start-up tree cursor has landed (for tests; the app never reads it)
-        self.maps, self.skipped_maps = load_maps(self.maps_root)
-        self.map: MapDoc | None = None  # the map the middle panel is editing (mode "map")
-        self.new_kind: str | None = None  # "map" while a map or the Maps group is highlighted: New makes a map
         self.maps_node = None
         self._map_timer = None
         self.size_pending = False  # a crop confirmation is open
-        self.scenarios_root = None if scenarios is None else root_of(scenarios)
-        self.scenarios, self.skipped_scenarios = load_scenarios(self.scenarios_root)
-        self.scenario: ScenarioDoc | None = None  # the scenario the middle panel is editing (mode "scenario")
-        self.entry: tuple | None = None  # the selected entry: (list, index) or ("wave_fighters", wave, index)
         self.who_shown = None  # what the objective's who list shows (show_entry_fields())
         self.scenarios_node = None
         self._scenario_timer = None
-
-    def _init_owners(self, common: Path, creatures: Path, fighters: Path | None, mirror: Path | None) -> None:
-        """__init__(): the common files, creatures and fighters, the mirrors, and the action form's state."""
-        self.common_root, self.creatures_root = root_of(common), root_of(creatures)
-        self.fighters_root = None if fighters is None else root_of(fighters)
-        if not SET.mirrors():  # only the base setting's common files are the skill's (settings.mirrors())
-            mirror = None
-        self.mirror = mirror if mirror and Path(mirror).is_dir() else None
-        objects_mirror = Path(mirror).parent / "common_objects" if mirror else None  # the actions mirror's sibling
-        self.objects_mirror = objects_mirror if objects_mirror is not None and objects_mirror.is_dir() else None
-        self.owners = load_owners(self.common_root, self.creatures_root, fighters)
-        self.owner: Owner | None = None  # whose action or character the middle panel is editing
-        self.new_owner: Owner | None = None  # where New puts an action: the file/creature/fighter last highlighted
-        self.new_category: str | None = None  # ... and its category, when a category node was highlighted
-        self.action: dict | None = None
+        self._tournament_timer = None
+        self._campaign_timer = None
+        self._world_timer = None
         self.rows: dict[str, FieldRow] = {}  # the action form
         self.step_lists: dict = {}  # its five step lists, by name
         self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}, "object": {}}
-        self.mode = "action"  # what the middle panel edits: action | sheet | creature
-        self.char: dict | None = None  # the sheet or creature template being edited
-        self.rating_cache: dict = {}
-        self.last_rating: dict | None = None
-        self.stash: dict[str, object] = {}  # sections switched off, kept to switch back on
-        self.gen = 0  # stats generation: results of an older edit are dropped
-        self.peer_cache: dict = {}
-        self.last_stats: dict | None = None
         self.records = Records(self)  # the action, fighter and creature forms' logic (editor/records.py)
 
     # ------------------------------------------------------------------ layout
@@ -811,20 +756,8 @@ class EditorApp(App):
         self.changed(recompute=True)
 
     def json_view(self) -> dict:
-        """What the JSON tab shows: the action, or the character without its actions.
-
-        What the JSON tab shows: the action, or the character without its actions (edited in the tree) and
-        without a `current_status` left over from before fight states (kept as is on apply and save).
-        """
-        if self.mode == "action":
-            return self.action
-        if self.mode in ("map", "scenario", "tournament", "campaign", "world"):
-            return getattr(self, self.mode).data
-        if self.mode == "object":
-            return self.object.obj
-        if self.mode == "tileset":
-            return self.tileset_doc.data
-        return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path", "_id")}
+        """What the JSON tab shows (EditorModel.json_view())."""
+        return self.model.json_view()
 
     def show_json(self) -> None:
         """The JSON tab shows the open record."""
@@ -884,31 +817,20 @@ class EditorApp(App):
         self.title = f"{title} ({n} unsaved file{'s' if n != 1 else ''})" if n else title
 
     def file_docs(self) -> list:
-        """Every live record that is a whole file of its own: maps, scenarios, tournaments, campaigns, tilesets."""
-        return [*self.maps, *self.scenarios, *self.tournaments, *self.campaigns, *self.worlds, *self.tilesets]
+        """Every live record that is a whole file of its own (EditorModel.file_docs())."""
+        return self.model.file_docs()
 
     def entry_sources(self) -> list:
-        """Every file of records kept in a list (common actions, creatures, objects), once each.
-
-        Every file of records kept in a list (common actions, creatures, objects), deleted entries' files too
-        (deleting the last creature of a file still rewrites it), once each.
-        """
-        srcs = [o.source for o in self.owners if o.scope != "sheet"] + [d.source for d in self.objects]
-        srcs += self.object_sources
-        srcs += [r.source for r in self.trash if not whole_file(r)]
-        return list({id(s): s for s in srcs}.values())
+        """Every file of records kept in a list (EditorModel.entry_sources())."""
+        return self.model.entry_sources()
 
     def pending_deletes(self) -> list:
-        """The deleted records whose own file ctrl+s removes (never written ones aside)."""
-        return [r for r in self.trash if whole_file(r) and not r.new]
+        """The deleted records whose own file ctrl+s removes (EditorModel.pending_deletes())."""
+        return self.model.pending_deletes()
 
     def unsaved(self) -> set:
-        """The relative paths of every file ctrl+s would write or remove."""
-        out = {s.rel for s in self.entry_sources() if s.dirty}
-        out |= {o.source.rel for o in self.owners if o.scope == "sheet" and o.source.dirty}
-        out |= {d.source.rel for d in self.file_docs() if d.source.dirty}
-        out |= self.folders.unsaved()  # moved files, folders made or removed
-        return out | {r.source.rel for r in self.pending_deletes()}
+        """The relative paths of every file ctrl+s would write or remove (EditorModel.unsaved())."""
+        return self.model.unsaved()
 
     def show_help(self, row: FieldRow) -> None:
         """A field's help under the form; a sheet's pack adds its load against the capacity."""
@@ -934,8 +856,8 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ problems and stats
     def common_actions(self) -> list:
-        """Every common action the editor holds (unsaved edits too)."""
-        return [a for o in self.owners if o.scope == "common" for a in o.actions]
+        """Every common action the editor holds (EditorModel.common_actions())."""
+        return self.model.common_actions()
 
     def changed(self, *, recompute: bool) -> None:
         """After an edit: lint the open record and, with `recompute`, its figures again."""
@@ -1099,20 +1021,15 @@ class EditorApp(App):
     # ------------------------------------------------------------------ characters: new, copy, delete
     def sheet_owners(self) -> list[Owner]:
         """Every fighter sheet the editor holds."""
-        return [o for o in self.owners if o.scope == "sheet"]
+        return self.model.sheet_owners()
 
     def creature_owners(self) -> list[Owner]:
         """Every creature template the editor holds, by owner."""
-        return [o for o in self.owners if o.scope == "creature"]
+        return self.model.creature_owners()
 
     def used_by(self, names: list[str], what: str) -> str:
-        """The confirmation's words for the scenarios `names` that name `what` ("" for none)."""
-        return (
-            f" {', '.join(names)} {'names' if len(names) == 1 else 'name'} {what}: "
-            f"{'its' if len(names) == 1 else 'their'} lint will show the error."
-            if names
-            else ""
-        )
+        """The confirmation's words for the scenarios `names` that name `what` (EditorModel.used_by())."""
+        return EditorModel.used_by(names, what)
 
     def clear_panel(self) -> None:
         """The open record was deleted: nothing in the middle panel edits it any more."""
@@ -1155,24 +1072,14 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ objects
     def object_templates(self) -> list:
-        """The common objects as the editor holds them (unsaved edits too).
-
-        The common objects as the editor holds them (unsaved edits too): the holding field, the scenario lint,
-        the placer's object picker and the objectives' `take` choices use these.
-        """
-        return [d.obj for d in self.objects]
+        """The common objects as the editor holds them (EditorModel.object_templates())."""
+        return self.model.object_templates()
 
     # ------------------------------------------------------------------ actions
     def target_kind(self) -> str:
-        """What New, Copy and Delete act on.
-
-        What New, Copy and Delete act on: the kind of the node last highlighted in the tree (a group node too),
-        else of the open form (design decision 3): action, fighter, creature, object, map, scenario, tileset or
-        tile (a tile, while the tileset form's tile list has the focus).
-        """
-        if self.mode == "tileset" and self.tileset_form.tile_list.tile_focus():
-            return "tile"
-        return self.new_kind or MODE_KIND.get(self.mode, "action")
+        """What New, Copy and Delete act on (EditorModel.target_kind(); a tile while its list has the focus)."""
+        tiles = self.mode == "tileset" and self.tileset_form.tile_list.tile_focus()
+        return self.model.target_kind(tile_focus=tiles)
 
     def dispatch(self, verb: str) -> bool:
         """New / Copy / Delete on what target_kind() names; False for actions (the caller's own branch)."""
@@ -1243,35 +1150,17 @@ class EditorApp(App):
         return self.to_open_area("apply_json")
 
     def blocking_errors(self) -> list[str]:
-        """Every error that blocks ctrl+s, by record."""
-        out = self._owner_errors()
-        for docs, lint in (
-            (self.objects, self.object_form.object_problems),
-            (self.tilesets, self.tileset_form.tileset_problems),
-            (self.maps, self.map_form.map_problems),
-            (self.scenarios, self.scenario_form.scenario_problems),
-            (self.tournaments, self.tournament_form.tournament_problems),
-            (self.campaigns, self.campaign_form.campaign_problems),
-            (self.worlds, self.world_form.world_problems),
-        ):
-            for d in docs:
-                if d.source.dirty:
-                    out += [f"{d.label}: {e}" for e in lint(d)[0]]
-        return out
-
-    def _owner_errors(self) -> list[str]:
-        """blocking_errors() of the unsaved sheets, creature files and common files, and their actions."""
-        out = []
-        for o in self.owners:
-            if not o.source.dirty:
-                continue
-            if o.scope != "common":
-                errors, _ = self.records.char_problems(o)
-                out += [f"{o.label}: {e}" for e in errors if not e.startswith("actions with errors")]
-            for a in o.actions:
-                errors, _ = self.records.problems(o, a)
-                out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
-        return out
+        """Every error that blocks ctrl+s, by record (EditorModel.blocking_errors(), the forms' lint hooked)."""
+        self.model.lint_hooks = {
+            "objects": self.object_form.object_problems,
+            "tilesets": self.tileset_form.tileset_problems,
+            "maps": self.map_form.map_problems,
+            "scenarios": self.scenario_form.scenario_problems,
+            "tournaments": self.tournament_form.tournament_problems,
+            "campaigns": self.campaign_form.campaign_problems,
+            "worlds": self.world_form.world_problems,
+        }
+        return self.model.blocking_errors()
 
     def action_save(self) -> None:
         """ctrl+s: write every changed file (removes the deleted ones), unless an error blocks it."""
@@ -1377,9 +1266,33 @@ class EditorApp(App):
 # --------------------------------------------------------------------------- stats rendering
 
 
-def root_of(folder: str | Path) -> Path:
-    """A folder the editor edits: a setting's layers as they are, anything else as a path."""
-    return folder if isinstance(folder, SET.Layers) else Path(folder)
+MODEL_ATTRS = (
+    *("objects_root", "tilesets_root", "logs_root", "maps_root", "scenarios_root", "tournaments_root"),
+    *("campaigns_root", "worlds_root", "common_root", "creatures_root", "fighters_root", "mirror", "objects_mirror"),
+    *("owners", "objects", "object_sources", "skipped_objects", "tilesets", "skipped_tilesets", "maps"),
+    *("skipped_maps", "scenarios", "skipped_scenarios", "tournaments", "skipped_tournaments", "campaigns"),
+    *("skipped_campaigns", "worlds", "skipped_worlds"),
+    *("mode", "owner", "action", "char", "object", "map", "scenario", "tournament", "campaign", "world"),
+    *("tileset_doc", "tile_sel", "entry", "new_owner", "new_category", "new_kind", "stash"),
+    *("trash", "extra_creature_sources", "matchup_keys", "rating_cache", "last_rating", "peer_cache", "last_stats"),
+    *("gen", "open_at"),
+)  # what EditorApp reads and sets on its EditorModel
+
+
+def _model_property(name: str) -> property:
+    """A property of EditorApp that reads and sets `name` on its model."""
+
+    def get(app: EditorApp) -> object:
+        return getattr(app.model, name)
+
+    def put(app: EditorApp, value: object) -> None:
+        setattr(app.model, name, value)
+
+    return property(get, put, doc=f"EditorModel.{name}")
+
+
+for _name in MODEL_ATTRS:
+    setattr(EditorApp, _name, _model_property(_name))
 
 
 def editor_title() -> str:

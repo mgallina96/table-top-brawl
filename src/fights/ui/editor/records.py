@@ -378,19 +378,8 @@ class Records:
         self._timer = None  # the debounced figures or rating
 
     def matchup_options(self, *, attacker: bool) -> list:
-        """The attacker / defender lists: the owner, the baselines, then the creatures and fighters.
-
-        The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
-        a stable key (`creature:<file>#<id>`, `sheet:<path>`, Owner.key), remembered in `matchup_keys`.
-        """
-        opts = [("its owner (common: every stat 5)", "owner")] if attacker else []
-        opts += [(f"every stat {n}", f"base:{n}") for n in range(2, 10)]
-        chars = [o for o in self.editor.owners if o.scope == "creature"] + [
-            o for o in self.editor.owners if o.scope == "sheet"
-        ]
-        self.editor.matchup_keys.update({o.key: o for o in chars})
-        opts += [(f"{'creature' if o.scope == 'creature' else 'fighter'}: {o.label}", o.key) for o in chars]
-        return opts
+        """The attacker / defender lists (EditorModel.matchup_options())."""
+        return self.editor.model.matchup_options(attacker=attacker)
 
     def rebuild_matchups(self) -> None:
         """Rebuild the attacker / defender lists after an add, a rename or a delete.
@@ -563,44 +552,16 @@ class Records:
         return
 
     def problems(self, o: Owner, a: dict) -> tuple[list, list]:
-        """The open action's lint: (errors, warnings)."""
-        common = self.editor.common_actions()
-        siblings = common if o.scope == "common" else o.actions
-        kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
-        return B.lint(
-            a,
-            [s for s in siblings if s is not a],
-            common,
-            o.scope,
-            kind,
-            known_tags=self.known_tags(),
-            features=self.map_feature_tags(),
-        )
+        """An action's lint: (errors, warnings) (EditorModel.problems())."""
+        return self.editor.model.problems(o, a)
 
     def map_feature_tags(self) -> set | None:
-        """Every feature tag of the maps the editor holds, saved or not.
-
-        Every feature tag of the maps the editor holds, saved or not (None without a maps folder: the shipped
-        maps then).
-        """
-        if self.editor.maps_root is None:
-            return None
-        out = set()
-        for d in self.editor.maps:
-            legend = d.data.get("legend")
-            for e in legend.values() if isinstance(legend, dict) else ():
-                tags = e.get("tags") if isinstance(e, dict) else None
-                out |= {t for t in tags if isinstance(t, str)} if isinstance(tags, list) else set()
-        return out
+        """Every feature tag of the maps the editor holds (EditorModel.map_feature_tags())."""
+        return self.editor.model.map_feature_tags()
 
     def known_tags(self) -> set:
-        """Every tag a fighter or creature carries (in memory, unsaved edits included)."""
-        out = set()
-        for o in self.editor.owners:
-            rec = o.record()
-            if rec is not None and isinstance(rec.get("tags"), list):
-                out |= {t for t in rec["tags"] if isinstance(t, str)}
-        return out
+        """Every tag a fighter or creature carries (EditorModel.known_tags())."""
+        return self.editor.model.known_tags()
 
     def action_changed(self, *, recompute: bool) -> None:
         """After an action edit: its lint, and with `recompute` its figures (debounced)."""
@@ -623,24 +584,8 @@ class Records:
         return
 
     def char_problems(self, o: Owner) -> tuple[list, list]:
-        """A character's lint: (errors, warnings) of its sheet or creature template."""
-        c = o.record()
-        if c is None:  # a common file: no character to check
-            return [], []
-        if o.scope == "sheet":
-            names = {x.record().get("name") for x in self.editor.owners if x.scope == "sheet" and x is not o}
-            errors, warnings = B.lint_sheet(c, names)
-            if c.get("name") != o.orig_name:
-                warnings.append(
-                    f"renamed: a saved fight (fight.state) knows them as {o.orig_name!r} and won't find their status"
-                )
-        else:
-            ids = {x.creature.get("id") for x in self.editor.owners if x.scope == "creature" and x is not o}
-            errors, warnings = B.lint_creature(c, ids)
-        bad = [a.get("id") for a in o.actions if self.problems(o, a)[0]]
-        if bad:
-            errors.append(f"actions with errors: {', '.join(map(str, bad))}")
-        return errors, warnings
+        """A character's lint: (errors, warnings) (EditorModel.char_problems())."""
+        return self.editor.model.char_problems(o)
 
     def char_changed(self, *, recompute: bool) -> None:
         """After a character edit: its lint, and with `recompute` its strength rating."""
@@ -872,16 +817,8 @@ class Records:
         box.update(render_stats(a, rep, grid, peer_list))
 
     def scenarios_naming(self, test: Callable[[ScenarioDoc, dict], bool]) -> list[str]:
-        """The names of the scenarios the editor holds with a preset or a wave fighter for which `test(doc, entry)`."""
-        out = []
-        for doc in self.editor.scenarios:
-            waves = doc.data.get("waves") if isinstance(doc.data.get("waves"), list) else []
-            entries = doc.entries("fighters") + [
-                f for w in waves if isinstance(w, dict) for f in (w.get("fighters") or []) if isinstance(f, dict)
-            ]
-            if any(test(doc, e) for e in entries):
-                out.append(doc.name)
-        return out
+        """The scenarios naming a record (EditorModel.scenarios_naming())."""
+        return self.editor.model.scenarios_naming(test)
 
     def open_owner(self, o: Owner) -> None:
         """A new character: open it and put the tree's cursor on it."""
