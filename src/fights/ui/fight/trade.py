@@ -102,6 +102,7 @@ class TradeScreen(PanelKeys, ModalScreen):
         self.deal = deal
         self.title_text = title or f"{deal.sides[0].name} trades with {deal.sides[1].name}"
         self.message = ""
+        self.said = ""  # the haggle's words, kept on the status line while the item highlighted has no reason
         self.haggle = haggle
 
     def compose(self) -> ComposeResult:
@@ -171,7 +172,7 @@ class TradeScreen(PanelKeys, ModalScreen):
         ev.stop()
         k = LISTS.index(ev.option_list.id) if ev.option_list.id in LISTS else None
         item = self.highlighted_item(k) if k is not None else None
-        self.say((self.deal.problem(k, item, 1) or "") if item is not None else "")
+        self.say((self.deal.problem(k, item, 1) or self.said) if item is not None else self.said)
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         """OptionList's own Enter is the screen's Done (a priority binding): nothing here."""
@@ -208,7 +209,7 @@ class TradeScreen(PanelKeys, ModalScreen):
         if n is not None and n < 1:
             return
         why = self.deal.move(k, item, n)
-        self.message = why or ""
+        self.message, self.said = why or "", ""
         self.draw()
 
     def action_haggle(self) -> None:
@@ -217,9 +218,10 @@ class TradeScreen(PanelKeys, ModalScreen):
             self.say(NO_SHOP)
             return
         said, prices = self.haggle()
+        self.message = said
         if prices is not None:
             self.deal.prices = prices
-        self.message = said
+        self.said = said
         self.draw()
 
     def action_done(self) -> None:
