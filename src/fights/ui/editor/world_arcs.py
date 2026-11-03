@@ -201,13 +201,24 @@ class ArcSection(Vertical):
                 self.refresh_arcs()
         elif self.arc() is None:
             return
-        elif ev.select.id == "wd-acampaign" and value and value != self.arc().get("campaign"):
+        elif ev.select.id == "wd-acampaign" and value and not self.same_campaign(value, self.arc().get("campaign")):
             self.on_arc(lambda a: a.__setitem__("campaign", value))
             self.refresh_places()
         elif ev.select.id == "wd-astart":
             self.set_start(value)
         elif what == "arcplace":
             self.on_arc(lambda a: self.set_place(a, sid, value))
+
+    def same_campaign(self, stem: str, current: object) -> bool:
+        """Whether the select's `stem` is the campaign the arc names now (by stem, file name or name).
+
+        The select shows a campaign by its file stem; an arc may name it by its name ("Night Shift"). Showing it must
+        not rewrite the arc, or opening a world would mark it unsaved.
+        """
+        if stem == current:
+            return True
+        doc = self.campaign_doc(current)
+        return doc is not None and doc.source.path.stem == stem
 
     def set_start(self, kind: str) -> None:
         """The arc's start as `kind`: talk (the default, unwritten), begin, or a flag or a place with the typed text."""

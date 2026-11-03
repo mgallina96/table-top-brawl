@@ -107,3 +107,27 @@ def test_the_campaign_forms_deadline_and_late(night):
 
     drive(make_app(night), test)
     assert json.loads(path.read_text(encoding="utf-8"))["steps"][1]["deadline"] == 3
+
+
+def test_a_campaign_named_by_its_name_stays_saved(night):
+    """An arc naming its campaign by name ("Night Shift"), as Harbor County does: opening the world changes nothing."""
+    path = night / "worlds" / "ashford.json"
+    world = json.loads(path.read_text(encoding="utf-8"))
+    world["arcs"] = [
+        {
+            "id": "night_shift",
+            "campaign": "Night Shift",
+            "places": {"alley": "anchor", "park": "anchor", "mezzanine": "anchor"},
+        }
+    ]
+    path.write_text(json.dumps(world), encoding="utf-8")
+
+    async def test(app, pilot):
+        await open_world(app, pilot)
+        await until(pilot, lambda: len(app.main.query("#wd-aplaces .wdarcplace")) == 3, what="the step rows")
+        await settled(pilot)
+        assert app.main.query_one("#wd-acampaign", Select).value == "night_shift"
+        assert not wdoc(app).source.dirty
+        assert wdoc(app).data["arcs"][0]["campaign"] == "Night Shift"
+
+    drive(make_app(night), test)
