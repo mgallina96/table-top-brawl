@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 
-from fights import fight as F
+from fights.engine import fightfiles as F
 from fights.engine import resolve as R
 from fights.engine import saves as SV
 from fights.engine import settings as SET
@@ -24,13 +24,22 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import saves as PSV
-from fights.present.presenter import Presenter, Program
+from fights.present.presenter import WARNING, Presenter, Program
 from fights.present.start import runs as RN
 from fights.present.start.runs import Choice
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"
+LEAVING = {  # what a Choice that leaves the menu is called in NOT_HERE
+    RN.FIGHT: "New fight",
+    RN.SCENARIO: "New scenario",
+    RN.TOURNAMENT: "New tournament",
+    RN.CAMPAIGN: "New campaign",
+    RN.WORLD: "New world",
+    RN.RESUME: "Resume",
+}
 FILL = {"width": "1fr", "height": "1fr"}
 MESSAGE = {"height": "1", "color": "$warning", "padding": "0 1"}  # a picker's message line
 PANES = {"height": "1fr"}  # the row of panes between the header and the message line
@@ -54,11 +63,15 @@ class StartMenu(Program):
         worlds: str | Path | None = None,
         note: str = "",
         given: set[str] | frozenset[str] = frozenset(),
+        only_menu: bool = False,
     ) -> None:
         """The menu over the folders given (--logs, --fighters, ...); `note` on the home's message line.
 
         `given`: the folders the command line gave (fight.FOLDER_OPTIONS' keys): another setting picked keeps them.
+        `only_menu`: the host shows the menu's own screens only (the web host, until the other screens move):
+        choosing something that would leave the menu says so (NOT_HERE) and leaves the menu as it was.
         """
+        self.only_menu = only_menu
         self.settings = RN.known_settings()
         self.given = set(given)
         self.folders: dict[str, str | Path] = {
@@ -85,6 +98,13 @@ class StartMenu(Program):
             except SystemExit:
                 return ""
         return f"setting: {active.name}"
+
+    def not_here(self, presenter: Presenter, what: str) -> bool:
+        """With `only_menu`: tell the user `what` isn't in this host yet (a warning) and answer True; else False."""
+        if not self.only_menu:
+            return False
+        presenter.notify(NOT_HERE.format(what), WARNING)
+        return True
 
     def use_setting(self, setting: SET.Setting) -> None:
         """Make `setting` active for the rest of the run: its library, and its folders for those not given."""
@@ -114,7 +134,9 @@ class Picker(Presenter):
             self.ctx.pop()
 
     def exit(self, choice: Choice) -> None:
-        """End the app with `choice`."""
+        """End the app with `choice` (a host with the menu only: says it isn't there yet, and stays)."""
+        if self.menu.not_here(self, LEAVING.get(choice.kind, choice.kind)):
+            return
         if self.ctx is not None:
             self.ctx.exit(choice)
 
@@ -641,6 +663,8 @@ class Menu(Picker):
         """Enter: open or start the highlighted entry."""
         self.say("")
         key = self.highlighted_id()
+        if key in RN.NEW and self.menu.not_here(self, RN.NEW[key][0]):
+            return
         if key == "new_fight":
             sheets = F.sheet_options(self.menu.folders["fighters"])
             self.push(FighterPick(self.menu, sheets, R.common_creatures()))
