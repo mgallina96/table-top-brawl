@@ -17,12 +17,14 @@
       "id": "park",
       "scenario": "Wolves in the Park",
       "briefing": "Across the park to the north gate. Something big is moving by the pond.",
+      "deadline": 2,
       "sets": [{"flag": "alpha_alive", "when": {"alive": "alpha"}}],
       "win_text": "The wardens' lights come through the trees and the pack melts away.",
       "lose_text": "The pack drives you out of the park.",
       "next": [
         {"result": "win", "flags": ["alpha_alive"], "go": "mezzanine"},
         {"result": "win", "go": "dawn"},
+        {"result": "late", "go": "too_late_park"},
         {"go": "mauled"}
       ]
     },
@@ -39,6 +41,7 @@
     {"id": "dawn", "result": "win", "text": "The sky goes grey over the east side. You made it through the night."},
     {"id": "turned_back", "result": "lose", "text": "You never got past the alley. Maybe tomorrow."},
     {"id": "mauled", "result": "lose", "text": "Bitten, bleeding and lost in the dark, the night is over for you."},
-    {"id": "thrown_out", "result": "lose", "text": "Soaked on the curb outside the bar, you wait for a cab that never comes."}
+    {"id": "thrown_out", "result": "lose", "text": "Soaked on the curb outside the bar, you wait for a cab that never comes."},
+    {"id": "too_late_park", "result": "lose", "text": "By the time you reach the park the wolves have had their fill, and the wardens have closed the gates."}
   ]
 }
