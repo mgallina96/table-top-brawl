@@ -347,3 +347,32 @@ def test_the_keys_screen_has_the_fight_screens_groups(tmp_path):
     assert isinstance(h.presenter, KeysPresenter)
     palette = [(name, [r for r in rows if r[1] != "Command palette"]) for name, rows in want["rows"]]
     assert h.presenter.groups == palette
+
+
+def test_the_turn_panels_components(tmp_path):
+    """ui-presenters, "The turn panel's components": the target selector (B current), the actions, pool and compel,
+    the log a Log."""
+    from fights.present import kit as K
+
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    up, other = fp.actor, next(c for c in fp.chars if c is not fp.actor)
+    targets = h.find("targets")
+    assert isinstance(targets, K.Selector) and (targets.title, targets.key) == ("Target", "t")
+    assert targets.value == R.fid(other) and up is not other
+    assert isinstance(h.find("actions"), K.OptionList)
+    assert isinstance(h.find("pool"), K.Selector) and isinstance(h.find("compel"), K.Selector)
+    turn = h.find("turn")
+    assert {c.id for c in K.walk(turn)} >= {"targets", "actions", "pool", "compel"}
+    assert isinstance(h.find("log"), K.Log)
+
+
+def test_a_toast_that_stays_longer(tmp_path):
+    """ui-presenters, "A toast that stays longer": a fight's end is notified with a timeout of 10 seconds."""
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    other = next(c for c in fp.chars if c is not fp.actor)
+    R.st(other)["hp"] = -1000
+    fp.pass_turn()
+    i = next(i for i, (text, _) in enumerate(h.notifications) if text.startswith("Fight over:"))
+    assert h.timeouts[i] == 10 and fp.over
