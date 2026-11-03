@@ -244,7 +244,7 @@ def test_command_lines_run_as_modules(module):
     assert "usage:" in out.stdout
 
 
-@pytest.mark.parametrize("name", ["fights-resolve", "fights-rating", "fights-balance", "fight", "editor"])
+@pytest.mark.parametrize("name", ["fights-resolve", "fights-rating", "fights-balance", "fights-world", "fight", "editor"])
 def test_entry_points_run(name):
     out = entry(name, "--help")
     assert out.returncode == 0, out.stderr

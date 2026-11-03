@@ -60,6 +60,8 @@ ONE_PANEL = {
     "TargetScreen": "one panel, the list",
     "TendScreen": "one panel, the list of what the fighter can do for the party",
     "JournalScreen": "one scroll area, the journal",
+    "DMMenuScreen": "one panel, the list of the DM's commands",
+    "DMFormScreen": "a dialog of controls (one DM command's form)",
     "TalkScreen": "one panel, the greeting's answers (the greeting above them is text)",
     "CountScreen": "one control, the number of a stack to move",
     "PartnerScreen": "one panel, the list of whom to trade with",

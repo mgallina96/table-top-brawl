@@ -243,19 +243,22 @@ def test_every_image_is_used_and_has_a_recipe():
 
 # --------------------------------------------------------------------------- commands in code blocks
 
-PROGRAMS = ("fight", "editor", "fights-resolve", "fights-rating", "fights-balance")  # the entry points: uv run fight
+PROGRAMS = ("fight", "editor", "fights-resolve", "fights-rating", "fights-balance", "fights-world")  # the entry points: uv run fight
 MODULES = {"fights.fight": "fight", "fights.editor": "editor", "fights.engine.resolve": "fights-resolve",
-           "fights.engine.rating": "fights-rating", "fights.engine.balance": "fights-balance"}  # python -m fights.fight
+           "fights.engine.rating": "fights-rating", "fights.engine.balance": "fights-balance",
+           "fights.dmcli": "fights-world"}  # python -m fights.fight
 OLD = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")  # the old scripts: python fight.py
 
 
 def parsers() -> dict:
+    from fights import dmcli
     from fights import editor
     from fights import fight
     from fights.engine import balance, rating
 
     return {"fight": fight.parser(), "editor": editor.parser(), "fights-resolve": R.parser(),
-            "fights-rating": rating.parser(), "fights-balance": balance.parser()}
+            "fights-rating": rating.parser(), "fights-balance": balance.parser(),
+            "fights-world": dmcli.parser()}
 
 
 def options(p: argparse.ArgumentParser) -> set[str]:
