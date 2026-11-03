@@ -60,8 +60,8 @@ def test_a_panes_title(tmp_path):
 
 
 def test_a_style_outside_the_subset_is_refused():
-    with pytest.raises(ValueError, match="grid-columns"):
-        K.Static("x", id="s", style={"grid-columns": "1fr"})
+    with pytest.raises(ValueError, match="overflow"):
+        K.Static("x", id="s", style={"overflow": "hidden"})
     assert K.Static("x", id="s", style={"width": "1fr", "color": "$warning"}).style["width"] == "1fr"
 
 

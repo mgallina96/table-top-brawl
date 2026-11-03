@@ -236,3 +236,22 @@ Written into the spec as defaults, for the user to confirm:
 - `editor --web` as its own server (default), rather than one server with the start menu offering the editor.
 - One change for the wave (default), rather than two (the shell, the tree, folders, JSON, saving and actions; then
   sheets, creatures, objects and the figures).
+
+## What changed in practice
+
+Implemented in parts (2026-11-03, first pass: the kit and the model's pure half; the PR stays unmerged until the
+rest lands):
+
+- **Events.** A section's and a choice's overlay opening and closing are `NodeToggled(target, "", expanded)` (no node),
+  so the presenter keeps one table of what is open (`opened`) beside the trees' (`cursors`, `expanded`). A tab bar's
+  move is a `Highlighted(tabs, pane id, index)`; a choice's pick is `Changed(select, value)` with `K.BLANK` (`""`) for
+  nothing picked; a tick box's toggle is `Toggled(box, box, on)` (read with `Presenter.ticked()`).
+- **Shown children.** `Component.shown_children` (a switcher's current child, an open section's body, the active tab)
+  is what `shown_walk()` walks, so focus and Tab skip the hidden forms and sections with no per-host code.
+- **Scoped bindings** are `Pane.bindings`, tried after the focused component's own keys, innermost pane first,
+  including the focused pane itself.
+- **The codec** keeps a condition list's value whole (`VALUE`): the condition rows' own codec (task 2.4's last part)
+  is not written yet, so `CondList` still reads its rows itself.
+- **Re-exports.** `ui/editor/docs.py`, `fields.py` and `steps.py` import the moved names explicitly (the house ruff
+  rules don't select `F`, so lint doesn't police the lists; `tests/test_editor_model.py` checks each name is the same
+  object in both modules).

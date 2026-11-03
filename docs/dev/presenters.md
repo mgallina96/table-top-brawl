@@ -111,3 +111,20 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   rectangles, `kit.MapCells` and the `exact` class (for the web client), `Program.PALETTE`, `StartMenu(only_menu=
   True)` (a host with the menu's screens only), `KeysPresenter` drawn as the fight screen's keys screen, the helpers
   moved out of `fights.fight`, and the web host that runs any program in a browser tab (`docs/dev/web.md`).
+- `web-editor-records` (wave 6, first part): the editor's kit (`Grid`, `Select`, `Checkbox`, `Tree` with its
+  `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native`), a component's `tooltip`, an
+  integer `Input` (`type=K.INTEGER`), the style keys `content-align`, `layout`, `grid-size`, `grid-columns`,
+  `grid-gutter`; the events `NodeHighlighted`, `NodeSelected`, `NodeToggled` (a tree's node, or with node `""` a
+  section or a choice's overlay) and `WorkerProgress`. The presenter keeps their state as it keeps a list's:
+  `cursors` and `expanded` per tree, `opened` per section and choice, a tick box's state in `selected`
+  (`ticked()`). `Component.shown_children` is what is drawn now (a switcher's current child, an open section's
+  body, the active tab's pane): focus and Tab follow it. A pane's `bindings` act while the focus is inside it
+  (`keys.scoped_binding()`, the innermost first, after the focused component's own keys: Textual's order for a
+  widget's `BINDINGS`). `ctx.notify(text, severity, timeout)` and `ctx.run_worker(fn, name, progress=True)` (`fn(post)`;
+  each post a `WorkerProgress` before the `WorkerDone`) in every host. The adapter fills a `Native` with the widget
+  the app put in `PresenterApp.natives` under its name and never touches it again. The parity tests of the tree and
+  the integer field are in `tests/test_kit_components.py`. Pitfalls the tree's parity showed: Textual's cursor is a line
+  clamped to the shown lines, so a move to the hidden root (`shift+left` on a top node) or to no sibling lands on the
+  first line; `space` with no cursor toggles the last line (index -1); `enter` selects and toggles (the tree's auto expand).
+  The editor's documents, field specs, step specs and the value codec (`codec.to_parts()` / `from_parts()` /
+  `canon()`, which `FieldRow` now runs on) are in `fights.present.editor`, re-exported by `fights.ui.editor`.

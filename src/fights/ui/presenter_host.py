@@ -110,9 +110,13 @@ class TextualContext:
         """End the app with `value`."""
         self.screen.app.exit(value)
 
-    def notify(self, text: str, severity: str = INFO) -> None:
-        """A toast."""
-        self.screen.app.notify(text, severity=severity)  # type: ignore[arg-type]  # the kit's names are Textual's
+    def notify(self, text: str, severity: str = INFO, timeout: float | None = None) -> None:
+        """A toast (`timeout`: its seconds; None: Textual's default)."""
+        app = self.screen.app
+        if timeout is None:
+            app.notify(text, severity=severity)  # type: ignore[arg-type]  # the kit's names are Textual's
+        else:
+            app.notify(text, severity=severity, timeout=timeout)  # type: ignore[arg-type]
 
     def say(self, text: str) -> None:
         """The message line."""
@@ -134,9 +138,20 @@ class TextualContext:
         if (timer := self.timers.pop(name, None)) is not None:
             timer.stop()
 
-    def run_worker(self, fn: Callable[[], object], name: str) -> None:
-        """`fn` in a thread worker of the screen; its end comes back as WorkerDone."""
-        self.screen.run_worker(fn, name=name, thread=True, exit_on_error=False)
+    def run_worker(self, fn: Callable[..., object], name: str, *, progress: bool = False) -> None:
+        """`fn` in a thread worker of the screen; its end comes back as WorkerDone.
+
+        With `progress`, `fn(post)`: each post reaches the presenter as WorkerProgress through `call_from_thread`,
+        before the end.
+        """
+        host = self.screen
+        work = fn
+        if progress:
+
+            def work() -> object:
+                return fn(lambda value: host.app.call_from_thread(host.deliver, EV.WorkerProgress(name, value)))
+
+        host.run_worker(work, name=name, thread=True, exit_on_error=False)
 
     def show_keys(self) -> None:
         """The keys screen of the app (PresenterApp), else a KeysPresenter of this presenter's keys."""
@@ -204,13 +219,31 @@ class PresenterHost:
                 *(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes
             )
         elif isinstance(c, K.Input):
-            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes)
+            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type)  # type: ignore[arg-type]
+        elif isinstance(c, K.Native):
+            w = self.native(c)
         else:
             return None
+        if c.tooltip is not None:
+            w.tooltip = c.tooltip
         if not c.shown:
             w.display = False
         if c.id is not None:
             self.widgets[c.id] = w
+        return w
+
+    def native(self, c: K.Native) -> Widget:
+        """The widget the app registered as `c.name` (PresenterApp.natives), its id the component's.
+
+        Once mounted it is left alone on redraws (only a component's own widget is touched; a native has none).
+        """
+        natives = getattr(self.app, "natives", {})  # type: ignore[attr-defined]
+        if c.name not in natives:
+            msg = f"no native widget registered as {c.name!r}"
+            raise KeyError(msg)
+        w = natives[c.name]
+        if c.id is not None and w.id is None:
+            w.id = c.id
         return w
 
     def on_mount(self) -> None:
@@ -460,6 +493,7 @@ class PresenterApp(App):
         super().__init__()
         self.program = program
         self.ready = False  # True once the first screen is up (for tests; the app never reads it)
+        self.natives: dict[str, Widget] = {}  # the native widgets a view's `Native` slots show, by name
 
     def on_mount(self) -> None:
         """The title, then the first presenter's screen."""

@@ -107,9 +107,9 @@ class WebContext:
         """End the program with `value`."""
         self.session.end(value)
 
-    def notify(self, text: str, severity: str = INFO) -> None:
-        """A toast, for TOAST_TIMEOUT seconds."""
-        self.session.notify(text, severity)
+    def notify(self, text: str, severity: str = INFO, timeout: float | None = None) -> None:
+        """A toast, for `timeout` seconds (None: TOAST_TIMEOUT)."""
+        self.session.notify(text, severity, timeout)
 
     def say(self, text: str) -> None:
         """The message line."""
@@ -123,9 +123,9 @@ class WebContext:
         """Drop the timer `name`."""
         self.session.cancel(self.presenter, name)
 
-    def run_worker(self, fn: Callable[[], object], name: str) -> None:
-        """`fn` on a thread; its result comes back as WorkerDone(name)."""
-        self.session.run_worker(self.presenter, fn, name)
+    def run_worker(self, fn: Callable[..., object], name: str, *, progress: bool = False) -> None:
+        """`fn` on a thread; its result comes back as WorkerDone(name) (with `progress`: its posts first)."""
+        self.session.run_worker(self.presenter, fn, name, progress=progress)
 
     def show_keys(self) -> None:
         """The keys screen."""
@@ -218,13 +218,14 @@ class Session:
 
     # ------------------------------------------------------------------ toasts, timers and workers
 
-    def notify(self, text: str, severity: str = INFO) -> None:
-        """A toast that goes after RD.TOAST_TIMEOUT seconds."""
-        toast = RD.Toast(text, severity, self.clock() + RD.TOAST_TIMEOUT)
+    def notify(self, text: str, severity: str = INFO, timeout: float | None = None) -> None:
+        """A toast that goes after `timeout` seconds (None: RD.TOAST_TIMEOUT)."""
+        seconds = RD.TOAST_TIMEOUT if timeout is None else timeout
+        toast = RD.Toast(text, severity, self.clock() + seconds)
         self.toasts.append(toast)
         loop = self.running_loop()
         if loop is not None:
-            loop.call_later(RD.TOAST_TIMEOUT, self.toast_gone, toast)
+            loop.call_later(seconds, self.toast_gone, toast)
 
     def toast_gone(self, toast: RD.Toast) -> None:
         """A toast's time is up: it goes, and the tab is told."""
@@ -259,9 +260,28 @@ class Session:
         presenter.handle(EV.Timer(name))
         self.changed()
 
-    def run_worker(self, presenter: Presenter, fn: Callable[[], object], name: str) -> asyncio.Future | None:
-        """`fn` on the pool's thread; its result (or error) to `presenter` as WorkerDone on the loop."""
+    def run_worker(
+        self, presenter: Presenter, fn: Callable[..., object], name: str, *, progress: bool = False
+    ) -> asyncio.Future | None:
+        """`fn` on the pool's thread; its result (or error) to `presenter` as WorkerDone on the loop.
+
+        With `progress`, `fn(post)`: each `post(value)` reaches `presenter` as WorkerProgress on the loop, in order,
+        before the WorkerDone (the loop runs callbacks in the order they were scheduled).
+        """
         loop = self.running_loop()
+
+        def progressed(value: object) -> None:
+            presenter.handle(EV.WorkerProgress(name, value))
+            self.changed()
+
+        if progress:
+            plain = fn
+
+            def fn() -> object:
+                if loop is None:
+                    return plain(progressed)
+                return plain(lambda value: loop.call_soon_threadsafe(progressed, value))
+
         if loop is None:
             try:
                 result, error = fn(), None
@@ -276,7 +296,7 @@ class Session:
             presenter.handle(EV.WorkerDone(name, None if error else f.result(), error))
             self.changed()
 
-        future.add_done_callback(done)
+        future.add_done_callback(done)  # scheduled after the posts the thread made (call_soon_threadsafe, in order)
         return future
 
     def changed(self) -> None:

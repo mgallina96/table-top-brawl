@@ -11,11 +11,21 @@ highlighted option's first line, then the nearest enabled option in that directi
 highlighted, `down` and `pageup` take the first enabled option, `up` and `pagedown` the last; `enter` selects the
 highlighted option unless it's disabled.
 A selection list adds `space` (and `enter`) toggling the highlighted option. A button: `enter` presses it. A text
-field: a printable key is typed at the end, `backspace` takes the last character off.
+field: a printable key is typed at the end, `backspace` takes the last character off; an integer field refuses what
+would leave it outside Textual's integer pattern (the key is taken, nothing changes).
+
+The editor's components (Textual 8.2): a tree answers `Tree.BINDINGS` and the scroll keys it inherits, its cursor a
+line over the shown nodes clamped to them (`cursor_line`'s validator), a move to the hidden root or to no node landing
+on the first line, `enter` selecting the cursor's node and opening or closing it (`auto_expand`), `space` toggling it;
+a collapsible's title toggles on `enter`; the tab bar moves on `left` / `right`, wrapping; a closed choice opens on
+`enter`, `down`, `space` or `up` with its value highlighted, and its open overlay is an option list whose `enter`
+picks and closes and whose `escape` closes; a tick box toggles on `enter` or `space`; a code editor types as a field
+does (`enter` a new line) and leaves `escape` to the bindings.
 """
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import TYPE_CHECKING
 
@@ -28,6 +38,7 @@ if TYPE_CHECKING:
     from fights.present.events import Event
 
 DEFAULT_PAGE = 10  # a list's page in lines when the host can't measure it
+INTEGER_PATTERN = re.compile(r"[-+]?(?:\d*|\d+_)*")  # textual.widgets._input._RESTRICT_TYPES["integer"], 8.2
 # the Unicode names of the keys whose name isn't their character's words joined by underscores (textual.keys, 8.2)
 KEY_NAMES = {
     "slash": "SOLIDUS",
@@ -152,24 +163,280 @@ def text_field(field: K.Input, key: str) -> list[Event] | None:
     char = key_char(key)
     if char is None:
         return None
-    return [EV.Changed(field.id or "", field.value + char)]
+    value = field.value + char
+    if field.type == K.INTEGER and INTEGER_PATTERN.fullmatch(value) is None:
+        return []
+    return [EV.Changed(field.id or "", value)]
 
 
-def answer(component: K.Component, key: str, page: int = DEFAULT_PAGE) -> list[Event] | None:
-    """What the focused `component` does with `key`: its events, or None when the key isn't its own."""
+# ---------------------------------------------------------------------- the editor's components
+
+TREE_SCROLL_ONLY = frozenset({"left", "right"})  # the tree takes them (it scrolls sideways): no cursor change
+FIRST = "\x00first"  # sibling_target(): the cursor to the first line (a move to the hidden root, or to no node)
+SIBLING_KEYS = frozenset({"shift+left", "shift+right", "shift+up", "shift+down"})
+
+
+def cursor_line(tree: K.Tree) -> int:
+    """The cursor's line among the shown nodes (-1: no cursor, or its node hidden)."""
+    ids = [n.id for n, _ in tree.lines()]
+    return ids.index(tree.cursor) if tree.cursor in ids else -1
+
+
+def tree_line_after(tree: K.Tree, key: str, page: int) -> int | None:
+    """The cursor's line after a move `key` (Textual's cursor actions, clamped), or None when `key` isn't a move."""
+    last = len(tree.lines()) - 1
+    cur = cursor_line(tree)
+    if key in {"home", "end"}:
+        return 0 if key == "home" else last
+    if key in {"up", "down"}:
+        if cur == -1:
+            return last if key == "up" else 0
+        return max(0, min(cur + (1 if key == "down" else -1), last))
+    if key in {"pageup", "pagedown"}:
+        if cur == -1:
+            cur = last if key == "pageup" else 0
+        step = page - 1 if key == "pagedown" else 1 - page
+        return max(0, min(cur + step, last))
+    return None
+
+
+def sibling_target(tree: K.Tree, key: str) -> str | None:
+    """Where shift+left / right / up / down move the cursor: a node id, FIRST, or None (no cursor: no move)."""
+    parent_of = {n.id: p for n, p in tree.lines()}
+    if tree.cursor not in parent_of:
+        return None
+    parent = parent_of[tree.cursor]
+    siblings = [s.id for s in (parent.children if parent is not None else tree.nodes)]
+    i = siblings.index(tree.cursor)
+    if key == "shift+left":
+        return parent.id if parent is not None else FIRST
+    if key == "shift+up":
+        return siblings[i - 1] if i > 0 else (parent.id if parent is not None else FIRST)
+    if key == "shift+down" and i + 1 < len(siblings):
+        return siblings[i + 1]
+    if parent is None:  # the hidden root's next sibling: none
+        return FIRST
+    grand = parent_of[parent.id]
+    ups = [s.id for s in (grand.children if grand is not None else tree.nodes)]
+    j = ups.index(parent.id)
+    return ups[j + 1] if j + 1 < len(ups) else FIRST
+
+
+def tree_cursor_events(tree: K.Tree, line: int) -> list[Event]:
+    """The cursor moved to `line`: a NodeHighlighted when its node changed."""
+    lines = tree.lines()
+    if not lines:
+        return []
+    node = lines[max(0, min(line, len(lines) - 1))][0]
+    return [] if node.id == tree.cursor else [EV.NodeHighlighted(tree.id or "", node.id)]
+
+
+def tree_holds(node: K.TreeNode, nid: str) -> bool:
+    """Whether `nid` is a descendant of `node`."""
+    return any(c.id == nid or tree_holds(c, nid) for c in node.children)
+
+
+def tree_toggled(tree: K.Tree, node: K.TreeNode) -> list[Event]:
+    """Node `node` opened or closed (nothing when it can't); a cursor it hides moves to the first line."""
+    if not node.can_expand:
+        return []
+    out: list[Event] = [EV.NodeToggled(tree.id or "", node.id, expanded=not node.expanded)]
+    if node.expanded and tree.cursor is not None and tree_holds(node, tree.cursor):
+        out.append(EV.NodeHighlighted(tree.id or "", tree.lines()[0][0].id))
+    return out
+
+
+def tree_expand_all(tree: K.Tree) -> list[Event]:
+    """shift+space: the cursor's siblings all opened when all are closed, else all closed; the cursor kept."""
+    parent_of = {n.id: p for n, p in tree.lines()}
+    if tree.cursor not in parent_of:
+        return []
+    parent = parent_of[tree.cursor]
+    siblings = [s for s in (parent.children if parent is not None else tree.nodes) if s.can_expand]
+    open_all = all(not s.expanded for s in siblings)
+    return [EV.NodeToggled(tree.id or "", s.id, expanded=open_all) for s in siblings if s.expanded != open_all]
+
+
+def tree_key(tree: K.Tree, key: str, page: int = DEFAULT_PAGE) -> list[Event] | None:
+    """A tree's answer to `key` (Textual's Tree.BINDINGS and the scroll keys): its events, or None."""
+    line = tree_line_after(tree, key, page)
+    if line is not None:
+        return tree_cursor_events(tree, line)
+    lines = tree.lines()
+    cur = cursor_line(tree)
+    out: list[Event] | None = None
+    if key == "enter":
+        out = [] if cur < 0 else [EV.NodeSelected(tree.id or "", lines[cur][0].id), *tree_toggled(tree, lines[cur][0])]
+    elif key == "space":
+        out = tree_toggled(tree, lines[cur][0]) if lines else []  # line -1 is the last, as Textual indexes it
+    elif key in SIBLING_KEYS:
+        target = sibling_target(tree, key)
+        ids = [n.id for n, _ in lines]
+        out = [] if target is None else tree_cursor_events(tree, 0 if target == FIRST else ids.index(target))
+    elif key == "shift+space":
+        out = tree_expand_all(tree)
+    elif key in TREE_SCROLL_ONLY:
+        out = []
+    return out
+
+
+def tree_click(tree: K.Tree, node_id: str, *, toggle: bool = False) -> list[Event]:
+    """A click on node `node_id`: on its arrow (`toggle`) it opens or closes.
+
+    On its label the cursor moves there and the node is selected (and toggled: `auto_expand`).
+    """
+    node = tree.node(node_id)
+    if node is None:
+        return []
+    if toggle:
+        return tree_toggled(tree, node)
+    moved: list[Event] = [] if node.id == tree.cursor else [EV.NodeHighlighted(tree.id or "", node.id)]
+    moved_tree = K.Tree(nodes=tree.nodes, cursor=node.id, id=tree.id)
+    return [*moved, EV.NodeSelected(tree.id or "", node.id), *tree_toggled(moved_tree, node)]
+
+
+def collapsible_key(section: K.Collapsible, key: str) -> list[Event] | None:
+    """A section's title: `enter` opens or closes it."""
+    if key != "enter":
+        return None
+    return [EV.NodeToggled(section.id or "", "", expanded=section.collapsed)]
+
+
+def tabs_key(tabs: K.Tabs, key: str) -> list[Event] | None:
+    """The tab bar: `left` / `right` the previous / next tab, wrapping."""
+    if key not in {"left", "right"} or not tabs.panes:
+        return None
+    ids = [p.id for p in tabs.panes]
+    i = ids.index(tabs.active_id) if tabs.active_id in ids else 0
+    j = (i + (1 if key == "right" else -1)) % len(ids)
+    return [] if j == i else [EV.Highlighted(tabs.id or "", ids[j], j)]
+
+
+def select_overlay(select: K.Select, highlighted: int | None) -> K.OptionList:
+    """A choice's open overlay as an option list (its options, the highlight the presenter holds)."""
+    return K.OptionList(options=select.overlay, highlighted=highlighted, id=select.id)
+
+
+def select_opened(select: K.Select) -> list[Event]:
+    """The choice's overlay opens with its value highlighted (else its first option)."""
+    overlay = select.overlay
+    index = next((i for i, o in enumerate(overlay) if o.id == select.value), 0)
+    out: list[Event] = [EV.NodeToggled(select.id or "", "", expanded=True)]
+    if overlay:
+        out.append(EV.Highlighted(select.id or "", overlay[index].id, index))
+    return out
+
+
+def select_key(select: K.Select, key: str, highlighted: int | None, page: int = DEFAULT_PAGE) -> list[Event] | None:
+    """A choice's answer: closed, the keys that open it; open, its overlay's list keys, `enter` and `escape`."""
+    if not select.expanded:
+        return select_opened(select) if key in {"enter", "down", "space", "up"} else None
+    overlay = select_overlay(select, highlighted)
+    if key == "escape":
+        return [EV.NodeToggled(select.id or "", "", expanded=False)]
+    if key == "enter":
+        option = overlay.highlighted_option
+        if option is None or option.disabled:
+            return []
+        return select_pick(select, option.id)
+    if key in MOVES:
+        return list_moved(overlay, key, page)
+    return []  # the open overlay has the focus: nothing else reaches the bindings
+
+
+def select_pick(select: K.Select, value: str) -> list[Event]:
+    """Option `value` picked (a click on the overlay, or `enter`): the value set when it changed, the overlay closed."""
+    picked: list[Event] = [] if value == select.value else [EV.Changed(select.id or "", value)]
+    return [*picked, EV.NodeToggled(select.id or "", "", expanded=False)] if select.expanded else picked
+
+
+def checkbox_key(box: K.Checkbox, key: str) -> list[Event] | None:
+    """A tick box: `enter` or `space` toggles it."""
+    if key not in {"enter", "space"}:
+        return None
+    return [EV.Toggled(box.id or "", box.id or "", on=not box.value)]
+
+
+def code_key(code: K.CodeEditor, key: str) -> list[Event] | None:
+    """A code editor: a printable key typed at the end, `enter` a new line, `backspace` the last character off."""
+    if key == "backspace":
+        return [EV.Changed(code.id or "", code.text[:-1])] if code.text else []
+    char = "\n" if key == "enter" else key_char(key)
+    if char is None:
+        return None
+    return [EV.Changed(code.id or "", code.text + char)]
+
+
+def editor_answer(component: K.Component, key: str, page: int, highlighted: int | None = None) -> list[Event] | None:
+    """answer() for the editor's components (`highlighted`: an open choice's overlay highlight)."""
+    out: list[Event] | None = None
+    if isinstance(component, K.Tree):
+        out = tree_key(component, key, page)
+    elif isinstance(component, K.Collapsible):
+        out = collapsible_key(component, key)
+    elif isinstance(component, K.Tabs):
+        out = tabs_key(component, key)
+    elif isinstance(component, K.Checkbox):
+        out = checkbox_key(component, key)
+    elif isinstance(component, K.CodeEditor):
+        out = code_key(component, key)
+    elif isinstance(component, K.Select):
+        out = select_key(component, key, highlighted, page)
+    return out
+
+
+def answer(
+    component: K.Component, key: str, page: int = DEFAULT_PAGE, highlighted: int | None = None
+) -> list[Event] | None:
+    """What the focused `component` does with `key`: its events, or None when the key isn't its own.
+
+    `highlighted`: an open choice's overlay highlight (the presenter holds it).
+    """
     if isinstance(component, K.OptionList):
         return option_list(component, key, page)
     if isinstance(component, K.Button):
         return [EV.Pressed(component.id or "")] if key == "enter" else None
     if isinstance(component, K.Input):
         return text_field(component, key)
-    return None
+    return editor_answer(component, key, page, highlighted)
+
+
+def editor_click(component: K.Component, option: str | None) -> list[Event] | None:
+    """click() on the editor's components, or None for another kind.
+
+    A tree's `option` is a node id (with a leading `>`: its arrow), a tab bar's a pane id, an open choice's an
+    overlay option's value; a click on a section's title toggles it, on a tick box ticks it, on a closed choice opens
+    it (on an open one without an option, closes it).
+    """
+    out: list[Event] | None = None
+    if isinstance(component, K.Tree):
+        out = [] if option is None else tree_click(component, option.removeprefix(">"), toggle=option.startswith(">"))
+    elif isinstance(component, K.Collapsible):
+        out = [EV.NodeToggled(component.id or "", "", expanded=component.collapsed)]
+    elif isinstance(component, K.Checkbox):
+        out = [EV.Toggled(component.id or "", component.id or "", on=not component.value)]
+    elif isinstance(component, K.Select):
+        if not component.expanded:
+            out = select_opened(component)
+        else:
+            out = (
+                [EV.NodeToggled(component.id or "", "", expanded=False)]
+                if option is None
+                else select_pick(component, option)
+            )
+    elif isinstance(component, K.Tabs):
+        ids = [p.id for p in component.panes]
+        moved = option in ids and option != component.active_id
+        out = [EV.Highlighted(component.id or "", option, ids.index(option))] if moved else []
+    return out
 
 
 def click(component: K.Component, option: str | None = None) -> list[Event]:
     """What a click on `component` (on its option `option`) produces: a press, or a highlight and a selection."""
     if isinstance(component, K.Button):
         return [EV.Pressed(component.id or "")]
+    if (out := editor_click(component, option)) is not None:
+        return out
     if isinstance(component, K.OptionList) and option is not None:
         index = component.index_of(option)
         if index is None or component.options[index].disabled:
