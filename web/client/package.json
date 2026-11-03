@@ -1,0 +1,19 @@
+{
+  "name": "fights-web-client",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The web spike's client: the replay viewer drawn in the browser (protocol v0). Built into src/fights/web/static/.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/build-info.mjs",
+    "dev": "vite",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "svelte": "5.57.3",
+    "typescript": "5.9.3",
+    "vite": "8.3.5",
+    "vitest": "5.1.0"
+  }
+}
