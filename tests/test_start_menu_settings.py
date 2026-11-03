@@ -2,7 +2,8 @@
 buttons, `s` and the settings list, and the setting each saved run belongs to.
 
 The menu runs on a copy of tests/fixtures/settings/ (base, and child extending it, child the default), driven as in
-test_start_menu.py; the flat fixture root is the implicit setting Default."""
+test_start_menu.py (the menu in the presenter harness, a fight it starts in Textual); the flat fixture root is the
+implicit setting Default."""
 
 from __future__ import annotations
 
@@ -11,16 +12,16 @@ from pathlib import Path
 
 import pytest
 from test_settings import TREE, ZOYA, read, write
-from test_start_menu import argv, exited, highlight, menu_prompts, open_list, quit_menu, scripted
-from textual.widgets import OptionList, SelectionList, Static
+from present import Harness
+from test_start_menu import argv, highlight, menu_prompts, open_list, quit_menu, scripted
 
 from fights import fight as F
 from fights.engine import paths
+from fights.engine import resolve as R
 from fights.engine import settings as SET
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
-from tui import press, settled, until
-
-pytestmark = pytest.mark.tui_fight
+from tui import press, until
 
 
 @pytest.fixture
@@ -32,19 +33,19 @@ def tree(tmp_path, monkeypatch) -> Path:
     return root
 
 
-def home_setting(app) -> str:
-    return str(app.screen.query_one("#homesetting", Static).render())
+def home_setting(h) -> str:
+    return h.text("homesetting")
 
 
 def test_bare_fight_shows_the_default_setting(monkeypatch, tmp_path):
     shown = {}
 
-    async def look(app, pilot):
-        shown["setting"] = home_setting(app)
-        await press(pilot, "question_mark")
-        shown["home"] = dict(app.screen.groups)["Home"]
-        await press(pilot, "escape")
-        await press(pilot, "ctrl+q")
+    def look(h):
+        shown["setting"] = home_setting(h)
+        h.press("question_mark")
+        shown["home"] = dict(h.presenter.groups)["Home"]
+        h.press("escape")
+        h.press("ctrl+q")
 
     scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -56,24 +57,22 @@ def test_bare_fight_shows_the_default_setting(monkeypatch, tmp_path):
 def test_another_setting(monkeypatch, tmp_path, tree):
     shown = {}
 
-    async def look(app, pilot):
-        shown["before"] = home_setting(app)
-        await press(pilot, "s")
-        await until(pilot, lambda: isinstance(app.screen, FS.SettingScreen))
-        ol = app.screen.query_one("#settinglist", OptionList)
-        shown["list"] = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
-        shown["highlighted"] = ol.get_option_at_index(ol.highlighted).id
-        ol.highlighted = ol.get_option_index("base")
-        await settled(pilot)
-        await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.screen, FS.HomeScreen))
-        shown["after"] = home_setting(app)
-        await highlight(app, pilot, "new_fight")
-        await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.screen, FS.FighterPickScreen))
-        picks = app.screen.query_one("#picksheets", SelectionList)
-        shown["sheets"] = [str(picks.get_option_at_index(i).prompt) for i in range(picks.option_count)]
-        await press(pilot, "ctrl+q")
+    def look(h):
+        shown["before"] = home_setting(h)
+        h.press("s")
+        assert isinstance(h.presenter, PS.SettingPick)
+        shown["list"] = h.options("settinglist")
+        ol = h.find("settinglist")
+        shown["highlighted"] = ol.highlighted_option.id
+        h.highlight("settinglist", "base")
+        h.press("enter")
+        assert isinstance(h.presenter, PS.Home)
+        shown["after"] = home_setting(h)
+        highlight(h, "new_fight")
+        h.press("enter")
+        assert isinstance(h.presenter, PS.FighterPick)
+        shown["sheets"] = h.options("picksheets")
+        h.press("ctrl+q")
 
     scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -87,14 +86,14 @@ def test_another_setting(monkeypatch, tmp_path, tree):
 def test_esc_leaves_the_setting_as_it_was(monkeypatch, tmp_path, tree):
     shown = {}
 
-    async def look(app, pilot):
-        await press(pilot, "s")
-        await until(pilot, lambda: isinstance(app.screen, FS.SettingScreen))
-        app.screen.query_one("#settinglist", OptionList).highlighted = 0
-        await press(pilot, "escape")
-        await until(pilot, lambda: isinstance(app.screen, FS.HomeScreen))
-        shown["after"] = home_setting(app)
-        await press(pilot, "ctrl+q")
+    def look(h):
+        h.press("s")
+        assert isinstance(h.presenter, PS.SettingPick)
+        h.press("home")
+        h.press("escape")
+        assert isinstance(h.presenter, PS.Home)
+        shown["after"] = home_setting(h)
+        h.press("ctrl+q")
 
     scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -112,16 +111,35 @@ def base_fight(tree: Path, logs: Path, stamp: str, **extra) -> Path:
     return folder
 
 
+def test_a_screens_result(tmp_path, tree):
+    """The home pushes the setting picker, the picker pops with `base`: the home's callback has it, and its setting
+    line says so."""
+    h = Harness(PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
+                             tournaments=R.TOURNAMENTS_PATH))
+    home = h.presenter
+    got = []
+    original = home.setting_picked
+    home.setting_picked = lambda sid: (got.append(sid), original(sid))
+    h.press("s")
+    picker = h.presenter
+    h.highlight("settinglist", "base")
+    h.press("enter")
+    assert h.presenter is home and picker not in h.screens
+    assert got == ["base"] and home.picked_setting == "base"
+    assert h.text("homesetting") == "setting: Base"
+
+
+@pytest.mark.tui_fight
 def test_a_run_of_another_setting(monkeypatch, tmp_path, tree):
     folder = base_fight(tree, tmp_path / "logs", "2026-11-01_100000", setting="base")
     shown = {}
 
-    async def pick(app, pilot):
-        await open_list(app, pilot, FS.RESUME_MENU)
-        shown["prompt"] = menu_prompts(app)[0]
-        await highlight(app, pilot, "run0")
-        shown["detail"] = app.screen.detail.plain
-        await press(pilot, "enter")
+    def pick(h):
+        open_list(h, FS.RESUME_MENU)
+        shown["prompt"] = menu_prompts(h)[0]
+        highlight(h, "run0")
+        shown["detail"] = h.text("detailtext")
+        h.press("enter")
 
     async def fight(app, pilot):
         await until(pilot, lambda: app.ready)
@@ -141,14 +159,14 @@ def test_a_missing_setting(monkeypatch, tmp_path, tree):
     base_fight(tree, tmp_path / "logs", "2026-11-01_100000", setting="fantasy")
     shown = {}
 
-    async def look(app, pilot):
-        await open_list(app, pilot, FS.RESUME_MENU)
-        shown["prompt"] = menu_prompts(app)[0]
-        await highlight(app, pilot, "run0")
-        await press(pilot, "enter")
-        shown["message"] = app.message
-        shown["running"] = not exited(app)
-        await press(pilot, "ctrl+q")
+    def look(h):
+        open_list(h, FS.RESUME_MENU)
+        shown["prompt"] = menu_prompts(h)[0]
+        highlight(h, "run0")
+        h.press("enter")
+        shown["message"] = h.message
+        shown["running"] = not h.exited
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)

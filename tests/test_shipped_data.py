@@ -7,7 +7,8 @@ nothing about what the content says (tests-independent-of-data).
 - the brawl-character skill's references/common_actions/ and common_objects/ mirror data/settings/base/common/;
 - balance.scenario() makes every shipped action legal somewhere;
 - smoke fights: a few seeded random legal fights between each setting's fighters on each of its maps, to the end or
-  a round cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight()).
+  a round cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight());
+- the manual's start-menu shots, drawn again through the presenters, equal the committed ones (`tui_fight`).
 
 Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -508,3 +510,31 @@ def test_fire_and_water_on_the_shipped_maps():
         assert wet and all(e["when"] in ("enter", "shoved") and "check" not in e for e in wet), (name, glyph)
     for name in ("Park Square", "City Park"):
         assert {e["when"] for e in effects_of(shipped_map(name), "w") if e.get("conditions") == [{"cond": "wet", "turns": 3}]} == {"enter", "shoved"}
+
+
+# ---------------------------------------------------------------------------- the start menu's pictures
+
+
+START_SHOTS = ("start-menu", "start-resume")  # the manual's shots of the start menu, drawn through the presenters
+
+
+def normalised(svg: str) -> str:
+    """An SVG export with Textual's generated ids (`terminal-<hash>`) made equal."""
+    return re.sub(r"terminal-\d+", "terminal-X", svg.replace("\r\n", "\n"))
+
+
+@pytest.mark.tui_fight
+def test_the_same_pictures(tmp_path):
+    """The ui-presenters spec: the start menu on presenters draws the manual's start-menu and start-resume shots as
+    they are committed, once Textual's generated ids are normalised (the recipes run on the shipped data, in a fresh
+    interpreter, as the manual's shots are made)."""
+    env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
+    args = [sys.executable, str(paths.ROOT / "docs" / "manual" / "screenshots.py"), "--out", str(tmp_path)]
+    for name in START_SHOTS:
+        args += ["--only", name]
+    out = subprocess.run(args, capture_output=True, text=True, cwd=paths.ROOT, env=env, timeout=300)
+    assert out.returncode == 0, out.stderr
+    images = paths.ROOT / "docs" / "manual" / "images"
+    for name in START_SHOTS:
+        shot = (tmp_path / f"{name}.svg").read_text(encoding="utf-8")
+        assert normalised(shot) == normalised((images / f"{name}.svg").read_text(encoding="utf-8")), name

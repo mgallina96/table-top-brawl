@@ -1,10 +1,12 @@
-"""The start menu (src/fights/ui/fight/start.py): what bare `fight` opens, from the fight-screen spec's start-menu
-requirements and the scenarios spec's "Picking and filling" through "New scenario".
+"""The start menu (src/fights/present/start/, drawn by src/fights/ui/fight/start.py): what bare `fight` opens, from
+the fight-screen spec's start-menu requirements and the scenarios spec's "Picking and filling" through "New scenario".
 
-`saved_runs()` is tested on logs folders built in tmp_path (no committed fight logs). The TUI tests run fight.main()
-as a player would: every App.run() (the menu, a fight, the scenario screens, a bracket) becomes a headless run_test()
-driven by the next script of the test's list (`scripted()`), so the loop between the menu and what it starts runs
-as it does for real."""
+`saved_runs()` is tested on logs folders built in tmp_path (no committed fight logs). The menu's tests run
+fight.main() as a player would: every App.run() takes the next script of the test's list (`scripted()`); the start
+menu runs in the presenter harness (tests/present.py: a plain `script(h)`, no Textual app), anything it starts (a
+fight, the scenario screens, a bracket) headless in Textual (`async script(app, pilot)`), so the loop between the
+menu and what it starts runs as it does for real. A test whose apps are all the menu carries no `tui_*` marker.
+`scripted_tui()` and the `_tui` helpers run the menu in Textual too, for the tests of what it draws."""
 
 from __future__ import annotations
 
@@ -15,14 +17,18 @@ from pathlib import Path
 
 import pytest
 from textual.app import App
-from textual.widgets import Button, OptionList, Select, SelectionList
+from textual.widgets import OptionList, Select
 
 from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tournament as T
+from fights.present import keys as KY
+from fights.present.presenter import KeysPresenter
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
+from present import Harness
 from tui import press, settled, until
 
 SIZE = (160, 48)
@@ -42,22 +48,47 @@ def up(app) -> bool:
     return bool(getattr(app, "ready", False)) or isinstance(app.screen, F.MapPickScreen) or exited(app)
 
 
+def _textual(self, script, seen):
+    """Run app `self` headless in Textual, driven by `async script(app, pilot)`."""
+
+    async def go():
+        async with self.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: up(self), what=f"{type(self).__name__} to start")
+            await script(self, pilot)
+            await until(pilot, lambda: exited(self), timeout=30, what=f"{type(self).__name__} to exit")
+
+    asyncio.run(go())
+    return self.return_value
+
+
 def scripted(monkeypatch, scripts: list) -> list:
-    """Every App.run() runs headless, driven by the next script `async (app, pilot)`; returns the apps run."""
+    """Every App.run() runs the next script: the start menu in the harness (`script(h)`), any other app headless in
+    Textual (`async script(app, pilot)`); returns the apps run."""
     seen = []
 
     def run(self, **_kw):
         script = scripts.pop(0)
         seen.append(self)
+        if isinstance(self, FS.StartApp):
+            h = Harness(self.program, SIZE)
+            self.harness = h
+            script(h)
+            assert h.exited, "the start menu's script ended without the menu exiting"
+            return h.return_value
+        return _textual(self, script, seen)
 
-        async def go():
-            async with self.run_test(size=SIZE) as pilot:
-                await until(pilot, lambda: up(self), what=f"{type(self).__name__} to start")
-                await script(self, pilot)
-                await until(pilot, lambda: exited(self), timeout=30, what=f"{type(self).__name__} to exit")
+    monkeypatch.setattr(App, "run", run)
+    monkeypatch.setattr(FT, "COUNTDOWN", 0)
+    return seen
 
-        asyncio.run(go())
-        return self.return_value
+
+def scripted_tui(monkeypatch, scripts: list) -> list:
+    """Every App.run(), the start menu's too, runs headless in Textual, driven by `async script(app, pilot)`."""
+    seen = []
+
+    def run(self, **_kw):
+        seen.append(self)
+        return _textual(self, scripts.pop(0), seen)
 
     monkeypatch.setattr(App, "run", run)
     monkeypatch.setattr(FT, "COUNTDOWN", 0)
@@ -97,43 +128,58 @@ def cup_folder(logs: Path, stamp: str, *, winner: str | None = None) -> T.Tourna
     return state
 
 
-async def open_list(app, pilot, kind: str) -> FS.MenuScreen:
-    """The home's New (`kind` FS.NEW_MENU) or Resume (FS.RESUME_MENU) list, opened from wherever the app is."""
-    if isinstance(app.screen, FS.MenuScreen) and app.screen.kind == kind:
-        return app.screen
-    while not isinstance(app.screen, FS.HomeScreen):
-        app.pop_screen()
-        await settled(pilot)
-    await press(pilot, "n" if kind == FS.NEW_MENU else "r")
-    await until(pilot, lambda: isinstance(app.screen, FS.MenuScreen))
-    await settled(pilot)
-    return app.screen
+def open_list(h: Harness, kind: str) -> PS.Menu:
+    """The home's New (`kind` FS.NEW_MENU) or Resume (FS.RESUME_MENU) list, opened from wherever the menu is."""
+    if isinstance(h.presenter, PS.Menu) and h.presenter.kind == kind:
+        return h.presenter
+    while not isinstance(h.presenter, PS.Home):
+        h.presenter.ctx.pop()
+    h.press("n" if kind == FS.NEW_MENU else "r")
+    assert isinstance(h.presenter, PS.Menu), h.message
+    return h.presenter
 
 
-def menu_ids(app) -> list[str]:
-    ol = app.screen.query_one("#menu", OptionList)
-    return [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+def menu_ids(h: Harness) -> list[str]:
+    return h.option_ids("menu")
 
 
-def menu_prompts(app) -> list[str]:
-    ol = app.screen.query_one("#menu", OptionList)
-    return [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
+def menu_prompts(h: Harness) -> list[str]:
+    return h.options("menu")
 
 
-async def highlight(app, pilot, option_id: str) -> None:
+def highlight(h: Harness, option_id: str) -> None:
     """Highlight the entry `option_id` in its list (Resume for a saved run, else New), opening that list first."""
-    await open_list(app, pilot, FS.RESUME_MENU if option_id.startswith("run") else FS.NEW_MENU)
-    ol = app.screen.query_one("#menu", OptionList)
-    ol.highlighted = ol.get_option_index(option_id)
-    await settled(pilot)
+    open_list(h, FS.RESUME_MENU if option_id.startswith("run") else FS.NEW_MENU)
+    h.highlight("menu", option_id)
 
 
-async def quit_menu(app, pilot):
-    await press(pilot, "ctrl+q")  # a plain q does not quit any more
+def quit_menu(h: Harness) -> None:
+    h.press("ctrl+q")  # a plain q does not quit any more
 
 
 async def quit_app(app, pilot):
     await press(pilot, "ctrl+q")
+
+
+async def open_list_tui(app, pilot, kind: str):
+    """open_list() on the start menu running in Textual."""
+    if isinstance(app.presenter, PS.Menu) and app.presenter.kind == kind:
+        return app.presenter
+    while not isinstance(app.presenter, PS.Home):
+        app.pop_screen()
+        await settled(pilot)
+    await press(pilot, "n" if kind == FS.NEW_MENU else "r")
+    await until(pilot, lambda: isinstance(app.presenter, PS.Menu))
+    await settled(pilot)
+    return app.presenter
+
+
+async def highlight_tui(app, pilot, option_id: str) -> None:
+    """highlight() on the start menu running in Textual."""
+    await open_list_tui(app, pilot, FS.RESUME_MENU if option_id.startswith("run") else FS.NEW_MENU)
+    ol = app.screen.query_one("#menu", OptionList)
+    ol.highlighted = ol.get_option_index(option_id)
+    await settled(pilot)
 
 
 # =========================================================================== saved_runs()
@@ -187,33 +233,28 @@ class TestSavedRuns:
 # =========================================================================== the menu
 
 
-@pytest.mark.tui_fight
 def test_bare_fight(monkeypatch, tmp_path):
     shown = {}
 
-    async def look(app, pilot):
-        assert isinstance(app, FS.StartApp) and isinstance(app.screen, FS.HomeScreen)
-        home = app.screen
-        shown["title"] = str(home.query_one("#hometitle").render())
-        shown["buttons"] = [str(b.label) for b in home.query(Button)]
-        shown["focused"] = app.focused.id
-        title, new, resume = (home.query_one(s).region for s in ("#hometitle", "#home-new", "#home-resume"))
-        shown["centres"] = (title.x * 2 + title.width, new.x + resume.x + resume.width)  # twice each centre
-        shown["frame"] = (app.title, app.sub_title)
-        await press(pilot, "question_mark")
-        shown["keys"] = [g for g, _ in app.screen.groups]
-        shown["rows"] = app.screen.groups[1][1]
-        await press(pilot, "escape")
-        await press(pilot, "r")  # nothing saved yet
-        shown["resume"] = (app.message, app.screen is home)
-        await press(pilot, "enter")  # New is focused
-        await until(pilot, lambda: isinstance(app.screen, FS.MenuScreen))
-        shown["ids"] = menu_ids(app)
-        shown["prompts"] = menu_prompts(app)
-        shown["list"] = app.screen.query_one("#menu").border_title
-        await press(pilot, "escape")
-        shown["back"] = app.screen is home
-        await press(pilot, "ctrl+q")
+    def look(h):
+        assert isinstance(h.presenter, PS.Home)
+        shown["title"] = h.text("hometitle")
+        shown["buttons"] = [h.find(b).label for b in ("home-new", "home-resume")]
+        shown["focused"] = h.focused
+        shown["frame"] = (h.program.TITLE, h.program.SUB_TITLE)
+        h.press("question_mark")
+        shown["keys"] = [g for g, _ in h.presenter.groups]
+        shown["rows"] = h.presenter.groups[1][1]
+        h.press("escape")
+        h.press("r")  # nothing saved yet
+        shown["resume"] = (h.message, isinstance(h.presenter, PS.Home))
+        h.press("enter")  # New is focused
+        shown["ids"] = menu_ids(h)
+        shown["prompts"] = menu_prompts(h)
+        shown["list"] = h.title("menu")
+        h.press("escape")
+        shown["back"] = isinstance(h.presenter, PS.Home)
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -221,7 +262,6 @@ def test_bare_fight(monkeypatch, tmp_path):
     assert [type(a) for a in seen] == [FS.StartApp]
     assert shown["title"] == FS.TITLE_ART and "|_   _|_   _| __ )" in shown["title"]
     assert shown["buttons"] == ["New", "Resume"] and shown["focused"] == "home-new"
-    assert abs(shown["centres"][0] - shown["centres"][1]) <= 1  # the buttons centred under the title
     assert shown["frame"] == ("TTBrawl", "start")
     assert shown["keys"] == ["Home", "Start menu"]
     assert {k for k, _ in shown["rows"]} == {"^q", "?"}
@@ -231,6 +271,43 @@ def test_bare_fight(monkeypatch, tmp_path):
     assert [p.split("\n")[0] for p in shown["prompts"]] == ["New fight", "New scenario", "New tournament",
                                                               "New campaign", "New world"]
     assert shown["back"]
+
+
+@pytest.mark.tui_fight
+def test_the_home_draws_as_before(monkeypatch, tmp_path):
+    """In Textual: the title over the buttons, centred; New focused; the frame's title; the keys screen's groups."""
+    shown = {}
+
+    async def look(app, pilot):
+        home = app.screen
+        assert isinstance(app.presenter, PS.Home)
+        shown["title"] = str(home.query_one("#hometitle").render())
+        shown["focused"] = app.focused.id
+        title, new, resume = (home.query_one(s).region for s in ("#hometitle", "#home-new", "#home-resume"))
+        shown["centres"] = (title.x * 2 + title.width, new.x + resume.x + resume.width)  # twice each centre
+        shown["frame"] = (app.title, app.sub_title)
+        await press(pilot, "question_mark")
+        shown["keys"] = [g for g, _ in app.screen.groups]
+        await press(pilot, "escape")
+        await press(pilot, "r")
+        shown["resume"] = app.message
+        await press(pilot, "ctrl+q")
+
+    scripted_tui(monkeypatch, [look])
+    argv(monkeypatch, tmp_path)
+    assert F.main() == 0
+    assert shown["title"] == FS.TITLE_ART and shown["focused"] == "home-new"
+    assert abs(shown["centres"][0] - shown["centres"][1]) <= 1  # the buttons centred under the title
+    assert shown["frame"] == ("TTBrawl", "start") and shown["keys"] == ["Home", "Start menu"]
+    assert shown["resume"] == "nothing to resume yet"
+
+
+def test_nothing_to_resume(tmp_path):
+    h = Harness(PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
+                             tournaments=R.TOURNAMENTS_PATH), SIZE)
+    h.press("r")
+    assert h.message == "nothing to resume yet" and h.text("homemsg") == "nothing to resume yet"
+    assert isinstance(h.presenter, PS.Home) and len(h.screens) == 1
 
 
 @pytest.mark.tui_fight
@@ -245,7 +322,6 @@ def test_the_command_line_skips_it(monkeypatch, tmp_path):
     assert [type(a) for a in seen] == [F.ScenarioApp]
 
 
-@pytest.mark.tui_fight
 def test_newest_first(monkeypatch, tmp_path):
     logs = tmp_path / "logs"
     fight_folder(logs, "2026-10-21_101500", "aida_grassi", "zoie_ross")
@@ -253,12 +329,12 @@ def test_newest_first(monkeypatch, tmp_path):
     a, b = state.match(*state.next_match())["slots"]
     shown = {}
 
-    async def look(app, pilot):
-        await open_list(app, pilot, FS.RESUME_MENU)
-        shown["prompts"] = menu_prompts(app)
-        await highlight(app, pilot, "run0")
-        shown["detail"] = app.screen.detail.plain
-        await press(pilot, "ctrl+q")
+    def look(h):
+        open_list(h, FS.RESUME_MENU)
+        shown["prompts"] = menu_prompts(h)
+        highlight(h, "run0")
+        shown["detail"] = h.text("detailtext")
+        h.press("ctrl+q")
 
     scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -276,9 +352,9 @@ def test_going_on_with_a_fight(monkeypatch, tmp_path):
                           scenario_name="Dogs in the Alley", scenario_state={"round": 4}, round=4)
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "run0")
-        await press(pilot, "enter")
+    def pick(h):
+        highlight(h, "run0")
+        h.press("enter")
 
     async def fight(app, pilot):
         await until(pilot, lambda: app.ready)
@@ -292,19 +368,18 @@ def test_going_on_with_a_fight(monkeypatch, tmp_path):
     assert shown["fight"] == (folder, 4, "Dogs in the Alley", ["Aida Grassi", "Pete Rammer"])
 
 
-@pytest.mark.tui_fight
 def test_a_broken_folder(monkeypatch, tmp_path):
     write(tmp_path / "logs" / "2026-10-23_080000" / F.SETTINGS, "{not json")
     shown = {}
 
-    async def look(app, pilot):
-        await open_list(app, pilot, FS.RESUME_MENU)
-        shown["prompt"] = menu_prompts(app)[0]
-        await highlight(app, pilot, "run0")
-        await press(pilot, "enter")
-        shown["message"] = app.message
-        shown["running"] = not exited(app)
-        await press(pilot, "ctrl+q")
+    def look(h):
+        open_list(h, FS.RESUME_MENU)
+        shown["prompt"] = menu_prompts(h)[0]
+        highlight(h, "run0")
+        h.press("enter")
+        shown["message"] = h.message
+        shown["running"] = not h.exited
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path)
@@ -314,31 +389,27 @@ def test_a_broken_folder(monkeypatch, tmp_path):
     assert shown["message"].startswith("can't read 2026-10-23_080000") and shown["running"]
 
 
-async def new_fight(app, pilot, sheets, wolves=0):
+def new_fight(h, sheets, wolves=0) -> PS.FighterPick:
     """The menu: New fight, tick `sheets` (fixture file stems), add `wolves` wolves, Enter."""
-    await highlight(app, pilot, "new_fight")
-    await press(pilot, "enter")
-    screen = app.screen
-    assert isinstance(screen, FS.FighterPickScreen)
-    picks = screen.query_one("#picksheets", SelectionList)
+    highlight(h, "new_fight")
+    h.press("enter")
+    picker = h.presenter
+    assert isinstance(picker, PS.FighterPick)
     for s in sheets:
-        picks.select(fighter(s))
-    await settled(pilot)
+        h.click("picksheets", option=fighter(s))
     if wolves:
-        cr = screen.query_one("#pickcreatures", OptionList)
-        cr.highlighted = cr.get_option_index("wolf")
-        await settled(pilot)
-        await press(pilot, *["plus"] * wolves)
-    await press(pilot, "enter")
-    return screen
+        h.highlight("pickcreatures", "wolf")
+        h.press(*["plus"] * wolves)
+    h.press("enter")
+    return picker
 
 
 @pytest.mark.tui_fight
 def test_two_sheets_and_a_wolf(monkeypatch, tmp_path):
     shown = {}
 
-    async def pick(app, pilot):
-        await new_fight(app, pilot, ["aida_grassi", "zoie_ross"], wolves=1)
+    def pick(h):
+        new_fight(h, ["aida_grassi", "zoie_ross"], wolves=1)
 
     async def fight(app, pilot):
         shown["map picker"] = isinstance(app.screen, F.MapPickScreen)
@@ -357,17 +428,16 @@ def test_two_sheets_and_a_wolf(monkeypatch, tmp_path):
     assert len(shown["names"]) == 3
 
 
-@pytest.mark.tui_fight
 def test_not_enough_fighters(monkeypatch, tmp_path):
     shown = {}
 
-    async def pick(app, pilot):
-        screen = await new_fight(app, pilot, ["aida_grassi"])
-        shown["message"] = screen.message
-        shown["still"] = app.screen is screen and not exited(app)
-        await press(pilot, "escape")
-        shown["back"] = isinstance(app.screen, FS.MenuScreen)
-        await press(pilot, "ctrl+q")
+    def pick(h):
+        picker = new_fight(h, ["aida_grassi"])
+        shown["message"] = picker.message
+        shown["still"] = h.presenter is picker and not h.exited
+        h.press("escape")
+        shown["back"] = isinstance(h.presenter, PS.Menu)
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path)
@@ -376,7 +446,6 @@ def test_not_enough_fighters(monkeypatch, tmp_path):
     assert shown == {"message": "pick at least two fighters", "still": True, "back": True}
 
 
-@pytest.mark.tui_fight
 def test_a_name_ticked_once(monkeypatch, tmp_path):
     folder = tmp_path / "fighters"
     for f in ("aida_grassi", "zoie_ross"):
@@ -384,22 +453,19 @@ def test_a_name_ticked_once(monkeypatch, tmp_path):
     write(folder / "aida_copy.json", (paths.FIGHTERS / "aida_grassi.json").read_text(encoding="utf-8"))
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "new_fight")
-        await press(pilot, "enter")
-        screen = app.screen
-        picks = screen.query_one("#picksheets", SelectionList)
-        picks.select(str((folder / "aida_grassi.json").resolve()))
-        await settled(pilot)
-        picks.select(str((folder / "aida_copy.json").resolve()))
-        await until(pilot, lambda: screen.message == "Aida Grassi is already picked")
-        await until(pilot, lambda: len(picks.selected) == 1)
-        shown["selected"] = list(picks.selected)
-        await press(pilot, "ctrl+q")
+    def pick(h):
+        highlight(h, "new_fight")
+        h.press("enter")
+        h.click("picksheets", option=str((folder / "aida_grassi.json").resolve()))
+        h.click("picksheets", option=str((folder / "aida_copy.json").resolve()))
+        shown["message"] = h.message
+        shown["selected"] = list(h.find("picksheets").selected)
+        h.press("ctrl+q")
 
     scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path, "--fighters", folder)
     assert F.main() == 0
+    assert shown["message"] == "Aida Grassi is already picked"
     assert shown["selected"] == [str((folder / "aida_grassi.json").resolve())]
 
 
@@ -407,26 +473,24 @@ def test_a_name_ticked_once(monkeypatch, tmp_path):
 def test_starting_a_cup(monkeypatch, tmp_path):
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "new_tournament")
-        await press(pilot, "enter")
-        screen = app.screen
-        assert isinstance(screen, FS.TournamentPickScreen)
-        ol = screen.query_one("#tourlist", OptionList)
-        ol.highlighted = next(i for i in range(ol.option_count)
-                              if str(ol.get_option_at_index(i).prompt).startswith("Back Alley Cup"))
-        await settled(pilot)
-        shown["summary"] = screen.summary.plain
-        await press(pilot, "enter")
+    def pick(h):
+        highlight(h, "new_tournament")
+        h.press("enter")
+        picker = h.presenter
+        assert isinstance(picker, PS.TournamentPick)
+        cup = next(i for i, t in enumerate(h.options("tourlist")) if t.startswith("Back Alley Cup"))
+        h.highlight("tourlist", h.option_ids("tourlist")[cup])
+        shown["summary"] = h.text("toursumtext")
+        h.press("enter")
 
     async def bracket(app, pilot):
         shown["bracket"] = (app.state.record["name"], app.paused, app.countdown)
         await press(pilot, "ctrl+q")
 
-    async def menu_again(app, pilot):
-        await open_list(app, pilot, FS.RESUME_MENU)
-        shown["top"] = menu_prompts(app)[0]
-        await press(pilot, "ctrl+q")
+    def menu_again(h):
+        open_list(h, FS.RESUME_MENU)
+        shown["top"] = menu_prompts(h)[0]
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [pick, bracket, menu_again])
     argv(monkeypatch, tmp_path)
@@ -439,25 +503,22 @@ def test_starting_a_cup(monkeypatch, tmp_path):
     assert shown["top"].startswith("Back Alley Cup\n")
 
 
-@pytest.mark.tui_fight
 def test_an_unusable_tournament(monkeypatch, tmp_path):
     folder = tmp_path / "tournaments"
     write(folder / "a_cup.json", CUP.read_text(encoding="utf-8").replace("fighters/", paths.FIGHTERS.resolve().as_posix() + "/"))
     write(folder / "b_broken.json", {"name": "Broken Cup", "participants": [], "rounds": []})
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "new_tournament")
-        await press(pilot, "enter")
-        screen = app.screen
-        ol = screen.query_one("#tourlist", OptionList)
-        shown["prompts"] = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
-        ol.highlighted = 1
-        await settled(pilot)
-        await press(pilot, "enter")
-        shown["message"] = screen.message
-        shown["still"] = app.screen is screen
-        await press(pilot, "ctrl+q")
+    def pick(h):
+        highlight(h, "new_tournament")
+        h.press("enter")
+        picker = h.presenter
+        shown["prompts"] = h.options("tourlist")
+        h.press("down")
+        h.press("enter")
+        shown["message"] = h.message
+        shown["still"] = h.presenter is picker
+        h.press("ctrl+q")
 
     scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path, "--tournaments", folder)
@@ -471,8 +532,8 @@ def test_an_unusable_tournament(monkeypatch, tmp_path):
 def test_a_fight_then_the_menu(monkeypatch, tmp_path):
     shown = {}
 
-    async def pick(app, pilot):
-        await new_fight(app, pilot, ["aida_grassi", "zoie_ross"])
+    def pick(h):
+        new_fight(h, ["aida_grassi", "zoie_ross"])
 
     async def fight(app, pilot):
         await press(pilot, "escape")
@@ -481,12 +542,12 @@ def test_a_fight_then_the_menu(monkeypatch, tmp_path):
         shown["folder"] = app.creature_dir
         await press(pilot, "ctrl+q")
 
-    async def menu_again(app, pilot):
-        await open_list(app, pilot, FS.RESUME_MENU)
-        shown["top"] = menu_prompts(app)[0]
-        await highlight(app, pilot, "run0")
-        shown["path"] = app.screen.current_run()["path"]
-        await press(pilot, "ctrl+q")
+    def menu_again(h):
+        open_list(h, FS.RESUME_MENU)
+        shown["top"] = menu_prompts(h)[0]
+        highlight(h, "run0")
+        shown["path"] = h.presenter.current_run()["path"]
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [pick, fight, menu_again])
     argv(monkeypatch, tmp_path)
@@ -501,11 +562,11 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
     """Two new fights from the menu, one after the other: the second is its own fight, nothing of the first."""
     shown = []
 
-    async def first(app, pilot):
-        await new_fight(app, pilot, ["aida_grassi", "zoie_ross"])
+    def first(h):
+        new_fight(h, ["aida_grassi", "zoie_ross"])
 
-    async def second(app, pilot):
-        await new_fight(app, pilot, ["pete_rammer", "lola_corredor"])
+    def second(h):
+        new_fight(h, ["pete_rammer", "lola_corredor"])
 
     async def inside(app, pilot):
         await press(pilot, "escape")
@@ -533,9 +594,9 @@ def test_picking_and_filling_a_scenario(monkeypatch, tmp_path):
     """The scenarios spec: no arguments, "New scenario", Wolves in the Park, its three slots filled."""
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "new_scenario")
-        await press(pilot, "enter")
+    def pick(h):
+        highlight(h, "new_scenario")
+        h.press("enter")
 
     async def scenario(app, pilot):
         screen = app.screen
@@ -567,17 +628,16 @@ def test_picking_and_filling_a_scenario(monkeypatch, tmp_path):
     assert sum(n.startswith("Wolf") for n in shown["names"]) == 4
 
 
-@pytest.mark.tui_fight
 def test_no_usable_scenario(monkeypatch, tmp_path):
     (tmp_path / "empty").mkdir()
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "new_scenario")
-        await press(pilot, "enter")
-        shown["message"] = app.message
-        shown["running"] = not exited(app)
-        await press(pilot, "ctrl+q")
+    def pick(h):
+        highlight(h, "new_scenario")
+        h.press("enter")
+        shown["message"] = h.message
+        shown["running"] = not h.exited
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [pick])
     argv(monkeypatch, tmp_path, "--scenarios", tmp_path / "empty")
@@ -586,7 +646,6 @@ def test_no_usable_scenario(monkeypatch, tmp_path):
     assert shown["message"].startswith("no usable scenario") and shown["running"]
 
 
-@pytest.mark.tui_fight
 def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
     """A saved fight that is already over: the menu comes back saying so, the program goes on."""
     folder = fight_folder(tmp_path / "logs", "2026-10-22_090000", "aida_grassi", "zoie_ross")
@@ -596,13 +655,13 @@ def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
     session.save()
     shown = {}
 
-    async def pick(app, pilot):
-        await highlight(app, pilot, "run0")
-        await press(pilot, "enter")
+    def pick(h):
+        highlight(h, "run0")
+        h.press("enter")
 
-    async def again(app, pilot):
-        shown["message"] = app.message
-        await press(pilot, "ctrl+q")
+    def again(h):
+        shown["message"] = h.message
+        h.press("ctrl+q")
 
     seen = scripted(monkeypatch, [pick, again])
     argv(monkeypatch, tmp_path)
@@ -612,8 +671,8 @@ def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
 
 
 def test_the_keys_reference_has_the_start_group():
-    assert (FS.StartApp.HELP_GROUP, FS.HomeScreen.HELP_GROUP, FS.MenuScreen.HELP_GROUP) == (
-        "Start menu", "Home", "New and Resume")
+    assert (FS.StartApp.HELP_GROUP, PS.Home.HELP_GROUP, PS.Menu.HELP_GROUP) == ("Start menu", "Home", "New and Resume")
     assert {b.key for b in FS.StartApp.BINDINGS} == {"ctrl+q", "question_mark"}
-    assert {"n", "r"} <= {b.key for b in FS.HomeScreen.BINDINGS}
-    assert {"enter", "escape"} <= {b.key for b in FS.MenuScreen.BINDINGS}
+    assert {"n", "r"} <= {b.key for b in PS.Home.BINDINGS}
+    assert {"enter", "escape"} <= {b.key for b in PS.Menu.BINDINGS}
+    assert all(isinstance(b, KY.Binding) for b in PS.Menu.BINDINGS) and KeysPresenter.MODAL

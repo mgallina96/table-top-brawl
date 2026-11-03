@@ -1,6 +1,6 @@
 """Panel keys and quit keys, the static checks (ui-keyboard-polish): no app is started.
 
-Every Screen, ModalScreen and App class of `fights` either has a PANELS table (a key for each of its panels) or is
+Every Screen, ModalScreen and App class of `fights`, and every presenter, either has a PANELS table (a key for each of its panels) or is
 listed in ONE_PANEL with its reason; the tables are well formed and collide with no binding; `ctrl+q` quits every
 top-level app and no plain `q` does. The tests that open the screens are test_panel_keys_fight.py and
 test_panel_keys_editor.py."""
@@ -26,20 +26,25 @@ from fights.ui.editor import scenarios as ES
 from fights.ui.editor import tree as ET
 from fights.ui.editor import world_placer as EW
 from fights.ui.fight import actions as FA
+from fights.present import keys as KY
+from fights.present.presenter import Presenter
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
 from fights.ui.panels import Panel
 
+BINDINGS = (Binding, KY.Binding)  # a Textual binding, or a presenter's
+
 
 def classes() -> list[type]:
-    """Every Screen and App class defined in `fights`."""
+    """Every Screen, App and Presenter class defined in `fights`."""
     out = []
     for m in pkgutil.walk_packages(fights.__path__, "fights."):
         mod = importlib.import_module(m.name)
         out += [
             c
             for _, c in inspect.getmembers(mod, inspect.isclass)
-            if c.__module__ == mod.__name__ and issubclass(c, (Screen, App))
+            if c.__module__ == mod.__name__ and issubclass(c, (Screen, App, Presenter))
         ]
     return out
 
@@ -55,7 +60,15 @@ ONE_PANEL = {
     "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
     "StartApp": "a frame for the home, menu and picker screens, which carry the keys",
     "PartyApp": "a frame for the party screen, which carries the keys",
-    "HomeScreen": "two buttons, no panel",
+    "Home": "two buttons, no panel",
+    "Picker": "the start menu's presenters' base: they carry the keys",
+    "Presenter": "the base of every presenter",
+    "PresenterApp": "the Textual adapter's app: its presenters carry the keys",
+    "PresenterScreen": "the Textual adapter's screen: its presenter's PANELS are copied onto each screen class",
+    "PresenterModal": "the Textual adapter's dialog screen, likewise",
+    "KeysPresenter": "one scroll area",
+    "LoadSaves": "one panel, the chronicle's saves (the start menu's Load screen)",
+    "Sure": "a yes-or-no question, no panel",
     "PlacementScreen": "one panel, the map",
     "MapPickScreen": "one panel, the list",
     "TargetScreen": "one panel, the list",
@@ -102,14 +115,14 @@ ONE_PANEL = {
 TABLES = {
     "FightApp": {"actions": "a", "map": "m", "side": "F", "detailbox": "D", "log|strip": "N"},
     "ScenarioPickScreen": {"scnlist": "s", "scnbrief": "b"},
-    "FighterPickScreen": {"picksheets": "f", "pickcreatures": "c", "pickcard": "s"},
-    "TournamentPickScreen": {"tourlist": "t", "toursum": "s"},
-    "MenuScreen": {"menu": "m", "detail": "d"},
-    "SettingScreen": {"settinglist": "l"},
+    "FighterPick": {"picksheets": "f", "pickcreatures": "c", "pickcard": "s"},
+    "TournamentPick": {"tourlist": "t", "toursum": "s"},
+    "Menu": {"menu": "m", "detail": "d"},
+    "SettingPick": {"settinglist": "l"},
     "TournamentApp": {"stages": "b", "people": "s"},
     "CampaignApp": {"story": "s", "party": "p", "nextpane": "n"},
-    "CampaignPickScreen": {"tourlist": "c", "toursum": "s"},
-    "WorldPickScreen": {"tourlist": "w", "toursum": "s"},
+    "CampaignPick": {"tourlist": "c", "toursum": "s"},
+    "WorldPick": {"tourlist": "w", "toursum": "s"},
     "WorldApp": {"worldmap": "m", "party": "p", "worldlog": "l"},
     "PartyScreen": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},
@@ -150,7 +163,7 @@ def bound_keys(cls: type) -> list[tuple[str, str]]:
     out = []
     for c in cls.__mro__:
         for b in c.__dict__.get("BINDINGS", ()):
-            if not isinstance(b, Binding):
+            if not isinstance(b, BINDINGS):
                 continue
             if b.action.split("(")[0] in ("focus_panel", "focus_pane", "map"):
                 continue
@@ -201,9 +214,9 @@ def test_a_table_is_well_formed(cls):
 
 def test_the_panel_bindings_are_the_tables():
     """Each table row has its binding on the class (or, for the fight, in KEY_GROUPS)."""
-    for cls in (F.RosterScreen, F.ScenarioPickScreen, FS.FighterPickScreen, FS.MenuScreen, FS.TournamentPickScreen,
+    for cls in (F.RosterScreen, F.ScenarioPickScreen, PS.FighterPick, PS.Menu, PS.TournamentPick, PS.SettingPick,
                 FT.TournamentApp, E.EditorApp):
-        panel_keys = {b.key for b in cls.BINDINGS if isinstance(b, Binding) and "focus_panel" in b.action}
+        panel_keys = {b.key for b in cls.BINDINGS if isinstance(b, BINDINGS) and "focus_panel" in b.action}
         assert panel_keys == {p.key for p in table(cls)}, cls.__name__
     fight_keys = {b.key for b in F.FightApp.BINDINGS if "focus_pane" in b.action}
     assert fight_keys | {"m"} == {p.key for p in F.FightApp.PANELS}  # `m` shows the map and focuses it (action `map`)
@@ -220,7 +233,7 @@ def quits(action: str) -> bool:
 def test_no_screen_binds_a_plain_q_to_quit():
     for c in classes():
         for b in c.__dict__.get("BINDINGS", ()):
-            if isinstance(b, Binding):
+            if isinstance(b, BINDINGS):
                 assert not (b.key == "q" and quits(b.action)), f"{c.__name__} binds q to {b.action}"
 
 

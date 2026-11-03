@@ -9,11 +9,15 @@ from textual.widgets import Input, OptionList
 
 from fights import fight as F
 from fights.ui.fight import log as FL
+from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
 from panel_check import problems, shown_rows, title_of
 from test_fight import RecordingApp, WAREHOUSE, big_app, drive, duo, on_map, on_map_in, run_app  # noqa: F401
-from test_start_menu import SIZE, argv, cup_folder, highlight, open_list, quit_app, scripted  # noqa: F401
+from test_start_menu import SIZE, argv, cup_folder, quit_app  # noqa: F401
+from test_start_menu import highlight_tui as highlight
+from test_start_menu import open_list_tui as open_list
+from test_start_menu import scripted_tui as scripted
 from tui import click, press, settled, until
 
 pytestmark = pytest.mark.tui_fight
@@ -175,7 +179,7 @@ def test_the_start_menu_screens(monkeypatch, tmp_path):
 
     async def look(app, pilot):
         home = app.screen
-        assert isinstance(home, FS.HomeScreen) and problems(app) == []  # two buttons: no panel, no key
+        assert isinstance(app.presenter, PS.Home) and problems(app) == []  # two buttons: no panel, no key
         await open_list(app, pilot, FS.NEW_MENU)
         assert problems(app) == [] and app.screen.query_one("#menu").border_title == "New (m)"
         await press(pilot, "d")
@@ -183,7 +187,7 @@ def test_the_start_menu_screens(monkeypatch, tmp_path):
         await press(pilot, "m")
         assert focus_id(app) == "menu"
         await press(pilot, "enter")  # New fight
-        await until(pilot, lambda: isinstance(app.screen, FS.FighterPickScreen))
+        await until(pilot, lambda: isinstance(app.presenter, PS.FighterPick))
         seen["fighters"] = problems(app)
         for key, wid in (("c", "pickcreatures"), ("s", "pickcard"), ("f", "picksheets")):
             await press(pilot, key)
@@ -193,7 +197,7 @@ def test_the_start_menu_screens(monkeypatch, tmp_path):
         ol = app.screen.query_one("#menu", OptionList)
         ol.highlighted = ol.get_option_index("new_tournament")
         await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.screen, FS.TournamentPickScreen))
+        await until(pilot, lambda: isinstance(app.presenter, PS.TournamentPick))
         seen["tournaments"] = problems(app)
         await press(pilot, "s")
         assert focus_id(app) == "toursum"

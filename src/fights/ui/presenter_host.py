@@ -1,0 +1,485 @@
+"""The Textual adapter: a presenter drawn with Textual's own widgets, so the look stays Textual's to the cell.
+
+`PresenterScreen` mounts one native widget per kit component (by id: an `OptionList` for an option list, a `TickList`
+for a selection list, a `Vertical` for a column...), its layout as a stylesheet generated from the components' styles
+(rules keyed by id, scoped to the screen's class as a screen's CSS always was), and maps the presenter's bindings to
+Textual bindings that send the key to it. The widgets' own messages become the kit's events (`OptionHighlighted` is
+`Highlighted`, ...), and after every event the view is built again and only the widgets whose component changed are
+touched (a value the widget already has is never set back). `PresenterApp` runs a `Program`; a native app can push a
+`PresenterScreen` too and get its result. Shared by both apps; imports neither.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar
+
+from textual.app import App
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen, Screen
+from textual.widgets import Button, Footer, Header, Input, OptionList, SelectionList, Static
+from textual.widgets.option_list import Option
+from textual.widgets.selection_list import Selection
+from textual.worker import Worker, WorkerState
+
+from fights.present import events as EV
+from fights.present import keys as KY
+from fights.present import kit as K
+from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.ui.ticks import TickList
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+    from textual import events
+    from textual.timer import Timer
+    from textual.widget import Widget
+
+    from fights.present.events import Event
+
+
+def textual_binding(b: KY.Binding, action: str | None = None) -> Binding:
+    """A kit binding as a Textual one (`action`: another action than its own)."""
+    return Binding(
+        b.key,
+        b.action if action is None else action,
+        b.description,
+        show=b.show,
+        key_display=b.key_display,
+        priority=b.priority,
+        tooltip=b.tooltip,
+    )
+
+
+def style_rules(selector: str, style: dict[str, str]) -> str:
+    """One CSS rule: `selector { prop: value; ... }`."""
+    return f"{selector} {{ " + " ".join(f"{k}: {v};" for k, v in style.items()) + " }\n"
+
+
+def stylesheet(root: K.Root, screen_name: str) -> str:
+    """The CSS of a view: the root's style on the screen, every other component's on its id."""
+    out = style_rules(screen_name, root.style) if root.style else ""
+    for c in K.walk(root):
+        if c is root or not c.style:
+            continue
+        if c.id is None:
+            msg = f"{screen_name}: a {type(c).__name__} with a style needs an id"
+            raise ValueError(msg)
+        out += style_rules(f"#{c.id}", c.style)
+    return out
+
+
+def pane_titles(root: K.Root) -> dict[str, str]:
+    """The border title each pane gives its widget, by the widget's id."""
+    out = {}
+    for c in K.walk(root):
+        if isinstance(c, K.Pane):
+            wid = c.body[0].id if c.is_list else c.id
+            if wid is not None:
+                out[wid] = c.border_title
+    return out
+
+
+class TextualContext:
+    """The context a PresenterScreen gives its presenter: Textual's screen stack, timers and workers."""
+
+    def __init__(self, screen: PresenterHost) -> None:
+        """The context of `screen`."""
+        self.screen = screen
+        self.timers: dict[str, Timer] = {}
+
+    def push(self, presenter: Presenter, on_result: Callable[[object], None] | str | None = None) -> None:
+        """Push `presenter`'s screen; its answer goes to `on_result`, then this screen redraws."""
+        host = self.screen
+
+        def answered(value: object) -> None:
+            if isinstance(on_result, str):
+                host.deliver(EV.Result(on_result, value))
+                return
+            if on_result is not None:
+                on_result(value)
+            host.redraw()
+
+        host.app.push_screen(screen_for(presenter), answered)
+
+    def pop(self, value: object = None) -> None:
+        """Dismiss this screen with `value`."""
+        self.screen.dismiss(value)  # not awaited: the caller is the screen's own handler
+
+    def exit(self, value: object = None) -> None:
+        """End the app with `value`."""
+        self.screen.app.exit(value)
+
+    def notify(self, text: str, severity: str = INFO) -> None:
+        """A toast."""
+        self.screen.app.notify(text, severity=severity)  # type: ignore[arg-type]  # the kit's names are Textual's
+
+    def say(self, text: str) -> None:
+        """The message line."""
+        self.screen.presenter.message = text
+
+    def set_timer(self, seconds: float, name: str) -> None:
+        """A Timer(name) event in `seconds`, through the app's set_timer (tests/tui.py's ManualTimers sees it)."""
+        self.cancel(name)
+        host = self.screen
+
+        def due() -> None:
+            self.timers.pop(name, None)
+            host.deliver(EV.Timer(name))
+
+        self.timers[name] = host.app.set_timer(seconds, due)
+
+    def cancel(self, name: str) -> None:
+        """Stop the timer `name`."""
+        if (timer := self.timers.pop(name, None)) is not None:
+            timer.stop()
+
+    def run_worker(self, fn: Callable[[], object], name: str) -> None:
+        """`fn` in a thread worker of the screen; its end comes back as WorkerDone."""
+        self.screen.run_worker(fn, name=name, thread=True, exit_on_error=False)
+
+    def show_keys(self) -> None:
+        """The keys screen of the app (PresenterApp), else a KeysPresenter of this presenter's keys."""
+        app = self.screen.app
+        if isinstance(app, PresenterApp):
+            app.action_keys()
+        else:
+            groups = KY.key_groups(self.screen.presenter, None, (), app.get_key_display)  # type: ignore[arg-type]
+            app.push_screen(screen_for(KeysPresenter(groups)))
+
+
+class PresenterHost:
+    """What PresenterScreen and PresenterModal share: drawing a presenter and forwarding to it."""
+
+    presenter: Presenter
+
+    def setup(self, presenter: Presenter) -> None:
+        """Hold `presenter` and give it its context."""
+        self.presenter = presenter
+        self.last: K.Root | None = None
+        self.widgets: dict[str, Widget] = {}
+        self.ctx = TextualContext(self)
+        presenter.attach(self.ctx)
+
+    # ------------------------------------------------------------------ building
+
+    def compose(self) -> Iterable[Widget]:
+        """The widgets of the presenter's view."""
+        root = self.presenter.view()
+        self.last = root
+        self.sync_header(root)
+        for c in root.children:
+            if (w := self.build(c)) is not None:
+                yield w
+
+    def build(self, c: K.Component) -> Widget | None:  # noqa: PLR0912  one branch per kind
+        """The native widget of component `c` (and of what it holds)."""
+        w: Widget
+        if isinstance(c, K.Header):
+            return Header()
+        if isinstance(c, K.Footer):
+            return Footer()
+        if isinstance(c, K.Pane):
+            if c.is_list:
+                w = self.build(c.body[0])  # type: ignore[assignment]
+                if c.classes:
+                    w.add_class(*c.classes.split())
+            else:
+                kids = [x for x in (self.build(b) for b in c.body) if x is not None]
+                w = (VerticalScroll if c.scroll else Vertical)(*kids, id=c.id, classes=c.classes)
+            w.border_title = c.border_title
+            return w
+        if isinstance(c, (K.Row, K.Column)):
+            kids = [x for x in (self.build(b) for b in c.children) if x is not None]
+            w = (Horizontal if isinstance(c, K.Row) else Vertical)(*kids, id=c.id, classes=c.classes)
+        elif isinstance(c, K.Static):
+            w = Static(c.text, id=c.id, classes=c.classes)
+        elif isinstance(c, K.Button):
+            w = Button(c.label, id=c.id, classes=c.classes, variant=c.variant)  # type: ignore[arg-type]
+        elif isinstance(c, K.SelectionList):
+            options = [Selection(o.label, o.id, o.id in c.selected, disabled=o.disabled) for o in c.options]
+            w = TickList(*options, id=c.id, classes=c.classes)
+        elif isinstance(c, K.OptionList):
+            w = OptionList(
+                *(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes
+            )
+        elif isinstance(c, K.Input):
+            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes)
+        else:
+            return None
+        if not c.shown:
+            w.display = False
+        if c.id is not None:
+            self.widgets[c.id] = w
+        return w
+
+    def on_mount(self) -> None:
+        """The lists' highlights, then the presenter's start, then the view again and the focus."""
+        for cid, comp in K.by_id(self.last).items():  # type: ignore[arg-type]
+            w = self.widgets.get(cid)
+            if isinstance(comp, K.OptionList) and isinstance(w, OptionList) and comp.highlighted is not None:
+                w.highlighted = comp.highlighted
+        self.presenter.mounted()
+        self.redraw()
+        app = self.app  # type: ignore[attr-defined]
+        if isinstance(app, PresenterApp) and not app.ready:
+            app.ready = True
+
+    # ------------------------------------------------------------------ events in
+
+    def deliver(self, event: Event) -> bool:
+        """Hand `event` to the presenter, then redraw."""
+        taken = self.presenter.handle(event)
+        self.redraw()
+        return taken
+
+    def action_present(self, key: str) -> None:
+        """A binding of the presenter's: the key to it."""
+        self.deliver(EV.Key(key))
+
+    def action_focus_panel(self, pid: str) -> None:
+        """A panel key: the presenter focuses the panel (or says it isn't shown)."""
+        self.presenter.action_focus_panel(pid)
+        self.redraw()
+
+    def known(self, widget: Widget) -> str | None:
+        """The component id of `widget` when it is one of this screen's, else None."""
+        wid = widget.id
+        return wid if wid is not None and self.widgets.get(wid) is widget else None
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        """A list's highlight moved."""
+        if (wid := self.known(ev.option_list)) is not None:
+            self.deliver(EV.Highlighted(wid, ev.option.id, ev.option_index))
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        """A list's option selected (Enter, a click)."""
+        if (wid := self.known(ev.option_list)) is not None:
+            self.deliver(EV.Selected(wid, ev.option.id or "", ev.option_index))
+
+    def on_selection_list_selection_highlighted(self, ev: SelectionList.SelectionHighlighted) -> None:
+        """A selection list's highlight moved."""
+        if (wid := self.known(ev.selection_list)) is not None:
+            self.deliver(EV.Highlighted(wid, str(ev.selection.value), ev.selection_index))
+
+    def on_selection_list_selected_changed(self, ev: SelectionList.SelectedChanged) -> None:
+        """A selection list's ticks changed: a Toggled for each option ticked or unticked since the view said."""
+        wid = self.known(ev.selection_list)
+        if wid is None:
+            return
+        comp = K.find(self.presenter.view(), wid)
+        before = list(comp.selected) if isinstance(comp, K.SelectionList) else []
+        now = [str(v) for v in ev.selection_list.selected]
+        changes = [EV.Toggled(wid, o, on=False) for o in before if o not in now]
+        changes += [EV.Toggled(wid, o, on=True) for o in now if o not in before]
+        for change in changes:
+            self.presenter.handle(change)
+        if changes:
+            self.redraw()
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """A button pressed."""
+        if (wid := self.known(ev.button)) is not None:
+            ev.stop()
+            self.deliver(EV.Pressed(wid))
+
+    def on_input_changed(self, ev: Input.Changed) -> None:
+        """A field's value changed."""
+        if (wid := self.known(ev.input)) is not None and self.presenter.values.get(wid) != ev.value:
+            self.deliver(EV.Changed(wid, ev.value))
+
+    def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
+        """A widget took the focus: the presenter is told (no redraw needed)."""
+        if (wid := self.known(ev.widget)) is not None:
+            self.presenter.focused = wid
+
+    def on_key(self, ev: events.Key) -> None:
+        """Esc in a text field: the focus to the pane that holds it."""
+        focused = self.focused  # type: ignore[attr-defined]
+        if ev.key == KY.ESCAPE and isinstance(focused, Input) and self.known(focused) is not None:
+            ev.stop()
+            self.presenter.leave_field()
+            self.redraw()
+
+    def on_worker_state_changed(self, ev: Worker.StateChanged) -> None:
+        """A worker of the presenter's finished: WorkerDone."""
+        if ev.state == WorkerState.SUCCESS:
+            self.deliver(EV.WorkerDone(ev.worker.name, ev.worker.result))
+        elif ev.state == WorkerState.ERROR:
+            self.deliver(EV.WorkerDone(ev.worker.name, None, ev.worker.error))
+
+    # ------------------------------------------------------------------ drawing again
+
+    def sync_header(self, root: K.Root) -> None:
+        """The screen's sub-title from the view's header."""
+        header = next((c for c in K.walk(root) if isinstance(c, K.Header)), None)
+        if header is not None and header.sub_title is not None and self.sub_title != header.sub_title:  # type: ignore[attr-defined]
+            self.sub_title = header.sub_title  # type: ignore[attr-defined]
+
+    def redraw(self) -> None:
+        """Build the view again and touch only the widgets whose component changed; then the focus."""
+        if not self.is_attached:  # type: ignore[attr-defined]  # popped while handling the event
+            return
+        new = self.presenter.view()
+        old = K.by_id(self.last) if self.last is not None else {}
+        for cid, comp in K.by_id(new).items():
+            w = self.widgets.get(cid)
+            if w is not None:
+                self.update(w, old.get(cid), comp)
+        for wid, title in pane_titles(new).items():
+            w = self.widgets.get(wid) or next(iter(self.query(f"#{wid}")), None)  # type: ignore[attr-defined]
+            if w is not None and w.border_title != title:
+                w.border_title = title
+        self.sync_header(new)
+        self.last = new
+        self.sync_focus()
+
+    def sync_focus(self) -> None:
+        """Focus the presenter's focused component when the widget focused is another."""
+        want = self.presenter.focused
+        focused = self.focused  # type: ignore[attr-defined]
+        if want is None or (focused is not None and focused.id == want):
+            return
+        w = self.widgets.get(want) or next(iter(self.query(f"#{want}")), None)  # type: ignore[attr-defined]
+        if w is not None and w.focusable:
+            w.focus()
+
+    def update(self, w: Widget, old: K.Component | None, new: K.Component) -> None:
+        """Bring widget `w` from component `old` to `new` (only what differs, only what the widget doesn't have)."""
+        if old is not None and old.shown != new.shown:
+            w.display = new.shown
+        if isinstance(new, K.Static) and isinstance(w, Static):
+            if old is None or not isinstance(old, K.Static) or old.text != new.text:
+                w.update(new.text)
+        elif isinstance(new, K.Button) and isinstance(w, Button):
+            if str(w.label) != new.label:
+                w.label = new.label
+            if w.variant != new.variant:
+                w.variant = new.variant  # type: ignore[assignment]
+        elif isinstance(new, K.OptionList) and isinstance(w, OptionList):
+            self.update_list(w, old if isinstance(old, K.OptionList) else None, new)
+        elif isinstance(new, K.Input) and isinstance(w, Input) and w.value != new.value:
+            w.value = new.value
+
+    def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:
+        """An option list (or selection list) brought to `new`: its options, its ticks, its highlight."""
+        before = old.options if old is not None else ()
+        if before != new.options:
+            if [o.id for o in before] == [o.id for o in new.options] and not isinstance(w, SelectionList):
+                for i, (a, b) in enumerate(zip(before, new.options, strict=True)):
+                    if a.label != b.label:
+                        w.replace_option_prompt_at_index(i, b.label)
+                    if a.disabled != b.disabled:
+                        (w.disable_option_at_index if b.disabled else w.enable_option_at_index)(i)
+            else:
+                w.clear_options()
+                if isinstance(w, SelectionList) and isinstance(new, K.SelectionList):
+                    w.add_options(
+                        [Selection(o.label, o.id, o.id in new.selected, disabled=o.disabled) for o in new.options]
+                    )
+                else:
+                    w.add_options([Option(o.label, id=o.id, disabled=o.disabled) for o in new.options])
+        if isinstance(w, SelectionList) and isinstance(new, K.SelectionList):
+            have = {str(v) for v in w.selected}
+            for o in new.options:
+                if (o.id in new.selected) != (o.id in have):
+                    (w.select if o.id in new.selected else w.deselect)(o.id)
+        if new.highlighted != w.highlighted and new.highlighted is not None:
+            w.highlighted = new.highlighted
+
+
+PANEL_ACTION = "focus_panel"  # a panel key keeps its action: the panel-key checks read it as one
+
+
+def screen_bindings(presenter_cls: type[Presenter]) -> list[Binding]:
+    """The presenter's bindings as Textual's, each sending its (first) key to the presenter (a panel key: its own)."""
+    return [
+        textual_binding(b, None if KY.parse_action(b.action)[0] == PANEL_ACTION else f"present({b.keys[0]!r})")
+        for b in presenter_cls.BINDINGS
+    ]
+
+
+class PresenterScreen(PresenterHost, Screen):
+    """A presenter's screen (see the module's docstring); `screen_for()` gives the right class for a presenter."""
+
+    def __init__(self, presenter: Presenter) -> None:
+        """The screen of `presenter`."""
+        super().__init__()
+        self.setup(presenter)
+
+
+class PresenterModal(PresenterHost, ModalScreen):
+    """A dialog presenter's screen (MODAL): drawn over the screen below, dimmed."""
+
+    def __init__(self, presenter: Presenter) -> None:
+        """The screen of `presenter`."""
+        super().__init__()
+        self.setup(presenter)
+
+
+_CLASSES: dict[type[Presenter], type[PresenterHost]] = {}
+
+
+def screen_class(presenter: Presenter) -> type[PresenterHost]:
+    """The screen class of `presenter`'s class: its bindings and its generated stylesheet (made once per class).
+
+    Named after the presenter (`Menu` gives `MenuScreen`): Textual scopes a screen's CSS to its class name.
+    """
+    cls = type(presenter)
+    if cls not in _CLASSES:
+        name = f"{cls.__name__}Screen"
+        base = PresenterModal if cls.MODAL else PresenterScreen
+        attrs = {
+            "CSS": stylesheet(presenter.view(), name),
+            "BINDINGS": screen_bindings(cls),
+            "PANELS": cls.PANELS,
+            "HELP_GROUP": cls.HELP_GROUP,
+            "__module__": __name__,
+            "__qualname__": name,
+        }
+        _CLASSES[cls] = type(name, (base,), attrs)
+    return _CLASSES[cls]
+
+
+def screen_for(presenter: Presenter) -> Screen:
+    """A new screen drawing `presenter`."""
+    return screen_class(presenter)(presenter)  # type: ignore[call-arg, return-value]
+
+
+class PresenterApp(App):
+    """A Textual app running a `Program`: its title, its first presenter's screen, its `quit` and `keys`.
+
+    Subclasses give the program's bindings as Textual's (`BINDINGS = [textual_binding(b) for b in ...]`) and their
+    CSS (the panes' border, say). `run()` returns what a presenter exits with.
+    """
+
+    HELP_GROUP: ClassVar[str | None] = None
+
+    def __init__(self, program: Program) -> None:
+        """The app of `program`."""
+        super().__init__()
+        self.program = program
+        self.ready = False  # True once the first screen is up (for tests; the app never reads it)
+
+    def on_mount(self) -> None:
+        """The title, then the first presenter's screen."""
+        self.title = self.program.TITLE
+        self.sub_title = self.program.SUB_TITLE
+        self.push_screen(screen_for(self.program.first()))
+
+    @property
+    def presenter(self) -> Presenter | None:
+        """The presenter on top, or None (a native screen is)."""
+        return getattr(self.screen, "presenter", None)
+
+    def keys_screen(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> Screen:
+        """The keys screen of `groups` (a subclass may draw its own)."""
+        return screen_for(KeysPresenter(groups))
+
+    def action_keys(self) -> None:
+        """`?`: the keys screen, the top presenter's keys first."""
+        presenter = self.presenter
+        if presenter is None or isinstance(presenter, KeysPresenter):
+            return
+        groups = KY.key_groups(presenter, self.program.HELP_GROUP, self.program.BINDINGS, self.get_key_display)  # type: ignore[arg-type]
+        self.push_screen(self.keys_screen(groups))

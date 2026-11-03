@@ -88,6 +88,10 @@ AI change with the one command above, no justification and no rerating (`docs/de
 
 ## TUI tests
 
+A screen moved onto presenters is tested in `tests/present.py`'s harness (no app, no marker: keys, clicks, the
+view by id, a manual clock, workers in step; see [presenters.md](presenters.md)); a few `tui_fight` tests prove the
+Textual adapter draws it.
+
 A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/tui.py`.
 
 - `await until(pilot, lambda: <the assertion>)` for an effect; `settled(pilot)` when nothing should be pending;

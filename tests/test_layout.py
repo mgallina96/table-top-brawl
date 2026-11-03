@@ -66,10 +66,11 @@ def test_the_engine_keeps_no_fight_in_module_state():
     assert found == GLOBALS
 
 
-def imported_names(path: Path) -> set[str]:
+def imported_names(path: Path, root: Path = PACKAGE.parent) -> set[str]:
     """Every module name an import in the file can bind, fully qualified: `import a.b` gives a.b, `from a.b import c`
-    gives a.b and a.b.c (c may be a module), a relative import is resolved against the file's package."""
-    package = ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts[:-1])
+    gives a.b and a.b.c (c may be a module), a relative import is resolved against the file's package (its path from
+    `root`, the folder holding the package)."""
+    package = ".".join(path.relative_to(root).with_suffix("").parts[:-1])
     names = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -107,6 +108,41 @@ def test_the_web_package_never_imports_textual():
     assert found == []
 
 
+PRESENT_BANNED = ("textual", "fights.ui", "fights.web")  # what a presenter may not import (ui-presenters)
+
+
+def present_imports(root: Path = PACKAGE.parent) -> list[str]:
+    """Every import of a banned module (Textual, fights.ui, fights.web) in fights/present/ under `root`: "module:
+    name", lazy and TYPE_CHECKING imports included."""
+    folder = root / "fights" / "present"
+    return sorted(f"{'.'.join(f.relative_to(root).with_suffix('').parts)}: {name}" for f in folder.rglob("*.py")
+                  for name in imported_names(f, root)
+                  if any(name == b or name.startswith(b + ".") for b in PRESENT_BANNED))
+
+
+def test_presenters_import_neither_textual_nor_the_hosts():
+    """fights.present (the presenters, the kit, the start menu's screens) imports neither Textual, nor fights.ui, nor
+    fights.web: the hosts import it, never the other way round."""
+    assert present_imports() == []
+
+
+def test_a_presenter_that_imports_textual(tmp_path):
+    """The check names the module that imports Textual (a lazy import counts)."""
+    folder = tmp_path / "fights" / "present" / "start"
+    folder.mkdir(parents=True)
+    (folder / "ok.py").write_text("from fights.present import kit as K\n", encoding="utf-8")
+    (folder / "bad.py").write_text("def f():\n    from textual.widgets import Static\n", encoding="utf-8")
+    assert present_imports(tmp_path) == ["fights.present.start.bad: textual.widgets",
+                                         "fights.present.start.bad: textual.widgets.Static"]
+
+
+def test_the_engine_imports_no_presenter():
+    """The engine imports nothing of fights.present: presenters sit above it, as the apps do."""
+    found = sorted(f"{f.name}: {name}" for f in (PACKAGE / "engine").rglob("*.py") for name in imported_names(f)
+                   if name == "fights.present" or name.startswith("fights.present."))
+    assert found == []
+
+
 def test_no_test_waits_real_time():
     """No test waits a set time (a pause with a number of seconds): an app's timers go through tests/tui.py's
     ManualTimers, and "nothing happened" is asserted on the state that rules it out, so how fast the machine is
@@ -122,8 +158,10 @@ RAW_TICKS = ("Checkbox(", "SelectionList(", "SelectionList[", "RadioButton(", "R
 
 def test_ticks_are_drawn_as_brackets():
     """Every checkbox and selection list is fights.ui.ticks's Tick / TickList ([x] / [ ]): Textual's own draw an X that
-    is always there, on or off, and only recolour it."""
-    raw = [f"{f.relative_to(PACKAGE)}: {s}" for f in sorted(PACKAGE.rglob("*.py")) if f.name != "ticks.py"
+    is always there, on or off, and only recolour it. fights.present is left out: its kit's SelectionList is plain
+    data (it imports no Textual), drawn as a TickList by the adapter."""
+    raw = [f"{f.relative_to(PACKAGE)}: {s}" for f in sorted(PACKAGE.rglob("*.py"))
+           if f.name != "ticks.py" and "present" not in f.relative_to(PACKAGE).parts
            for s in RAW_TICKS if s in f.read_text(encoding="utf-8").replace("class Tick(Checkbox)", "")]
     assert raw == []
 

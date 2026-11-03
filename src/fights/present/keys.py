@@ -1,0 +1,181 @@
+"""Keys: binding rows as data, panel keys, how a key is shown, and the router that sends a key where Textual would.
+
+A presenter's `BINDINGS` are `Binding` rows (Textual's fields: key, action, description, show, priority), so a
+screen's table carries over unchanged and the Textual adapter maps each row to a Textual binding. `Panel` rows are a
+screen's panel keys (moved here from `fights.ui.panels`, which re-exports them): a plain letter that focuses a pane,
+shown in the pane's border (`title_with_key()`).
+
+`route()` is the order Textual sends a key in, for the hosts without Textual: the priority bindings (the program's,
+then the presenter's), the focused component's own keys (`fights.present.behave`; a text field takes every printable
+key, and Esc leaves it for its pane), the presenter's bindings, the program's, then Tab and shift+Tab.
+"""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
+
+from fights.present import behave as BH
+from fights.present import events as EV
+from fights.present import kit as K
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+    from fights.present.presenter import Presenter
+
+# how Textual shows a key (textual.keys.KEY_DISPLAY_ALIASES, 8.2): the parity test compares key_display() with it
+DISPLAY = {
+    "up": "↑",
+    "down": "↓",
+    "left": "←",
+    "right": "→",
+    "backspace": "⌫",
+    "escape": "esc",
+    "enter": "⏎",
+    "minus": "-",
+    "space": "space",
+    "pagedown": "pgdn",
+    "pageup": "pgup",
+    "delete": "del",
+}
+TAB, SHIFT_TAB, ESCAPE = "tab", "shift+tab", "escape"
+
+
+@dataclass(frozen=True)
+class Binding:
+    """A key binding as data: Textual's Binding fields, so the adapter and the keys screen read it as they read one.
+
+    `key` may name several keys joined by commas. `action` is a presenter's `action_<name>` with literal arguments
+    (`count(1)`, `focus_panel('menu')`), or a program's (`quit`, `keys`).
+    """
+
+    key: str
+    action: str
+    description: str = ""
+    show: bool = True
+    priority: bool = False
+    key_display: str | None = None
+    tooltip: str = ""
+
+    @property
+    def keys(self) -> tuple[str, ...]:
+        """The keys it binds."""
+        return tuple(k.strip() for k in self.key.split(","))
+
+    def parse_key(self) -> tuple[list[str], str]:
+        """Its (first) key as Textual parses one: (modifiers, key)."""
+        *modifiers, key = self.keys[0].split("+")
+        return modifiers, key
+
+
+class Panel(NamedTuple):
+    """One panel of a screen: the id of its widget (no `#`), its title and the key that focuses it."""
+
+    id: str
+    title: str
+    key: str
+
+
+def title_with_key(panel: Panel, extra: str = "", *, title: str | None = None) -> str:
+    """The border title of `panel`: its title (or `title`) and its key in parentheses, then `extra`."""
+    return f"{panel.title if title is None else title} ({panel.key}){extra}"
+
+
+def hidden_message(panel: Panel, template: str = "The {} pane isn't shown now") -> str:
+    """What to tell the user when `panel`'s key finds nothing to focus (`template`: the sentence, {} the title)."""
+    return template.format(panel.title.lower())
+
+
+def panel_bindings(panels: Iterable[Panel]) -> list[Binding]:
+    """The bindings of `panels`: each key calls `focus_panel('id')` (hidden from the footer)."""
+    return [Binding(p.key, f"focus_panel('{p.id}')", f"Focus {p.title}", show=False) for p in panels]
+
+
+def parse_action(action: str) -> tuple[str, tuple]:
+    """An action string's name and its literal arguments: `count(-1)` gives ("count", (-1,))."""
+    name, paren, rest = action.partition("(")
+    if not paren:
+        return name.strip(), ()
+    args = ast.literal_eval(f"({rest.removesuffix(')')},)") if rest.strip(") ") else ()
+    return name.strip(), tuple(args)
+
+
+def format_key(key: str) -> str:
+    """A key without its modifiers as Textual shows it: an alias, the character its name names, else the name."""
+    if key in DISPLAY:
+        return DISPLAY[key]
+    return BH.unicode_char(key) or key
+
+
+def key_display(binding: Binding) -> str:
+    """How the keys screen and the footer show a binding's key (Textual's App.get_key_display())."""
+    if binding.key_display:
+        return binding.key_display
+    modifiers, key = binding.parse_key()
+    shown = format_key(key)
+    if "ctrl" in modifiers:
+        modifiers = [m for m in modifiers if m != "ctrl"]
+        shown = f"^{shown}"
+    return "+".join([*modifiers, shown])
+
+
+def binding_rows(bindings: Iterable[Binding], display: Callable[[Binding], str] = key_display) -> list[tuple[str, str]]:
+    """Bindings as the keys screen's rows: those with the same description share a row, keys in declaration order."""
+    merged: dict[str, list[str]] = {}
+    for b in bindings:
+        merged.setdefault(b.tooltip or b.description, []).append(display(b))
+    return [(" ".join(keys), desc) for desc, keys in merged.items()]
+
+
+def key_groups(
+    presenter: Presenter,
+    app_group: str | None,
+    app_bindings: Iterable[Binding],
+    display: Callable[[Binding], str] = key_display,
+) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The keys screen's groups: the presenter's keys (when it has a HELP_GROUP), then the program's."""
+    groups = [(app_group or "", binding_rows(app_bindings, display))]
+    if presenter.HELP_GROUP:
+        groups.insert(0, (presenter.HELP_GROUP, binding_rows(presenter.BINDINGS, display)))
+    return groups
+
+
+def binding_for(bindings: Iterable[Binding], key: str, *, priority: bool | None = None) -> Binding | None:
+    """The first of `bindings` on `key` (`priority`: only those with that priority; None: any)."""
+    return next((b for b in bindings if key in b.keys and (priority is None or b.priority == priority)), None)
+
+
+def route(  # noqa: PLR0911  one return per step of Textual's order
+    presenter: Presenter, app_bindings: Iterable[Binding], key: str, page: int = BH.DEFAULT_PAGE
+) -> str | bool:
+    """Send `key` where Textual would: True when the presenter took it, else the program's action, else False.
+
+    `page`: the focused list's page in lines (its `pageup` / `pagedown`).
+    """
+    app_bindings = tuple(app_bindings)
+    if (b := binding_for(app_bindings, key, priority=True)) is not None:
+        return b.action
+    if binding_for(presenter.BINDINGS, key, priority=True) is not None:
+        presenter.handle(EV.Key(key))
+        return True
+    component = presenter.focused_component()
+    if component is not None:
+        if isinstance(component, K.Input) and key == ESCAPE:
+            presenter.leave_field()
+            return True
+        answer = BH.answer(component, key, page)
+        if answer is not None:
+            for event in answer:
+                presenter.handle(event)
+            return True
+    if binding_for(presenter.BINDINGS, key) is not None:
+        presenter.handle(EV.Key(key))
+        return True
+    if (b := binding_for(app_bindings, key)) is not None:
+        return b.action
+    if key in {TAB, SHIFT_TAB}:
+        presenter.move_focus(1 if key == TAB else -1)
+        return True
+    return False

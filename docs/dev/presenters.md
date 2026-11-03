@@ -1,0 +1,102 @@
+# Presenters
+
+Behaviour: the `ui-presenters` spec (in the `ui-presenters-core` change until it is archived). The plan it serves is
+`next_features/10_web_v3_roadmap.md`: every screen's logic in Python, drawn by two front ends while the migration
+lasts (Textual, the reference, and the web client from `web-shell` on). This file holds the model, why it is shaped
+so, and the recipe for moving a screen.
+
+## The model
+
+- `src/fights/present/`: `kit.py` (what a screen shows: `Root`, `Row`, `Column`, `Pane`, `Static`, `Button`,
+  `OptionList`, `SelectionList`, `Input`, `Header`, `Footer`, each with an id and its layout as a Textual CSS subset,
+  `STYLE_KEYS`), `events.py` (`Key`, `Highlighted`, `Selected`, `Toggled`, `Pressed`, `Changed`, `Focused`, `Timer`,
+  `WorkerDone`, `Resized`, `Result`, `Click`), `behave.py` (the components' own keys), `keys.py` (`Binding` rows,
+  `Panel`, `title_with_key()`, the key display, `route()`), `focus.py` (focus order, panel keys, Esc out of a field),
+  `presenter.py` (`Presenter`, the `Context` protocol, `Program`, `KeysPresenter`), `saves.py` (the Load screen and
+  the yes-or-no question), `start/` (the start menu: `runs.py` the data, `screens.py` the program and presenters).
+- **A presenter is a plain mutable object.** `view()` builds the component tree from its state; `handle(event)`
+  answers an event; the host redraws from `view()` after every event. The interactive components' state
+  (`highlighted`, `selected`, `values`, `focused`) lives on the presenter: the base `handle()` records what a
+  component reports before the hook (`on_highlighted()`, `on_toggled()`, ...) runs, and the view reads it back. A
+  hook that refuses a change undoes it in the state (`FighterPick.on_toggled()` unticks a fighter already picked) and
+  the host sets the widget back.
+- **The context is the only door out**: `push(presenter, on_result)` (a callable, or a str token answered as a
+  `Result` event), `pop(value)`, `exit(value)`, `notify(text, severity)`, `say(text)` (the message line: it sets
+  `presenter.message`, which the view shows), `set_timer(seconds, name)` / `cancel(name)`, `run_worker(fn, name)`,
+  `show_keys()`. Presenters never import a host.
+- **A `Program`** is what a host runs: its title and sub-title, the app-level `BINDINGS` (`quit`, `keys`, the hosts'
+  own actions) with their `HELP_GROUP`, and `first()`. `StartMenu` also carries the menu's shared state (folders,
+  settings, runs); each presenter is given it in its constructor.
+- **Import rule** (`tests/test_layout.py`): `fights.present` imports neither `textual`, `fights.ui` nor `fights.web`,
+  lazily or under `TYPE_CHECKING` either; the engine imports nothing of it. It may import `fights.fight` for its
+  helper functions (`sheet_options()`, `sheet_card()`, `scenario_entries()`): that module still loads Textual, so a
+  web process that imports a presenter pays for it until those helpers move (a wave that needs it moves them).
+
+## Keys and focus
+
+- **Bindings are data**: `keys.Binding` has Textual's fields (`key`, `action`, `description`, `show`, `priority`,
+  `key_display`, `tooltip`) and `parse_key()`, so the manual's generator and Textual's App.get_key_display() read one as
+  they read Textual's. An action is `action_<name>` on the presenter with literal arguments (`count(1)`,
+  `focus_panel('menu')`); `quit` and `keys` belong to the program.
+- **`route()`** is Textual's order for hosts without Textual: the priority bindings (the program's, then the
+  presenter's), the focused component's own keys (`behave.answer()`: a text field takes every printable key, Esc in
+  a field moves the focus to its pane), the presenter's bindings, the program's, then Tab and shift+Tab.
+- **Focus** follows the view: the shown buttons, lists, fields and scroll panes, in tree order; a scroll pane comes
+  before what it holds (Textual's focus chain). A panel key focuses the first shown id of its row (`a|b`), else
+  notifies "The <title> pane isn't shown now".
+- **A list built with options starts on its first enabled option** (Textual's OptionList does, and reports it after
+  mount): a presenter sets that highlight in its constructor, so the harness and Textual agree from the first key.
+
+## The Textual adapter
+
+`src/fights/ui/presenter_host.py`. Why native widgets: drawing every component as a `Static` from Python would make
+Textual behave like the web client but move the reference's look; the native widgets keep it to the cell (the
+`start-menu` and `start-resume` shots came out identical, `test_the_same_pictures`). The cost is two implementations
+of a list's keys for the length of the migration; the parity tests in `tests/test_presenters.py` drive Textual's
+widget and `behave` with the same keys and compare after each one. A new behaviour comes with its parity test.
+
+- One screen class per presenter class (`screen_class()`, named `<Presenter>Screen`, modal when `MODAL`): its `CSS`
+  is generated from the first view's styles (`#id { ... }` rules, the root's style on the screen), its `BINDINGS`
+  are the presenter's mapped to `present('<key>')` (a panel key keeps `focus_panel('id')`, which the panel-key checks
+  read), its `PANELS` and `HELP_GROUP` are the presenter's. Styles are read once per class: a component that hides
+  later says so with `display`, which the redraw applies.
+- A `Pane` holding one list and no id is drawn as that list with the border (as the screens always drew it); any
+  other pane is a `Vertical`, or a `VerticalScroll` when `scroll`. The app's CSS keeps `.pane`'s border and focus.
+- **Redraw by id**: after each event the view is built again and compared component by component; a widget is
+  touched only where its component changed, and a value the widget already has is never set back (so a highlight the
+  user just moved isn't fought). A structural change is a new screen, never a remount inside one.
+- Native messages become events: OptionHighlighted and SelectionHighlighted are `Highlighted`, OptionSelected
+  is `Selected`, SelectedChanged is a `Toggled` per option that differs from the view, `Button.Pressed` is
+  `Pressed`, a focus change is recorded quietly. Timers go through `app.set_timer` (so `ManualTimers` still holds
+  them), workers are thread workers of the screen.
+- `PresenterApp` runs a `Program`; `StartApp` keeps its constructor, `run()` returning a `Choice`, `app.ready`,
+  `app.message`, and the fight screen's `KeysScreen` (`keys_screen()`). A native app pushes `screen_for(presenter)`
+  with a callback like any screen.
+
+## The harness
+
+`tests/present.py`: `Harness(program_or_presenter, size)`, `press()`, `click()`, `view()`, `find()`, `text()`,
+`options()`, `highlight()`, `title()`, `message`, `notifications`, `advance()` (the only clock), `run_workers()`, the
+stack with results. A test on it starts no app and carries no `tui_*` marker. The start menu's loop tests run
+`fight.main()` with the menu in the harness and what it starts in Textual (`test_start_menu.scripted()`).
+Until `web-shell` brings a layout engine the harness has no rectangles: a list's page is the size's rows less five
+(header, footer, message line, border), and a layout assertion (the home's buttons centred) stays a `tui_fight` test.
+
+## Moving a screen (the recipe)
+
+1. List its bindings, messages, results and the CSS of each widget; note what `on_mount` sets.
+2. Write the presenter in `src/fights/present/<area>/`: the state from `__init__` (highlights included), `view()`
+   with the same ids and the CSS as `style` (a descendant rule becomes each widget's style; `margin-top: 2` becomes
+   `margin: 2 0 0 0`), the bindings as `keys.Binding` rows, the handlers as hooks and actions, `self.ctx` for the
+   rest. Pure helpers move beside it (`start/runs.py`) and are re-exported where they were.
+3. The old module keeps its app (a `PresenterApp`) or pushes `screen_for(...)`; generate.py's `FIGHT_MODULES` and
+   `FIGHT_OTHER` learn the presenter's module and names (the key reference must not change).
+4. Tests move to the harness one for one; a few stay `tui_fight` to prove the drawing; shoot the screen's pictures
+   and compare them, ids normalised.
+
+## What each wave added
+
+- `ui-presenters-core` (wave 1): the kit above, the behaviours of option lists, selection lists, buttons and a
+  minimal text field, the router, focus and panel keys, timers and workers, the adapter, the harness, and the start
+  menu with its Load screen and question. The world screen and the places keep the native `LoadScreen` until
+  `web-world`; both lists are built on `fights.present.saves.save_row()`.

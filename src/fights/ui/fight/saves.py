@@ -1,10 +1,11 @@
 """Save games on the fight screen: the keys of a chronicle's screens and the Load screen (the `save-games` change).
 
 `SaveKeys` is mixed into the world screen and a chronicle's place screens (a place's fight, a peaceful place): `F5`
-quick-saves, `F9` quick-loads, `ctrl+s` asks for a name and saves, `ctrl+l` opens the Load screen (`LoadScreen`, also
-opened from the start menu's Resume list). The host says where its lines go (`save_say()`), whether the players may
-load now (`load_refusal()`) and what loading does (`load_save()`: a screen of the play loop ends with ("load", id),
-and the loop rewinds the chronicle and opens what the save holds). The saves themselves are engine/saves.py's.
+quick-saves, `F9` quick-loads, `ctrl+s` asks for a name and saves, `ctrl+l` opens the Load screen (`LoadScreen`;
+the start menu's Resume list opens its presenter, `fights.present.saves`, on the same rows). The host says where its
+lines go (`save_say()`), whether the players may load now (`load_refusal()`) and what loading does (`load_save()`: a
+screen of the play loop ends with ("load", id), and the loop rewinds the chronicle and opens what the save holds).
+The saves themselves are engine/saves.py's.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from textual.widgets.option_list import Option
 
 from fights import fight as F
 from fights.engine import saves as SV
+from fights.present.saves import save_row  # the row the start menu's Load presenter shows too
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,18 +53,6 @@ def load_command(result: object) -> str | None:
     if isinstance(result, tuple) and len(result) == 2 and result[0] == LOAD:  # noqa: PLR2004  (LOAD, id)
         return str(result[1])
     return None
-
-
-def save_row(meta: dict) -> Text:
-    """One save on the Load screen: its name, its day and half, where, the party, when it was made."""
-    out = Text(SV.label(meta), style="bold")
-    out.append(f"  ·  {SV.half_words(meta)}", "cyan")
-    if where := SV.where_words(meta):
-        out.append(f"  ·  {where}")
-    out.append(f"\n   {SV.party_words(meta)}", "dim")
-    if made := SV.made_words(meta):
-        out.append(f"  ·  {made}", "dim")
-    return out
 
 
 class SureScreen(ModalScreen[bool]):
