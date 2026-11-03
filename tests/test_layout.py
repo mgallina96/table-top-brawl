@@ -66,10 +66,11 @@ def test_the_engine_keeps_no_fight_in_module_state():
     assert found == GLOBALS
 
 
-def imported_names(path: Path) -> set[str]:
+def imported_names(path: Path, root: Path = PACKAGE.parent) -> set[str]:
     """Every module name an import in the file can bind, fully qualified: `import a.b` gives a.b, `from a.b import c`
-    gives a.b and a.b.c (c may be a module), a relative import is resolved against the file's package."""
-    package = ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts[:-1])
+    gives a.b and a.b.c (c may be a module), a relative import is resolved against the file's package (its path from
+    `root`, the folder holding the package)."""
+    package = ".".join(path.relative_to(root).with_suffix("").parts[:-1])
     names = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -104,6 +105,41 @@ def test_the_web_package_never_imports_textual():
     for its theme's tokens, is the one exception."""
     found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "web").rglob("*.py") if f.name != "theme.py"
                    for name in imported_names(f) if name == "textual" or name.startswith("textual."))
+    assert found == []
+
+
+PRESENT_BANNED = ("textual", "fights.ui", "fights.web")  # what a presenter may not import (ui-presenters)
+
+
+def present_imports(root: Path = PACKAGE.parent) -> list[str]:
+    """Every import of a banned module (Textual, fights.ui, fights.web) in fights/present/ under `root`: "module:
+    name", lazy and TYPE_CHECKING imports included."""
+    folder = root / "fights" / "present"
+    return sorted(f"{'.'.join(f.relative_to(root).with_suffix('').parts)}: {name}" for f in folder.rglob("*.py")
+                  for name in imported_names(f, root)
+                  if any(name == b or name.startswith(b + ".") for b in PRESENT_BANNED))
+
+
+def test_presenters_import_neither_textual_nor_the_hosts():
+    """fights.present (the presenters, the kit, the start menu's screens) imports neither Textual, nor fights.ui, nor
+    fights.web: the hosts import it, never the other way round."""
+    assert present_imports() == []
+
+
+def test_a_presenter_that_imports_textual(tmp_path):
+    """The check names the module that imports Textual (a lazy import counts)."""
+    folder = tmp_path / "fights" / "present" / "start"
+    folder.mkdir(parents=True)
+    (folder / "ok.py").write_text("from fights.present import kit as K\n", encoding="utf-8")
+    (folder / "bad.py").write_text("def f():\n    from textual.widgets import Static\n", encoding="utf-8")
+    assert present_imports(tmp_path) == ["fights.present.start.bad: textual.widgets",
+                                         "fights.present.start.bad: textual.widgets.Static"]
+
+
+def test_the_engine_imports_no_presenter():
+    """The engine imports nothing of fights.present: presenters sit above it, as the apps do."""
+    found = sorted(f"{f.name}: {name}" for f in (PACKAGE / "engine").rglob("*.py") for name in imported_names(f)
+                   if name == "fights.present" or name.startswith("fights.present."))
     assert found == []
 
 

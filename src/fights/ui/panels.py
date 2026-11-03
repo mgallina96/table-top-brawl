@@ -4,14 +4,28 @@ A panel is a focusable widget that is more than one control (a list, a scroll ar
 form); the controls (CONTROLS) are reached with Tab inside their panel. Each screen with two or more panels declares
 `PANELS`, a tuple of Panel rows, and binds each row's key with panel_bindings(). The keys are plain letters: a text
 field takes printable keys before any binding sees them, so a panel key works whenever no text field has the focus
-(Esc leaves a field first). Shared by both apps; imports neither.
+(Esc leaves a field first). Shared by both apps; imports neither. `Panel`, `title_with_key()` and
+`hidden_message()` live in `fights.present.keys` (the presenters' panel keys) and are re-exported here.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from textual.binding import Binding
+
+from fights.present.keys import Panel, hidden_message, title_with_key
+
+__all__ = [
+    "CONTROLS",
+    "Panel",
+    "PanelKeys",
+    "focus_panel",
+    "hidden_message",
+    "panel_bindings",
+    "shown",
+    "title_with_key",
+]
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -36,19 +50,6 @@ CONTROLS = frozenset(
 )
 
 
-class Panel(NamedTuple):
-    """One panel of a screen: the id of its widget (no `#`), its title and the key that focuses it."""
-
-    id: str
-    title: str
-    key: str
-
-
-def title_with_key(panel: Panel, extra: str = "", *, title: str | None = None) -> str:
-    """The border title of `panel`: its title (or `title`) and its key in parentheses, then `extra`."""
-    return f"{panel.title if title is None else title} ({panel.key}){extra}"
-
-
 def panel_bindings(panels: Iterable[Panel]) -> list[Binding]:
     """The bindings of `panels`: each key calls `focus_panel('id')` (hidden from the footer)."""
     return [Binding(p.key, f"focus_panel('{p.id}')", f"Focus {p.title}", show=False) for p in panels]
@@ -70,11 +71,6 @@ def focus_panel(root: DOMNode, pid: str) -> bool:
                 w.focus()
                 return True
     return False
-
-
-def hidden_message(panel: Panel, template: str = "The {} pane isn't shown now") -> str:
-    """What to tell the user when `panel`'s key finds nothing to focus (`template`: the sentence, {} the title)."""
-    return template.format(panel.title.lower())
 
 
 class PanelKeys:

@@ -1,0 +1,281 @@
+"""The presenter, the context its host gives it, and the program a host runs.
+
+A `Presenter` is one screen: plain mutable state, `BINDINGS` and `PANELS` as data, `view()` returning the component
+tree from that state, `handle(event)` for every key, component event, timer and finished worker. The host draws the
+view, sends events, and redraws from `view()` after each one. The presenter keeps the interactive components' state
+itself (`highlighted`, `selected`, `values`, `focused`): the base `handle()` records what a component reports before
+the presenter's hook (`on_highlighted()`, ...) runs, and the view reads it back.
+
+A presenter acts on the world only through its `Context` (`self.ctx`, given by the host when the screen is pushed):
+push a screen, pop its own with a result, exit, notify, the message line, timers, workers, the keys screen. A
+`Program` is what a host runs: the title, the app-level bindings (`quit`, `keys`) and the first presenter.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar, Protocol
+
+from rich.text import Text
+
+from fights.present import events as EV
+from fights.present import focus as FO
+from fights.present import keys as KY
+from fights.present import kit as K
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fights.present.events import Event
+
+INFO, WARNING, ERROR = "information", "warning", "error"  # a notification's severity, as Textual names them
+
+
+class Context(Protocol):
+    """What a host lets a presenter do (each presenter is given its own)."""
+
+    def push(self, presenter: Presenter, on_result: Callable[[object], None] | str | None = None) -> None:
+        """Push `presenter`'s screen over this one; its pop's value goes to `on_result` (a str: a Result event)."""
+
+    def pop(self, value: object = None) -> None:
+        """Close this presenter's screen, answering `value` to whoever pushed it."""
+
+    def exit(self, value: object = None) -> None:
+        """End the app, which returns `value`."""
+
+    def notify(self, text: str, severity: str = INFO) -> None:
+        """A toast: `text`, with `severity` (INFO, WARNING or ERROR)."""
+
+    def say(self, text: str) -> None:
+        """Put `text` on the screen's message line."""
+
+    def set_timer(self, seconds: float, name: str) -> None:
+        """A Timer(name) event in `seconds` (a timer of the same name is replaced)."""
+
+    def cancel(self, name: str) -> None:
+        """Drop the timer `name` (none: nothing happens)."""
+
+    def run_worker(self, fn: Callable[[], object], name: str) -> None:
+        """Run `fn` off the screen; its result (or error) comes back as a WorkerDone(name) event."""
+
+    def show_keys(self) -> None:
+        """The keys screen: this presenter's keys, then the program's."""
+
+
+class Presenter:
+    """One screen's state, keys and view; see the module's docstring."""
+
+    BINDINGS: ClassVar[tuple[KY.Binding, ...] | list[KY.Binding]] = ()
+    PANELS: ClassVar[tuple[KY.Panel, ...]] = ()
+    HELP_GROUP: ClassVar[str | None] = None
+    MODAL: ClassVar[bool] = False  # drawn over the screen below it (a dialog)
+
+    def __init__(self) -> None:
+        """No context until a host pushes it; nothing highlighted, ticked, typed or focused."""
+        self.ctx: Context | None = None
+        self.message = ""  # the message line (ctx.say() sets it)
+        self.focused: str | None = None
+        self.highlighted: dict[str, int | None] = {}
+        self.selected: dict[str, list[str]] = {}
+        self.values: dict[str, str] = {}
+        self.size: tuple[int, int] | None = None
+
+    # ------------------------------------------------------------------ the host's side
+
+    def attach(self, ctx: Context) -> None:
+        """Take the context the host gives (before `mounted()`)."""
+        self.ctx = ctx
+
+    def mounted(self) -> None:
+        """The screen is up: what needs the context at the start (a note on the message line, a timer)."""
+
+    def view(self) -> K.Root:
+        """The component tree, from the state."""
+        raise NotImplementedError
+
+    def handle(self, event: Event) -> bool:  # noqa: PLR0912  one case per kind of event
+        """Answer `event`: whether it was taken (a Key with no binding of this presenter isn't)."""
+        match event:
+            case EV.Key(name):
+                return self.press(name)
+            case EV.Highlighted(target, _, index):
+                self.highlighted[target] = index
+                self.on_highlighted(event)
+            case EV.Selected():
+                self.on_selected(event)
+            case EV.Toggled(target, option, on):
+                ticked = self.selected.setdefault(target, [])
+                if on and option not in ticked:
+                    ticked.append(option)
+                elif not on and option in ticked:
+                    ticked.remove(option)
+                self.on_toggled(event)
+            case EV.Pressed():
+                self.on_pressed(event)
+            case EV.Changed(target, value):
+                self.values[target] = value
+                self.on_changed(event)
+            case EV.Focused(target):
+                self.focused = target
+            case EV.Timer():
+                self.on_timer(event)
+            case EV.WorkerDone():
+                self.on_worker_done(event)
+            case EV.Resized(cols, rows):
+                self.size = (cols, rows)
+            case EV.Result():
+                self.on_result(event)
+            case EV.Click():
+                self.on_click(event)
+        return True
+
+    # ------------------------------------------------------------------ hooks
+
+    def on_highlighted(self, event: EV.Highlighted) -> None:
+        """A list highlighted another option (already recorded in `highlighted`)."""
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """A list's option was selected (Enter or a click)."""
+
+    def on_toggled(self, event: EV.Toggled) -> None:
+        """A selection list's option was ticked or unticked (already recorded in `selected`)."""
+
+    def on_pressed(self, event: EV.Pressed) -> None:
+        """A button was pressed."""
+
+    def on_changed(self, event: EV.Changed) -> None:
+        """A field's value changed (already recorded in `values`)."""
+
+    def on_timer(self, event: EV.Timer) -> None:
+        """A timer fell due."""
+
+    def on_worker_done(self, event: EV.WorkerDone) -> None:
+        """A worker finished."""
+
+    def on_result(self, event: EV.Result) -> None:
+        """A pushed screen answered (pushed with a token)."""
+
+    def on_click(self, event: EV.Click) -> None:
+        """A click on a component the host has no behaviour for (a map's cell)."""
+
+    # ------------------------------------------------------------------ keys and focus
+
+    def press(self, key: str) -> bool:
+        """Run this presenter's binding on `key`; False when it has none."""
+        binding = KY.binding_for(self.BINDINGS, key)
+        if binding is None:
+            return False
+        name, args = KY.parse_action(binding.action)
+        getattr(self, f"action_{name}")(*args)
+        return True
+
+    def focused_component(self) -> K.Component | None:
+        """The component with the focus, or None."""
+        return K.find(self.view(), self.focused) if self.focused else None
+
+    def move_focus(self, direction: int) -> None:
+        """Tab (1) or shift+Tab (-1): the next focusable component in view order."""
+        self.focused = FO.step(self.view(), self.focused, direction)
+
+    def leave_field(self) -> None:
+        """Esc in a text field: the focus to the pane that holds it (none: it stays)."""
+        if self.focused and (pane := FO.field_pane(self.view(), self.focused)) is not None:
+            self.focused = pane
+
+    def action_focus_next(self) -> None:
+        """The next focusable component."""
+        self.move_focus(1)
+
+    def action_focus_previous(self) -> None:
+        """The previous focusable component."""
+        self.move_focus(-1)
+
+    def action_focus_panel(self, pid: str) -> None:
+        """A panel key: focus panel `pid`, or say that it isn't shown."""
+        target = FO.panel_target(self.view(), pid)
+        if target is not None:
+            self.focused = target
+            return
+        panel = next((p for p in self.PANELS if p.id == pid), KY.Panel(pid, pid, ""))
+        self.notify(KY.hidden_message(panel), WARNING)
+
+    # ------------------------------------------------------------------ the context, shortened
+
+    def say(self, text: str) -> None:
+        """The message line."""
+        if self.ctx is None:
+            self.message = text
+        else:
+            self.ctx.say(text)
+
+    def notify(self, text: str, severity: str = INFO) -> None:
+        """A toast."""
+        if self.ctx is not None:
+            self.ctx.notify(text, severity)
+
+    def panel_title(self, index: int, **kw: str) -> str:
+        """The border title of `PANELS[index]` (keywords: title_with_key()'s)."""
+        return KY.title_with_key(self.PANELS[index], **kw)
+
+    def list_state(self, cid: str) -> int | None:
+        """The highlighted index of list `cid` (None: nothing highlighted yet)."""
+        return self.highlighted.get(cid)
+
+
+class Program:
+    """What a host runs: its title and sub-title, the app-level keys and their group, and the first presenter.
+
+    The app-level actions are the hosts' own: `quit` (exit with None) and `keys` (the keys screen).
+    """
+
+    TITLE: ClassVar[str] = ""
+    SUB_TITLE: ClassVar[str] = ""
+    HELP_GROUP: ClassVar[str | None] = None
+    BINDINGS: ClassVar[tuple[KY.Binding, ...]] = (
+        KY.Binding("ctrl+q", "quit", "Quit", priority=True),
+        KY.Binding("question_mark", "keys", "Keys"),
+    )
+
+    def first(self) -> Presenter:
+        """The presenter the app opens on."""
+        raise NotImplementedError
+
+
+class KeysPresenter(Presenter):
+    """The keys screen for hosts without their own: the groups of (keys, description) rows; Esc, ? or q close it."""
+
+    MODAL = True
+    BINDINGS = (
+        KY.Binding("escape", "close", "Close"),
+        KY.Binding("question_mark", "close", "Close"),
+        KY.Binding("q", "close", "Close"),
+    )
+
+    def __init__(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> None:
+        """The keys screen of `groups` (keys.key_groups())."""
+        super().__init__()
+        self.groups = groups
+        self.focused = "keysbox"
+
+    def view(self) -> K.Root:
+        """The groups, one block each, in a scroll pane."""
+        width = max((len(k) for _, rows in self.groups for k, _ in rows), default=0)
+        out = Text("Esc, ? or q: close\n", style="dim")
+        for name, rows in self.groups:
+            out.append(f"\n{name}\n", style="bold")
+            for keys, desc in rows:
+                out.append(f"  {keys:<{width}}  {desc}\n")
+        body = K.Static(out, id="keystext")
+        pane = K.Pane(
+            title="Keys",
+            body=(body,),
+            id="keysbox",
+            scroll=True,
+            classes="",
+            style={"width": "auto", "height": "auto", "max-height": "90%", "border": "round $primary"},
+        )
+        return K.Root(pane, style={"align": "center middle"})
+
+    def action_close(self) -> None:
+        """Close it."""
+        if self.ctx is not None:
+            self.ctx.pop()

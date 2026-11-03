@@ -103,6 +103,12 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
     ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
+    ("tests/test_presenters.py", frozenset({FIGHT})),  # the behaviours' parity with Textual, the adapter
+    ("tests/test_shipped_data.py", frozenset({FIGHT})),  # the start menu's shots drawn again (test_the_same_pictures)
+    # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
+    ("src/fights/present/*", frozenset({FIGHT})),
+    ("src/fights/ui/presenter_host.py", frozenset({FIGHT})),
+    ("tests/present.py", frozenset({FIGHT})),
     # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
     ("src/fights/web/*", frozenset({FIGHT})),
     ("tests/web_fight.py", frozenset({FIGHT})),
