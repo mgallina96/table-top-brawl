@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+from rich.errors import MarkupError
 from rich.text import Text
 
 from fights.engine.fightfiles import DELAY
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
 SIZE = (160, 45)  # the screen's size until the host says (Resized)
 NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # a dialog the presenter has no screen for
 HOME_FROM = ("side", "detailbox", "log", "targets", "pool", "compel")  # Esc goes back to the actions from these
-PROGRAM_KEYS = ("keys", "quit")  # the General group's actions that are the program's (FightProgram.BINDINGS)
 TITLE = "Brawl"
 
 
@@ -51,6 +51,16 @@ class _Timer:
             self.fight.ctx.cancel(self.name)
 
 
+def markup_plain(title: object) -> str:
+    """A border title as Textual shows it: read as markup (a `[cost]` is a tag, and goes)."""
+    if not title:
+        return ""
+    try:
+        return Text.from_markup(str(title)).plain
+    except MarkupError:
+        return str(title)
+
+
 def pane_style(width: str, height: str, border: str, padding: str) -> dict[str, str]:
     """A bordered pane's style (FightApp.CSS's rules for it)."""
     return {"width": width, "height": height, "border": f"round {border}", "padding": padding}
@@ -59,9 +69,11 @@ def pane_style(width: str, height: str, border: str, padding: str) -> dict[str, 
 class FightPresenter(FightLogic, Presenter):
     """The fight screen as a presenter (see the module's docstring): FightApp's logic, drawn by any presenter host."""
 
+    # the app's own ctrl+q first, as Textual orders an App's bindings (its default, then the class's)
     BINDINGS: ClassVar[list[KY.Binding]] = [
-        b for _, group in FK.KEY_GROUPS for b in group if b.action not in PROGRAM_KEYS
-    ] + [KY.Binding("ctrl+q", "quit", "Quit", priority=True)]
+        KY.Binding("ctrl+q", "quit", "Quit", priority=True),
+        *(b for _, group in FK.KEY_GROUPS for b in group if b.action != "quit"),
+    ]
     PANELS = FK.FIGHT_PANELS
     HELP_GROUP = None
 
@@ -324,7 +336,7 @@ class FightPresenter(FightLogic, Presenter):
         hide = {"display": "none"} if big else {}
         p = self.parts
         side = K.Pane(
-            title=str(p["side"].border_title),
+            title=markup_plain(p["side"].border_title),
             body=(K.Static(p["status"].text, id="status", style={"width": "1fr", "height": "auto"}),),
             id="side",
             scroll=True,
@@ -353,7 +365,12 @@ class FightPresenter(FightLogic, Presenter):
             key=FK.LOG.key,
             body=(K.Log(buffer=p["log"].buffer, wrap=True, selectable=True, id="log", style={"height": "1fr"}),),
             id="logpane",
-            style={**pane_style("1fr", str(sizes["log"]), "$secondary", "0"), "scrollbar-size-vertical": "1", **hide},
+            style={
+                **pane_style("1fr", str(sizes["log"]), "$secondary", "0"),
+                "background": "$surface",  # RichLog's
+                "scrollbar-size-vertical": "1",
+                **hide,
+            },
         )
         return K.Root(
             K.Header(title=TITLE, sub_title=self.sub_title),
@@ -375,8 +392,8 @@ class FightPresenter(FightLogic, Presenter):
         shown = m.display and (self.expanded or self.pane_shown())
         height = "1fr" if self.expanded else str(sizes["map"])
         return K.Pane(
-            title=str(m.border_title),
-            subtitle=str(m.border_subtitle or ""),
+            title=markup_plain(m.border_title),
+            subtitle=markup_plain(m.border_subtitle),
             body=(
                 K.Map(
                     text=Text("\n").join(grid),
@@ -419,17 +436,23 @@ class FightPresenter(FightLogic, Presenter):
         turn = K.Column(
             p["targets"].component(),
             K.Pane(
-                title=str(acts.border_title),
-                subtitle=str(acts.border_subtitle or ""),
+                title=markup_plain(acts.border_title),
+                subtitle=markup_plain(acts.border_subtitle),
                 body=(
                     K.OptionList(
                         options=tuple(acts.options),
                         highlighted=acts.highlighted,
                         id="actions",
-                        style={"text-wrap": "nowrap", "text-overflow": "ellipsis"},
+                        style={
+                            "height": "1fr",
+                            "min-height": "5",
+                            "border": "round $primary",
+                            "text-wrap": "nowrap",
+                            "text-overflow": "ellipsis",
+                        },
                     ),
                 ),
-                style={"height": "1fr", "min-height": "5", "border": "round $primary"},
+                classes="",  # `#actions { border: round $primary }` outranks `OptionList:focus`: never lit
             ),
             p["pool"].component(),
             p["compel"].component(),
@@ -443,7 +466,7 @@ class FightPresenter(FightLogic, Presenter):
             style={"width": "1fr" if stacked else str(sizes["turn"]), "height": "1fr"},
         )
         box = K.Pane(
-            title=str(p["detailbox"].border_title),
+            title=markup_plain(p["detailbox"].border_title),
             body=(K.Static(p["detail"].text, id="detail"),),
             id="detailbox",
             scroll=True,
@@ -460,7 +483,7 @@ class FightProgram(Program):
     """A host's program of one fight: the fight screen first; it ends when the fight is quit (ctrl+q)."""
 
     TITLE = TITLE
-    BINDINGS = (KY.Binding("question_mark", "keys", "Keys", priority=True),)
+    BINDINGS = ()  # the fight's own (FightPresenter.BINDINGS), as FightApp holds them
 
     def __init__(self, setup: FightSetup) -> None:
         """The program of the fight `setup` (FightSetup)."""

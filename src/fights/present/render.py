@@ -900,6 +900,9 @@ def draw_options(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.
             break
         index, line = rows[at]
         option = comp.options[index]
+        room = c.width - gutter
+        if line.cell_len > room and "ellipsis" in (st.rules.get("text-overflow"), getattr(option.label, "overflow", None)):
+            line = ellipsised(line, room)  # an option cut short (`text-overflow`, or the label's own overflow)
         look = option_look(st, state, node, index, option)
         cells = text_cells(line, look, c.width - gutter)
         if gutter and isinstance(comp, K.SelectionList):
@@ -1039,6 +1042,9 @@ def draw_toasts(grid: Grid, state: DrawState) -> None:
 # ============================================================================ the footer's keys
 
 
+MAP_KIND = "map"  # the layout's kind of a kit Map
+
+
 def footer_keys(
     presenter: Presenter, program_bindings: Iterable[KY.Binding], focused_kind: str | None
 ) -> list[tuple[str, str]]:
@@ -1057,6 +1063,10 @@ def footer_bindings(
     chain: list[list[KY.Binding]] = []
     if focused_kind in WIDGET_KEYS:
         chain.append([KY.Binding(k, f"_widget_{k}", show=False) for k in WIDGET_KEYS[focused_kind]])
+    if focused_kind == MAP_KIND:  # MapView's own bindings (Go there, Stay, Recentre, Overview)
+        from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
+
+        chain.append(list(MAP_BINDINGS))
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
     if presenter.MODAL:
