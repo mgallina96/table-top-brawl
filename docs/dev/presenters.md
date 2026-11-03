@@ -221,7 +221,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   selection too (`render.select_down()` / `select_move()` / `select_up()`), reaching the presenter as
   `events.TextSelected` (`Presenter.text_selected`). Any component's `focus_style` (the adapter's `#id:focus`). The
   style keys `border-top`, `text-wrap`, `text-overflow`, `scrollbar-size-vertical`, `scrollbar-gutter`.
-  `ctx.copy(text)` in every host (the adapter: `copy_to_clipboard()`; the web host: a `copy` message; the harness:
+  `ctx.copy(text)` in every host (the adapter: Textual's App clipboard copy; the web host: a `copy` message; the harness:
   `Harness.clipboard`). The harness reads a log (`log_lines()`, `log_scroll()`, `selection()`) and turns the wheel
   over any scrolling component. Parity: `tests/test_kit_fight.py`. Pitfall: Textual's scrollbar has no thumb while the
   lines fit (its window virtual size), so the renderer counts the window as the least virtual height.

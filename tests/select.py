@@ -70,17 +70,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/dice.py", frozenset({FIGHT})),  # the fight screen rolls initiative and every turn
     ("src/fights/engine/objectives.py", frozenset({FIGHT})),
     # the test files whose tests carry tui_fight (tests/test_select.py checks the list against the markers)
-    ("tests/test_callouts.py", frozenset({FIGHT})),
-    ("tests/test_compel.py", frozenset({FIGHT})),
-    ("tests/test_creatures.py", frozenset({FIGHT})),
     ("tests/test_fight.py", frozenset({FIGHT})),
-    ("tests/test_fight_undo.py", frozenset({FIGHT})),
-    ("tests/test_fight_area.py", frozenset({FIGHT})),
-    ("tests/test_levels.py", frozenset({FIGHT})),
+    ("tests/test_fight_adapter.py", frozenset({FIGHT})),  # the fight's screens under the adapter
+    ("tests/test_fight_counts.py", frozenset({FIGHT})),  # it collects the fight's tui_fight tests
     ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
-    ("tests/test_motion.py", frozenset({FIGHT})),
-    ("tests/test_scramble.py", frozenset({FIGHT})),
-    ("tests/test_size_screens.py", frozenset({FIGHT})),
     ("tests/test_start_menu.py", frozenset({FIGHT})),
     ("tests/test_start_menu_settings.py", frozenset({FIGHT})),
     ("tests/test_summary.py", frozenset({FIGHT})),
@@ -101,7 +94,6 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_night_screens.py", frozenset({FIGHT})),
     ("tests/test_saves_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
-    ("tests/test_yield.py", frozenset({FIGHT})),
     ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
     ("tests/test_presenters.py", frozenset({FIGHT})),  # the behaviours' parity with Textual, the adapter
     ("tests/test_kit_components.py", frozenset({FIGHT})),  # the editor's components' parity with Textual
