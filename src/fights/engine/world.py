@@ -27,6 +27,10 @@ scenario fight; this module decides everything that isn't a turn.
 - `Chronicle`: a chronicle's folder (`chronicle.commands`, `chronicle.state`, a fight folder per place): start, load
   (replay, then the load check), refresh (entries another process appended), do (check, append under the lock),
   undo, the place in progress.
+- Arcs (`arcs`): a world's stories, each a campaign whose steps happen at the world's places (engine/arcs.py decides
+  and applies). An `enter` to a place with a pending step plays the step instead (its entry names `arc` and `step`),
+  its `place_result` carries the step's flags, joins and way on; an entry that starts arcs carries `started`, one that
+  moved the clock past a deadline `late`. Chronicle.write() adds those facts to every new entry (arc_facts()).
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fights.engine import arcs as AR
 from fights.engine import balance as B
 from fights.engine import campaign as C
 from fights.engine import dialogue as DL
@@ -160,14 +165,19 @@ FIELD_HELP = {
     "choices.needs": "What the choice needs: `flags` and `not_flags` (else it is hidden), `items` "
     "(`[{object, count}]`) and `money` (else it is greyed out with the reason).",
     "choices.effects": "What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take "
-    "{object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `end`.",
+    "{object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `start_arc {arc}`, "
+    "`end`.",
     "choices.go": "The node the talk goes on to (absent: the talk ends after the effects).",
-    "needs.flags": "World flags that must all be set for the choice to show.",
-    "needs.not_flags": "World flags none of which may be set for the choice to show.",
+    "needs.flags": "World flags that must all be set for the choice to show (an arc's flag by its full name, "
+    "`night_shift.boss_spared`).",
+    "needs.not_flags": "World flags none of which may be set for the choice to show (arc flags by their full name).",
     "needs.items": "Objects the talking fighter must carry, `[{object, count}]` (else greyed out).",
     "needs.money": "Money the talking fighter must carry (else greyed out).",
-    "effects.effect": "The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place or end.",
-    "effects.flag": "set_flag: the world flag set (snake_case).",
+    "effects.effect": "The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place, start_arc or "
+    "end.",
+    "effects.flag": "set_flag: the world flag set (snake_case; only an arc's flags have a dot).",
+    "effects.arc": "start_arc: the arc of the world the choice starts (greyed out once it has started: you already "
+    "know about it).",
     "effects.object": "give, take: the object (by name) that changes hands.",
     "effects.count": "give, take: how many (default 1).",
     "effects.money": "take: the money the fighter pays the NPC.",
@@ -181,6 +191,16 @@ FIELD_HELP = {
     "stock.object": "The object sold (by name, from the setting's objects).",
     "stock.count": "How many the shop has (at least 1).",
     "stock.daily": "Refilled to `count` every new day (default false: sold is gone for good).",
+    "arcs": "The world's stories: each a campaign file (unchanged, still playable on its own) whose steps happen at "
+    "the world's places. Several can run at once; a pending step replaces its place's own fight.",
+    "arcs.id": "The arc's id (snake_case): unique among the world's ids, and the prefix of its flags "
+    "(`night_shift.boss_spared`).",
+    "arcs.campaign": "The arc's campaign, by file name, name or path (like --campaign).",
+    "arcs.start": 'How the arc starts: `"talk"` (the default: only a dialogue\'s `start_arc`), `"begin"` (with the '
+    'chronicle), `{"flag": name}` (when that flag is set; an arc\'s flag by its full name) or `{"enter": place id}` '
+    "(when the party enters that place: its first step there is played at once).",
+    "arcs.places": "Where each step of the campaign happens: an object mapping every step id to a place id of the "
+    "world.",
 }
 STATE_FILE = SET.CHRONICLE_STATE  # in a chronicle's folder: the state after the last entry
 LOG_FILE = "chronicle.commands"  # the header line, then one JSON line per entry
@@ -262,19 +282,25 @@ def find_map(raw: str, base: str | Path | None, maps: str | Path | None = None) 
     return found
 
 
-def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: str | Path | None = None) -> dict:
+def load_world(
+    path: str | Path,
+    *,
+    maps: str | Path | None = None,
+    scenarios: str | Path | None = None,
+    campaigns: str | Path | None = None,
+) -> dict:
     """A world file, linted, with its maps and scenarios resolved.
 
     {name, path, stem, briefing, party: {size, roster: [campaign.entry()] or None}, start: {map, at}, maps: {id:
     {id, map (absolute), map_name, turn, sight, entries, parent, via}}, order (map ids in file order), places: {id:
     {id, name, scenario (absolute), scenario_name, side, briefing, win_text, lose_text, once, done_text, map, entry}},
-    entries: {entry id: (map id, entry)}, roads: {id: {id, name, ends, turn, risk, encounters}}}: `parent` the
-    map holding the entry that leads to it (`via`), a place's `map` and `entry` where it is entered. Any error of
-    balance.world_lint() is a SystemExit naming the file.
+    entries: {entry id: (map id, entry)}, roads: {id: {id, name, ends, turn, risk, encounters}}, npcs, arcs
+    (arcs.load_arcs())}: `parent` the map holding the entry that leads to it (`via`), a place's `map` and `entry` where
+    it is entered. Any error of balance.world_lint() is a SystemExit naming the file.
     """
     path = Path(path).resolve()
     data = _read(path)
-    if errors := B.world_errors(data, path, maps=maps, scenarios=scenarios):
+    if errors := B.world_errors(data, path, maps=maps, scenarios=scenarios, campaigns=campaigns):
         msg = f"{path}: {errors[0]}"
         raise SystemExit(msg)
     roster = data["party"].get("roster")
@@ -346,6 +372,7 @@ def load_world(path: str | Path, *, maps: str | Path | None = None, scenarios: s
             for r in data.get("roads", [])
         },
         "npcs": {n["id"]: _npc(n, path.parent) for n in data.get("npcs", [])},
+        "arcs": AR.load_arcs(data.get("arcs", []), path.parent, campaigns, folder),
     }
 
 
@@ -626,7 +653,7 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
     m = world["maps"][start["map"]]
     grid = grid_of(world, start["map"])
     seen = seen_around(grid, [start["at"]], m["sight"])
-    return {
+    out = {
         "version": STATE_VERSION,
         "seq": 0,
         "world": world["stem"],
@@ -648,7 +675,10 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
         **({"groups": {start["map"]: RM.start_tokens(grid, m["groups"])}} if m.get("groups") else {}),
         "flags": [],
         "npcs": {},
+        "arcs": {},
     }
+    AR.apply_started(out, world, [AR.start_record(world, a) for a in AR.begun(world)])
+    return out
 
 
 def living(state: dict) -> list[str]:
@@ -831,6 +861,8 @@ def _enter_problem(state: dict, world: dict, eid: object) -> str | None:
     if not in_zone(state["at"]["cell"], e["zone"]):
         return f"not at {e['name']}: stand in its zone"
     if "place" in e["to"]:
+        if AR.would_play(state, world, e["to"]["place"]) is not None:  # an arc's step: even at a done place
+            return None
         return place_done(state, world["places"][e["to"]["place"]])
     if arrival(world, e) is None:
         return f"{e['name']} leads to a map with no cell to stand on"
@@ -868,7 +900,18 @@ def apply(state: dict, world: dict, entry: dict) -> dict:
     elif op == RECONCILE:
         for key, value in entry.get("changes", {}).items():
             s[key] = copy.deepcopy(value)
+    _apply_arcs(s, world, entry)
     return s
+
+
+def _apply_arcs(s: dict, world: dict, entry: dict) -> None:
+    """apply() of what an entry recorded for the arcs: those it started (an enter's: before its place), then `late`."""
+    if entry["op"] != ENTER and entry.get("started"):
+        AR.apply_started(s, world, entry["started"])
+    if entry["op"] == TALK:
+        AR.apply_started(s, world, [r for r in entry.get("effects") or [] if r.get("effect") == DL.START_ARC])
+    if entry.get("late"):
+        AR.apply_late(s, entry["late"])
 
 
 def _apply_turn(s: dict, world: dict, entry: dict) -> None:
@@ -1040,6 +1083,10 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
     place = world["places"].get(e["to"]["place"])
     if place is None:
         return
+    AR.apply_started(s, world, entry.get("started") or [])
+    if entry.get("arc"):
+        _enter_step(s, world, entry, place)
+        return
     s["current"] = {
         "place": place["id"],
         "name": place["name"],
@@ -1049,6 +1096,26 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
         **({"peace": True} if entry.get("peace", place.get("peace")) else {}),
     }
     _restock(s, world, place["id"])
+
+
+def _enter_step(s: dict, world: dict, entry: dict, place: dict) -> None:
+    """apply() of an enter that plays an arc's step at `place`: the step's fight as the place in progress.
+
+    A straight fight (never in peace) with the step's scenario and side; the place's own facts are not touched.
+    """
+    step = AR.step_of(AR.arc_of(world, entry["arc"]), entry["step"])
+    if step is None:
+        return
+    s["current"] = {
+        "place": place["id"],
+        "name": place["name"],
+        "side": step["side"],
+        "folder": f"place{len(s['history']) + 1}_{place['id']}",
+        "fighters": list(entry.get("fighters", [])),
+        "arc": entry["arc"],
+        "step": entry["step"],
+        "scenario": step["scenario"],
+    }
 
 
 def _apply_result(s: dict, world: dict, entry: dict) -> None:
@@ -1061,6 +1128,9 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
     _keep_facts(s, entry)
     place = world["places"].get(cur["place"], {}) if cur["place"] is not None else {}
     text = place.get("win_text" if result == WIN else "lose_text") or entry["outcome"].get("text") or ""
+    if cur.get("arc"):  # an arc's step: its own texts; the place itself is untouched (never done by it)
+        text = entry.get("text") or entry["outcome"].get("text") or ""
+        place = {"once": False}
     s["history"].append(
         {
             "place": cur["place"],
@@ -1072,6 +1142,7 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
             "fighters": list(cur["fighters"]),
             **({"kind": ENCOUNTER} if cur.get("kind") == ENCOUNTER else {}),
             **({"group": cur["group"]} if cur.get("group") else {}),
+            **({"arc": cur["arc"], "step": cur["step"]} if cur.get("arc") else {}),
         }
     )
     never = cur.get("peace") or place.get("peace")  # a peaceful place is never done
@@ -1084,6 +1155,8 @@ def _apply_result(s: dict, world: dict, entry: dict) -> None:
     ):
         s["done"].append(cur["place"])
     s["current"] = None
+    if cur.get("arc") and entry.get("arc") == cur["arc"]:
+        AR.apply_step(s, entry, cur["place"])
     if cur.get("group"):
         _group_result(s, cur, result)
     if cur.get("kind") == ENCOUNTER:
@@ -1226,6 +1299,10 @@ def reconcile(state: dict, world: dict, sheet_ok: dict[str, bool] | None = None)
     if gone := [n for n in state.get("npcs") or {} if n not in known]:
         changes["npcs"] = {n: v for n, v in state["npcs"].items() if n in known}
         warnings += [f"no NPC {n!r} in the world any more: what became of them is forgotten" for n in gone]
+    arcs, notes = AR.reconcile(state, world)
+    if arcs is not None:
+        changes["arcs"] = arcs
+    warnings += notes
     names = {f["id"]: f["name"] for f in state["fighters"]}
     warnings += [f"{names.get(fid, fid)}'s sheet is missing" for fid, ok in (sheet_ok or {}).items() if not ok]
     return changes, warnings
@@ -1561,6 +1638,7 @@ class Chronicle(T.RunState):
         row = {"seq": self.seq + 1, **entry} if "seq" not in entry else dict(entry)
         if "rolls" not in row:
             row["rolls"] = []
+        row |= self.arc_facts(row)
         with locked(self.folder):
             _, on_disk = read_log(self.folder)
             last = on_disk[-1]["seq"] if on_disk else 0
@@ -1572,6 +1650,35 @@ class Chronicle(T.RunState):
         self.state = apply(self.state, self.world, row)
         self.save()
         return row
+
+    def arc_facts(self, row: dict) -> dict:
+        """What a new entry brings about for the world's arcs, as facts for it ({}: nothing).
+
+        Before it applies: an `enter` into a place starts the arcs its hooks name and plays the arc step pending
+        there (`started`, `arc`, `step`); a `place_result` of an arc's step records its result, flags, joins and way on
+        (arcs.step_facts()). After it applies: the arcs whose flag hook is now set start (`started`), and when the
+        entry moved the clock, the steps past their deadline are late (`late`).
+        """
+        state, world, out = self.state, self.world, {}
+        if not AR.arcs_of(world):
+            return out
+        if row["op"] == ENTER and "arc" not in row:
+            found = world["entries"].get(row.get("entry"))
+            if found is not None and "place" in found[1]["to"]:
+                out = AR.enter_facts(state, world, found[1]["to"]["place"])
+        elif row["op"] == PLACE_RESULT and (state["current"] or {}).get("arc") and "go" not in row:
+            statuses = row.get("statuses") or {}
+            alive = [f for f in living(state) if not R.dead_status(statuses.get(f) or {})]
+            cur = state["current"]
+            out = AR.step_facts(state, world, cur, row["outcome"], fates=row.get("fates") or {}, living=len(alive))
+        after = apply(state, world, row | out)
+        hooked = AR.started_by_flags(after, world)
+        if hooked:
+            out["started"] = [*out.get("started", []), *(AR.start_record(world, a) for a in hooked)]
+            after = apply(state, world, row | out)
+        if after["clock"] > state["clock"] and (late := AR.late(after, world)):
+            out["late"] = late
+        return out
 
     def pace(self) -> int:
         """The party's pace (pace_of() over the living party's base speeds)."""
@@ -1960,6 +2067,32 @@ class Chronicle(T.RunState):
         sc = R.load_scenario(place["scenario"])
         return [k for k, s in enumerate(sc["slots"]) if s.get("side") == place["side"]]
 
+    def fight_at(self, pid: str) -> dict:
+        """What entering place `pid` would play: {scenario (a path), side, briefing, arc, step, peace}.
+
+        The arc step pending there (its hooks run first: arcs.would_play()), else the place's own scenario.
+        """
+        place = self.world["places"][pid]
+        found = AR.would_play(self.state, self.world, pid)
+        if found is None:
+            return {
+                "scenario": place["scenario"],
+                "side": place["side"],
+                "briefing": place.get("briefing"),
+                "arc": None,
+                "step": None,
+                "peace": bool(place.get("peace")),
+            }
+        step = AR.step_of(AR.arc_of(self.world, found[0]), found[1]) or {}
+        return {
+            "scenario": step["scenario"],
+            "side": step["side"],
+            "briefing": step.get("briefing"),
+            "arc": found[0],
+            "step": found[1],
+            "peace": False,
+        }
+
     def open_place(self) -> dict:
         """The place in progress's fight opened in its folder, its fighters in the party's slots.
 
@@ -1968,12 +2101,13 @@ class Chronicle(T.RunState):
         """
         cur = self.state["current"]
         place = self.place()
-        sc = R.load_scenario(place["scenario"])
+        sc = R.load_scenario(cur.get("scenario") or place["scenario"])
         facts = self.place_facts(place["id"]) if cur.get("peace") else None
         if cur.get("peace"):
             sc = PC.setup(sc, facts)
-        sc = NP.setup(sc, self.world, place["id"], self.state)
-        slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == place["side"]]
+        if not cur.get("arc"):  # an arc's step is its own scenario: the place's people aren't in it
+            sc = NP.setup(sc, self.world, place["id"], self.state)
+        slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == cur["side"]]
         names = list(cur["fighters"])
         folder = self.folder / cur["folder"]
         files = [self.sheet_for(n) for n in names]
@@ -1983,7 +2117,7 @@ class Chronicle(T.RunState):
                 fight.join(R.load(path), self.state["status"][n])
         mine = [sc["slots"][k] for k in slots[: len(names)]]
         if cur.get("peace"):  # the whole party: the extra fighters placed by their side's zone at the start
-            mine += [{"label": self.name_of(n), "side": place["side"]} for n in names[len(mine) :]]
+            mine += [{"label": self.name_of(n), "side": cur["side"]} for n in names[len(mine) :]]
         return {
             "folder": folder,
             "session": fight,
@@ -2111,10 +2245,17 @@ def _cap(words: str) -> str:
 
 
 def told(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
-    """What the chronicle tells of one entry (rest and encounters only), and the encounter still owed after it.
+    """What the chronicle tells of one entry, and the encounter still owed after it.
 
     `owed`: the encounter an earlier sleep or long turn began ({kind, side}), whose fight's result this entry may be.
+    The entry's own words first (_told_entry()), then what it did to the arcs (arcs.told()).
     """
+    lines, owed = _told_entry(row, owed)
+    return lines + AR.told(row), owed
+
+
+def _told_entry(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
+    """told() of the entry itself: rest and encounters, a peaceful visit, a trade, a road."""
     op, enc, met = row["op"], row.get("encounter"), row.get("met")
     if op == TRADE:
         return TR.told(row), owed

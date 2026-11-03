@@ -364,7 +364,8 @@ scenario with the AI on every side; [Scenarios](scenarios.md#how-hard-is-it) exp
 
 Select a campaign under Campaigns (`--campaigns DIR`, default `data/settings/modern-city/campaigns/`): its name, briefing, party size and
 roster, its start step, then one step at a time (picked in the step list, added, removed or moved) with its id,
-scenario, side, briefing, texts and its rows of flags it sets, fighters who join and ways on, then the endings.
+scenario, side, briefing, texts, deadline (counted only in a world's story) and its rows of flags it sets, fighters who join
+and ways on (a result can be `late`), then the endings.
 [Campaigns](campaigns.md#in-the-editor) walks through the form and its checks. Saving refuses a campaign with errors
 (a step with no way on after a loss, say) and shows its warnings in the right panel, beside a summary of every step
 and where it can go.
@@ -385,8 +386,11 @@ road list, added or removed) with the id, name, `turn`, `risk`, the encounter ta
 x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival),
 then its people one at a time (picked in the NPC list, `+ NPC` or `remove`: id, name, sheet or creature, home place
 and preset, or home cell and side, attitude, pronoun, and a shop block: markup, discount, money, haggle dc and the
-stock as one line, `painkillers x2; hip flask x3 daily`; `no shop` removes it). A dialogue is edited in the JSON tab;
-the form shows its outline, and the checks' messages show as you type.
+stock as one line, `painkillers x2; hip flask x3 daily`; `no shop` removes it), then its stories one at a time
+(picked in the arc list, `+ arc` or `remove`: id, a campaign picked from the campaigns, how it starts, and one row
+per step of the campaign with a place picked from the world's places; a step left without one is an error: "arcs:
+night_shift: step 'mezzanine' has no place"). A dialogue is edited in the JSON tab; the form shows its outline, and
+the checks' messages show as you type.
 Saving refuses a world with errors (a map reached by two entries, a road's end over an entry's zone, say) and shows
 its warnings beside a summary of its maps, where each entry leads and the maps each road links.
 

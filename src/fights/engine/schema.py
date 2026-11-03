@@ -2291,9 +2291,23 @@ def tournament_error(data: object) -> str | None:
 
 PARTY_MIN, PARTY_MAX = 1, 6  # a campaign's party size
 RESULTS = ("win", "lose")  # a step's result for the party, an ending's result
+LATE = "late"  # a `next` option taken when an arc's step missed its deadline (arcs; never standalone)
+NEXT_RESULTS = (*RESULTS, LATE)  # what a `next` option's `result` may say
 ALWAYS = "always"  # a `sets` or `joins` rule that holds whatever the result
 FATES = ("alive", "dead", "fled")  # what became of a step's preset, tested by a `sets` rule
 PARTY_LOST = "party_lost"  # the built-in ending when nobody of the party is left alive
+TOO_LATE = "too_late"  # the built-in ending of an arc whose late step has no `late` option (arcs)
+FLAG = re.compile(r"[a-z0-9_]+(\.[a-z0-9_]+)?")  # a flag: plain, or `<arc>.<flag>` / `world.<flag>` (arcs)
+
+
+def _flag(v: object) -> object:
+    """A flag name: snake_case, or two snake_case parts joined by a dot (an arc's flag, a world flag in an arc)."""
+    if isinstance(v, str) and FLAG.fullmatch(v):
+        return v
+    fail("must be a flag: snake_case, or <arc>.<flag>")
+
+
+Flag = Annotated[str, PlainValidator(_flag)]
 
 
 class CampaignEntry(Strict):
@@ -2340,7 +2354,7 @@ def _join_when(v: object) -> object:
     """A `joins` entry's `when`: "win", "lose", "always", or {"flag": a flag}."""
     if v in (*RESULTS, ALWAYS):
         return v
-    if isinstance(v, dict) and set(v) == {"flag"} and isinstance(v["flag"], str) and SNAKE.fullmatch(v["flag"]):
+    if isinstance(v, dict) and set(v) == {"flag"} and isinstance(v["flag"], str) and FLAG.fullmatch(v["flag"]):
         return v
     fail('must be "win", "lose", "always", or {"flag": a flag}')
 
@@ -2348,7 +2362,7 @@ def _join_when(v: object) -> object:
 class FlagRule(Strict):
     """A flag a step sets at its end, when `when` holds (the step's result, always, or a preset's fate)."""
 
-    flag: Snake
+    flag: Flag
     when: Annotated[object, PlainValidator(_fate)]
 
 
@@ -2371,9 +2385,9 @@ class Join(Strict):
 class NextOption(Strict):
     """A way on from a step: taken when its `result` (absent: either) matches, all `flags` are set, no `not_flags`."""
 
-    result: Literal[RESULTS] | None = None
-    flags: list[Snake] = []
-    not_flags: list[Snake] = []
+    result: Literal[NEXT_RESULTS] | None = None
+    flags: list[Flag] = []
+    not_flags: list[Flag] = []
     go: Snake
 
 
@@ -2389,6 +2403,7 @@ class Step(Strict):
     sets: list[FlagRule] = []
     joins: list[Join] = []
     next: Annotated[list[NextOption], AfterValidator(_not_empty)]
+    deadline: Annotated[int, _at_least(1)] | None = None
 
 
 class Ending(Strict):
@@ -2583,9 +2598,9 @@ class Road(Strict):
 
 # --------------------------------------------------------------------------- npcs, dialogue, shops (npcs-and-shops)
 
-EFFECT_KINDS = ("set_flag", "give", "take", "trade", "join", "start_fight", "reveal_place", "end")
+EFFECT_KINDS = ("set_flag", "give", "take", "trade", "join", "start_fight", "reveal_place", "end", "start_arc")
 PRONOUNS = ("he", "she", "it", "they")  # an NPC's pronoun, for the words about them ("he doesn't have it")
-EFFECT_ARGS = {"set_flag": ("flag",), "give": ("object",), "reveal_place": ("place",)}  # what each kind needs
+EFFECT_ARGS = {"set_flag": ("flag",), "give": ("object",), "reveal_place": ("place",), "start_arc": ("arc",)}
 MARKUP_DEFAULT, DISCOUNT_DEFAULT, HAGGLE_DC_DEFAULT = 1.5, 0.5, 8
 
 
@@ -2604,11 +2619,12 @@ class DialogueEffect(Strict):
     """What a dialogue choice does (`effect`, one of EFFECT_KINDS), with the arguments its kind takes."""
 
     effect: Literal[EFFECT_KINDS]
-    flag: Snake | None = None
+    flag: Flag | None = None
     object: Text | None = None
     count: Annotated[int, _at_least(1)] | None = None
     money: Annotated[int, _at_least(1)] | None = None
     place: Snake | None = None
+    arc: Snake | None = None
 
     @model_validator(mode="after")
     def _args(self) -> Self:
@@ -2630,8 +2646,8 @@ class ItemNeed(Strict):
 class ChoiceNeeds(Strict):
     """What a dialogue choice needs: world flags set and not set (else hidden), items and money (else greyed)."""
 
-    flags: list[Snake] = []
-    not_flags: list[Snake] = []
+    flags: list[Flag] = []
+    not_flags: list[Flag] = []
     items: list[ItemNeed] = []
     money: Annotated[int, _at_least(1)] | None = None
 
@@ -2724,6 +2740,38 @@ def _unique_npcs(v: list) -> list:
     return v
 
 
+ARC_STARTS = ("talk", "begin")  # an arc's `start` as a word; else {"flag": name} or {"enter": place id}
+
+
+def _arc_start(v: object) -> object:
+    """An arc's `start`: "talk", "begin", {"flag": a flag} or {"enter": a place id}."""
+    if v in ARC_STARTS:
+        return v
+    if isinstance(v, dict) and len(v) == 1:
+        ((k, x),) = v.items()
+        if k == "flag" and isinstance(x, str) and FLAG.fullmatch(x):
+            return v
+        if k == "enter" and isinstance(x, str) and SNAKE.fullmatch(x):
+            return v
+    fail('must be "talk", "begin", {"flag": a flag} or {"enter": a place id}')
+
+
+def _arc_places(v: object) -> object:
+    """An arc's `places`: an object mapping step ids to place ids (snake_case both)."""
+    if isinstance(v, dict) and all(isinstance(x, str) and SNAKE.fullmatch(x) for x in v.values()):
+        return v
+    fail("must map each step id to a place id")
+
+
+class Arc(Strict):
+    """A story of a world (arcs): a campaign file whose steps happen at the world's places, and how it starts."""
+
+    id: Snake
+    campaign: Text
+    start: Annotated[object, PlainValidator(_arc_start)] = "talk"
+    places: Annotated[dict, PlainValidator(_arc_places)]
+
+
 class World(Strict):
     """A world (<setting>/worlds/*.json; `_` keys are notes): a tree of overworld maps and the places on them."""
 
@@ -2735,6 +2783,7 @@ class World(Strict):
     places: list[Place] = []
     roads: list[Road] = []
     npcs: Annotated[list[Npc], AfterValidator(_unique_npcs)] = []
+    arcs: list[Arc] = []
 
 
 def world_errors(data: object) -> list[str]:
@@ -2795,6 +2844,7 @@ NODE_FIELDS = frozenset(DialogueNode.model_fields)
 CHOICE_FIELDS = frozenset(DialogueChoice.model_fields)
 NEEDS_FIELDS = frozenset(ChoiceNeeds.model_fields)
 DIALOGUE_EFFECT_FIELDS = frozenset(DialogueEffect.model_fields)
+ARC_FIELDS = frozenset(Arc.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

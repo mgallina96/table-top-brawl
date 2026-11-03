@@ -208,7 +208,8 @@ def test_a_fresh_chronicle(tmp_path):
     assert not {"maps", "entries", "start", "briefing", "turn", "zone"} & set(state)
     assert state["places"] == {}  # the peaceful places' facts (peace-mode), not the world's places
     assert set(state) == {"version", "seq", "world", "setting", "fighters", "party", "status", "dead", "at", "clock",
-                          "seen", "done", "history", "current", "over", "control", "short_rest", "pending", "places", "flags", "npcs"}
+                          "seen", "done", "history", "current", "over", "control", "short_rest", "pending", "places", "flags", "npcs",
+                          "arcs"}
 
 
 def test_the_world_is_read_fresh(tmp_path):

@@ -8,8 +8,9 @@ maps and places, `arrive` typed `x,y`); then the places one at a time (id, name,
 scenarios, side, briefing, win, lose and done texts, `once`); then the roads one at a time (id, name, `turn`, `risk`,
 the encounter table as a line of text, and both ends: a map among the world's maps, a zone and an `arrive`). A `pick`
 button beside every cell and zone opens that map in the map picker (ui/editor/mappick.py), which writes what is
-picked into the input. Its lint is balance.world_lint() on what the editor holds; New / Copy / Delete come through
-the app's dispatch().
+picked into the input. The people (ui/editor/npcs.py) and the stories (ui/editor/world_arcs.py: each arc's campaign,
+start and a place per step) close the form. Its lint is balance.world_lint() on what the editor holds (its maps,
+scenarios and campaigns); New / Copy / Delete come through the app's dispatch().
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from fights.ui.editor.dialogs import Ask, AskScreen
 from fights.ui.editor.docs import WorldDoc
 from fights.ui.editor.mappick import MapPickScreen
 from fights.ui.editor.npcs import NpcSection
+from fights.ui.editor.world_arcs import ArcSection
 from fights.ui.editor.tournaments import DimPickScreen, ParticipantPickScreen
 from fights.ui.editor.world_groups import GROUP_BUTTONS, GroupFields
 from fights.ui.ticks import Tick
@@ -192,6 +194,7 @@ class WorldForm(GroupFields, VerticalScroll):
             yield Tick("peace (opens in peace: walk, talk, leave by an exit)", id="wd-peace", compact=True)
         yield from self.compose_roads()
         yield NpcSection(id="wd-npcs")
+        yield ArcSection(id="wd-arcs")
 
     def compose_roads(self) -> ComposeResult:
         """The road list and the road shown: its fields and its two ends."""
@@ -290,6 +293,7 @@ class WorldForm(GroupFields, VerticalScroll):
         self.refresh_place()
         self.refresh_road()
         self.query_one(NpcSection).refresh_npcs()
+        self.query_one(ArcSection).refresh_arcs()
 
     def put(self, wid: str, value: object) -> None:
         """An input's text from a value (None: blank), set only when it differs."""
@@ -470,6 +474,7 @@ class WorldForm(GroupFields, VerticalScroll):
             self.refresh_place()
             self.refresh_road()
             self.query_one(NpcSection).refresh_npcs()
+            self.query_one(ArcSection).refresh_arcs()
         self.editor.show_json()
         self.world_changed()
 
@@ -885,6 +890,22 @@ class WorldForm(GroupFields, VerticalScroll):
                 return B.read_world_map(path)
             return mdoc.data, self.editor.map_form.map_problems(mdoc)[0]
 
+        def campaign_for(path: str) -> tuple[dict | None, list[str]]:
+            key = Path(path).resolve()
+            cdoc = next((d for d in self.editor.campaigns if d.source.path.resolve() == key), None)
+            if cdoc is None:
+                return B.read_campaign_file(path, hooks)
+            return cdoc.data, self.editor.campaign_form.campaign_problems(cdoc)[0]
+
+        hooks = {
+            "sheet_for": sheet_for,
+            "creatures": {t.get("id"): t for t in form.creature_templates() if isinstance(t, dict)},
+            "scenarios": self.editor.scenarios_root,
+            "scenario_for": scenario_for,
+            "bases": form.scenario_sheet_bases(),
+            "search": self.editor.fighters_root,
+        }
+
         return B.world_lint(
             doc.data,
             doc.source.path,
@@ -896,6 +917,8 @@ class WorldForm(GroupFields, VerticalScroll):
             creatures=form.creature_templates(),
             sheet_bases=form.scenario_sheet_bases(),
             sheet_root=self.editor.fighters_root,
+            campaigns=self.editor.campaigns_root,
+            campaign_for=campaign_for,
         )
 
     def world_changed(self, *, now: bool = False) -> None:

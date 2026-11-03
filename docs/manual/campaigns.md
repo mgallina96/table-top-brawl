@@ -131,6 +131,26 @@ ends it there; a loss ends it too.
 
 Play it with `uv run fight --campaign "Night Shift"`.
 
+### Deadlines
+
+A step may have a `deadline`: whole days. It counts only when the campaign is a [world's story](worlds.md#stories-arcs):
+there, a step waiting that long without the party going in is late, and the story takes the first `next` option with
+`"result": "late"` whose flags hold, else ends at the built-in ending `too_late` (a loss, "Too late."). Played on its
+own, a campaign ignores both: a `late` option is never taken. The shipped Night Shift gives the park two days:
+
+```json
+"deadline": 2,
+"next": [
+  {"result": "win", "flags": ["alpha_alive"], "go": "mezzanine"},
+  {"result": "win", "go": "dawn"},
+  {"result": "late", "go": "too_late_park"},
+  {"go": "mauled"}
+]
+```
+
+In a world, a step's flags are the arc's own (`night_shift.alpha_alive` in the world), and a `next` option can read a
+world flag as `world.heard_about_alley`.
+
 ### The fields
 
 <!-- generated: campaign-fields -->
@@ -152,7 +172,8 @@ Play it with `uv run fight --campaign "Night Shift"`.
 | `steps.lose_text` | What the story says when the party loses the step (default: the outcome's own text). |
 | `steps.sets` | Flags the step sets at its end: `{"flag": name, "when": ...}`, `when` being "win", "lose", "always", or a preset's fate `{"alive" \| "dead" \| "fled": preset id}` (down and out cold count as alive). Flags only accumulate. |
 | `steps.joins` | Fighters who join the party at the step's end: `{"sheet": ...}` or `{"creature": ...}`, with `when` "win" (the default), "lose", "always" or `{"flag": name}`. They join fresh, played by you. |
-| `steps.next` | Where the campaign goes after the step, tried in order: `{"result": "win" \| "lose", "flags": [...], "not_flags": [...], "go": id}`; the first whose result (absent: either) matches, whose flags are all set and whose not_flags none, goes to its step or ending. Every step needs an option without flags for a win and one for a loss. |
+| `steps.next` | Where the campaign goes after the step, tried in order: `{"result": "win" \| "lose" \| "late", "flags": [...], "not_flags": [...], "go": id}`; the first whose result (absent: win or lose) matches, whose flags are all set and whose not_flags none, goes to its step or ending. Every step needs an option without flags for a win and one for a loss. A `late` option is taken only in a world, when the step missed its `deadline`; played on its own, a campaign never takes one. |
+| `steps.deadline` | Whole days (at least 1) the step waits once it is pending in a world's arc: past them it is late (its `late` option, else the built-in ending `too_late`). Played on its own, a campaign ignores it. |
 | `endings` | How the campaign can end: `{"id", "result": "win" \| "lose", "text"}`. A party with nobody left alive ends at the built-in `party_lost`. |
 | `endings.id` | The ending's id (snake_case): unique among the steps and the endings. |
 | `endings.result` | `win` or `lose`: how the campaign screen says it ended. |
@@ -174,7 +195,8 @@ one at a time: pick one in the step list, add, remove or move it. Each has its i
 scenarios folder), its side, its briefing and texts, and three lists of rows: the flags it sets (a flag and a when,
 typed as `win`, `lose`, `always` or `alive: alpha`), who joins (picked from the fighters and creatures, with a when:
 `win`, `lose`, `always` or `flag: name`) and its ways on (a result, the flags, the flags not set, and where it goes,
-picked from the steps and endings; `↑` tries one earlier). The endings are rows of an id, a result and a text. Changing
+picked from the steps and endings; `↑` tries one earlier; a result can be `late`). A step's `deadline` is a whole
+number of days, blank for none. The endings are rows of an id, a result and a text. Changing
 a step's id changes the start and every way on that went to it.
 
 ### The checks
@@ -189,5 +211,7 @@ Saving checks the campaign, and so does the start menu before it lets you start 
   loss"): every step needs an option without `flags` or `not_flags` for each result, so the campaign can always go on;
 - a roster smaller than the party, a roster or `joins` fighter or creature that can't be found.
 
-These are only warnings: a step or an ending nothing goes to, and a flag that some option tests but no step sets
-("flag 'boss_spared' is tested but never set").
+These are only warnings: a step or an ending nothing goes to, a flag that some option tests but no step sets
+("flag 'boss_spared' is tested but never set"), a step with a deadline and no `late` option ("steps: park: late goes
+to the built-in too_late") and a `late` option on a step with no deadline ("steps: park: a late option without a
+deadline is never taken").

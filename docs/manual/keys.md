@@ -309,6 +309,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `r` | Trade |
 | `u` | Undo |
 | `a` | AI or you |
+| `j` | Journal |
 | `D` | DM view |
 | `^q` | Quit |
 | `?` | Keys |
@@ -321,6 +322,12 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `esc` | Back |
+
+### Journal
+
+| Keys | What they do |
+| --- | --- |
+| `esc` `j` | Close |
 
 ### A peaceful place
 

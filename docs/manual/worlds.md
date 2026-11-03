@@ -39,8 +39,8 @@ First comes the party screen, as for a [campaign](campaigns.md#picking-the-party
 
 The keys: Enter moves, `e` enters the entry the party stands in (or takes the road whose end it stands in), `x` leaves by the exit the party stands on, `w` waits,
 `s` sleeps, `t` tends the party, `r` trades (the highlighted fighter with a companion: the
-[trade panel](objects.md#value-and-trade), free between companions; it takes no time), `u` takes back the last command, `D` toggles the **DM view**, and ctrl+q quits
-(everything is saved as it happens).
+[trade panel](objects.md#value-and-trade), free between companions; it takes no time), `u` takes back the last command, `j` opens the
+[journal](#stories-arcs), `D` toggles the **DM view**, and ctrl+q quits (everything is saved as it happens).
 
 ### Moving and the clock
 
@@ -203,8 +203,9 @@ grudge (the next visit opens in a fight, "Dez remembers the party"), or joined t
   answer you can't know of yet is not shown (it needs a world flag); one you can't afford or whose objects you don't
   carry is greyed out with the reason ("you don't have the money", "he doesn't have it"). An answer can set a world
   flag, give or take objects and money, open the trade panel (`trade`), have them join the party (`join`, refused
-  when the party is six: "the party is full"), start a fight, or tell you where a place is (its door's cells are seen
-  on the map); then it goes on to another line or ends the talk. Each answer is one line of the chronicle ("Aida
+  when the party is six: "the party is full"), start a fight, tell you where a place is (its door's cells are seen
+  on the map), or start one of the world's [stories](#stories-arcs) (`start_arc`, greyed out once you know about it:
+  "you already know about it"); then it goes on to another line or ends the talk. Each answer is one line of the chronicle ("Aida
   Grassi talks to Vince.", "Aida Grassi hears where to find the back alley.", "Dez joins the party.").
 - **Shops.** A shopkeeper sells at its `markup` (the value times it, rounded up: painkillers worth 8 cost 12 at 1.5)
   and buys at its `discount` (rounded down). The trade panel shows those prices; what you pay is worked out once,
@@ -218,7 +219,38 @@ grudge (the next visit opens in a fight, "Dez remembers the party"), or joined t
   same.
 
 Harbor County's Lantern has two: **Vince** the barman (a shop with three hip flasks every day and two painkillers;
-ask him whether he has seen anything odd) and **Dez** the bouncer.
+ask him whether he has seen anything odd, or whether there is any work going) and **Dez** the bouncer.
+
+### Stories (arcs)
+
+A world can tell several stories at once, like a tabletop campaign the DM keeps adding to. Each story (an **arc**) is
+an ordinary [campaign](campaigns.md) file, still playable on its own; the world says where each of its steps happens.
+
+- **Starting.** An arc starts when a talk's answer starts it (the default), with the chronicle, when a world flag is
+  set, or when the party walks into a given place (its first step there is played at once). The chronicle says so: "A
+  new story begins: Night Shift."
+- **A step replaces its place.** While a step of an arc is waiting at a place, going in there plays the step's fight
+  instead of the place's own: the slot screen, then a straight fight with the step's briefing, even at a peaceful
+  place, and even at a place that is done. Once the step is played the place is itself again (a step's win doesn't
+  make the place done). The step's result, flags, joins and way on are the campaign's: the next step waits at its own
+  place, or the story is over ("Night Shift is over." and the ending's text).
+- **Deadlines.** A step may wait only so many days. Once that time has passed on the clock and the party hasn't gone
+  in, the step is late: the story takes its `late` way on, or ends ("Too late."), and the chronicle says what was
+  missed ("Too late: Across the park to the north gate..."). A fight in progress is never late, and taking back the
+  wait that made it late brings the step back.
+- **Flags.** An arc's flags are its own: Night Shift's `boss_spared` is the world's `night_shift.boss_spared`, which a
+  dialogue can test by that name. Inside the arc, `world.heard_about_alley` reads a world flag.
+
+**The journal** (`j`) lists the stories started: each one's name, the story so far (each step with its place, how it
+went and its text), then the next step's briefing, the place to go and, with a deadline, the night it is due; or its
+ending, once over. On the map an entry leading to a step that is waiting is marked `!!` (and named in the ways in);
+the DM view adds the arcs' and the steps' ids.
+
+![The journal on Harbor County's world screen](images/journal.svg)
+
+Harbor County has one: **Night Shift**, the shipped campaign, its alley at the back alley, its park at the park and
+its mezzanine at the warehouse on Ninth. Vince starts it ("Any work going?"); once the alley is cleared, the park
+waits two days, and a party that dawdles finds the wolves have had their fill.
 
 ### The DM view
 
@@ -251,8 +283,12 @@ slots. What a peaceful place remembers is dropped with the place, forgets someon
 what they carried), and
 forgets its floor when the scenario moved to another map. The tokens of a group removed from the world are gone
 ("groups: wolves is gone"), a group added to a map the party has seen gets its tokens, and a token whose cell is no
-longer in its home or to stand on moves to the nearest free cell of its home. Each fix is written to the log as the
-DM's, and the world screen says what was fixed. A world with errors
+longer in its home or to stand on moves to the nearest free cell of its home. A story the world no longer has is
+dropped ("arcs: night_shift is gone: its story is dropped"); one whose next step, campaign or place is gone is
+**stalled** ("arcs: night_shift: step 'park' no longer exists: stalled"): nothing of it waits anywhere and it is never
+late, the journal says so, and the first load that finds it whole again takes it up, its deadline counted afresh from
+then. A story that begins with the chronicle and was added since begins at the next load. Each fix is written to the
+log as the DM's, and the world screen says what was fixed. A world with errors
 doesn't open at all, and the chronicle is left as it was.
 
 ## Making one
@@ -317,6 +353,18 @@ A world's people are its `npcs`:
             {"id": "rumor", "line": "Dogs, off the chain in the back alley.", "choices": [{"text": "Thanks."}]}]}}]
 ```
 
+A world's stories are its `arcs`:
+
+```json
+"arcs": [{"id": "night_shift", "campaign": "Night Shift", "start": "talk",
+          "places": {"alley": "back_alley", "park": "the_park", "mezzanine": "the_warehouse"}}]
+```
+
+`campaign` is found like `--campaign`; `places` maps every step of the campaign to a place of the world; `start` is
+`"talk"` (the default: only a dialogue's `{"effect": "start_arc", "arc": "night_shift"}` starts it), `"begin"`,
+`{"flag": "heard_about_alley"}` or `{"enter": "back_alley"}`. A step's `deadline` and the `late` way on are written in
+the campaign file ([Campaigns](campaigns.md#deadlines)).
+
 - **Overworld maps** are ordinary [map files](maps.md), drawn in the map editor. On them only `blocks` and `cost` count;
   cell effects, objects and cover don't, and a map with levels is refused. A cell tagged `exit` is a way back up.
 - **The maps are a tree** under the start map: every other map is reached by exactly one entry, and no entry leads back
@@ -352,7 +400,11 @@ scenario doesn't have or that another NPC stands in for already, an own cell tha
 start or a `go` names no node ("npcs: vince: dialogue: choice 'Seen anything odd?' goes to unknown node 'rumor'"), a
 node id used twice, an effect's object or place that doesn't exist, and a shop's stock naming an unknown object
 ("npcs: vince: shop: unknown object 'laser gun'"); and they warn about a flag tested but never set or set but never
-tested.
+tested. For the stories they refuse an arc whose campaign isn't found or has errors, a step with no place ("arcs:
+night_shift: step 'mezzanine' has no place"), a `places` key that is no step, a place or a start place the world
+doesn't have, an arc id another id of the world has, and a `start_arc` naming no arc of the world; and they warn
+about two arcs with steps at one place ("arcs: the_lantern hosts steps of night_shift and dock_war") and a world flag
+with a dot (only an arc's flags have one).
 
 ### In the editor
 
@@ -364,7 +416,9 @@ texts, `once`, `peace`), each map's groups one at a time (id, name, a scenario, 
 and both ends: a map, a zone, an arrival), and its people one at a time (id, name, sheet or creature, home, attitude,
 pronoun, and a shop: markup, discount, money, haggle dc and the stock as one line, `painkillers x2; hip flask x3
 daily`). A dialogue is written in the JSON tab; the form shows its outline (each node, its line's first words, its
-answers and where they go). Every cell and zone has a **pick** button beside it that opens the map in a
+answers and where they go). Its stories come last, one at a time: an id, a campaign picked from the campaigns, how it
+starts (talk, begin, a flag or entering a place, with the flag's name or the place's id) and a row per step of the
+campaign with the place it happens at. Every cell and zone has a **pick** button beside it that opens the map in a
 picker: Enter (or a click) picks a cell, a zone takes two corners or a mouse drag, Esc cancels. Saving runs the checks;
 an error blocks the save. See [The editor](editor.md#worlds).
 
@@ -447,14 +501,15 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `nodes.choices` | The player's answers (at most six are shown); none: one that ends the talk. |
 | `choices.text` | What the player says. |
 | `choices.needs` | What the choice needs: `flags` and `not_flags` (else it is hidden), `items` (`[{object, count}]`) and `money` (else it is greyed out with the reason). |
-| `choices.effects` | What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take {object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `end`. |
+| `choices.effects` | What the choice does, in order, all or none: `set_flag {flag}`, `give {object, count}`, `take {object, count}` or `take {money}`, `trade`, `join`, `start_fight`, `reveal_place {place}`, `start_arc {arc}`, `end`. |
 | `choices.go` | The node the talk goes on to (absent: the talk ends after the effects). |
-| `needs.flags` | World flags that must all be set for the choice to show. |
-| `needs.not_flags` | World flags none of which may be set for the choice to show. |
+| `needs.flags` | World flags that must all be set for the choice to show (an arc's flag by its full name, `night_shift.boss_spared`). |
+| `needs.not_flags` | World flags none of which may be set for the choice to show (arc flags by their full name). |
 | `needs.items` | Objects the talking fighter must carry, `[{object, count}]` (else greyed out). |
 | `needs.money` | Money the talking fighter must carry (else greyed out). |
-| `effects.effect` | The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place or end. |
-| `effects.flag` | set_flag: the world flag set (snake_case). |
+| `effects.effect` | The effect's kind: set_flag, give, take, trade, join, start_fight, reveal_place, start_arc or end. |
+| `effects.flag` | set_flag: the world flag set (snake_case; only an arc's flags have a dot). |
+| `effects.arc` | start_arc: the arc of the world the choice starts (greyed out once it has started: you already know about it). |
 | `effects.object` | give, take: the object (by name) that changes hands. |
 | `effects.count` | give, take: how many (default 1). |
 | `effects.money` | take: the money the fighter pays the NPC. |
@@ -467,5 +522,6 @@ an error blocks the save. See [The editor](editor.md#worlds).
 | `stock.object` | The object sold (by name, from the setting's objects). |
 | `stock.count` | How many the shop has (at least 1). |
 | `stock.daily` | Refilled to `count` every new day (default false: sold is gone for good). |
+| `arcs` | The world's stories: each a campaign file (unchanged, still playable on its own) whose steps happen at the world's places. Several can run at once; a pending step replaces its place's own fight. |
 
 <!-- end generated -->

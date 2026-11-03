@@ -1094,7 +1094,7 @@ def campaign_lint(
     if data["start"] not in {st["id"] for st in steps}:
         errors.append(f"start: unknown step {data['start']!r}")
     errors += _party_errors(data["party"], hooks)
-    known = {*ids, S.PARTY_LOST}
+    known = {*ids, S.PARTY_LOST, S.TOO_LATE}
     for st in steps:
         errors += _step_errors(st, known, hooks)
     return errors, _campaign_warnings(data)
@@ -1191,6 +1191,12 @@ def _campaign_warnings(data: dict) -> list[str]:
     tested = [f for st in steps for o in st["next"] for f in [*o.get("flags", []), *o.get("not_flags", [])]]
     tested += [j["when"]["flag"] for st in steps for j in st.get("joins", []) if isinstance(j.get("when"), dict)]
     out += [f"flag {f!r} is tested but never set" for f in dict.fromkeys(tested) if f not in set_flags]
+    for st in steps:
+        late = any(o.get("result") == S.LATE for o in st["next"])
+        if st.get("deadline") and not late:
+            out.append(f"steps: {st['id']}: late goes to the built-in {S.TOO_LATE}")
+        elif late and not st.get("deadline"):
+            out.append(f"steps: {st['id']}: a late option without a deadline is never taken")
     return out
 
 
@@ -1219,6 +1225,8 @@ def world_lint(
     sheet_bases: Iterable[Path | str | None] | None = None,
     sheet_root: Path | str | None = None,
     objects: Iterable[object] | None = None,
+    campaigns: str | Path | None = None,
+    campaign_for: Callable[[str], tuple[dict | None, list[str]]] | None = None,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) of a world record (schema.World) as written; `path`: its file.
 
@@ -1228,9 +1236,11 @@ def world_lint(
     folder, then `maps`, default R.MAPS_PATH), has lint errors (`map_for(path)`: (record, errors), default
     read_world_map()) or has levels; an entry zone outside its map or with no cell to stand on; an `arrive` or a
     `start.at` that isn't a cell to stand on; a place's scenario not found, with lint errors, or with slots off the
-    party's side (as a campaign step's); the party's roster (as a campaign's); the NPCs (_world_npcs()). Warnings: a
-    map other than the start map with no exit cell, two entry zones of a map that overlap, a dialogue flag tested
-    and never set or set and never tested.
+    party's side (as a campaign step's); the party's roster (as a campaign's); the NPCs (_world_npcs()); the arcs
+    (_world_arcs(): their campaigns found in `campaigns`, default R.CAMPAIGNS_PATH, and linted by `campaign_for(path)`,
+    default campaign_lint() of the file). Warnings: a map other than the start map with no exit cell, two entry zones
+    of a map that overlap, a dialogue flag tested and never set or set and never tested, two arcs' steps at one place,
+    a world flag with a dot.
     """
     errors = S.world_errors(data)
     if errors:
@@ -1251,7 +1261,9 @@ def world_lint(
             for o in (R.common_objects() if objects is None else objects)
             if isinstance(o, dict) and o.get("name")
         },
+        "campaigns": R.CAMPAIGNS_PATH if campaigns is None else campaigns,
     }
+    hooks["campaign_for"] = campaign_for or (lambda p: read_campaign_file(p, hooks))
     wmaps, places = data["maps"], data.get("places", [])
     ids = [
         *(m["id"] for m in wmaps),
@@ -1259,6 +1271,7 @@ def world_lint(
         *(p["id"] for p in places),
         *(r["id"] for r in data.get("roads", [])),
         *(g["id"] for m in wmaps for g in m.get("groups", [])),
+        *(a["id"] for a in data.get("arcs", [])),
     ]
     errors += [
         f"id {i!r} is used twice (maps, entries and places share their ids)"
@@ -1286,9 +1299,26 @@ def world_lint(
     errors += group_errors
     warnings += _world_warnings(wmaps, start, grids)
     errors += _world_npcs(data, hooks)
+    arc_errors, arc_warnings, arc_flags = _world_arcs(data, hooks)
+    errors += arc_errors
+    warnings += arc_warnings
     flags_set, flags_tested = DL.flags_used(data.get("npcs", []))
-    warnings += [f"flag {f!r} is tested but never set" for f in flags_tested if f not in flags_set]
-    warnings += [f"flag {f!r} is set but never tested" for f in flags_set if f not in flags_tested]
+    arc_ids = {a["id"] for a in data.get("arcs", [])}
+    tested_by_arcs = [a["start"].get("flag") for a in data.get("arcs", []) if isinstance(a.get("start"), dict)]
+    tested_by_arcs = [f for f in tested_by_arcs if f]
+    every_set = {*flags_set, *arc_flags}
+    tested = dict.fromkeys([*flags_tested, *tested_by_arcs])
+    warnings += [f"flag {f!r} is tested but never set" for f in tested if f not in every_set]
+    warnings += [
+        f"flag {f!r} is set but never tested"
+        for f in flags_set
+        if f not in flags_tested and f not in tested_by_arcs and "." not in f
+    ]
+    warnings += [
+        f"flag {f!r}: only an arc's flags have a dot ({f.split('.')[0]!r} is no arc of the world)"
+        for f in dict.fromkeys([*flags_set, *flags_tested, *tested_by_arcs])
+        if "." in f and f.split(".")[0] not in arc_ids
+    ]
     warnings += [
         f"places: {p['id']}: a peaceful place is never done: {key} means nothing here"
         for p in places
@@ -1544,7 +1574,7 @@ def _world_npcs(data: dict, hooks: dict) -> list[str]:
                 if key in taken:
                     out.append(f"{label}: home: {taken[key]} stands in for preset {home['preset']!r} already")
                 taken.setdefault(key, npc["id"])
-        out += DL.lint(npc, hooks["objects"], set(places))
+        out += DL.lint(npc, hooks["objects"], set(places), {a["id"] for a in data.get("arcs", [])})
         shop = npc.get("shop") or {}
         out += [
             f"{label}: shop: unknown object {s['object']!r}"
@@ -1552,6 +1582,77 @@ def _world_npcs(data: dict, hooks: dict) -> list[str]:
             if s["object"].lower() not in hooks["objects"]
         ]
     return out
+
+
+def read_campaign_file(path: str | Path, hooks: dict) -> tuple[dict | None, list[str]]:
+    """world_lint()'s default campaign hook: (the campaign file's record, campaign_lint() errors with `hooks`)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return None, [f"can't read the campaign ({e})"]
+    errors = campaign_errors(
+        data,
+        path,
+        sheet_for=hooks["sheet_for"],
+        creatures=list(hooks["creatures"].values()),
+        scenarios=hooks["scenarios"],
+        scenario_for=hooks["scenario_for"],
+        sheet_bases=hooks["bases"],
+        sheet_root=hooks["search"],
+    )
+    return data, errors
+
+
+def _world_arcs(data: dict, hooks: dict) -> tuple[list[str], list[str], set[str]]:
+    """world_lint()'s arc checks: (errors, warnings, the flags the arcs set, by their full names).
+
+    Errors: a campaign not found or failing its lint, a step with no place, a `places` key that is no step, a place
+    the world hasn't, a `start` entering a place the world hasn't, an arc called `world` (the prefix of world flags).
+    Warnings: two arcs with steps at one place.
+    """
+    errors: list[str] = []
+    places = {p["id"] for p in data.get("places", [])}
+    hosts: dict[str, list[str]] = {}
+    flags: set[str] = set()
+    for a in data.get("arcs", []):
+        label = f"arcs: {a['id']}"
+        if a["id"] == "world":
+            errors.append(f"{label}: 'world' names the world's flags: pick another id")
+        start = a.get("start")
+        if isinstance(start, dict) and start.get("enter") and start["enter"] not in places:
+            errors.append(f"{label}: start: unknown place {start['enter']!r}")
+        for sid, pid in a["places"].items():
+            if pid not in places:
+                errors.append(f"{label}: step {sid!r}: unknown place {pid!r}")
+            elif a["id"] not in hosts.setdefault(pid, []):
+                hosts[pid].append(a["id"])
+        try:
+            found = R.find_scenario(a["campaign"], hooks["campaigns"], hooks["folder"])
+        except SystemExit as e:
+            errors.append(f"{label}: {e}")
+            continue
+        if found is None:
+            errors.append(f"{label}: no campaign {a['campaign']!r}")
+            continue
+        rec, errs = hooks["campaign_for"](found)
+        if errs or not isinstance(rec, dict):
+            errors.append(f"{label}: {a['campaign']}: {errs[0] if errs else 'not a campaign'}")
+            continue
+        steps = [st["id"] for st in rec["steps"]]
+        errors += [f"{label}: step {sid!r} has no place" for sid in steps if sid not in a["places"]]
+        errors += [f"{label}: places: {k!r} is no step of {rec['name']}" for k in a["places"] if k not in steps]
+        for st in rec["steps"]:
+            flags |= {_arc_flag(a["id"], r["flag"]) for r in st.get("sets", [])}
+    warnings = [f"arcs: {pid} hosts steps of {' and '.join(ids)}" for pid, ids in hosts.items() if len(ids) > 1]
+    return errors, warnings, flags
+
+
+def _arc_flag(aid: str, name: str) -> str:
+    """A flag an arc's `sets` names, as the chronicle stores it (arcs.full_name(), without the import)."""
+    if "." not in name:
+        return f"{aid}.{name}"
+    prefix, rest = name.split(".", 1)
+    return rest if prefix == "world" else name
 
 
 def _npc_home_errors(npc: dict, place: dict, hooks: dict) -> list[str]:

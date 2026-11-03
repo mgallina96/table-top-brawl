@@ -99,3 +99,61 @@ Campaign files gain optional `deadline` and the `late` result; old files load as
 ## Open Questions
 
 None for the user.
+
+## What changed in practice
+
+Decided while implementing (autonomous run: the option closest to the design, recorded here).
+
+- **The hooks, matched to the merged code (task 0.1).** World flags are the chronicle state's `flags`; arc flags go
+  in the same list as `<arc>.<flag>`. The effect is `{"effect": "start_arc", "arc": id}` (schema `EFFECT_KINDS`,
+  `EFFECT_ARGS`), its `talk` result `{effect: start_arc, arc, name}`; `dialogue.play()` greys it through
+  `Sides.started` ("you already know about it"), the provider check refuses an unknown arc through `Ctx.known["arcs"]`
+  and `dialogue.lint()` takes the world's arc ids. `apply()` of a `talk` starts the arcs its effects name. Roaming
+  encounters' `met` and `_after_turn()` are untouched: the arcs' facts live in their own keys (`started`, `arc`,
+  `step`, `go`, `sets`, `joined`, `skipped`, `ending`, `late`).
+- **Every arc fact is decided in `Chronicle.write()`** (`arc_facts()`), not in `plan()`: write is the one path of
+  every new entry (`do()`, `peace_do()`, `record_place()`, the DM's `reconcile`). Before the entry applies: an
+  `enter`'s hooks and the step it plays, a `place_result`'s result, flags, joins and `go`. After it applies: the flag
+  hooks, and `late` when the entry moved the clock. So the late check sees the clock the whole command left (a
+  sleep's encounter moves the clock at its `place_result`, which is checked too; a DM's clock change as well); an
+  encounter begun in the same entry doesn't interact with it. Replay and undo only copy what the entry carries.
+- **A flag hook fires after any entry that leaves its flag set**, not only one that sets it: an arc added
+  mid-chronicle whose flag is already set starts at the next entry. Likewise a `begin` arc added after the chronicle
+  started begins at the next load (a `reconcile` change, "arcs: X begins").
+- **Flag names**: `schema.Flag` (snake_case, or two snake_case parts joined by a dot) for a step's `sets`, `next`
+  flags, a `joins` flag, dialogue `needs` and `set_flag`, and a `{"flag"}` hook. The "world flag with a dot" warning
+  is any dotted flag the world's dialogues set or test, or a hook names, whose prefix is no arc of the world. An arc
+  can't be called `world` (the prefix of world flags inside an arc).
+- **`late` matches only explicit `late` options**: `campaign.next_go()` with the result `late` skips options without
+  a result (those are for a win or a loss). `too_late` is a built-in ending in `campaign.ending_of()` and a `go` the
+  campaign lint accepts, as `party_lost`.
+- **The arc state** is `{step, since, history, ending, result, text, stalled}` (`result`/`text` the ending's, kept so
+  the journal needs no campaign); a history row `{step, place, result (win, lose or late), text, clock, note}`.
+- **A step in progress** is the place in progress with `arc`, `step` and `scenario`: the place's id and name kept (the
+  history says "The back alley"), never in peace, no NPC setup and no restock (the place's people stand in the
+  place's own scenario), never done by a win; the chronicle's history row names `arc` and `step`. The world screen
+  asks `Chronicle.fight_at()` what entering would play, so a peaceful place with a pending step opens the slot screen;
+  the fight's heading is "<place> (<arc name>)" with the step's briefing.
+- **Joins** are built as `Chronicle.start()` builds the party (numbered names, `tournament.fighter_id()`); past six
+  they are `skipped` on the entry and noted in the arc's history ("the party is full: Wolf doesn't join").
+- **The journal**: "until the night of day N" is the day of the last half-day before the step is due. The entry mark
+  is `!!` (bold magenta) on the first cell of the entry's zone, drawn when seen (always in the DM view), and the ways
+  in pane adds "!! <arc name>" after that entry. In the log a step's text is told once, by the narration.
+- **Lint messages** beyond the spec's: "arcs: X: start: unknown place 'p'", "arcs: X: places: 'k' is no step of
+  <campaign name>", "arcs: X: step 'k': unknown place 'p'", "arcs: X: no campaign 'raw'", "arcs: X: <raw>: <the
+  campaign's first error>"; an arc id clashing with another world id is the shared "id 'x' is used twice" message.
+  `world_lint()` gained the hooks `campaigns` (the folder) and `campaign_for(path)` (the editor lints its own
+  campaign docs); `load_world()` gained `campaigns`.
+- **Load check warnings**: "arcs: X is gone: its story is dropped", "arcs: X: step 'k' no longer exists: stalled",
+  "arcs: X: its campaign is gone: stalled", "arcs: X: step 'k' has no place: stalled", "arcs: X: whole again: step
+  'k' is pending".
+- **Content**: the warehouse is a new building on Harbor City's south side, its door `w` at 13,9 (the risk layer
+  cleared under the walls); `the_warehouse` plays Up on the Mezzanine. Vince's "Any work going?" starts `night_shift`
+  and goes on to a new node `work`. Night Shift's `too_late_park` is a loss ("By the time you reach the park the wolves
+  have had their fill...").
+- **The editor**: the arcs are `ArcSection` in `ui/editor/world_arcs.py` (after the people); the campaign is written as
+  its file stem, a `talk` start is left unwritten (the default).
+- **Screenshots**: a new `journal` recipe; `world-screen` (the footer's `j`) and `editor-campaign` (the park's
+  deadline and `late` row) rerun.
+- **Tests**: the arc tests' world is a one-map town written into tmp_path (`tests/arcs_world.py`), its Night Shift a
+  three-step copy whose alley has the preset `boss`.

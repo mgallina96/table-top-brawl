@@ -114,6 +114,19 @@
           "to": {
             "place": "the_lantern"
           }
+        },
+        {
+          "id": "warehouse_door",
+          "name": "The warehouse",
+          "zone": [
+            13,
+            9,
+            13,
+            9
+          ],
+          "to": {
+            "place": "the_warehouse"
+          }
         }
       ]
     },
@@ -150,6 +163,15 @@
       "peace": true,
       "briefing": "Low light, a jukebox nobody feeds and a bouncer by the door. Nobody looks up when you come in.",
       "lose_text": "The bouncer throws you out on the street."
+    },
+    {
+      "id": "the_warehouse",
+      "name": "The warehouse",
+      "scenario": "Up on the Mezzanine",
+      "briefing": "A bar on the ground floor of an old warehouse on Ninth, and a crew upstairs that doesn't like strangers.",
+      "win_text": "The crew upstairs won't bother anyone tonight.",
+      "lose_text": "You're thrown down the stairs and out into the rain.",
+      "done_text": "The mezzanine is empty now."
     }
   ],
   "roads": [
@@ -232,6 +254,16 @@
                 "go": "rumor"
               },
               {
+                "text": "Any work going?",
+                "effects": [
+                  {
+                    "effect": "start_arc",
+                    "arc": "night_shift"
+                  }
+                ],
+                "go": "work"
+              },
+              {
                 "text": "Nothing."
               }
             ]
@@ -242,6 +274,15 @@
             "choices": [
               {
                 "text": "Thanks."
+              }
+            ]
+          },
+          {
+            "id": "work",
+            "line": "Maybe. The butcher's dogs are loose in the back alley again, and something's been at the park after dark. Clear the alley tonight and ask around after that.",
+            "choices": [
+              {
+                "text": "We'll look into it."
               }
             ]
           }
@@ -295,6 +336,18 @@
             ]
           }
         ]
+      }
+    }
+  ],
+  "arcs": [
+    {
+      "id": "night_shift",
+      "campaign": "Night Shift",
+      "start": "talk",
+      "places": {
+        "alley": "back_alley",
+        "park": "the_park",
+        "mezzanine": "the_warehouse"
       }
     }
   ]

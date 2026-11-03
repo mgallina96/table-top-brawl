@@ -296,6 +296,34 @@ Code: `src/fights/engine/npcs.py`, `src/fights/engine/dialogue.py` (no Textual),
   visit's (`Prices.haggled()`), which is why the payment is never kept per move.
 - **A haggle's `met_dc`** (not `met`: a roaming group's `met` on an entry makes it an encounter that can't be undone).
 
+## Arcs
+
+Code: `src/fights/engine/arcs.py` (no Textual), `Chronicle.arc_facts()` and `_apply_arcs()` in
+`src/fights/engine/world.py`, the journal (`JournalScreen`, `journal_text()`) in `src/fights/ui/fight/world.py`, the
+editor's `ui/editor/world_arcs.py`; behaviour in the `arcs` spec.
+
+- **One flag list, prefixed.** An arc's flags live in the chronicle's `flags` beside the world flags, as
+  `<arc>.<flag>`: a dialogue's `needs` tests either kind with one lookup, and a `{"flag": ...}` hook can wait on an
+  arc's flag. The campaign file never sees a prefix: `arcs.view()` turns the chronicle's list into the arc's own
+  names (its flags plain, world flags `world.x`, other arcs' as they are) and the campaign's `next_go()` /
+  `join_holds()` run unchanged on it; `full_name()` goes the other way for `sets`. World flags never have a dot, which
+  is what tells the two apart (the lint warns about a dotted world flag).
+- **Facts are decided once, in `write()`.** `Chronicle.arc_facts()` runs on every new entry: before it applies (an
+  `enter`'s hooks and the step it plays, a `place_result`'s flags, joins and `go`), then after (flag hooks, and when
+  the clock moved, `late`). The entry carries all of it, `apply()` only copies, so a replay never decides again and
+  undo of an entry takes back what it did to the arcs. That is why `late` sits on the command that moved the clock
+  rather than in an entry of its own: there is nothing to pair for undo.
+- **Where the late check sits.** After the whole entry applies, so it sees the clock the command left (a sleep's
+  encounter moves the clock only at its `place_result`, which is checked too) and never a step whose fight is the
+  place in progress. A late step's next step is pending from that clock.
+- **A step is a place in progress with `arc`, `step` and `scenario`**: `open_place()` loads the step's scenario
+  (no NPCs: the place's people stand in the place's own scenario), `_apply_result()` takes the step's texts and
+  never marks the place done, and the world screen asks `Chronicle.fight_at()` before choosing the slot screen or
+  peace.
+- **A stall restarts the deadline**: the load that finds a stalled arc whole again sets `since` to its clock, so a
+  story that waited out an edit isn't late the moment it comes back. `begin` arcs added to the world after the
+  chronicle started begin at the next load (a `reconcile` change), the closest thing to "the arc simply appears".
+
 ## Tests
 
 `tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
@@ -306,5 +334,7 @@ Code: `src/fights/engine/npcs.py`, `src/fights/engine/dialogue.py` (no Textual),
 `tests/test_editor_roads.py` (the road form, the map picker, the drags);
 `tests/test_roam.py` (no Textual, a county written into tmp_path), `tests/test_roam_screens.py`,
 `tests/test_editor_roam.py`;
+`tests/test_arcs.py` (no Textual, the town of `tests/arcs_world.py`), `tests/test_arcs_screens.py`,
+`tests/test_editor_arcs.py`;
 `tests/test_objectives.py`, `tests/test_scenarios.py` (the lint, and every shipped scenario legal), `tests/test_tournaments.py`
 (no Textual), `tests/test_tournament_screens.py`, `tests/test_editor_tournaments.py`, `tests/test_moved_links.py`.
