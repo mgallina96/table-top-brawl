@@ -184,7 +184,8 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
         if isinstance(component, K.Map):  # a focused map's keys come first, as MapView's bindings do in Textual
             answer = BH.map_key(presenter.maps.get(component.id or ""), key)
         else:
-            answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""))
+            selected = component.id is not None and component.id == getattr(presenter, "field_selected", None)
+            answer = BH.answer(component, key, page, presenter.highlighted.get(component.id or ""), selected=selected)
         if answer is not None:
             for event in answer:
                 presenter.handle(event)

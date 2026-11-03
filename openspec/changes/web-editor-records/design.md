@@ -285,8 +285,19 @@ Third pass (2026-11-03, part 3 of N; merged as `web-editor-records (part 3)`):
   hosts read. App rules beat Textual's default CSS regardless of specificity, so a part holds over `:focus`.
 - **Buttons** gained `compact` and the success, warning and error variants (the tools grid uses them).
 - **Fields aren't selected on focus** under the adapter (`select_on_focus=False`): the kit has no selection, and a
-  key typed into a field just focused appended in the harness but replaced in Textual. A small change for the
-  Textual editor once it runs on the presenter (typing after Tab appends), recorded here for the sign-off.
+  key typed into a field just focused appended in the harness but replaced in Textual. Reverted in the fourth pass
+  (see there): the kit selects on focus as Textual does.
 - **The adapter's echoes.** Opening and closing a tree node from the view is done with its messages prevented (a
   click's own NodeCollapsed arrived after the redraw and ping-ponged), and a choice's overlay opening is reported
   (`PresenterSelect`), which Textual's Select doesn't post.
+
+Fourth pass (2026-11-03, part 4 of N):
+
+- **Select on focus, as Textual.** The third pass's `select_on_focus=False` is gone: the adapter builds kit fields
+  with Textual's default, and the kit selects too. The presenter's `field_selected` names the field whose whole text
+  is selected: the `focused` setter (Tab, a panel key, the program) sets it, a `Focused` event (a click, in the
+  hosts without Textual) and the field's own `Changed` clear it. `behave.text_field(..., selected=True)` replaces the
+  text with a printable key (an integer field's refusal keeps the selection, as `Input.replace()` does) and
+  `backspace` empties it; the renderer draws the selected text in `$input-selection-background` and
+  `$input-selection-foreground`. The kit has still no cursor inside the text (left, home and the selection by shift
+  are Textual's only); a click past the text, then typing, adds at the end in both.

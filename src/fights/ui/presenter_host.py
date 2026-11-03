@@ -302,9 +302,7 @@ class PresenterHost:
                 *(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes
             )
         elif isinstance(c, K.Input):
-            w = Input(
-                c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type, select_on_focus=False
-            )  # type: ignore[arg-type]  # the kit has no selection
+            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type)  # type: ignore[arg-type]
         elif isinstance(c, K.Native):
             w = self.native(c)
         elif isinstance(c, K.Map):

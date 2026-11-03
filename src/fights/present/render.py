@@ -410,6 +410,7 @@ class DrawState:
     mouse: tuple[int, int] | None = None  # the mouse's cell (a map's tooltip is drawn under it)
     selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # a log's, by id
     highlights: dict[str, int | None] = field(default_factory=dict)  # each open choice's overlay highlight, by id
+    field_selected: str | None = None  # the text field whose whole text is selected
 
 
 # ============================================================================ the styles of a node
@@ -1013,6 +1014,10 @@ def draw_input(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Re
         first = L.wrap(Text(comp.placeholder), c.width + 1)[0] if comp.placeholder else Text("")  # Input's width + 1
         cells = text_cells(first, ph, c.width)
     if has_focus(lay.node, state):
+        if comp.value and state.field_selected == lay.node.name:  # Input's selection, under its cursor
+            sel = composed(st, {"background": "$input-selection-background", "color": "$input-selection-foreground"})
+            for i in range(min(len(comp.value), c.width)):
+                cells[i] = sel.cell(cells[i].char)
         at = min(len(comp.value), c.width - 1)
         cur = Look(Colour.parse("$input-cursor-foreground"), Colour.parse("$input-cursor-background"))
         cells[at] = cur.cell(cells[at].char)
@@ -1557,5 +1562,6 @@ def draw_screen(
         mouse=st.mouse,
         selections=st.selections,
         highlights=dict(top.highlighted),
+        field_selected=getattr(top, "field_selected", None),
     )
     return draw(layout, state), layout

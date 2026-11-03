@@ -168,13 +168,16 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   its arrow, `>` before the id), a tab, a section's title, a choice or its overlay option; the harness's
   `click_at()` and the web host use it. Buttons have `compact` and every variant. Pitfalls the parity showed: an
   app's CSS beats a widget's default CSS whatever the specificity (a part's look holds over `:focus`); Textual's
-  Input selects its text when focused, which the kit has no notion of, so the adapter builds kit fields with
-  `select_on_focus=False`; a placeholder is wrapped at the field's width plus one and only its first line shown;
+  Input selects its text when focused by a key or the program (not by a click: the cursor goes where the mouse
+  went down), so the presenter keeps `field_selected` (set by the `focused` setter, cleared by a `Focused` event,
+  which only a click sends without Textual, and by the field's `Changed`), `behave.text_field(..., selected=True)`
+  replaces the text with a printable key or empties it with `backspace` (a refused key keeps the selection), and the
+  renderer draws the text in `$input-selection-*` under the cursor; a placeholder is wrapped at the field's width plus one and only its first line shown;
   a TextArea's first line is the cursor line (`$boost`) even unfocused; a click on a tree's label posts its
   NodeCollapsed after the NodeSelected the presenter has already redrawn for, so the adapter opens and closes nodes
   with their messages prevented; Textual's Select reports no opening, so `PresenterSelect` does. Tests:
   `tests/test_render_editor.py` (a probe laid out like the editor, every region and cell held to Textual's in
-  nineteen states, a tooltip, the same clicks the same state).
+  twenty-three states, a tooltip, the same clicks the same state, a clicked field not selected).
 - `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
   `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`

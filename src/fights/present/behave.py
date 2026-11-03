@@ -12,7 +12,9 @@ highlighted, `down` and `pageup` take the first enabled option, `up` and `pagedo
 highlighted option unless it's disabled.
 A selection list adds `space` (and `enter`) toggling the highlighted option. A button: `enter` presses it. A text
 field: a printable key is typed at the end, `backspace` takes the last character off; an integer field refuses what
-would leave it outside Textual's integer pattern (the key is taken, nothing changes).
+would leave it outside Textual's integer pattern (the key is taken, nothing changes). A field focused by a key or by
+the program has its whole text selected (Textual's `select_on_focus`; a click doesn't select): a printable key then
+replaces the text, `backspace` empties it.
 
 The editor's components (Textual 8.2): a tree answers `Tree.BINDINGS` and the scroll keys it inherits, its cursor a
 line over the shown nodes clamped to them (`cursor_line`'s validator), a move to the hidden root or to no node landing
@@ -157,14 +159,21 @@ def key_char(key: str) -> str | None:
     return unicode_char(key)
 
 
-def text_field(field: K.Input, key: str) -> list[Event] | None:
-    """A text field's answer: a printable key typed at the end, `backspace` the last character off."""
+def text_field(field: K.Input, key: str, *, selected: bool = False) -> list[Event] | None:
+    """A text field's answer: a printable key typed at the end, `backspace` the last character off.
+
+    `selected`: its whole text is selected (focused by a key or the program: Textual's `select_on_focus`), so a
+    printable key replaces it and `backspace` empties it.
+    """
+    selected = selected and bool(field.value)
     if key == "backspace":
-        return [EV.Changed(field.id or "", field.value[:-1])] if field.value else []
+        if not field.value:
+            return []
+        return [EV.Changed(field.id or "", "" if selected else field.value[:-1])]
     char = key_char(key)
     if char is None:
         return None
-    value = field.value + char
+    value = char if selected else field.value + char
     if field.type == K.INTEGER and INTEGER_PATTERN.fullmatch(value) is None:
         return []
     return [EV.Changed(field.id or "", value)]
@@ -459,18 +468,24 @@ def editor_answer(component: K.Component, key: str, page: int, highlighted: int 
 
 
 def answer(
-    component: K.Component, key: str, page: int = DEFAULT_PAGE, highlighted: int | None = None
+    component: K.Component,
+    key: str,
+    page: int = DEFAULT_PAGE,
+    highlighted: int | None = None,
+    *,
+    selected: bool = False,
 ) -> list[Event] | None:
     """What the focused `component` does with `key`: its events, or None when the key isn't its own.
 
-    `highlighted`: an open choice's overlay highlight (the presenter holds it).
+    `highlighted`: an open choice's overlay highlight (the presenter holds it); `selected`: a text field's whole text
+    is selected.
     """
     if isinstance(component, K.OptionList):
         return option_list(component, key, page)
     if isinstance(component, K.Button):
         return [EV.Pressed(component.id or "")] if key == "enter" else None
     if isinstance(component, K.Input):
-        return text_field(component, key)
+        return text_field(component, key, selected=selected)
     if isinstance(component, K.Selector):
         return selector_key(component, key)
     return editor_answer(component, key, page, highlighted)
