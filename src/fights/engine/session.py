@@ -604,6 +604,17 @@ class Session:
         new = self.state.with_status(fid, copy_status(status))
         self._commit({"op": "status", "id": fid, "status": self._status_record(status)}, new)
 
+    def trade(self, statuses: Mapping[str, dict]) -> None:
+        """A settled trade (engine/trade.py): the two traders' statuses replaced at once, one `trade` entry.
+
+        The entry carries both statuses as they are after the trade, so a replay applies them as they were written.
+        """
+        new = self.state
+        for fid, status in statuses.items():
+            new = new.with_status(fid, copy_status(status))
+        recs = {fid: self._status_record(status) for fid, status in statuses.items()}
+        self._commit({"op": "trade", "statuses": recs}, new)
+
     def edit(self, who: str | Fighter) -> dict:
         """A fresh copy of `who`'s status, made the current one: write into it to arrange a state in place.
 
@@ -854,6 +865,13 @@ def _op_status(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
     return state.with_status(e["id"], R.drop_grapple_keys(status))
 
 
+def _op_trade(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    for fid, rec in e["statuses"].items():
+        status = R.status_cells(copy.deepcopy(rec), R.to_cell, None, state.defs.grid)
+        state = state.with_status(fid, R.drop_grapple_keys(status))
+    return state
+
+
 def _op_grapples(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
     return state.replace(grapples=tuple(copy.deepcopy(e["grapples"])))
 
@@ -894,6 +912,7 @@ OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
         present=s.present - {e["id"]}, grapples=tuple(g for g in s.grapples if e["id"] not in (g["holder"], g["held"]))
     ),
     "status": _op_status,
+    "trade": _op_trade,
     "ground": _op_ground,
     "sides": lambda s, e, _d: s.replace(sides=dict(e["sides"])),
     "env": lambda s, e, _d: s.replace(env=frozenset(e["env"])),

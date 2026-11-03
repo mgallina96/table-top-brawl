@@ -3303,7 +3303,8 @@ def scenario_setup(
         raise ValueError(msg)
     if err := R.check_scene(sheets):
         raise ValueError(err)
-    live = {R.fid(c): session.join(c) for c in sheets}
+    entry_of = {id(c): e for c, e in placed}  # a preset's own pack (or what a peaceful place remembers) at join
+    live = {R.fid(c): session.join(c, R.preset_status(c, entry_of[id(c)])) for c in sheets}
     chars = list(live.values())
     placed = [(live[R.fid(c)], e) for c, e in placed]
     out_sides, out_lethal, out_auto = _setup_entries(session, placed)

@@ -5,7 +5,8 @@ peace state is the scenario record's `peace` (`objectives.ScenarioState`), saved
 roster in party order, the highlighted party fighter (the actor of the turn panel; Enter on a party fighter on the map,
 or `Y`) walks to any free cell it reaches (Enter on the map: the Session's `place`), plays the actions peace offers
 (engine/peace.py's `offered()`: pick-ups, containers and limited recovery), talks (`y`, the `TalkScreen`) or picks a
-fight (`F`: the whole action list, an opponent action is the opening blow). A trigger zone or a greeting's `fight`
+fight (`F`: the whole action list, an opponent action is the opening blow), or trades (`T`, ui/fight/trade.py's panel)
+with a companion or a non-hostile someone next to them. A trigger zone or a greeting's `fight`
 starts the fight too. In the fight the place's own endings replace the objectives: lost, or calm (back to peace). `L`
 leaves by an exit cell. The chronicle's entries go through the place's step (`step.chron`, the world's `PlaceStep`).
 """
@@ -27,8 +28,10 @@ from fights.engine import events as EV
 from fights.engine import objectives as OB
 from fights.engine import peace as PC
 from fights.engine import resolve as R
+from fights.engine import trade as TR
 from fights.engine import world as W
 from fights.ui.fight import campaign as FC
+from fights.ui.fight import trade as FTR
 from fights.ui.fight.text import is_self
 
 if TYPE_CHECKING:
@@ -36,13 +39,16 @@ if TYPE_CHECKING:
     from fights.engine.events import Outcome
 
 PEACE_GROUP = "A peaceful place"
-PEACE_ACTIONS = ("pick_fight", "leave_place", "talk", "next_party")
+PEACE_ACTIONS = ("pick_fight", "leave_place", "talk", "trade", "next_party")
 LOST_TEXT = "the party is thrown out"
 NOT_HOSTILE = "only an action on someone of another side picks a fight (F again: back to peace)"
 NO_EXIT = "stand a party fighter on an exit to leave"
 NOBODY = "nobody to talk to here: stand next to someone with something to say"
-PEACE_HINT = "x act · y talk · F fight · L leave"
-UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK)  # the chronicle's entries undo in peace takes back with the fight's
+NO_TRADER = "nobody to trade with here: stand next to a companion or someone who isn't hostile"
+PEACE_HINT = "x act · y talk · T trade · F fight · L leave"
+UNDONE_WITH = (W.TAKE, W.TALK, W.UNLOCK, W.TRADE)  # the chronicle's entries undo in peace takes back with the fight's
+UNDONE_OPS = ("place", "act", "trade")  # the fight log's entries undo in peace takes back
+PEACE_KEYS = 5  # the first bindings of PeaceApp: its own group on the keys screen
 FIGHT_HINT = "x: the opening blow · F: back"
 PEACE_CSS = """
 TalkScreen { align: center middle; }
@@ -115,8 +121,10 @@ class PeaceApp(FC.StepApp):
             priority=True,
         ),
         Binding("y", "talk", "Talk", tooltip="In peace: talk to the one next to the fighter with something to say"),
+        Binding("T", "trade", "Trade", tooltip="In peace: trade with a companion or a non-hostile someone next to you"),
         Binding("Y", "next_party", "Next party fighter", show=False),
         Binding("F", "focus_pane('side')", "Fighters (in a fight)", show=False),  # F's own key outside peace
+        Binding("T", "pick_target", "Choose the target from a list (in a fight)", show=False),  # T outside peace
         Binding("enter", "campaign", "Back to the map", show=False, priority=True),
     ]
     HELP_GROUP = PEACE_GROUP
@@ -386,6 +394,50 @@ class PeaceApp(FC.StepApp):
         else:
             self.show_turn_start()
 
+    # ------------------------------------------------------------------ trading
+    def trade_partners(self, c: dict) -> list[dict]:
+        """Whom party fighter `c` may trade with here (engine/trade.py's rules, this visit's hostility counted)."""
+        before = self.step.chron.place_facts(self.step.chron.state["current"]["place"]) or {}
+        hostile = TR.hostile_ids(self.chars, self.party, self.sc.refs, before.get("hostile") or [])
+        return TR.partners(c, self.chars, self.party, hostile=hostile, attitudes=self.attitudes, grid=self.grid)
+
+    def action_trade(self) -> None:
+        """`T` in peace: the trade panel with a partner next to the highlighted fighter (the target, or picked)."""
+        if not self.sc.peace:
+            raise SkipAction
+        c = self.actor
+        found = self.trade_partners(c)
+        if not found:
+            self.notify(NO_TRADER, severity="warning")
+            return
+        pick = next((o for o in found if R.fid(o) == self.target_id), None)
+        if pick is not None or len(found) == 1:
+            self.open_trade(c, pick or found[0])
+            return
+        choices = [(o["name"], R.fid(o)) for o in found]
+        self.push_screen(FTR.PartnerScreen(choices), lambda fid: fid and self.open_trade(c, self.by_id(fid)))
+
+    def open_trade(self, c: dict, o: dict) -> None:
+        """The trade panel between `c` and `o`, settled when it closes with Enter."""
+        a = TR.Trader(c.sheet, R.st(c), party=True)
+        b = TR.Trader(o.sheet, R.st(o), party=R.fid(o) in self.party)
+        deal = TR.Deal(a, b)
+        self.push_screen(FTR.TradeScreen(deal), lambda done: done and self.settle_trade(deal, c, o))
+
+    def settle_trade(self, deal: TR.Deal, c: dict, o: dict) -> None:
+        """A closed panel with something moved: one `trade` entry in the fight's log and one in the chronicle."""
+        mine, theirs = deal.statuses()
+        self.session.trade({R.fid(c): mine, R.fid(o): theirs})
+        pid = next((p for p, f in self.sc.refs.items() if f == R.fid(o)), None)
+        partner = R.fid(o) if pid is None or R.fid(o) in self.party else pid
+        fields = TR.entry_fields(deal, c, o, partner, preset=partner == pid and pid is not None)
+        row = self.write_peace(W.TRADE, **fields)
+        for words in W.told(row, None)[0]:
+            self.log_strip.log_news(words)
+        self.refresh_status()
+        self.show_turn_start()
+        self.update_subtitle()
+
     # ------------------------------------------------------------------ the fight and the calm
     def brawl(
         self,
@@ -538,7 +590,7 @@ class PeaceApp(FC.StepApp):
             return self.notify(why, severity="warning")
         entries, mark = self.session.entries, self.peace_mark()
         talks = [e["fight_seq"] - 1 for e in self.step.chron.entries if e["op"] == W.TALK and e.get("fight_seq")]
-        found = [i for i in range(mark + 1, len(entries)) if entries[i]["op"] in ("place", "act")]
+        found = [i for i in range(mark + 1, len(entries)) if entries[i]["op"] in UNDONE_OPS]
         found += [i for i in talks if mark < i < len(entries) and entries[i]["op"] == "say"]
         idx = max(found, default=None)
         if idx is None:
@@ -565,5 +617,5 @@ class PeaceApp(FC.StepApp):
         own = self.screen if isinstance(self.screen, ModalScreen) and getattr(self.screen, "HELP_GROUP", None) else None
         groups = F.key_rows(self, own)
         at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
-        groups.insert(at, (PEACE_GROUP, F.binding_rows(self, type(self).BINDINGS[:4])))
+        groups.insert(at, (PEACE_GROUP, F.binding_rows(self, type(self).BINDINGS[:PEACE_KEYS])))
         self.push_screen(F.KeysScreen(groups))

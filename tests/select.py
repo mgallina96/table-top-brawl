@@ -93,6 +93,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_peace_screens.py", frozenset({FIGHT})),
     ("tests/test_money_screens.py", frozenset({FIGHT})),
     ("tests/test_road_screens.py", frozenset({FIGHT})),
+    ("tests/test_trade_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
     # both: the engine modules both screens read, the shared test machinery, the dependencies
@@ -108,6 +109,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/world.py", BOTH),
     ("src/fights/engine/rest.py", BOTH),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
     ("src/fights/engine/peace.py", BOTH),  # a peaceful place's rules: the fight screen, the editor's lint
+    ("src/fights/engine/trade.py", frozenset({FIGHT})),  # the trade panel's rules: the peaceful place, the world screen
     ("tests/tavern.py", frozenset({FIGHT})),  # the peaceful tavern of the peace screens' tests
     ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
     ("tests/panel_check.py", BOTH),  # the panel-key tests' helper

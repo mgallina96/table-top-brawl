@@ -38,7 +38,8 @@ First comes the party screen, as for a [campaign](campaigns.md#picking-the-party
   line of words and, after a load, what the world no longer had.
 
 The keys: Enter moves, `e` enters the entry the party stands in (or takes the road whose end it stands in), `x` leaves by the exit the party stands on, `w` waits,
-`s` sleeps, `t` tends the party, `u` takes back the last command, `D` toggles the **DM view**, and ctrl+q quits
+`s` sleeps, `t` tends the party, `r` trades (the highlighted fighter with a companion: the
+[trade panel](objects.md#value-and-trade), free between companions; it takes no time), `u` takes back the last command, `D` toggles the **DM view**, and ctrl+q quits
 (everything is saved as it happens).
 
 ### Moving and the clock
@@ -133,6 +134,10 @@ them, no initiative, no turns. The sub-title says "In peace".
 - **Talking.** `y` talks to the one next to the highlighted fighter who has something to say (the target, when there
   are several): their greeting and your answers. An answer closes the talk, takes the party out of the place, or
   starts a fight with the one you were talking to.
+- **Trading.** `T` opens the [trade panel](objects.md#value-and-trade) with someone next to the highlighted fighter:
+  a companion (free), or someone up, humanoid and not hostile (not holding a grudge, not provoked, not aggressive),
+  who buys and sells at the objects' values with the money they carry (the target, else a list when there are
+  several). A settled trade rolls nothing and starts nothing. The AI never trades.
 - **Picking a fight.** `F` shows the highlighted fighter's whole action list. An attack on someone of the place, played
   from it with `x`, starts the fight: initiative is rolled for everyone, the attack lands first (the opening blow) and
   the round then starts from the top. Walking into a place's trigger zone (behind the counter) starts it too, and the
@@ -144,21 +149,24 @@ them, no initiative, no turns. The sub-title says "In peace".
   party is up: the visit ends as a lost place, and Enter goes back to the map.
 - **Leaving.** In peace, with a party fighter on an exit cell (the door), `L` takes the whole party back to the map,
   where it went in, as after any place (downed fighters are carried). `L` does nothing while a fight is on.
-- **Undo.** In peace `u` takes back the last walk, pick-up, try at a lock, loot, tending or talk. It never takes back a fight that has
+- **Undo.** In peace `u` takes back the last walk, pick-up, try at a lock, loot, tending, talk or trade. It never takes back a fight that has
   begun; inside the fight it works as in any fight, back to the fight's first turn.
 
 A peaceful place is never done: go back as often as you like. It remembers a few things between visits: who died
 there (never there again), who ran away (gone for good), who the party attacked and who survived (they hold a grudge:
 the next visit starts in a fight at once, "The bouncer remembers the party"), and what lies on its floor (a bottle
 dropped by the door is there next time, in place of the scenario's objects; a till emptied stays empty, a lock
-opened stays open). Where people stood and how hurt they were
+opened stays open), and what its people carry (what you bought from the barman is gone from his shelf, the money you
+paid is in his pocket). Where people stood and how hurt they were
 is not remembered: they are back on their cells, fresh.
 
 The chronicle tells a visit in a few lines: "The party walks into the Lantern.", "Aida Grassi talks to the barman.",
 "Aida Grassi gets the till open.", "Aida Grassi takes some dollars from the till.",
+"Aida Grassi buys painkillers from the barman.", "Aida Grassi sells a kitchen knife to the barman.",
 "A fight breaks out in the Lantern.", "Things calm down in the Lantern.", "The party leaves the Lantern." Walking about
-leaves no line. Harbor County's **The Lantern**, a dive bar in the harbor city, is one: a passive barman with things
-to say, a regular, a defensive bouncer by the door, staff only behind the bar, and a locked till at the end of
+leaves no line (a trade between companions on the map says "Aida Grassi gives two bandages to Zoie Ross."; the
+amount paid is never told). Harbor County's **The Lantern**, a dive bar in the harbor city, is one: a passive barman
+with things to say and hip flasks, moonshine and painkillers to sell, a regular, a defensive bouncer by the door, staff only behind the bar, and a locked till at the end of
 the bar, in reach from the gap in the counter. Dogs in the Alley has a locked locker in its corner.
 
 ### The DM view
@@ -172,7 +180,7 @@ pane ("risk at 9,4: the docks, 50%"), and "DM view" in the title. It only shows;
 
 Every change is one line of the chronicle's log (`chronicle.commands` in its folder, `data/logs/<date>_<time>_chronicle/`)
 and the state after it (`chronicle.state`); a command that rolls keeps its dice and what came of them. `u` takes back
-the last move, wait, sleep, tending, enter, road or leave; a place's result can't be taken back (nor a peaceful place's
+the last move, wait, sleep, tending, trade, enter, road or leave; a place's result can't be taken back (nor a peaceful place's
 calm or leaving), nor going into a place once its fight has begun, nor a command that met an encounter. The start menu's Resume lists chronicles with the world's
 name and where and when the party is ("Ashford Town, day 3, night"), and `uv run fight --resume <folder>` goes back to
 the world screen, or into the place in progress.
@@ -184,7 +192,8 @@ A chronicle belongs to the setting it was started in, and resumes in it whatever
 A chronicle never copies the world: each time it opens, it checks itself against the world as it is now. When the
 party's map is gone, the party goes back to the start; when its cell became a wall, it moves to the nearest cell to
 stand on; when the place in progress is gone, its fight is dropped; a missing sheet keeps that fighter out of the
-slots. What a peaceful place remembers is dropped with the place, forgets someone its scenario no longer has, and
+slots. What a peaceful place remembers is dropped with the place, forgets someone its scenario no longer has (and
+what they carried), and
 forgets its floor when the scenario moved to another map. Each fix is written to the log as the DM's, and the world screen says what was fixed. A world with errors
 doesn't open at all, and the chronicle is left as it was.
 

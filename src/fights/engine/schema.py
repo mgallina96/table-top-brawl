@@ -1109,6 +1109,7 @@ class Wear(Strict):
 
 STACKABLE = "stackable"  # the tag of an object that carries a count (count, bundle)
 CONTAINER = "container"  # the tag of an object that holds others (contents)
+MONEY = "money"  # the tag of money: what values are counted in, so it has no value of its own
 
 
 class Lock(Strict):
@@ -1187,6 +1188,11 @@ class GameObject(Strict):
     tried: list[Text] = Field(
         [], description="The fighters (ids) who failed this container's lock: each gets one try (kept with the place)."
     )
+    value: Annotated[int, _at_least(0)] | None = Field(
+        None,
+        description="What it is worth in the setting's currency, per unit of a stack (absent: worthless; it can be "
+        "given, and on someone else's side it is not for sale). Money has none: it is the measure.",
+    )
     at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 
     @model_validator(mode="after")
@@ -1218,6 +1224,8 @@ class GameObject(Strict):
                 fail(f"{key} needs the tag stackable", whole=True)
         if self.contents is not None and not container:
             fail("contents needs the tag container", whole=True)
+        if self.value is not None and MONEY in self.tags:
+            fail(f"{self.name}: money has no value: it is what values are counted in", whole=True)
         if container and self.contents is None:
             fail("the tag container needs contents (an empty list for none)", whole=True)
         if (self.lock is not None or self.tried) and not container:
@@ -1831,12 +1839,14 @@ class ScenarioFighter(_ScenarioEntry):
     """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell.
 
     `auto` (default true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by.
-    `greeting`: what they say when talked to in a peaceful place (ignored anywhere else).
+    `greeting`: what they say when talked to in a peaceful place (ignored anywhere else). `pack`: what they carry
+    in this scenario (object records), in place of their sheet's or creature's starting pack.
     """
 
     id: Snake | None = None
     at: Position
     greeting: Greeting | None = None
+    pack: Annotated[list, PlainValidator(_pack)] | None = None  # replaces the sheet's or creature's starting pack
 
 
 class WaveFighter(_ScenarioEntry):

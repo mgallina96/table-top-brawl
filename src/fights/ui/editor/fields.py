@@ -706,6 +706,14 @@ OBJECT_SECTIONS = [
                 "A stack: how many weigh as one (empty = 1); a stack weighs its weight times count / bundle, rounded "
                 "up (money: a hundred weigh 1).",
             ),
+            Field(
+                "value",
+                "int",
+                "value",
+                "What it is worth in the setting's currency, per unit of a stack (0 or more). A trade with someone "
+                "outside the party pays it; empty: worthless (it can be given, and on someone else's side it is not "
+                "for sale). Money has none.",
+            ),
         ],
     ),
     (

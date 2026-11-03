@@ -216,10 +216,33 @@ the chronicle's ops in `src/fights/engine/world.py`; behaviour in the `peace-mod
 - **The chronicle's words** for a visit read the entries only (`told()`): the entries carry the place's name and
   the fighter's name (`who`) for that; a preset is said by its id ("the barman").
 
+## Trade
+
+Code: `src/fights/engine/trade.py` (no Textual), `src/fights/ui/fight/trade.py` (`TradeScreen`, `CountScreen`,
+`PartnerScreen`), `PeaceApp.action_trade()` and `WorldApp.action_trade()`; behaviour in the `trade` spec.
+
+- **Trade is not a rules action.** It has no roll, no range check, no step and no turn; it moves records between two
+  statuses, so it lives beside the rules, not in `engine/steps/`. An action in the pool would also show in fights and
+  to the AI, which must never trade.
+- **The panel works on copies** (`trade.Deal`): every move plays on the deal's own statuses, and nothing touches the
+  fight or the chronicle until Enter settles it. Escape is the undo while the panel is open, which is why the log gets
+  **one entry per closed panel** (the net `exchange()`), never one per move: a shopping trip would otherwise fill the
+  log and the narration with "buys, puts back, buys again". "Changed" means something went either way by name and
+  count (`Deal.changed()`): a thing taken and put back changes a pack's order but writes nothing.
+- **In peace a trade is two entries**: the fight log's `trade` op (both statuses after it, replayed by setting them)
+  and the chronicle's `trade` entry with `fight_seq`; peace's undo takes the op back with its chronicle entry, as for
+  a pick-up. On the world map it is the chronicle entry alone, carrying both statuses like a `use`.
+- **The place remembers its people's packs** (`facts()`'s `packs`, `setup()` handing them back as the preset's `pack`
+  and `holding`, `R.preset_status()` starting them with those). The `holding` key on a preset is in memory only: the
+  scenario file never has it, and `setup()`'s output is never validated again. The load check drops the packs of
+  presets the scenario no longer has.
+- **`T` is shared**: in peace it is Trade, in a fight the target picker (the same two-bindings pattern as `F`, with
+  `check_action()` turning the peace one off outside peace).
+
 ## Tests
 
 `tests/test_peace.py` (no Textual), `tests/test_peace_screens.py`, `tests/test_editor_peace.py`, the shared tavern in
-`tests/tavern.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
+`tests/tavern.py`; `tests/test_trade.py` (no Textual), `tests/test_trade_screens.py`, `tests/test_editor_trade.py`; `tests/test_campaigns.py` (no Textual), `tests/test_campaign_screens.py`, `tests/test_editor_campaigns.py`;
 `tests/test_worlds.py` (no Textual), `tests/test_world_screens.py`, `tests/test_editor_worlds.py`;
 `tests/test_roads.py` (no Textual, a coast world written into tmp_path), `tests/test_road_screens.py`,
 `tests/test_editor_roads.py` (the road form, the map picker, the drags);

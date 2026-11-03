@@ -306,6 +306,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `w` | Wait |
 | `s` | Sleep |
 | `t` | Tend |
+| `r` | Trade |
 | `u` | Undo |
 | `a` | AI or you |
 | `D` | DM view |
@@ -328,8 +329,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `F` | In peace: the whole action list; an attack starts the fight |
 | `L` | In peace, a party fighter on an exit: the party leaves the place |
 | `y` | In peace: talk to the one next to the fighter with something to say |
+| `T` | In peace: trade with a companion or a non-hostile someone next to you |
 | `Y` | Next party fighter |
 | `F` | Fighters (in a fight) |
+| `T` | Choose the target from a list (in a fight) |
 | `⏎` | Back to the map |
 
 ### Talk

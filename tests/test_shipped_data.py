@@ -375,6 +375,16 @@ def test_the_common_pieces():
     assert {"wear", "take_off"} <= {a["id"] for a in R.common_actions()}
 
 
+def test_every_common_object_has_a_value():
+    """The trade change: every base common object has a value, except money (the measure) and the containers."""
+    data = json.loads((BASE / "common" / "objects" / "objects.json").read_text(encoding="utf-8"))
+    for o in data["objects"]:
+        if "money" in o["tags"] or "container" in o["tags"]:
+            assert "value" not in o, o["name"]
+        else:
+            assert isinstance(o.get("value"), int) and o["value"] >= 0, o["name"]
+
+
 def cond_names(steps: list) -> list[str]:
     return [s["cond"] for s in steps if s["step"] == "condition"]
 
