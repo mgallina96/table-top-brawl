@@ -1,8 +1,8 @@
 # The web front end
 
 Behaviour: the `web-shell` spec (the web host, `fight --web`, protocol v1, the layout engine and the renderer, the
-mouse, the key audit) and the `web-replay` spec (the replay viewer on the host); in the web-shell change until it is
-archived. The plan it serves is `next_features/10_web_v3_roadmap.md`: wave 0 (`web-spike`) proved the stack on a
+mouse, the key audit), the `web-replay` spec (the replay viewer on the host) and the `web-mapview` spec (the map in
+the browser: map regions, `play`, the mouse on a map); in the web-mapview change until it is archived. The plan it serves is `next_features/10_web_v3_roadmap.md`: wave 0 (`web-spike`) proved the stack on a
 read-only replay, wave 2 (`web-shell`) built the host every later wave moves screens onto. This file holds why it is
 shaped as it is, the parity tests, and what bit.
 
@@ -66,6 +66,30 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **`fight --web`** serves `StartMenu(only_menu=True)`: a choice that would leave the menu says "<what> isn't in the
   web version yet: run `uv run fight` for it" (a warning) and stays. A wave that moves a screen narrows that.
 
+## The map (web-mapview)
+
+- **A `kit.Map` is a map region.** The presenter draws the map (`fights.present.map.view.map_component()` over its
+  `MapState`), the host cuts the text into cells (`spans.cells()`, two characters a cell, one in the overview:
+  the region's `map.width`) for the canvas, and blanks the map's content in the region's rows (`under_canvas()`):
+  the canvas covers it, so a map change touches no row and a patch's map part is its changed cells only. A change
+  of `width` or of the frame sends the region whole.
+- **The tooltip is a region of its own** (`tooltip`), cut last from the grid so it is painted over the canvas. The
+  renderer places it as Textual 8.2's Tooltip (`render.tooltip_box()`: under the mouse, `offset-x: -50%`, `constrain:
+  inside inflect`, at most 40 columns, `$panel`), held to Textual by `tests/test_map_parity.py`.
+- **`play`: the client plays, the server keeps the clock.** When a map's state starts a motion (`MapState.play()`,
+  `whole_motion` on a presenter: one timer for the total) its `kit.Map` carries the frames drawn; the host sends one
+  `play` (each frame as the cells it changes from the one before, the first from the cells the client holds, its ms;
+  `after`: the cells after the last) before the patch, and takes the map's cells out of that patch. Its timer on the
+  session's loop ends the motion (MotionDone to the presenter). A key or a press first ends every motion
+  (`Presenter.input_seen()`, as the fight screen's input_seen()), and the next patch then holds every cell the
+  frames touched, since the client may still show one. The client (`web/client/src/player.ts`) paints a frame at
+  the first display frame after its predecessor's ms, and on any message holding cells for that map (or replacing
+  it) paints the rest at once, then the patch.
+- **The replay viewer's map** (`Replay`, `MAP_ID`): `m` focuses it (a focus panel action, `show=False`), Esc
+  (MapCleared) gives the focus back. Its state is set again only when the entry or the size changes (the window the
+  keys moved is kept until then). A step forward's frames keep the shading the entry before showed
+  (`frame_shade`), so each frame changes the movers only.
+
 ## The layout engine and the renderer
 
 - **Ports, not imitations.** `layout.py` is Textual 8.2's arithmetic for the kit's style subset: the vertical and
@@ -91,6 +115,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   `tests/parity.py` reads Textual's screen (the compositor's full update with the screens beneath, the strips the SVG
   export prints) as cells; a blank compares by its background (and underline, strike), and a mismatch reports the
   first differing cells with both sides and the rows as text. Written for Textual 8.2.8: an upgrade reruns them.
+- `tests/test_map_parity.py`: a pane holding a `kit.Map` (tests/map_fixture.py's `MapFixture`) under the adapter (a
+  `MapView` over the presenter's `MapState`) and through the renderer: shading and the cursor, the overview, the
+  mezzanine of the two-level loft, a held callout, a hovered fighter's tooltip.
 - The side-by-side page stays for the eye on fonts and pixels: `.scratch/web-shell/parity.html` (Textual's SVG and
   the browser's shot of each start-menu screen and the replay's roster).
 
@@ -125,10 +152,19 @@ client's `KEPT` and `GUARDED` lists are held equal to the test's.
 
 The client keeps window.__fights (`web/client/src/timing.ts`): `firstPaint` (the first view painted, in
 `performance.now()` ms from the navigation's start), `keys` (keydown to the frame after the patch is drawn), `keyFrames`
-(to the start of that frame), `resizes`, `views`, `patches`. `tests/bench_ui.py` reads them (`--only start` for the
+(to the start of that frame), `resizes`, `views`, `patches`, `frames` (the intervals between a motion's painted frames). `tests/bench_ui.py` reads them (`--only start` for the
 start menu against Textual's); `?cols=&rows=` in the address fixes the size in cells.
 
 ## What bit
+
+- Textual dispatches a message to every class of a widget's MRO that defines the handler: FittedMap's own
+  `on_blur` ran before MapView's, so the editor's maps dropped their cursor on blur too. MapState keeps
+  `keep_cursor` for a presenter that wants it; FittedMap leaves it off, as it behaved.
+- `diff()` gives every map region a `cells` entry, empty when nothing changed: the client finishes a motion only on a
+  non-empty one, else the server's own end-of-motion patch cut every animation short.
+- `fights.ui.mapview` re-exports the drawing module's names by copying its namespace: an `EV` imported there after
+  the copy would shadow the drawing's (the engine's events); the widget imports the kit's events as `PEV`.
+- `run_test()` has `tooltips=False` by default, like notifications: the tooltip parity test asks for them.
 
 - Textual's `%` size parses to a width or height unit, which is_relative_width and is_dynamic_height don't count:
   only `fr` is "relative" (an auto-width column holding a `width: 100%` row shrinks to its widest child).
