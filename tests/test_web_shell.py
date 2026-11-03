@@ -454,7 +454,7 @@ def test_textual_through_the_back_door(tmp_path):
 
 
 KEPT = {"ctrl+n", "ctrl+t", "ctrl+w", "ctrl+shift+n", "ctrl+shift+t", "ctrl+shift+w", "ctrl+tab"}
-GUARDED = {"f5", "ctrl+r", "ctrl+l", "ctrl+s", "ctrl+p", "ctrl+f", "ctrl+z", "ctrl+y"}
+GUARDED = {"f5", "ctrl+r", "ctrl+l", "ctrl+s", "ctrl+p", "ctrl+f", "ctrl+z", "ctrl+y", "ctrl+c"}  # ctrl+c since web-fight (the log's selection)
 
 
 def generate():

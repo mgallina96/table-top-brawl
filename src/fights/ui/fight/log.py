@@ -29,6 +29,7 @@ from fights.ui.fight.keys import LOG
 from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
 from fights.ui.fight.undo import Undo
 from fights.ui.panels import title_with_key
+from fights.ui.widgets import SelectableLog  # re-exported: the log's widget (moved to ui/widgets.py)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -175,51 +176,6 @@ class StripLog(RichLog):
         event.prevent_default()
         if hasattr(self.app, "board") and (view := self.app.board.map_view()) is not None and view.display:
             self.call_after_refresh(view.focus)  # after this key: the map's own Esc would leave the big map
-
-
-class SelectableLog(RichLog):
-    """A RichLog whose text can be selected with the mouse and copied (ctrl+c).
-
-    A RichLog whose text can be selected with the mouse and copied (ctrl+c), like Textual's plain Log, which
-    can't color lines. A message wrapped over several rows copies as several lines.
-    """
-
-    ALLOW_SELECT = True
-
-    def focus_on_click(self) -> bool:
-        """A click selects text and leaves the focus where it was; only N or Tab focuses the log."""
-        return False
-
-    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
-        """The selected text of the log, and the line separator for the copy."""
-        return selection.extract("\n".join(line.text for line in self.lines)), "\n"
-
-    def selection_updated(self, _selection: Selection | None) -> None:
-        """The selection changed: the lines are drawn again with the new highlight."""
-        self._line_cache.clear()
-        self.refresh()
-
-    def _render_line(self, y: int, scroll_x: int, width: int) -> Strip:
-        if y >= len(self.lines):
-            return Strip.blank(width, self.rich_style)
-        line = self.lines[y]
-        selection = self.text_selection
-        if selection is None:
-            line = super()._render_line(y, scroll_x, width)
-        else:
-            if (span := selection.get_span(y)) is not None:
-                start, end = span
-                end = line.cell_length if end == -1 else min(end, line.cell_length)
-                start = min(start, end)  # a selection may start past the end of a short line
-                if start < end:
-                    # only the highlight: the theme's selection color for text is "transparent", which comes out
-                    # as the background color and hides the text, so the text keeps its own color
-                    style = Style(bgcolor=self.screen.get_component_rich_style("screen--selection").bgcolor)
-                    picked = line.crop(start, end)
-                    picked = Strip(Segment.apply_style(picked, post_style=style), picked.cell_length)
-                    line = Strip.join([line.crop(0, start), picked, line.crop(end)])
-            line = line.crop_extend(scroll_x, scroll_x + width, self.rich_style)
-        return line.apply_offsets(scroll_x, y)  # lets the mouse map screen cells back to log text
 
 
 def log_pane() -> SelectableLog:

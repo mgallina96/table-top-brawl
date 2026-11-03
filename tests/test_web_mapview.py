@@ -167,8 +167,8 @@ def test_the_modifiers_reach_the_server(data, loop):
     assert s.presenter.maps[MAP].follow is False
 
 
-def test_the_protocol_is_1_1(data, loop):
-    assert session(data, loop, 4).view_message()["version"] == "1.1"
+def test_the_protocol_is_1_2(data, loop):
+    assert session(data, loop, 4).view_message()["version"] == "1.2"  # 1.2 since web-fight (`copy`)
 
 
 # =========================================================================== the replay viewer's map

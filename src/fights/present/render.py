@@ -29,6 +29,8 @@ from rich.style import Style
 from rich.terminal_theme import MONOKAI
 from rich.text import Text
 
+from fights.present import behave as BH
+from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import layout as L
@@ -404,6 +406,7 @@ class DrawState:
     palette: bool = True  # the footer's command palette key
     beneath: Grid | None = None  # the screen under a dialog
     mouse: tuple[int, int] | None = None  # the mouse's cell (a map's tooltip is drawn under it)
+    selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # a log's, by id
 
 
 # ============================================================================ the styles of a node
@@ -509,6 +512,10 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:
                 rules["border"] = "tall $border"
     if node.pane is not None and "pane" in node.pane.classes.split() and focus_within(node, state):
         rules["border"] = L.PANE_FOCUS_BORDER
+    if node.kind == "log" and focus:
+        rules["background-tint"] = "$foreground 5%"  # RichLog:focus
+    if focus and node.comp is not None and node.comp.focus_style:
+        rules |= node.comp.focus_style  # `#id:focus`, after the widget's own :focus rules
     return rules
 
 
@@ -556,6 +563,7 @@ def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:
         "selection",
         "input",
         "map",
+        "log",
     }:
         grid.fill(lay.region, st.plain.cell(" "), clip)
     draw_border(grid, lay, st, state)
@@ -570,6 +578,8 @@ def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:
         draw_input(grid, lay, st, state, clip)
     elif kind == "map":
         draw_map(grid, lay, st, clip)
+    elif kind == "log":
+        draw_log(grid, lay, st, state, clip)
     if lay.scrollbar is not None:
         draw_scrollbar(grid, lay, state.scroll.get(node.name or "", 0), clip)
 
@@ -698,12 +708,65 @@ def draw_static(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     if not isinstance(comp, K.Static):
         return
     c = lay.content
-    lines = L.wrap(L.as_text(comp.text), c.width, wraps=lay.node.styles.wraps)
+    wraps = lay.node.styles.wraps
+    lines = L.wrap(L.as_text(comp.text), c.width, wraps=wraps)
+    if not wraps and st.rules.get("text-overflow") == "ellipsis":
+        lines = [ellipsised(line, c.width) for line in lines]
     align = st.rules.get("text-align", "left")
     look = st.look
     inner = c if clip is None else c.intersection(clip)
     for i, line in enumerate(lines[: c.height]):
         grid.write(c.x, c.y + i, text_cells(line, look, c.width, align), inner)
+
+
+def ellipsised(line: Text, width: int) -> Text:
+    """A line longer than `width` cut to it with "…" at its end (`text-overflow: ellipsis`)."""
+    if line.cell_len <= width:
+        return line
+    out = line.copy()
+    out.truncate(width, overflow="ellipsis")
+    return out
+
+
+def draw_log(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:
+    """A Log as RichLog draws it: its lines from the scroll offset, a selection's cells on the selection colour."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.Log):
+        return
+    c = lay.content
+    lines = L.log_lines(comp, c.width)
+    top = state.scroll.get(lay.node.name or "", 0)
+    look = st.look
+    inner = c if clip is None else c.intersection(clip)
+    chosen = state.selections.get(lay.node.name or "")
+    pick = Colour.parse("$background") + Colour.parse("$screen-selection-background")
+    for i, line in enumerate(lines[top : top + c.height]):
+        cells = text_cells(line, look, max(c.width, line.cell_len))
+        if chosen is not None and (span := BH.selection_span(*chosen, top + i, line.cell_len)) is not None:
+            for x in range(*span):
+                cells[x] = cells[x]._replace(bg=pick.hex)
+        grid.write(c.x, c.y + i, cells[: c.width], inner)
+
+
+def follow_logs(layout: L.Layout, screen: ScreenState) -> None:
+    """Each log scrolled to its end when lines came that its `follow` follows, its offset kept within its lines.
+
+    RichLog.write()'s scroll_end: a host calls it before drawing (the first draw starts a log at its end).
+    """
+    for lay in layout.laid:
+        comp, name = lay.node.comp, lay.node.name
+        if not isinstance(comp, K.Log) or name is None:
+            continue
+        most = max(0, lay.virtual_height - lay.content.height)
+        offset = screen.scroll.get(name, 0)
+        seen = screen.logs.get(name)
+        if seen is None or comp.buffer.written != seen[0]:
+            follow = BH.log_follow(comp.follow, was_at_bottom=seen is not None and seen[1], first_draw=seen is None)
+            if follow:
+                offset = most
+        offset = max(0, min(offset, most))
+        screen.scroll[name] = offset
+        screen.logs[name] = (comp.buffer.written, offset >= most)
 
 
 def draw_map(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> None:
@@ -878,7 +941,8 @@ def draw_scrollbar(grid: Grid, lay: L.Laid, offset: int, clip: L.Rect | None) ->
     if bar is None:
         return
     size = bar.height
-    virtual, window = lay.virtual_height, lay.content.height
+    window = lay.content.height
+    virtual = max(lay.virtual_height, window)  # Widget.window_virtual_size: a log shorter than its window has no thumb
     back = Colour.parse("$scrollbar-background")
     thumb = Colour.parse("$scrollbar")
     cells = [Look(thumb, back).cell(" ")] * size
@@ -1023,6 +1087,67 @@ class ScreenState:
     hover: tuple[str, int | None] | None = None
     scroll: dict[str, int] = field(default_factory=dict)
     mouse: tuple[int, int] | None = None  # the mouse's cell, while it is over the screen
+    logs: dict[str, tuple[int, bool]] = field(default_factory=dict)  # each log's texts drawn, and at its bottom then
+    selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # (x, line) ends
+    selecting: tuple[str, tuple[int, int], tuple[int, int]] | None = None  # (log, its point, the screen cell) held
+
+
+def selectable_log(layout: L.Layout, x: int, y: int) -> L.Laid | None:
+    """The selectable log whose content holds cell (x, y), topmost, or None."""
+    for lay in layout.at(x, y):
+        if isinstance(lay.node.comp, K.Log) and lay.node.comp.selectable and lay.content.contains(x, y):
+            return lay
+        if lay.node.kind not in {"screen", "modal", "vertical", "horizontal", "scroll"}:
+            return None
+    return None
+
+
+def log_point(lay: L.Laid, x: int, y: int, screen: ScreenState) -> tuple[int, int]:
+    """Screen cell (x, y) as a log's (column, line), the line counted from its first (its scroll added)."""
+    c = lay.content
+    cx = max(0, min(c.width - 1, x - c.x))
+    cy = max(0, min(c.height - 1, y - c.y))
+    return cx, cy + screen.scroll.get(lay.node.name or "", 0)
+
+
+def select_down(layout: L.Layout, screen: ScreenState, x: int, y: int) -> bool:
+    """The mouse went down at (x, y): a selection starts there when it is a selectable log's; whether it is."""
+    lay = selectable_log(layout, x, y)
+    screen.selecting = None if lay is None else (lay.node.name or "", log_point(lay, x, y, screen), (x, y))
+    return lay is not None
+
+
+def select_move(layout: L.Layout, screen: ScreenState, x: int, y: int) -> bool:
+    """The mouse moved to (x, y) while held on a log: its selection runs to there; whether it changed."""
+    if screen.selecting is None:
+        return False
+    name, anchor, _ = screen.selecting
+    lay = layout.of(name)
+    if lay is None:
+        return False
+    span = (anchor, log_point(lay, x, y, screen))
+    if screen.selections.get(name) == span:
+        return False
+    screen.selections[name] = span
+    return True
+
+
+def select_up(layout: L.Layout, screen: ScreenState, x: int, y: int) -> list:
+    """The mouse went up: a drag's text as a TextSelected, a click (no move) clearing the selection there."""
+    if screen.selecting is None:
+        return []
+    name, _, cell = screen.selecting
+    screen.selecting = None
+    lay = layout.of(name)
+    if lay is None or not isinstance(lay.node.comp, K.Log):
+        return []
+    if cell == (x, y):  # a click: Textual clears the selection
+        return [EV.TextSelected(name, "")] if screen.selections.pop(name, None) is not None else []
+    span = screen.selections.get(name)
+    if span is None:
+        return []
+    lines = [line.plain for line in L.log_lines(lay.node.comp, lay.content.width)]
+    return [EV.TextSelected(name, BH.text_selection(lines, *span))]
 
 
 def header_titles(view: K.Root, program: Program) -> tuple[str, str]:
@@ -1069,5 +1194,6 @@ def draw_screen(
         palette=program.PALETTE,
         beneath=beneath,
         mouse=st.mouse,
+        selections=st.selections,
     )
     return draw(layout, state), layout

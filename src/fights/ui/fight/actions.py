@@ -25,73 +25,13 @@ from fights.ui.fight.keys import ACTIONS, DETAILS
 from fights.ui.fight.text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks
 from fights.ui.mapview import standing
 from fights.ui.panels import title_with_key
+from fights.ui.widgets import Selector  # re-exported: F.Selector (moved to ui/widgets.py)
 
 if TYPE_CHECKING:
     from textual import events
     from textual.app import ComposeResult
 
     from fights.fight import FightApp
-
-
-class Selector(Static, can_focus=True):
-    """One choice among several on one line: "Target ◂ Aida Grassi · 2 ▸  1/4 (t)".
-
-    ← and → (focused) or a click on its left or right half step through `items` ([(id, label Text)]); the owner's
-    `changed(id)` hears it.
-    """
-
-    HELP_GROUP = "Turn"
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("left", "step(-1)", "Previous choice", show=False),
-        Binding("right", "step(1)", "Next choice", show=False),
-    ]
-
-    def __init__(self, title: str, key: str, **kw: object) -> None:
-        """Set up the selector titled `title`, with `key` the key that cycles it."""
-        super().__init__(**kw)
-        self.title, self.key = title, key
-        self.items: list[tuple[str, Text]] = []
-        self.index: int | None = None
-        self.changed = lambda _value: None
-
-    @property
-    def value(self) -> str | None:
-        """The id of the current choice, or None."""
-        return self.items[self.index][0] if self.index is not None else None
-
-    def set_items(self, items: list, current: str | None = None) -> None:
-        """The choices, keeping `current` when it is one of them (else the first)."""
-        self.items = items
-        ids = [i for i, _ in items]
-        self.index = ids.index(current) if current in ids else 0 if items else None
-        self.show()
-
-    def show(self) -> None:
-        """Draw the current choice with its position among the items."""
-        t = Text(f"{self.title} ", style="bold")
-        if self.index is None:
-            t.append("none", style="dim")
-        else:
-            t.append("◂ ", style="bold cyan")
-            t.append_text(self.items[self.index][1])
-            t.append(" ▸", style="bold cyan")
-            t.append(f"  {self.index + 1}/{len(self.items)} ({self.key})", style="dim")
-        t.no_wrap, t.overflow = True, "ellipsis"
-        self.update(t)
-
-    def action_step(self, d: int) -> None:
-        """Step `d` choices along (wrapping round) and tell the owner."""
-        if not self.items:
-            return
-        self.index = (self.index + d) % len(self.items)
-        self.show()
-        self.changed(self.value)
-
-    def on_click(self, ev: events.Click) -> None:
-        """A click on the left half steps back, on the right half forward."""
-        off = ev.get_content_offset(self)
-        if off is not None:
-            self.action_step(-1 if off.x < self.size.width // 2 else 1)
 
 
 def charges_text(actor: dict, a: dict) -> str:

@@ -11,7 +11,7 @@
 export const KEPT = ["ctrl+n", "ctrl+t", "ctrl+w", "ctrl+shift+n", "ctrl+shift+t", "ctrl+shift+w", "ctrl+tab"];
 
 /** The keys that would act on the page or the browser unless stopped (the client stops them and sends them on). */
-export const GUARDED = ["f5", "ctrl+r", "ctrl+l", "ctrl+s", "ctrl+p", "ctrl+f", "ctrl+z", "ctrl+y"];
+export const GUARDED = ["f5", "ctrl+r", "ctrl+l", "ctrl+s", "ctrl+p", "ctrl+f", "ctrl+z", "ctrl+y", "ctrl+c"];
 
 const NAMED: Record<string, string> = {
   ArrowLeft: "left",

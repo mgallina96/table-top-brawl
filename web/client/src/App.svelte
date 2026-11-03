@@ -5,6 +5,7 @@
   // knows nothing of components: every cell is the server's.
   import { onMount, tick } from "svelte";
   import Region from "./Region.svelte";
+  import { COPY_FAILED, pageClipboard, writeClipboard } from "./clipboard";
   import { CellGrid, MapCanvas, type Metrics } from "./grid";
   import { MoveCoalescer, cellAt, keyMessage, modifiers } from "./input";
   import { Player } from "./player";
@@ -114,6 +115,10 @@
   async function onMessage(msg: ServerMessage): Promise<void> {
     if (msg.type === "play") {
       play(msg.region, msg.frames, msg.after);
+      return;
+    }
+    if (msg.type === "copy") {
+      if (!(await writeClipboard(msg.text, pageClipboard()))) status = COPY_FAILED;
       return;
     }
     if (msg.type === "error") {
