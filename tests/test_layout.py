@@ -158,8 +158,10 @@ RAW_TICKS = ("Checkbox(", "SelectionList(", "SelectionList[", "RadioButton(", "R
 
 def test_ticks_are_drawn_as_brackets():
     """Every checkbox and selection list is fights.ui.ticks's Tick / TickList ([x] / [ ]): Textual's own draw an X that
-    is always there, on or off, and only recolour it."""
-    raw = [f"{f.relative_to(PACKAGE)}: {s}" for f in sorted(PACKAGE.rglob("*.py")) if f.name != "ticks.py"
+    is always there, on or off, and only recolour it. fights.present is left out: its kit's SelectionList is plain
+    data (it imports no Textual), drawn as a TickList by the adapter."""
+    raw = [f"{f.relative_to(PACKAGE)}: {s}" for f in sorted(PACKAGE.rglob("*.py"))
+           if f.name != "ticks.py" and "present" not in f.relative_to(PACKAGE).parts
            for s in RAW_TICKS if s in f.read_text(encoding="utf-8").replace("class Tick(Checkbox)", "")]
     assert raw == []
 

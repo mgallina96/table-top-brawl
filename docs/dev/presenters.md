@@ -35,7 +35,7 @@ so, and the recipe for moving a screen.
 ## Keys and focus
 
 - **Bindings are data**: `keys.Binding` has Textual's fields (`key`, `action`, `description`, `show`, `priority`,
-  `key_display`, `tooltip`) and `parse_key()`, so the manual's generator and `App.get_key_display()` read one as
+  `key_display`, `tooltip`) and `parse_key()`, so the manual's generator and Textual's App.get_key_display() read one as
   they read Textual's. An action is `action_<name>` on the presenter with literal arguments (`count(1)`,
   `focus_panel('menu')`); `quit` and `keys` belong to the program.
 - **`route()`** is Textual's order for hosts without Textual: the priority bindings (the program's, then the
@@ -65,8 +65,8 @@ widget and `behave` with the same keys and compare after each one. A new behavio
 - **Redraw by id**: after each event the view is built again and compared component by component; a widget is
   touched only where its component changed, and a value the widget already has is never set back (so a highlight the
   user just moved isn't fought). A structural change is a new screen, never a remount inside one.
-- Native messages become events: `OptionHighlighted` and `SelectionHighlighted` are `Highlighted`, `OptionSelected`
-  is `Selected`, `SelectedChanged` is a `Toggled` per option that differs from the view, `Button.Pressed` is
+- Native messages become events: OptionHighlighted and SelectionHighlighted are `Highlighted`, OptionSelected
+  is `Selected`, SelectedChanged is a `Toggled` per option that differs from the view, `Button.Pressed` is
   `Pressed`, a focus change is recorded quietly. Timers go through `app.set_timer` (so `ManualTimers` still holds
   them), workers are thread workers of the screen.
 - `PresenterApp` runs a `Program`; `StartApp` keeps its constructor, `run()` returning a `Choice`, `app.ready`,
