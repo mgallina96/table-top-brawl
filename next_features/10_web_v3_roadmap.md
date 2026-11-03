@@ -132,7 +132,7 @@ implementers at `-n 8` at most).
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
 | start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
-| fight, pickers, slots | the fight screen (wave 4 part 2); pickers, slots, dialogs: no | the fight screen: cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03) | no (the logic shared: the 415 `tui_fight` tests run it) | yes (a turn in Chromium) | see "Wave 4" |
+| fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); pickers, slots, other dialogs: no | the fight screen: cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03); part 3's dialogs signed off (2026-11-03) | no (the logic shared: the 415 `tui_fight` tests run it) | yes (a turn in Chromium) | see "Wave 4" |
 | campaign, party | | | | | |
 | tournament, match | | | | | |
 | world, place, peace, trade, talk, journal, saves | | | | | |
