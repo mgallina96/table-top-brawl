@@ -1,0 +1,471 @@
+"""The fight screen on a presenter: FightPresenter (FightLogic with the kit's parts) and FightProgram.
+
+`FightPresenter` is `FightLogic` (fights.present.fight.logic, the logic FightApp runs in Textual) with the host's
+side done through the presenter's context: its parts (fights.present.fight.parts) stand for the widgets, its view
+lays them out as FightApp's compose() and CSS do with screen_layout()'s sizes, the AI's pick is the context's worker
+`ai`, the delay before an auto turn its timer `auto`, `s` and ctrl+c copy through it. The dialogs (placement, the
+sides, the roster, the add-object screen, the target list, the scene tags, the map picker) aren't presenters yet:
+the fight says so, and placement and the map picker fall back to auto-placement and the map given.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, ClassVar
+
+from rich.text import Text
+
+from fights.engine.fightfiles import DELAY
+from fights.present import events as EV
+from fights.present import keys as KY
+from fights.present import kit as K
+from fights.present.fight import keys as FK
+from fights.present.fight.layout import DETAIL_STACKED
+from fights.present.fight.log import STRIP_KEEP
+from fights.present.fight.logic import FightLogic
+from fights.present.fight.parts import ButtonPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
+from fights.present.map.state import MapState
+from fights.present.presenter import WARNING, Presenter, Program
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from fights.present.fight.setup import FightSetup
+
+SIZE = (160, 45)  # the screen's size until the host says (Resized)
+NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # a dialog the presenter has no screen for
+HOME_FROM = ("side", "detailbox", "log", "targets", "pool", "compel")  # Esc goes back to the actions from these
+PROGRAM_KEYS = ("keys", "quit")  # the General group's actions that are the program's (FightProgram.BINDINGS)
+TITLE = "Brawl"
+
+
+class _Timer:
+    """A pending `later()` call: stop() cancels its timer on the context."""
+
+    def __init__(self, fight: FightPresenter, name: str) -> None:
+        """The timer `name` of `fight`."""
+        self.fight, self.name = fight, name
+
+    def stop(self) -> None:
+        """It won't be called."""
+        if self.fight.timers.pop(self.name, None) is not None and self.fight.ctx is not None:
+            self.fight.ctx.cancel(self.name)
+
+
+def pane_style(width: str, height: str, border: str, padding: str) -> dict[str, str]:
+    """A bordered pane's style (FightApp.CSS's rules for it)."""
+    return {"width": width, "height": height, "border": f"round {border}", "padding": padding}
+
+
+class FightPresenter(FightLogic, Presenter):
+    """The fight screen as a presenter (see the module's docstring): FightApp's logic, drawn by any presenter host."""
+
+    BINDINGS: ClassVar[list[KY.Binding]] = [
+        b for _, group in FK.KEY_GROUPS for b in group if b.action not in PROGRAM_KEYS
+    ] + [KY.Binding("ctrl+q", "quit", "Quit", priority=True)]
+    PANELS = FK.FIGHT_PANELS
+    HELP_GROUP = None
+
+    def __init__(self, setup: FightSetup, size: tuple[int, int] = SIZE) -> None:
+        """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise."""
+        Presenter.__init__(self)
+        args = dict(**setup)
+        if args["delay"] is None:
+            args["delay"] = DELAY
+        self.size = size
+        self.sub_title = ""
+        self.sizes: dict = {}
+        self.started = False
+        self.is_running = True
+        self.timers: dict[str, Callable[[], None]] = {}
+        self.workers: dict[str, Callable[[object], None]] = {}
+        self.tooltip: str | None = None
+        state = self.add_map("map", MapState("map"))
+        self.parts = {
+            "targets": SelectorPart(self, "targets", "Target", "t"),
+            "pool": SelectorPart(self, "pool", "Object", "o"),
+            "compel": SelectorPart(self, "compel", "Compel", "c"),
+            "actions": ListPart(self, "actions"),
+            "act": ButtonPart(self, "act"),
+            "dry": ButtonPart(self, "dry"),
+            "detail": StaticPart(self, "detail"),
+            "detailbox": StaticPart(self, "detailbox"),
+            "side": StaticPart(self, "side"),
+            "status": StaticPart(self, "status"),
+            "stripnote": StaticPart(self, "stripnote"),
+            "log": LogPart(self, "log"),
+            "strip": LogPart(self, "strip", max_lines=2 * STRIP_KEEP),
+            "map": MapPart(self, "map", state),
+        }
+        self.parts["strip"].display = False
+        self.parts["stripnote"].display = False
+        self.setup_fight(**args)
+
+    # ------------------------------------------------------------------ the host's side
+
+    def part(self, pid: str) -> object | None:
+        """The part drawn under `pid` (fights.present.fight.parts), None for an id the screen has none of."""
+        return self.parts.get(pid)
+
+    def panes_up(self) -> bool:
+        """The parts are there once a host has the presenter (and until the fight is quit)."""
+        return self.ctx is not None and self.is_running
+
+    def has_focus(self, pid: str) -> bool:
+        """The part `pid` has the focus."""
+        return self.focused == pid
+
+    def screen_size(self) -> tuple[int, int]:
+        """The screen's (columns, rows)."""
+        return tuple(self.size or SIZE)  # type: ignore[return-value]
+
+    def apply_layout(self, sizes: dict) -> None:
+        """screen_layout()'s sizes, kept for the view."""
+        self.sizes = dict(sizes)
+
+    def show_expanded(self, *, on: bool) -> None:
+        """The big map in or out (the view reads `expanded`)."""
+
+    def show_sub_title(self, text: str) -> None:
+        """The header's sub-title."""
+        self.sub_title = text
+
+    def after_refresh(self, fn: Callable[[], None]) -> None:
+        """`fn()` now: the view is built from the state after every event."""
+        fn()
+
+    def later(self, seconds: float, name: str, fn: Callable[[], None]) -> _Timer:
+        """`fn()` in `seconds`: the context's timer `name` (one per name: a new one replaces it)."""
+        self.timers[name] = fn
+        if self.ctx is not None:
+            self.ctx.set_timer(seconds, name)
+        return _Timer(self, name)
+
+    def in_worker(self, name: str, job: Callable[[], object], done: Callable[[object], None]) -> None:
+        """`job()` as the context's worker `name`; `done(result)` when its WorkerDone comes."""
+        self.workers[name] = done
+        if self.ctx is not None:
+            self.ctx.run_worker(job, name)
+
+    def dark_theme(self) -> bool:
+        """The hosts draw textual-dark."""
+        return True
+
+    def copy_text(self, text: str) -> None:
+        """`text` to the clipboard, through the context."""
+        if self.ctx is not None:
+            self.ctx.copy(text)
+
+    def not_here(self, what: str) -> None:
+        """Say that a screen of the fight isn't on presenters yet."""
+        self.notify(NOT_HERE.format(what), severity=WARNING)
+
+    def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:  # noqa: ARG002  the host's signature
+        """No placement screen yet: everyone in `ids` is placed automatically (`done()`), and the fight says so."""
+        self.not_here("Placement")
+        done()
+
+    def open_scene_tags(self, done: Callable[[str | None], None]) -> None:  # noqa: ARG002  the host's signature
+        """No scene tags dialog yet."""
+        self.not_here("The scene tags dialog")
+
+    def open_target_pick(self, done: Callable[[str | None], None]) -> None:  # noqa: ARG002  the host's signature
+        """No target list yet (t steps through the targets)."""
+        self.not_here("The target list")
+
+    def open_sides(self, done: Callable[[], None]) -> None:  # noqa: ARG002  the host's signature
+        """No sides screen yet."""
+        self.not_here("The sides screen")
+
+    def open_spawn(self) -> None:
+        """No add-object screen yet."""
+        self.not_here("The add-object screen")
+
+    def open_roster(self) -> None:
+        """No roster screen yet."""
+        self.not_here("The roster screen")
+
+    # ------------------------------------------------------------------ the start and the end
+
+    def mounted(self) -> None:
+        """The screen is up: the map given (no map picker yet: the arena when none is), then the fight's start."""
+        if self.started:
+            return
+        self.started = True
+        if self.map_catalog is not None:
+            self.use_map(self.map_path)
+        self.fit_map()
+        self.start()
+
+    def close(self) -> None:
+        """The fight is left: the round so far to the narration log, the log file closed, its timers dropped."""
+        self.log_strip.narration.write()
+        if self.log_file:
+            self.log_file.close()
+            self.log_file = None
+        for name in list(self.timers):
+            _Timer(self, name).stop()
+        self.is_running = False
+
+    def action_quit(self) -> None:
+        """ctrl+q: the fight closed, the program ends (the start menu comes back on the web's play loop)."""
+        self.close()
+        if self.ctx is not None:
+            self.ctx.exit(None)
+
+    def action_keys(self) -> None:
+        """`?`: the keys screen."""
+        if self.ctx is not None:
+            self.ctx.show_keys()
+
+    def action_copy_log(self) -> None:
+        """ctrl+c copies the text selected in the log (it never quits: that's ctrl+q)."""
+        text = self.text_selected.get("log", "")
+        if text:
+            self.copy_text(text)
+            self.notify("Copied")
+        else:
+            self.notify("Select some log text to copy (ctrl+q quits)")
+
+    def action_focus_pane(self, wid: str) -> None:
+        """A panel key: the pane `wid` focused (`log|strip`: whichever is shown), or a warning it isn't shown."""
+        self.action_focus_panel(wid)
+
+    def action_home_pane(self) -> None:
+        """Esc: back to the action list from the fighters, the details, the log and the one-line choices."""
+        if self.focused in HOME_FROM:
+            self.focused = "actions"
+
+    # ------------------------------------------------------------------ events
+
+    def handle(self, event: EV.Event) -> bool:
+        """The base's handling; a new size lays the screen out again."""
+        taken = super().handle(event)
+        if isinstance(event, EV.Resized) and self.started:
+            self.fit_map()
+        return taken
+
+    def press(self, key: str) -> bool:
+        """A key (the host has called input_seen() first); Esc is the presenter's only from the panes it leaves."""
+        if key == KY.ESCAPE and self.focused not in HOME_FROM:
+            return False
+        return super().press(key)
+
+    def on_highlighted(self, event: EV.Highlighted) -> None:
+        """The action list's highlight moved: the action selected (TurnPanel.highlighted())."""
+        if event.target == "actions":
+            lst = self.parts["actions"]
+            lst.highlighted = event.index
+            self.actions.highlighted(event.option)
+
+    def on_selected(self, event: EV.Selected) -> None:
+        """Enter on an action: on to the object or compel choice when it needs one."""
+        if event.target == "actions":
+            self.actions.selected()
+
+    def on_changed(self, event: EV.Changed) -> None:
+        """A selector stepped (left / right, a click on a half)."""
+        part = self.parts.get(event.target)
+        if isinstance(part, SelectorPart):
+            part.pick(event.value)
+
+    def on_pressed(self, event: EV.Pressed) -> None:
+        """Act or Dry run pressed."""
+        self.actions.pressed(event.target)
+
+    def on_timer(self, event: EV.Timer) -> None:
+        """A `later()` timer fell due: its call."""
+        fn = self.timers.pop(event.name, None)
+        if fn is not None:
+            fn()
+
+    def on_worker_done(self, event: EV.WorkerDone) -> None:
+        """A worker ended: its `done()` with the result (an error as the result: the AI's job reports its own)."""
+        done = self.workers.pop(event.name, None)
+        if done is not None:
+            done(event.error if event.error is not None else event.result)
+
+    def on_map(self, event: EV.MapEvent) -> None:
+        """The map's events as MapView's callbacks (Board's): a pick, Esc, a fighter clicked, the hover."""
+        m = self.parts["map"]
+        match event:
+            case EV.MapPicked(_, cell):
+                m.pick(cell)
+            case EV.MapCleared():
+                m.clear()
+            case EV.FighterClicked(_, cell):
+                if m.pick_fighter is not None:
+                    m.pick_fighter(cell)
+            case EV.CellHovered(_, cell):
+                self.tooltip = m.describe(cell) if m.describe is not None and cell is not None else None
+
+    @property
+    def focused(self) -> str | None:
+        """The id of the focused component."""
+        return Presenter.focused.fget(self)  # type: ignore[union-attr]
+
+    @focused.setter
+    def focused(self, target: str | None) -> None:
+        """The focus moved; leaving the map ends picking the away cell (Board.map_blurred()) and redraws it."""
+        old = Presenter.focused.fget(self)  # type: ignore[union-attr]
+        Presenter.focused.fset(self, target)  # type: ignore[union-attr]
+        parts = getattr(self, "parts", None)
+        if parts is None or old == target or "map" not in (old, target):
+            return
+        if old == "map":
+            parts["map"].blurred()
+        parts["map"].redraw()
+
+    # ------------------------------------------------------------------ the view
+
+    def view(self) -> K.Root:
+        """The fight screen: the header, the roster, the map and its strip, the turn panel, the details, the log."""
+        sizes = self.sizes or self.layout()
+        big = self.expanded
+        hide = {"display": "none"} if big else {}
+        p = self.parts
+        side = K.Pane(
+            title=str(p["side"].border_title),
+            body=(K.Static(p["status"].text, id="status", style={"width": "1fr", "height": "auto"}),),
+            id="side",
+            scroll=True,
+            style={
+                **pane_style(str(sizes["side"]), "1fr", "$secondary", "0 0 0 1"),
+                "scrollbar-gutter": "stable",
+                "scrollbar-size-vertical": "1",
+                **hide,
+            },
+        )
+        right = K.Column(
+            self.map_pane(sizes),
+            self.strip(),
+            K.Static(
+                p["stripnote"].text,
+                id="stripnote",
+                style={"height": "1", "color": "$warning", "padding": "0 1"}
+                | ({} if p["stripnote"].display else {"display": "none"}),
+            ),
+            self.work(sizes, hide),
+            id="right",
+            style={"width": "1fr", "height": "1fr"},
+        )
+        log = K.Pane(
+            title=FK.LOG.title,
+            key=FK.LOG.key,
+            body=(K.Log(buffer=p["log"].buffer, wrap=True, selectable=True, id="log", style={"height": "1fr"}),),
+            id="logpane",
+            style={**pane_style("1fr", str(sizes["log"]), "$secondary", "0"), "scrollbar-size-vertical": "1", **hide},
+        )
+        return K.Root(
+            K.Header(title=TITLE, sub_title=self.sub_title),
+            K.Row(side, right, id="main", style={"height": "1fr"}),
+            log,
+            K.Footer(),
+        )
+
+    def map_pane(self, sizes: dict) -> K.Pane:
+        """The map pane: the map's cells (a kit Map over the MapState), its legend and off-screen line under them."""
+        m = self.parts["map"]
+        m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
+        lines = m.text.split("\n", allow_blank=True) if m.text.plain else []
+        n = m.grid_lines or len(lines)
+        overview = bool(m.overview and self.focused == "map")
+        px, py = (0, 0) if overview or m.frame is None else m.pad
+        grid = [line[px:] for line in lines[py:n]]
+        foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
+        shown = m.display and (self.expanded or self.pane_shown())
+        height = "1fr" if self.expanded else str(sizes["map"])
+        return K.Pane(
+            title=str(m.border_title),
+            subtitle=str(m.border_subtitle or ""),
+            body=(
+                K.Map(
+                    text=Text("\n").join(grid),
+                    cell_width=1 if overview else 2,
+                    offset=(px, py),
+                    tooltip=self.tooltip,
+                    id="map",
+                    style={"height": str(max(1, n))},
+                ),
+                K.Static(foot, id="mapfoot", style={"height": "auto"}),
+            ),
+            id="mappane",
+            style={**pane_style("1fr", height, "$primary", "0 1"), **({} if shown else {"display": "none"})},
+        )
+
+    def strip(self) -> K.Pane:
+        """The big map's log strip (shown under the expanded map at its size, b)."""
+        s = self.parts["strip"]
+        shown = s.display and self.expanded
+        return K.Pane(
+            title=FK.LOG.title,
+            key=FK.LOG.key,
+            body=(K.Log(buffer=s.buffer, wrap=True, id="strip", style={"height": "1fr"}),),
+            id="strippane",
+            style={
+                "height": str(s.rows or 5),
+                "background": "$surface",
+                "padding": "0 1",
+                "border-top": "solid $secondary",
+                **({} if shown else {"display": "none"}),
+            },
+            classes="",
+        )
+
+    def work(self, sizes: dict, hide: dict) -> K.Component:
+        """The work row: the turn panel beside the details (under it in a narrow column)."""
+        p = self.parts
+        stacked = sizes.get("stacked", False)
+        acts = p["actions"]
+        turn = K.Column(
+            p["targets"].component(),
+            K.Pane(
+                title=str(acts.border_title),
+                subtitle=str(acts.border_subtitle or ""),
+                body=(
+                    K.OptionList(
+                        options=tuple(acts.options),
+                        highlighted=acts.highlighted,
+                        id="actions",
+                        style={"text-wrap": "nowrap", "text-overflow": "ellipsis"},
+                    ),
+                ),
+                style={"height": "1fr", "min-height": "5", "border": "round $primary"},
+            ),
+            p["pool"].component(),
+            p["compel"].component(),
+            K.Row(
+                K.Button(label="Act x", variant="success", id="act"),
+                K.Button(label="Dry run d", variant="primary", id="dry"),
+                id="controls",
+                style={"display": "none"},
+            ),
+            id="turn",
+            style={"width": "1fr" if stacked else str(sizes["turn"]), "height": "1fr"},
+        )
+        box = K.Pane(
+            title=str(p["detailbox"].border_title),
+            body=(K.Static(p["detail"].text, id="detail"),),
+            id="detailbox",
+            scroll=True,
+            style={
+                **pane_style("1fr", f"{int(100 * DETAIL_STACKED)}%" if stacked else "1fr", "$secondary", "0 1"),
+                "scrollbar-size-vertical": "1",
+            },
+        )
+        style = {"height": "1fr", **hide}
+        return K.Column(turn, box, id="work", style=style) if stacked else K.Row(turn, box, id="work", style=style)
+
+
+class FightProgram(Program):
+    """A host's program of one fight: the fight screen first; it ends when the fight is quit (ctrl+q)."""
+
+    TITLE = TITLE
+    BINDINGS = (KY.Binding("question_mark", "keys", "Keys", priority=True),)
+
+    def __init__(self, setup: FightSetup) -> None:
+        """The program of the fight `setup` (FightSetup)."""
+        self.setup = setup
+
+    def first(self) -> FightPresenter:
+        """The fight screen."""
+        return FightPresenter(self.setup)

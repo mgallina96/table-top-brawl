@@ -19,8 +19,9 @@ FIGHT_PANELS = (ACTIONS, MAP, SIDE, DETAILS, LOG)
 
 
 # The fight screen's keys, by what they are for (the keys screen, ?, lists them in this order). FightApp.BINDINGS is
-# this table flattened (as Textual's: fights.fight.KEY_GROUPS): a new key goes in a group here (tests/test_fight.py checks it). Only the keys of every turn
-# are shown in the footer; MapView and the modal screens name their own group with HELP_GROUP.
+# this table flattened (as Textual's: fights.fight.KEY_GROUPS): a new key goes in a group here (tests/test_fight.py
+# checks it). Only the keys of every turn are shown in the footer; MapView and the modal screens name their own group
+# with HELP_GROUP.
 KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
     (
         "General",

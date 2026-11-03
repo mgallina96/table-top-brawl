@@ -315,6 +315,7 @@ class Board:
         if frame is not None:
             px, py = (0, 0) if overview else view.pad
             text = framed(text, px, py, frame[1])
+        view.grid_lines = text.plain.count("\n") + 1  # the map's own lines (a presenter's host draws them as cells)
         width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.fight.grid["w"]), 24)
         self._map_legend(text, chars, actor, width, frame, level=view.level)
         self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
@@ -757,9 +758,9 @@ class Board:
         full legend and the off-screen line come out of its rows). True when the window changed.
         """
         view = self.fight.board.map_view()
-        if view is None or view.grid is None or view.window is None or not self.fight.size.width:
+        if view is None or view.grid is None or view.window is None or not self.fight.screen_size()[0]:
             return False
-        w, h = self.fight.size.width, self.fight.size.height
+        w, h = self.fight.screen_size()
         before = (view.window.key(), view.frame, view.pad, view.ruler)
         rw = int(
             self.fight.rulers and self.fight.board.ruler_room()
