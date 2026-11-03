@@ -82,11 +82,84 @@ DEFAULTS: dict[str, dict[str, str]] = {
     },
 }
 DEFAULTS["selection"] = DEFAULTS["options"] | {"text-wrap": "nowrap"}
+COMPACT = {"border-top": "none", "border-bottom": "none"}  # a compact button's edges
 DEFAULTS["map"] = {}
 DEFAULTS["log"] = {"overflow-y": "scroll", "background": "$surface", "color": "$foreground"}  # RichLog's
 DEFAULTS["grid"] = {"width": "1fr", "height": "1fr", "layout": "grid"}
-CONTAINERS = frozenset({"screen", "modal", "vertical", "horizontal", "scroll", "grid"})
+# the editor's widgets (`web-editor-records`), each as the widgets Textual composes it of
+DEFAULTS["tree"] = {"background": "$surface", "color": "$foreground", "overflow-y": "auto"}  # Tree (a ScrollView)
+DEFAULTS["tabbed"] = {"height": "auto", "layout": "vertical"}  # TabbedContent
+DEFAULTS["tabbar"] = {"dock": "top", "width": "100%", "height": "2"}  # its ContentTabs (Tabs, and each Tab)
+DEFAULTS["switcher"] = {"height": "auto", "layout": "vertical"}  # ContentSwitcher (a TabbedContent's too)
+DEFAULTS["tabpane"] = {"height": "auto", "layout": "vertical"}  # TabPane
+DEFAULTS["collapsible"] = {
+    "width": "1fr",
+    "height": "auto",
+    "layout": "vertical",
+    "background": "$surface",
+    "border-top": "hkey $background",
+    "padding": "0 0 1 1",
+}
+DEFAULTS["ctitle"] = {"width": "auto", "height": "auto", "padding": "0 1"}  # CollapsibleTitle
+DEFAULTS["contents"] = {"width": "100%", "height": "auto", "layout": "vertical", "padding": "1 0 0 3"}
+DEFAULTS["select"] = {"height": "auto", "layout": "vertical", "color": "$foreground"}
+DEFAULTS["selcur"] = {  # SelectCurrent (a Horizontal)
+    "border": "tall $border-blurred",
+    "color": "$foreground",
+    "background": "$surface",
+    "width": "1fr",
+    "height": "auto",
+    "layout": "horizontal",
+    "padding": "0 2",
+}
+DEFAULTS["sellabel"] = {"width": "1fr", "height": "auto", "color": "$foreground 50%"}  # SelectCurrent Static#label
+DEFAULTS["selarrow"] = {  # SelectCurrent .arrow
+    "box-sizing": "content-box",
+    "width": "1",
+    "height": "1",
+    "padding": "0 0 0 1",
+    "color": "$foreground 50%",
+}
+DEFAULTS["overlay"] = DEFAULTS["options"] | {"border": "tall $border-blurred", "max-height": "12"}  # SelectOverlay
+DEFAULTS["checkbox"] = {  # ToggleButton (the editor's Tick)
+    "width": "auto",
+    "height": "auto",
+    "border": "tall $border-blurred",
+    "padding": "0 1",
+    "background": "$surface",
+    "text-wrap": "nowrap",
+    "text-overflow": "ellipsis",
+}
+DEFAULTS["code"] = {  # TextArea
+    "width": "1fr",
+    "height": "1fr",
+    "border": "tall $border-blurred",
+    "padding": "0 1",
+    "color": "$foreground",
+    "background": "$surface",
+}
+DEFAULTS["native"] = {"height": "auto"}  # what a host without Textual shows for a native slot: its text
+CONTAINERS = frozenset(
+    {
+        "screen",
+        "modal",
+        "vertical",
+        "horizontal",
+        "scroll",
+        "grid",
+        "tabbed",
+        "switcher",
+        "tabpane",
+        "collapsible",
+        "contents",
+        "select",
+        "selcur",
+    }
+)
 FOCUS_KINDS = frozenset({"button", "options", "selection", "input", "scroll", "log"})
+TREE_GUIDE = 4  # Tree.guide_depth: the cells of each level's guide
+TREE_ICON = 2  # "▶ " / "▼ " before an expandable node's label
+SELECT_OVERLAY_TOP = 3  # an open choice's overlay starts under its SelectCurrent (a tall border's three rows)
 EDGES = ("top", "right", "bottom", "left")
 NO_SPACING = (0, 0, 0, 0)
 FRACTION_ONE = Fraction(1)
@@ -347,6 +420,7 @@ class Node:
     children: list[Node] = field(default_factory=list)
     name: str | None = None  # the id it is found by (the component's, or "header" / "footer")
     pane: K.Pane | None = None  # the pane it draws as (a list pane's list, a pane's container)
+    part: str = ""  # a widget Textual composes the component of (its `comp`'s): "tabbar", "ctitle", "sellabel", ...
 
     @property
     def is_container(self) -> bool:
@@ -388,14 +462,33 @@ class Node:
             return max(text_width(o.label) for o in comp.options) + 2 + self.left_gutter
         if isinstance(comp, K.Map):  # a MapView is a Static showing its text after the padding
             return comp.offset[0] + text_width(comp.text)
+        if (width := self.editor_content_width()) is not None:
+            return width
         return container[0]
+
+    def editor_content_width(self) -> int | None:  # noqa: PLR0911  one answer per part
+        """The optimal content width of an editor widget's part, or None (not one, or it fills its container)."""
+        comp = self.comp
+        if self.kind == "ctitle" and isinstance(comp, K.Collapsible):
+            return Text(f"▶ {comp.title}").cell_len
+        if self.kind == "checkbox" and isinstance(comp, K.Checkbox):
+            return 3 + (2 + Text(comp.label).cell_len if comp.label else 0)
+        if self.kind == "sellabel" and isinstance(comp, K.Select):
+            return Text(comp.label).cell_len
+        if self.kind == "selarrow":
+            return 1
+        if self.kind == "tree" and isinstance(comp, K.Tree):
+            return max((tree_line_width(n, depth) for n, depth in tree_depths(comp)), default=0)
+        if self.kind == "native" and isinstance(comp, K.Native):
+            return text_width(comp.text)
+        return None
 
     @property
     def left_gutter(self) -> int:
         """A selection list's box and its space before each option (OptionList._get_left_gutter_width())."""
         return 4 if self.kind == "selection" else 0
 
-    def content_height(self, container: tuple[int, int], width: int) -> int:  # noqa: PLR0911  one per kind
+    def content_height(self, container: tuple[int, int], width: int) -> int:  # noqa: PLR0911, PLR0912  one per kind
         """Its content height for `width` (Widget.get_content_height)."""
         if not width:
             return 0
@@ -417,13 +510,21 @@ class Node:
             return len(comp.label.splitlines()) or 1
         if isinstance(comp, K.OptionList):
             return sum(len(self.option_lines(o, width - 2)) for o in comp.options)
-        if self.kind in {"header", "footer", "input"}:
+        if self.kind in {"header", "footer", "input", "checkbox", "selarrow", "ctitle"}:
             return 1
+        if self.kind == "sellabel" and isinstance(comp, K.Select):
+            return len(wrap(Text(comp.label), width))
+        if self.kind == "tree" and isinstance(comp, K.Tree):
+            return len(comp.lines())
+        if self.kind == "native" and isinstance(comp, K.Native):
+            return len(wrap(as_text(comp.text), width))
+        if self.kind == "code" and isinstance(comp, K.CodeEditor):
+            return comp.text.count("\n") + 1
         return 0
 
     def option_lines(self, option: K.Option, width: int) -> list[Text]:
         """An option's label as lines at `width` cells (its box's room taken off for a selection list)."""
-        width -= self.left_gutter
+        width -= self.left_gutter + (2 if self.kind == "overlay" else 0)  # SelectOverlay: each option padded 0 1
         return wrap(as_text(option.label), width, wraps=self.styles.wraps)
 
     @property
@@ -493,6 +594,7 @@ class Node:
         gw, gh = g[1] + g[3], g[0] + g[2]
         margin = st.margin
         mw, mh = margin[1] + margin[3], margin[0] + margin[2]
+        content_box = st.get("box-sizing") == "content-box"  # a size without its border and padding
         width_s = st.width
         if not greedy and width_s is not None and width_s.is_fraction:
             width_s = Scalar(0, "auto")
@@ -505,7 +607,9 @@ class Node:
             if content_w < content_container[0] and self.has_relative_children_width:
                 content_w = Fraction(content_container[0])
         else:
-            content_w = width_s.resolve((container[0] - mw, container[1] - mh), width_fraction) - gw
+            content_w = width_s.resolve((container[0] - mw, container[1] - mh), width_fraction) - (
+                0 if content_box else gw
+            )
         if min_w is not None:
             content_w = max(content_w, min_w, Fraction(0))
         if max_w is not None and not (
@@ -525,7 +629,9 @@ class Node:
             if content_h < content_container[1] and self.has_relative_children_height:
                 content_h = Fraction(content_container[1])
         else:
-            content_h = height_s.resolve((container[0] - mw, container[1] - mh), height_fraction) - gh
+            content_h = height_s.resolve((container[0] - mw, container[1] - mh), height_fraction) - (
+                0 if content_box else gh
+            )
         if min_h is not None:
             content_h = max(content_h, min_h, Fraction(0))
         if max_h is not None and not (
@@ -859,7 +965,77 @@ def node_kind(c: K.Component) -> str | None:  # noqa: PLR0911, PLR0912  one case
             return "map"
         case K.Log():
             return "log"
-    return None
+    return EDITOR_KINDS.get(type(c))
+
+
+EDITOR_KINDS: dict[type, str] = {
+    K.Tree: "tree",
+    K.Tabs: "tabbed",
+    K.Switcher: "switcher",
+    K.Collapsible: "collapsible",
+    K.Select: "select",
+    K.Checkbox: "checkbox",
+    K.CodeEditor: "code",
+    K.Native: "native",
+}
+
+
+def tree_depths(tree: K.Tree) -> list[tuple[K.TreeNode, int]]:
+    """The shown nodes of `tree` in order, each with its depth (0: a top node)."""
+    out: list[tuple[K.TreeNode, int]] = []
+
+    def visit(nodes: tuple[K.TreeNode, ...], depth: int) -> None:
+        for n in nodes:
+            out.append((n, depth))
+            if n.expanded and n.can_expand:
+                visit(n.children, depth + 1)
+
+    visit(tree.nodes, 0)
+    return out
+
+
+def tree_line_width(node: K.TreeNode, depth: int) -> int:
+    """A tree line's cells: its guides, the open / closed icon, its label (Tree.get_label_width plus the guides)."""
+    return depth * TREE_GUIDE + (TREE_ICON if node.can_expand else 0) + as_text(node.label).cell_len
+
+
+def part(kind: str, comp: K.Component, rules: dict[str, str], children: list[Node] | None = None) -> Node:
+    """A widget a component is composed of (its `comp` the component, no name)."""
+    return Node(kind, comp, Styles(rules), children or [], part=kind)
+
+
+def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
+    """The node of an editor component and the widgets Textual composes it of (its parts)."""
+    rules = DEFAULTS[kind] | star | c.style
+    node = Node(kind, c, Styles(rules), name=c.id)
+    hidden = {"display": "none"}
+    if isinstance(c, K.Tabs):
+        panes = []
+        for p in c.panes:
+            pane = Node("tabpane", c, Styles(DEFAULTS["tabpane"] | ({} if p.id == c.active_id else hidden)), name=p.id)
+            pane.part = "tabpane"
+            pane.children = [n for n in (build(x, star) for x in p.body) if n is not None]
+            panes.append(pane)
+        node.children = [part("tabbar", c, DEFAULTS["tabbar"]), part("switcher", c, DEFAULTS["switcher"], panes)]
+    elif isinstance(c, K.Switcher):
+        for x in c.body:
+            if (n := build(x, star)) is not None:
+                if x.id != c.current:
+                    n.styles = Styles(n.styles.rules | hidden)
+                node.children.append(n)
+    elif isinstance(c, K.Collapsible):
+        contents = DEFAULTS["contents"] | c.parts.get("contents", {}) | (hidden if c.collapsed else {})
+        body = [n for n in (build(x, star) for x in c.body) if n is not None]
+        node.children = [part("ctitle", c, DEFAULTS["ctitle"]), part("contents", c, contents, body)]
+    elif isinstance(c, K.Select):
+        label = DEFAULTS["sellabel"] | c.parts.get("label", {})
+        if c.value != K.BLANK:
+            label |= {"color": "$foreground"} | c.parts.get("label-value", {})
+        current = part(
+            "selcur", c, DEFAULTS["selcur"], [part("sellabel", c, label), part("selarrow", c, DEFAULTS["selarrow"])]
+        )
+        node.children = [current]
+    return node
 
 
 def log_lines(comp: K.Log, width: int) -> list[Text]:
@@ -882,7 +1058,11 @@ def build(c: K.Component, host: dict[str, str] | None = None) -> Node | None:
         kind = node_kind(inner) or "options"
         rules = DEFAULTS[kind] | star | (PANE_STYLE if "pane" in c.classes.split() else {}) | inner.style
         return Node(kind, inner, Styles(rules), name=inner.id, pane=c)
+    if type(c) in EDITOR_KINDS:
+        return build_editor(c, kind, star)
     rules = DEFAULTS[kind] | star
+    if isinstance(c, K.Button) and c.compact:
+        rules |= COMPACT  # `border: none !important`
     if isinstance(c, K.Pane) and "pane" in c.classes.split():
         rules |= PANE_STYLE
     rules |= c.style
@@ -902,6 +1082,7 @@ class Laid:
     scrollbar: Rect | None = None  # the vertical scrollbar's column, when it shows
     virtual_height: int = 0  # the lines it holds (a list's, a scroll pane's), for its scrollbar
     clip: Rect | None = None  # the part of the screen it may draw on (its scrolling ancestors' content)
+    over: Node | None = None  # what it is drawn over (an overlay's choice): its colours compose over that's
 
 
 @dataclass
@@ -939,6 +1120,8 @@ def scroll_height(node: Node, width: int, height: int) -> int:
         return node.content_height((width, height), width)
     if isinstance(node.comp, K.Log):
         return len(log_lines(node.comp, width))
+    if isinstance(node.comp, K.Tree):
+        return len(node.comp.lines())
     return 0
 
 
@@ -975,4 +1158,32 @@ def lay_out(view: K.Root, cols: int, rows: int, *, modal: bool = False, scroll: 
     screen.children = [n for n in (build(c) for c in view.children) if n is not None]
     out: list[Laid] = []
     place(screen, Rect(0, 0, cols, rows), out, None, scroll or {})
+    out.extend(overlays(out, (cols, rows), scroll or {}))
     return Layout((cols, rows), screen, out)
+
+
+def overlays(laid: list[Laid], size: tuple[int, int], scroll: dict[str, int]) -> list[Laid]:
+    """The open choices' overlays, over everything (`overlay: screen`), each kept inside the screen's height.
+
+    A SelectOverlay is placed under its SelectCurrent, as wide as its Select, at most twelve rows (`max-height: 12`),
+    moved up when it would run off the bottom (`constrain: none inside`).
+    """
+    out = []
+    for lay in laid:
+        comp = lay.node.comp
+        if lay.node.kind != "select" or not isinstance(comp, K.Select) or not comp.expanded:
+            continue
+        if lay.clip is not None and not lay.clip.contains(lay.region.x, lay.region.y):
+            continue
+        listing = K.OptionList(options=comp.overlay, id=comp.id)
+        node = Node("overlay", listing, Styles(DEFAULTS["overlay"] | {"scrollbar-size-vertical": str(SCROLLBAR_SIZE)}))
+        node.part = "overlay"
+        width = lay.content.width
+        _, h, _ = node.box_model((width, size[1]), Fraction(width), Fraction(size[1]))
+        height = int(h)
+        y = min(lay.region.y + SELECT_OVERLAY_TOP, max(0, size[1] - height))
+        region = Rect(lay.content.x, y, width, height)
+        before = len(out)
+        place(node, region, out, None, scroll)
+        out[before].over = lay.node
+    return out

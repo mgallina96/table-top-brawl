@@ -53,6 +53,13 @@ STYLE_KEYS = frozenset(
         "grid-gutter",
     }
 )
+# the parts of a widget a component may style (its Textual component classes and children): the parts by kind
+PART_KEYS = {
+    "Input": frozenset({"placeholder"}),  # Input > .input--placeholder
+    "Select": frozenset({"label", "label-value"}),  # SelectCurrent Static#label, and with a value picked
+    "Checkbox": frozenset({"button", "label", "button-on", "label-on"}),  # > .toggle--button / --label, and on
+    "Collapsible": frozenset({"contents"}),  # Collapsible > Contents
+}
 PANE_CLASS = "pane"  # the class a pane's widget carries: the app's stylesheet draws its border and its focus
 
 
@@ -72,11 +79,18 @@ class Component:
     classes: str = field(default="", kw_only=True)
     tooltip: str | None = field(default=None, kw_only=True)
     focus_style: dict[str, str] = field(default_factory=dict, kw_only=True)  # the style while focused (`#id:focus`)
+    parts: dict[str, dict[str, str]] = field(default_factory=dict, kw_only=True)  # its parts' styles (PART_KEYS)
 
     def __post_init__(self) -> None:
-        """Check the style (and the focus style) against the subset."""
-        check_style(self.style, f"{type(self).__name__} {self.id!r}")
-        check_style(self.focus_style, f"{type(self).__name__} {self.id!r} (focused)")
+        """Check the style, the focus style and the parts' styles against the subset."""
+        where = f"{type(self).__name__} {self.id!r}"
+        check_style(self.style, where)
+        check_style(self.focus_style, f"{where} (focused)")
+        if extra := sorted(set(self.parts) - PART_KEYS.get(type(self).__name__, frozenset())):
+            msg = f"{where}: no such parts: {extra}"
+            raise ValueError(msg)
+        for name, style in self.parts.items():
+            check_style(style, f"{where} ({name})")
 
     @property
     def children(self) -> tuple[Component, ...]:
@@ -118,6 +132,7 @@ class Container(Component):
         self.classes = classes
         self.tooltip = tooltip
         self.focus_style = dict(focus_style or {})
+        self.parts = {}
         self.__post_init__()
 
     def __repr__(self) -> str:
@@ -341,6 +356,7 @@ class Button(Component):
 
     label: str = ""
     variant: str = "default"
+    compact: bool = False  # no top and bottom edges: one row (Button(compact=True))
 
     @property
     def focusable(self) -> bool:
