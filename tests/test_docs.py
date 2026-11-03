@@ -29,7 +29,7 @@ THIRD_PARTY = frozenset({
     "lru_cache", "cache", "deepcopy", "json", "pathlib", "argparse", "uuid4", "wcwidth", "pyscn", "ruff", "noqa",
     "TYPE_CHECKING", "__file__", "__name__", "__main__", "UserWarning", "ValueError", "KeyError", "SystemExit",
     *(f"tui_{k}" for k in ("editor", "fight")), "PgUp", "PgDn", "ARG001", "grade", "health_score", "complexity_score", "duplication_score", "coupling_score", "cohesion_score",
-    "dependency_score", "architecture_score", "dead_code_score", "uv_build", "JSON", "UTF", "CRLF", "LF", "SVG", "CBO", "CI", "UUID", "ANSI", "TUI", "CLI", "AI", "DSL", "RNG",
+    "dependency_score", "architecture_score", "dead_code_score", "uv_build", "JSON", "UTF", "CRLF", "LF", "SVG", "CBO", "CI", "UUID", "ANSI", "TUI", "CLI", "AI", "DSL", "RNG", "CLAUDE_CODE_REMOTE",
 })
 # Sheet, creature, object and action ids the specs and docs use as worked examples (data, not code).
 EXAMPLES = frozenset({"aida_grassi", "aida_grassi_2", "zoie_ross", "wolf_1", "wolf_copy", "rat_king", "pool_table",
