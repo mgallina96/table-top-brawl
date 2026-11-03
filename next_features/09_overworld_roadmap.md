@@ -21,9 +21,9 @@ keeps the order, the decisions behind it, and the ideas that aren't changes yet.
 | 8    | `arcs`                                   | done (2026-11-03)             | npcs-and-shops                          |
 | 8    | `night-that-matters`                     | done (2026-11-03)             | npcs-and-shops (roaming optional)       |
 | 9    | `dm-tools`                               | done (2026-11-03)             | all the above                           |
-| 10   | `save-games`                             | full artifacts                | world-and-chronicle (after dm-tools)    |
+| 10   | `save-games`                             | done (2026-11-03)             | world-and-chronicle (after dm-tools)    |
 
-Every change now has full artifacts; the autonomous run builds them in this order (two per wave where listed). Its open
+Every change in the plan is built and merged (2026-11-03). Their open
 questions are answered then.
 
 ## Decisions taken (2026-11-02)
