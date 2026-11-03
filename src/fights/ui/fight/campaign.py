@@ -214,7 +214,7 @@ class StepApp(F.FightApp):
 
     def action_campaign(self) -> None:
         """Enter after the step's outcome: back to the campaign screen (before it, Enter does what it does)."""
-        if not (self.over and self.sc.outcome):
+        if not (self.over and self.sc.outcome) or len(self.screen_stack) > 1:  # a dialog's own Enter
             raise SkipAction
         self.exit("campaign")
 

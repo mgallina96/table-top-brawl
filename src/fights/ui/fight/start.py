@@ -32,10 +32,12 @@ from textual.widgets.selection_list import Selection
 from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import resolve as R
+from fights.engine import saves as SV
 from fights.engine import schema as S
 from fights.engine import settings as SET
 from fights.engine import tournament as T
 from fights.engine import world as W
+from fights.ui.fight import saves as FSV
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 from fights.ui.ticks import TickList
 
@@ -291,6 +293,8 @@ def run_detail(run: dict) -> Text:
         out.append("\nMap: ", "bold")
         out.append(run["map"])
     out.append(f"\nFolder: {Path(run['path']).name}\n\nEnter goes on with it.", "dim")
+    if run["kind"] == CHRONICLE:
+        out.append("\nl: its saves (the Load screen).", "dim")
     return out
 
 
@@ -912,13 +916,15 @@ class MenuScreen(PanelKeys, PickFrame, Screen):
 
     New lists New fight, New scenario, New tournament and New campaign; Resume the logs folder's runs (saved_runs()).
     Enter (or a click) opens the highlighted entry: New fight, New tournament and New campaign push their screens, New
-    scenario and a saved run end the app with their Choice (a run that can't be read says why and stays).
+    scenario and a saved run end the app with their Choice (a run that can't be read says why and stays). `l` on a
+    chronicle opens its Load screen (FSV.LoadScreen): the save picked is loaded, then the chronicle resumed.
     """
 
     HELP_GROUP = "New and Resume"
     PANELS = (Panel("menu", "New", "m"), Panel("detail", "Details", "d"))
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "open", "Open or start"),
+        Binding("l", "load_saves", "A chronicle's saves", show=False),
         Binding("escape", "back", "Back"),
         *panel_bindings(PANELS),
     ]
@@ -1017,6 +1023,26 @@ class MenuScreen(PanelKeys, PickFrame, Screen):
                 self.say(f"can't read {Path(run['path']).name}: {run['error']}")
             else:
                 app.exit(Choice(RESUME, path=run["path"]))
+
+    def action_load_saves(self) -> None:
+        """`l` on a chronicle in Resume: its Load screen; the save picked loaded, then the chronicle resumed at it."""
+        run = self.current_run()
+        if self.kind != RESUME_MENU or run is None or run["kind"] != CHRONICLE or run["error"]:
+            return
+        folder = Path(run["path"])
+
+        def picked(sid: str | None) -> None:
+            if not sid:
+                return
+            try:
+                SV.load(folder, sid)
+            except (ValueError, OSError, SystemExit) as e:
+                self.say(str(e))
+                return
+            self.app.exit(Choice(RESUME, path=run["path"]))
+
+        self.say("")
+        self.app.push_screen(FSV.LoadScreen(folder, lambda: SV.load_refusal(folder)), picked)
 
 
 class StartApp(App):

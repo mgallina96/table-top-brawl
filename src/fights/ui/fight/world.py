@@ -23,6 +23,7 @@ import datetime as dt
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -43,6 +44,7 @@ from fights.engine import npcs as NP
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import rest as RS
+from fights.engine import saves as SV
 from fights.engine import tournament as T
 from fights.engine import trade as TR
 from fights.engine import world as W
@@ -50,6 +52,7 @@ from fights.ui import mapview as MV
 from fights.ui.fight import campaign as FC
 from fights.ui.fight import dm as FD
 from fights.ui.fight import peace as FP
+from fights.ui.fight import saves as FSV
 from fights.ui.fight import trade as FTR
 from fights.ui.panels import Panel, PanelKeys, panel_bindings, title_with_key
 
@@ -131,12 +134,16 @@ class PlaceStep:
         return self.chron.set_control(fid, who)
 
 
-class PlaceApp(FC.StepApp):
-    """The fight screen for a place of a world: a campaign step's screen whose Enter goes back to the map."""
+class PlaceApp(FSV.FightSaves, FC.StepApp):
+    """The fight screen for a place of a world: a campaign step's screen whose Enter goes back to the map.
+
+    The save keys (FSV.SAVE_BINDINGS) save the chronicle with the fight as it stands, or end the screen to load one.
+    """
 
     BINDINGS: ClassVar[list[BindingType]] = [
         *F.FightApp.BINDINGS,
         Binding("enter", "campaign", "Back to the map", show=False, priority=True),
+        *FSV.SAVE_BINDINGS,
     ]
     OUTCOME_HINT = "Enter: back to the map."
 
@@ -457,14 +464,15 @@ class MapPane(Static, can_focus=True):
     ]
 
 
-class WorldApp(PanelKeys, App):
+class WorldApp(FSV.SaveKeys, PanelKeys, App):
     """The world screen: the party's map with the party and fog, the clock and pace, the party, the entries, the log.
 
     The arrows move the cursor over the map (the cells the party reaches this turn shaded) and Enter moves there; `e`
     enters the entry the party stands in (a place: the slot screen first, whose Enter ends the app with (scenario path,
     sheet paths) and `entering` the entry) or takes the road whose end it stands in, `x` leaves by the exit, `u`
     undoes the last move, enter, road or leave, `a` hands the highlighted fighter to the AI or takes them back, `D`
-    toggles the DM view, ctrl+q quits (saved).
+    toggles the DM view, ctrl+q quits (saved). F5, F9, ctrl+s and ctrl+l save and load (FSV.SaveKeys): a load ends
+    the app with (FSV.LOAD, id) and play() rewinds the chronicle.
     """
 
     HELP_GROUP = "World"
@@ -484,6 +492,7 @@ class WorldApp(PanelKeys, App):
         Binding("M", "dm_menu", "DM menu"),
         Binding("R", "overlay", "Overlay"),
         Binding("E", "edit_world", "Edit the world"),
+        *FSV.SAVE_BINDINGS,
         Binding("ctrl+q", "quit", "Quit", priority=True),
         Binding("question_mark", "keys", "Keys"),
         *panel_bindings(PANELS),
@@ -498,14 +507,17 @@ class WorldApp(PanelKeys, App):
         tiles: str | None = None,
         launcher: Callable[[App, list[str]], bool] | None = None,
         rater: Callable[..., dict | None] | None = None,
+        notice: str = "",
     ) -> None:
-        """The world screen of `chron` (`tiles`: the map's and the slot screen's tileset).
+        """The world screen of `chron` (`tiles`: the map's and the slot screen's tileset; `notice`: its first line).
 
         `launcher(app, argv)` runs the editor with `argv` (default launch_editor()); `rater(job, party, statuses, *,
         stop, progress)` rates one danger job (default dm.rate()). Tests inject both.
         """
         super().__init__()
         self.chron = chron
+        self.notice = notice
+        self.polled = time.time()  # when the chronicle was last looked at (a DM's load since is said)
         self.tiles = tiles
         self.tileset = F.load_tileset(tiles or "dark")
         self.launcher = launcher or launch_editor
@@ -551,6 +563,8 @@ class WorldApp(PanelKeys, App):
         self.set_interval(REFRESH, self.poll)
         if self.chron.warnings:
             self.say(self.chron.warnings[0])
+        elif self.notice:
+            self.say(self.notice)
         self.ready = True
 
     # ------------------------------------------------------------------ drawing
@@ -609,9 +623,21 @@ class WorldApp(PanelKeys, App):
     def poll(self) -> None:
         """The timer: entries another process appended, an edit of the world file, the DM's presence; drawn.
 
-        An encounter the DM began (a spawn from another terminal) ends the world screen: its fight comes first.
+        An encounter the DM began (a spawn from another terminal) ends the world screen: its fight comes first. A save
+        the DM loaded (the log rewound, the backup written since the last poll) is said, and when it holds a place in
+        progress, the world screen ends for play() to open it.
         """
+        since, self.polled = self.polled, time.time()
         changed = bool(self.chron.refresh())
+        if self.chron.rewound:
+            self.chron.rewound = False
+            changed = True
+            self.cursor = W.cell_of(self.chron.state["at"]["cell"])
+            if SV.backup_after(self.chron.folder, since - 1):
+                self.say(SV.DM_LOADED)
+            if self.chron.state["current"] is not None and not self.chron.is_encounter():
+                self.exit((FSV.LOADED,))
+                return
         changed |= self.watch_world()
         present = DM.present(self.chron.folder)
         changed |= present != self.dm_present
@@ -639,6 +665,19 @@ class WorldApp(PanelKeys, App):
             return True
         self.say(warnings[0] if warnings else "the world was read again")
         return True
+
+    # ------------------------------------------------------------------ saves (FSV.SaveKeys)
+    def save_folder(self) -> Path:
+        """The chronicle's folder."""
+        return self.chron.folder
+
+    def save_world(self) -> dict | None:
+        """The chronicle's world."""
+        return self.chron.world
+
+    def save_say(self, text: str) -> None:
+        """The message line."""
+        self.say(text)
 
     def busy(self) -> bool:
         """A screen over the world screen (the slot screen, the keys) has the keys."""
@@ -1277,7 +1316,12 @@ def unfinished(chron: W.Chronicle) -> bool:
 
 
 def play(chron: W.Chronicle, args: argparse.Namespace) -> int:
-    """The loop: the world screen, then the place it hands over, then the world screen again, until quit."""
+    """The loop: the world screen, then the place it hands over, then the world screen again, until quit.
+
+    A screen that ends with (FSV.LOAD, id) rewinds the chronicle to that save (load_save()) and the loop opens what it
+    holds: the world screen, the peaceful place or the fight at its turn; (FSV.LOADED,) is a save loaded elsewhere.
+    """
+    notice = ""
     while True:
         if chron.is_encounter():  # a sleep's or a long turn's fight: never taken back, opened or gone on with
             app = resumed_place_app(chron, args) if chron.place_begun() else encounter_app(chron, args)
@@ -1286,9 +1330,13 @@ def play(chron: W.Chronicle, args: argparse.Namespace) -> int:
         elif chron.state["current"] is not None:  # an enter that can't be taken back with no fight: the world screen
             return 0
         else:
-            world_app = WorldApp(chron, tiles=args.tiles)
+            world_app = WorldApp(chron, tiles=args.tiles, notice=notice)
+            notice = ""
             picked = world_app.run()
-            if world_app.encounter:
+            if (sid := FSV.load_command(picked)) is not None:
+                chron, notice = load_save(chron, sid)
+                continue
+            if world_app.encounter or picked == (FSV.LOADED,):
                 continue
             if not picked or world_app.entering is None:
                 return 0
@@ -1296,8 +1344,24 @@ def play(chron: W.Chronicle, args: argparse.Namespace) -> int:
             if why is not None:
                 continue
             app = place_app(chron, args)
-        if app.run() != "campaign":
+        if notice:
+            app.pending_log.append(notice)
+            notice = ""
+        result = app.run()
+        if (sid := FSV.load_command(result)) is not None:
+            chron, notice = load_save(chron, sid)
+            continue
+        if result != "campaign":
             return 0
+
+
+def load_save(chron: W.Chronicle, sid: str) -> tuple[W.Chronicle, str]:
+    """The chronicle rewound to the save `sid` and reopened from disk, with the screen's line ("Loaded: day 5, ...")."""
+    try:
+        meta = SV.load(chron.folder, sid, world=chron.world)
+    except ValueError as e:
+        return chron, str(e)
+    return W.Chronicle.load(chron.folder, chron.world), SV.loaded_words(meta)
 
 
 def enter_command(chron: W.Chronicle, entry: str, picked: tuple) -> dict:
