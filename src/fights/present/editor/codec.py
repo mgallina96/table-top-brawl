@@ -265,3 +265,73 @@ def canon(f: Field, v: object) -> object:  # noqa: PLR0911  one per kind
 def holding_choices(parts: Parts, templates: list[dict] | None = None) -> list[tuple[str, str]]:
     """The options a holding field offers for `parts`: the common objects, then its own object if it holds one."""
     return [*holding_options(templates), *parts.extra]
+
+
+# ---------------------------------------------------------------------- a condition list's rows
+
+COND_KEYS = ("cond", "min_margin", "turns", "stat", "dc")  # a condition row's components
+
+
+@dataclass
+class CondRowParts:
+    """One row of a condition list (`conds`, `gives`): its components' values and the choices its selects offer.
+
+    `cond` and `stat` are choices (`BLANK`: none), `min_margin`, `turns` and `dc` texts; `cond_options` and
+    `stat_options` are (label, value), an unusual value kept as an extra option.
+    """
+
+    values: dict[str, str]
+    cond_options: tuple[tuple[str, str], ...]
+    stat_options: tuple[tuple[str, str], ...] = ()
+
+
+def cond_row_parts(entry: dict | str | None, choices: list[str] | tuple[str, ...], stats: tuple = ()) -> CondRowParts:
+    """An entry (a name, a {cond, min_margin, turns, check} dict or None) as its row shows it (CondRow's widgets).
+
+    With `stats` (a consumable's `gives`), the row has a check (a stat and a dc) instead of a margin.
+    """
+    cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
+    chk = (entry.get("check") if isinstance(entry, dict) else None) or {}
+    as_dict = entry if isinstance(entry, dict) else {}
+    values = {
+        "cond": str(cond) if cond else BLANK,
+        "min_margin": str(as_dict.get("min_margin", "")),
+        "turns": str(as_dict.get("turns", "")),
+        "stat": str(chk.get("stat") or BLANK),
+        "dc": str(chk.get("dc", "")),
+    }
+    cond_opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
+    odd_stat = chk.get("stat") not in (None, *stats)
+    stat_opts = [(x, x) for x in stats] + ([(chk["stat"], chk["stat"])] if odd_stat else [])
+    return CondRowParts(values, tuple(cond_opts), tuple(stat_opts))
+
+
+def cond_row_entry(values: dict[str, str], stats: tuple = ()) -> dict | str | None:
+    """A row's components as the file writes the entry: a name or a dict; None when no condition is picked.
+
+    Raises ValueError while a number is half typed.
+    """
+    if values.get("cond", BLANK) == BLANK:
+        return None
+    e: dict = {"cond": values["cond"]}
+    for key in ("min_margin", "turns"):
+        raw = str(values.get(key, "")).strip()
+        if raw and not (key == "min_margin" and stats):
+            e[key] = int(raw)
+    if stats and values.get("stat", BLANK) != BLANK and str(values.get("dc", "")).strip():
+        e["check"] = {"stat": values["stat"], "dc": int(str(values["dc"]))}
+    return e["cond"] if len(e) == 1 else e
+
+
+def cond_margin_shown(values: dict[str, str], *, rolled: bool, stats: tuple = ()) -> bool:
+    """Whether a row shows its margin box: where a roll decides, or while it holds one (so it can be cleared).
+
+    A row with a check (`stats`) never shows it.
+    """
+    return not stats and (rolled or bool(str(values.get("min_margin", "")).strip()))
+
+
+def cond_list_value(rows: list[dict[str, str]], stats: tuple = ()) -> list | None:
+    """A condition list's rows as the file writes them (None: none)."""
+    out = [e for e in (cond_row_entry(r, stats) for r in rows) if e is not None]
+    return out or None

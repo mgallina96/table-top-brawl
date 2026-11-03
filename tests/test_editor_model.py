@@ -165,6 +165,102 @@ def test_a_holding_and_a_pack_keep_personal_objects():
         CD.from_parts(pack, parts, templates)
 
 
+# ---------------------------------------------------------------------- step lists and condition rows
+
+
+def common_action(aid: str) -> dict:
+    owners = PD.load_owners(R.COMMON_PATH, R.COMMON_CREATURES_PATH, R.FIGHTERS_PATH)
+    return next(a for o in owners if o.scope == "common" for a in o.actions if a.get("id") == aid)
+
+
+def test_a_push_for_the_jab_in_the_model():
+    """Scenario "A push for the jab", in the list's state: push picked in On success goes last, as a new push."""
+    jab = common_action("jab")
+    items = list(jab.get("on_hit") or [])
+    assert "push" in PS.allowed_kinds("on_hit", jab)
+    step, at = PS.add_step(items, {}, "push", "on_hit")
+    assert step == {"step": "push", "cells": 1} and at == len(items) - 1
+    PS.write_list(jab, "on_hit", items)
+    assert jab["on_hit"][-1] == {"step": "push", "cells": 1}
+
+
+def test_a_removed_step_comes_back_with_its_values_and_an_emptied_list_goes():
+    a = {"id": "x", "category": "strike", "target": "opponent", "roll": {"stat": "DEX"}}
+    items: list[dict] = []
+    stash: dict = {}
+    step, _ = PS.add_step(items, stash, "push", "on_hit")
+    step["cells"] = 3
+    PS.remove_step(items, stash, step)
+    assert items == [] and stash == {"push": {"step": "push", "cells": 3}}
+    PS.write_list(a, "on_hit", items)
+    assert "on_hit" not in a
+    again, _ = PS.add_step(items, stash, "push", "on_hit")
+    assert again == {"step": "push", "cells": 3} and stash == {}
+
+
+def test_steps_go_where_the_engine_plays_them():
+    items: list[dict] = [{"step": "condition", "cond": "dazed"}]
+    damage, at = PS.add_step(items, {}, "damage", "on_hit")
+    slots = [PS.ST.STEPS[s["step"]].slot(s, "on_hit") for s in items]
+    assert slots == sorted(slots) and items[at] is damage
+
+
+def test_no_margin_on_a_miss_in_the_model():
+    """Scenario "No margin on a miss", in the blocks' rule: the miss list's condition has no margin row, the hit
+    list's shows its 3."""
+    haymaker = common_action("haymaker")
+    rolled = PS.rolled(haymaker)
+    assert rolled
+    miss = next(s for s in haymaker["on_miss"] if s["step"] == "condition")
+    hit = next(s for s in haymaker["on_hit"] if s["step"] == "condition")
+    assert not PS.margin_shown(miss, "on_miss", rolled=rolled)
+    assert PS.margin_shown(hit, "on_hit", rolled=rolled) and hit["min_margin"] == 3
+    assert "min_margin" in {f.path for f in PS.step_fields("condition")}
+
+
+def test_a_step_read_back_keeps_what_the_form_does_not_know():
+    step = {"step": "damage", "dice": "1d6", "stat": "STR", "note": "kept"}
+    back = PS.collect_step(step, {"dice": "1d8", "stat": None, "min_margin": None})
+    assert back == {"step": "damage", "dice": "1d8", "note": "kept"}
+    hold = {"step": "clinch", "hold": {"stamina": 1}}
+    assert PS.collect_step(hold, {"hold.stamina": 2, "hold.damage": "1d4"})["hold"] == {"stamina": 2, "damage": "1d4"}
+    assert PS.step_title({"step": "push", "cells": 1}, "on_hit", {}).startswith("push: ")
+
+
+def test_every_condition_list_reads_back_unchanged():
+    """Each `conds` and `gives` list of the fixture records, shown as rows and read back, is its canonical value."""
+    templates = R.common_objects()
+    seen = 0
+    for form, rec in every_record():
+        for _, fields in PF.FORMS[form]:
+            for f in fields:
+                if f.kind not in CD.CONDS:
+                    continue
+                v = PD.get_path(rec, f.path)
+                stats = tuple(R.STATS) if f.kind == "gives" else ()
+                rows = [CD.cond_row_parts(e, f.choices, stats).values for e in v or []]
+                assert CD.cond_list_value(rows, stats) == CD.canon(f, v), (form, f.path, v)
+                seen += bool(v)
+    assert seen > 0
+    del templates
+
+
+def test_a_condition_rows_rules():
+    parts = CD.cond_row_parts({"cond": "prone", "min_margin": 3, "turns": 2}, ["prone", "dazed"])
+    assert parts.values == {"cond": "prone", "min_margin": "3", "turns": "2", "stat": "", "dc": ""}
+    assert CD.cond_row_entry(parts.values) == {"cond": "prone", "min_margin": 3, "turns": 2}
+    assert CD.cond_row_parts("weird", ["prone"]).cond_options[-1] == ("weird", "weird")
+    assert CD.cond_row_entry({"cond": "", "turns": "2"}) is None
+    assert CD.cond_row_entry({"cond": "dazed", "min_margin": "", "turns": ""}) == "dazed"
+    with pytest.raises(ValueError, match="invalid literal"):
+        CD.cond_row_entry({"cond": "dazed", "turns": "-"})
+    gives = {"cond": "burning", "check": {"stat": "DEX", "dc": 9}, "min_margin": 2}
+    g = CD.cond_row_parts(gives, ["burning"], ("DEX", "CON"))
+    assert CD.cond_row_entry(g.values, ("DEX", "CON")) == {"cond": "burning", "check": {"stat": "DEX", "dc": 9}}
+    assert not CD.cond_margin_shown(g.values, rolled=True, stats=("DEX",))
+    assert CD.cond_margin_shown({"min_margin": "2"}, rolled=False) and not CD.cond_margin_shown({}, rolled=False)
+
+
 # ---------------------------------------------------------------------- no Textual
 
 
