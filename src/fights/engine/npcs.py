@@ -66,6 +66,22 @@ def doesnt(npc: Mapping) -> str:
     return DOESNT.get(p, f"{p} doesn't")
 
 
+def shop_closed(npc: Mapping, clock: int) -> str | None:
+    """Why the NPC's shop won't trade at `clock` (its `hours` against the half of the day), or None when it is open.
+
+    "Vince has shut up shop for the night." (a day shop at night) or "... for the day." (a night shop by day); a
+    shop open `always`, or an NPC with no shop, is never closed.
+    """
+    shop = npc.get("shop")
+    if not shop:
+        return None
+    hours = shop.get("hours") or S.SHOP_DAY
+    half = S.SHOP_NIGHT if clock % 2 else S.SHOP_DAY
+    if hours in (S.SHOP_ALWAYS, half):
+        return None
+    return f"{npc['name']} has shut up shop for the {half}."
+
+
 # --------------------------------------------------------------------------- what a shop carries
 
 
@@ -181,6 +197,8 @@ def entry(npc: Mapping, preset: Mapping | None, facts: Mapping | None, objects: 
     for key in ("auto", "lethality"):
         if preset is not None and key in preset:
             out[key] = preset[key]
+    if night := npc.get("night") or (preset or {}).get("night"):  # where it is at night: its own, else the preset's
+        out["night"] = night
     carry = facts.get("carry")
     if carry is None and npc.get("shop"):
         carry = opening_carry(npc["shop"], objects)

@@ -1819,6 +1819,8 @@ class _ScenarioEntry(Strict):
 
 
 GREETING_THENS = ("end", "leave", "fight")  # what a greeting's choice does (peace-mode): close, leave, start a fight
+PRESENT, ABSENT, ASLEEP = "present", "absent", "asleep"  # a preset's or an NPC's `night` (night-that-matters)
+NIGHT_PRESENCE = (PRESENT, ABSENT, ASLEEP)
 
 
 class GreetingChoice(Strict):
@@ -1840,12 +1842,14 @@ class ScenarioFighter(_ScenarioEntry):
 
     `auto` (default true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by.
     `greeting`: what they say when talked to in a peaceful place (ignored anywhere else). `pack`: what they carry
-    in this scenario (object records), in place of their sheet's or creature's starting pack.
+    in this scenario (object records), in place of their sheet's or creature's starting pack. `night`: where they
+    are when a peaceful place opens at night (present, absent or asleep; the lint checks the value).
     """
 
     id: Snake | None = None
     at: Position
     greeting: Greeting | None = None
+    night: str | None = None
     pack: Annotated[list, PlainValidator(_pack)] | None = None  # replaces the sheet's or creature's starting pack
 
 
@@ -2465,6 +2469,13 @@ def _sight(v: object) -> object:
     fail("must be a whole number from 0")
 
 
+def _night_sight(v: object) -> object:
+    """A map's `night_sight`: the cells seen at night, a whole number from 1 (the lint checks it against `sight`)."""
+    if type(v) is int and v >= 1:
+        return v
+    fail("must be a whole number from 1")
+
+
 CellXY = Annotated[list, PlainValidator(_cell_xy)]
 
 
@@ -2526,6 +2537,7 @@ class WorldMap(Strict):
     map: Text
     turn: Annotated[int, PlainValidator(_turn)]
     sight: Annotated[int, PlainValidator(_sight)] = SIGHT_DEFAULT
+    night_sight: Annotated[int, PlainValidator(_night_sight)] | None = None
     entries: list[WorldEntry] = []
     groups: list[WorldGroup] = []
 
@@ -2602,6 +2614,8 @@ EFFECT_KINDS = ("set_flag", "give", "take", "trade", "join", "start_fight", "rev
 PRONOUNS = ("he", "she", "it", "they")  # an NPC's pronoun, for the words about them ("he doesn't have it")
 EFFECT_ARGS = {"set_flag": ("flag",), "give": ("object",), "reveal_place": ("place",), "start_arc": ("arc",)}
 MARKUP_DEFAULT, DISCOUNT_DEFAULT, HAGGLE_DC_DEFAULT = 1.5, 0.5, 8
+SHOP_DAY, SHOP_NIGHT, SHOP_ALWAYS = "day", "night", "always"  # a shop's `hours` (night-that-matters)
+SHOP_HOURS = (SHOP_DAY, SHOP_NIGHT, SHOP_ALWAYS)
 
 
 def _number_from(low: float, high: float | None = None) -> PlainValidator:
@@ -2692,6 +2706,7 @@ class Shop(Strict):
     money: Annotated[int, _at_least(0)] = 0
     stock: list[StockEntry] = []
     haggle_dc: Annotated[int, _at_least(0)] = HAGGLE_DC_DEFAULT
+    hours: Literal[SHOP_HOURS] = SHOP_DAY
 
 
 class NpcHome(Strict):
@@ -2723,6 +2738,7 @@ class Npc(Strict):
     attitude: Attitude | None = None
     dialogue: Dialogue | None = None
     shop: Shop | None = None
+    night: Literal[NIGHT_PRESENCE] | None = None
 
     @model_validator(mode="after")
     def _sheet_or_creature(self) -> Self:

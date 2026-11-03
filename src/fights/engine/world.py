@@ -87,6 +87,9 @@ FIELD_HELP = {
     "maps.turn": "How many half-days one move turn takes on this map: 14 for a region where a turn is a week, 1 for "
     "a city.",
     "maps.sight": "How far the party sees on this map, in cells (default 2): the cells within it are seen.",
+    "maps.night_sight": "How far the party sees at night on a half-day map (`turn` 1), from 1 to `sight` (default: "
+    "half the sight, rounded down, at least 1). A move made at night, and an arrival at night, see only that far. A "
+    "long-turn map has no night of its own and always uses `sight`.",
     "maps.entries": "The zones of the map that lead down to a child map or into a place.",
     "maps.groups": "The roaming groups of the map: visible trouble that walks a home zone as tokens; touching one "
     "starts its scenario's fight, as an encounter.",
@@ -152,6 +155,9 @@ FIELD_HELP = {
     "grudge.",
     "npcs.dialogue": "What the NPC says when talked to in peace: `{start, nodes}`, a tree of lines and choices.",
     "npcs.shop": "What the NPC sells and buys: prices, money and stock (none: not a shopkeeper).",
+    "npcs.night": "Where the NPC is when its place opens in peace at night: `present` (the default), `absent` (gone "
+    "home: not there, nothing remembered against them) or `asleep` (there, prone; talking wakes them, a fight wakes "
+    "them prone and dazed).",
     "home.place": "The place the NPC lives in.",
     "home.preset": "The preset of the place's scenario the NPC stands in for (its cell, side and slot).",
     "home.at": "The NPC's own cell in the place, `[x, y]` (with `side`, and no `preset`).",
@@ -188,6 +194,8 @@ FIELD_HELP = {
     "shop.stock": "What the shop sells: `[{object, count, daily}]`; a `daily` entry is filled back up to its count "
     "every new day, the others are sold for good.",
     "shop.haggle_dc": "What a haggle (d10 + WIT, once a visit) must reach to halve the gap to the value (default 8).",
+    "shop.hours": "When the shop trades: `day` (the default), `night` or `always`. A closed shop refuses to trade "
+    "(its keeper still talks).",
     "stock.object": "The object sold (by name, from the setting's objects).",
     "stock.count": "How many the shop has (at least 1).",
     "stock.daily": "Refilled to `count` every new day (default false: sold is gone for good).",
@@ -219,8 +227,10 @@ TALK, TAKE, BRAWL, CALM, LEAVE_PLACE = "talk", "take", "brawl", "calm", "leave_p
 UNLOCK = "unlock"  # a peaceful visit's try at a container's lock
 TRADE = "trade"  # a settled trade: in a peaceful place (with its fight's entry), or between companions on the map
 HAGGLE = "haggle"  # a party fighter's haggle with a shopkeeper (npcs-and-shops): its roll, written at once
-PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE, HAGGLE)
-UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD, TRADE, HAGGLE)
+WAKE = "wake"  # a sleeper woken in a peaceful place at night (night-that-matters): by a word, or by a fight
+WOKEN_BY_TALK, WOKEN_BY_FIGHT = "talk", "fight"  # a `wake` entry's `how`
+PEACE_OPS = (TALK, TAKE, UNLOCK, BRAWL, CALM, LEAVE_PLACE, HAGGLE, WAKE)
+UNDOABLE = (MOVE, ENTER, LEAVE, WAIT, SLEEP, USE, TALK, TAKE, UNLOCK, ROAD, TRADE, HAGGLE, WAKE)
 SPOKEN = "words can't be taken back now"  # undo of a talk that joined someone or started a fight
 NO_HAGGLE = "won't haggle again today"
 ENCOUNTER = "encounter"  # the kind of a place in progress that a sleep or a long turn met
@@ -292,11 +302,11 @@ def load_world(
     """A world file, linted, with its maps and scenarios resolved.
 
     {name, path, stem, briefing, party: {size, roster: [campaign.entry()] or None}, start: {map, at}, maps: {id:
-    {id, map (absolute), map_name, turn, sight, entries, parent, via}}, order (map ids in file order), places: {id:
-    {id, name, scenario (absolute), scenario_name, side, briefing, win_text, lose_text, once, done_text, map, entry}},
-    entries: {entry id: (map id, entry)}, roads: {id: {id, name, ends, turn, risk, encounters}}, npcs, arcs
-    (arcs.load_arcs())}: `parent` the map holding the entry that leads to it (`via`), a place's `map` and `entry` where
-    it is entered. Any error of balance.world_lint() is a SystemExit naming the file.
+    {id, map (absolute), map_name, turn, sight, night_sight, entries, parent, via}}, order (map ids in file order),
+    places: {id: {id, name, scenario (absolute), scenario_name, side, briefing, win_text, lose_text, once, done_text,
+    map, entry}}, entries: {entry id: (map id, entry)}, roads: {id: {id, name, ends, turn, risk, encounters}}, npcs,
+    arcs (arcs.load_arcs())}: `parent` the map holding the entry that leads to it (`via`), a place's `map` and `entry`
+    where it is entered. Any error of balance.world_lint() is a SystemExit naming the file.
     """
     path = Path(path).resolve()
     data = _read(path)
@@ -315,6 +325,7 @@ def load_world(
             "map_name": grid["name"],
             "turn": m["turn"],
             "sight": m.get("sight", S.SIGHT_DEFAULT),
+            "night_sight": m.get("night_sight", night_sight_default(m.get("sight", S.SIGHT_DEFAULT))),
             "entries": copy.deepcopy(m.get("entries", [])),
             "groups": [_group(g, grid, m.get("sight", S.SIGHT_DEFAULT)) for g in m.get("groups", [])],
             "parent": None,
@@ -409,7 +420,7 @@ def group_of(world: dict, mid: str, token: dict) -> dict | None:
 
 
 def visible_tokens(state: dict, world: dict) -> dict[str, dict]:
-    """The tokens the player sees on the party's map: out (not beaten, awake now), within the map's `sight`.
+    """The tokens the player sees on the party's map: out (not beaten, awake now), within its sight now (sight_now()).
 
     The sight is from the party's cell now: a group seen once isn't followed through the fog.
     """
@@ -423,7 +434,7 @@ def visible_tokens(state: dict, world: dict) -> dict[str, dict]:
         group = group_of(world, mid, t)
         if group is None or t.get("state") == RM.BEATEN or not RM.awake(group, when):
             continue
-        if RM.distance(t["cell"], party) <= m["sight"]:
+        if RM.distance(t["cell"], party) <= sight_now(m, state["clock"]):
             out[tid] = t
     return out
 
@@ -644,6 +655,27 @@ def clock_text(clock: int) -> str:
     return f"Day {day_of(clock)}, {'night' if night(clock) else 'day'}"
 
 
+def night_sight_default(sight: int) -> int:
+    """A map's `night_sight` when it gives none: half its `sight`, rounded down, at least 1 (never above `sight`)."""
+    return min(sight, max(1, sight // HALF_DAYS))
+
+
+def sight_now(m: dict, clock: int) -> int:
+    """How far the party sees on map `m` (load_world()'s) at `clock`: its `night_sight` at night on a half-day map.
+
+    A long-turn map has no night of its own (a turn of days keeps the clock's half): it always uses its `sight`.
+    """
+    if night(clock) and RS.short_turn(m["turn"]):
+        return m.get("night_sight", night_sight_default(m["sight"]))
+    return m["sight"]
+
+
+def half_crossed(before: int, after: int) -> str | None:
+    """The half of the day a short turn from `before` to `after` crosses into ("night" or "day"), or None."""
+    then, now = RS.time_of(before), RS.time_of(after)
+    return now if then != now else None
+
+
 # ---------------------------------------------------------------------------- the state
 
 
@@ -652,7 +684,7 @@ def opening(world: dict, fighters: list[dict], setting: str) -> dict:
     start = world["start"]
     m = world["maps"][start["map"]]
     grid = grid_of(world, start["map"])
-    seen = seen_around(grid, [start["at"]], m["sight"])
+    seen = seen_around(grid, [start["at"]], sight_now(m, 0))
     out = {
         "version": STATE_VERSION,
         "seq": 0,
@@ -944,8 +976,9 @@ def _apply_move(s: dict, world: dict, entry: dict) -> None:
     found = cheapest(grid, s["at"]["cell"], to)
     path = found[1] if found is not None else [to]
     s["at"]["cell"] = list(to)
+    sight = sight_now(m, s["clock"])  # a move is made in the half it starts in
     s["clock"] += m["turn"]
-    _see(s, mid, seen_around(grid, path, m["sight"]))
+    _see(s, mid, seen_around(grid, path, sight))
 
 
 def _apply_road(s: dict, world: dict, entry: dict) -> None:
@@ -969,7 +1002,8 @@ def _apply_road(s: dict, world: dict, entry: dict) -> None:
     s["at"] = {"map": far["map"], "cell": list(cell)}
     s["clock"] += road["turn"]
     _arrive(s, world, far["map"])
-    _see(s, far["map"], seen_around(grid_of(world, far["map"]), [cell], world["maps"][far["map"]]["sight"]))
+    sight = sight_now(world["maps"][far["map"]], s["clock"])  # the arrival: the clock as the party lands
+    _see(s, far["map"], seen_around(grid_of(world, far["map"]), [cell], sight))
 
 
 def _apply_wait(s: dict, world: dict, entry: dict) -> None:
@@ -1002,8 +1036,11 @@ def _apply_sleep(s: dict, entry: dict) -> None:
     s["clock"] = RS.next_day_half(s["clock"])
 
 
-def _begin_encounter(s: dict, enc: dict, kind: str) -> None:
-    """An encounter's fight as the place in progress (kind `encounter`), and the rest it owes in `pending`."""
+def _begin_encounter(s: dict, enc: dict, kind: str | None) -> None:
+    """An encounter's fight as the place in progress (kind `encounter`), and the rest it owes in `pending`.
+
+    It is `night` (its fight dark) when it comes at night, but for a long turn's: a long-turn map has no night.
+    """
     s["current"] = {
         "kind": ENCOUNTER,
         "place": None,
@@ -1014,6 +1051,7 @@ def _begin_encounter(s: dict, enc: dict, kind: str) -> None:
         "scenario": enc["scenario"],
         "cells": copy.deepcopy(enc["cells"]),
         "area": enc.get("area"),
+        **({"night": True} if enc.get("when") == RS.NIGHT and kind != "turn" else {}),
     }
     s["pending"] = {"kind": kind, "encounter": copy.deepcopy(enc)}
 
@@ -1077,7 +1115,7 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
         if child not in world["maps"] or (cell := arrival(world, e)) is None:
             return
         s["at"] = {"map": child, "cell": list(cell)}
-        _see(s, child, seen_around(grid_of(world, child), [cell], world["maps"][child]["sight"]))
+        _see(s, child, seen_around(grid_of(world, child), [cell], sight_now(world["maps"][child], s["clock"])))
         _arrive(s, world, child)
         return
     place = world["places"].get(e["to"]["place"])
@@ -1094,6 +1132,7 @@ def _apply_enter(s: dict, world: dict, entry: dict) -> None:
         "folder": f"place{len(s['history']) + 1}_{place['id']}",
         "fighters": list(entry.get("fighters", [])),
         **({"peace": True} if entry.get("peace", place.get("peace")) else {}),
+        **({"night": True} if night(s["clock"]) else {}),  # a visit is all night or all day: the clock stands still
     }
     _restock(s, world, place["id"])
 
@@ -1743,10 +1782,19 @@ class Chronicle(T.RunState):
             return self.plan_road(command, dice)
         if op not in (WAIT, SLEEP, MOVE):
             return {}
-        roamed = self.plan_groups(command, dice)
+        roamed = self.plan_groups(command, dice) | self.plan_half(command)
         if roamed.get("met"):  # one encounter per command: no risk roll
             return roamed
         return self.plan_rest(command, dice) | roamed
+
+    def plan_half(self, command: dict) -> dict:
+        """A short-turn move or wait's crossing into the night or the day: {half: "night" | "day"}, or {}."""
+        m = self.world["maps"].get(self.state["at"]["map"])
+        if command["op"] not in (MOVE, WAIT) or m is None or not RS.short_turn(m["turn"]):
+            return {}
+        clock = self.state["clock"]
+        half = half_crossed(clock, clock + m["turn"])
+        return {"half": half} if half is not None else {}
 
     def plan_rest(self, command: dict, dice: D.Dice) -> dict:
         """plan() of a wait, a sleep or a move: the short rest, or the encounter roll and the slept statuses."""
@@ -1792,7 +1840,10 @@ class Chronicle(T.RunState):
         when = RS.NIGHT if sleep else RS.time_of(s["clock"])
         after = RS.next_day_half(s["clock"]) if sleep else s["clock"] + m["turn"]
         how = RM.CAMP if sleep else RM.CAME
-        res = RM.turn(grid, groups, tokens, path, when=when, clock=after, dice=dice, sight=m["sight"], how=how)
+        dark = when == RS.NIGHT and RS.short_turn(m["turn"])  # a group notices the party at night only half as far
+        res = RM.turn(
+            grid, groups, tokens, path, when=when, clock=after, dice=dice, sight=m["sight"], how=how, dark=dark
+        )
         facts: dict = {"groups": res["tokens"]}
         if res["stop"] is not None:
             facts["stop"] = res["stop"]
@@ -1936,6 +1987,7 @@ class Chronicle(T.RunState):
             "names": names,
             "files": files,
             "auto": {n for n in names if self.control.get(n) == T.AI},
+            "dark": bool(cur.get("night")),
         }
 
     def is_encounter(self) -> bool:
@@ -2097,7 +2149,9 @@ class Chronicle(T.RunState):
         """The place in progress's fight opened in its folder, its fighters in the party's slots.
 
         Each fighter joins with the status they carry (fresh when they have none). Returns {folder, session, scenario
-        (its slots those filled), names (slot order), files, auto (the fighters on the AI)}.
+        (its slots those filled), names (slot order), files, auto (the fighters on the AI), peace, dark (entered at
+        night: the scene tag `dark`), facts, ground, grudge}. A peaceful place entered at night has its people at
+        night (peace.at_night()).
         """
         cur = self.state["current"]
         place = self.place()
@@ -2107,6 +2161,8 @@ class Chronicle(T.RunState):
             sc = PC.setup(sc, facts)
         if not cur.get("arc"):  # an arc's step is its own scenario: the place's people aren't in it
             sc = NP.setup(sc, self.world, place["id"], self.state)
+            if cur.get("peace") and cur.get("night"):
+                sc = PC.at_night(sc)
         slots = [k for k, s in enumerate(sc["slots"]) if s.get("side") == cur["side"]]
         names = list(cur["fighters"])
         folder = self.folder / cur["folder"]
@@ -2126,6 +2182,7 @@ class Chronicle(T.RunState):
             "files": files,
             "auto": {n for n in names if self.control.get(n) == T.AI},
             "peace": bool(cur.get("peace")),
+            "dark": bool(cur.get("night")),
             "facts": facts,
             "ground": PC.ground_objects(facts, R.load_map(sc["map_path"])) if cur.get("peace") else None,
             "grudge": (NP.grudge(sc) or PC.grudge(sc, facts)) if cur.get("peace") else None,
@@ -2230,7 +2287,12 @@ TOLD = {
     "close_in": "{group} close in on the camp in the dark.",
     "beaten": "{group} won't trouble the road for a while.",
     "falls_back": "The party falls back.",
+    "nightfall": "Night falls.",
+    "daybreak": "Day breaks.",
+    "wakes": "{preset} wakes up.",
+    "wakes_start": "{preset} wakes with a start.",
 }
+HALF_WORDS = {RS.NIGHT: "nightfall", RS.DAY: "daybreak"}  # a short turn's crossing into a half: its words
 MET_WORDS = {RM.MOVED: "runs_into", RM.CAME: "catch_up", RM.CAMP: "close_in"}  # how a group was met: its words
 
 
@@ -2261,13 +2323,7 @@ def _told_entry(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
         return TR.told(row), owed
     if (op in PEACE_OPS or (op == ENTER and row.get("peace"))) and (words := _told_peace(row)):
         return (_told_talk(row) if op == TALK and row.get("npc") else [words]), owed
-    out = []
-    if op == ROAD:
-        out.append(TOLD["road"].format(road=PC.place_words(row.get("name") or "the road")))
-    if op == WAIT:
-        out.append(TOLD["waited"])
-        if row.get("short_rest"):
-            out.append(TOLD["short_rest"])
+    out = _told_turn(row)
     if met:
         out.append(met_words(met))
         return out, {"kind": met.get("rest"), "side": met["encounter"]["side"], "group": met.get("name")}
@@ -2283,6 +2339,20 @@ def _told_entry(row: dict, owed: dict | None) -> tuple[list[str], dict | None]:
     if op == PLACE_RESULT and owed is not None:
         return out + _told_result(row, owed), None
     return out, owed
+
+
+def _told_turn(row: dict) -> list[str]:
+    """told()'s own lines of a road taken, a wait (and its short rest), then a short turn's nightfall or daybreak."""
+    op, out = row["op"], []
+    if op == ROAD:
+        out.append(TOLD["road"].format(road=PC.place_words(row.get("name") or "the road")))
+    if op == WAIT:
+        out.append(TOLD["waited"])
+        if row.get("short_rest"):
+            out.append(TOLD["short_rest"])
+    if op in (MOVE, WAIT) and row.get("half") in HALF_WORDS:
+        out.append(TOLD[HALF_WORDS[row["half"]]])
+    return out
 
 
 def _told_result(row: dict, owed: dict) -> list[str]:
@@ -2311,6 +2381,7 @@ def _told_peace(row: dict) -> str | None:
         BRAWL: "breaks_out",
         CALM: "calm",
         LEAVE_PLACE: "leaves",
+        WAKE: "wakes_start" if row.get("how") == WOKEN_BY_FIGHT else "wakes",
     }.get(op)
     if op == TAKE and row.get("from"):
         key = "takes_from"

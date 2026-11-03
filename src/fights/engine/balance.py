@@ -744,10 +744,15 @@ def zone_errors(label: str, zone: list[int], grid: dict | None) -> list[str]:
 def peace_errors(data: dict, grid: dict | None) -> list[str]:
     """lint_scenario()'s checks of what only a peaceful place reads: the presets' greetings and the trigger zones.
 
-    A greeting with no text, a choice with no text or another `then` than end, leave or fight; a trigger zone off the
-    map, with no cell to stand on, or over a party slot (the party would start a fight on arrival).
+    A preset's `night` other than present, absent or asleep; a greeting with no text, a choice with no text or another
+    `then` than end, leave or fight; a trigger zone off the map, with no cell to stand on, or over a party slot (the
+    party would start a fight on arrival).
     """
-    errors = []
+    errors = [
+        f"presets: {f.get('id') or f'preset {k}'}: night must be present, absent or asleep"
+        for k, f in enumerate(data.get("fighters", []), 1)
+        if f.get("night") is not None and f["night"] not in S.NIGHT_PRESENCE
+    ]
     for k, f in enumerate(data.get("fighters", []), 1):
         g = f.get("greeting")
         if g is None:
@@ -1298,6 +1303,9 @@ def world_lint(
     group_errors, warnings = _world_groups(wmaps, grids, hooks)
     errors += group_errors
     warnings += _world_warnings(wmaps, start, grids)
+    night_errors, night_warnings = _world_night(wmaps)
+    errors += night_errors
+    warnings += night_warnings
     errors += _world_npcs(data, hooks)
     arc_errors, arc_warnings, arc_flags = _world_arcs(data, hooks)
     errors += arc_errors
@@ -1331,6 +1339,29 @@ def world_lint(
             errs, warns = encounter_lint(grid, f"maps: {m['id']}", m["turn"], hooks)
             errors += errs
             warnings += warns
+    return errors, warnings
+
+
+def _world_night(wmaps: list[dict]) -> tuple[list[str], list[str]]:
+    """world_lint()'s night checks: (errors, warnings).
+
+    Error: a `night_sight` above the map's `sight`. Warnings: a `night_sight` on a long-turn map (it has no night of
+    its own), a group's `when` on a long-turn map (the half of the day never changes while the party is there).
+    """
+    errors, warnings = [], []
+    for m in wmaps:
+        label, long_turn = f"maps: {m['id']}", not RS.short_turn(m["turn"])
+        night_sight, sight = m.get("night_sight"), m.get("sight", S.SIGHT_DEFAULT)
+        if night_sight is not None and night_sight > sight:
+            errors.append(f"{label}: night_sight {night_sight} is above sight {sight}")
+        if night_sight is not None and long_turn:
+            warnings.append(f"{label}: night_sight is unused on a long-turn map")
+        warnings += [
+            f"{label}: group {g['id']}: when on a long-turn map: the half of the day never changes while the party "
+            "is there"
+            for g in m.get("groups", [])
+            if long_turn and g.get("when")
+        ]
     return errors, warnings
 
 

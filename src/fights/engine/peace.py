@@ -14,6 +14,7 @@ import copy
 from typing import TYPE_CHECKING
 
 from fights.engine import resolve as R
+from fights.engine import schema as S
 from fights.engine.steps import query as Q
 
 if TYPE_CHECKING:
@@ -31,6 +32,7 @@ FAR = 10**6  # a peace move's budget: any distance
 NO_WAY = "no way there"
 NOT_UP = "only a party fighter who is up can move"
 BEGUN = "the fight has begun: it can't be taken back"
+WAKING_DAZE = 1  # the turns a sleeper woken by a fight stays dazed
 
 
 def limited(a: dict) -> bool:
@@ -224,6 +226,42 @@ def setup(sc: dict, place_facts: dict | None) -> dict:
     out["fighters"] = fighters
     if place_facts.get("ground") is not None:
         out["objects"] = []
+    return out
+
+
+def at_night(sc: dict) -> dict:
+    """A peaceful place's scenario opened at night: its `absent` people left out, its `asleep` ones marked asleep.
+
+    A preset's (or an NPC entry's) `night`: present (the default) changes nothing; absent is not placed (gone home:
+    not a fate, nothing remembered); asleep is placed with `asleep` (in memory only, like `holding`), which
+    `R.preset_status()` turns into a prone sleeper.
+    """
+    out = copy.deepcopy(sc)
+    fighters = []
+    for f in out.get("fighters", []):
+        how = f.get("night") or S.PRESENT
+        if how == S.ABSENT:
+            continue
+        if how == S.ASLEEP:
+            f["asleep"] = True
+        fighters.append(f)
+    out["fighters"] = fighters
+    return out
+
+
+def asleep(c: dict) -> bool:
+    """Fighter `c` sleeps (a preset asleep at night that nobody woke yet)."""
+    return bool(R.st(c).get("asleep"))
+
+
+def woken(status: dict, *, by_fight: bool) -> dict:
+    """A sleeper's status once woken: by a word, up on their feet; by a fight, still prone and dazed for one turn."""
+    out = copy.deepcopy(status)
+    out.pop("asleep", None)
+    if by_fight:
+        out["conditions"]["dazed"] = WAKING_DAZE
+    else:
+        out["conditions"].pop("prone", None)
     return out
 
 

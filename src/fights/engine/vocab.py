@@ -9,6 +9,8 @@ other), SPREAD_DC and SLIPPERY (what `wet` does) are the elemental conditions' r
 """
 
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
+DARK = "dark"  # the scene tag of a world's fight that starts at night (no rule reads it but `requires.env_tag`)
+SCENE_TAGS = ("wall", "blinding", DARK)  # the scene tags the program and the shipped content know
 STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custom on purpose
 RANGES = ("apart", "striking", "clinch")
 NERVE_DC = 8  # the default DC of a nerve check: the yield check, a compulsion's resist
