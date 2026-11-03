@@ -30,13 +30,14 @@ default to half its `sight`, rounded down, at least 1. A long-turn map SHALL alw
 ### Requirement: People at night
 
 When a peaceful place opens with the clock at night, a preset whose `night` is `absent` SHALL not be placed, and one
-whose `night` is `asleep` SHALL be placed as usual, prone, and marked asleep in the peace state (saved with the
+whose `night` is `asleep` SHALL be placed as usual, prone, and marked asleep (the status key `asleep`, saved with the
 place's fight, so a resume keeps it). A preset with no `night` or `present` SHALL be placed as by day. By day `night`
 SHALL change nothing. An absent preset SHALL not be a fact of the place: on a later visit by day it is there. A
-sleeper SHALL not be offered for trading, and talking to them SHALL wake them (a `wake` entry, "<name> wakes up."),
-after which the talk goes on as usual. A fight starting in the place, by any trigger, SHALL wake every sleeper, each
-starting the fight prone and with `dazed` for one turn ("<name> wakes with a start."). An NPC record
-(`npcs-and-shops`) SHALL accept the same `night` and follow the same rules at its home.
+sleeper SHALL not be offered for trading, and talking to them SHALL wake them (a `wake` entry, "<who> wakes up.", the
+preset said as the chronicle says presets: "The barman", an NPC by its name), after which the talk goes on as usual;
+undo in peace SHALL put them back to sleep. A fight starting in the place, by any trigger, SHALL wake every sleeper,
+each starting the fight prone and with `dazed` for one turn ("<who> wakes with a start."). An NPC record
+(`npcs-and-shops`) SHALL accept the same `night` (else its preset's) and follow the same rules at its home.
 
 #### Scenario: Gone home
 
@@ -46,17 +47,19 @@ starting the fight prone and with `dazed` for one turn ("<name> wakes with a sta
 #### Scenario: Asleep behind the bar
 
 - **WHEN** the party enters the tavern at night and the `barman` has `"night": "asleep"`
-- **THEN** the barman is on his cell, prone, and trading with him isn't offered
+- **THEN** the barman is on his cell, prone, drawn with a "z" as his label's second character, and trading with him
+  isn't offered
 
 #### Scenario: Woken by a word
 
 - **WHEN** Aida talks to the sleeping barman
-- **THEN** the chronicle has a `wake` entry, the log says "Barman wakes up.", and his greeting follows
+- **THEN** the chronicle has a `wake` entry, the log says "The barman wakes up.", and his greeting follows; undo puts
+  him back to sleep
 
 #### Scenario: Caught napping
 
 - **WHEN** at night Aida attacks the bouncer while the barman sleeps
-- **THEN** the fight starts with the barman awake, prone and dazed, and the log says "Barman wakes with a start."
+- **THEN** the fight starts with the barman awake, prone and dazed, and the log says "The barman wakes with a start."
 
 #### Scenario: Resumed in the night
 
@@ -100,3 +103,20 @@ turn SHALL tell neither.
 
 - **WHEN** the party waits with the clock at 5
 - **THEN** the narration has the wait's line, then "Day breaks."
+
+### Requirement: Roaming groups at night
+
+On an overworld map whose turn is one half-day, a roaming group's token SHALL notice the party at night (a command
+that starts at night, and a sleep) only within half its sight, rounded down, at least 1; by day and on a long-turn map
+within its sight. The player SHALL see a token within the party's sight now: the map's `night_sight` at night on a
+half-day map, else its `sight`.
+
+#### Scenario: Wolves notice less at night
+
+- **WHEN** a wolf with sight 4 stands four cells from the party on a half-day map and the party waits at night
+- **THEN** the wolf doesn't see the party and wanders (the roll `roam`), and the same wait by day makes it chase
+
+#### Scenario: A token in the dark
+
+- **WHEN** the party stands on a half-day map with sight 2 at night, a wolf next to it and another two cells away
+- **THEN** the player sees only the one next to it, and by day both

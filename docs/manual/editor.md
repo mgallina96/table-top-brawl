@@ -339,7 +339,8 @@ on the opposite one, exactly as Enter on each. Releasing on the cell you pressed
 
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's
 side, lethality, attitude, AI, `id` (what objectives call it; renaming it renames it in the objectives), greeting and
-answers (what they say in a peaceful place, and the answers: `Two beers.; Or what? > fight`); an objective's type,
+answers (what they say in a peaceful place, and the answers: `Two beers.; Or what? > fight`), where they are at night
+(present, absent or asleep, in a peaceful place); an objective's type,
 side, text and the fields its type takes; a wave's trigger, message, how often it comes (`times`, `every`) and
 fighters. `+ objective` and `+ wave` add
 them, the arrows move the selected objective or wave, `x` removes the selected entry. [Scenarios](scenarios.md) walks
@@ -377,7 +378,7 @@ and where it can go.
 Select a world under Worlds (`--worlds DIR`, default `data/settings/modern-city/worlds/`): its name, briefing, party
 size and roster, its start (a map among its maps and a cell typed `x,y`), then its maps one at a time (picked in the
 map list, added or removed) with the id, a map file picked from the maps folder (one with errors or levels is dimmed),
-`turn`, `sight`, a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
+`turn`, `sight`, night sight, a row per entry (id, name, zone typed `x1,y1,x2,y2`, where it leads among the maps and places, the
 arrival cell `x,y`) and its roaming groups one at a time (picked in the group list, `+ group` or `remove`: id, name,
 a scenario picked from the scenarios, home `x1,y1,x2,y2`, `at`, `count`, `pace`, `sight`, `respawn`, `when` and
 `chase`), then its places one at a time (id, name, a scenario picked from the scenarios, side, briefing,
@@ -385,8 +386,9 @@ win, lose and done texts, `once`, `peace`: the place opens in peace), then its r
 road list, added or removed) with the id, name, `turn`, `risk`, the encounter table as a line of text (`Road Ambush
 x2 night; Wolves in the Park`, as an area's) and a row per end (a map among the world's maps, its zone, its arrival),
 then its people one at a time (picked in the NPC list, `+ NPC` or `remove`: id, name, sheet or creature, home place
-and preset, or home cell and side, attitude, pronoun, and a shop block: markup, discount, money, haggle dc and the
-stock as one line, `painkillers x2; hip flask x3 daily`; `no shop` removes it), then its stories one at a time
+and preset, or home cell and side, attitude, pronoun, where they are at night, and a shop block: markup, discount,
+money, haggle dc, the stock as one line, `painkillers x2; hip flask x3 daily`, and its hours (day, night or always);
+`no shop` removes it), then its stories one at a time
 (picked in the arc list, `+ arc` or `remove`: id, a campaign picked from the campaigns, how it starts, and one row
 per step of the campaign with a place picked from the world's places; a step left without one is an error: "arcs:
 night_shift: step 'mezzanine' has no place"). A dialogue is edited in the JSON tab; the form shows its outline, and

@@ -92,7 +92,8 @@ In short: `damage` and `heal` (and `self_damage`, `catch_breath`), `condition` a
 - size: `self_size` and `target_size` (`{"min": "large"}`, `{"max": "medium"}`, both ends included, either may be
   left out) and `target_vs_self` (`smaller`, `not_larger`, `same`, `not_smaller`, `larger`: the defender's size
   against the actor's); see [Size](#size);
-- the place: `env_tag` (a scene tag such as `blinding`), `self_near` / `target_near` (a map feature with that tag on or
+- the place: `env_tag` (a scene tag such as `blinding`, or `dark`: a world's fight that starts at night), `self_near` /
+  `target_near` (a map feature with that tag on or
   next to their cell: `wall`, `tree`, `exit`);
 - the grip: `clinched`, `not_clinched`, `target_pinned_by_self`, `target_pins_someone`, `not_in_reach`;
 - objects: `holding_tag`, `not_holding`, `target_holding`.
@@ -276,7 +277,7 @@ with its help text.
 | `requires.target_tags_any` | tag groups | The defender needs at least one group of tags: 'undead+large, boss' = undead and large, or a boss. |
 | `requires.self_tags_not` | comma-separated words | The attacker must carry none of these tags (a beast that won't bite its own: wolf). Comma separated. |
 | `requires.target_tags_not` | comma-separated words | The defender must carry none of these tags (poison that does nothing to the undead: undead). Comma separated. |
-| `requires.env_tag` | text | A scene tag that must be present (standard: wall, blinding; anything else must be passed with --env). |
+| `requires.env_tag` | text | A scene tag that must be present (standard: wall, blinding, dark: a world's fight that starts at night; anything else must be passed with --env). |
 | `requires.self_near` | comma-separated words | Map feature tags (wall, exit, tree...): the attacker stands on or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag. |
 | `requires.target_near` | comma-separated words | The same for the defender: next to every one of these features (wall_slam: wall). |
 | `requires.holding_tag` | one of the conditions | The attacker must hold an object with this tag. |

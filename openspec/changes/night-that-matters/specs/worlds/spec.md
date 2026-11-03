@@ -15,3 +15,14 @@ county: night_sight is unused on a long-turn map").
 
 - **WHEN** a map whose turn is fourteen has `night_sight` 1
 - **THEN** the world lint warns "maps: county: night_sight is unused on a long-turn map"
+
+### Requirement: A group's time on a long-turn map
+
+The world lint SHALL warn about a roaming group's `when` on a long-turn map ("maps: county: group wolves: when on a
+long-turn map: the half of the day never changes while the party is there").
+
+#### Scenario: Night wolves on the region
+
+- **WHEN** a map whose turn is fourteen has a group `wolves` with `"when": "night"`
+- **THEN** the world lint warns "maps: county: group wolves: when on a long-turn map: the half of the day never
+  changes while the party is there"
