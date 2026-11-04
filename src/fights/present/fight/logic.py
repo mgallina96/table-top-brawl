@@ -1601,6 +1601,10 @@ class FightLogic:
         self.notify(f"With positions {state}")
         self.update_subtitle()
 
+    def ai_choosing(self) -> bool:
+        """The AI is still picking an AI-played actor's move: the panes' selection is the last turn's, not shown."""
+        return self.thinking and self.actor is not None and R.fid(self.actor) in self.auto
+
     def action_act(self) -> None:
         """`x`: act (from the big map too, which gives the panes back)."""
         self.board.set_expanded(on=False)  # x and d work from the big map too, and bring the panes back

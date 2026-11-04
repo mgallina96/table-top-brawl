@@ -213,6 +213,8 @@ class AutoPlay:
         """Pause auto-play, saying `why` in the log and a toast."""
         self.fight.auto_paused = True
         self.cancel_auto()
+        if self.fight.panes_up() and not self.fight.thinking:
+            self.fight.actions.rebuild_actions()  # an AI turn that won't play: its selection shown again
         self.fight.log_line(f"Auto-play paused: {why}", "bold magenta")
         self.fight.notify(f"Auto-play paused: {why}", severity="warning")
 
@@ -234,8 +236,8 @@ class AutoPlay:
             return
         self.fight.thinking, self.fight.think_then = True, then
         self.fight.actions.set_acting(on=False)
-        if self.fight.panes_up():
-            self.fight.board.refresh_map()  # an AI-played actor's: no reach until the pick lands (shade_cells())
+        if self.fight.ai_choosing():  # the panes show no selection until the pick lands
+            self.fight.actions.show_ai_choosing()
         turn = self.fight.turn_no
         # the thread works on copies: the AI stands the actor on cells for a moment, and the map must not see it
         scene = R.copy_fighters(self.fight.chars, private=False)
@@ -286,6 +288,7 @@ class AutoPlay:
             and fid in self.fight.auto
         )
         if not current:
+            self.fight.actions.rebuild_actions()  # no pick to show: the panes' own selection again
             if again:
                 self.start_auto()
             return None

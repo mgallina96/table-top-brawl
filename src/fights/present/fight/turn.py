@@ -440,7 +440,7 @@ class TurnPanel:
         ids = [o.id for o in opts if o.id]
         if self.fight.action_id not in ids:
             self.fight.action_id = ids[0] if ids else None
-        if self.fight.action_id:
+        if self.fight.action_id and not self.fight.ai_choosing():  # the AI's pick is highlighted once it lands
             ol.highlighted = [o.id for o in opts].index(self.fight.action_id)
         self._building = False
         self.update_detail()
@@ -478,6 +478,8 @@ class TurnPanel:
         if d is None:  # not mounted yet
             return None
         self.fight.part("detailbox").border_title = title_with_key(DETAILS)
+        if self.fight.ai_choosing():
+            return d.update(Text(f"{self.fight.actor['name']}: the AI is choosing a move...", style="italic dim"))
         if not a:
             return d.update("")
         actor, t = self.fight.actor, self.fight.selected_target()
@@ -579,6 +581,14 @@ class TurnPanel:
     def pressed(self, button: str) -> None:
         """The Act or Dry run button: act, or a dry run."""
         self.fight.do_action(dry=button == "dry")
+
+    def show_ai_choosing(self) -> None:
+        """The AI started picking an AI-played actor's move: no action highlighted, the details say so, no reach."""
+        if not self.fight.panes_up():
+            return
+        self.fight.part("actions").highlighted = None
+        self.update_detail()
+        self.fight.board.refresh_map()
 
     def set_acting(self, *, on: bool) -> None:
         """Act and Dry run on or off (off while the AI thinks and when the fight is over)."""

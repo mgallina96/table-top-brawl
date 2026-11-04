@@ -211,6 +211,8 @@ def test_a_result_that_lands_after_a_pause(tmp_path):
     h.press("p")
     h.run_workers()
     assert fp.auto_paused and fp.auto_timer is None and h.timers == []
+    assert fp.parts["actions"].highlighted is not None  # the panes' own selection back: the pick won't play
+    assert "the AI is choosing" not in fp.parts["detail"].text.plain
     new = fp.parts["log"].buffer.plain[len(before) :]
     assert not any(line.startswith("   AI (") for line in new) and not any("[ACT]" in line for line in new)
 
@@ -227,14 +229,21 @@ def test_the_screen_answers_while_the_ai_thinks(tmp_path):
     assert fp.parts["log"].buffer.plain == before
 
 
-def test_no_reach_until_the_ai_picks(tmp_path):
-    """An AI-played actor's turn: no reach on the map while the AI picks (the panes' selection is the last turn's,
-    its reach would show for a moment), then the pick's reach once it lands."""
+def test_no_selection_shown_until_the_ai_picks(tmp_path):
+    """An AI-played actor's turn: while the AI picks, no reach on the map, no action highlighted and the details say
+    so (the panes' selection is the last turn's, it would show for a moment); then the pick, all of it, once it
+    lands."""
     h, fp = auto_fight(tmp_path, "--delay", "0.8")
     assert fp.thinking and fp.maps["map"].shade == set()
+    assert fp.parts["actions"].highlighted is None
+    assert fp.parts["detail"].text.plain == "Zoie Ross: the AI is choosing a move..."
     h.run_workers()
     assert not fp.thinking and fp.auto_best is not None
     assert fp.maps["map"].shade == fp.board.shade_cells() != set()
+    best = fp.auto_best[0]["action"]
+    actions = fp.parts["actions"]
+    assert actions.options[actions.highlighted].id == best["id"]
+    assert fp.parts["detail"].text.plain.startswith(best["name"])
 
 
 def test_the_delay_on_the_clock(tmp_path):

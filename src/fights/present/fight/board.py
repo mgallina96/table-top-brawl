@@ -155,7 +155,7 @@ class Board:
         """
         if self.fight.over or not self.fight.order or not self.fight.turn_no or not R.on_grid(self.fight.actor):
             return set()
-        if self.fight.thinking and R.fid(self.fight.actor) in self.fight.auto:
+        if self.fight.ai_choosing():
             return set()
         a = self.fight.selected_action()
         if (picking := self._picking_cells(a)) is not None:

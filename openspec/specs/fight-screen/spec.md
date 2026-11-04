@@ -343,9 +343,10 @@ When an auto fighter's turn begins and auto-play isn't paused, the fight screen 
 same pick as the suggest key, including the object to pick up and the compel target) in a background worker so the
 screen stays responsive, log the AI's explanation, and act it as a real turn after a short delay. A scheduled or
 computing auto turn SHALL do nothing if, by the time it lands, the fight is over, auto-play is paused, the turn has
-changed or the app is closing. While an AI pick is being computed Act and Dry run SHALL stay disabled, and the map
-SHALL shade no reach for an auto fighter (the panes' selection is still the last turn's); the pick's reach shows once
-it lands.
+changed or the app is closing. While an AI pick is being computed Act and Dry run SHALL stay disabled, and for an auto
+fighter the panes SHALL show no selection (the selection is still the last turn's): the map shades no reach, the
+action list highlights no action and the details say the AI is choosing; the pick shows, all of it, once it lands, and
+a pick that won't play (paused, failed) gives the panes their own selection back.
 
 #### Scenario: The auto fighter answers
 
@@ -367,10 +368,11 @@ it lands.
 - **WHEN** the user pauses auto-play while a pick is being computed
 - **THEN** no action is played when it lands
 
-#### Scenario: No reach until the pick
+#### Scenario: No selection until the pick
 
 - **WHEN** an auto fighter's turn begins and the AI is still picking
-- **THEN** the map shades no cells; once the pick lands it shades the pick's reach
+- **THEN** the map shades no cells, no action is highlighted and the details read "<name>: the AI is choosing a
+  move..."; once the pick lands, its action is highlighted, its details shown and its reach shaded
 
 ### Requirement: Pause and step
 
