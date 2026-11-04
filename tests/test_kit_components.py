@@ -1,5 +1,5 @@
 """The editor's kit components (`web-editor-records`): their behaviour held to Textual's, scoped bindings, worker
-progress, a native slot, the harness's editor helpers.
+progress, no native slot, the harness's editor helpers.
 
 The parity tests drive Textual's widget and `fights.present.behave` with the same keys and compare after each one;
 they start an app, so they carry `tui_fight` like the adapter's tests. The rest run on the harness, no marker.
@@ -257,53 +257,17 @@ def test_progress_before_the_result_in_textual():
     asyncio.run(go())
 
 
-# ---------------------------------------------------------------------- a native widget
+# ---------------------------------------------------------------------- no native slot
 
 
-class WithNative(Presenter):
-    """A native slot `probe` beside a counter the presenter changes."""
+def test_no_native_slot():
+    """ui-presenters, "No native slot" (web-editor-scenarios): the kit has no Native component, the adapter fills no
+    slot with an app's widget, and the layout engine knows no native kind."""
+    from fights.present import layout as L  # noqa: PLC0415
 
-    BINDINGS = (KY.Binding("plus", "count", "Count"),)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.count = 0
-
-    def view(self) -> K.Root:
-        return K.Root(K.Static(f"count {self.count}", id="count"),
-                      K.Native(id="slot", name="probe", text="The probe isn't here yet"))
-
-    def action_count(self) -> None:
-        self.count += 1
-
-
-class NativeApp(PH.PresenterApp):
-    def __init__(self) -> None:
-        class One(Program):
-            def first(self) -> Presenter:
-                return WithNative()
-
-        super().__init__(One())
-        self.probe = Static("native")
-        self.natives["probe"] = self.probe
-
-
-@pytest.mark.tui_fight
-def test_a_native_widget_kept():
-    app = NativeApp()
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            app.probe.update("set by the app")
-            await pilot.press("plus")
-            await until(pilot, lambda: app.presenter.count == 1)
-            await settled(pilot)
-            assert app.screen.query_one("#slot") is app.probe
-            assert str(app.probe.render()) == "set by the app"
-            assert str(app.screen.query_one("#count", Static).render()) == "count 1"
-
-    asyncio.run(go())
+    assert not hasattr(K, "Native")
+    assert not hasattr(PH.PresenterScreen, "native") and not hasattr(PH.PresenterScreen, "native_widgets")
+    assert "native" not in L.DEFAULTS and "native" not in set(L.EDITOR_KINDS.values())
 
 
 # ---------------------------------------------------------------------- the harness's helpers

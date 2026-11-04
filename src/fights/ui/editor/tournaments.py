@@ -27,7 +27,7 @@ from fights.engine import filenames as FN
 from fights.engine import schema as S
 from fights.ui.editor.dialogs import Ask, AskScreen, Tick
 from fights.ui.editor.docs import ConfirmScreen, TournamentDoc, slug
-from fights.ui.editor.scenarios import PickScreen
+from fights.ui.editor.dialogs import PickScreen
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -78,7 +78,7 @@ class PeopleList(OptionList):
         self.tooltip = self.tips[index] if index is not None and index < len(self.tips) else None
 
 
-class DimPickScreen(PickScreen):
+class _OldDimPickScreen(PickScreen):
     """A PickScreen whose options can be shown dimmed and not pickable."""
 
     def __init__(self, options: list[tuple[Text | str, str, bool]]) -> None:
@@ -91,6 +91,9 @@ class DimPickScreen(PickScreen):
         with Vertical(id="pickbox"):
             yield Static(self.TITLE_TEXT)
             yield OptionList(*(Option(label, id=oid, disabled=not ok) for label, oid, ok in self.rows), id="picklist")
+
+
+from fights.ui.editor.dialogs import DimPickScreen  # noqa: E402
 
 
 class ParticipantPickScreen(DimPickScreen):
@@ -891,3 +894,12 @@ def numbered_high_risk(data: dict) -> None:
         for i, r in enumerate(rounds if isinstance(rounds, list) else []):
             if isinstance(r, dict) and isinstance(r.get("high_risk"), bool):
                 rounds[i] = {**r, "high_risk": 1} if r["high_risk"] else r.get("scenario", r)
+
+
+from fights.ui.editor.views import AreaView  # noqa: E402  (the native form above goes)
+
+
+class TournamentFormView(AreaView):
+    """The tournament form's old calls on the presenter's tournament area."""
+
+    KIND = "tournament"

@@ -226,14 +226,6 @@ def test_a_tooltip_on_a_component():
     assert not differences(cells, grid.cells), report(cells, grid.cells)
 
 
-def test_a_native_slot_shows_its_text_without_textual():
-    view = K.Root(K.Native(id="slot", name="map", text="Maps aren't in the web version yet"))
-    layout = L.lay_out(view, 60, 10)
-    assert layout.rects["slot"] == L.Rect(0, 0, 60, 1)
-    grid = RD.draw(layout, RD.DrawState())
-    assert grid.text()[0].startswith("Maps aren't in the web version yet")
-
-
 def test_parts_outside_the_widgets_are_refused():
     with pytest.raises(ValueError, match="no such parts"):
         K.Static("x", id="x", parts={"contents": {}})

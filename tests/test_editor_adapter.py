@@ -105,18 +105,31 @@ def test_a_dialog_is_the_editors_own_screen(data):
     drive(make_app(data), test)
 
 
-def test_a_native_form_is_mounted_once(data):
-    """A scenario opens in its native ScenarioForm inside the presenter's switcher; back on an action and again, the
-    same one (the map and tileset forms are the presenter's now)."""
+def test_no_native_form_left(data):
+    """editor, "No native form left": a scenario, a tournament, a campaign and a world each open in the presenter's
+    form, every widget drawn from the presenter's view (the placer a PresenterMap over its MapState); the app holds
+    no native form and the presenter no slot for one."""
 
     async def test(app, pilot):
+        assert not getattr(app, "natives", {}) and not hasattr(K, "Native")
         await open_scenario(app, pilot, "Dogs in the Alley")
-        form = app.main.query_one("#form-scenario")
-        assert isinstance(form, E.ScenarioForm) and app.main.query_one("#forms").current == "form-scenario"
+        placer = app.main.query_one("#placer")
+        assert isinstance(placer, PresenterMap) and placer.state is app.ed.maps["placer"]
+        for kind, doc in (
+            ("scenario", app.scenario),
+            ("tournament", app.tournaments[0]),
+            ("campaign", app.campaigns[0]),
+            ("world", app.worlds[0]),
+        ):
+            await tree_to(app, pilot, f"{kind}:{doc.source.path}")
+            await until(pilot, lambda kind=kind: app.mode == kind, timeout=30)
+            await settled(pilot)
+            assert app.main.query_one("#forms").current == f"form-{kind}"
+            form = app.main.query_one(f"#form-{kind}")
+            ids = {c.id for c in K.walk(K.find(app.ed.view(), f"form-{kind}")) if c.id}
+            assert ids <= {w.id for w in form.query("*")} | {f"form-{kind}"}, kind
         await pick(app, pilot, "jab")
         assert app.main.query_one("#forms").current == "form"
-        await open_scenario(app, pilot, "Dogs in the Alley")
-        assert app.main.query_one("#form-scenario") is form
 
     drive(make_app(data), test)
 
@@ -180,7 +193,7 @@ def test_the_legend_dialog_in_textual(data):
 
 def test_a_tileset_from_the_presenter(data):
     """editor, "A tileset from the presenter": `dark` with `wood_table` selected, every widget of its form mounted
-    by the adapter from the presenter's view; the scenario form opened next is still the native one."""
+    by the adapter from the presenter's view; the scenario form opened next is the presenter's too."""
 
     async def test(app, pilot):
         doc = next(d for d in app.tilesets if d.name == "dark")
@@ -195,6 +208,6 @@ def test_a_tileset_from_the_presenter(data):
         assert ids <= {w.id for w in form.query("*")} | {"form-tileset"}
         assert app.main.query_one("#tile-glyph", Input).value == doc.tiles["wood_table"]["glyph"]
         await open_scenario(app, pilot, "Dogs in the Alley")
-        assert isinstance(app.main.query_one("#form-scenario"), E.ScenarioForm)
+        assert isinstance(app.main.query_one("#placer"), PresenterMap)
 
     drive(make_app(data), test)

@@ -240,9 +240,6 @@ def _no_scenario_rating(request, monkeypatch):
     a scenario), unless the test asks for it with the `scenario_rating` fixture."""
     if "scenario_rating" in request.fixturenames:
         return
-    mod = sys.modules.get("fights.ui.editor.scenario_rating")
-    if mod is not None:
-        monkeypatch.setattr(mod.ScenarioRating, "auto", False)
     area = sys.modules.get("fights.present.editor.scnform")
     if area is not None:
         monkeypatch.setattr(area.ScenarioArea, "AUTO", False)

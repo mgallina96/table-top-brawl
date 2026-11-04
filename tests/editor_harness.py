@@ -13,8 +13,9 @@ The app the tests read is `HarnessEditor`: the model's attributes (`owners`, `ac
 for Textual's nodes). `app.screen` is the presenter on top (a dialog's as a `ScreenView`), and `ConfirmScreen`,
 `AskScreen`, `NewFighterScreen`, `NewCreatureScreen`, `FolderPickScreen` here answer isinstance() for it.
 
-The maps and tilesets are the presenter's areas here as in Textual (`app.map_form`, `app.tileset_form`: EditorApp's
-views); scenarios, tournaments, campaigns and worlds have no form on the harness (not here yet): their tests stay in Textual.
+Every form of the map side is the presenter's area here as in Textual (`app.map_form`, `app.tileset_form`,
+`app.scenario_form`, `app.tournament_form`, `app.campaign_form`, `app.world_form`: EditorApp's views), and a picker's
+old screen class (`RoundPickScreen`, ...) is its presenter's, which `app.screen` answers isinstance() for.
 """
 
 from __future__ import annotations
@@ -182,6 +183,10 @@ class ScreenView:
 
     def __init__(self, app: HarnessEditor, presenter: Presenter) -> None:
         self.app, self.presenter = app, presenter
+
+    @property
+    def __class__(self):  # isinstance(app.screen, RoundPickScreen): the presenter's class (an old screen's name)
+        return type(self.presenter)
 
     def __getattr__(self, name: str):
         if name == "rows" and isinstance(self.presenter, LegendDetail):
@@ -631,22 +636,6 @@ class EView:
         return ""
 
 
-class ScenarioLint:
-    """The scenario form's lint on the harness (`app.scenario_form`): ScenarioForm's own functions on the editor's
-    model, for a map-side test that reads a scenario's errors (the form itself is wave 7b's, not here yet)."""
-
-    def __init__(self, app: HarnessEditor) -> None:
-        self.editor = app
-
-    scenario_problems = E.ScenarioForm.scenario_problems
-    trashed_paths = E.ScenarioForm.trashed_paths
-    map_doc_at = E.ScenarioForm.map_doc_at
-    sheet_owner_at = E.ScenarioForm.sheet_owner_at
-    creature_templates = E.ScenarioForm.creature_templates
-    scenario_map_bases = E.ScenarioForm.scenario_map_bases
-    scenario_sheet_bases = E.ScenarioForm.scenario_sheet_bases
-
-
 class _Empty:
     x = y = width = height = 0
 
@@ -930,10 +919,10 @@ class HarnessEditor:
     tileset = E.EditorApp.tileset
     map_form = E.EditorApp.map_form
     tileset_form = E.EditorApp.tileset_form
-
-    @property
-    def scenario_form(self) -> ScenarioLint:
-        return ScenarioLint(self)
+    scenario_form = E.EditorApp.scenario_form
+    tournament_form = E.EditorApp.tournament_form
+    campaign_form = E.EditorApp.campaign_form
+    world_form = E.EditorApp.world_form
     target_kind = E.EditorApp.target_kind
     action_new = E.EditorApp.action_new
     action_copy = E.EditorApp.action_copy
@@ -943,9 +932,7 @@ class HarnessEditor:
     action_focus_panel = E.EditorApp.action_focus_panel
     confirm_delete = E.EditorApp.confirm_delete
 
-    def changed(self, *, recompute: bool = False) -> None:
-        self.ed.changed(recompute=recompute)
-        self.redraw()
+    changed = E.EditorApp.changed
 
     def apply_json(self) -> None:
         self.ed.apply_json()

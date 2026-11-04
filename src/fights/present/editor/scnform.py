@@ -29,6 +29,7 @@ from fights.present.editor import maps as MP
 from fights.present.editor import records as PR
 from fights.present.editor import scenarios as SC
 from fights.present.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, zone_of
+from fights.present.editor.pick import PickPresenter
 from fights.present.map.view import map_component
 from fights.present.presenter import ERROR, INFO, WARNING, Presenter
 
@@ -217,7 +218,6 @@ class ScenarioArea:
             self.placer.cursor = None
         m.scenario = doc
         m.mode, m.new_kind = "scenario", "scenario"
-        self.ed.not_here = None
         self.ed.fields, self.ed.steps = {}, {}
         self.zoning, self.placer.anchor = False, None
         self.reload()
@@ -1398,11 +1398,22 @@ PRESET_PICK = "A fighter or a creature for the cursor's cell (Enter), Esc cancel
 OBJECT_PICK = "An object for the cursor's cell (Enter), Esc cancels"
 
 
-def pick_presenter(title: str, rows: list[tuple[str, str, bool]]) -> Presenter:
-    """The pick presenter (PickScreen and its kinds) over `rows`: (label, id, pickable)."""
-    from fights.present.editor.presenter import PickPresenter  # noqa: PLC0415  the presenter module imports this one
+class PresetPickPresenter(PickPresenter):
+    """f on the placer (PresetPickScreen): the editor's fighters (`sheet:<path>`) and creatures (`creature:<id>`)."""
 
-    return PickPresenter(title, rows)
+    TITLE_TEXT = PRESET_PICK
+
+
+class ObjectPickPresenter(PickPresenter):
+    """o on the placer (ObjectPickScreen): the common objects (`object:<name>`)."""
+
+    TITLE_TEXT = OBJECT_PICK
+
+
+def pick_presenter(title: str, rows: list[tuple[str, str, bool]]) -> Presenter:
+    """The pick presenter of the placer's kind `title` over `rows`: (label, id, pickable)."""
+    kind = {PRESET_PICK: PresetPickPresenter, OBJECT_PICK: ObjectPickPresenter}.get(title)
+    return kind(rows) if kind is not None else PickPresenter(title, rows)
 
 
 NEWBOX = {"width": "64", "height": "auto", "border": "thick $primary", "background": "$surface", "padding": "1 2"}

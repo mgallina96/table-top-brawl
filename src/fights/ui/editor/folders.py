@@ -34,7 +34,7 @@ from fights.present.editor import moves as MV
 from fights.present.editor.moves import FolderModel, LinkRewriter  # re-exported
 from fights.ui.editor.dialogs import Ask, AskScreen
 from fights.ui.editor.docs import ConfirmScreen
-from fights.ui.editor.tournaments import DimPickScreen
+from fights.ui.editor.dialogs import DimPickScreen
 
 if TYPE_CHECKING:
     from collections.abc import Callable

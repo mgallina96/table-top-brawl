@@ -42,6 +42,18 @@ def map_node(model, name: str) -> str:
     return f"map:{doc.source.path}"
 
 
+async def steady_cells(app, pilot) -> list:
+    """The Textual editor's cells once two frames agree (a soft-wrapped TextArea under load wraps a frame late)."""
+    cells = textual_cells(app)
+    for _ in range(30):
+        await pilot.pause(0.1)
+        again = textual_cells(app)
+        if again == cells:
+            break
+        cells = again
+    return cells
+
+
 def textual_side(d, name: str, keys: list[str], size: tuple[int, int]) -> dict:
     args, kw = folders(d)
     app = E.EditorApp(*args, **kw)
@@ -55,7 +67,7 @@ def textual_side(d, name: str, keys: list[str], size: tuple[int, int]) -> dict:
             for key in keys:
                 await press(pilot, key)
             await settled(pilot)
-            out["cells"] = textual_cells(app)
+            out["cells"] = await steady_cells(app, pilot)
             out["regions"] = {
                 w.id: tuple(w.region) for w in app.main.query("*") if w.id and w.display and w.region.width
             }

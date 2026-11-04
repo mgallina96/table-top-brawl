@@ -48,7 +48,7 @@ from fights.engine import world as W  # noqa: E402  after tests/ is on the path,
 from fights.present.start import screens as PS  # noqa: E402
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
-from fights.ui.editor import scenario_rating as SR  # noqa: E402
+from fights.present.editor import scnform as SCF  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 
@@ -407,14 +407,14 @@ def editor(_work: Path) -> E.EditorApp:
         tournaments=R.TOURNAMENTS_PATH,
         campaigns=R.CAMPAIGNS_PATH,
     )
-    SR.ScenarioRating.auto = False  # a scenario's difficulty panel only where a recipe shows it (its runs take minutes)
+    SCF.ScenarioArea.AUTO = False  # a scenario's difficulty panel only where a recipe shows it (its runs take minutes)
     return instrumented(app)
 
 
 def editor_rating(work: Path) -> E.EditorApp:
     """The editor, its scenario form rating the open scenario (the difficulty panel's shot)."""
     app = editor(work)
-    SR.ScenarioRating.auto = True
+    SCF.ScenarioArea.AUTO = True
     return app
 
 

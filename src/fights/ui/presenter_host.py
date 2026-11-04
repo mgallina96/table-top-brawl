@@ -459,8 +459,6 @@ class PresenterHost:
             )
             if c.valid_range is not None:
                 w.validate(c.value)  # drawn invalid from the start too, as the kit draws it
-        elif isinstance(c, K.Native):
-            w = self.native(c)
         elif isinstance(c, K.Map):
             w = map_class(c)(self, c)
         elif (made := self.build_editor_kind(c)) is not None:
@@ -593,20 +591,6 @@ class PresenterHost:
                 w.move_cursor(node)
 
         w.call_after_refresh(move)
-
-    def native(self, c: K.Native) -> Widget:
-        """The widget the app registered as `c.name` (PresenterApp.natives), its id the component's.
-
-        Once mounted it is left alone on redraws (only a component's own widget is touched; a native has none).
-        """
-        natives = getattr(self.app, "natives", {})  # type: ignore[attr-defined]
-        if c.name not in natives:
-            msg = f"no native widget registered as {c.name!r}"
-            raise KeyError(msg)
-        w = natives[c.name]
-        if c.id is not None and w.id is None:
-            w.id = c.id
-        return w
 
     def on_mount(self) -> None:
         """The lists' highlights, then the presenter's start, then the view again and the focus."""
@@ -896,7 +880,7 @@ class PresenterHost:
         A container's mounted children are compared with the view's by key (`child_key()`: kind and id, an
         anonymous one's own shape, which build() leaves on each widget): the same keys are updated widget by
         widget, as before; other keys keep the children both have, remove the others and mount the new ones in
-        their place (a `Native`'s widget, registered once, is never removed). A new child whose id a widget still
+        their place. A new child whose id a widget still
         being removed holds waits for the next redraw. The ids of every component built anew, which need no update.
         """
         fresh: set[str] = set()
@@ -931,7 +915,6 @@ class PresenterHost:
         one are hidden, as ContentSwitcher hides them.
         """
         target = self.mount_point(w)
-        natives = {id(n) for n in self.native_widgets()}
         pool: dict[object, list[Widget]] = {}
         for kid in live:
             pool.setdefault(getattr(kid, KIT_KEY, None), []).append(kid)
@@ -941,7 +924,7 @@ class PresenterHost:
             plan.append((comp, hits.pop(0) if hits else None))
         reused = {id(kid) for _, kid in plan if kid is not None}
         for kid in live:
-            if id(kid) not in reused and id(kid) not in natives:
+            if id(kid) not in reused:
                 self.forget_widget(kid)
                 kid.remove()
         leaving = {k.id for k in target.children if k.id is not None and (k._pruning or id(k) not in reused)}  # noqa: SLF001
@@ -950,9 +933,8 @@ class PresenterHost:
             if kid is not None:
                 kept.append(comp)
                 continue
-            if isinstance(comp, K.Native) or (comp.id is not None and comp.id in leaving):
-                if comp.id in leaving:
-                    self.retry()  # once the old one is gone
+            if comp.id is not None and comp.id in leaving:
+                self.retry()  # once the old one is gone
                 continue
             nw = self.build(comp)
             if nw is None:
@@ -986,24 +968,15 @@ class PresenterHost:
             self.retrying = self.set_timer(0.01, again)  # type: ignore[attr-defined]
 
     def forget_widget(self, w: Widget) -> None:
-        """Widget `w` and what it holds are no longer drawn: their ids out of the table (a native's kept)."""
-        natives = {id(n) for n in self.native_widgets()}
+        """Widget `w` and what it holds are no longer drawn: their ids out of the table."""
         comp = getattr(w, KIT_COMP, None)
-        ids = {x.id for x in K.walk(comp) if x.id is not None and not isinstance(x, K.Native)} if comp else set()
-        ids |= {x.id for x in w.walk_children(with_self=True) if x.id is not None and id(x) not in natives}
+        ids = {x.id for x in K.walk(comp) if x.id is not None} if comp else set()
+        ids |= {x.id for x in w.walk_children(with_self=True) if x.id is not None}
         for cid in ids:
             held = self.widgets.get(cid)
-            if (
-                held is not None
-                and id(held) not in natives
-                and (held is w or not held.is_mounted or w in held.ancestors)
-            ):
+            if held is not None and (held is w or not held.is_mounted or w in held.ancestors):
                 del self.widgets[cid]
                 self.tree_nodes.pop(cid, None)
-
-    def native_widgets(self) -> list[Widget]:
-        """The widgets the app registered for `Native` slots."""
-        return list(getattr(self.app, "natives", {}).values())  # type: ignore[attr-defined]
 
     @staticmethod
     def mount_point(w: Widget) -> Widget:
@@ -1120,12 +1093,13 @@ class PresenterHost:
         elif isinstance(new, K.Switcher) and isinstance(w, ContentSwitcher):
             if w.current != new.current and any(k.id == new.current and not k._pruning for k in w.children):  # noqa: SLF001
                 w.current = new.current  # (a child still mounting: once it is, the next redraw shows it)
-        elif (
-            isinstance(new, K.CodeEditor) and isinstance(w, TextArea) and self.versions.get(new.id or "") != new.version
-        ):
-            self.versions[new.id or ""] = new.version
-            if w.text != new.text:
-                w.load_text(new.text)
+        elif isinstance(new, K.CodeEditor) and isinstance(w, TextArea):
+            if self.versions.get(new.id or "") != new.version:
+                self.versions[new.id or ""] = new.version
+                if w.text != new.text:
+                    w.load_text(new.text)
+            if w.soft_wrap:
+                w.call_after_refresh(rewrap, w)
 
     def update_tree(self, w: Tree, old: K.Tree | None, new: K.Tree) -> None:
         """A tree brought to `new`: rebuilt when its nodes' ids or places changed, else relabelled.
@@ -1353,6 +1327,12 @@ class PresenterMap(MapView):
 _MAP_CLASSES: dict[tuple, type[PresenterMap]] = {}
 
 
+def rewrap(w: TextArea) -> None:
+    """A soft-wrapped TextArea wrapped again when its wrap width moved without a Resize (an inline border added)."""
+    if w.is_mounted and w.wrapped_document._width != w.wrap_width:  # noqa: SLF001  Textual keeps no public width
+        w._rewrap_and_refresh_virtual_size()  # noqa: SLF001  what its own Resize handler runs
+
+
 def map_class(c: K.Map) -> type[PresenterMap]:
     """The MapView a map is drawn as: PresenterMap, or a subclass whose BINDINGS are the map's owner's.
 
@@ -1486,7 +1466,6 @@ class PresenterApp(App):
         super().__init__()
         self.program = program
         self.ready = False  # True once the first screen is up (for tests; the app never reads it)
-        self.natives: dict[str, Widget] = {}  # the native widgets a view's `Native` slots show, by name
 
     def on_mount(self) -> None:
         """The title, then the first presenter's screen."""

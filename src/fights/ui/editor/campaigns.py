@@ -881,3 +881,12 @@ BUTTONS = {  # a button's id -> the form's method
     "cp-addnext": "add_next",
     "cp-addend": "add_ending",
 }
+
+
+from fights.ui.editor.views import AreaView  # noqa: E402  (the native form above goes)
+
+
+class CampaignFormView(AreaView):
+    """The campaign form's old calls on the presenter's campaign area."""
+
+    KIND = "campaign"

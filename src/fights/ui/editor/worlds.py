@@ -1614,3 +1614,12 @@ class WorldForm(GroupFields, VerticalScroll):
             lambda: self.editor.drop_doc(doc, self.editor.worlds),
         )
         return None
+
+
+from fights.ui.editor.views import AreaView  # noqa: E402  (the native form above goes)
+
+
+class WorldFormView(AreaView):
+    """The world form's old calls on the presenter's world area."""
+
+    KIND = "world"

@@ -80,7 +80,6 @@ from fights.engine import settings as SET
 from fights.ui import mapview as MV
 from fights.ui.panels import panel_bindings
 from fights.engine import tilesets as T
-from fights.ui.editor.mappick import MapPickScreen, PickMap  # re-exported
 from fights.ui.editor.maps import (  # re-exported: editor.FittedMap, editor.rect_cells, ...
     FIGHT_SETTINGS,
     MAX_SIDE,
@@ -117,7 +116,7 @@ from fights.ui.editor.maps import (  # re-exported: editor.FittedMap, editor.rec
     _new_map_size_problem,
     _set_legend_key,
 )
-from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, editor.wave_lines, ...
+from fights.ui.editor.scenarios import (  # re-exported: editor.wave_lines, editor.PresetPickScreen, ...
     KIND_WORD,
     NO_OBJECTIVES,
     ENTRIES_W,
@@ -130,25 +129,13 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
     wave_lines,
     where_text,
     wave_trigger,
-    ScenarioPlacer,
     PickScreen,
     PresetPickScreen,
     ObjectPickScreen,
     WHEN_KINDS,
     OBJECTIVE_HELP,
-    rule_fields,
-    ScenarioForm,
     NewScenarioScreen,
-    _resolve_in,
-    _entry_lines,
-    _put_entry,
-    _choose_entry,
-    _show_people_fields,
-    _show_wave_fields,
-    _people_label,
-    _entry_field,
-    _summary_who,
-    _summary_zones,
+    ScenarioFormView,
 )
 from fights.present.editor.model import ERRORS_SHOWN, MODE_KIND, EditorModel, SaveHooks, root_of
 from fights.present.editor import forms as FM
@@ -214,11 +201,9 @@ from fights.ui.editor.fields import (  # re-exported: editor.FIELDS, editor.Fiel
     holding_options,
     common_object,
 )
-from fights.ui.editor.tournaments import TournamentForm  # re-exported: editor.TournamentForm
-from fights.ui.editor.campaigns import CampaignForm  # re-exported: editor.CampaignForm
-from fights.ui.editor.world_placer import WorldPlacer  # re-exported: editor.WorldPlacer
-from fights.ui.editor.worlds import PLACER_HELP as WORLD_HELP
-from fights.ui.editor.worlds import WorldForm  # re-exported: editor.WorldForm
+from fights.ui.editor.tournaments import TournamentFormView
+from fights.ui.editor.campaigns import CampaignFormView
+from fights.ui.editor.worlds import WorldFormView
 from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc, ...
     ConfirmScreen,
     Source,
@@ -291,13 +276,6 @@ if TYPE_CHECKING:
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = R.FIGHTERS_PATH  # settings.activate() points it at a setting
 TILESETS_PATH = T.TILES_PATH
-AREA_OF_KIND = {
-    "scenario": "scenario_form",
-    "tournament": "tournament_form",
-    "campaign": "campaign_form",
-    "world": "world_form",
-}  # what New / Copy / Delete act on in a native form -> where the app reaches the form that makes it
-FORM_MODES = ("scenario", "tournament", "campaign", "world")  # with a native form: app.<mode>_form
 
 
 # --------------------------------------------------------------------------- field specs
@@ -322,9 +300,14 @@ FORM_MODES = ("scenario", "tournament", "campaign", "world")  # with a native fo
 
 
 class EditorApp(PresenterApp):
-    """The editor: the tree of records, the form for the open one, and its lint and figures."""
+    """The editor: the tree of records, the form for the open one, and its lint and figures.
 
-    PANELS = PE.EDITOR_PANELS  # the panel keys (the presenter's table; ui/editor/panes.py: the native forms' rows)
+    A shell running `EditorProgram`: every form is the editor presenter's (its areas), drawn by the adapter. What the
+    tests and the manual's recipes read of the old forms (`scenario_form`, `world_form`, `map_form`, ...) are views
+    over the presenter and its model; the record half's dialogs are shown as the editor's own screens (`dialog()`).
+    """
+
+    PANELS = PE.EDITOR_PANELS  # the panel keys (the presenter's table)
 
     TITLE = "Brawl editor"
     CSS = """
@@ -497,7 +480,7 @@ class EditorApp(PresenterApp):
         Binding("alt+n", "new", "New", priority=True, show=False),  # ctrl+n never reaches a browser tab
         Binding("ctrl+e", "export", "Export", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
-        # Esc in a native form's field or the JSON: the focus to its panel; active only there (check_action())
+        # Esc in a text area (the JSON, the briefing): the focus to its panel; active only there (check_action())
         Binding("escape", "leave_field", "Leave the field", priority=True, show=False),
         *panel_bindings(PE.EDITOR_PANELS),
     ]
@@ -535,7 +518,7 @@ class EditorApp(PresenterApp):
             worlds=worlds,
         )
         model.folders = TreeFolders(model, self)
-        super().__init__(EditorProgram(model, native=self))
+        super().__init__(EditorProgram(model, host=self))
         start_rating_tracker()
         self.model = model
         self._init_view(tiles)
@@ -544,14 +527,9 @@ class EditorApp(PresenterApp):
         self.inherit = self.ed.inherit  # the active setting: inherited records, overrides, hides
 
     def _init_view(self, tiles: str | None) -> None:
-        """__init__(): what the app holds beside the model: the native forms' timers and state, --tiles."""
+        """__init__(): what the app holds beside the model: --tiles, the record half's calls."""
         self.tiles = tiles  # --tiles NAME|PATH (the model's); None: dark or light by the theme (pick_tiles())
-        self.who_shown = None  # what the objective's who list shows (show_entry_fields())
-        self._scenario_timer = None
-        self._tournament_timer = None
-        self._campaign_timer = None
-        self._world_timer = None
-        self.records = RecordsShim(self)  # what the native forms ask of the record half (the matchup, the duels' lock)
+        self.records = RecordsShim(self)  # what the tests ask of the record half (the matchup, the duels' lock)
 
     # ------------------------------------------------------------------ the start
     def on_mount(self) -> None:
@@ -561,21 +539,11 @@ class EditorApp(PresenterApp):
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
 
     def get_default_screen(self) -> Screen:
-        """The editor presenter's screen, under every other one, its native forms made first.
+        """The editor presenter's screen, under every other one.
 
         So `app.query()` and `screen_stack[0]` find it, as they found the old editor's own screen.
         """
-        self.natives = {kind: NATIVE_CLASSES[kind](id=f"form-{kind}") for kind in NATIVE_FORMS}
         return screen_for(self.ed)
-
-    def mounted(self) -> None:
-        """The presenter's screen is up (EditorPresenter.mounted()): the native forms wired, --open shown."""
-        EP.title_panels(self)
-        self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
-        self.main.query_one("#help", Static).can_focus = False
-        target = self.open_target(self.open_at) if self.open_at else None
-        if target is not None:
-            self.call_after_refresh(self.show_target, *target)
 
     def pick_tiles(self, *changed: object) -> None:
         """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise.
@@ -605,36 +573,9 @@ class EditorApp(PresenterApp):
             self.ed.map_area.changed()
             self.redraw()
         if self.mode == "scenario" and self.scenario is not None:
-            self.scenario_form.placer().side_colors.clear()
-            self.scenario_form.refresh_placer()
-
-    def open_target(self, what: str) -> tuple[WorldDoc, str | None] | None:
-        """--open world:NAME[/ID]: the world it names and the id in it (None, with a warning, for no such world)."""
-        kind, _, rest = what.partition(":")
-        doc, rid = None, None
-        if kind == "world":
-            doc = self.world_named(rest)
-            if doc is None and "/" in rest:
-                name, rid = rest.rsplit("/", 1)
-                doc = self.world_named(name)
-        if doc is None:
-            self.notify(f"--open: no world {rest or what!r}", severity="warning", timeout=8)
-            return None
-        return doc, rid
-
-    def show_target(self, doc: WorldDoc, rid: str | None) -> None:
-        """--open: the world's form, at its place, entry or NPC `rid`; a warning when it has none by that id."""
-        self.world_form.select_world(doc)
-        if rid and (why := self.world_form.open_record(rid)):
-            self.notify(why, severity="warning", timeout=8)
-
-    def world_named(self, name: str) -> WorldDoc | None:
-        """The world whose name, file stem or path is `name` (any case), or None."""
-        low = name.lower()
-        for d in self.worlds:
-            if low in (str(d.name).lower(), d.source.path.stem.lower()) or str(d.source.path) == name:
-                return d
-        return None
+            self.ed.scenario_area.colors = {}
+            self.ed.scenario_area.refresh_placer()
+            self.redraw()
 
     # ------------------------------------------------------------------ the presenter's screen
     @property
@@ -643,7 +584,7 @@ class EditorApp(PresenterApp):
         return next((s for s in self.screen_stack if getattr(s, "presenter", None) is self.ed), self.screen_stack[0])
 
     def redraw(self) -> None:
-        """The editor's screen drawn again from the presenter (a native form changed what it shows)."""
+        """The editor's screen drawn again from the presenter (a view changed what it shows)."""
         screen = self.main
         if getattr(screen, "presenter", None) is self.ed and screen.is_attached:
             self.ed.touch()
@@ -667,39 +608,15 @@ class EditorApp(PresenterApp):
             if w is not None and w.name is None:
                 w._name = part  # noqa: SLF001  a field's part as its widget's name (the form's own were so named)
 
-    def set_subtitle(self, text: str) -> None:
-        """The header's sub-title (a native form's record)."""
-        self.ed.sub_title = text
-        self.redraw()
-
-    def show_help(self, text: Text | str) -> None:
-        """The help line under the form (a native form's widget focused)."""
-        self.ed.help = text if isinstance(text, Text) else Text(text)
-        self.redraw()
-
-    def show_form(self, _form_id: str = "") -> None:
-        """A native form opened (its kind is the model's mode): the switcher shows it."""
-        self.ed.not_here = None
-        self.ed.show_json()
-        self.redraw()
-
     def problems_box(self) -> SideBox:
-        """The right column's checks, as a native form writes them."""
+        """The right column's checks, as the tests read them."""
         return SideBox(self, "problems")
 
     def stats_box(self) -> SideBox | None:
-        """The right column's figures or summary, as a native form writes them (None while the app shuts down)."""
+        """The right column's figures or summary, as the tests read them (None while the app shuts down)."""
         return SideBox(self, "stats") if self.screen_stack else None
 
-    def tree_cursor(self, kind: str, doc: object) -> None:
-        """The tree's cursor on a one-file record of `kind` (its folder and group opened), quietly."""
-        rel = self.folders.rel_dir(kind, doc)
-        self.ed.open_folder(kind, rel if rel in self.folders.dirs.get(kind, set()) else "")
-        self.ed.cursors["tree"] = TR.doc_id(kind, doc)
-        self.ed.folders.highlight_record(doc)
-        self.redraw()
-
-    # ------------------------------------------------------------------ the views the native forms and tests read
+    # ------------------------------------------------------------------ the views the tests and the recipes read
     @property
     def rows(self) -> RowsView:
         """The action form's rows by field path (their widgets)."""
@@ -757,48 +674,6 @@ class EditorApp(PresenterApp):
                 ref[1].nodes[id(ref[2])] = tn
             elif kind in ("object", *FO.RECORD_LISTS) and len(ref) > 1 and ref[1] is not None:
                 ref[1].node = tn
-
-    # ------------------------------------------------------------------ the native forms' hooks (EditorPresenter)
-    def open(self, kind: str, doc: object) -> None:
-        """A map-side record highlighted in the tree: its form opens it."""
-        getattr(getattr(self, f"{kind}_form"), f"select_{kind}")(doc)
-
-    def verb(self, verb: str) -> None:
-        """New, Copy or Delete on a map-side kind (or a tile): its form's."""
-        self.dispatch(verb)
-
-    def export(self) -> None:
-        """Export a map-side record (a readable copy, editor/export.py)."""
-        EX.export(self)
-
-    def focus_panel(self, pid: str) -> bool:
-        """A panel key the presenter's view doesn't hold: a native form's own panel (the painter, the palette...)."""
-        if pid == EP.FORM.id:
-            return EP.focus_form(self)
-        return focus_panel(self, pid)
-
-    def tile_focus(self) -> bool:
-        """Whether the tileset form's tile list has the focus (New, Copy, Delete act on a tile then)."""
-        return self.ed.tileset_area.tile_focus()
-
-    def lint_hooks(self) -> dict:
-        """The native forms' lint, by the model's list name (what blocks a save; maps and tilesets: the model's)."""
-        return {
-            "scenarios": self.scenario_form.scenario_problems,
-            "tournaments": self.tournament_form.tournament_problems,
-            "campaigns": self.campaign_form.campaign_problems,
-            "worlds": self.world_form.world_problems,
-        }
-
-    def forget_map(self, path: Path) -> None:
-        """A saved or removed map file read anew next time."""
-        self.ed.map_area.forget(path)
-
-    def saved(self) -> None:
-        """After a save: the drawing tileset reread, the shown form linted again."""
-        self.refresh_drawing_tileset()
-        if self.mode in FORM_MODES:
-            self.changed(recompute=False)
 
     # ------------------------------------------------------------------ the record half (the presenter's)
     def select(self, o: Owner, a: dict) -> None:
@@ -863,45 +738,19 @@ class EditorApp(PresenterApp):
         """The relative paths of every file ctrl+s would write or remove (EditorModel.unsaved())."""
         return self.model.unsaved()
 
-    def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
-        """A native form's widget took the focus: its help shows under the form."""
-        if isinstance(ev.control, ScenarioPlacer):
-            self.show_help(Text.assemble(("scenario", "bold"), "  ", SCENARIO_HELP))
-        elif isinstance(ev.control, WorldPlacer):
-            self.show_help(Text.assemble(("world map", "bold"), "  ", WORLD_HELP))
-        elif (
-            self.mode == "scenario"
-            and ev.control.tooltip
-            and ev.control.screen is self.main
-            and any(isinstance(a, NATIVE_TYPES) for a in ev.control.ancestors)
-        ):
-            self.show_help(str(ev.control.tooltip))
-
     # ------------------------------------------------------------------ problems and stats
     def common_actions(self) -> list:
         """Every common action the editor holds (EditorModel.common_actions())."""
         return self.model.common_actions()
 
     def changed(self, *, recompute: bool = False) -> None:
-        """After an edit: lint the open record and, with `recompute`, its figures again."""
-        return self.to_open_area("changed", recompute=recompute)
-
-    def to_open_area(self, verb: str, **kw: object) -> None:
-        """The open record's area does `verb`: a native form's, else the presenter's.
-
-        changed(): `<kind>_changed()` of the tileset, map, scenario, ... form, else the presenter's `changed()`;
-        apply_json: `apply_<kind>_json()`, else the presenter's `apply_json()`.
-        """
-        if (kind := self.mode) in FORM_MODES:
-            area = getattr(self, f"{kind}_form")
-            name = f"{kind}_changed" if verb == "changed" else f"apply_{kind}_json"
-            return getattr(area, name)()
-        if verb == "changed":
-            self.ed.changed(recompute=bool(kw.get("recompute")))
+        """After an edit: lint the open record (a map-side form's: its area's) and, with `recompute`, its figures."""
+        area = self.ed.open_area()
+        if area is not None and self.mode in PE.DOC_KINDS:
+            area.changed()  # type: ignore[attr-defined]
         else:
-            self.ed.apply_json()
+            self.ed.changed(recompute=recompute)
         self.redraw()
-        return None
 
     @property
     def object_form(self) -> ObjectArea:
@@ -939,92 +788,29 @@ class EditorApp(PresenterApp):
         return TilesetFormView(self)
 
     @property
-    def scenario_form(self) -> ScenarioForm:
-        """The scenario area: the form, the placer, the entry list and the entry fields (editor/scenarios.py)."""
-        return self.natives["scenario"]  # type: ignore[return-value]
+    def scenario_form(self) -> ScenarioFormView:
+        """The scenario form's old calls on the presenter's scenario area (ui/editor/scenarios.py)."""
+        return ScenarioFormView(self)
 
     @property
-    def tournament_form(self) -> TournamentForm:
-        """The tournament area: its fields, participants and rounds (editor/tournaments.py)."""
-        return self.natives["tournament"]  # type: ignore[return-value]
+    def tournament_form(self) -> TournamentFormView:
+        """The tournament form's old calls on the presenter's tournament area (ui/editor/tournaments.py)."""
+        return TournamentFormView(self)
 
     @property
-    def campaign_form(self) -> CampaignForm:
-        """The campaign area: its fields, roster, steps and endings (editor/campaigns.py)."""
-        return self.natives["campaign"]  # type: ignore[return-value]
+    def campaign_form(self) -> CampaignFormView:
+        """The campaign form's old calls on the presenter's campaign area (ui/editor/campaigns.py)."""
+        return CampaignFormView(self)
 
     @property
-    def world_form(self) -> WorldForm:
-        """The world area: its fields, roster, maps with their entries, places (editor/worlds.py)."""
-        return self.natives["world"]  # type: ignore[return-value]
+    def world_form(self) -> WorldFormView:
+        """The world form's old calls on the presenter's world area (ui/editor/worlds.py)."""
+        return WorldFormView(self)
 
     @property
     def map_form(self) -> MapFormView:
         """The map area: the presenter's map form (fights.present.editor.mapform), as the old form's calls."""
         return MapFormView(self)
-
-    # ------------------------------------------------------------------ maps
-    def debounce(self, timer: str, show: Callable[[], None], *, now: bool) -> None:
-        """Stop the pending lint timer `timer` names; then `show` now, or in 0.2 s (map, scenario, tileset)."""
-        if getattr(self, timer) is not None:
-            getattr(self, timer).stop()
-            setattr(self, timer, None)
-        if now:
-            return show()
-        setattr(self, timer, self.set_timer(0.2, show))
-        return None
-
-    def show_problems(
-        self,
-        mode: str,
-        doc: MapDoc | ScenarioDoc | None,
-        lint: Callable[..., tuple[list, list]],
-        summary: Callable[[], None],
-    ) -> None:
-        """`lint(doc)` into #problems, then `summary()`, while `doc` is open in `mode` (a map, a scenario)."""
-        if self.mode != mode or doc is None or not self.screen_stack:
-            return
-        errors, warnings = lint(doc)
-        _put_problems(self.problems_box(), errors, warnings)
-        summary()
-
-    @staticmethod
-    def copy_doc(src: MapDoc | ScenarioDoc, name_taken: Callable[[str], bool], add: Callable[..., None]) -> None:
-        """`src` as "<name> copy" (a free name), in a new `<uuid4>.json` next to it, added by `add` (copy_map, ...)."""
-        base = f"{src.name} copy"
-        name, n = base, 2
-        while name_taken(name):
-            name, n = f"{base} {n}", n + 1
-        data = copy.deepcopy(src.data)
-        data["name"] = name
-        add(data, FN.new_path(src.source.path.parent), like=src.source)
-
-    def add_doc(
-        self,
-        kind: str,
-        data: dict,
-        path: Path,
-        *,
-        like: Source | None,
-        root: Path,
-        make: Callable[..., MapDoc | ScenarioDoc],
-        docs: list,
-        select: Callable[..., None],
-    ) -> None:
-        """A new `kind` document in its folder, unsaved, the tree's cursor on it, opened with `select`."""
-        src = Source(
-            kind, path, data, dirty=True, trailing=True, rel=path.relative_to(root).as_posix(), layout="compact"
-        )
-        if like is not None:
-            src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
-        doc = make(src, new=True)
-        docs.append(doc)
-        self.tree_added(kind, doc)
-        select(doc)
-
-    def tree_added(self, kind: str, doc: object) -> None:
-        """A new one-file record in the tree: its folder opened, the cursor on it."""
-        self.tree_cursor(kind, doc)
 
     def json_object(self, what: str) -> dict | None:
         """The JSON tab's text as a JSON object, or None once it is said why it isn't one (the apply_*_json)."""
@@ -1057,27 +843,6 @@ class EditorApp(PresenterApp):
         self.ed.clear_panel()
         self.redraw()
 
-    def drop_doc(self, doc: MapDoc | ScenarioDoc | TilesetDoc, docs: list) -> None:
-        """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
-        if doc not in docs:
-            return
-        docs.remove(doc)
-        doc.deleted = True
-        self.trash.append(doc)
-        if doc in (self.map, self.scenario, self.tournament, self.campaign, self.world, self.tileset_doc):
-            if doc is self.scenario:
-                self.scenario = None
-            if doc is self.tournament:
-                self.tournament = None
-            if doc is self.campaign:
-                self.campaign = None
-            if doc is self.world:
-                self.world = None
-            if doc is self.tileset_doc:
-                self.tileset_doc = None
-            self.clear_panel()
-        self.show_dirty()
-
     def object_templates(self) -> list:
         """The common objects as the editor holds them (EditorModel.object_templates())."""
         return self.model.object_templates()
@@ -1087,39 +852,22 @@ class EditorApp(PresenterApp):
         """What New, Copy and Delete act on (EditorModel.target_kind(); a tile while its list has the focus)."""
         return self.ed.target_kind()
 
-    def dispatch(self, verb: str) -> bool:
-        """New / Copy / Delete on what target_kind() names, when a native form makes it; False otherwise."""
-        kind = self.target_kind()
-        if kind not in NATIVE_KINDS:
-            return False
-        fn = getattr(attrgetter(AREA_OF_KIND[kind])(self), f"{verb}_{kind}", None)
-        if fn is None:
-            self.notify(f"{verb.capitalize()} doesn't work on a {kind}", severity="warning")
-        else:
-            fn()
-        return True
-
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        """Esc leaves a native form's text field; anywhere else it is the presenter's, the widget's or a dialog's."""
+        """Esc leaves a text area (the JSON, the briefing); elsewhere it is the presenter's, a widget's, a dialog's."""
         if action == "leave_field":
-            return self.in_native_field()
+            return self.in_text_area()
         return super().check_action(action, parameters)
 
-    def in_native_field(self) -> bool:
-        """The focus is in a text field, a closed choice or a text area of a native form on the editor's screen."""
-        f = self.focused
-        if f is None or self.screen is not self.main or not EP.in_text_field(self):
-            return False
-        if isinstance(f, TextArea):  # the JSON tab's too: Esc would move a TextArea's focus on, not out
-            return True
-        return any(isinstance(a, NATIVE_TYPES) for a in f.ancestors)
+    def in_text_area(self) -> bool:
+        """The focus is in a text area of the editor's screen (Esc would move a TextArea's focus on, not out)."""
+        return isinstance(self.focused, TextArea) and self.screen is self.main
 
     def action_leave_field(self) -> None:
-        """Esc in a native form's text field: the focus goes to the panel that holds it, else the tree."""
+        """Esc in a text area: the focus goes to the panel that holds it, else the tree."""
         EP.leave_field(self)
 
     def action_focus_panel(self, pid: str) -> None:
-        """A panel key: the presenter's panel, or a native form's (the painter, the palette...)."""
+        """A panel key: the presenter's panel (the Form and JSON tabs open first)."""
         self.ed.action_focus_panel(pid)
         self.redraw()
 
@@ -1175,7 +923,8 @@ class EditorApp(PresenterApp):
     def apply_json(self) -> None:
         """Apply the JSON tab to the open record."""
         self.sync_json()
-        return self.to_open_area("apply_json")
+        self.ed.apply_json()
+        self.redraw()
 
     def sync_json(self) -> None:
         """The JSON tab's text as the TextArea holds it now (its Changed may still be on its way)."""
@@ -1183,8 +932,7 @@ class EditorApp(PresenterApp):
             self.ed.json_text = self.main.query_one("#json", TextArea).text
 
     def blocking_errors(self) -> list[str]:
-        """Every error that blocks ctrl+s, by record (EditorModel.blocking_errors(), the forms' lint hooked)."""
-        self.model.lint_hooks.update(self.lint_hooks())
+        """Every error that blocks ctrl+s, by record (EditorModel.blocking_errors())."""
         self.model.lint_hooks["objects"] = lambda d: PO.object_problems(self.model, d)
         return self.model.blocking_errors()
 
@@ -1766,7 +1514,7 @@ class TreeArea:
 
 
 class SideBox:
-    """The right column's checks (`problems`) or figures (`stats`) as a native form writes them: into the presenter."""
+    """The right column's checks (`problems`) or figures (`stats`) as the tests read and write them: the presenter's."""
 
     def __init__(self, app: EditorApp, which: str) -> None:
         """The box `which` of `app`'s editor presenter."""
@@ -1783,7 +1531,7 @@ class SideBox:
 
 
 class RecordsShim:
-    """What the native forms and the tests ask of the record half: the presenter's and the model's.
+    """What the tests ask of the record half: the presenter's and the model's.
 
     The matchup off (the presenter hides it), the duels' lock, the checks, the figures, New fighter.
     """
@@ -1830,10 +1578,6 @@ class RecordsShim:
         del on
 
 
-NATIVE_FORMS = PE.NATIVE_FORMS
-NATIVE_KINDS = NATIVE_FORMS  # New / Copy / Delete made by a native form
-NATIVE_CLASSES = {"scenario": ScenarioForm, "tournament": TournamentForm, "campaign": CampaignForm, "world": WorldForm}
-NATIVE_TYPES = tuple(NATIVE_CLASSES.values())
 ASK_SCREENS = {"New fighter": NewFighterScreen, "New creature": NewCreatureScreen, "New object": NewObjectScreen}
 
 
@@ -1923,8 +1667,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="the editor in the browser: actions, fighters, creatures, objects, maps, tilesets, folders (not yet: "
-        "scenarios, tournaments, campaigns, worlds)",
+        help="the editor in the browser: every kind of record, the folders, --open",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(
