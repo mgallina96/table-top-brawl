@@ -87,16 +87,46 @@ def test_a_cost_typed_in_the_browser(data):
     assert p.model.owner.source.dirty
 
 
-def test_a_map_is_not_here_yet_in_the_tab(data):
-    """Scenario "A map not here yet": highlighting a map shows the line in the form, no toast."""
+def test_a_scenario_is_not_here_yet_in_the_tab(data):
+    """Scenario "A scenario not here yet": highlighting a scenario shows the line in the form, no toast."""
     s = session(data)
     s.frame()
-    doc = s.presenter.model.maps[0]
+    doc = s.presenter.model.scenarios[0]
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"scenario:{doc.source.path}"))
+    view = s.handle({"type": "resize", "cols": 200, "rows": 50})
+    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
+    assert any("Scenarios aren't in the web version yet" in text_of(r) for r in shown.values())
+    assert not s.toasts
+
+
+def test_a_map_in_the_tab(data):
+    """Maps open in the browser: Night Alley's form and its painter are in the frame, no line saying it isn't here."""
+    s = session(data)
+    s.frame()
+    doc = next(d for d in s.presenter.model.maps if d.name == "Night Alley")
     s.presenter.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
     shown = regions(view) if view["type"] == "view" else regions(s.view_message())
-    assert any("Maps aren't in the web version yet" in text_of(r) for r in shown.values())
-    assert not s.toasts
+    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
+    assert any("map" in r for r in shown.values()) and s.presenter.maps["painter"].fit_size is not None
+
+
+def test_the_painter_after_a_field(data):
+    """Scenario "The painter after a field": Esc, `M`, `right` from the map's name: the painter one cell east."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    doc = next(d for d in p.model.maps if d.name == "Night Alley")
+    p.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
+    p.focused = "map-name"
+    s.frame()
+    s.handle({"type": "key", "key": "escape"})
+    s.handle({"type": "key", "key": "M"})
+    assert p.focused == "painter"
+    start = p.maps["painter"].cursor
+    s.handle({"type": "key", "key": "right"})
+    assert p.maps["painter"].cursor == (start[0] + 1, start[1])
+    assert doc.data["name"] == "Night Alley"
 
 
 def test_the_layout_is_kept_while_nothing_moves(data):
@@ -235,3 +265,54 @@ def test_the_editors_rows(tmp_path):
         pytest.skip("no Chromium: the browser's rows weren't measured")
     for step in ("startup", "tree_key", "typed", "section", "tab_key"):
         assert ("editor_browser", step) in rows, (step, out.stdout)
+
+
+@pytest.mark.web
+def test_the_painter_in_chromium(chromium, data):
+    """web-editor, "The painter in Chromium": Night Alley opened, `M`, `right` and `space`, then a click on the
+    painter's cell (6, 4): both cells painted, the alley's node unsaved; "Undo stays in the page": ctrl+z takes the
+    click's stroke back and the browser does nothing of its own (`web`, Chromium)."""
+    from test_web_fight import poll
+    from web_browser import serving
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 2000, "height": 1100})
+        page.goto(url + "?cols=200&rows=50")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        p = session.presenter
+        doc = next(d for d in p.model.maps if d.name == "Night Alley")
+        p.handle(EP.EV.NodeToggled("tree", "group:map", expanded=True))
+        p.handle(EP.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
+        page.keyboard.press("g")  # `#`, the palette's second line
+        poll(page, lambda: p.focused == "palette")
+        page.keyboard.press("ArrowDown")
+        poll(page, lambda: p.map_area.glyph == "#")
+        page.keyboard.press("M")
+        poll(page, lambda: p.focused == "painter")
+        state = p.maps["painter"]
+        start = state.cursor
+        page.keyboard.press("ArrowRight")
+        poll(page, lambda: state.cursor == (start[0] + 1, start[1]))
+        page.keyboard.press(" ")
+        x0, y0 = state.cursor
+        poll(page, lambda: doc.data["rows"][y0][x0] == "#")
+        page.keyboard.press("-")  # a punctuation key: the line tool's anchor, then Esc drops it
+        poll(page, lambda: p.map_area.tool == "line" and state.anchor == (x0, y0))
+        page.keyboard.press("Escape")
+        poll(page, lambda: state.anchor is None)
+        laid = session.layout().of("painter")
+        win = state.window
+        cx, cy = laid.content.x + (6 - win.x0) * 2, laid.content.y + 4 - win.y0
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+        page.mouse.click((cx + 0.5) * cw, (cy + 0.5) * lh)
+        poll(page, lambda: doc.data["rows"][4][6] == "#")
+        assert doc.source.rel in p.model.unsaved()
+        page.keyboard.press("Control+z")
+        poll(page, lambda: doc.data["rows"][4][6] != "#")
+        assert doc.data["rows"][y0][x0] == "#"
+        assert page.url.startswith(url)

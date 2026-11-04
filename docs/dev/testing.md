@@ -269,6 +269,15 @@ painter, the placer, the map-side panel keys) and what only Textual shows: the t
 alignment, and `tests/test_editor_adapter.py` (a form of each record kind in Textual's widgets, the Tree's cursor,
 an open Select and the TextArea applied, a dialog as the editor's own screen, a native form mounted once).
 
+### The editor's map side (web-editor-maps, first part)
+
+Nothing moved yet: the map side's `tui_editor` tests (`.scratch/web-editor-maps/tui_editor_before.txt`: 235
+collected) still drive the native forms, which the Textual editor keeps until the change's section 4. New beside
+them: `tests/test_kit_maps.py` (the kit's new pieces, parity with Textual's widgets where they start an app:
+`tui_fight`), `tests/test_editor_presenter_maps.py` (the map form's scenarios on the harness),
+`tests/test_editor_maps_parity.py` (`tui_editor`: the map form at three sizes and in six states cell for cell against
+`EditorApp`'s native form), and the painter's Chromium test in `tests/test_web_editor.py`.
+
 ## Benchmarks
 
 Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and

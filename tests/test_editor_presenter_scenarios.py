@@ -18,14 +18,14 @@ from test_editor import data, mirror  # noqa: F401  the fixture
 from test_editor_presenter import action_node, editor, fewer_sims  # noqa: F401  (autouse)
 
 
-def test_new_map_not_here_yet(data):
-    """web-editor, "New map not here yet": ctrl+n on the Maps group notifies; the maps are the same."""
+def test_new_scenario_not_here_yet(data):
+    """web-editor, "New scenario not here yet": ctrl+n on the Scenarios group notifies; the scenarios are the same."""
     h = editor(data)
-    before = list(h.presenter.model.maps)
-    h.tree_to("tree", TR.group_id("map"))
+    before = list(h.presenter.model.scenarios)
+    h.tree_to("tree", TR.group_id("scenario"))
     h.press("ctrl+n")
-    assert ("New map isn't in the web version yet: run `uv run editor` for it", "warning") in h.notifications
-    assert h.presenter.model.maps == before
+    assert ("New scenario isn't in the web version yet: run `uv run editor` for it", "warning") in h.notifications
+    assert h.presenter.model.scenarios == before
 
 
 def test_a_map_moved_in_the_browser(data):

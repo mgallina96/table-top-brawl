@@ -183,6 +183,29 @@ change records its numbers (the counts per file, the bench rows, the sign-off da
 None for data: the files are read and written as before. `uv run editor` stays the Textual editor; `--web` has the
 records, maps and tilesets until 7b brings the rest, and the cut-over (wave 8) makes it the default.
 
+## What changed in practice
+
+First pass (2026-11-04, part 1 of N; merged as `web-editor-maps` part 1):
+
+- **Done:** section 1 (the kit, `tests/test_kit_maps.py`), section 2 (the model out of Textual, `paint_text()`;
+  `MapPainter` draws with it), and the map half of sections 3, 6 and 7: `MapArea` (`fights.present.editor.mapform`),
+  `LegendDetail` (`fights.present.editor.legend`), `NewMapPresenter`, maps opening in the browser, the map form's cell
+  parity and its Chromium test. The map area is the editor presenter's only where the host has no native forms (the
+  web, the harness): the Textual editor still mounts its `MapForm` in the `Native` slot (section 4 not done), so its
+  tests and the shots are unchanged. The map-side lint hook is the area's `problems()` there.
+- **Departures.** `Sized` needs a presenter that says it may use it (`Presenter.SIZED`): a host lays out for sizes
+  only then, as building a view more often changed what some presenters showed. A presenter's sizes are
+  `laid_sizes` (`sizes` was a name the fight screen and the scenario picker already use). An integer field Textual
+  has validated (changed, or left) is drawn invalid when its implicit Integer() fails, which wave 6 didn't do
+  (`Presenter.validated`); a field with a `valid_range` is validated from the start in both hosts (the adapter calls
+  validate() on build). The legend panel's `more…` button keeps Textual's width of its first label (7 cells). A map
+  dropped from the tree's unsaved marks when an undo takes it back to the file (the area keeps each map's data as on
+  disk): the spec's "Undo and redo of a fill". The client already stopped the browser's ctrl+z and ctrl+y (its
+  GUARDED keys): no client change, no bundle rebuilt.
+- **Left:** the tileset form (3.3 and its scenarios), section 4 (the Textual editor on the map area, `panes.py`'s
+  rows, the recipes), section 5 (the 76 tests), `bench_ui.py --editor`'s rows (7.3: the host's share measured by
+  `.scratch/web-editor-maps/speed.py` instead), the layer bar's areas panel's parity, the tileset parity.
+
 ## Open Questions
 
 Written into the spec as defaults, for the user to confirm:

@@ -63,8 +63,9 @@ without it.
 
 ### Requirement: No Textual in the web editor
 
-Importing the web host and `fights.present.editor`, loading the fixture data's records and running an editor session
-that edits a record of every kind the browser opens SHALL load no `textual` module.
+An editor session without Textual SHALL load no `textual` module: importing the web host and the editor's presenter
+package (`fights.present.editor`), loading the fixture data's records and running a session that edits a record of
+every kind the browser opens.
 
 #### Scenario: A fresh interpreter edits a record
 
@@ -206,9 +207,9 @@ does (the scenarios and saved fights on a map).
 
 ### Requirement: The map side drawn as Textual draws it
 
-For the map form (Night Alley; the Two Level Loft on its mezzanine) and the tileset form (`dark` with `wood_table`
-selected), at 200×50, 160×50 and 120×40, every component's rectangle SHALL equal the region the Textual editor gives
-the widget of the same id. At 200×50 the renderer's cells SHALL equal the Textual editor's screen cell for cell for
+Every component's rectangle SHALL equal the region the Textual editor gives the widget of the same id, for the map
+form (Night Alley; the Two Level Loft on its mezzanine) and the tileset form (`dark` with `wood_table` selected), at
+200×50, 160×50 and 120×40. At 200×50 the renderer's cells SHALL equal the Textual editor's screen cell for cell for
 each of those forms, the legend dialog of The Bar's pressure plate and the New map dialog.
 
 #### Scenario: Night Alley cell for cell

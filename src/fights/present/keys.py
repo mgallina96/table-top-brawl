@@ -222,7 +222,26 @@ class Skip(Exception):  # noqa: N818  Textual's name for it is SkipAction
     """An action steps aside (Textual's SkipAction): the key goes on as if the binding weren't there."""
 
 
-def route(  # noqa: PLR0911  one return per step of Textual's order
+def merged_bindings(base: Iterable[Binding], own: Iterable[Binding]) -> list[Binding]:
+    """A subclass's bindings over its base's, as Textual merges them: a key `own` rebinds keeps its place.
+
+    (DOMNode._merge_bindings(): the base's keys in order, each rebound key replaced where it was, then the new keys.)
+    """
+    keys: dict[str, Binding] = {}
+    for b in (*base, *own):
+        for key in b.keys:
+            keys[key] = b
+    out: list[Binding] = []
+    for b in keys.values():
+        if not out or out[-1] is not b:
+            out.append(b)
+    return out
+
+
+MAP_ACTION = "map."  # a `kit.Map`'s owner binding whose action is the map's own (`map.overview`), not the presenter's
+
+
+def route(  # noqa: PLR0911, PLR0912  one return per step of Textual's order
     presenter: Presenter, app_bindings: Iterable[Binding], key: str, page: int = BH.DEFAULT_PAGE
 ) -> str | bool:
     """Send `key` where Textual would: True when the presenter took it, else the program's action, else False.
@@ -240,6 +259,13 @@ def route(  # noqa: PLR0911  one return per step of Textual's order
         if isinstance(component, K.Input) and key == ESCAPE:
             presenter.leave_field()
             return True
+        if isinstance(component, K.Map) and (own := binding_for(component.bindings, key)) is not None:
+            try:  # the map's owner's keys first (a MapView subclass's BINDINGS before MapView's)
+                presenter.map_action(component.id or "", own.action)
+            except Skip:
+                pass
+            else:
+                return True
         if isinstance(component, K.Map):  # a focused map's keys come first, as MapView's bindings do in Textual
             answer = BH.map_key(presenter.maps.get(component.id or ""), key)
         else:

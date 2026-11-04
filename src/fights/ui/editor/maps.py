@@ -29,6 +29,72 @@ from fights.ui.editor.dialogs import Ask, AskScreen, Tick
 from fights.ui.editor import layers as LY
 from fights.ui.editor.docs import ConfirmScreen, MapDoc, Source, slug
 from fights.ui.editor.legend import LegendDetailScreen
+from fights.present.editor.maps import (  # re-exported: moved to the model (web-editor-maps)
+    BROKEN,
+    layer_overlay,
+    layer_rows,
+    paint_text,
+    shape_preview,
+    FIGHT_SETTINGS,
+    MAX_SIDE,
+    MIN_WALLED,
+    EXITS_SHOWN,
+    PAINTER_HELP,
+    AREA_TINT,
+    TABLE_HELP,
+    NEW_GLYPHS,
+    WALL,
+    FLOOR,
+    DOOR,
+    new_map_data,
+    rect_cells,
+    outline_cells,
+    line_cells,
+    SHAPES,
+    TOOL_KEYS,
+    resize_rows,
+    map_size,
+    map_levels,
+    paint_grid,
+    stacked_rows,
+    each_rows,
+    level_names,
+    open_glyphs,
+    SIGHT_CHOICES,
+    SIGHT_OF,
+    COVER_CHOICES,
+    SOFT_CHOICES,
+    BETWEEN_CHOICES,
+    default_tile,
+    resolved_tile,
+    tile_options,
+    FLOOR_NOTE,
+    PALETTE_TEXT,
+    more_label,
+    more_tooltip,
+    HIDDEN_RULE,
+    HIDDEN_COVER,
+    HIDDEN_GROUND,
+    _not_floor_like,
+    BETWEEN_WORDS,
+    between_of,
+    OPEN_REFUSALS,
+    STAIR_RULE,
+    between_problem,
+    level_rows_of,
+    terrain_words,
+    palette_hint,
+    palette_label,
+    _new_map_size_problem,
+    _set_legend_key,
+    OPEN_AIR,
+    OPEN_GLYPHS,
+    OPEN_TILES,
+    LEVEL_LABEL,
+    LEVEL_MOVES,
+    open_air_entry,
+    lost_cells,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,165 +105,6 @@ if TYPE_CHECKING:
 
     from fights.editor import EditorApp
     from fights.ui.editor.scenarios import NewScenarioScreen
-
-
-FIGHT_SETTINGS = "fight.settings"  # a saved fight's settings in its folder (fight.SETTINGS; the editor reads it only)
-
-MAX_SIDE = 120  # widest / tallest map the form makes
-
-MIN_WALLED = 3  # narrowest / shortest map with walls around
-
-EXITS_SHOWN = 8  # exits the map summary lists by cell
-
-PAINTER_HELP = (
-    "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
-    "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
-    "it); e takes the glyph under the cursor; < / > paint the level on the left / right (the level bar too); "
-    "ctrl+z / ctrl+y undo and redo. An overworld map's layers (the buttons above the painter): risk, where the digits "
-    "0-9 paint a cell's chance of an encounter (ten times the digit, in percent) over a heat overlay; areas, painted "
-    "with the area legend (each area's name and encounter table under the palette)."
-)
-AREA_TINT = "on #2e4a6b"  # an area's cells on the areas layer
-TABLE_HELP = (
-    "an encounter table: entries separated by ';', each a scenario's name, then xN for its weight and day or night "
-    "for when it can come (Dogs in the Alley x2 night; Road Ambush)"
-)
-
-NEW_GLYPHS = "#CDTPBW+=*" + "ABEFGHIJKLMNOQRSUVXYZ"  # what Add offers first, in order
-
-WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
-
-FLOOR = {"name": "the floor", "tags": []}
-
-DOOR = {"name": "the door", "tags": ["exit"]}
-
-
-def new_map_data(name: str, w: int, h: int, *, walls: bool) -> dict:
-    """A fresh map: walled (a `#` border, a `D` door in the middle of the bottom row, `.` inside) or all floor."""
-    if not walls:
-        return {"name": name, "rows": ["." * w for _ in range(h)], "legend": {".": dict(FLOOR)}}
-    rows = ["#" * w] + ["#" + "." * (w - 2) + "#" for _ in range(h - 2)] + ["#" * w]
-    rows[-1] = rows[-1][: w // 2] + "D" + rows[-1][w // 2 + 1 :]
-    return {
-        "name": name,
-        "rows": rows,
-        "legend": {"#": copy.deepcopy(WALL), ".": dict(FLOOR), "D": copy.deepcopy(DOOR)},
-    }
-
-
-def rect_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
-    """Every cell of the rectangle with corners `a` and `b`."""
-    return [
-        (x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1) for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)
-    ]
-
-
-def outline_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
-    """The cells of the rectangle's border, corners `a` and `b`."""
-    x0, x1, y0, y1 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
-    return [c for c in rect_cells(a, b) if c[0] in (x0, x1) or c[1] in (y0, y1)]
-
-
-def line_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
-    """The cells from a to b: straight or diagonal when they line up, else Bresenham's line."""
-    (x0, y0), (x1, y1) = a, b
-    dx, dy = abs(x1 - x0), -abs(y1 - y0)
-    sx, sy = (1 if x1 > x0 else -1), (1 if y1 > y0 else -1)
-    err, out = dx + dy, []
-    while True:
-        out.append((x0, y0))
-        if (x0, y0) == (x1, y1):
-            return out
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x0 += sx
-        if e2 <= dx:
-            err += dx
-            y0 += sy
-
-
-SHAPES = {"fill": rect_cells, "outline": outline_cells, "line": line_cells}
-
-TOOL_KEYS = {"fill": "r", "outline": "o", "line": "-"}
-
-
-def resize_rows(rows: list, w: int, h: int) -> list:
-    """Grown with floor on the right and at the bottom, or cropped there."""
-    out = [(r + "." * w)[:w] for r in rows[:h]]
-    return out + ["." * w] * (h - len(out))
-
-
-def map_size(data: dict) -> tuple | None:
-    """(width, height) of a map whose rows are a non-empty list of strings of one length, else None."""
-    rows = data.get("rows") if isinstance(data, dict) else None
-    if not isinstance(rows, list) or not rows or not all(isinstance(r, str) for r in rows):
-        return None
-    if len({len(r) for r in rows}) != 1 or not rows[0]:
-        return None
-    return len(rows[0]), len(rows)
-
-
-def map_levels(data: dict) -> list | None:
-    """The map's levels above the ground ([] without any), or None when one isn't the ground's size in strings."""
-    levels = data.get("levels") or []
-    size = map_size(data)
-    if not isinstance(levels, list) or size is None:
-        return None
-    for lv in levels:
-        rows = lv.get("rows") if isinstance(lv, dict) else None
-        if not isinstance(rows, list) or len(rows) != size[1]:
-            return None
-        if not all(isinstance(r, str) and len(r) == size[0] for r in rows):
-            return None
-    return levels
-
-
-def paint_grid(data: dict) -> dict | None:
-    """The grid to draw a map being edited with (every level), or None when its rows or legend can't make one.
-
-    (Fix it in the JSON tab.) The levels are stacked as the engine keeps them (R.grid_of()): level z's row y is row
-    y + z * (h + 1) of the grid, and stacked_rows() gives the glyphs in the same places.
-    """
-    if map_size(data) is None or not isinstance(data.get("legend"), dict) or (levels := map_levels(data)) is None:
-        return None
-    named = [{**lv, "name": str(lv.get("name"))} for lv in levels]
-    try:
-        return R.grid_of({**data, "name": str(data.get("name")), "levels": named})
-    except KeyError, TypeError, AttributeError:
-        return None
-
-
-def stacked_rows(data: dict) -> list:
-    """The glyph rows of every level, one under the other, a separator row between two (paint_grid()'s places)."""
-    rows = list(data["rows"])
-    for lv in data.get("levels") or []:
-        rows += [MV.SEPARATOR * len(rows[0]), *lv["rows"]]
-    return rows
-
-
-def each_rows(data: dict, change: Callable[[list], list]) -> None:
-    """Replace the rows of the ground and of every level by `change(rows)` (whole-map edits: rename, remove, resize)."""
-    if isinstance(data.get("rows"), list):
-        data["rows"] = change(data["rows"])
-    for lv in data.get("levels") or [] if isinstance(data.get("levels"), list) else []:
-        if isinstance(lv, dict) and isinstance(lv.get("rows"), list):
-            lv["rows"] = change(lv["rows"])
-
-
-def level_names(data: dict) -> list[str]:
-    """The names of the map's levels, the ground's first (its `ground_name`, else the engine's default)."""
-    ground = data.get("ground_name")
-    levels = data.get("levels") if isinstance(data.get("levels"), list) else []
-    return [
-        ground if isinstance(ground, str) and ground else R.DEFAULT_GROUND_NAME,
-        *(str(lv.get("name")) if isinstance(lv, dict) else "?" for lv in levels),
-    ]
-
-
-def open_glyphs(legend: dict) -> set:
-    """The glyphs of the legend's open-air entries."""
-    return {g for g, e in legend.items() if isinstance(e, dict) and e.get("open") is True}
 
 
 class FittedMap(MV.MapView):
@@ -304,14 +211,12 @@ class MapPainter(FittedMap):
 
     def preview(self) -> list:
         """The cells the pending shape would paint (from the anchor to the cursor)."""
-        if self.anchor is None or self.tool is None or self.cursor is None:
-            return []
-        return SHAPES[self.tool](self.anchor, self.cursor)
+        return shape_preview(self.tool, self.anchor, self.cursor)
 
     def draw(self) -> None:
         """Draw the map, the pending shape, the anchor and the cursor (or the overview)."""
         if self.grid is None:
-            self.update(Text("The rows or the legend are broken: fix them in the JSON tab to paint.", "yellow"))
+            self.update(Text(BROKEN, "yellow"))
         elif self.overview:
             size = self.content_size
             t, self.ov_scale = MV.overview_text(
@@ -327,35 +232,27 @@ class MapPainter(FittedMap):
             self.update(t)
         else:
             self.update(
-                MV.map_text(
+                paint_text(
                     self.grid,
-                    (),
-                    shade=set(self.preview()),
+                    self.data,
+                    self.rows,
                     cursor=self.cursor,
                     anchor=self.anchor,
+                    tool=self.tool,
                     window=self.window,
-                    rows=self.rows,
                     tileset=self.app.tileset,
-                    overlay=self.layer_overlay(),
+                    layer=self.paint_layer,
                 )
             )
         self.moved()
 
     def layer_rows(self) -> list[str]:
         """The rows of the layer being painted (risk or areas), fitted to the map; [] on the cells layer."""
-        if self.paint_layer == LY.CELLS or self.data is None or self.grid is None:
-            return []
-        raw = self.data.get("risk") if self.paint_layer == LY.RISK else (self.data.get("areas") or {}).get("rows")
-        return LY.fitted(raw, self.grid["w"], self.grid["h"])
+        return layer_rows(self.data, self.grid, self.paint_layer)
 
     def layer_overlay(self) -> object:
         """The heat of the risk layer, or the areas' cells tinted (None on the cells layer)."""
-        rows = self.layer_rows()
-        if self.paint_layer == LY.RISK:
-            return MV.heat_overlay(self.grid, rows)
-        if self.paint_layer == LY.AREAS:
-            return lambda c: AREA_TINT if 0 <= c[1] < len(rows) and rows[c[1]][c[0]] != LY.EMPTY else None
-        return None
+        return layer_overlay(self.grid, self.layer_rows(), self.paint_layer)
 
     def action_digit(self, d: int) -> None:
         """A digit on the risk layer: paint that risk on the cursor's cell (and paint it with the shapes next)."""
@@ -406,49 +303,6 @@ class MapPainter(FittedMap):
         self.glyph = self.rows[y][x]
         self.picked(self.glyph)
         self.draw()
-
-
-SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend entry's `opaque` (unset: as blocks)
-
-SIGHT_OF = {True: "opaque", False: "clear"}
-
-COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover` (unset: none)
-
-SOFT_CHOICES = [("soft 1", 1), ("soft 2", 2)]  # a legend entry's `soft` (unset: hard ground)
-
-BETWEEN_CHOICES = [("open air", "open"), ("stair up", "up")]  # a legend entry's `open` / `up` (unset: neither)
-
-
-def default_tile(tileset: dict, glyph: str, e: dict) -> str:
-    """The tile a legend entry gets from the tileset's defaults (its tags and blocks; `.` the floor's)."""
-    tags = e.get("tags") if isinstance(e.get("tags"), list) else []
-    return MV.tile_name(
-        tileset,
-        {"tags": [t for t in tags if isinstance(t, str)], "blocks": e.get("blocks") is True},
-        floor=glyph == ".",
-    )
-
-
-def resolved_tile(tileset: dict, glyph: str, e: dict) -> tuple[str, str]:
-    """(the tile an entry is drawn with, how: "named", "default", or "named 'x' isn't in the tileset")."""
-    own = e.get("tile")
-    if isinstance(own, str) and own in tileset["tiles"]:
-        return own, "named"
-    how = f"'{own}' isn't in the {tileset['name']} tileset, its default" if isinstance(own, str) else "default"
-    return default_tile(tileset, glyph, e), how
-
-
-def tile_options(tileset: dict, own: object) -> list:
-    """The tile picker's options: every tile of the tileset (a named tile it lacks too, marked)."""
-    opts = [(t, t) for t in tileset["tiles"]]
-    if isinstance(own, str) and own not in tileset["tiles"]:
-        opts.append((f"{own} (not in {tileset['name']})", own))
-    return opts
-
-
-FLOOR_NOTE = "plain floor: walkable, no tags (add a `.` entry in the JSON tab to name or tag it)"
-
-PALETTE_TEXT = 38  # a palette line's width: the 44-column box less its border, the list's padding and scrollbar
 
 
 class LegendPanel(Vertical):
@@ -646,140 +500,6 @@ def _lline(label: str, w: Widget) -> ComposeResult:
         yield w
 
 
-def more_label(e: dict) -> str:
-    """The legend row's button to its effects and light: "effects (2)", "light", or "more…"."""
-    n = len(e.get("effects")) if isinstance(e.get("effects"), list) else 0
-    return f"effects ({n})" if n else "light" if e.get("light") else "more…"
-
-
-def more_tooltip(e: dict) -> str:
-    """The more… button's tooltip: the entry's terrain words and light."""
-    words = terrain_words(e)
-    light = f"light {e['light']}" + (f" {e['light_color']}" if e.get("light_color") else "") if e.get("light") else ""
-    return "; ".join(x for x in (words, light) if x) or "effects (a trap, a hazard), the name once spent, a light"
-
-
-HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
-
-HIDDEN_COVER = "a hidden entry must look like floor (no cover)"  # ... and its cover's
-
-HIDDEN_GROUND = "a hidden entry must look like floor (no slide or soft)"  # ... and its slide's and soft's
-
-
-def _not_floor_like(e: dict) -> str | None:
-    """Why entry `e` can't be hidden (schema.LegendEntry's message), or None when it looks like floor."""
-    if e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1) or e.get("opaque"):
-        return HIDDEN_RULE
-    if e.get("cover"):
-        return HIDDEN_COVER
-    if e.get("slide") or e.get("soft"):
-        return HIDDEN_GROUND
-    return None
-
-
-BETWEEN_WORDS = {"open": "open air", "up": "stair up"}
-
-
-def between_of(e: dict) -> str | None:
-    """A legend entry's place between levels: "open" (open air), "up" (a stair up), or None."""
-    return "open" if e.get("open") is True else "up" if e.get("up") is True else None
-
-
-OPEN_REFUSALS = (  # why open air is refused on an entry (schema.LegendEntry: open air is only open air)
-    ("blocks", "open air can't block"),
-    ("cost", "open air has no cost"),
-    ("effects", "open air has no effects"),
-    ("hidden", "open air can't be hidden"),
-    ("cover", "open air can't give cover"),
-    ("slide", "open air can't slide"),
-    ("soft", "open air can't be soft"),
-)
-
-STAIR_RULE = "a stair (up) must be a cell to stand on (no blocks or hidden)"  # schema.LegendEntry's message
-
-
-def between_problem(new: str | None, glyph: str, e: dict, data: dict) -> str | None:
-    """Why entry `glyph` (`e`) of map `data` can't be `new` between levels (the map file's rules), or None."""
-    if new == "open":
-        if why := next((w for k, w in OPEN_REFUSALS if e.get(k)), None):
-            return why
-        if any(glyph in r for r in level_rows_of(data, 0) if isinstance(r, str)):
-            return "open air can't be on the ground level (nothing below it): it has cells there"
-    if new == "up":
-        if e.get("blocks") or e.get("hidden"):
-            return STAIR_RULE
-        top = level_rows_of(data, len(level_names(data)) - 1)
-        if any(glyph in r for r in top if isinstance(r, str)):
-            return "a stair up can't be on the top level (nothing above it): it has cells there"
-    return None
-
-
-def level_rows_of(data: dict, z: int) -> list:
-    """The rows of level `z` of a map (0: the ground's), [] when it has none."""
-    if z == 0:
-        rows = data.get("rows")
-    else:
-        lv = data["levels"][z - 1] if isinstance(data.get("levels"), list) and len(data["levels"]) >= z else None
-        rows = lv.get("rows") if isinstance(lv, dict) else None
-    return rows if isinstance(rows, list) else []
-
-
-def terrain_words(e: dict) -> str:
-    """A legend entry's terrain in one line for the summary (empty when it has none).
-
-    A legend entry's terrain in one line for the summary: cost (slow, or crossable on a blocking cell), sight,
-    and each effect ("enter: AGI 6 or prone"); "" when it has none.
-    """
-    out = [BETWEEN_WORDS[b]] if (b := between_of(e)) else []
-    cost = e.get("cost")
-    if isinstance(cost, int) and not isinstance(cost, bool):
-        out.append(f"crossable, cost {cost}" if e.get("blocks") else f"slow, cost {cost}")
-    if e.get("opaque") is True and not e.get("blocks"):
-        out.append("blocks sight")
-    elif e.get("opaque") is False and e.get("blocks"):
-        out.append("see-through")
-    if e.get("cover") in (1, 2):
-        out.append({1: "low cover", 2: "high cover"}[e["cover"]])
-    if e.get("slide") is True:
-        out.append("slides")
-    if e.get("soft") in (1, 2):
-        out.append(f"soft {e['soft']}")
-    for x in e.get("effects", []) if isinstance(e.get("effects"), list) else []:
-        if not isinstance(x, dict):
-            continue
-        what = [
-            c if isinstance(c, str) else str(c.get("cond"))
-            for c in x.get("conditions", [])
-            if isinstance(c, (str, dict))
-        ]
-        what += [f"{x['damage']} damage"] if x.get("damage") else []
-        chk = x.get("check") if isinstance(x.get("check"), dict) else None
-        body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
-        out.append(
-            f"{x.get('when')}{' once' if x.get('once') is True else ''}: {body}"
-            + (f" ({x['text']})" if isinstance(x.get("text"), str) else "")
-        )
-    if e.get("hidden") is True:
-        out.append("hidden" + (f", then {e['spent_name']}" if isinstance(e.get("spent_name"), str) else ""))
-    return "; ".join(out)
-
-
-def palette_hint(e: dict) -> str:
-    """What a legend entry does, for its palette line: "blocks" (unless a cost makes it crossable), then its terrain."""
-    blocks = "blocks" if e.get("blocks") and not isinstance(e.get("cost"), int) else ""
-    return "; ".join(x for x in (blocks, terrain_words(e)) if x)
-
-
-def palette_label(g: str, e: object) -> Text:
-    """A palette line: the glyph drawn twice, the glyph and its name, then what it does dimmed, cut to the width."""
-    e = e if isinstance(e, dict) else FLOOR
-    t = Text.assemble(("· " if g == "." else g * 2, "bold"), f"  {g}  {e.get('name', '?')}")
-    if hint := palette_hint(e):
-        t.append(f"  {hint}", "dim")
-    t.truncate(PALETTE_TEXT, overflow="ellipsis")
-    return t
-
-
 def _stop_and_create(screen: NewMapScreen | NewScenarioScreen, ev: Input.Submitted) -> None:
     """Enter in a New dialog's field: create (NewMapScreen, NewScenarioScreen)."""
     ev.stop()
@@ -864,58 +584,6 @@ def _mapline(first: str, first_input: dict, second: str, second_input: dict, *ex
         yield Label(second)
         yield Input(**second_input)
         yield from extra
-
-
-def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
-    """EditorApp.check_new_map(): why the size won't do, or None."""
-    if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
-        return f"Width and height go from 1 to {MAX_SIDE}."
-    if walls and (w < MIN_WALLED or h < MIN_WALLED):
-        return "Walls around need at least 3x3."
-    return None
-
-
-def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
-    """A legend entry's `key` set to `new` (None removes it), one undo step; False when it already is."""
-    if new == e.get(key) and (new is not None or key not in e):
-        return False
-    doc.snapshot()
-    if new is None:
-        e.pop(key, None)
-    else:
-        e[key] = new
-    return True
-
-
-OPEN_AIR = {"name": "open air", "tags": [], "open": True}  # the legend entry a new level is made of
-
-OPEN_GLYPHS = "o_~" + NEW_GLYPHS + "abcdefghijklmnpqrstuvwxyz"  # the glyphs a new open-air entry may take, in order
-
-OPEN_TILES = ("open_air", "open")  # a tileset's tile for open air, if it has one
-
-LEVEL_LABEL = 18  # a level's button shows at most this many characters of its name
-
-LEVEL_MOVES = [
-    ("stays where it is", "stay"),
-    ("goes up a level", "up"),
-    ("goes down a level", "down"),
-    ("is removed (asks first)", "remove"),
-]
-
-
-def open_air_entry(tileset: dict) -> dict:
-    """A new open-air legend entry (OPEN_AIR), with the tileset's open-air tile when it has one."""
-    tile = next((t for t in OPEN_TILES if t in tileset.get("tiles", {})), None)
-    return {**copy.deepcopy(OPEN_AIR), **({"tile": tile} if tile else {})}
-
-
-def lost_cells(data: dict, w: int, h: int) -> int:
-    """The cells a crop to `w` x `h` loses that aren't floor (or open air, above the ground), on every level."""
-    keep = {".", *open_glyphs(data.get("legend") if isinstance(data.get("legend"), dict) else {})}
-    stack = [(data["rows"], {"."}), *((lv["rows"], keep) for lv in map_levels(data) or [])]
-    return sum(
-        g not in plain for rows, plain in stack for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h
-    )
 
 
 class LevelBar(Horizontal):

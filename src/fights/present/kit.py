@@ -14,6 +14,7 @@ presenter holds it and the view says it.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -81,6 +82,7 @@ class Component:
     tooltip: str | None = field(default=None, kw_only=True)
     focus_style: dict[str, str] = field(default_factory=dict, kw_only=True)  # the style while focused (`#id:focus`)
     parts: dict[str, dict[str, str]] = field(default_factory=dict, kw_only=True)  # its parts' styles (PART_KEYS)
+    report_size: bool = field(default=False, kw_only=True)  # its content size reported after a layout (`Sized`)
 
     def __post_init__(self) -> None:
         """Check the style, the focus style and the parts' styles against the subset."""
@@ -125,8 +127,9 @@ class Container(Component):
         classes: str = "",
         tooltip: str | None = None,
         focus_style: dict[str, str] | None = None,
+        report_size: bool = False,
     ) -> None:
-        """The container of `items`, with its id, style, classes, tooltip and focus style."""
+        """The container of `items`, with its id, style, classes, tooltip, focus style and its size reported."""
         self.items = tuple(items)
         self.id = id
         self.style = dict(style or {})
@@ -134,6 +137,7 @@ class Container(Component):
         self.tooltip = tooltip
         self.focus_style = dict(focus_style or {})
         self.parts = {}
+        self.report_size = report_size
         self.__post_init__()
 
     def __repr__(self) -> str:
@@ -186,8 +190,10 @@ class Pane(Component):
 
     @property
     def is_list(self) -> bool:
-        """Whether the pane is drawn as its one list (or its one tree: the editor's `#tree` has its own border)."""
-        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree))
+        """Whether the pane is drawn as its one list (or its one tree or map, with a border of its own: the editor's
+        `#tree`, `#palette` and `#painter` carry their panel's title in it).
+        """  # noqa: D205  the summary runs over two lines
+        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree, Map))
 
     @property
     def focus_id(self) -> str | None:
@@ -378,11 +384,15 @@ class Button(Component):
 
 @dataclass
 class Option:
-    """One option of a list: its id, its Rich label (lines and all), whether it can't be picked."""
+    """One option of a list: its id, its Rich label (lines and all), whether it can't be picked, its tooltip.
+
+    `tooltip`: shown while the mouse is over the option's row (the editor's `PeopleList`: a row's file).
+    """
 
     id: str
     label: Text | str
     disabled: bool = False
+    tooltip: str | None = None
 
     @property
     def lines(self) -> int:
@@ -426,17 +436,74 @@ INTEGER = "integer"  # an Input's type that takes only what Textual's integer In
 
 @dataclass
 class Input(Component):
-    """A one-line text field: its value, the placeholder shown while it is empty, and its `type` (text or integer)."""
+    """A one-line text field: its value, the placeholder shown while it is empty, and its `type` (text or integer).
+
+    `max_length`: the most characters it takes (0: no limit; Textual's `max_length`). `suggestions`: the first one
+    that starts with the value, ignoring case, shows its rest dim after it, and `right` takes it (Textual's
+    `SuggestFromList(..., case_sensitive=False)`). `valid_range`: (least, most) of an integer, the field drawn
+    invalid while its value isn't one of them (Textual's `Integer(least, most)` validator).
+    """
 
     value: str = ""
     placeholder: str = ""
     type: str = "text"
     compact: bool = False  # no border, one row (Input(compact=True))
+    max_length: int = 0
+    suggestions: tuple[str, ...] = ()
+    valid_range: tuple[int, int] | None = None
+
+    @property
+    def suggestion(self) -> str:
+        """The first suggestion that starts with the value, ignoring case, as written ("" when none does)."""
+        return suggested(self.value, self.suggestions)
+
+    @property
+    def valid(self) -> bool:
+        """Whether the value passes the field's range (always, without one)."""
+        return range_valid(self.value, self.valid_range)
+
+    @property
+    def checks_out(self) -> bool:
+        """Whether the value passes the validator Textual gives the field: its range's, or an integer field's own
+        Integer() (a number field without a range is checked once it was changed or left: `Presenter.validated`).
+        """  # noqa: D205  the summary runs over two lines
+        if self.valid_range is not None or self.type != INTEGER:
+            return self.valid
+        return range_valid(self.value, (-math.inf, math.inf))  # type: ignore[arg-type]
 
     @property
     def focusable(self) -> bool:
         """A field takes the focus."""
         return True
+
+
+def suggested(value: str, suggestions: Sequence[str]) -> str:
+    """What Textual's SuggestFromList(case_sensitive=False) suggests for `value`: the first match, else "".
+
+    The match as written in the list (`right` makes it the value); its part past `value` is drawn dim.
+    """
+    if not value:
+        return ""
+    low = value.casefold()
+    return next((s for s in suggestions if s.casefold().startswith(low)), "")
+
+
+def range_valid(value: str, valid_range: tuple[int, int] | None) -> bool:
+    """Whether `value` passes Textual's Integer(least, most) validator (no range: always)."""
+    if valid_range is None:
+        return True
+    try:
+        number = float(value)
+    except ValueError:
+        return False
+    least, most = valid_range
+    if math.isnan(number) or math.isinf(number) or not least <= number <= most:
+        return False
+    try:
+        int(value)
+    except ValueError:
+        return False
+    return True
 
 
 BLANK = ""  # a Select's value while nothing is picked (its prompt shows)
@@ -689,6 +756,8 @@ class Map(Component):
     frames: tuple[tuple[Text, int], ...] = ()
     motion: int = 0
     can_focus: bool = True
+    bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)
+    fit: bool = False  # its window fitted to its content size (FittedMap.fit()), refitted when that changes
 
     @property
     def focusable(self) -> bool:
@@ -699,6 +768,11 @@ class Map(Component):
 @dataclass
 class Footer(Component):
     """The footer: the bindings shown (the host reads them from the presenter and the program)."""
+
+
+def reports_size(c: Component) -> bool:
+    """Whether a host gives the presenter `Sized` for `c` (it asks, or it is a fitted map)."""
+    return c.report_size or (isinstance(c, Map) and c.fit)
 
 
 def walk(root: Component) -> Iterator[Component]:

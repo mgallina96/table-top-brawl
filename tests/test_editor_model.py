@@ -50,6 +50,33 @@ def test_the_moved_names_are_re_exported(new, old):
     assert missing == []
 
 
+def defined_in(new) -> list[str]:
+    """The names a module of the model defines (a function, a class, a table), its imports aside."""
+    return [
+        n
+        for n, v in vars(new).items()
+        if not n.startswith("__")
+        and getattr(v, "__module__", new.__name__) == new.__name__
+        and n not in {"annotations", "TYPE_CHECKING"}
+        and not isinstance(v, type(sys))
+    ]
+
+
+def test_the_map_side_names_are_re_exported():
+    """web-editor-maps: every name of the maps' and tilesets' model is the same object where it was (maps.py,
+    legend.py, tiles.py; layers.py whole)."""
+    from fights.present.editor import layers as PLY
+    from fights.present.editor import maps as PMP
+
+    olds = [importlib.import_module(f"fights.ui.editor.{m}") for m in ("maps", "legend", "tiles")]
+    names = defined_in(PMP)
+    assert len(names) > 60
+    missing = [n for n in names if not any(getattr(ui, n, None) is getattr(PMP, n) for ui in olds)]
+    assert missing == []
+    ui_layers = importlib.import_module("fights.ui.editor.layers")
+    assert [n for n in defined_in(PLY) if getattr(ui_layers, n, None) is not getattr(PLY, n)] == []
+
+
 def test_the_folder_helpers_are_re_exported():
     from fights import editor as E
     from fights.ui.editor import folders as UF

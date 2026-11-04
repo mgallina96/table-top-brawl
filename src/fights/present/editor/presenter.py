@@ -29,6 +29,7 @@ from fights.present import kit as K
 from fights.present.editor import codec as CD
 from fights.present.editor import export as PX
 from fights.present.editor import forms as FM
+from fights.present.editor import mapform as MF
 from fights.present.editor import moves as MV
 from fights.present.editor import objects as PO
 from fights.present.editor import records as PR
@@ -199,6 +200,7 @@ class EditorPresenter(Presenter):
     HELP_GROUP = "Editor"
     INLINE_STYLES = True  # the Textual adapter: the forms change with the record, their styles go inline
     REDRAW_ON_FOCUS = True  # the help line and the footer follow the focus
+    SIZED = True  # the painter's window is fitted to its size (Sized)
     BINDINGS = (
         KY.Binding("ctrl+q", "quit_safely", "Quit", priority=True),  # first: where App's own ctrl+q stands
         KY.Binding("ctrl+s", "save", "Save", priority=True),
@@ -250,6 +252,7 @@ class EditorPresenter(Presenter):
         self.not_here: str | None = None  # the open kind isn't here yet: the form's line
         self.sub_title = ""
         self.values["attacker"], self.values["defender"] = "owner", "base:5"
+        self.map_area = MF.MapArea(self) if native is None else None  # the map form (a host's own one: none here)
 
     # ------------------------------------------------------------------ the model's parts
 
@@ -415,6 +418,9 @@ class EditorPresenter(Presenter):
 
     def on_highlighted(self, event: EV.Highlighted) -> None:
         """The other tab shown: a focus left in the tab now hidden goes to the tab bar."""
+        if (area := self.area_of(event.target)) is not None:
+            area.on_highlighted(event.target, event.option)
+            return
         if event.target != "tabs" or self.focused is None:
             return
         self.touch()
@@ -468,6 +474,10 @@ class EditorPresenter(Presenter):
             m.new_kind, m.new_owner = "action", ref[1]
             cat = ref[2] if kind == "category" else None
             m.new_category = cat if cat in R.CATEGORIES else None
+        elif kind == "map" and self.map_area is not None:
+            if ref[1] is not None and (m.map is not ref[1] or m.mode != "map"):
+                self.map_area.open(ref[1])
+            m.new_kind = "map"
         elif kind in KIND_WORDS and self.native is not None and ref[1] is not None:
             if getattr(m, NATIVE_ATTR.get(kind, kind), None) is not ref[1] or m.mode != kind:
                 self.native.open(kind, ref[1])  # type: ignore[attr-defined]
@@ -626,6 +636,9 @@ class EditorPresenter(Presenter):
         if cid == "json":
             self.json_text = event.value
             return
+        if (area := self.area_of(cid)) is not None:
+            area.on_changed(cid, event.value)
+            return
         if cid in ("attacker", "defender"):
             self.changed(recompute=True)
             return
@@ -638,7 +651,68 @@ class EditorPresenter(Presenter):
 
     def on_toggled(self, event: EV.Toggled) -> None:
         """A tick box of a field."""
+        if (area := self.area_of(event.target)) is not None:
+            area.on_toggled(event.target, event.on)
+            return
         self.component_changed(event.target, event.on)
+
+    def area_of(self, cid: str) -> MF.MapArea | None:
+        """The map form when it is up and component `cid` is its, else None."""
+        area = self.map_area
+        return area if area is not None and self.model.mode == "map" and area.owns(cid) else None
+
+    def on_submitted(self, event: EV.Submitted) -> None:
+        """Enter in a field: the map form's size or table, else the presenter's Enter binding."""
+        if (area := self.area_of(event.target)) is not None and area.on_submitted(event.target):
+            return
+        super().on_submitted(event)
+
+    def on_map(self, event: EV.MapEvent) -> None:
+        """The painter's Enter, Esc and clicks."""
+        if (area := self.area_of(getattr(event, "target", ""))) is not None:
+            area.on_map(event)
+
+    # the painter's and the map form's own keys (MapArea's)
+    def action_map_paint(self) -> None:
+        """Space on the painter."""
+        if self.map_area is not None:
+            self.map_area.action_paint()
+
+    def action_map_tool(self, kind: str) -> None:
+        """r, o, - on the painter."""
+        if self.map_area is not None:
+            self.map_area.action_tool(kind)
+
+    def action_map_eyedrop(self) -> None:
+        """The painter's `e`."""
+        if self.map_area is not None:
+            self.map_area.action_eyedrop()
+
+    def action_map_digit(self, d: int) -> None:
+        """A digit on the painter's risk layer."""
+        if self.map_area is not None:
+            self.map_area.action_digit(d)
+
+    def action_map_undo(self) -> None:
+        """ctrl+z on a map."""
+        if self.map_area is not None and self.model.mode == "map":
+            self.map_area.action_undo()
+
+    def action_map_redo(self) -> None:
+        """ctrl+y on a map."""
+        if self.map_area is not None and self.model.mode == "map":
+            self.map_area.action_redo()
+
+    def confirm_presenter(self, text: str, yes: str) -> Presenter:
+        """A yes / cancel question (its answer True or False)."""
+        return ConfirmPresenter(text, yes)
+
+    def cursor_on(self, kind: str, doc: object) -> None:
+        """The tree's cursor on a one-file record of `kind`, its folder and group opened (EditorApp.tree_cursor())."""
+        rel = self.folders.rel_dir(kind, doc)
+        self.open_folder(kind, rel if rel in self.folders.dirs.get(kind, set()) else "")
+        self.cursors["tree"] = TR.doc_id(kind, doc)
+        self.folders.highlight_record(doc)
 
     def component_changed(self, cid: str, value: object) -> None:
         """A field's component changed: its part set, then the field written into the record."""
@@ -945,6 +1019,9 @@ class EditorPresenter(Presenter):
     def on_pressed(self, event: EV.Pressed) -> None:
         """A tool button, Apply JSON, a step's or a condition's x, + add condition."""
         cid = event.target
+        if (area := self.area_of(cid)) is not None:
+            area.on_pressed(cid)
+            return
         tools = {
             "new": self.action_new,
             "copy": self.action_copy,
@@ -973,6 +1050,11 @@ class EditorPresenter(Presenter):
     def kind_not_here(self, verb: str) -> bool:
         """New, Copy, Delete or Export on a kind not moved yet: the native form's (True), or said, else False."""
         kind = self.target_kind()
+        if kind == "map" and self.map_area is not None:
+            if verb == "Export":
+                return False
+            {"New": self.map_area.new_map, "Copy": self.map_area.copy_map, "Delete": self.map_area.delete_map}[verb]()
+            return True
         if kind in KIND_WORDS and self.native is not None:
             if verb == "Export":
                 self.native.export()  # type: ignore[attr-defined]
@@ -1229,13 +1311,16 @@ class EditorPresenter(Presenter):
             return None
         return new
 
-    def apply_json(self) -> None:
+    def apply_json(self) -> None:  # noqa: PLR0911  one return per kind of record
         """Apply the JSON tab to the open record."""
         m = self.model
         if self.native_mode():
             self.native.apply_json()  # type: ignore[union-attr]
             return
         if self.not_here is not None:
+            return
+        if m.mode == "map" and self.map_area is not None:
+            self.map_area.apply_json()
             return
         if m.mode == "action" and m.action is not None and m.owner is not None:
             if (new := self.json_object("an action")) is None:
@@ -1272,11 +1357,15 @@ class EditorPresenter(Presenter):
         m = self.model
         if self.native is not None:
             m.lint_hooks.update(self.native.lint_hooks())  # type: ignore[attr-defined]
+        elif self.map_area is not None:
+            m.lint_hooks["maps"] = self.map_area.problems
         if errs := m.blocking_errors():
             more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
             self.notify("Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, ERROR, 8)
             return
         forget = self.native.forget_map if self.native is not None else None  # type: ignore[attr-defined]
+        if self.map_area is not None:
+            forget = self.map_area.forget
         m.saving = SaveHooks(self.inherit, self.folders, forget)
         saved = m.save()
         for text in self.folders.kept:
@@ -1288,6 +1377,9 @@ class EditorPresenter(Presenter):
         for d in m.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         m.peer_cache.clear()
+        if self.map_area is not None:
+            self.map_area.saved_now()
+            self.map_area.changed()
         if self.native is not None:
             self.native.saved()  # type: ignore[attr-defined]
         self.notify("Saved " + ", ".join(saved))
@@ -1312,6 +1404,13 @@ class EditorPresenter(Presenter):
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         self.focused = FO.field_pane(self.view(), self.focused or "") or "tree"
+
+    def leave_field(self) -> None:
+        """Esc in a text field: the focus to the pane that holds it, else the tree (as the Textual editor's Esc)."""
+        from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
+
+        if self.focused:
+            self.focused = FO.field_pane(self.view(), self.focused) or "tree"
 
     def action_focus_panel(self, pid: str) -> None:
         """A panel key: the Form and JSON tabs open first; one that isn't shown says so."""
@@ -1404,7 +1503,12 @@ class EditorPresenter(Presenter):
         center = K.Column(self.tabs(), K.Static(self.help, id="help", style=HELP), id="center", style=CENTER)
         main = K.Row(left, center, self.right(), id="main", style=MAIN)
         focused = self.focused
-        if focused is not None and (hit := self.index.parts.get(focused)) is not None:
+        map_help = self.map_area.help_of(focused) if focused and self.area_of(focused) is not None else None  # type: ignore[union-attr]
+        if map_help is not None:
+            self.help = map_help
+            center = K.Column(self.tabs_cached, K.Static(self.help, id="help", style=HELP), id="center", style=CENTER)
+            main = K.Row(left, center, main.items[2], id="main", style=MAIN)
+        elif focused is not None and (hit := self.index.parts.get(focused)) is not None:
             self.help = self.help_of(hit[0].f)
             center = K.Column(self.tabs_cached, K.Static(self.help, id="help", style=HELP), id="center", style=CENTER)
             main = K.Row(left, center, main.items[2], id="main", style=MAIN)
@@ -1464,6 +1568,8 @@ class EditorPresenter(Presenter):
             return f"form-{self.model.mode}"
         if self.not_here is not None:
             return "form-notyet"
+        if self.model.mode == "map" and self.map_area is not None:
+            return "form-map"
         modes = {"action": "form", "sheet": "form-sheet", "creature": "form-creature", "object": "form-object"}
         return modes.get(self.model.mode, "form")
 
@@ -1486,6 +1592,8 @@ class EditorPresenter(Presenter):
             return K.Pane(id=f"form-{m.mode}", body=tuple(body), scroll=True, classes="", style=FORM_STYLE)
         if m.mode == "object" and m.object is not None:
             return self.object_form(m.object)
+        if m.mode == "map" and m.map is not None and self.map_area is not None:
+            return self.map_area.view()
         return K.Pane(id="form", body=(), scroll=True, classes="", style=FORM_STYLE)
 
     def object_form(self, doc: ObjectDoc) -> K.Pane:
