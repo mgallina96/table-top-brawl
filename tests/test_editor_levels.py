@@ -486,7 +486,6 @@ def test_cell_of_and_zone_of_with_a_level():
 # ---------------------------------------------------------------------------- the placer
 
 
-@pytest.mark.tui_editor
 def test_read_back(data):
     """editor, "Read back": the object at [2, 1, 1] shows on the mezzanine, not on the ground."""
 
@@ -502,10 +501,9 @@ def test_read_back(data):
         labels = [str(o.prompt) for o in app.main.query_one("#entries", E.OptionList).options]
         assert any("beer bottle 2,1,1" in s for s in labels)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_slot_upstairs(data):
     """editor, "A slot upstairs": the placer on the mezzanine, the Red slot placed there: `at` is [x, y, 1]."""
 
@@ -521,10 +519,9 @@ def test_a_slot_upstairs(data):
         await press(pilot, "enter")
         assert doc.data["slots"][0]["at"] == [5, 4, 1]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_zone_upstairs(data):
     """A zone marked on the mezzanine is written with its level as a 5th number."""
 
@@ -543,4 +540,4 @@ def test_a_zone_upstairs(data):
         await press(pilot, "enter")
         assert doc.data["slots"][1]["zone"] == [6, 3, 7, 4, 1]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)

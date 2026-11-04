@@ -1,5 +1,6 @@
 """Rest and risk in the editor (the `rest-and-risk` change): the map form's risk and area layers, the encounter
-table as text, and the scenario placer's party zone. On test_editor's copies (`data`)."""
+table as text, and the scenario placer's party zone. On test_editor's copies (`data`).
+"""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from textual.widgets import Input
 
 from fights.ui.editor import layers as LY
 from test_campaign_screens import text_of
-from test_editor import data, drive, make_app, open_map, open_scenario  # noqa: F401
+from test_editor import data, drive, make_app, open_map, open_scenario  # noqa: F401  (fixtures)
 from fight_harness import click, press, settled
 import editor_harness as EH
 from editor_harness import editor_app
@@ -88,7 +89,6 @@ def test_a_table_as_text():
     assert LY.new_area_glyph("the docks", "a") == "d" and LY.new_area_glyph("the docks", "d") == "a"
 
 
-@pytest.mark.tui_editor
 def test_marking_the_camp(data):
     path = data / "scenarios" / "dogs_in_the_alley.json"
 
@@ -105,7 +105,7 @@ def test_marking_the_camp(data):
         assert doc.data["party_zone"] == [2, 2, 4, 3]
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert on_disk(path)["party_zone"] == [2, 2, 4, 3]
 
     async def clear(app, pilot):
@@ -116,5 +116,5 @@ def test_marking_the_camp(data):
         assert "party_zone" not in doc.data
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), clear)
+    drive(editor_app(data), clear)
     assert "party_zone" not in on_disk(path)

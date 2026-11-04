@@ -500,12 +500,19 @@ async def until(pilot, cond, timeout: float = 5.0, what: str | None = None, trie
         return await TUI.until(pilot, cond, timeout, what)
     h = _harness(pilot)
     deadline = time.monotonic() + 60
-    for _ in range(tries):
-        value = cond()
-        if value:
-            return value
-        if not step(h) or time.monotonic() > deadline:
-            break
+    h.watch, h.watched = cond, None  # a worker's progress that meets it counts, as a Textual test would see it
+    try:
+        for _ in range(tries):
+            value = cond()
+            if value:
+                return value
+            ran = step(h)
+            if h.watched is not None:
+                return h.watched
+            if not ran or time.monotonic() > deadline:
+                break
+    finally:
+        h.watch = h.watched = None
     value = cond()
     if value:
         return value

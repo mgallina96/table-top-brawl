@@ -4,24 +4,23 @@ removing, the unplaced, going down and up the tree.
 
 Driven headless on test_editor's copies in tmp_path (`data`): the fixtures' Ashford (region with `to_town`, town with
 `bar_door` into the place `anchor`), its maps Ashford Region and Ashford Town; Wolves in the Park given a party zone
-(test_editor_roam's `woods`)."""
+(test_editor_roam's `woods`).
+"""
 
 from __future__ import annotations
 
 import json
 
-import pytest
 from textual.widgets import Button, Input, OptionList
 
 from fights.ui.editor.campaigns import StepScenarioPickScreen
 from fights.ui.editor.mappick import MapPickScreen, mark_cells, mark_numbers
 from fights.ui.editor.worlds import NO_FILE, FarMapPickScreen, MapFilePickScreen
-from test_editor import data, drive, make_app, notes  # noqa: F401  (fixtures)
+from editor_harness import editor_app as make_app
+from test_editor import data, drive, notes  # noqa: F401  (fixtures)
 from test_editor_roam import woods  # noqa: F401  (fixture)
 from test_editor_worlds import drag_on, enter_at, open_world, pick_option, show_map, type_in, wdoc
-from tui import press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from fight_harness import press, settled, until
 
 REGION, TOWN = 0, 1
 
@@ -40,7 +39,7 @@ def town_entries(app):
 
 
 async def make_dogs(app, pilot, cell) -> None:
-    """p on the town at `cell` (one-cell zone), Dogs in the Alley picked."""
+    """P on the town at `cell` (one-cell zone), Dogs in the Alley picked."""
     await press(pilot, "p")
     await enter_at(pilot, app.world_form.placer, cell)
     await enter_at(pilot, app.world_form.placer, cell)
@@ -121,7 +120,11 @@ def test_dogs_in_the_back_street(data):
 
     drive(make_app(data), test)
     saved = on_disk(path)
-    assert saved["places"][-1] == {"id": "dogs_in_the_alley", "name": "Dogs in the Alley", "scenario": "dogs_in_the_alley"}
+    assert saved["places"][-1] == {
+        "id": "dogs_in_the_alley",
+        "name": "Dogs in the Alley",
+        "scenario": "dogs_in_the_alley",
+    }
     assert saved["maps"][TOWN]["entries"][-1] == {
         "id": "dogs_in_the_alley_door",
         "name": "Dogs in the Alley",
@@ -379,7 +382,7 @@ def test_the_anchor_placed_again(data):
         form.select(None)
         await settled(pilot)
         ol = form.query_one("#wd-unplaced", OptionList)
-        ol.highlighted = ol.get_option_index("place:anchor")
+        ol.highlighted = [o.id for o in ol.options].index("place:anchor")
         await until(pilot, lambda: form.selection == ("place", "anchor"))
         placer.focus()
         await settled(pilot)

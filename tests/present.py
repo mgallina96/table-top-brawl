@@ -138,6 +138,8 @@ class Harness:
     workers: list[_Worker] = field(default_factory=list)
     now: float = 0.0
     exited: bool = False
+    watch: object = None  # until()'s condition, tried after each progress a worker posts (what Textual would show)
+    watched: object = None  # its first true value seen there
     return_value: object = None
     draw_states: dict = field(default_factory=dict)  # each presenter's render.ScreenState, by id()
     clipboard: list[str] = field(default_factory=list)  # every text copied (ctx.copy()), the latest last
@@ -547,6 +549,8 @@ class Harness:
 
             def post(value, w=w) -> None:
                 w.owner.handle(EV.WorkerProgress(w.name, value))
+                if self.watch is not None and self.watched is None:
+                    self.watched = self.watch() or None
 
             def stopped(w=w) -> bool:
                 gone = all(f.presenter is not w.owner for f in self.stack)

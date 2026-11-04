@@ -3,20 +3,20 @@
 copies in tmp_path (test_editor's `data` fixture: the fixtures' worlds, maps and scenarios).
 
 The helpers the world form's tests share live here: opening a world, typing, showing a map on the placer, Enter on a
-map cell, a drag on the placer, picking in a list picker."""
+map cell, a drag on the placer, picking in a list picker.
+"""
 
 from __future__ import annotations
 
 import json
 
-import pytest
 from textual.widgets import Input, OptionList, Select
 
 from fights.ui.editor.campaigns import StepScenarioPickScreen
-from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import tree_label, tree_labels, drag, press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from editor_harness import drag, editor_app as make_app
+from fight_harness import press, settled, until
+from test_editor import data, drive, fewer_sims, notes  # noqa: F401  (fixtures)
+from tui import tree_label, tree_labels
 
 
 def wdoc(app, name="Ashford"):
@@ -66,7 +66,7 @@ async def pick_option(app, pilot, screen_cls, oid: str) -> None:
     """In the list picker `screen_cls` (once it is up), pick the option `oid`."""
     await until(pilot, lambda: isinstance(app.screen, screen_cls), what=screen_cls.__name__)
     ol = app.screen.query_one("#picklist", OptionList)
-    ol.highlighted = ol.get_option_index(oid)
+    ol.highlighted = [o.id for o in ol.options].index(oid)
     await press(pilot, "enter")
     await until(pilot, lambda: not isinstance(app.screen, screen_cls))
 
@@ -162,5 +162,76 @@ def test_a_new_world(data):
         app.world_form.add_map()
         await settled(pilot)
         assert app.world.data["start"]["map"] == "map" and app.world.data["maps"][0]["id"] == "map"
+
+    drive(make_app(data), test)
+
+
+# =========================================================================== web-editor (wave 7b): the world form on the presenter
+
+
+def test_the_start_put_on_the_map(data):
+    """web-editor, "The start put on the map": Ashford on its region, the placer's cursor on (7, 7), `s`: the start
+    is the region's (7, 7) and the start field reads "7,7".
+    """
+
+    async def test(app, pilot):
+        await open_world(app, pilot)
+        placer = await show_map(app, pilot, 0)
+        placer.cursor = (7, 7)
+        await press(pilot, "s")
+        assert app.world.data["start"] == {"map": "region", "at": [7, 7]}
+        assert app.world_form.query_one("#wd-at", Input).value == "7,7"
+
+    drive(make_app(data), test)
+
+
+def test_a_person_added(data):
+    """web-editor, "A person added": `+ NPC` on Ashford: one NPC npc1, "Npc 1", at home in the place anchor, shown."""
+
+    async def test(app, pilot):
+        await open_world(app, pilot)
+        app.main.query_one("#wd-nadd").press()
+        await settled(pilot)
+        (npc,) = app.world.data["npcs"]
+        assert npc["id"] == "npc1" and npc["name"] == "Npc 1" and npc["home"]["place"] == "anchor"
+        assert app.main.query_one("#wd-npcbox").display and app.main.query_one("#wd-nid", Input).value == "npc1"
+
+    drive(make_app(data), test)
+
+
+def test_a_story_added(data):
+    """web-editor, "A story added": `+ arc` on Ashford: the arc arc1 on fixture_night with no places, a row per
+    step of Fixture Night, alley and park first.
+    """
+
+    async def test(app, pilot):
+        await open_world(app, pilot)
+        app.main.query_one("#wd-aadd").press()
+        await settled(pilot)
+        assert app.world.data["arcs"] == [{"id": "arc1", "campaign": "fixture_night", "places": {}}]
+        rows = [w.id.removeprefix("wd-arcrow-") for w in app.main.query("#wd-aplaces .wdarcplace")]
+        assert rows[:2] == ["alley", "park"]
+
+    drive(make_app(data), test)
+
+
+def test_to_town_re_zoned_by_a_drag(data):
+    """web-editor, "To town re-zoned by a drag": To town selected, its zone's `pick`, a drag in the picker from
+    (4, 3) to (2, 2): the picker showed Ashford Region with To town numbered 1, it closed, the zone is [2, 2, 4, 3].
+    """
+    from fights.ui.editor.mappick import MapPickScreen, mark_numbers  # noqa: PLC0415
+
+    async def test(app, pilot):
+        await open_world(app, pilot)
+        await select_at(app, pilot, 0, (10, 3))
+        assert app.world_form.selection == ("entry", "to_town")
+        app.world_form.query_one("#wd-pickezone").press()
+        await until(pilot, lambda: isinstance(app.screen, MapPickScreen))
+        screen = app.screen
+        assert screen.data["name"] == "Ashford Region" and screen.marks[0].label.startswith("To town")
+        assert mark_numbers(screen.marks)[10, 3][0] == "1 "
+        await drag(pilot, screen.view, (4, 3), (2, 2))
+        await until(pilot, lambda: not isinstance(app.screen, MapPickScreen))
+        assert app.world.data["maps"][0]["entries"][0]["zone"] == [2, 2, 4, 3]
 
     drive(make_app(data), test)

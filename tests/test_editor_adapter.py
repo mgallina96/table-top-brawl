@@ -18,7 +18,7 @@ from fights.present import kit as K
 from fights.ui.presenter_host import PresenterMap
 from test_editor import data, drive, fewer_sims, make_app, open_map, open_scenario, owner, pick  # noqa: F401  (fixtures)
 from test_editor_records import obj_row, open_object
-from tui import click, press, settled, tree_to, until
+from tui import click, drag, press, settled, tree_to, until
 
 pytestmark = pytest.mark.tui_editor
 
@@ -130,6 +130,28 @@ def test_no_native_form_left(data):
             assert ids <= {w.id for w in form.query("*")} | {f"form-{kind}"}, kind
         await pick(app, pilot, "jab")
         assert app.main.query_one("#forms").current == "form"
+        hooks = ("show_problems", "show_side", "show_help", "set_subtitle", "tree_added", "tree_removed",
+                 "tree_cursor", "opened", "cleared")  # fmt: skip
+        assert not [h for h in hooks if hasattr(app, h)]
+
+    drive(make_app(data), test)
+
+
+def test_a_drag_on_the_placer_in_textual(data):
+    """editor, "A drag on the placer in Textual": Dogs in the Alley, "First in" selected, `z`, then the mouse down on
+    the placer's (4, 1) and up on (6, 3): both slots of side players have the zone [4, 1, 6, 3]."""
+
+    async def test(app, pilot):
+        doc = await open_scenario(app, pilot, "Dogs in the Alley")
+        i = next(j for j, s in enumerate(doc.data["slots"]) if s.get("label") == "First in")
+        app.ed.scenario_area.entry = ("slots", i)
+        placer = app.main.query_one("#placer")
+        placer.focus()
+        await settled(pilot)
+        await press(pilot, "z")
+        await drag(pilot, placer, (4, 1), (6, 3))
+        players = [s for s in doc.data["slots"] if s.get("side") == "players"]
+        assert len(players) == 2 and all(s["zone"] == [4, 1, 6, 3] for s in players)
 
     drive(make_app(data), test)
 
@@ -208,6 +230,26 @@ def test_a_tileset_from_the_presenter(data):
         assert ids <= {w.id for w in form.query("*")} | {"form-tileset"}
         assert app.main.query_one("#tile-glyph", Input).value == doc.tiles["wood_table"]["glyph"]
         await open_scenario(app, pilot, "Dogs in the Alley")
+        await until(pilot, lambda: bool(app.main.query("#placer")), timeout=30)
         assert isinstance(app.main.query_one("#placer"), PresenterMap)
 
     drive(make_app(data), test)
+
+
+def test_the_world_forms_scroll_to(data):
+    """The world form's `scroll_to()` in Textual: Ashford opened at its place `anchor` (as `--open world:Ashford/anchor`)
+    in a short terminal, the form scrolled so the place's box is at its top."""
+
+    async def test(app, pilot):
+        doc = next(d for d in app.worlds if d.name == "Ashford")
+        app.world_form.select_world(doc)
+        await settled(pilot)
+        form = app.main.query_one("#form-world")
+        assert form.scroll_y == 0
+        assert app.ed.world_area.open_record("anchor") is None
+        app.redraw()
+        await until(pilot, lambda: form.scroll_y > 0, timeout=30)
+        box = app.main.query_one("#wd-placebox")
+        assert form.region.y <= box.region.y < form.region.bottom
+
+    drive(make_app(data), test, size=(160, 30))

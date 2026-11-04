@@ -200,3 +200,20 @@ def test_a_fields_help(data):
     h.view()
     assert h.presenter.help.plain.startswith("cost  ")
     assert isinstance(h.find("help"), K.Static)
+
+
+def test_a_world_opened_from_the_command_line(data):
+    """web-editor, "A world opened from the command line" (web-editor-scenarios): `--open world:Ashford/anchor` (the
+    model's `open_at`, as `editor --web --open` sets it): the Form tab shows Ashford's world form with the entry into
+    The Anchor selected, and the tree's cursor is on Ashford."""
+    from fights.present.editor import tree as TRE  # noqa: PLC0415
+
+    model = make_model(data)
+    model.open_at = "world:Ashford/anchor"
+    h = Harness(EP.EditorProgram(model), SIZE)
+    p = h.presenter
+    doc = next(d for d in model.worlds if d.name == "Ashford")
+    assert model.mode == "world" and model.world is doc and p.form_id() == "form-world"
+    assert p.world_area.selection == ("entry", "bar_door") and p.world_area.opened == ("place", "anchor")
+    assert p.cursors["tree"] == TRE.doc_id("world", doc)
+    assert not [n for n in h.notifications if "--open" in n[0]]

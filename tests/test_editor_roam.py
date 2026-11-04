@@ -3,7 +3,8 @@ the editor spec's scenario "A pack for the woods": a map's groups made with `g` 
 details, Delete, the lint live.
 
 Driven headless on test_editor's copies in tmp_path (`data`): the fixtures' Ashford, whose region map gets the group;
-the copy of Wolves in the Park is given a party zone (an encounter's fight needs one)."""
+the copy of Wolves in the Park is given a party zone (an encounter's fight needs one).
+"""
 
 from __future__ import annotations
 
@@ -15,11 +16,10 @@ from textual.widgets import Button, Input, Select
 from fights.ui.editor.campaigns import StepScenarioPickScreen
 from fights.ui.editor.mappick import MapPickScreen
 from fights.ui.ticks import Tick
-from test_editor import data, drive, make_app  # noqa: F401  (fixtures)
+from editor_harness import editor_app as make_app
+from test_editor import data, drive  # noqa: F401  (fixtures)
 from test_editor_worlds import drag_on, open_world, pick_option, show_map, type_in, wdoc
-from tui import press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from fight_harness import press, settled, until
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def woods(data):
 
 
 async def make_wolves(app, pilot, a, b) -> None:
-    """g on the region from `a` to `b` (a drag), Wolves in the Park picked."""
+    """G on the region from `a` to `b` (a drag), Wolves in the Park picked."""
     await show_map(app, pilot, 0)
     await press(pilot, "g")
     await drag_on(app, pilot, a, b)

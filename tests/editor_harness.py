@@ -191,6 +191,12 @@ class ScreenView:
     def __getattr__(self, name: str):
         if name == "rows" and isinstance(self.presenter, LegendDetail):
             return self.effect_rows
+        if name == "maps" and hasattr(self.presenter, "map_rows"):  # New scenario's choices (its maps: map states)
+            return self.presenter.map_rows
+        if name == "view" and hasattr(self.presenter, "map_view"):  # the map picker's map (the old screen's view)
+            from fights.ui.editor.views import MapStateView  # noqa: PLC0415
+
+            return MapStateView(self.app, self.presenter, "mp-map")
         return getattr(self.presenter, name)
 
     def effect_rows(self) -> list:
@@ -310,7 +316,7 @@ class Query(list):
         return self[-1]
 
     def results(self, kind=None):
-        want = KINDS.get(getattr(kind, "__name__", ""), None)
+        want = KINDS.get(getattr(kind, "__name__", ""))
         return [v for v in self if want is None or isinstance(v.comp, want)]
 
 
@@ -335,6 +341,16 @@ def _tokens(selector, kind=None) -> list[str]:
     if kind is not None:
         tokens[-1:] = [tokens[-1]]  # the kind only checks what the selector found
     return tokens
+
+
+def option_view(o: K.Option):
+    """A list's option as Textual's Option (and a SelectionList's Selection) was read: id, prompt, value, disabled."""
+    prompt = o.label if isinstance(o.label, Text) else Text(str(o.label))
+    return type(
+        "OptionView",
+        (),
+        {"id": o.id, "prompt": prompt, "value": o.id, "disabled": o.disabled, "tooltip": getattr(o, "tooltip", None)},
+    )()
 
 
 class EView:
@@ -366,6 +382,8 @@ class EView:
 
     def has_class(self, name: str) -> bool:
         comp = self.comp
+        if name == "-invalid" and isinstance(comp, K.Input):  # Textual's class of a field its validator refuses
+            return not comp.checks_out
         return comp is not None and name in comp.classes.split()
 
     @property
@@ -440,8 +458,27 @@ class EView:
             self.app.sync()
 
     @property
-    def _options(self) -> list[tuple[str, str]]:
-        return list(getattr(self.comp, "options", ()))
+    def _options(self) -> list:
+        """A choice's (label, value) pairs; a list's options as Textual's Option / Selection were read."""
+        return [option_view(o) if isinstance(o, K.Option) else o for o in getattr(self.comp, "options", ())]
+
+    # ------------------------------------------------------------------ a selection list
+    @property
+    def selected(self) -> list:
+        """The ticked options' ids (SelectionList.selected)."""
+        return list(getattr(self.comp, "selected", ()))
+
+    def select(self, value) -> None:
+        if value not in self.selected:
+            self.toggle(value)
+
+    def deselect(self, value) -> None:
+        if value in self.selected:
+            self.toggle(value)
+
+    def toggle(self, value) -> None:
+        self.owner.handle(EV.Toggled(self.cid, str(value), on=value not in self.selected))
+        self.app.sync()
 
     @property
     def label(self):
@@ -465,12 +502,11 @@ class EView:
         return len(getattr(self.comp, "options", ()))
 
     def get_option_at_index(self, i: int):
-        o = self.comp.options[i]
-        return type("OptionView", (), {"id": o.id, "prompt": o.label if isinstance(o.label, Text) else Text(o.label)})()
+        return option_view(self.comp.options[i])
 
     @property
     def options(self) -> list:
-        return list(getattr(self.comp, "options", ()))
+        return [option_view(o) if isinstance(o, K.Option) else o for o in getattr(self.comp, "options", ())]
 
     @property
     def highlighted(self):
@@ -510,6 +546,11 @@ class EView:
         comp = self.comp
         text = getattr(comp, "text", "")
         return text if isinstance(text, str) else text.plain
+
+    @text.setter
+    def text(self, text: str) -> None:
+        """A code editor's text set, as the TextArea's `text` setter reports it."""
+        self.load_text(text)
 
     def load_text(self, text: str) -> None:
         """A code editor's new text, as its TextArea reports it."""
@@ -1004,6 +1045,37 @@ def is_harness(app) -> bool:
 # ---------------------------------------------------------------------------- the tree helpers, by node id
 
 
+async def drag(pilot, view, a, b) -> None:
+    """A mouse drag on a map view (a placer's, a picker's): the button down on cell `a`, up on cell `b`, then the
+    click Textual sends on the release, as `tui.drag()` does on a MapView (in Textual: tui's).
+    """
+    from fight_harness import settled  # noqa: PLC0415
+    from fights.present import behave as BH  # noqa: PLC0415
+
+    if not isinstance(pilot, HarnessPilot):
+        from tui import drag as tui_drag  # noqa: PLC0415
+
+        await tui_drag(pilot, view, a, b)
+        return
+    h = pilot.harness
+    owner = h.presenter
+    cid = view.id
+    state = owner.maps[cid]
+    owner.handle(EV.Focused(cid))
+    h.view()
+
+    def at(cell):
+        w = state.window
+        return ((cell[0] - w.x0) * 2 + state.pad[0] + state.ruler[0], cell[1] - w.y0 + state.pad[1] + state.ruler[1])
+
+    for action, cell in (("down", a), ("up", b), ("click", b)):
+        h.view()
+        for event in BH.map_mouse(state, action, at(cell)):
+            owner.handle(event)
+    h.synced()
+    await settled(pilot)
+
+
 async def tree_to(app: HarnessEditor, pilot, nid) -> EView:
     """The tree focused and its cursor on node `nid` (a NodeView, a record or an id), its parents opened first."""
     from tui import node_id  # noqa: PLC0415
@@ -1030,9 +1102,7 @@ def shown_rows(app: HarnessEditor) -> list:
     shown = {c.id for c in K.shown_walk(app.ed.view()) if c.id}
     out = []
     for p in app.ed.PANELS:
-        if p.title in ("Form", "JSON") and "tabs" in index:
-            out.append(p)
-        elif any(one in shown for one in p.id.split("|")):
+        if (p.title in ("Form", "JSON") and "tabs" in index) or any(one in shown for one in p.id.split("|")):
             out.append(p)
     return out
 
@@ -1053,7 +1123,9 @@ def problems(app: HarnessEditor) -> list[str]:
     rows = shown_rows(app)
     found = [f"{p.id}: the title {title_of(app, p)!r} does not show ({p.key})" for p in rows
              if f"({p.key})" not in title_of(app, p)]  # fmt: skip
-    found += [f"{p.id}: the key {p.key!r} is not a plain letter" for p in rows if not (len(p.key) == 1 and p.key.isalpha())]
+    found += [
+        f"{p.id}: the key {p.key!r} is not a plain letter" for p in rows if not (len(p.key) == 1 and p.key.isalpha())
+    ]
     keys = [p.key for p in rows]
     found += [f"the key {k!r} is on two panels shown together" for k in sorted(set(keys)) if keys.count(k) > 1]
     return found

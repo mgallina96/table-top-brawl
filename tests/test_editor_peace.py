@@ -1,5 +1,6 @@
 """Peaceful places in the editor (peace-mode): the place form's `peace`, a preset's greeting and answers, and the
-scenario placer's trigger zones. On test_editor's copies (`data`)."""
+scenario placer's trigger zones. On test_editor's copies (`data`).
+"""
 
 from __future__ import annotations
 
@@ -9,11 +10,10 @@ import pytest
 from textual.widgets import Input
 
 from fights.ui.editor import scenarios as ES
+from editor_harness import editor_app
 from test_editor import data, drive, make_app, open_scenario, select_entry  # noqa: F401  (fixtures)
 from test_editor_worlds import open_world, select_at, wdoc
-from tui import press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from fight_harness import press, settled, until
 
 
 def on_disk(path):
@@ -31,7 +31,7 @@ def test_a_peaceful_place(data):
         app.action_save()
         await until(pilot, lambda: not wdoc(app).source.dirty)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert on_disk(path)["places"][0]["peace"] is True
 
     async def back(app, pilot):
@@ -43,7 +43,7 @@ def test_a_peaceful_place(data):
         app.action_save()
         await until(pilot, lambda: not wdoc(app).source.dirty)
 
-    drive(make_app(data), back)
+    drive(editor_app(data), back)
     assert "peace" not in on_disk(path)["places"][0]
 
 
@@ -64,7 +64,7 @@ def test_a_greeting_and_its_answers(data):
         assert app.scenario_form.scenario_problems(doc)[0] == []
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert on_disk(path)["fighters"][0]["greeting"]["text"] == "Squeak?"
 
 
@@ -94,7 +94,7 @@ def test_marking_a_trigger_zone(data):
         assert doc.data["triggers"] == [[1, 1, 11, 3]]
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert on_disk(path)["triggers"] == [[1, 1, 11, 3]]
 
     async def clear(app, pilot):
@@ -105,5 +105,5 @@ def test_marking_a_trigger_zone(data):
         assert "triggers" not in doc.data
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), clear)
+    drive(editor_app(data), clear)
     assert "triggers" not in on_disk(path)

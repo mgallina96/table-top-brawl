@@ -1870,7 +1870,6 @@ def problems_text(app) -> str:
     return str(app.main.query_one("#problems", Static).render())
 
 
-@pytest.mark.tui_editor
 def test_scenarios_in_the_tree(data):
     scn = data / "scenarios"
     (scn / "broken.json").write_text(json.dumps({"name": "Broken", "map": "alley.json", "fighters": [{"at": [1, 1]}]}),
@@ -1920,7 +1919,7 @@ def test_scenarios_in_the_tree(data):
         await open_scenario(app, pilot, "Broken")
         assert "an entry needs a 'sheet' or a 'creature'" in problems_text(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def entry_kind(doc, sel: tuple):
@@ -1932,7 +1931,6 @@ def entry_kind(doc, sel: tuple):
 
 # every scenario with --full: about 27 s on 16 local workers, 5x that
 @pytest.mark.timeout(180)
-@pytest.mark.tui_editor
 def test_browsing_every_scenario_changes_nothing(data, full):
     """Without --full, a sample per scenario: the first entry of each list (each objective type), and the first and
     the last."""
@@ -1947,10 +1945,9 @@ def test_browsing_every_scenario_changes_nothing(data, full):
             assert json.dumps(doc.data) == before, doc.name
         assert not any(d.source.dirty for d in app.scenarios)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_adding_a_preset_a_slot_and_an_object(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -1988,10 +1985,9 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         assert app.scenario_form.entry_names(doc)[("fighters", 4)] == "Pete Rammer"
         await until(pilot, lambda: "no problems" in problems_text(app))
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_moving_entries_and_refusals(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -2021,14 +2017,13 @@ def test_moving_entries_and_refusals(data):
         await press(pilot, "enter")
         assert doc.data["slots"][1] == {"label": "Second in", "side": "players", "at": [6, 4]}
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def copy_of(d):
     return json.loads(json.dumps(d))
 
 
-@pytest.mark.tui_editor
 def test_zones_clear_delete_and_undo(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -2075,10 +2070,9 @@ def test_zones_clear_delete_and_undo(data):
         await press(pilot, "ctrl+y")
         assert [o["name"] for o in doc.data["objects"]] == ["iron pipe"]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_an_undone_edit_isnt_unsaved(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2093,10 +2087,9 @@ def test_an_undone_edit_isnt_unsaved(data):
         assert doc.data == before and not doc.source.dirty
         assert tree_label(app, node_id(app, doc)) == "Dogs in the Alley" and app.title == "Brawl editor"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_entry_fields(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2134,10 +2127,9 @@ def test_entry_fields(data):
         await until(pilot, lambda: app.scenario_form.placer().grid is not None and app.scenario_form.placer().grid["w"] == 30)
         await until(pilot, lambda: "blocks" in problems_text(app))  # the dogs stand on the pit's walls now
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
     before = (data / "scenarios" / "dogs_in_the_alley.json").read_bytes()
     alley_before = (data / "maps" / "alley.json").read_bytes()
@@ -2157,7 +2149,7 @@ def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
         assert any("Dogs in the Alley: Guard dog 4: cell 22,4 blocks (the wall)" in m for m in seen)
         assert doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "scenarios" / "dogs_in_the_alley.json").read_bytes() == before
     assert (data / "maps" / "alley.json").read_bytes() == alley_before
 
@@ -2179,7 +2171,6 @@ def test_scenario_round_trip(data, newline):
     assert {f.name: f.read_bytes() for f in (data / "scenarios").glob("*.json")} == before
 
 
-@pytest.mark.tui_editor
 def test_new_and_copied_scenarios(data):
     """editor, "A new scenario": ctrl+s writes data/scenarios/<uuid4>.json; a copy gets its own uuid file."""
     made = []
@@ -2232,7 +2223,7 @@ def test_new_and_copied_scenarios(data):
         assert app.scenario.name == "Dogs in the Alley copy 2"
         assert FN.is_uuid_name(app.scenario.source.path) and app.scenario.source.path not in made
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     target = made[0]
     saved = json.loads(target.read_text(encoding="utf-8"))
     assert saved == {"name": "Rooftop", "map": "bar.json", "tags": [], "fighters": [], "objects": [],
@@ -2242,7 +2233,6 @@ def test_new_and_copied_scenarios(data):
     assert not made[1].exists()  # quit without saving the copies
 
 
-@pytest.mark.tui_editor
 def test_scenario_json_tab_and_quit_prompt(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2261,15 +2251,14 @@ def test_scenario_json_tab_and_quit_prompt(data):
         assert len(doc.data["objects"]) == 2 and not doc.source.dirty
         await press(pilot, "ctrl+y")
         await press(pilot, "ctrl+q")
-        assert isinstance(app.screen, E.ConfirmScreen) and "dogs_in_the_alley.json" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "dogs_in_the_alley.json" in app.screen.question
         await click(pilot, "#yes")
 
     before = (data / "scenarios" / "dogs_in_the_alley.json").read_bytes()
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "scenarios" / "dogs_in_the_alley.json").read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_renamed_sheets_and_gone_creatures(data):
     """Scenarios name sheets by file and creatures by id: a rename in the editor keeps them working; an id that's
     gone is a lint error."""
@@ -2293,7 +2282,7 @@ def test_renamed_sheets_and_gone_creatures(data):
         wolf.creature["id"] = "grey_wolf"
         assert "fighters: unknown creature 'wolf'" in app.scenario_form.scenario_problems(doc)[0]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_objective_and_wave_lines():
@@ -2341,7 +2330,6 @@ def panel(app) -> str:
     return str(app.main.query_one("#stats", Static).render())
 
 
-@pytest.mark.tui_editor
 def test_the_scenario_level_appears(data, scenario_rating, quick_ratings):
     async def test(app, pilot):
         app.scenario_form.select_scenario(scndoc(app, "Wolves in the Park"))  # no settled(): the worker runs
@@ -2349,10 +2337,9 @@ def test_the_scenario_level_appears(data, scenario_rating, quick_ratings):
         assert level["size"] == 3 and level["low"] <= level["level"] <= level["high"] and level["rungs"]
         assert "for 3" in panel(app) and "Difficulty" in panel(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_scenario_rated_for_a_party(data, scenario_rating, quick_ratings):
     all_fighters(data)
 
@@ -2368,10 +2355,9 @@ def test_a_scenario_rated_for_a_party(data, scenario_rating, quick_ratings):
         assert "For Aida Grassi, Zoie Ross" in text and "Guard dog 1" in text and d["band"] in text
         assert "rate for" not in json.dumps(app.scenario.data).lower()  # not saved in the scenario
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_rated_for_nobody_by_that_name(data, scenario_rating, quick_ratings, monkeypatch):
     from fights.engine import difficulty as DF
 
@@ -2383,7 +2369,7 @@ def test_rated_for_nobody_by_that_name(data, scenario_rating, quick_ratings, mon
         await until(pilot, lambda: "Rate for: no fighter named Nobody Atall" in panel(app), timeout=30)
         assert app.scenario_form.rating.shown.get("difficulty") is None
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_creatures_pack(data, rating, quick_ratings):

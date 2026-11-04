@@ -23,9 +23,9 @@ from fights import fight as F
 from fights.ui import mapview as MV
 from fights.present.editor import mapform as EMF
 from fights.present.map.state import MAP_BINDINGS
-from fights.ui.editor import scenarios as ES
+from fights.present.editor import scnform as ESF
 from fights.present.editor import presenter as EPR
-from fights.ui.editor import world_placer as EW
+from fights.present.editor import world_placer as EW
 from fights.ui.fight import actions as FA
 from fights.present import keys as KY
 from fights.present.presenter import Presenter
@@ -120,25 +120,26 @@ ONE_PANEL = {
     "NewTileScreen": "a dialog of controls",
     "NewTilesetScreen": "a dialog of controls",
     "RenameScreen": "a dialog of controls",
-    "NewScenarioScreen": "a dialog of controls",
     "ConfirmScreen": "buttons only",
     "AskPresenter": "a dialog of controls (the editor presenter's AskScreen)",
     "ConfirmPresenter": "buttons only (the editor presenter's ConfirmScreen)",
     "FolderPickPresenter": "one list (the editor presenter's FolderPickScreen: Move's folders)",
     "PickPresenter": "one list (the editor presenter's pickers: PickScreen's kinds)",
+    "PresetPickPresenter": "one list (the placer's fighters and creatures)",
+    "ObjectPickPresenter": "one list (the placer's objects)",
+    "ParticipantPickPresenter": "one list (a tournament's fighters and creatures)",
+    "RoundPickPresenter": "one list (a round's scenarios)",
+    "PersonPickPresenter": "one list (a campaign's fighters and creatures)",
+    "StepScenarioPickPresenter": "one list (a campaign step's scenarios)",
+    "MapFilePickPresenter": "one list (a world map's file)",
+    "FarMapPickPresenter": "one list (a road's far map)",
+    "MapPickPresenter": "one panel, the map (the world form's map picker)",
     "NewScenarioPresenter": "a dialog of controls (the presenter's NewScenarioScreen)",
     "LegendDetail": "one scroll area, the effects (the presenter's LegendDetailScreen)",
     "NewMapPresenter": "a dialog of controls (the presenter's NewMapScreen)",
     "PickScreen": "one list",
     "DimPickScreen": "one list",
     "FolderPickScreen": "one list",
-    "ObjectPickScreen": "one list",
-    "PresetPickScreen": "one list",
-    "ParticipantPickScreen": "one list",
-    "RoundPickScreen": "one list",
-    "StepScenarioPickScreen": "one list",
-    "MapFilePickScreen": "one list",
-    "FarMapPickScreen": "one list",
 }
 
 # the tables, key by key (a regression test for the letters: change one here when the design changes)
@@ -194,18 +195,24 @@ class PainterKeys:
     BINDINGS = (*EMF.PAINTER_BINDINGS, *(b for b in MAP_BINDINGS if b.key not in {x.key for x in EMF.PAINTER_BINDINGS}))
 
 
+def owner_map(own: tuple) -> type:
+    """A presenter map's keys (its owner's, then the map's it doesn't rebind), as a widget's BINDINGS."""
+    return type("OwnerMapKeys", (), {"BINDINGS": (*own, *(b for b in MAP_BINDINGS if b.key not in {x.key for x in own}))})
+
+
 # the widget classes whose bindings are active when a table's panels have the focus
 WIDGETS = {
     "FightApp": [MV.MapView, FA.Selector, OptionList, RichLog],
-    "EditorApp": [TreeKeys, PainterKeys, ES.ScenarioPlacer, EW.WorldPlacer, Tree, OptionList, TextArea],
+    "EditorApp": [TreeKeys, PainterKeys, owner_map(ESF.PLACER_BINDINGS), owner_map(EW.PLACER_BINDINGS), Tree,
+                  OptionList, TextArea],
 }
 DEFAULT_WIDGETS = [OptionList]
 # the painter's eyedropper `e` and the scenario's Entries `e`: the painter and the entries are never shown together
 SHARED = {
     ("EditorApp", "e", "map_eyedrop"),
     # the world placer's group and place keys: the glyphs (map form) and the people (tournament form) never show with it
-    ("EditorApp", "g", "key('group')"),
-    ("EditorApp", "p", "key('place')"),
+    ("EditorApp", "g", "wd_key('group')"),
+    ("EditorApp", "p", "wd_key('place')"),
 }
 
 

@@ -1,7 +1,7 @@
 """The editor's panel keys (ui-keyboard-polish): every record kind's panels have a key on their border (or tab), the key
 works whenever no text field has the focus, and Esc leaves a field to its panel first. On copies in tmp_path
-(test_editor's `data` fixture): the record kinds on the presenter harness (tests/editor_harness.py, its own
-`problems()`), the map side's kinds, the table seen whole and the tool buttons' alignment in Textual (`tui_editor`)."""
+(test_editor's `data` fixture): every kind on the presenter harness (tests/editor_harness.py, its own `problems()`),
+the presenter's table seen whole; the tool buttons' alignment in Textual (`tui_editor`)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from textual.widgets import Input, Select, TabbedContent, TextArea
 
 from fights import editor as E
 from fights.present.editor import presenter as PE
-from fights.ui.editor import panes as EP
 import panel_check as PC
 from panel_check import ids_of
 from test_editor import data, drive, fewer_sims, make_app, open_map, open_scenario, pick  # noqa: F401
@@ -23,7 +22,6 @@ from editor_harness import editor_app
 
 
 SEEN: set[str] = set()  # the table's ids that had a widget in some run (checked by the last test)
-RECORD_KINDS = ("action", "sheet", "creature", "object", "map", "tileset")  # on the harness; the rest: Textual
 
 
 def problems(app) -> list[str]:
@@ -63,6 +61,12 @@ async def open_kind(app, pilot, kind: str) -> None:
         await open_scenario(app, pilot)
     elif kind == "tileset":
         await open_tileset(app, pilot)
+    elif kind == "campaign":
+        app.campaign_form.select_campaign(app.campaigns[0])
+        await settled(pilot)
+    elif kind == "world":
+        app.world_form.select_world(app.worlds[0])
+        await settled(pilot)
     else:
         await open_cup(app, pilot)
 
@@ -83,12 +87,10 @@ def focused_in(app, panel) -> bool:
     return f is not None and f.id in ids_of(panel)
 
 
-KINDS = ["action", "sheet", "creature", "object", "map", "scenario", "tileset", "tournament"]
+KINDS = ["action", "sheet", "creature", "object", "map", "scenario", "tileset", "tournament", "campaign", "world"]
 
 
-@pytest.mark.parametrize(
-    "kind", [k if k in RECORD_KINDS else pytest.param(k, marks=pytest.mark.tui_editor) for k in KINDS]
-)
+@pytest.mark.parametrize("kind", KINDS)
 def test_esc_then_every_key(data, kind):
     async def t(app, pilot):
         await open_kind(app, pilot, kind)
@@ -108,21 +110,19 @@ def test_esc_then_every_key(data, kind):
             await press(pilot, p.key)
             assert focused_in(app, p), f"{kind}: {p.key} -> {app.focused}"
 
-    drive(editor_app(data) if kind in RECORD_KINDS else make_app(data), t)
+    drive(editor_app(data), t)
 
 
-@pytest.mark.tui_editor
 def test_every_row_was_seen(data):
-    """Across the kinds above, no row of the editor's tables is stale (it had a widget in some run): the presenter's
-    PANELS, and panes.py's rows of the native forms."""
+    """Across every kind, no row of the editor's table is stale (it was shown in some run): the presenter's PANELS,
+    every form's panels in it (web-editor-scenarios: none left in Textual)."""
     async def t(app, pilot):
         for kind in KINDS:
             await open_kind(app, pilot, kind)
             SEEN.update(p.id for p in shown_rows(app))
-            SEEN.update(p.id for p in EP.EDITOR_PANELS if PC.widget_of(app, p) is not None or p in EP.TABBED)
 
-    drive(make_app(data), t)
-    assert SEEN == {p.id for p in (*PE.EDITOR_PANELS, *EP.EDITOR_PANELS)}
+    drive(editor_app(data), t)
+    assert SEEN == {p.id for p in PE.EDITOR_PANELS}
 
 
 def test_esc_from_a_field_lands_on_the_form_then_the_tree(data):

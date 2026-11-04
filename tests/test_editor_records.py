@@ -248,7 +248,6 @@ def test_duplicate_a_creature(data):
     assert tpls[1]["stats"] == tpls[0]["stats"] and tpls[1]["actions"] == tpls[0]["actions"]
 
 
-@pytest.mark.tui_editor
 def test_a_sheet_deleted_on_save(data):
     pete_file = data / "fighters" / "pete_rammer.json"
     (data / "scenarios" / "pete.json").write_text(json.dumps({
@@ -261,7 +260,7 @@ def test_a_sheet_deleted_on_save(data):
         app.select_char(pete)
         await settled(pilot)
         await click(pilot, "#delete")
-        assert isinstance(app.screen, E.ConfirmScreen) and "Pete's Night names this sheet" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "Pete's Night names this sheet" in app.screen.question
         assert "Nothing is deleted until ctrl+s" in app.screen.question
         await click(pilot, "#yes")
         assert pete not in app.owners and pete.deleted and app.owner is None
@@ -273,7 +272,7 @@ def test_a_sheet_deleted_on_save(data):
         await press(pilot, "ctrl+s")
         assert not pete_file.exists() and not app.unsaved()
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_cancelled_delete(data):
@@ -378,7 +377,6 @@ def test_objects_in_the_tree(data):
     drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_new_throwable(data, monkeypatch):
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
     R.reload_library()
@@ -387,7 +385,7 @@ def test_a_new_throwable(data, monkeypatch):
         await tree_to(app, pilot, app.groups["object"])
         await until(pilot, lambda: app.target_kind() == "object")
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewObjectScreen)
+        assert isinstance(app.screen, EH.NewObjectScreen)
         await ask(app, pilot, name="Brick")
         assert "Another object is named 'Brick'." in ask_error(app)
         await ask(app, pilot, name="glass ashtray")
@@ -401,7 +399,7 @@ def test_a_new_throwable(data, monkeypatch):
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
     assert saved[-1] == {"name": "glass ashtray", "tags": ["light", "throwable", "breakable"], "damage": "1d4"}
     assert (data / "refs" / "common_objects" / "objects.json").read_bytes() == objects_file(data).read_bytes()
@@ -544,7 +542,6 @@ def test_objects_round_trip(data):
     assert objects_file(data).read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_renaming_an_object_a_scenario_uses(data):
     async def test(app, pilot):
         doc = await open_object(app, pilot, "iron pipe")
@@ -555,7 +552,7 @@ def test_renaming_an_object_a_scenario_uses(data):
         assert "objects: unknown object 'iron pipe'" in app.scenario_form.scenario_problems(dogs)[0]
         assert str(doc.node.label) == "* lead pipe"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_taken_object_name_refused(data):
@@ -635,7 +632,6 @@ def test_a_map_a_scenario_uses(data):
     assert (fight / "fight.settings").read_bytes() == settings  # saved fights are never written
 
 
-@pytest.mark.tui_editor
 def test_deleting_a_scenario(data):
     death = data / "scenarios" / "death_match.json"
 
@@ -651,11 +647,10 @@ def test_deleting_a_scenario(data):
         assert "Death Match" not in [str(n.label) for n in app.scenarios_node.children]
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert not death.exists()
 
 
-@pytest.mark.tui_editor
 def test_quitting_without_saving_keeps_deleted_files(data):
     async def test(app, pilot):
         app.map_form.select_map(next(m for m in app.maps if m.name == "Arena"))
@@ -672,7 +667,7 @@ def test_quitting_without_saving_keeps_deleted_files(data):
         assert "arena.json" in app.screen.question and "death_match.json" in app.screen.question
         await click(pilot, "#yes")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "maps" / "arena.json").exists() and (data / "scenarios" / "death_match.json").exists()
 
 

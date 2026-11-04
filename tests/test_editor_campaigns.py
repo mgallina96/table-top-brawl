@@ -1,7 +1,8 @@
 """editor.py (scenario-campaigns): the Campaigns section and its form, from the editor spec's scenarios (branching
 on a flag, a dead end refused), a campaign opened and saved unchanged, and New / Copy / Delete. Driven headless on
 copies in tmp_path (test_editor's `data` fixture: the fixtures' campaigns and scenarios, plus a boss scenario and a
-branching campaign written here)."""
+branching campaign written here). On the presenter harness (`tests/editor_harness.py`): no app starts.
+"""
 
 from __future__ import annotations
 
@@ -12,10 +13,10 @@ from textual.widgets import Input, Select
 
 from fights.engine import paths
 from fights.ui.editor import campaigns as EC
-from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import tree_label, tree_labels, press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from editor_harness import editor_app
+from fight_harness import press, settled, until
+from test_editor import data, drive, fewer_sims, notes
+from tui import tree_label, tree_labels
 
 
 def write(path, data_) -> None:
@@ -35,11 +36,18 @@ def night(data):
         "party": {"size": 2},
         "start": "alley",
         "steps": [
-            {"id": "alley", "scenario": "boss_alley", "next": [{"result": "win", "go": "warehouse"}, {"go": "captured"}]},
+            {
+                "id": "alley",
+                "scenario": "boss_alley",
+                "next": [{"result": "win", "go": "warehouse"}, {"go": "captured"}],
+            },
             {"id": "rooftop", "scenario": "boss_alley", "next": [{"go": "free"}]},
             {"id": "warehouse", "scenario": "boss_alley", "next": [{"go": "free"}]},
         ],
-        "endings": [{"id": "free", "result": "win", "text": "Out."}, {"id": "captured", "result": "lose", "text": "In."}],
+        "endings": [
+            {"id": "free", "result": "win", "text": "Out."},
+            {"id": "captured", "result": "lose", "text": "In."},
+        ],
     }
     write(data / "campaigns" / "branch_night.json", camp)
     return data
@@ -68,7 +76,9 @@ async def type_in(pilot, box: Input, text: str) -> None:
 def test_the_campaigns_section(night):
     async def test(app, pilot):
         assert tree_label(app, "group:campaign") == "Campaigns" and tree_labels(app, "group:campaign") == [
-            "Branch Night", "Fixture Night"]
+            "Branch Night",
+            "Fixture Night",
+        ]
         doc = await open_campaign(app, pilot)
         assert app.mode == "campaign" and app.main.query_one("#forms").current == "form-campaign"
         assert app.main.query_one("#cp-name", Input).value == "Branch Night"
@@ -80,7 +90,7 @@ def test_the_campaigns_section(night):
         assert len(app.main.query("#cp-endings .cprow")) == 2
         assert json.loads(app.main.query_one("#json").text) == doc.data
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
 
 
 def test_branching_on_a_flag(night):
@@ -110,7 +120,7 @@ def test_branching_on_a_flag(night):
         await press(pilot, "ctrl+s")
         await until(pilot, lambda: not cdoc(app).source.dirty)
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
     step = json.loads(path.read_text(encoding="utf-8"))["steps"][0]
     assert step["sets"] == [{"flag": "boss_spared", "when": {"alive": "boss"}}]
     assert step["next"][0] == {"result": "win", "flags": ["boss_spared"], "go": "rooftop"}
@@ -129,7 +139,7 @@ def test_a_dead_end_refused(night):
         await press(pilot, "ctrl+s")
         assert any("steps: alley: nothing to go to after a loss" in m for m in said), said
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
     assert path.read_bytes() == before
 
 
@@ -148,7 +158,7 @@ def test_opened_and_saved_unchanged(night):
         assert not any(d.source.dirty for d in app.campaigns)
         assert "Nothing to save" in said
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
     assert {f: f.read_bytes() for f in files} == before
 
 
@@ -162,7 +172,7 @@ def test_a_new_id_renames_its_ways_in(night):
         assert [s["id"] for s in doc.data["steps"]] == ["alley", "rooftop", "depot"]
         assert doc.data["steps"][0]["next"][0]["go"] == "depot"
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
 
 
 def test_steps_roster_and_endings(night):
@@ -193,7 +203,7 @@ def test_steps_roster_and_endings(night):
         await settled(pilot)
         assert "roster" not in doc.data["party"]
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
 
 
 def test_new_copy_delete(night):
@@ -209,7 +219,24 @@ def test_new_copy_delete(night):
         await settled(pilot)
         assert "Branch Night copy" not in [d.name for d in app.campaigns]
 
-    drive(make_app(night), test)
+    drive(editor_app(night), test)
+
+
+def test_the_park_step(data):
+    """web-editor, "The park step": Fixture Night open, its step choice set to the second step: the step's fields
+    show `park`, Wolves in the Park and the briefing "The park, and its wolves.".
+    """
+
+    async def test(app, pilot):
+        await open_campaign(app, pilot, "Fixture Night")
+        app.main.query_one("#cp-step", Select).value = "1"
+        await settled(pilot)
+        assert app.campaign_form.at == 1
+        assert app.main.query_one("#cp-sid", Input).value == "park"
+        assert str(app.main.query_one("#cp-scenario").label) == "Wolves in the Park"
+        assert app.main.query_one("#cp-sbrief", Input).value == "The park, and its wolves."
+
+    drive(editor_app(data), test)
 
 
 def test_when_text_round_trip():
