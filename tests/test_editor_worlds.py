@@ -14,7 +14,7 @@ from textual.widgets import Input, OptionList, Select
 
 from fights.ui.editor.campaigns import StepScenarioPickScreen
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import drag, press, settled, until
+from tui import tree_label, tree_labels, drag, press, settled, until
 
 pytestmark = pytest.mark.tui_editor
 
@@ -79,8 +79,7 @@ async def select_at(app, pilot, index: int, cell) -> None:
 
 def test_the_worlds_section(data):
     async def test(app, pilot):
-        node = app.groups["world"]
-        assert str(node.label) == "Worlds" and [str(n.label) for n in node.children] == ["Ashford"]
+        assert tree_label(app, "group:world") == "Worlds" and tree_labels(app, "group:world") == ["Ashford"]
         doc = await open_world(app, pilot)
         form = app.world_form
         assert app.mode == "world" and app.main.query_one("#forms").current == "form-world"

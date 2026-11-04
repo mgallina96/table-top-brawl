@@ -405,8 +405,7 @@ def test_a_new_throwable(data, monkeypatch):
         obj_row(app, "damage").query_one(Input).value = "1d4"
         await until(pilot, lambda: doc.obj.get("damage") == "1d4" and len(doc.obj["tags"]) == 3)
         # the in-memory object is offered at once: the holding field and the placer's picker
-        holding = app.char_rows["sheet"]["starting_status.holding"]
-        assert ("glass ashtray", "glass ashtray") in E.holding_options(holding.templates())
+        assert ("glass ashtray", "glass ashtray") in E.holding_options(app.object_templates())
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 

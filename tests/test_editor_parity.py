@@ -16,11 +16,10 @@ import pytest
 from fights import editor as E
 from fights.present.editor import presenter as EP
 from fights.present.editor.model import EditorModel
-from fights.ui.editor import records as ER
 from parity import differences, drawn, report, textual_cells
 from present import Harness
 from test_editor import data, mirror  # noqa: F401  the fixture
-from tui import press, settled, start
+from tui import press, settled, start, tree_to
 
 SIZES = ((200, 50), (160, 50), (120, 40))
 
@@ -43,8 +42,8 @@ CASES = {
 @pytest.fixture(autouse=True)
 def no_figures(monkeypatch):
     """Neither side computes the figures or the rating (their text isn't compared here)."""
-    monkeypatch.setattr(ER.Records, "compute_rating", lambda self: None)
-    monkeypatch.setattr(ER.Records, "compute_stats", lambda self: None)
+    monkeypatch.setattr(EP.EditorPresenter, "compute_rating", lambda self: None)
+    monkeypatch.setattr(EP.EditorPresenter, "compute_stats", lambda self: None)
     monkeypatch.setattr(EP.EditorPresenter, "compute_rating", lambda self: None)
     monkeypatch.setattr(EP.EditorPresenter, "compute_stats", lambda self: None)
 
@@ -73,16 +72,7 @@ def textual_side(d, spec: str, keys: list[str], size: tuple[int, int]):
             await start(app, pilot)
             if spec:
                 o, a = target(app.owners, spec)
-                if a is not None:
-                    app.select(o, a)
-                    app.tree_pane.fill_owner(o, a)
-                else:
-                    app.groups[o.scope].expand()
-                    if o.scope == "creature":
-                        o.nodes["owner"].parent.expand()
-                    app.select_char(o)
-                    await settled(pilot)
-                    app.main.query_one("#tree").move_cursor(o.nodes["owner"])
+                await tree_to(app, pilot, f"action:{o.key}:{a['id']}" if a is not None else f"owner:{o.key}")
             await settled(pilot)
             for key in keys:
                 await press(pilot, key)

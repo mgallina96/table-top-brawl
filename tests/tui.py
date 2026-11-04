@@ -127,6 +127,9 @@ def pending(app, workers: bool = True) -> list[str]:
         if getattr(screen, "_callbacks", None):
             out.append(f"{screen!r}: call_after_refresh callbacks")
     screen = app.screen
+    for s in list(app.screen_stack):
+        if getattr(s, "stale", None) or getattr(s, "retrying", None) is not None:
+            out.append(f"{s!r}: presenter widgets still mounting")
     for flag in ("_layout_required", "_repaint_required", "_scroll_required", "_dirty_widgets"):
         if getattr(screen, flag, None):
             out.append(f"{screen!r}: {flag}")
@@ -186,6 +189,74 @@ async def click(pilot, *args, **kw):
     done = await pilot.click(*args, **kw)
     await settled(pilot)
     return done
+
+
+# --------------------------------------------------------------------------- the editor's tree, by node id
+#
+# The editor's tree is the editor presenter's (`fights.present.editor.tree`: ids such as `group:sheet`,
+# `folder:fighter:act_one`, `owner:<key>`, `action:<key>:<id>`, `map:<path>`), drawn by the adapter's Tree, whose
+# nodes carry their kit id as data.
+
+
+def node_id(app, rec, kind: str | None = None) -> str:
+    """The tree node id of a record: an owner (its node), an object, or a one-file record of `kind` (map, ...)."""
+    from fights.present.editor import tree as TR
+
+    if getattr(rec, "scope", None) is not None:
+        return TR.owner_id(rec)
+    if getattr(rec, "obj", None) is not None:
+        return f"object:{rec.source.path}:{rec.name}"
+    return TR.doc_id(kind or app.folders.kind_of(rec), rec)
+
+
+def tree_node(app, nid: str):
+    """The Textual node of kit node `nid` in the editor's tree (None when it isn't drawn)."""
+    return app.main.tree_nodes.get("tree", {}).get(nid)
+
+
+def tree_labels(app, nid: str) -> list[str]:
+    """The labels of node `nid`'s children as the presenter's tree has them."""
+    from present import tree_path
+
+    path = tree_path(app.ed.tree().nodes, nid)
+    assert path is not None, f"no node {nid!r}"
+    return [str(n.label) for n in path[-1].children]
+
+
+def tree_label(app, nid: str) -> str:
+    """Node `nid`'s label as the presenter's tree has it."""
+    from present import tree_path
+
+    path = tree_path(app.ed.tree().nodes, nid)
+    assert path is not None, f"no node {nid!r}"
+    return str(path[-1].label)
+
+
+async def tree_to(app, pilot, nid: str):
+    """The tree focused and its cursor on node `nid` (its parents opened first): what the user does with the
+    arrows. `nid` may be a record (node_id())."""
+    from textual.widgets import Tree
+
+    from fights.present import events as EV
+    from present import tree_path
+
+    if not isinstance(nid, str):
+        nid = node_id(app, nid)
+    path = tree_path(app.ed.tree().nodes, nid)
+    assert path is not None, f"no node {nid!r} in the tree"
+    for anc in path[:-1]:
+        if not anc.expanded:
+            app.ed.handle(EV.NodeToggled("tree", anc.id, expanded=True))
+    app.redraw()
+    tree = app.main.query_one("#tree", Tree)
+    tree.focus()
+    await settled(pilot)
+    node = tree_node(app, nid)
+    assert node is not None, f"node {nid!r} isn't drawn"
+    tree.move_cursor(node)
+    await until(pilot, lambda: app.ed.cursors.get("tree") == nid, what=f"the cursor on {nid}")
+    await settled(pilot)
+    return tree
 
 
 def cell_offset(view, cell) -> tuple[int, int]:
