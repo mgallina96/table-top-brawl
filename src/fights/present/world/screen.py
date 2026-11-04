@@ -54,7 +54,7 @@ MAP, PARTY, LOG = "worldmap", "party", "worldlog"
 CHRONICLE, WORLD, PRESENCE, BEAT, DANGER = "chronicle", "world", "presence", "beat", "danger"
 PANE = {"height": "auto"}
 MAP_PANE = {
-    "width": "3fr",
+    "width": "1fr",
     "height": "1fr",
     "border": "round $primary",
     "padding": "0 1",
@@ -79,6 +79,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
     PANELS = PANELS
     BINDINGS = KY.LiveBindings(
         (
+            KY.Binding("ctrl+q", "quit", "Quit", priority=True),  # first: where the App's own ctrl+q put it in Textual
             KY.Binding("enter", "move", "Move there", priority=True),
             KY.Binding("e", "enter_entry", "Enter"),
             KY.Binding("x", "leave", "Leave"),
@@ -94,7 +95,6 @@ class WorldScreen(PS.SaveKeys, Presenter):
             KY.Binding("R", "overlay", "Overlay"),
             KY.Binding("E", "edit_world", "Edit the world"),
             *PS.SAVE_BINDINGS,
-            KY.Binding("ctrl+q", "quit", "Quit", priority=True),
             KY.Binding("question_mark", "keys", "Keys"),
             *KY.panel_bindings(PANELS),
         )
@@ -242,7 +242,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
             K.Pane(
                 title=mp.title,
                 key=mp.key,
-                body=(K.Static(world_map, id=MAP, can_focus=True, bindings=ARROWS, style={"width": "3fr"}),),
+                body=(K.Static(world_map, id=MAP, can_focus=True, bindings=ARROWS, style={"width": "3fr", "height": "1fr"}),),
                 id="worldmapbox",
                 scroll=True,
                 classes="mappane",

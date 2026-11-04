@@ -301,6 +301,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
+| `^q` | Quit |
 | `⏎` | Move there |
 | `e` | Enter |
 | `x` | Leave |
@@ -319,7 +320,6 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `f9` | Quick-load |
 | `^s` | Save as (a name) |
 | `^l` | Load a save |
-| `^q` | Quit |
 | `?` | Keys |
 | `m` | Focus Map |
 | `p` | Focus Party |
