@@ -1312,6 +1312,77 @@ def lay_out(
     return Layout((cols, rows), screen, out)
 
 
+# ============================================================================ sizes and scrolling, for the hosts
+
+
+def content_sizes(layout: Layout) -> list[tuple[str, int, int]]:
+    """(id, content width, content height) of each laid component that reports its size (`K.reports_size()`)."""
+    return [
+        (lay.node.name, lay.content.width, lay.content.height)
+        for lay in layout.laid
+        if lay.node.name is not None
+        and lay.node.comp is not None
+        and not lay.node.part
+        and K.reports_size(lay.node.comp)
+    ]
+
+
+def scroll_parent(layout: Layout, name: str) -> tuple[Laid, Laid] | None:
+    """The laid node `name` and its nearest ancestor that scrolls now (it shows a scrollbar), or None."""
+    laid = {id(lay.node): lay for lay in layout.laid}
+    up: dict[int, Node] = {}
+    for node in layout.root.walk():
+        for child in node.children:
+            up[id(child)] = node
+    target = next((lay for lay in layout.laid if lay.node.name == name and not lay.node.part), None)
+    if target is None:
+        return None
+    node = up.get(id(target.node))
+    while node is not None:
+        pane = laid.get(id(node))
+        if pane is not None and pane.scrollbar is not None and node.name is not None and node.kind != "options":
+            return target, pane
+        node = up.get(id(node))
+    return None
+
+
+def scroll_into_view(layout: Layout, scroll: dict[str, int], name: str, *, top: bool = False,
+                     center: bool = False) -> bool:  # fmt: skip
+    """Scroll the pane holding `name` so that it shows (Textual's scroll_to_widget()); whether the offset moved.
+
+    `top`: its first row at the pane's first row; `center`: in the middle, its top kept in view (a focus moved by a
+    key: Screen.set_focus()'s scroll_to_center(origin_visible=True), only when it isn't wholly in view); else the
+    least move that shows it.
+    """
+    found = scroll_parent(layout, name)
+    if found is None:
+        return False
+    target, pane = found
+    view, region = pane.content, target.region
+    cur = scroll.get(pane.node.name or "", 0)
+    rel = region.y - view.y  # its top below the pane's first shown row
+    if top:
+        delta = rel
+    elif center:
+        if rel >= 0 and rel + region.height <= view.height:
+            return False
+        delta = round((rel + region.height / 2) - view.height / 2)
+        if region.height > view.height:
+            delta = rel
+    elif rel < 0:
+        delta = rel
+    elif rel + region.height > view.height:
+        delta = min(rel, rel + region.height - view.height)
+    else:
+        delta = 0
+    most = max(0, pane.virtual_height - view.height)
+    new = max(0, min(most, cur + delta))
+    if new == cur:
+        return False
+    scroll[pane.node.name or ""] = new
+    return True
+
+
 # ============================================================================ laying out again only when needed
 
 LOOK_KEYS = frozenset({"color", "background", "text-style"})  # a picked choice's label: drawn, never laid out

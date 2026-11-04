@@ -63,10 +63,11 @@ class Pressed:
 
 @dataclass(frozen=True)
 class Changed:
-    """Field `target` now holds `value`."""
+    """Field `target` now holds `value` (`valid`: whether it passes the field's range; Textual's Input.Changed)."""
 
     target: str
     value: str
+    valid: bool = True
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,15 @@ class Resized:
 
     cols: int
     rows: int
+
+
+@dataclass(frozen=True)
+class Sized:
+    """Component `target` (one with `report_size`) was laid out with a content size of `width` x `height` cells."""
+
+    target: str
+    width: int
+    height: int
 
 
 @dataclass(frozen=True)
@@ -236,6 +246,7 @@ Event = (
     | NodeSelected
     | NodeToggled
     | Resized
+    | Sized
     | Result
     | TextSelected
     | Submitted

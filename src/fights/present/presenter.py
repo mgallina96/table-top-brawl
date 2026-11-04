@@ -80,6 +80,13 @@ class Context(Protocol):
     def launch(self, argv: Sequence[str]) -> bool:
         """Run the editor (`python -m fights.editor argv`) as a child: whether the screen waited for it to end."""
 
+    def size_ids(self) -> set[str]:
+        """The ids of the view's components that report their size (a host lays out for them only)."""
+        return {c.id for c in K.walk(self.view()) if c.id is not None and K.reports_size(c)}
+
+    def scroll_to(self, cid: str, *, top: bool = False) -> None:
+        """Scroll component `cid` into view in its scroll pane (`top`: at its top; Textual's scroll_to_widget())."""
+
 
 class Presenter:
     """One screen's state, keys and view; see the module's docstring."""
@@ -104,6 +111,7 @@ class Presenter:
         self.opened: dict[str, bool] = {}  # each section's (open: True) and choice's overlay (open: True)
         self.text_selected: dict[str, str] = {}  # each selectable log's text the mouse selected ("": none)
         self.size: tuple[int, int] | None = None
+        self.sizes: dict[str, tuple[int, int]] = {}  # each size-reporting component's content size (`Sized`)
 
     # ------------------------------------------------------------------ the focus and the maps
 
@@ -235,6 +243,11 @@ class Presenter:
                 self.on_node_toggled(event)
             case EV.Resized(cols, rows):
                 self.size = (cols, rows)
+            case EV.Sized(target, width, height):
+                self.sizes[target] = (width, height)
+                if (state := getattr(self, "maps", {}).get(target)) is not None and state.fitted:
+                    state.fit_to(width, height)
+                self.on_sized(event)
             case EV.Result():
                 self.on_result(event)
             case EV.TextSelected(target, text):
@@ -311,6 +324,27 @@ class Presenter:
     def on_result(self, event: EV.Result) -> None:
         """A pushed screen answered (pushed with a token)."""
 
+    def on_sized(self, event: EV.Sized) -> None:
+        """A size-reporting component was laid out at a new content size (already recorded in `sizes`)."""
+
+    def report_sizes(self, laid: Iterable[tuple[str, int, int]]) -> bool:
+        """The hosts' side of `Sized`: (id, width, height) of each component laid out; whether one was new.
+
+        A component that reports its size (`report_size`, a fitted map) and whose content size differs from the one
+        last reported gets a Sized event. A host calls it after a layout and lays out again when it says True, at
+        most twice for one event.
+        """
+        wanted = self.size_ids()
+        news = [(cid, w, h) for cid, w, h in laid if cid in wanted and self.sizes.get(cid) != (w, h)]
+        for cid, w, h in news:
+            self.handle(EV.Sized(cid, w, h))
+        return bool(news)
+
+    def scroll_to(self, cid: str, *, top: bool = False) -> None:
+        """Scroll component `cid` into view in its scroll pane (`top`: at the pane's top), through the context."""
+        if self.ctx is not None and hasattr(self.ctx, "scroll_to"):
+            self.ctx.scroll_to(cid, top=top)
+
     def on_click(self, event: EV.Click) -> None:
         """A click on a component the host has no behaviour for (a map's cell)."""
 
@@ -344,6 +378,15 @@ class Presenter:
         except KY.Skip:
             return False
         return True
+
+    def map_action(self, cid: str, action: str) -> None:
+        """An owner binding of map `cid`: its MapState's action (`map.<action>`), else the presenter's."""
+        if action.startswith(KY.MAP_ACTION):
+            if (state := self.maps.get(cid)) is not None:
+                state.act(action.removeprefix(KY.MAP_ACTION))
+                self.drain_maps()
+            return
+        self.run_action(action)
 
     def key_seen(self, key: str) -> None:
         """A key reached the screen, before it is routed (a binding or not): the bracket's pause while armed."""
@@ -407,6 +450,17 @@ class Presenter:
     def list_state(self, cid: str) -> int | None:
         """The highlighted index of list `cid` (None: nothing highlighted yet)."""
         return self.highlighted.get(cid)
+
+
+def sizes_reported(presenter: object, laid: Callable[[], Iterable[tuple[str, int, int]]]) -> bool:
+    """A host's side of `Sized`: `laid()` (id, width, height) given to a presenter whose view asks for sizes.
+
+    Whether a size was new (the host lays out again then); a presenter that isn't a `Presenter` asks for none.
+    """
+    ids = getattr(presenter, "size_ids", None)
+    if ids is None or not ids():
+        return False
+    return presenter.report_sizes(laid())  # type: ignore[attr-defined]
 
 
 class _MapTimer:

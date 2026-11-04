@@ -159,7 +159,7 @@ def key_char(key: str) -> str | None:
     return unicode_char(key)
 
 
-def text_field(field: K.Input, key: str, *, selected: bool = False) -> list[Event] | None:
+def text_field(field: K.Input, key: str, *, selected: bool = False) -> list[Event] | None:  # noqa: PLR0911  one per key
     """A text field's answer: a printable key typed at the end, `backspace` the last character off.
 
     `selected`: its whole text is selected (focused by a key or the program: Textual's `select_on_focus`), so a
@@ -171,14 +171,23 @@ def text_field(field: K.Input, key: str, *, selected: bool = False) -> list[Even
     if key == "backspace":
         if not field.value:
             return []
-        return [EV.Changed(field.id or "", "" if selected else field.value[:-1])]
+        return changed(field, "" if selected else field.value[:-1])
+    if key == "right" and not selected and len(field.suggestion) > len(field.value):
+        return changed(field, field.suggestion)  # the cursor at the end: the suggestion taken (Input's cursor_right)
     char = key_char(key)
     if char is None:
         return None
     value = char if selected else field.value + char
     if field.type == K.INTEGER and INTEGER_PATTERN.fullmatch(value) is None:
         return []
-    return [EV.Changed(field.id or "", value)]
+    if field.max_length and len(value) > field.max_length:  # Input.max_length: the key refused
+        return []
+    return changed(field, value)
+
+
+def changed(field: K.Input, value: str) -> list[Event]:
+    """A text field's Changed for `value`, with whether it passes the field's range (Input.Changed's validation)."""
+    return [EV.Changed(field.id or "", value, K.range_valid(value, field.valid_range))]
 
 
 # ---------------------------------------------------------------------- the editor's components

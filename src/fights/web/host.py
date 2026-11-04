@@ -39,7 +39,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import layout as L
 from fights.present import render as RD
-from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.present.presenter import INFO, KeysPresenter, Presenter, Program, sizes_reported
 from fights.present.watch import Watches, call_worker
 from fights.web import spans as SP
 
@@ -111,6 +111,7 @@ class Frame:
     highlights: dict[str, int | None] = field(default_factory=dict)  # each list's highlight last drawn
     cursors: dict[str, int] = field(default_factory=dict)  # each text field's cursor
     layouts: L.LayoutCache = field(default_factory=L.LayoutCache)  # its last layout, kept while nothing moves
+    focus_seen: str | None = None  # the focus as the last frame found it (a new one by a key is scrolled to)
 
 
 class WebContext:
@@ -182,6 +183,10 @@ class WebContext:
         subprocess.Popen(cmd, creationflags=flags)  # noqa: S603  our own editor, our own arguments
         return False
 
+    def scroll_to(self, cid: str, *, top: bool = False) -> None:
+        """Component `cid` scrolled into view in its scroll pane (`top`: at the pane's top)."""
+        self.session.scroll_to(self.presenter, cid, top=top)
+
 
 class Session:
     """One tab's run of a program: see the module's docstring.
@@ -225,6 +230,7 @@ class Session:
         self.hub: object | None = None  # the server's ChronicleWatch (fights.web.watch): told after each event
         self.tabs = 0  # the tabs connected to the session now
         self.workers: dict[tuple[int, str], int] = {}  # each presenter's worker generations, by name
+        self.clicked = False  # the event was the mouse's: a focus it moved isn't scrolled to (Textual's click)
         self.push(program.first(), None, None)
 
     @staticmethod
@@ -524,11 +530,14 @@ class Session:
             self.presenter.field_selected = None
             at = 0 if name in {"left", "home", "backspace", "delete"} else len(value)
             if name in {"backspace", "delete"}:
-                self.presenter.handle(EV.Changed(cid, ""))
+                self.presenter.handle(changed(field_, ""))
             self.top.cursors[cid] = at
             return
         if name == "left":
             at = max(0, at - 1)
+        elif name == "right" and at >= len(value) and len(field_.suggestion) > len(value):
+            self.presenter.handle(changed(field_, field_.suggestion))  # Input's cursor_right takes the suggestion
+            at = len(field_.suggestion)
         elif name == "right":
             at = min(len(value), at + 1)
         elif name == "home":
@@ -536,10 +545,10 @@ class Session:
         elif name == "end":
             at = len(value)
         elif name == "backspace" and at > 0:
-            self.presenter.handle(EV.Changed(cid, value[: at - 1] + value[at:]))
+            self.presenter.handle(changed(field_, value[: at - 1] + value[at:]))
             at -= 1
         elif name == "delete" and at < len(value):
-            self.presenter.handle(EV.Changed(cid, value[:at] + value[at + 1 :]))
+            self.presenter.handle(changed(field_, value[:at] + value[at + 1 :]))
         self.top.cursors[cid] = at
 
     def text(self, chars: str) -> None:
@@ -557,7 +566,9 @@ class Session:
             at, new = 0, chars
         if focused.type == K.INTEGER and BH.INTEGER_PATTERN.fullmatch(new) is None:
             return  # refused, as Textual's integer Input refuses it (a selection stays)
-        self.presenter.handle(EV.Changed(cid, new))
+        if focused.max_length and len(new) > focused.max_length:
+            return  # refused, as Input.replace() refuses a value past max_length
+        self.presenter.handle(changed(focused, new))
         self.top.cursors[cid] = at + len(chars)
 
     def resize(self, cols: object, rows: object) -> None:
@@ -615,6 +626,7 @@ class Session:
             self.presenter.input_seen()  # a press ends a running motion first, as on the fight screen
         hit = self.hit(x, y)
         state = self.top.state
+        self.clicked = self.clicked or action in {"down", "up", "click"}
         if self.select(action, x, y):
             return True
         if action in {"down", "up"} and (target := RD.editor_hit(self.layout(), state.scroll, x, y)) is not None:
@@ -834,7 +846,7 @@ class Session:
                     cells = under_code(cells, laid.content, r)
             region["lines"] = self.lines(name, list(r), cells, cut)
             out[name] = region
-        tip = RD.tooltip_at(layout, self.top.state.mouse, (grid.cols, grid.rows))
+        tip = RD.tooltip_at(layout, self.top.state.mouse, (grid.cols, grid.rows), self.top.state.scroll)
         if tip is not None:
             r = tip[0]
             rows = self.lines(TOOLTIP, list(r), [grid.cells[y][r.x : r.right] for y in range(r.y, r.bottom)], cut)
@@ -887,10 +899,33 @@ class Session:
         cut[rid] = (box, rows)
         return out
 
+    def settle(self) -> None:
+        """Before a frame: the sizes laid out to the presenter (Sized, two layouts at most), a focus moved by a key
+        scrolled into view as Textual's set_focus() scrolls it.
+        """  # noqa: D205  the summary runs over two lines
+        frame = self.top
+        presenter = frame.presenter
+        for _ in range(2):
+            if not sizes_reported(presenter, lambda: L.content_sizes(self.layout())):
+                break
+        focused = presenter.focused
+        if focused != frame.focus_seen:
+            if focused and not self.clicked:
+                L.scroll_into_view(self.layout(), frame.state.scroll, focused, center=True)
+            frame.focus_seen = focused
+        self.clicked = False
+
+    def scroll_to(self, presenter: Presenter, cid: str, *, top: bool = False) -> None:
+        """ctx.scroll_to() of `presenter` (the top one's only): `cid` scrolled into view in its pane."""
+        if presenter is not self.presenter:
+            return
+        L.scroll_into_view(self.layout(), self.top.state.scroll, cid, top=top)
+
     def frame(self) -> dict:
         """The next message: a `view` for a new screen or size, else a `patch` of what changed (or `exit`)."""
         if self.exited:
             return self.exit_message()
+        self.settle()
         grid, layout = self.draw()
         regions = self.regions(grid, layout)
         key = (id(self.presenter), len(self.stack), self.size)
@@ -954,6 +989,11 @@ KEY_NAME_REPLACEMENTS = {
     "plus_sign": "plus",
     "low_line": "underscore",
 }
+
+
+def changed(field_: K.Input, value: str) -> EV.Changed:
+    """Text field `field_`'s Changed for `value`, with whether it passes its range (BH.changed()'s)."""
+    return BH.changed(field_, value)[0]  # type: ignore[return-value]
 
 
 def key_of_char(ch: str) -> str:

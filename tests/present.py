@@ -33,7 +33,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import layout as L
 from fights.present import render as RD
-from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.present.presenter import INFO, KeysPresenter, Presenter, Program, sizes_reported
 from fights.present.watch import Watches, call_worker
 
 
@@ -114,6 +114,9 @@ class HarnessContext:
         self.h.launched.append(list(argv))
         return self.h.launcher(list(argv))
 
+    def scroll_to(self, cid, *, top=False) -> None:
+        self.h.scroll_to(self.presenter, cid, top=top)
+
 
 @dataclass
 class _Frame:
@@ -164,6 +167,7 @@ class Harness:
         presenter.handle(EV.Resized(*self.size))
         self.stack.append(_Frame(presenter, on_result, pusher))
         presenter.mounted()
+        self.settle()
 
     def pop(self, presenter: Presenter, value) -> None:
         if not self.stack or self.stack[-1].presenter is not presenter:
@@ -219,16 +223,35 @@ class Harness:
             self.presenter.input_seen()
             if self.scroll_log(key):
                 continue
+            before = self.presenter.focused
             outcome = KY.route(self.presenter, self.program.BINDINGS, key, self.page())
             if outcome == "quit":
                 self.end(None)
             elif outcome == "keys":
                 if not isinstance(self.presenter, KeysPresenter):
                     self.show_keys()
+            if not self.exited and self.presenter.focused != before and self.presenter.focused:
+                L.scroll_into_view(self.layout(), self.draw_state().scroll, self.presenter.focused, center=True)
             self.look()
+
+    def settle(self) -> None:
+        """After an event: each size-reporting component's new size to the presenter (Sized), two layouts at most."""
+        if self.exited or not self.stack:
+            return
+        for _ in range(2):
+            if not sizes_reported(self.presenter, lambda: L.content_sizes(self.layout())):
+                return
+
+    def scroll_to(self, presenter: Presenter, cid: str, *, top: bool = False) -> None:
+        """ctx.scroll_to(): component `cid` scrolled into view in its pane (`top`: at the pane's top)."""
+        if presenter is not self.presenter:
+            return
+        self.settle()
+        L.scroll_into_view(self.layout(), self.draw_state().scroll, cid, top=top)
 
     def look(self) -> list[str]:
         """The watched files looked at: a FilesChanged to each presenter on the stack whose files changed."""
+        self.settle()
         names = []
         on_stack = {id(f.presenter) for f in self.stack}
         for pid, (presenter, w) in list(self.watches.items()):

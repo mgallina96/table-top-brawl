@@ -637,6 +637,8 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: 
                 rules["border"] = "tall $border"
             if isinstance(node.comp, K.Input) and node.comp.compact:
                 rules["border"] = "none"  # `border: none !important`
+        if isinstance(node.comp, K.Input) and not node.comp.valid:
+            invalid_rules(node.comp, rules, focus=focus)
     if node.pane is not None and "pane" in node.pane.classes.split() and focus_within(node, state):
         rules["border"] = L.PANE_FOCUS_BORDER
     if node.pane is not None and node.comp is node.pane and node.pane.focus_style and focus_within(node, state):
@@ -647,6 +649,15 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: 
     if focus and node.comp is not None and node.comp.focus_style:
         rules |= node.comp.focus_style  # `#id:focus`, after the widget's own :focus rules
     return rules
+
+
+def invalid_rules(comp: K.Input, rules: dict[str, str], *, focus: bool) -> None:
+    """A field that fails its range, as Input's `-invalid` rules draw it (the component's own style beats them)."""
+    if comp.compact:
+        if "background-tint" not in comp.style:
+            rules["background-tint"] = "$error 20%"  # `.-textual-compact.-invalid`
+    elif "border" not in comp.style:
+        rules["border"] = "tall $error" if focus else "tall $error 60%"  # `.-invalid:focus`, `.-invalid`
 
 
 TINT = "$foreground 5%"  # a focused widget's background-tint
@@ -1012,23 +1023,38 @@ def tooltip_box(text: str, mouse: tuple[int, int], size: tuple[int, int]) -> tup
 
 
 def tooltip_at(
-    layout: L.Layout, mouse: tuple[int, int] | None, size: tuple[int, int]
+    layout: L.Layout, mouse: tuple[int, int] | None, size: tuple[int, int], scroll: dict[str, int] | None = None
 ) -> tuple[L.Rect, list[Text]] | None:
-    """The tooltip under `mouse` (the topmost component's there that has one, a map's for its cell).
+    """The tooltip under `mouse` (the topmost component's there that has one, a map's for its cell, a row's).
 
-    Its rectangle and lines; None: none shows.
+    A list whose options carry tooltips shows the hovered row's (none off the rows: PeopleList's
+    watch__mouse_hovering_over()). `scroll`: the lists' offsets. Its rectangle and lines; None: none shows.
     """
     if mouse is None:
         return None
-    lay = next((lay for lay in layout.at(*mouse) if lay.node.comp is not None and lay.node.comp.tooltip), None)
-    if lay is None or lay.node.comp is None or not lay.node.comp.tooltip:
+    for lay in layout.at(*mouse):
+        comp = lay.node.comp
+        if isinstance(comp, K.OptionList) and any(o.tooltip for o in comp.options):
+            tip = option_tooltip(lay, mouse, (scroll or {}).get(lay.node.name or "", 0))
+            return None if tip is None else tooltip_box(tip, mouse, size)
+        if comp is not None and comp.tooltip:
+            return tooltip_box(comp.tooltip, mouse, size)
+    return None
+
+
+def option_tooltip(lay: L.Laid, mouse: tuple[int, int], offset: int) -> str | None:
+    """The tooltip of the option of list `lay` under `mouse` (its list scrolled `offset` lines), or None."""
+    comp = lay.node.comp
+    if not isinstance(comp, K.OptionList) or not lay.content.contains(*mouse):
         return None
-    return tooltip_box(lay.node.comp.tooltip, mouse, size)
+    rows = option_rows(lay.node, lay.content.width)
+    at = mouse[1] - lay.content.y + offset
+    return comp.options[rows[at][0]].tooltip if 0 <= at < len(rows) else None
 
 
 def draw_tooltip(grid: Grid, layout: L.Layout, state: DrawState) -> L.Rect | None:
     """The tooltip of the map under the mouse (a Map's `tooltip`), over everything; its rectangle (None: none)."""
-    tip = tooltip_at(layout, state.mouse, (grid.cols, grid.rows))
+    tip = tooltip_at(layout, state.mouse, (grid.cols, grid.rows), state.scroll)
     if tip is None:
         return None
     box, lines = tip
@@ -1146,14 +1172,20 @@ def draw_input(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Re
         return
     y = c.y + (c.height - 1) // 2
     look = st.look
+    focus = has_focus(lay.node, state)
+    selected = bool(comp.value) and state.field_selected == lay.node.name
+    rest = comp.suggestion[len(comp.value) :] if focus and not selected else ""
     if comp.value:
-        cells = text_cells(Text(comp.value), look, c.width)
+        cells = text_cells(Text(comp.value), look)
+        if rest:  # Input's suggestion: its rest after the value, in `input--suggestion`'s colour
+            cells += text_cells(Text(rest), composed(st, {"color": "$text-disabled"}, st.look))
+        cells = (cells + [look.cell(" ")] * c.width)[: c.width]
     else:
         ph = composed(st, {"color": "$text-disabled"} | comp.parts.get("placeholder", {}), st.look)
         first = L.wrap(Text(comp.placeholder), c.width + 1)[0] if comp.placeholder else Text("")  # Input's width + 1
         cells = text_cells(first, ph, c.width)
-    if has_focus(lay.node, state):
-        if comp.value and state.field_selected == lay.node.name:  # Input's selection, under its cursor
+    if focus:
+        if selected:  # Input's selection, under its cursor
             sel = composed(st, {"background": "$input-selection-background", "color": "$input-selection-foreground"})
             for i in range(min(len(comp.value), c.width)):
                 cells[i] = sel.cell(cells[i].char)
@@ -1576,7 +1608,8 @@ def footer_bindings(
     if focused_kind == MAP_KIND:  # MapView's own bindings (Go there, Stay, Recentre, Overview)
         from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
 
-        chain.append(list(MAP_BINDINGS))
+        own = comp.bindings if isinstance(comp, K.Map) else ()
+        chain.append(KY.merged_bindings(MAP_BINDINGS, own))  # a map's owner's keys over MapView's
     chain.extend(KY.scoped_chain(presenter, view))  # the panes holding the focus, innermost first
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])

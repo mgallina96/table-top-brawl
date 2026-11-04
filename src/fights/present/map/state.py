@@ -124,6 +124,8 @@ class MapState:
         self.notice: Callable[[str, str], None] = lambda _text, _severity: None
         self.set_timer: Callable[[float, str], object] | None = None
         self.on_z: Callable[[], None] | None = None  # `z`: the owner's instead of the overview (placement's zone)
+        self.fitted = False  # the window is fitted to the map's content size (`fit_to()`, a `kit.Map` with `fit`)
+        self.fit_size: tuple[int, int] | None = None  # the content size last fitted to (characters, lines)
 
     # ------------------------------------------------------------------ the host's side
 
@@ -284,6 +286,23 @@ class MapState:
         self.emit(EV.MotionDone(self.id))
         return True
 
+    def fit_to(self, width: int, height: int) -> None:
+        """The window fitted to a content of `width` x `height` characters, the cursor kept in view (FittedMap.fit()).
+
+        Kept for the next grid too (`refit()`); nothing before the map has a grid.
+        """
+        self.fit_size = (width, height)
+        self.refit()
+
+    def refit(self) -> None:
+        """The window fitted again to the last content size (a new grid), the cursor kept in view."""
+        if self.grid is None or self.fit_size is None or not self.fit_size[0] or not self.fit_size[1]:
+            return
+        if self.window is None:
+            self.window = MD.Viewport()
+        self.window.fit(self.grid, max(1, self.fit_size[0] // 2), max(1, self.fit_size[1]))
+        self.reveal(self.cursor)
+
     # ------------------------------------------------------------------ focus
 
     def reveal(self, cell: Sequence[int] | None) -> None:
@@ -388,6 +407,10 @@ class MapState:
         if self.on_z is not None:
             self.on_z()
             return
+        self.toggle_overview()
+
+    def toggle_overview(self) -> None:
+        """Into the overview, or out of it (`z`, or an owner's key for it: the placers' `v`, `map.overview`)."""
         if self.overview:
             self.leave_overview()
             return
@@ -441,6 +464,7 @@ class MapState:
             "jump": self.jump,
             "level": self.level_step,
             "z": self.z,
+            "overview": self.toggle_overview,
         }[name](*args)
 
     # ------------------------------------------------------------------ the mouse

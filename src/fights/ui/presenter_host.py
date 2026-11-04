@@ -25,6 +25,8 @@ from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
+from textual.suggester import SuggestFromList
+from textual.validation import Integer
 from textual.widgets import (
     Button,
     Collapsible,
@@ -51,7 +53,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import layout as L
-from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.present.presenter import INFO, KeysPresenter, Presenter, Program, sizes_reported
 from fights.present.watch import REFRESH, Watches, call_worker
 from fights.ui.mapview import MapView
 from fights.ui.ticks import Tick, TickList
@@ -330,6 +332,12 @@ class TextualContext:
         """The editor with the app suspended (launch_editor(): a console of its own where it can't suspend)."""
         return launch_editor(self.screen.app, argv)
 
+    def scroll_to(self, cid: str, *, top: bool = False) -> None:
+        """Component `cid`'s widget scrolled into view in its scroll pane (Textual's scroll_to_widget())."""
+        w = self.screen.widgets.get(cid)
+        if w is not None and w.is_mounted:
+            w.screen.scroll_to_widget(w, animate=False, top=top)
+
     def copy(self, text: str) -> None:
         """`text` to the terminal's clipboard (App.copy_to_clipboard)."""
         self.screen.app.copy_to_clipboard(text)
@@ -409,15 +417,28 @@ class PresenterHost:
             options = [Selection(o.label, o.id, o.id in c.selected, disabled=o.disabled) for o in c.options]
             w = TickList(*options, id=c.id, classes=c.classes)
         elif isinstance(c, K.OptionList):
-            w = OptionList(
-                *(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes
-            )
+            cls = TipList if any(o.tooltip for o in c.options) else OptionList
+            w = cls(*(Option(o.label, id=o.id, disabled=o.disabled) for o in c.options), id=c.id, classes=c.classes)
+            if isinstance(w, TipList):
+                w.tips = [o.tooltip for o in c.options]
         elif isinstance(c, K.Input):
-            w = Input(c.value, placeholder=c.placeholder, id=c.id, classes=c.classes, type=c.type, compact=c.compact)  # type: ignore[arg-type]
+            w = Input(
+                c.value,
+                placeholder=c.placeholder,
+                id=c.id,
+                classes=c.classes,
+                type=c.type,  # type: ignore[arg-type]
+                compact=c.compact,
+                max_length=c.max_length,
+                suggester=SuggestFromList(c.suggestions, case_sensitive=False) if c.suggestions else None,
+                validators=[Integer(*c.valid_range)] if c.valid_range is not None else None,
+            )
+            if c.valid_range is not None:
+                w.validate(c.value)  # drawn invalid from the start too, as the kit draws it
         elif isinstance(c, K.Native):
             w = self.native(c)
         elif isinstance(c, K.Map):
-            w = PresenterMap(self, c)
+            w = map_class(c)(self, c)
         elif (made := self.build_editor_kind(c)) is not None:
             w = made
         else:
@@ -632,10 +653,11 @@ class PresenterHost:
             self.deliver(EV.Pressed(wid))
 
     def on_input_changed(self, ev: Input.Changed) -> None:
-        """A field's value changed."""
+        """A field's value changed (with whether it passed its validator)."""
         if (wid := self.known(ev.input)) is not None and self.presenter.values.get(wid) != ev.value:
             comp = self.shown_now(wid)
-            self.deliver_new(EV.Changed(wid, ev.value), isinstance(comp, K.Input) and comp.value == ev.value)
+            valid = ev.validation_result is None or ev.validation_result.is_valid
+            self.deliver_new(EV.Changed(wid, ev.value, valid), isinstance(comp, K.Input) and comp.value == ev.value)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
         """Enter in a field: Submitted (the presenter's own Enter binding by default, as on the web host)."""
@@ -792,7 +814,7 @@ class PresenterHost:
         if header is not None and header.sub_title is not None and self.sub_title != header.sub_title:  # type: ignore[attr-defined]
             self.sub_title = header.sub_title  # type: ignore[attr-defined]
 
-    def redraw(self) -> None:
+    def redraw(self) -> None:  # noqa: PLR0912  one step per thing a redraw brings
         """Build the view again and touch only the widgets whose component changed; then the focus."""
         if not self.is_attached:  # type: ignore[attr-defined]  # popped while handling the event
             return
@@ -823,6 +845,8 @@ class PresenterHost:
                 w.border_subtitle = subtitle or None
         self.sync_header(new)
         self.last = new
+        if getattr(self.presenter, "size_ids", set)():
+            self.call_after_refresh(self.report_sizes)  # type: ignore[attr-defined]  # once laid out (Sized)
         self.sync_focus()
         live = tuple(b.action for b in self.presenter.BINDINGS)  # a presenter's live bindings (KY.LiveBindings)
         if live != getattr(self, "live_bindings", live):
@@ -990,18 +1014,39 @@ class PresenterHost:
                 w.variant = new.variant  # type: ignore[assignment]
         elif isinstance(new, K.OptionList) and isinstance(w, OptionList):
             self.update_list(w, old if isinstance(old, K.OptionList) else None, new)
-        elif (
-            isinstance(new, K.Input)
-            and isinstance(w, Input)
-            and w.value != new.value
-            and (not isinstance(old, K.Input) or w.value == old.value)  # typed on since: the next Changed is coming
-        ):
-            with w.prevent(Input.Changed):  # the view's own value: nothing to report back
-                w.value = new.value
+        elif isinstance(new, K.Input) and isinstance(w, Input):
+            self.update_input(w, old if isinstance(old, K.Input) else None, new)
         elif isinstance(new, K.Map) and isinstance(w, PresenterMap):
             w.show(old if isinstance(old, K.Map) else None, new)
         else:
             self.update_editor_kind(w, old, new)
+
+    def update_input(self, w: Input, old: K.Input | None, new: K.Input) -> None:
+        """A field brought to `new`: its options, then its value (never one typed on since the view said it)."""
+        if old is None or old.suggestions != new.suggestions:
+            w.suggester = SuggestFromList(new.suggestions, case_sensitive=False) if new.suggestions else None
+        if old is None or old.max_length != new.max_length:
+            w.max_length = new.max_length
+        if old is None or old.valid_range != new.valid_range:
+            w.validators = [Integer(*new.valid_range)] if new.valid_range is not None else []
+        if w.value != new.value and (old is None or w.value == old.value):  # typed on since: its Changed is coming
+            with w.prevent(Input.Changed):  # the view's own value: nothing to report back
+                w.value = new.value
+        if new.valid_range is not None and w.is_valid != new.valid:
+            w.validate(w.value)
+
+    def report_sizes(self) -> None:
+        """The size-reporting components' widgets' content sizes to the presenter (Sized), after a layout."""
+
+        def laid() -> list[tuple[str, int, int]]:
+            return [
+                (cid, w.content_size.width, w.content_size.height)
+                for cid, w in self.widgets.items()
+                if w.is_mounted and w.size.width and w.size.height
+            ]
+
+        if sizes_reported(self.presenter, laid):
+            self.redraw()
 
     def after_map(self) -> None:
         """A map acted: its events to the presenter, then the view again."""
@@ -1069,7 +1114,7 @@ class PresenterHost:
         if new.cursor is not None and (w.cursor_node is None or w.cursor_node.data != new.cursor):
             self.move_tree_cursor(w, new.cursor)
 
-    def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:
+    def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:  # noqa: PLR0912  one case per change
         """An option list (or selection list) brought to `new`: its options, its ticks, its highlight."""
         before = old.options if old is not None else ()
         if before != new.options:
@@ -1081,6 +1126,8 @@ class PresenterHost:
                         (w.disable_option_at_index if b.disabled else w.enable_option_at_index)(i)
             else:
                 w.clear_options()
+                if isinstance(w, TipList):
+                    w.tips = [o.tooltip for o in new.options]
                 if isinstance(w, SelectionList) and isinstance(new, K.SelectionList):
                     w.add_options(
                         [Selection(o.label, o.id, o.id in new.selected, disabled=o.disabled) for o in new.options]
@@ -1095,6 +1142,22 @@ class PresenterHost:
         moved = old is None or old.highlighted != new.highlighted or before != new.options
         if moved and new.highlighted != w.highlighted and new.highlighted is not None:
             w.highlighted = new.highlighted  # not set back when only the widget moved (its event is on its way)
+
+
+class TipList(OptionList):
+    """A kit list whose options carry tooltips: the row under the mouse shows its own (none off the rows).
+
+    As the editor's PeopleList (ui/editor/tournaments.py) shows a row's file.
+    """
+
+    def __init__(self, *args: object, **kw: object) -> None:
+        """An OptionList with one tooltip per row in `tips` (None: no tooltip)."""
+        super().__init__(*args, **kw)  # type: ignore[arg-type]
+        self.tips: list[str | None] = []
+
+    def watch__mouse_hovering_over(self, index: int | None) -> None:
+        """The hovered row's tooltip, none off the rows."""
+        self.tooltip = self.tips[index] if index is not None and index < len(self.tips) else None
 
 
 class PresenterSelect(Select):
@@ -1233,6 +1296,16 @@ class PresenterMap(MapView):
         """The tooltip the presenter set for the hovered cell (CellHovered has been handled by now)."""
         return self.shown.tooltip if self.shown is not None else None
 
+    def action_owner(self, action: str) -> None:
+        """An owner binding (map_class()): the presenter's action, or the map's own (`map.<action>`)."""
+        self.host.presenter.map_action(self.state.id, action)
+        self.host.redraw()
+
+    def on_resize(self, _ev: events.Resize) -> None:
+        """A new size: a fitted map's window follows it (Sized to the presenter)."""
+        if self.shown is not None and K.reports_size(self.shown):
+            self.host.report_sizes()
+
     def show(self, old: K.Map | None, new: K.Map) -> None:
         """Draw `new` (only what changed from `old`)."""
         self.shown = new
@@ -1240,6 +1313,26 @@ class PresenterMap(MapView):
             self.update(padded(new))
         if old is None or old.tooltip != new.tooltip:
             self.tooltip = new.tooltip
+
+
+_MAP_CLASSES: dict[tuple, type[PresenterMap]] = {}
+
+
+def map_class(c: K.Map) -> type[PresenterMap]:
+    """The MapView a map is drawn as: PresenterMap, or a subclass whose BINDINGS are the map's owner's.
+
+    A MapView subclass's BINDINGS act before MapView's (the painter's Enter and Esc, its tools): each owner binding
+    runs `action_owner()`. One class per set of bindings.
+    """
+    key = tuple(c.bindings)
+    if not key:
+        return PresenterMap
+    if key not in _MAP_CLASSES:
+        bindings = [textual_binding(b, f"owner({b.action!r})") for b in c.bindings]
+        name = f"OwnedMap{len(_MAP_CLASSES)}"
+        attrs = {"BINDINGS": bindings, "__module__": __name__, "__qualname__": name}
+        _MAP_CLASSES[key] = type(name, (PresenterMap,), attrs)
+    return _MAP_CLASSES[key]
 
 
 RESHAPED = (K.Row, K.Column, K.Grid, K.Pane, K.Switcher, K.Collapsible)  # the containers rebuilt on a new shape
