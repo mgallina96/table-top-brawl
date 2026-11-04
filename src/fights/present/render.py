@@ -1079,6 +1079,9 @@ def content_align(rules: dict[str, str], default: str = "left top") -> tuple[str
     return h, v or "top"
 
 
+BUTTON_PAD = 2  # a button's label is padded by a cell each side
+
+
 def draw_button(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> None:
     """A Button: its label, padded by a cell each side, centred in its content (bold; reversed when focused)."""
     comp = lay.node.comp
@@ -1088,8 +1091,8 @@ def draw_button(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     if c.height <= 0:
         return
     label = f" {comp.label} "
-    if len(label) > c.width >= 2:  # too long: the label cut inside its padding (Button's own)
-        label = f" {comp.label[: c.width - 2]} "
+    if len(label) > c.width >= BUTTON_PAD:  # too long: the label cut inside its padding (Button's own)
+        label = f" {comp.label[: c.width - BUTTON_PAD]} "
     look = st.look
     _, vertical = content_align(st.rules, "center middle")
     y = c.y + {"top": 0, "bottom": c.height - 1}.get(vertical, (c.height - 1) // 2)

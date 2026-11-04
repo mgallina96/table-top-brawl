@@ -1406,7 +1406,7 @@ class EditorPresenter(Presenter):
         self.focused = FO.field_pane(self.view(), self.focused or "") or "tree"
 
     def leave_field(self) -> None:
-        """Esc in a text field: the focus to the pane that holds it, else the tree (EditorApp's leave_field())."""
+        """Esc in a text field: the focus to the pane that holds it, else the tree (as the Textual editor's Esc)."""
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         if self.focused:
