@@ -11,11 +11,10 @@ from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
-from test_campaign_screens import argv, scripted, text_of
+from loop_scripts import argv, text_of, world_scripted
 from test_roads import AIDA, fix, world_file
-from tui import press
+from fight_harness import press
 
-pytestmark = pytest.mark.tui_fight
 
 
 def at_the_east_gate(tmp_path) -> W.Chronicle:
@@ -40,7 +39,7 @@ def test_the_dm_sees_the_road_and_e_takes_it(monkeypatch, tmp_path):
         shown["after"] = dict(app.chron.state["at"]), app.message, text_of(app, "#logtext")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert "> Coast road  19,4-19,6" in shown["player"] and "coast_road" not in shown["player"]

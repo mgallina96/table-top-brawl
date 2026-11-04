@@ -20,10 +20,12 @@ from fights.engine import world as W
 from fights.ui.fight import peace as FP
 from fights.ui.fight import world as FW
 from tavern import BAR_EXIT, BEHIND_THE_COUNTER, TAVERN, at_the_tavern, tavern_world, write
-from test_campaign_screens import argv, scripted
-from tui import press, settled, until
+from loop_scripts import argv, world_scripted
+from fight_harness import press, settled, until
+from fights.present.world.peace import Talk
+from fights.present.fight.screen import FightPresenter
+from fights.present.scenario import Slots
 
-pytestmark = pytest.mark.tui_fight
 
 AIDA, ZOIE = "aida_grassi", "zoie_ross"
 BARMAN, BOUNCER = "luz_avalos", "pete_rammer"
@@ -57,7 +59,7 @@ def no_rolls(app) -> None:
 
 
 def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts) -> list:
-    seen = scripted(monkeypatch, [walk_in, *scripts])
+    seen = world_scripted(monkeypatch, [walk_in, *scripts])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     return seen
@@ -106,11 +108,11 @@ def test_a_straight_place_is_unchanged(monkeypatch, tmp_path):
 
     async def enter(app, pilot):
         await press(pilot, "e")
-        await until(pilot, lambda: isinstance(app.screen, F.SlotScreen))
+        await until(pilot, lambda: isinstance(app.screen, Slots))
         shown["slots"] = True
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [enter])
+    world_scripted(monkeypatch, [enter])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["slots"]
@@ -305,7 +307,7 @@ def test_not_while_fighting(monkeypatch, tmp_path):
         await press(pilot, "L")
         shown["running"] = app.is_running and not app.in_peace
         await press(pilot, "F")  # outside peace F is the fighters' pane key
-        shown["focus"] = getattr(app.focused, "id", None)
+        shown["focus"] = app.focused
         await quit_app(app, pilot)
 
     play(monkeypatch, tmp_path, chron, stuck)
@@ -332,12 +334,12 @@ def test_a_quiet_visit_on_the_screen(monkeypatch, tmp_path):
 
 async def talk_to(app, pilot, choice: int) -> None:
     await press(pilot, "y")
-    await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen))
+    await until(pilot, lambda: isinstance(app.screen, Talk))
     await settled(pilot)
     for _ in range(choice):
         await press(pilot, "down")
     await press(pilot, "enter")
-    await until(pilot, lambda: not isinstance(app.screen, FP.TalkScreen))
+    await until(pilot, lambda: not isinstance(app.screen, Talk))
 
 
 def test_a_word_with_the_barman(monkeypatch, tmp_path):
@@ -348,10 +350,10 @@ def test_a_word_with_the_barman(monkeypatch, tmp_path):
         no_rolls(app)
         await walk(app, pilot, AIDA, BY_THE_BAR)
         await press(pilot, "y")
-        await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen))
+        await until(pilot, lambda: isinstance(app.screen, Talk))
         shown["greeting"] = app.screen.greeting["text"]
         await press(pilot, "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FP.TalkScreen))
+        await until(pilot, lambda: not isinstance(app.screen, Talk))
         shown["peace"] = app.in_peace
         await quit_app(app, pilot)
 
@@ -425,10 +427,10 @@ def test_quit_in_peace(monkeypatch, tmp_path):
         shown["kind"], shown["peace"], shown["at"] = type(app), app.in_peace, cell(app, AIDA)
         await quit_app(app, pilot)
 
-    scripted(monkeypatch, [back])
+    world_scripted(monkeypatch, [back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert shown["kind"] is FP.PeaceApp and shown["peace"] and shown["at"] == BY_THE_BAR
+    assert shown["kind"] is FP.PeaceFight and shown["peace"] and shown["at"] == BY_THE_BAR
 
 
 def test_quit_mid_brawl(monkeypatch, tmp_path):
@@ -447,7 +449,7 @@ def test_quit_mid_brawl(monkeypatch, tmp_path):
         shown["peace"], shown["round"] = app.in_peace, app.round_no
         await quit_app(app, pilot)
 
-    scripted(monkeypatch, [back])
+    world_scripted(monkeypatch, [back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert not shown["peace"] and shown["round"] == 2
@@ -486,9 +488,9 @@ def test_played_as_a_straight_fight(monkeypatch, tmp_path):
         shown["peace"] = app.sc.peace
         await quit_app(app, pilot)
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--scenario", path, paths.DATA / "fighters" / "aida_grassi.json",
          paths.DATA / "fighters" / "zoie_ross.json")
     assert F.main() == 0
-    assert shown["kind"] is F.FightApp and shown["keys"] == 4 and not shown["peace"]
+    assert shown["kind"] is FightPresenter and shown["keys"] == 4 and not shown["peace"]
 

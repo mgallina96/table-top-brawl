@@ -21,12 +21,16 @@ from fights.present.saves import LoadSaves
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import world as FW
-from test_campaign_screens import argv, new_state, scripted, text_of, win_step
+from loop_scripts import argv, new_state, text_of, win_step, world_scripted
 from test_start_menu import fight_folder
 from test_start_menu import highlight, menu_ids, open_list
 from test_start_menu import scripted as scripted_menu
 from test_world_screens import at_the_bar, new_chronicle
-from tui import press, settled, until
+from fight_harness import press, settled, until
+from fights.present.saves import Sure
+from fights.present.scenario import Slots
+from fights.present.saves import NameSave
+from fights.present.presenter import KeysPresenter
 
 def fix(chron: W.Chronicle, **changes) -> None:
     """The DM sets state keys (a reconcile entry: no autosave)."""
@@ -42,9 +46,9 @@ def load_ids(app) -> list[str]:
     return [ol.get_option_at_index(i).id for i in range(ol.option_count)]
 
 
-async def open_load(app, pilot) -> FSV.LoadScreen:
+async def open_load(app, pilot) -> LoadSaves:
     await press(pilot, "ctrl+l")
-    await until(pilot, lambda: isinstance(app.screen, FSV.LoadScreen))
+    await until(pilot, lambda: isinstance(app.screen, LoadSaves))
     await settled(pilot)
     return app.screen
 
@@ -55,13 +59,13 @@ async def pick_save(app, pilot, sid: str) -> None:
     ol.highlighted = load_ids(app).index(sid)
     await settled(pilot)
     await press(pilot, "enter")
-    await until(pilot, lambda: isinstance(app.screen, FSV.SureScreen))
+    await until(pilot, lambda: isinstance(app.screen, Sure))
     await press(pilot, "y")
 
 
 async def enter_the_bar(app, pilot):
     await press(pilot, "e")
-    await until(pilot, lambda: isinstance(app.screen, F.SlotScreen))
+    await until(pilot, lambda: isinstance(app.screen, Slots))
     await settled(pilot)
     await press(pilot, "enter")
 
@@ -69,7 +73,6 @@ async def enter_the_bar(app, pilot):
 # =========================================================================== the keys
 
 
-@pytest.mark.tui_fight
 def test_quick_save_and_save_as(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     shown = {}
@@ -78,14 +81,14 @@ def test_quick_save_and_save_as(monkeypatch, tmp_path):
         await press(pilot, "f5")
         shown["quick"] = app.message
         await press(pilot, "ctrl+s")
-        await until(pilot, lambda: isinstance(app.screen, FSV.NameScreen))
+        await until(pilot, lambda: isinstance(app.screen, NameSave))
         app.screen.query_one("#savename", Input).value = "docks"
         await press(pilot, "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FSV.NameScreen))
+        await until(pilot, lambda: not isinstance(app.screen, NameSave))
         shown["named"] = app.message
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["quick"] == "Quick-saved." and shown["named"] == "Saved: docks."
@@ -93,7 +96,6 @@ def test_quick_save_and_save_as(monkeypatch, tmp_path):
     assert all(e["op"] != "save" for e in W.Chronicle.load(chron.folder).entries)
 
 
-@pytest.mark.tui_fight
 def test_no_quick_save_yet(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     shown = {}
@@ -101,37 +103,36 @@ def test_no_quick_save_yet(monkeypatch, tmp_path):
     async def go(app, pilot):
         await press(pilot, "f9")
         shown["said"] = app.message
-        shown["running"] = app.is_running and app.return_value is None
+        shown["running"] = not app.harness.exited
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["said"] == "no quick-save yet" and shown["running"]
     assert SV.find(chron.folder, SV.BACKUP_ID) is None
 
 
-@pytest.mark.tui_fight
 def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
     chron = at_the_bar(tmp_path)
     shown = {}
 
     async def world(app, pilot):
         await press(pilot, "question_mark")
-        await until(pilot, lambda: isinstance(app.screen, F.KeysScreen))
+        await until(pilot, lambda: isinstance(app.screen, KeysPresenter))
         shown["world"] = [d for _, rows in app.screen.groups for _, d in rows]
         await press(pilot, "escape")
         await enter_the_bar(app, pilot)
 
     async def place(app, pilot):
         await press(pilot, "question_mark")
-        await until(pilot, lambda: isinstance(app.screen, F.KeysScreen))
+        await until(pilot, lambda: isinstance(app.screen, KeysPresenter))
         shown["place"] = [name for name, _ in app.screen.groups]
         shown["rows"] = [d for _, rows in app.screen.groups for _, d in rows]
         await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [world, place])
+    world_scripted(monkeypatch, [world, place])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     for words in ("Quick-save", "Quick-load", "Save as (a name)", "Load a save"):
@@ -142,7 +143,6 @@ def test_the_keys_screen_lists_the_save_keys(monkeypatch, tmp_path):
 # =========================================================================== loading
 
 
-@pytest.mark.tui_fight
 def test_into_a_fight(monkeypatch, tmp_path):
     chron = at_the_bar(tmp_path)
     shown = {}
@@ -150,7 +150,7 @@ def test_into_a_fight(monkeypatch, tmp_path):
     async def fight(app, pilot):
         app.sc.round = 3
         await press(pilot, "f5")
-        shown["saved"] = "Quick-saved." in "\n".join(str(line.text) for line in app.query_one("#log").lines)
+        shown["saved"] = "Quick-saved." in "\n".join(line.plain for line in app.part("log").buffer.lines)
         await win_step(app, pilot)
 
     async def world(app, pilot):
@@ -161,21 +161,20 @@ def test_into_a_fight(monkeypatch, tmp_path):
         await until(pilot, lambda: app.ready)
         shown["kind"] = type(app)
         shown["round"] = app.round_no
-        shown["log"] = "\n".join(str(line.text) for line in app.query_one("#log").lines)
+        shown["log"] = "\n".join(line.plain for line in app.part("log").buffer.lines)
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [enter_the_bar, fight, world, resumed])
+    seen = world_scripted(monkeypatch, [enter_the_bar, fight, world, resumed])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp, FW.PlaceApp]
     assert shown["saved"] and shown["done"] == ["anchor"]
-    assert shown["kind"] is FW.PlaceApp and shown["round"] == 3
+    assert shown["kind"] is FW.PlaceFight and shown["round"] == 3
     assert "Loaded: day" in shown["log"]
     assert W.Chronicle.load(chron.folder).state["current"]["place"] == "anchor"
     assert SV.find(chron.folder, SV.BACKUP_ID)["place"] is None  # the backup: back on the map, the bar won
 
 
-@pytest.mark.tui_fight
 def test_the_list(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -192,10 +191,10 @@ def test_the_list(monkeypatch, tmp_path):
         shown["ids"] = load_ids(app)
         shown["first"] = str(app.screen.query_one("#loadlist", OptionList).get_option_at_index(2).prompt)
         await press(pilot, "escape")
-        shown["back"] = isinstance(app.screen, FSV.LoadScreen)
+        shown["back"] = isinstance(app.screen, LoadSaves)
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["ids"] == [SV.BACKUP_ID, SV.QUICK_ID, "auto-day4", "auto-day3", "named-docks-1"]
@@ -204,7 +203,6 @@ def test_the_list(monkeypatch, tmp_path):
     assert not shown["back"]
 
 
-@pytest.mark.tui_fight
 def test_no_saves_yet(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     shown = {}
@@ -213,17 +211,16 @@ def test_no_saves_yet(monkeypatch, tmp_path):
         screen = await open_load(app, pilot)
         shown["said"] = screen.message
         await press(pilot, "enter")
-        shown["still"] = isinstance(app.screen, FSV.LoadScreen)
+        shown["still"] = isinstance(app.screen, LoadSaves)
         await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["said"] == "no saves yet" and shown["still"]
 
 
-@pytest.mark.tui_fight
 def test_deleting(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -236,25 +233,24 @@ def test_deleting(monkeypatch, tmp_path):
         ol = app.screen.query_one("#loadlist", OptionList)
         ol.highlighted = load_ids(app).index("auto-day3")
         await press(pilot, "d")
-        shown["auto"] = isinstance(app.screen, FSV.LoadScreen)
+        shown["auto"] = isinstance(app.screen, LoadSaves)
         ol.highlighted = load_ids(app).index("named-docks-1")
         await press(pilot, "d")
-        await until(pilot, lambda: isinstance(app.screen, FSV.SureScreen))
+        await until(pilot, lambda: isinstance(app.screen, Sure))
         await press(pilot, "y")
-        await until(pilot, lambda: isinstance(app.screen, FSV.LoadScreen))
+        await until(pilot, lambda: isinstance(app.screen, LoadSaves))
         await settled(pilot)
         shown["ids"] = load_ids(app)
         await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["auto"] and shown["ids"] == ["auto-day3"]
     assert not (chron.folder / "saves" / "named-docks-1").exists()
 
 
-@pytest.mark.tui_fight
 def test_loading_from_the_load_screen(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -271,7 +267,7 @@ def test_loading_from_the_load_screen(monkeypatch, tmp_path):
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [go, again])
+    seen = world_scripted(monkeypatch, [go, again])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.WorldApp, FW.WorldApp]
@@ -282,7 +278,6 @@ def test_loading_from_the_load_screen(monkeypatch, tmp_path):
 # =========================================================================== the start menu
 
 
-@pytest.mark.tui_fight
 def test_from_the_start_menu(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 3)
@@ -305,7 +300,7 @@ def test_from_the_start_menu(monkeypatch, tmp_path):
     def menu_again(h):
         h.press("ctrl+q")
 
-    seen = scripted_menu(monkeypatch, [menu, world, menu_again])
+    seen = world_scripted(monkeypatch, [menu, world, menu_again], menu=True)
     argv(monkeypatch, tmp_path)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FS.StartApp, FW.WorldApp, FS.StartApp]
@@ -359,7 +354,6 @@ def test_a_chronicles_saves_from_the_start_menu(monkeypatch, tmp_path):
 # =========================================================================== the DM at the table
 
 
-@pytest.mark.tui_fight
 def test_players_cant_load(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     SV.save(chron.folder, SV.QUICK)
@@ -373,14 +367,13 @@ def test_players_cant_load(monkeypatch, tmp_path):
         shown["saved"] = app.message
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["said"] == "the DM is at the table: ask them to load"
     assert shown["saved"] == "Quick-saved." and SV.find(chron.folder, SV.BACKUP_ID) is None
 
 
-@pytest.mark.tui_fight
 def test_the_dm_loads(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 2)
@@ -398,14 +391,13 @@ def test_the_dm_loads(monkeypatch, tmp_path):
         shown["said"] = app.message
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert "Day 4, day" in shown["before"] and "Day 2, day" in shown["after"]
     assert shown["said"] == "The DM loaded a save."
 
 
-@pytest.mark.tui_fight
 def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
     chron = new_chronicle(tmp_path)
     at_day(chron, 2)
@@ -416,13 +408,13 @@ def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
     async def go(app, pilot):
         await open_load(app, pilot)
         await pick_save(app, pilot, "auto-day2")
-        await until(pilot, lambda: not isinstance(app.screen, (FSV.LoadScreen, FSV.SureScreen)))
+        await until(pilot, lambda: not isinstance(app.screen, (LoadSaves, Sure)))
         await settled(pilot)
         shown["said"] = app.message
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [go])
+    seen = world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--dm", chron.folder)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.DMApp]
@@ -430,7 +422,6 @@ def test_the_dm_app_loads_in_place(monkeypatch, tmp_path):
     assert SV.find(chron.folder, SV.BACKUP_ID)["day"] == 4
 
 
-@pytest.mark.tui_fight
 def test_the_dm_app_waits_for_the_party_in_a_place(monkeypatch, tmp_path):
     chron = at_the_bar(tmp_path)
     SV.save(chron.folder, SV.QUICK)
@@ -443,7 +434,7 @@ def test_the_dm_app_waits_for_the_party_in_a_place(monkeypatch, tmp_path):
         shown["said"] = app.message
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--dm", chron.folder)
     assert F.main() == 0
     assert shown["said"] == SV.IN_PLACE and SV.find(chron.folder, SV.BACKUP_ID) is None

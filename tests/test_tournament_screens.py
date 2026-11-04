@@ -1377,7 +1377,10 @@ def test_every_hook_has_an_override():
 
     classes = fight_app_classes()
     assert {"MatchApp", "StepApp", "PlaceApp", "PeaceApp"} <= {c.__name__ for c in classes}
+    from fights.present.world.place import PlaceFight  # noqa: PLC0415
+
     own = {n for cls in classes if cls.__name__ != "StepApp" for n in vars(cls)}
-    assert "record_step" in own and set(StepFight.HOOKS) >= {"record_step"}
+    assert "record_step" not in own and "record_step" in vars(PlaceFight)  # web-world: the place's presenter's
+    assert set(StepFight.HOOKS) >= {"record_step"}
     for name in ("action_keep_going", "action_pause_auto", "action_sides", "finish", "finish_scenario"):
         assert not any(name in vars(cls) for cls in classes), name

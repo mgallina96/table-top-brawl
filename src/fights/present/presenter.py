@@ -23,7 +23,8 @@ from fights.present import keys as KY
 from fights.present import kit as K
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Sequence
+    from pathlib import Path
 
     from fights.present.events import Event
     from fights.present.map.state import MapState
@@ -69,6 +70,15 @@ class Context(Protocol):
 
     def copy(self, text: str) -> None:
         """Put `text` on the clipboard (the terminal's in Textual, the browser's on the web host)."""
+
+    def watch(self, paths: Iterable[str | Path], name: str) -> None:
+        """Watch `paths`: a FilesChanged(name) event when one's size or modification time changed since last looked."""
+
+    def unwatch(self, name: str) -> None:
+        """Stop watching the files watched as `name`."""
+
+    def launch(self, argv: Sequence[str]) -> bool:
+        """Run the editor (`python -m fights.editor argv`) as a child: whether the screen waited for it to end."""
 
 
 class Presenter:
@@ -181,7 +191,7 @@ class Presenter:
         """The component tree, from the state."""
         raise NotImplementedError
 
-    def handle(self, event: Event) -> bool:  # noqa: PLR0912  one case per kind of event
+    def handle(self, event: Event) -> bool:  # noqa: PLR0912, PLR0915  one case per kind of event
         """Answer `event`: whether it was taken (a Key with no binding of this presenter isn't)."""
         match event:
             case EV.Key(name):
@@ -229,6 +239,12 @@ class Presenter:
                 self.on_result(event)
             case EV.TextSelected(target, text):
                 self.text_selected[target] = text
+            case EV.Submitted():
+                self.on_submitted(event)
+            case EV.FilesChanged():
+                self.on_files_changed(event)
+            case EV.Attached():
+                self.on_attached(event)
             case EV.Click():
                 self.on_click(event)
             case (
@@ -300,6 +316,21 @@ class Presenter:
 
     def on_map(self, event: EV.MapEvent) -> None:
         """A map's event (MapPicked, MapCleared, FighterClicked, ZoneMarked, CellHovered, MotionDone)."""
+
+    def on_submitted(self, event: EV.Submitted) -> None:
+        """Enter in a text field: by default the presenter's own binding on `enter`, as before `Submitted` existed."""
+        del event
+        self.press("enter")
+
+    def on_files_changed(self, event: EV.FilesChanged) -> None:
+        """Files watched (`ctx.watch()`) changed."""
+
+    def on_attached(self, event: EV.Attached) -> None:
+        """The web host: the session's last tab went, or one came back."""
+
+    def binding_live(self, action: str) -> bool:  # noqa: ARG002  a presenter with LiveBindings reads it
+        """Whether the binding of `action` is live now (KY.LiveBindings reads it; Textual's check_action())."""
+        return True
 
     # ------------------------------------------------------------------ keys and focus
 

@@ -6,6 +6,7 @@
     uv run python tests/bench_ui.py -n 20 --map        # the map: cursor, pan, overview, an animation's frames
     uv run python tests/bench_ui.py -n 20 --fight      # the fight screen: start-up, keys, act, undo, an AI turn
     uv run python tests/bench_ui.py -n 10 --campaign-tournament  # the bracket, a match, the campaign screen
+    uv run python tests/bench_ui.py -n 10 --world                # the world screen, its keys, a peaceful step
     uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
 
 On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
@@ -767,6 +768,164 @@ def bench_runs(runs: int, work: Path) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- the world (web-world)
+
+WORLD_ROWS = ("world_startup", "world_cursor", "world_move", "world_trade", "world_dm", "peace_startup", "peace_step")
+WORLD_KEYS = (("right", "world_cursor"), ("enter", "world_move"), ("r", "world_trade"), ("escape", None),
+              ("D", "world_dm"))  # fmt: skip
+WORLD_VIEW_ROWS = ("world_trade",)  # a dialog pushed: a view, timed to its paint
+
+
+def world_chronicle(work: Path, n: int) -> object:
+    """A new chronicle of Ashford with Aida Grassi and Pete Rammer (the trade panel needs two)."""
+    from fights.engine import campaign as C  # noqa: PLC0415
+    from fights.engine import paths  # noqa: PLC0415
+    from fights.engine import world as W  # noqa: PLC0415
+
+    world = W.load_world(paths.DATA / "worlds" / "ashford.json")
+    picks = [C.entry({"sheet": f"fighters/{s}.json"}, paths.DATA) for s in ("aida_grassi", "pete_rammer")]
+    return W.Chronicle.start(work / f"world{n}", world, picks, seed=1)
+
+
+def peace_fight(work: Path, n: int) -> object:
+    """tests/tavern.py's chronicle entered in peace: its PeaceFight."""
+    from fights.engine import world as W  # noqa: PLC0415
+    from fights.present.world import loop as WL  # noqa: PLC0415
+    from tavern import at_the_tavern  # noqa: PLC0415
+
+    chron = at_the_tavern(work / f"tavern{n}", folder=work / f"tavern{n}" / "logs" / "2026-11-02_201500_chronicle")
+    _, args = run_args(work, n)
+    here = W.entry_at(chron.state, chron.world)
+    chron.do(WL.enter_command(chron, here["id"], ("peace",)))
+    return WL.place_fight(chron, args)
+
+
+def bench_world_textual(runs: int, work: Path) -> dict:
+    """The world screen and a peaceful place in Textual (headless at 160x45, each to its last write)."""
+    from fights.ui.fight import peace as FP  # noqa: PLC0415
+    from fights.ui.fight import world as FW  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {k: [] for k in WORLD_ROWS}
+    count = iter(range(1000, 100_000))
+
+    async def started(app: object, row: str, keys: tuple) -> None:
+        writes = textual_timed(app)
+        t0 = time.perf_counter()
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=30)
+            out[row].append(1000 * (writes[-1] - t0))
+            for key, key_row in keys:
+                writes.clear()
+                t0 = time.perf_counter()
+                await pilot.press(key)
+                await settled(pilot, timeout=30)
+                if writes and key_row:
+                    out[key_row].append(1000 * (writes[-1] - t0))
+        if "fight" in app.__dict__:
+            app.fight.close()
+
+    for _ in range(runs):
+        asyncio.run(started(FW.WorldApp(world_chronicle(work, next(count))), "world_startup", WORLD_KEYS))
+        fight = peace_fight(work, next(count))
+        asyncio.run(started(FP.PeaceApp(presenter=fight), "peace_startup", (("Y", "peace_step"),)))
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_world_server(runs: int, work: Path) -> dict:
+    """The same on the web host: a Session's start-up to its first view, each key's handle() to its frame."""
+    from fights.present.campaign import TITLE  # noqa: PLC0415, F401  the presenters loaded before the clock
+    from fights.present.world.screen import WorldProgram, WorldScreen  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {k: [] for k in WORLD_ROWS}
+    count = iter(range(2000, 100_000))
+
+    class One:
+        TITLE, SUB_TITLE, HELP_GROUP, PALETTE, BINDINGS = "Brawl", "", None, True, ()
+
+        def __init__(self, presenter: object) -> None:
+            self.presenter = presenter
+
+        def first(self) -> object:
+            return self.presenter
+
+        def next(self, _value: object) -> None:
+            return None
+
+    def timed(row: str | None, fn: object) -> object:
+        t0 = time.perf_counter()
+        got = fn()
+        if row:
+            out[row].append(1000 * (time.perf_counter() - t0))
+        return got
+
+    def opened(program: object) -> Session:
+        s = Session(program, SIZE)
+        s.view_message()
+        return s
+
+    for _ in range(runs):
+        chron = world_chronicle(work, next(count))
+        s = timed("world_startup", lambda chron=chron: opened(WorldProgram(WorldScreen(chron))))
+        for key, row in WORLD_KEYS:
+            timed(row, lambda s=s, key=key: s.handle({"type": "key", "key": key}))
+        fight = peace_fight(work, next(count))
+        s = timed("peace_startup", lambda fight=fight: opened(One(fight)))
+        timed("peace_step", lambda s=s: s.handle({"type": "key", "key": "Y"}))
+        fight.close()
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_world_browser(runs: int, work: Path) -> dict | None:
+    """The world screen in Chromium: start-up to the first paint, a key to the next paint (window.__fights)."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from fights.present.world.screen import WorldProgram, WorldScreen  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {k: [] for k in WORLD_ROWS}
+    count = iter(range(3000, 100_000))
+    keys = (("ArrowRight", "world_cursor"), ("Enter", "world_move"), ("r", "world_trade"), ("Escape", None),
+            ("D", "world_dm"))  # fmt: skip
+    with sync_playwright() as p:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        with Served(None, lambda: WorldProgram(WorldScreen(world_chronicle(work, next(count))))) as served:
+            for _ in range(runs):
+                page = browser.new_page(viewport=VIEWPORT)
+                page.goto(served.url)
+                page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+                out["world_startup"].append(page.evaluate("window.__fights.firstPaint"))
+                done = 0
+                for key, row in keys:
+                    if row in WORLD_VIEW_ROWS or row is None:
+                        views = page.evaluate("window.__fights.views")
+                        t0 = page.evaluate("performance.now()")
+                        page.keyboard.press(key)
+                        page.wait_for_function(f"window.__fights.views > {views}", timeout=30000, polling="raf")
+                        if row:
+                            out[row].append(page.evaluate("performance.now()") - t0)
+                        continue
+                    page.keyboard.press(key)
+                    done += 1
+                    page.wait_for_function(f"window.__fights.keys.length >= {done}", timeout=30000)
+                    out[row].append(page.evaluate(f"window.__fights.keys[{done - 1}]"))
+                page.close()
+        browser.close()
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_world(runs: int, work: Path) -> dict:
+    """The world's rows (--world): Textual against the web host and Chromium."""
+    return {
+        "world_textual": bench_world_textual(runs, work),
+        "world_server": bench_world_server(runs, work),
+        "world_browser": bench_world_browser(runs, work),
+    }
+
+
 # --------------------------------------------------------------------------- the start menu
 
 
@@ -966,6 +1125,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--campaign-tournament", action="store_true", help="the bracket's, a match's and the campaign's rows only"
     )
+    p.add_argument("--world", action="store_true", help="the world screen's and a peaceful place's rows only")
     args = p.parse_args(argv)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     if args.parity:
@@ -984,6 +1144,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.campaign_tournament:
             results |= bench_runs(args.runs, work)
             args.only = "runs"
+        if args.world:
+            results |= bench_world(args.runs, work)
+            args.only = "world"
         if args.only in (None, "textual"):
             results["textual"] = bench_textual(folder, args.runs, work)
         if args.only in (None, "server", "web"):

@@ -196,6 +196,28 @@ class TextSelected:
     text: str
 
 
+@dataclass(frozen=True)
+class Submitted:
+    """Text field `target`: Enter was pressed in it, holding `value` (Textual's Input.Submitted)."""
+
+    target: str
+    value: str
+
+
+@dataclass(frozen=True)
+class FilesChanged:
+    """One of the files watched as `name` (`ctx.watch(paths, name)`) changed its size or modification time."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class Attached:
+    """The web host: the session's last tab went (`on` False) or a tab connected to it again (`on` True)."""
+
+    on: bool
+
+
 MapEvent = MapPicked | MapCleared | FighterClicked | ZoneMarked | CellHovered | MotionDone
 
 Event = (
@@ -216,5 +238,8 @@ Event = (
     | Resized
     | Result
     | TextSelected
+    | Submitted
+    | FilesChanged
+    | Attached
     | MapEvent
 )

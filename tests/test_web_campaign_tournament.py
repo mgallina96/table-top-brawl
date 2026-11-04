@@ -131,13 +131,6 @@ def test_a_campaign_in_a_tab(monkeypatch, tmp_path, served):
     assert "Next: Dogs in the Alley" in PC.next_text(camp.state).plain
 
 
-def test_a_world_still_waits(monkeypatch, tmp_path, served, capsys):
-    """"A world still waits": the not-here-yet line, status 1, nothing served."""
-    assert web_main(monkeypatch, tmp_path, "--world", "Ashford") == 1
-    assert "Ashford isn't in the web version yet: run `uv run fight` for it" in capsys.readouterr().err
-    assert served == []
-
-
 def test_an_unknown_cup_is_the_command_lines_error(monkeypatch, tmp_path, served, capsys):
     """The errors `fight` gives, on stderr with its status: an unknown file, an `--auto` name not a participant."""
     with pytest.raises(SystemExit) as e:
@@ -216,14 +209,6 @@ def test_a_campaign_is_here(monkeypatch, tmp_path):
     h.press("enter")
     assert isinstance(h.presenter, PS.CampaignPick)
     assert not any("isn't in the web version" in n for n, _ in h.notifications)
-
-
-def test_not_here_yet(monkeypatch, tmp_path):
-    """web-shell's "Not here yet": a world chosen from New world says so and stays on its list."""
-    h = play_loop(monkeypatch, tmp_path)
-    pick_in(h, "new_world", "tourlist", "Ashford")
-    assert h.notifications[-1] == ("New world isn't in the web version yet: run `uv run fight` for it", "warning")
-    assert isinstance(h.presenter, PS.WorldPick)
 
 
 def test_the_party_pickers_keys(monkeypatch, tmp_path):

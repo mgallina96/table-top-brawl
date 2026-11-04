@@ -166,6 +166,8 @@ def text_field(field: K.Input, key: str, *, selected: bool = False) -> list[Even
     printable key replaces it and `backspace` empties it.
     """
     selected = selected and bool(field.value)
+    if key == "enter":  # Textual's Input binds it: Submitted, and no screen binding on Enter below a priority one
+        return [EV.Submitted(field.id or "", field.value)]
     if key == "backspace":
         if not field.value:
             return []

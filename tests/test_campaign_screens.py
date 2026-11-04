@@ -417,13 +417,12 @@ def test_the_old_names_still_work():
 
 
 def test_a_place_still_records_through_its_override():
-    """fight-screen's "A place still records through its override": a world's place app (PlaceApp) hands its
-    record_step() to the step's presenter as a hook, and StepApp's own is the forwarder its super() reaches.
+    """fight-screen's "A place still records through its override" (web-world: the override is the place's
+    presenter's): PlaceFight overrides StepFight's record_step(), and the Textual PlaceApp hands no hook any more.
     (The world's screen tests play places to their outcome and read the chronicle.)"""
+    from fights.present.world.place import PlaceFight  # noqa: PLC0415
     from fights.ui.fight import world as FW  # noqa: PLC0415
 
-    app = object.__new__(FW.PlaceApp)  # no fight built: only the class's hooks are read
-    hooks = F.fight_hooks(app)
-    assert hooks["record_step"].__func__ is FW.PlaceApp.record_step
-    assert FC.StepApp.record_step is F.MORE_FORWARDERS["record_step"]
-    assert "record_step" not in F.fight_hooks(object.__new__(FC.StepApp))
+    assert PlaceFight.record_step is not PC.StepFight.record_step
+    assert FW.PlaceApp.PRESENTER is PlaceFight
+    assert "record_step" not in F.fight_hooks(object.__new__(FW.PlaceApp))

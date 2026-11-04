@@ -38,6 +38,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from fights.engine import settings as SET
 from fights.web import host as H
+from fights.web.watch import ChronicleWatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -62,7 +63,20 @@ class Server:
         self.make_program = make_program
         self.token = token
         self.pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="fights-web")
-        self.sessions = H.Sessions(lambda size: H.Session(self.make_program(), size, pool=self.pool))
+        self.sessions = H.Sessions(self.new_session)
+        self.watch = ChronicleWatch(self.sessions)
+
+    def new_session(self, size: tuple[int, int]) -> H.Session:
+        """A new session of a new program, told to the server's watch after each event."""
+        session = H.Session(self.make_program(), size, pool=self.pool)
+        session.hub = self.watch
+        return session
+
+    def stopped(self) -> None:
+        """The server stops: each session's program is told (`server_stopped()`: the DM app's heartbeat removed)."""
+        for session in list(self.sessions.by_id.values()):
+            if (stop := getattr(session.program, "server_stopped", None)) is not None:
+                stop()
 
     async def index(self, _request: Request) -> FileResponse | PlainTextResponse:
         """`GET /`: the client page from the committed bundle."""
@@ -102,8 +116,10 @@ class Server:
             return
         sid, session = self.session_for(hello)
         session.loop = asyncio.get_running_loop()
+        self.watch.start()
         out: asyncio.Queue[dict] = asyncio.Queue()
         session.send = out.put_nowait
+        session.tab_attached(on=True)
         first = session.exit_message() if session.exited else session.view_message()
         await ws.send_text(json.dumps({**first, "session": sid}))
         sender = asyncio.create_task(self.forward(ws, out))
@@ -123,6 +139,7 @@ class Server:
         finally:
             if session.send == out.put_nowait:
                 session.send = None
+            session.tab_attached(on=False)
             sender.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await sender
@@ -194,7 +211,10 @@ def serve(make_program: Callable[[], Program], *, port: int = 0, lan: bool = Fal
     running = uvicorn.Server(config)
     if browser:
         threading.Thread(target=_open_when_up, args=(running, url), daemon=True).start()
-    running.run()
+    try:
+        running.run()
+    finally:
+        server.stopped()
     return 0
 
 
@@ -260,6 +280,22 @@ def serve_flow(args: argparse.Namespace, first: Program, again: Callable[[], Pro
         return flow
 
     return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
+
+
+def serve_dm(args: argparse.Namespace) -> int:
+    """`fight --web --dm DIR`: the DM app of the chronicle in DIR on a server of its own (its own port and LAN token).
+
+    Every tab is a session of the DM app with its own `Chronicle` on the folder; the heartbeat is kept while a tab is
+    connected and removed when the server stops.
+    """
+    from fights.present.world.screen import DMProgram  # noqa: PLC0415  the DM app only when asked for
+
+    return serve(
+        lambda: DMProgram(args.dm, tiles=getattr(args, "tiles", None)),
+        port=args.port,
+        lan=args.lan,
+        browser=not args.no_browser,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

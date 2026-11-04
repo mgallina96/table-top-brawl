@@ -22,7 +22,7 @@ from fights.present import events as EV
 from fights.present import kit as K
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from fights.present.presenter import Presenter
 
@@ -162,7 +162,7 @@ def scoped_chain(presenter: Presenter, root: K.Component | None = None) -> list[
     node = K.find(root, cid)
     out = []
     while node is not None:
-        if isinstance(node, K.Pane) and node.bindings:
+        if isinstance(node, (K.Pane, K.Static)) and getattr(node, "bindings", ()):
             out.append(list(node.bindings))
         node = up.get(id(node))
     return out
@@ -180,10 +180,42 @@ def scoped_binding(
     up = K.parents(root)
     node = K.find(root, component.id) if component.id else None
     while node is not None:
-        if isinstance(node, K.Pane) and (b := binding_for(node.bindings, key)) is not None:
+        if isinstance(node, (K.Pane, K.Static)) and (b := binding_for(getattr(node, "bindings", ()), key)) is not None:
             return b
         node = up.get(id(node))
     return None
+
+
+class LiveBindings:
+    """A presenter's `BINDINGS` that follow its state: the class reads every row, an instance the live ones.
+
+    `BINDINGS = KY.LiveBindings(rows)`: `Presenter.binding_live(action)` says whether a row's action is live now (the
+    world screen's DM keys only in the DM view), so the router, the footer, the keys screen and the adapter's
+    check_action() (all reading the instance's BINDINGS) follow it, as Textual's check_action() does.
+    """
+
+    def __init__(self, rows: Iterable[Binding]) -> None:
+        """The rows, in order."""
+        self.rows = tuple(rows)
+
+    def __get__(self, obj: object, cls: type | None = None) -> tuple[Binding, ...]:
+        """Every row (on the class), else the rows whose action the presenter has live now."""
+        if obj is None:
+            return self.rows
+        live = obj.binding_live  # type: ignore[attr-defined]
+        return tuple(b for b in self.rows if live(parse_action(b.action)[0]))
+
+    def __iter__(self) -> Iterator[Binding]:
+        """Every row (the descriptor read off a class's __dict__ is a table too)."""
+        return iter(self.rows)
+
+    def __len__(self) -> int:
+        """How many rows."""
+        return len(self.rows)
+
+    def __getitem__(self, k: int | slice) -> Binding | tuple[Binding, ...]:
+        """A row, or a slice of the rows."""
+        return self.rows[k]
 
 
 class Skip(Exception):  # noqa: N818  Textual's name for it is SkipAction

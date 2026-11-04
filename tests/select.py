@@ -84,17 +84,11 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_campaign_tournament_parity.py", frozenset({FIGHT})),  # the runs' cells against Textual's
     ("tests/loop_scripts.py", frozenset({FIGHT})),  # the runs' flows on the harness, the world's Textual loop
     ("tests/test_world_screens.py", frozenset({FIGHT})),
-    ("tests/test_rest_screens.py", frozenset({FIGHT})),
-    ("tests/test_peace_screens.py", frozenset({FIGHT})),
-    ("tests/test_money_screens.py", frozenset({FIGHT})),
-    ("tests/test_road_screens.py", frozenset({FIGHT})),
     ("tests/test_trade_screens.py", frozenset({FIGHT})),
-    ("tests/test_npcs_screens.py", frozenset({FIGHT})),
-    ("tests/test_roam_screens.py", frozenset({FIGHT})),
-    ("tests/test_arcs_screens.py", frozenset({FIGHT})),
     ("tests/test_dm_screens.py", frozenset({FIGHT})),
-    ("tests/test_night_screens.py", frozenset({FIGHT})),
-    ("tests/test_saves_screens.py", frozenset({FIGHT})),
+    ("tests/test_world_adapter.py", frozenset({FIGHT})),  # the world's screens under the adapter
+    ("tests/test_world_parity.py", frozenset({FIGHT})),  # the world's cells against Textual's
+    ("tests/test_world_counts.py", frozenset({FIGHT})),  # it collects the world's tui_fight tests
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
     ("tests/test_presenters.py", frozenset({FIGHT})),  # the behaviours' parity with Textual, the adapter

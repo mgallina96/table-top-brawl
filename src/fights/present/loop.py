@@ -4,11 +4,10 @@ In the terminal `fights.ui.fight.start.menu()` runs one app after another. A bro
 `PlayLoop` is that loop as a program: it opens on the start menu (StartMenu's home); when the menu exits with a
 `Choice`, the host asks `next(choice)` for what follows: a new fight (its setup, then its map picker and placement,
 which the fight presenter opens itself), the scenario picker (then, once its slots are filled, the scenario's fight)
-or a fight folder's resume; a tournament or a campaign (new, or a folder resumed) is a flow of its own
-(`TournamentFlow`, `CampaignFlow`), which the loop hands over to until it gives None. When that ends (the fight's
-ctrl+q, a run quit, or a setup error) the menu comes back with its resume list read again and the error, if any, on
-its message line, as `menu()` shows it. What the web can't play yet (a world, a chronicle) the menu refuses as it did
-("<what> isn't in the web version yet").
+or a fight folder's resume; a tournament, a campaign or a world (new, or a folder resumed) is a flow of its
+own (`TournamentFlow`, `CampaignFlow`, `WorldFlow`), which the loop hands over to until it gives None. When that ends
+(the fight's ctrl+q, a run quit, or a setup error) the menu comes back with its resume list read again and the
+error, if any, on its message line, as `menu()` shows it. Since web-world nothing of the menu is refused.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ from fights.present.presenter import Presenter, Program
 from fights.present.scenario import ScenarioProgram
 from fights.present.start import runs as RN
 from fights.present.start import screens as PS
+from fights.present.world import loop as WL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -83,12 +83,14 @@ def errors_raised(p: argparse.ArgumentParser) -> Iterator[None]:
 def run_flow_for(
     p: argparse.ArgumentParser, args: argparse.Namespace, *, later: argparse.ArgumentParser | None = None
 ) -> Program | None:
-    """The flow of the tournament or campaign `args` name (or resume), its state started; None: neither.
+    """The flow of the world, tournament or campaign `args` name (or resume), its state started; None: none of them.
 
     The errors are `p.error()`'s (the command line's exit, or under errors_raised() the menu's note). A new campaign's
     state starts after its party picker: an `--auto` name that isn't a party fighter is then `later`'s error (None:
     the run just ends).
     """
+    if WL.is_world(args):
+        return WL.world_flow_for(p, args, later=later)
     kind = FS.run_kind(args)
     if kind == "campaign":
         if args.campaign:
@@ -123,13 +125,9 @@ class PlayLoop(Program):
         self.flow: Program | None = None  # the tournament's or campaign's flow being played (stage RUN)
 
     # ------------------------------------------------------------------ the menu
-    def playable(self, choice: RN.Choice) -> str | None:
-        """What `choice` opens that the web can't play yet (its name in NOT_HERE), else None."""
-        if choice.kind in {RN.FIGHT, RN.SCENARIO, RN.TOURNAMENT, RN.CAMPAIGN}:
-            return None
-        if choice.kind == RN.RESUME and FS.web_elsewhere(choice_args(self.args, choice)) is None:
-            return None
-        return PS.LEAVING.get(choice.kind, choice.kind)
+    def playable(self, choice: RN.Choice) -> str | None:  # noqa: ARG002  the menu's refuse hook
+        """What `choice` opens that the web can't play: nothing any more (web-world brought the worlds)."""
+        return None
 
     def first(self) -> Presenter:
         """The start menu's home (its resume list read now, the last note on its message line)."""
@@ -212,7 +210,7 @@ class PlayLoop(Program):
         if choice.kind == RN.RESUME:
             with contextlib.suppress(SystemExit):
                 SET.activate(SET.for_run(choice.path))  # in the run's own setting
-        if FS.run_kind(run) is not None:
+        if FS.run_kind(run) is not None or WL.is_world(run):
             return self.run_of(run)
         return self.setup_of(lambda run: FS.fight_setup(self.p, run))
 

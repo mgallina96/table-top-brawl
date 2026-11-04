@@ -94,6 +94,8 @@ class View:
 
     def render(self):
         thing = self._part() or self._comp()
+        if isinstance(thing, K.Pane) and len(thing.body) == 1 and isinstance(thing.body[0], K.Static):
+            thing = thing.body[0]  # a bordered text drawn as a pane around it (the world screen's info)
         if isinstance(thing, K.Checkbox):
             return Text(f"[{'x' if thing.value else ' '}] {thing.label}")
         if hasattr(thing, "render") and callable(thing.render):
@@ -283,6 +285,8 @@ def query(owner, kind) -> list[View]:
 
     A `.name` selector: the components whose id starts with it (the keys screen's `.keygroup`).
     """
+    if isinstance(kind, str) and kind.startswith("#"):  # an id: its view, when it is drawn
+        return [View(owner, kind[1:])] if K.find(owner.view(), kind[1:]) is not None else []
     if isinstance(kind, str) and kind.startswith("."):
         return [View(owner, c.id) for c in K.walk(owner.view()) if c.id and c.id.startswith(kind[1:])]
     want = KINDS.get(getattr(kind, "__name__", str(kind)))

@@ -1,9 +1,11 @@
 """Worlds on the fight screen: the world screen (WorldApp), a place's fight (PlaceApp), the loop between them and the
 start menu's worlds and chronicles, from the chronicles and fight-screen specs.
 
-Every app the loop opens runs through test_campaign_screens' `scripted()`: App.run() becomes a headless run_test()
-driven by the next script. The world is the fixtures' Ashford; a chronicle is started by the engine in tmp_path's
-logs folder and walked there with its commands, then resumed through fight.main()."""
+Every app the loop opens runs on the presenter harness through loop_scripts' `world_scripted()`: App.run() of a
+PresenterApp runs its program in a Harness driven by the next script (the world screen, the place's StepFight, the
+party picker are the scripts' `app`). The adapter's tests (`tui_fight`: the first look, the start menu's New world)
+run the apps in Textual. The world is the fixtures' Ashford; a chronicle is started by the engine in tmp_path's logs
+folder and walked there with its commands, then resumed through fight.main()."""
 
 from __future__ import annotations
 
@@ -18,10 +20,9 @@ from fights.ui.fight import campaign as FC
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import world as FW
-from test_campaign_screens import argv, pick, scripted, text_of, win_step
-from tui import press, settled, until
-
-pytestmark = pytest.mark.tui_fight
+from fights.present.scenario import Slots
+from fight_harness import settled
+from loop_scripts import argv, pick, press, scripted, text_of, until, win_step, world_scripted
 
 ASHFORD = paths.DATA / "worlds" / "ashford.json"
 AIDA = {"sheet": "fighters/aida_grassi.json"}
@@ -51,6 +52,7 @@ def map_lines(app) -> list[str]:
     return text_of(app, "#worldmap").split("\n")
 
 
+
 def cell_text(app, x: int, y: int) -> str:
     return map_lines(app)[y][2 * x : 2 * x + 2]
 
@@ -62,12 +64,13 @@ async def quit_app(app, pilot):
 # =========================================================================== the world screen
 
 
+@pytest.mark.tui_fight
 def test_the_first_look(monkeypatch, tmp_path):
     shown = {}
 
     async def look(app, pilot):
         await settled(pilot)
-        shown["info"] = text_of(app, "#worldinfo")
+        shown["info"] = text_of(app, "#worldinfotext")
         shown["party"] = cell_text(app, 4, 6)
         shown["near"] = cell_text(app, 6, 6)
         shown["far"] = cell_text(app, 7, 6)
@@ -97,7 +100,7 @@ def test_the_dm_looks(monkeypatch, tmp_path):
         shown["entries"] = text_of(app, "#entries")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert "To town" not in shown["before"]  # not seen yet
@@ -122,7 +125,7 @@ def test_moving_with_the_cursor_and_undo(monkeypatch, tmp_path):
         shown["far"] = app.message
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [go])
+    world_scripted(monkeypatch, [go])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["moved"][0] == [6, 6] and "Day 8, day" in shown["moved"][1]
@@ -139,7 +142,7 @@ def test_resuming_on_the_town(monkeypatch, tmp_path):
         shown["party"] = cell_text(app, 3, 2)
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert "Ashford Town" in shown["info"] and "at 3,2" in shown["info"] and shown["party"] == "@@"
@@ -154,7 +157,7 @@ def test_winning_the_anchor_and_done_is_done(monkeypatch, tmp_path):
 
     async def enter(app, pilot):
         await press(pilot, "e")
-        await until(pilot, lambda: isinstance(app.screen, F.SlotScreen))
+        await until(pilot, lambda: isinstance(app.screen, Slots))
         await settled(pilot)
         await press(pilot, "enter")
 
@@ -164,7 +167,7 @@ def test_winning_the_anchor_and_done_is_done(monkeypatch, tmp_path):
         shown["again"] = app.message
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [enter, win_step, back])
+    seen = world_scripted(monkeypatch, [enter, win_step, back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp]
@@ -180,7 +183,7 @@ def test_quit_mid_fight(monkeypatch, tmp_path):
 
     async def enter(app, pilot):
         await press(pilot, "e")
-        await until(pilot, lambda: isinstance(app.screen, F.SlotScreen))
+        await until(pilot, lambda: isinstance(app.screen, Slots))
         await settled(pilot)
         await press(pilot, "enter")
 
@@ -189,20 +192,19 @@ def test_quit_mid_fight(monkeypatch, tmp_path):
         app.save_settings()
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [enter, leave])
+    world_scripted(monkeypatch, [enter, leave])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert W.Chronicle.load(chron.folder).state["current"]["place"] == "anchor"
 
     async def resumed(app, pilot):
         shown["round"] = app.round_no
-        shown["kind"] = type(app)
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [resumed])
+    seen = world_scripted(monkeypatch, [resumed])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert shown["kind"] is FW.PlaceApp and shown["round"] == 3
+    assert type(seen[0]) is FW.PlaceApp and shown["round"] == 3
 
 
 def test_nobody_left(monkeypatch, tmp_path):
@@ -217,7 +219,7 @@ def test_nobody_left(monkeypatch, tmp_path):
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert "No one is left to go on." in shown["info"]
@@ -226,6 +228,7 @@ def test_nobody_left(monkeypatch, tmp_path):
 # =========================================================================== the start menu
 
 
+@pytest.mark.tui_fight
 def test_starting_a_world(monkeypatch, tmp_path):
     shown = {}
 

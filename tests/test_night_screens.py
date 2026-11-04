@@ -17,11 +17,12 @@ from fights.engine import resolve as R
 from fights.engine import world as W
 from fights.ui.fight import peace as FP
 from tavern import TAVERN, VINCE, at_the_npc_tavern, at_the_tavern, tavern_world
-from test_campaign_screens import argv, scripted
+from loop_scripts import argv, world_scripted
 from test_peace_screens import BARMAN, BOUNCER, BY_THE_BAR, BY_THE_BOUNCER, no_rolls, quit_app, walk, walk_in
-from tui import press, settled, until
+from fight_harness import press, settled, until
+from fights.present.world.peace import Talk
+from fights.present.scenario import Slots
 
-pytestmark = pytest.mark.tui_fight
 
 AIDA = "aida_grassi"
 FOLDER = "2026-11-03_231500_chronicle"
@@ -37,7 +38,7 @@ def night_door(tmp_path, *, clock: int = 31) -> W.Chronicle:
 
 
 def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts) -> list:
-    seen = scripted(monkeypatch, [walk_in, *scripts])
+    seen = world_scripted(monkeypatch, [walk_in, *scripts])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     return seen
@@ -80,7 +81,7 @@ def test_woken_by_a_word(monkeypatch, tmp_path):
         no_rolls(app)
         await walk(app, pilot, AIDA, BY_THE_BAR)
         await press(pilot, "y")
-        await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen), what="the greeting")
+        await until(pilot, lambda: isinstance(app.screen, Talk), what="the greeting")
         shown["greeting"] = app.screen.greeting["text"]
         shown["awake"] = not R.st(app.by_id(BARMAN)).get("asleep") and not R.has(app.by_id(BARMAN), "prone")
         await press(pilot, "escape")
@@ -105,7 +106,7 @@ def test_the_wake_in_the_chronicle(monkeypatch, tmp_path):
         no_rolls(app)
         await walk(app, pilot, AIDA, BY_THE_BAR)
         await press(pilot, "y")
-        await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen), what="the greeting")
+        await until(pilot, lambda: isinstance(app.screen, Talk), what="the greeting")
         await press(pilot, "escape")
         await settled(pilot)
         await quit_app(app, pilot)
@@ -159,7 +160,7 @@ def test_resumed_in_the_night(monkeypatch, tmp_path):
         shown["peace"] = app.in_peace
         await quit_app(app, pilot)
 
-    scripted(monkeypatch, [back])
+    world_scripted(monkeypatch, [back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["asleep"] and shown["peace"]
@@ -180,7 +181,7 @@ def test_closed_for_the_night_on_the_screen(monkeypatch, tmp_path):
         shown["notes"] = list(notes)
         shown["screen"] = type(app.screen).__name__
         await press(pilot, "y")
-        await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen), what="the talk screen")
+        await until(pilot, lambda: isinstance(app.screen, Talk), what="the talk screen")
         ol = app.screen.query_one("#talkchoices")
         shown["sale"] = next(
             (str(o.prompt), o.disabled)
@@ -202,7 +203,7 @@ def test_a_night_in_the_alley(monkeypatch, tmp_path):
 
     async def enter(app, pilot):
         await press(pilot, "e")
-        await until(pilot, lambda: isinstance(app.screen, F.SlotScreen))
+        await until(pilot, lambda: isinstance(app.screen, Slots))
         await settled(pilot)
         await press(pilot, "enter")
 
@@ -210,7 +211,7 @@ def test_a_night_in_the_alley(monkeypatch, tmp_path):
         shown["env"] = set(app.session.state.env)
         await quit_app(app, pilot)
 
-    scripted(monkeypatch, [enter, look])
+    world_scripted(monkeypatch, [enter, look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert R.DARK in shown["env"]

@@ -113,7 +113,7 @@ implementers at `-n 8` at most).
 | 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts. **Done (2026-11-03)**: `fights.present.map` (the drawing, `MapState`, `describe_cell()`), `MapView` a shell over it, the kit's `Map`, protocol 1.1 (`play`, the mouse's modifiers), the replay viewer's map interactive and animated, held to Textual by `tests/test_map_parity.py`; the look signed off (2026-11-03, after the fix of punctuation keys in the browser: `<` `>` `[` `]` reached no binding); key to paint over budget on the VM, to measure again on the Windows machine (see "Wave 3: the numbers") | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
 | 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5. Done 2026-11-04: on presenters, in the browser (`fight --web --tournament`, `--campaign`, the menu's) | 4 |
-| 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app; the last of wave 5: no start-menu choice left "not in the web version yet", `web-fight`'s compatibility layer (`HOOKS`, `FIGHT_STATE`) deleted | 4, `web-campaign-tournament` |
+| 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app; the last of wave 5: no start-menu choice left "not in the web version yet", `web-fight`'s compatibility layer (`HOOKS`, `FIGHT_STATE`) deleted. Done 2026-11-04 (wave 5b): on presenters, in the browser (`fight --web --world`, `--resume` of a chronicle, `--dm` on its own server, the menu's worlds), table play over the server; `HOOKS` / `FIGHT_STATE` left (only FightApp's dialogs hook now) | 4, `web-campaign-tournament` |
 | 6 | `web-editor-records` | The editor shell (tree, folders, generated forms, the JSON tab, the checks pane, New / Copy / Delete, saving), actions, sheets, creatures, objects, step lists | 2 |
 | 7a | `web-editor-maps` | Maps (painter, palette and legend panel, layer and level bars, legend dialog), tilesets; the kit and context the map side needs (`Map`'s `bindings` and `fit`, `Sized`, `scroll_to()`, `Input`'s options, an option's tooltip) | 3, 6 |
 | 7b | `web-editor-scenarios` | Scenarios (placer, entries, briefing, rating), tournaments, campaigns, worlds (placer, groups, NPCs, arcs), the map picker; the `Native` slot and the hooks removed; the editor's parity row closed | 7a |
@@ -135,8 +135,8 @@ implementers at `-n 8` at most).
 | fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); the map picker, placement, sides, roster, keys screen, scenario picker and slot screen (part 4) | every screen's cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03); part 3's dialogs signed off (2026-11-03); part 4's pairs (16 to 23) to sign off | yes: the tests on the harness, counted per screen (fight 375 to 366 + 13 tui, map picker 10 to 10 + 1, placement 12 to 12 + 1, scenario screens 14 to 12 + 3, free fight 4 to 6 + 1; docs/dev/testing.md) | yes (a turn, and the scenario screens to the fight, in Chromium) | see "Wave 4" |
 | campaign, party | the party picker, the campaign screen, a step (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page (.scratch/web-campaign-tournament/parity.html) to sign off | yes (12 to 14 + 2 tui; docs/dev/testing.md) | yes (a campaign in Chromium) | see "Wave 5" |
 | tournament, match | the bracket, a match (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page to sign off | yes (50 to 50 + 4 tui) | yes (a cup in Chromium) | see "Wave 5" |
-| world, place, peace, trade, talk, journal, saves | | | | | |
-| DM view, DM app | | | | | |
+| world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | cells equal Textual's (test_world_parity: the world screen at three sizes, its dialogs, a peaceful place); the six world shots unchanged; the side-by-side page (.scratch/web-world/parity.html) pending sign-off | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
+| DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | cells equal Textual's (the DM view, the menu, the form with its select open, the DM app with the party in a place); the side-by-side page pending sign-off | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
 | editor: records | actions, fighters, creatures (wave 6 part 4); objects, folders: no | actions, fighters, creatures: cells equal Textual's (test_editor_parity); the side-by-side page signed off (2026-11-03) | partly (`tests/test_editor_presenter.py`) | yes (`tests/test_web_editor.py`) | see wave 6 |
 | editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | | | | | |
 
@@ -303,6 +303,27 @@ Start-ups are faster than Textual's in the browser. The host's share of a key on
 under the 30 ms the fight's map takes; the key-to-paint rows in Chromium (28-30 ms at p95) are over the one-frame
 budget by the client's two frames (keydown to the frame after the patch), as for the fight's list move. A new screen
 (the match, the slot screen) is a whole view: timed to its paint at a frame's grain. No test asserts these.
+
+## Wave 5b: the numbers (web-world, 2026-11-04)
+
+`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers uv run python tests/bench_ui.py -n 10 --world` on this VM (4 CPUs),
+160x45, a chronicle of Ashford (Aida Grassi, Pete Rammer), median / p95 in ms:
+
+| Row | Textual (headless, to the last write) | web host (Session) | Chromium (to the paint) |
+| --- | --- | --- | --- |
+| the world screen's start-up | 273 / 514 | 13.2 / 21.0 | 122 / 220 |
+| a cursor move (`right`) | 10.7 / 15.7 | 19.0 / 26.2 | 29.8 / 42.7 |
+| a move (Enter) | 49.6 / 56.1 | 13.0 / 21.2 | 31.1 / 31.8 |
+| the trade panel (`r`) | 188 / 259 | 47.1 / 69.3 | 71.6 / 78.9 (to the view's paint) |
+| `D` (the DM view) | 98.0 / 180 | 17.1 / 27.3 | 35.0 / 50.4 |
+| a peaceful place's start-up | 366 / 577 | 29.8 / 43.9 | not measured |
+| a step in peace (`Y`) | 97.7 / 106 | 21.1 / 29.3 | not measured |
+
+The start-ups, the move, `D` and the trade panel are faster than Textual's. The host's share of a key stays under
+the 30 ms the fight's map takes at p95 but for the trade panel (a new view: 69 ms, the layout of a dialog over the
+whole world screen). The cursor move is the one row over one frame in Chromium (42.7 ms at p95, Textual 15.7): the
+world map is one `Static` whose whole text is drawn again per move (the patch carries two rows, the drawing doesn't
+skip the rest); a cached map text per cursor is the fix to try. No test asserts these.
 
 ## Open questions for the spike (closed 2026-11-03)
 

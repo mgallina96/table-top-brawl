@@ -2,9 +2,9 @@
 
 `LoadSaves` lists a chronicle's saves (SV.list_saves()): Enter asks and pops with the save's id (the caller loads
 it), `d` asks and deletes a named save, Esc pops with None; `refusal` says why loading is refused now (the DM is at
-the table). `Sure` asks a question: `y` pops with True, `n` or Esc with False. The world screen and a chronicle's
-places still open the native screens of `fights.ui.fight.saves` (until `web-world`), built on the same `save_row()`
-and engine calls, so the two lists can't differ.
+the table). `Sure` asks a question: `y` pops with True, `n` or Esc with False. `NameSave` asks a named save's
+name; `SaveKeys` is the save keys' mixin of the world screen and a chronicle's places (F5, F9, ctrl+s, ctrl+l:
+`SAVE_BINDINGS`).
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from fights.present.presenter import Presenter
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from fights.present.presenter import Context
 
 DIALOG = {"align": "center middle"}  # a dialog's screen: its box in the middle
 LOAD_BOX = {
@@ -171,3 +173,131 @@ class LoadSaves(Presenter):
         """Esc: nothing loaded."""
         if self.ctx is not None:
             self.ctx.pop(None)
+
+
+# ---------------------------------------------------------------------------- the save keys (web-world)
+
+LOAD = "load"  # what a screen of the play loop ends with to load a save: (LOAD, save id)
+LOADED = "loaded"  # what the world screen ends with when a save loaded elsewhere put the party in a place
+SAVES_GROUP = "Saves"  # the keys screen's group of the save keys
+SAVE_BINDINGS: tuple[KY.Binding, ...] = (
+    KY.Binding("f5", "quick_save", "Quick-save", show=False),
+    KY.Binding("f9", "quick_load", "Quick-load", show=False),
+    KY.Binding("ctrl+s", "save_as", "Save as (a name)", show=False),
+    KY.Binding("ctrl+l", "load_screen", "Load a save", show=False),
+)
+
+
+def load_command(result: object) -> str | None:
+    """The save id when a screen of the play loop ended with (LOAD, id), else None."""
+    if isinstance(result, tuple) and len(result) == 2 and result[0] == LOAD:  # noqa: PLR2004  (LOAD, id)
+        return str(result[1])
+    return None
+
+
+def with_saves(
+    groups: list[tuple[str, list[tuple[str, str]]]], display: Callable[[KY.Binding], str] = KY.key_display
+) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The keys screen's groups with the save keys' group after General (else first)."""
+    at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
+    return [*groups[:at], (SAVES_GROUP, KY.binding_rows(SAVE_BINDINGS, display)), *groups[at:]]
+
+
+class NameSave(Presenter):
+    """A named save's name: Enter saves under it (pops with the name), Esc saves nothing (None)."""
+
+    HELP_GROUP = "Save as"
+    MODAL = True
+    BINDINGS = (KY.Binding("escape", "cancel", "Save nothing"),)
+    FIELD = "savename"
+
+    def __init__(self) -> None:
+        """The field, empty and focused."""
+        super().__init__()
+        self.focused = self.FIELD
+
+    def view(self) -> K.Root:
+        """The heading and the name field in a box."""
+        box = K.Column(
+            K.Static(Text("Save as: a name for this save", style="bold"), id="nameheading"),
+            K.Input(value=self.values.get(self.FIELD, ""), placeholder="before the docks", id=self.FIELD),
+            id="namebox",
+            style=SURE_BOX,
+        )
+        return K.Root(box, style=DIALOG)
+
+    def on_submitted(self, event: EV.Submitted) -> None:
+        """Enter: the name (an empty one saves nothing)."""
+        if self.ctx is not None:
+            self.ctx.pop(event.value.strip() or None)
+
+    def leave_field(self) -> None:
+        """Esc in the field: nothing saved (Textual's field doesn't take Esc: the screen's binding does)."""
+        self.action_cancel()
+
+    def action_cancel(self) -> None:
+        """Esc: nothing saved."""
+        if self.ctx is not None:
+            self.ctx.pop(None)
+
+
+class SaveKeys:
+    """The save keys of a chronicle's presenter (SAVE_BINDINGS in its BINDINGS); the presenter gives the hooks."""
+
+    ctx: Context | None
+
+    def save_folder(self) -> Path:
+        """The chronicle's folder."""
+        raise NotImplementedError
+
+    def save_world(self) -> dict | None:
+        """The chronicle's world (the names of its maps in a save's meta)."""
+        return None
+
+    def save_say(self, text: str) -> None:
+        """A line where the screen says things."""
+        raise NotImplementedError
+
+    def before_save(self) -> None:
+        """What the screen writes before its chronicle is copied (a fight: its settings)."""
+
+    def load_refusal(self) -> str | None:
+        """Why the players can't load now (the DM is at the table), or None."""
+        return SV.load_refusal(self.save_folder())
+
+    def load_save(self, sid: str) -> None:
+        """Load the save `sid`: by default the screen ends with (LOAD, sid) and the play loop loads it."""
+        if self.ctx is not None:
+            self.ctx.exit((LOAD, sid))
+
+    def save_now(self, kind: str, name: str | None = None) -> dict:
+        """Save the chronicle as a save of `kind` (`name`: a named save's) and say so; the save's meta."""
+        self.before_save()
+        meta = SV.save(self.save_folder(), kind, name, world=self.save_world())
+        self.save_say(SV.saved_words(meta))
+        return meta
+
+    def action_quick_save(self) -> None:
+        """F5: the quick-save slot overwritten."""
+        self.save_now(SV.QUICK)
+
+    def action_save_as(self) -> None:
+        """ctrl+s: a name asked, then a named save."""
+        if self.ctx is not None:
+            self.ctx.push(NameSave(), lambda name: self.save_now(SV.NAMED, str(name)) if name else None)
+
+    def action_quick_load(self) -> None:
+        """F9: the quick-save loaded ("no quick-save yet" without one; refused while a DM is at the table)."""
+        if (why := self.load_refusal()) is not None:
+            self.save_say(why)
+            return
+        if SV.find(self.save_folder(), SV.QUICK_ID) is None:
+            self.save_say(SV.NO_QUICK)
+            return
+        self.load_save(SV.QUICK_ID)
+
+    def action_load_screen(self) -> None:
+        """ctrl+l: the Load screen; the save picked there loaded."""
+        if self.ctx is not None:
+            screen = LoadSaves(self.save_folder(), self.load_refusal)
+            self.ctx.push(screen, lambda sid: self.load_save(str(sid)) if sid else None)

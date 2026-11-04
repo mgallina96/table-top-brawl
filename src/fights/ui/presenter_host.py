@@ -11,12 +11,16 @@ touched (a value the widget already has is never set back). `PresenterApp` runs 
 
 from __future__ import annotations
 
+import contextlib
+import os
+import subprocess
+import sys
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
 from textual import events
 from textual.actions import SkipAction
-from textual.app import App
+from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
@@ -47,12 +51,13 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import layout as L
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.present.watch import REFRESH, Watches, call_worker
 from fights.ui.mapview import MapView
 from fights.ui.ticks import Tick, TickList
 from fights.ui.widgets import SelectableLog, Selector
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
 
     from textual.timer import Timer
     from textual.widget import Widget
@@ -150,6 +155,35 @@ def pane_titles(root: K.Root) -> dict[str, tuple[str, str]]:
 
 SCOPED = "scoped"  # the screen's action a pane's own binding runs: the presenter's action, by name
 _PANE_CLASSES: dict[tuple[bool, tuple], type[Widget]] = {}
+_STATIC_CLASSES: dict[tuple[bool, tuple], type[Static]] = {}
+
+
+def static_class(c: K.Static) -> type[Static]:
+    """The Static a static is drawn as: Textual's, or one that takes the focus (`can_focus`) with its own bindings."""
+    key = (c.can_focus, tuple(c.bindings))
+    if key == (False, ()):
+        return Static
+    if key not in _STATIC_CLASSES:
+        bindings = [textual_binding(b, f"screen.{SCOPED}({b.action!r})") for b in c.bindings]
+        name = f"FocusStatic{len(_STATIC_CLASSES)}"
+        attrs = {"BINDINGS": bindings, "can_focus": c.can_focus, "__module__": __name__, "__qualname__": name}
+        _STATIC_CLASSES[key] = type(name, (Static,), attrs)
+    return _STATIC_CLASSES[key]
+
+
+def launch_editor(app: App, argv: Sequence[str]) -> bool:
+    """The editor run as a child process with `argv`: the app suspended until it exits (True), or, where the terminal
+    can't suspend, in a console of its own while the app goes on (False).
+    """  # noqa: D205  the summary is one sentence over two lines
+    cmd = [sys.executable, "-m", "fights.editor", *argv]
+    try:
+        with app.suspend():
+            subprocess.run(cmd, check=False)  # noqa: S603  our own editor, our own arguments
+    except SuspendNotSupported:
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if os.name == "nt" else 0
+        subprocess.Popen(cmd, creationflags=flags)  # noqa: S603  our own editor, our own arguments
+        return False
+    return True
 
 
 def pane_class(c: K.Pane) -> type[Widget]:
@@ -178,6 +212,9 @@ class TextualContext:
         """The context of `screen`."""
         self.screen = screen
         self.timers: dict[str, Timer] = {}
+        self.workers: dict[str, int] = {}  # each worker name's generation (a newer one stops the older)
+        self.watches = Watches()
+        self.looking: Timer | None = None  # the look at the watched files every REFRESH second
 
     def push(self, presenter: Presenter, on_result: Callable[[object], None] | str | None = None) -> None:
         """Push `presenter`'s screen; its answer goes to `on_result`, then this screen redraws."""
@@ -238,13 +275,44 @@ class TextualContext:
         before the end.
         """
         host = self.screen
+        gen = self.workers[name] = self.workers.get(name, 0) + 1
         work = fn
         if progress:
 
-            def work() -> object:
-                return fn(lambda value: host.app.call_from_thread(host.deliver, EV.WorkerProgress(name, value)))
+            def stopped() -> bool:
+                return self.workers.get(name) != gen or not host.is_attached or not host.app.is_running  # type: ignore[attr-defined]
 
-        host.run_worker(work, name=name, thread=True, exit_on_error=False)
+            def post(value: object) -> None:
+                if not stopped():
+                    with contextlib.suppress(RuntimeError):  # the app is gone
+                        host.app.call_from_thread(host.deliver, EV.WorkerProgress(name, value))
+
+            def work() -> object:
+                return call_worker(fn, post, stopped)
+
+        host.run_worker(work, name=name, thread=True, exit_on_error=False, group=name, exclusive=progress)  # type: ignore[attr-defined]
+
+    def watch(self, paths: Iterable[str], name: str) -> None:
+        """Watch `paths` as `name`: looked at every REFRESH second on the app's clock (ManualTimers holds it)."""
+        self.watches.watch(paths, name)
+        if self.looking is None:
+            self.looking = self.screen.app.set_interval(REFRESH, self.look)
+
+    def unwatch(self, name: str) -> None:
+        """Stop watching `name`'s files."""
+        self.watches.unwatch(name)
+
+    def look(self) -> None:
+        """The watched files looked at: a FilesChanged for each name whose files changed."""
+        host = self.screen
+        if not host.is_attached:  # type: ignore[attr-defined]
+            return
+        for name in self.watches.look():
+            host.deliver(EV.FilesChanged(name))
+
+    def launch(self, argv: Sequence[str]) -> bool:
+        """The editor with the app suspended (launch_editor(): a console of its own where it can't suspend)."""
+        return launch_editor(self.screen.app, argv)
 
     def copy(self, text: str) -> None:
         """`text` to the terminal's clipboard (App.copy_to_clipboard)."""
@@ -312,7 +380,7 @@ class PresenterHost:
         elif isinstance(c, K.Selector):
             w = PresenterSelector(self, c)
         elif isinstance(c, K.Static):
-            w = Static(c.text, id=c.id, classes=c.classes)
+            w = static_class(c)(c.text, id=c.id, classes=c.classes)
         elif isinstance(c, K.Log):
             w = PresenterLog(c)
         elif isinstance(c, K.Button):
@@ -525,10 +593,10 @@ class PresenterHost:
             self.deliver(EV.Changed(wid, ev.value))
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
-        """Enter in a field: the key to the presenter (its binding for Enter answers it, as on the web host)."""
-        if self.known(ev.input) is not None:
+        """Enter in a field: Submitted (the presenter's own Enter binding by default, as on the web host)."""
+        if (wid := self.known(ev.input)) is not None:
             ev.stop()
-            self.deliver(EV.Key("enter"))
+            self.deliver(EV.Submitted(wid, ev.value))
 
     def action_scoped(self, action: str) -> None:
         """A pane's own binding (pane_class()): the presenter runs `action`, then the view is drawn again."""
@@ -687,6 +755,10 @@ class PresenterHost:
         self.sync_header(new)
         self.last = new
         self.sync_focus()
+        live = tuple(b.action for b in self.presenter.BINDINGS)  # a presenter's live bindings (KY.LiveBindings)
+        if live != getattr(self, "live_bindings", live):
+            self.refresh_bindings()  # type: ignore[attr-defined]  # the footer asks check_action() again
+        self.live_bindings = live
 
     def sync_focus(self) -> None:
         """Focus the presenter's focused component when the widget focused is another.

@@ -29,9 +29,9 @@ next SHALL be refused, and the writer SHALL refresh and check its command again.
 
 ### Requirement: The world's screens run on presenters, as before
 
-The world screen, the DM app, the journal, the tend screen, the trade panel with its count and partner screens, the
-talk screen, the DM menu and form, the save keys, the save-as name, the Load screen and its question, a place's fight
-and a peaceful place SHALL run on presenters through the Textual adapter, with every key, message, log line, file
+These screens SHALL run on presenters through the Textual adapter: the world screen, the DM app, the journal, the
+tend screen, the trade panel with its count and partner screens, the talk screen, the DM menu and form, the save keys,
+the save-as name, the Load screen and its question, a place's fight and a peaceful place, with every key, message, log line, file
 written and result of the `chronicles`, `peace-mode`, `trade`, `dialogue`, `save-games`, `dm-tools`, `world-rest`,
 `world-roads` and `world-encounters` requirements unchanged. `WorldApp`, `DMApp`, `PlaceApp` and `PeaceApp` SHALL keep
 their constructors, `run()`, `ready` and the attributes other modules read, and `play()` its signature. The manual's

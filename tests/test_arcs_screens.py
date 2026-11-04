@@ -14,10 +14,10 @@ from fights import fight as F
 from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
-from test_campaign_screens import argv, scripted, text_of
-from tui import press, until
+from loop_scripts import argv, text_of, world_scripted
+from fight_harness import press, until
+from fights.present.scenario import Slots
 
-pytestmark = pytest.mark.tui_fight
 
 
 def chronicle(tmp_path, arc: dict) -> W.Chronicle:
@@ -48,7 +48,7 @@ def test_looking_it_up(monkeypatch, tmp_path):
         shown["dm"] = str(app.screen.query_one("#journaltext").render())
         await press(pilot, "escape", "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     journal = shown["journal"]
@@ -68,12 +68,12 @@ def test_a_step_at_a_peaceful_place_opens_the_slot_screen(monkeypatch, tmp_path)
 
     async def look(app, pilot):
         await press(pilot, "e")
-        await until(pilot, lambda: isinstance(app.screen, F.SlotScreen), what="the slot screen")
+        await until(pilot, lambda: isinstance(app.screen, Slots), what="the slot screen")
         shown["screen"] = type(app.screen).__name__
         await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
-    assert shown["screen"] == "SlotScreen"
+    assert shown["screen"] == "Slots"

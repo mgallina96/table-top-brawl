@@ -643,15 +643,25 @@ and placement; the scenario picker and its slots; the fight); quitting the fight
 Resume list read again, and a fight that can't start (a saved fight already over) says why on the menu's message
 line. New tournament, New campaign and Resume of their folders open the bracket, or the party picker and the
 campaign screen, in the same tab too; quitting the run (ctrl+q on the bracket, the campaign screen or a fight, Esc on
-the party picker) brings the menu back. Worlds (new or resumed) and the DM aren't in the browser yet: choosing one
-says so ("New world isn't in the web version yet: run `uv run fight` for it") and leaves the menu as it was.
+the party picker) brings the menu back. New world and Resume of a chronicle (and `l` on one: its Load screen, the
+save loaded, then the chronicle resumed) play the party picker, the world screen, its places and their fights in the
+tab; ctrl+q on the world screen brings the menu back. Every choice of the menu plays in the browser.
 
 - It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...).
 - **A tournament or a campaign in the browser.** `fight --web --tournament NAME`, `--campaign NAME` and `--resume`
   of a tournament's or a campaign's folder play the run in the tab: the bracket and its matches, or the party picker,
   the campaign screen and its steps, with `fight`'s options as in the terminal; an unknown file or an `--auto` name
-  that isn't a participant is the same error, before anything is served. `--world`, `--dm` and a chronicle's folder
-  print "<what> isn't in the web version yet: run `uv run fight` for it" and exit with status 1.
+  that isn't a participant is the same error, before anything is served.
+- **A world in the browser.** `fight --web --world NAME` plays the party picker, then a new chronicle's world screen,
+  its places and their fights in the tab, as `fight --world` does in the terminal; `--resume` of a chronicle's folder
+  (with `--auto`) opens its world screen or the place in progress. The save keys (`F5`, `F9`, `ctrl+s`, `ctrl+l`) work
+  in the tab, the browser's own action for them (reloading, saving the page, the address bar) prevented. Each tab of
+  a resumed chronicle plays that chronicle: tabs and devices on one server, several servers and terminals sit at one
+  table, each move on the others' screens within a second ([The DM app](dm.md#the-dm-app-a-second-terminal)).
+- **The DM app in the browser.** `fight --web --dm DIR` serves the DM app of the chronicle in `DIR` on a server of
+  its own (its own port, and its own token with `--lan`, so the players' address never opens it): every tab on it is
+  the DM app ("Brawl · DM"). Its heartbeat is kept while a tab is connected; a closed tab frees the players' `D` a
+  minute later, as a closed terminal does, and stopping the server (ctrl+c) removes it.
 - **A fight in the browser.** Given something to play, `fight --web` plays that fight in the tab instead of opening
   the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` (its slot screen first
   for the slots the sheets given don't fill), with `fight`'s other options (`--map`, `--place`, `--zone`,
@@ -660,9 +670,6 @@ says so ("New world isn't in the web version yet: run `uv run fight` for it") an
   screens) are the terminal's, cell for cell, with their keys and the mouse (a click on the map, the selectors'
   halves, the log's text selected and copied with ctrl+c; `s` copies the summary to the browser's clipboard); ctrl+q
   ends it. Each new tab starts a fight of its own (a new fight folder).
-- With `--tournament`, `--campaign`, `--world`, `--dm`, or `--resume` of a tournament's, campaign's or chronicle's
-  folder, `fight --web` prints "<what> isn't in the web version yet: run `uv run fight` for it" and exits with
-  status 1.
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.
 - `--lan` lets other devices on your network open it: the printed address carries a token, and a page without it is
@@ -677,6 +684,9 @@ uv run fight --web
 uv run fight --web --port 8766 --no-browser
 uv run fight --web --lan --logs data/logs
 uv run fight --web "Aida Grassi" "Zoie Ross" --map "Night Alley" --auto-place --seed 3
+uv run fight --web --world Ashford
+uv run fight --web --resume data/logs/2026-11-02_201500_chronicle
+uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle
 ```
 
 ## The editor in the browser

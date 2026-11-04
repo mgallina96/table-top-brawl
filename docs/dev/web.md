@@ -70,8 +70,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   of its own (`TournamentFlow`, `CampaignFlow`: `run_flow_for()`), which the loop hands over to (`PlayLoop.run_of()`)
   and asks on every exit until it gives None, its app-level keys taken on at each screen (the party picker has the
   "Party picker" ctrl+q and `?`, the others their own); a setup error, or one a flow raises later (a campaign's
-  `--auto` name), is the menu's note. A choice it can't play yet (a world, a chronicle: `PlayLoop.playable()`, the
-  menu's `refuse`) says "<what> isn't in the web version yet: run `uv run fight` for it" (a warning) and stays. `StartMenu(only_menu=True)` (`server.start_menu()`) is the
+  `--auto` name), is the menu's note. A world (new, or a chronicle resumed) is `WorldFlow` (`fights.present.world.loop`), handed over to
+  the same way; since `web-world` the loop refuses nothing (`PlayLoop.playable()` answers None). `StartMenu(only_menu=True)` (`server.start_menu()`) is the
   menu alone, for a host with no loop. The loop's app-level keys follow where it is: the menu's ctrl+q quits the
   program, a fight's closes the fight (its own binding) and brings the menu back.
 - **`fight --web` with a fight** (`web-fight`): `run_web()` builds the fight's setup once from the command line
@@ -79,12 +79,39 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   gets that setup, every other tab a new one (its own fight folder), so two tabs never share a session. A scenario
   with slots left serves `ScenarioFight` (its slot screen, then the fight; `SlotsToFill` from `web_setup()`). A
   tournament or a campaign serves its flow (`serve_flow()`; each further tab a new run, a new folder; a resumed
-  folder is resumed by every tab, as two terminals would). A world, the DM or a chronicle prints the not-here-yet
-  line and exits 1.
+  folder is resumed by every tab, as two terminals would). A world or a chronicle's folder serves its
+  `WorldFlow` the same way (each tab of a chronicle sits at its table); `--dm DIR` serves `DMProgram` on a server
+  of its own (`serve_dm()`).
 - **An unattended tournament with no tab** goes on: a web session runs while the server does, so an all-AI
   tournament with auto-play on keeps playing its matches (the countdown and the match's return are the session's
   timers) after its tab is closed, as a terminal left open does; a tab that reconnects sees it where it got to. The fight's
   ctrl+q is its own `close_fight` (the log file closed, the round written to narration.txt), not the hosts' `quit`.
+
+## Table play (web-world)
+
+- **A session per tab, nothing shared but the files.** Each tab runs its own program with its own `Chronicle` on the
+  folder, as each terminal does; sessions meet only through `chronicle.commands` (under its lock and `seq` check),
+  `chronicle.state`, the heartbeat `chronicle.dm` and the saves. So a session that writes can't leave another's
+  state half-made, and terminals and tabs mix at one table.
+- **The watch.** A presenter watches files through its context (`ctx.watch(paths, name)`: `fights.present.watch`'s
+  `Watches`, a file's size and mtime). Each session looks at its watched files after each of its events
+  (`Session.look()`); the server's `ChronicleWatch` (`src/fights/web/watch.py`) then has every other session look at
+  once and sends a frame to those that changed (another tab's move on the next frame), and looks for all sessions
+  once a second (`tick()`) for writers in other processes. The world screen reads the log only when it changed.
+- **The DM's server.** `fight --web --dm DIR` is a server of its own (its own port and LAN token): the players never
+  see the DM's address, with no role in the protocol. `DMWorld` beats the heartbeat while its session has a tab:
+  the server sends `Attached(False)` when the session's last tab goes and `Attached(True)` when one comes
+  (`Session.tab_attached()`), and calls `server_stopped()` on every session's program when it stops (the heartbeat
+  removed).
+- **`E` on the web host**: a tab can't be suspended. `WebContext.launch()` starts the editor in a console of its own
+  on Windows (False: not waited for) and elsewhere starts nothing (None): the world screen says the command and
+  copies it (`ctx.copy()`). The `"world"` watch reads the world again once saved.
+- What bit: a worker started from `view()` (the danger overlay, as `draw()` started it in Textual) never starts on
+  the harness, which draws only when asked: the world screen starts it after every event (`after_event()`). Esc in
+  a field moves the focus to its pane in the kit's router (the start app's rule), but a dialog whose field has no
+  pane of its own (the save-as name, the count, the DM form) goes back with Esc in Textual: their presenters'
+  `leave_field()` runs their Esc action. A styled `Row`, `Column` or `Static` needs an id for the adapter's
+  stylesheet (the DM form's lines, the trade panel's columns).
 
 ## The map (web-mapview)
 

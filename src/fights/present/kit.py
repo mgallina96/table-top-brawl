@@ -209,9 +209,20 @@ class Pane(Component):
 
 @dataclass
 class Static(Component):
-    """Text: Rich `Text`, or a plain string (read as Textual markup, as a Static reads it)."""
+    """Text: Rich `Text`, or a plain string (read as Textual markup, as a Static reads it).
+
+    `can_focus`: it takes the focus (a Static subclass with `can_focus=True`, the world map); `bindings`: keys.Binding
+    rows that act while it has the focus (the widget's own BINDINGS: the world map's arrows).
+    """
 
     text: Text | str = ""
+    can_focus: bool = False
+    bindings: tuple = ()
+
+    @property
+    def focusable(self) -> bool:
+        """A static takes the focus only when it says so."""
+        return self.can_focus
 
 
 SELECTOR_STYLE = {  # the fight screen's `Selector { ... }`

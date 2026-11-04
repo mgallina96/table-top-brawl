@@ -1,8 +1,9 @@
 """The DM on the fight screen (dm-tools): the DM menu, the overlays, editing the world during play, the DM app.
 
-From the dm-tools and world-encounters specs' scenarios. The world screen (WorldApp) and the DM app (DMApp) run
-headless on a chronicle of the fixtures' Ashford in tmp_path, their timers in the test's hand (ManualTimers: a
-refresh is `poll()`). The other terminal is never a second app: it is a second Chronicle on the same folder, appending
+From the dm-tools and world-encounters specs' scenarios. The world screen (WorldApp) and the DM app (DMApp) run on
+the presenter harness (their programs: WorldScreen, DMWorld) on a chronicle of the fixtures' Ashford in tmp_path,
+the harness's clock in the test's hand (`timers.advance(FW.REFRESH)`: the watched files looked at). Two adapter tests
+(`tui_fight`) run the apps in Textual: the DM form's select and tick, and `fight --dm`. The other terminal is never a second app: it is a second Chronicle on the same folder, appending
 through the chronicle's lock as the other process would (a fake second writer). The editor is a fake launcher that
 rewrites the world file; the danger ratings are a fake rater.
 """
@@ -22,24 +23,47 @@ from fights.engine import npcs as NP
 from fights.engine import world as W
 from fights.ui.fight import dm as FD
 from fights.ui.fight import world as FW
-from test_campaign_screens import party_lines, text_of
+from loop_scripts import text_of
+from test_campaign_screens import party_lines
 from test_worlds import ASHFORD, start, to_town, walk
-from tui import ManualTimers, press, settled, until
+import fight_harness as FH
+import tui as TUI
+from fight_harness import press, settled, until
+from fights.present.world.screen import DMWorld
+from present import Harness
+from fights.present.world.dm import DMMenu
+from fights.present.world.dm import DMForm
 
-pytestmark = pytest.mark.tui_fight
 
 SIZE = (180, 56)
 AIDA_ID = "aida_grassi"
 
 
-def run(app, monkeypatch, script) -> None:
-    """`app` headless, its timers held (ManualTimers), driven by `script(app, pilot, timers)`; quit after."""
-    timers = ManualTimers(app, monkeypatch)
+def run(app, monkeypatch, script) -> None:  # noqa: ARG001  the Textual run's signature
+    """`app`'s program on the harness, driven by `script(presenter, pilot, timers)` (the harness's clock)."""
+    h = Harness(app.program, SIZE)
+    presenter = h.presenter
+    presenter.harness = h
+    FH.CURRENT["harness"] = h
+    pilot = FH.HarnessPilot(presenter, h)
+
+    async def go():
+        await settled(pilot)
+        await script(presenter, pilot, FH.ManualTimers(presenter))
+
+    asyncio.run(go())
+    if isinstance(presenter, DMWorld):
+        presenter.leave()  # the app's unmount: the heartbeat goes with it
+
+
+def run_textual(app, monkeypatch, script) -> None:
+    """`app` headless in Textual, its timers held (tests/tui.py's ManualTimers), driven by `script(app, pilot, timers)`."""
+    timers = TUI.ManualTimers(app, monkeypatch)
 
     async def go():
         async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready, what="the world screen")
-            await settled(pilot)
+            await TUI.until(pilot, lambda: app.ready, what="the world screen")
+            await TUI.settled(pilot)
             await script(app, pilot, timers)
 
     asyncio.run(go())
@@ -80,12 +104,12 @@ def test_through_the_menu(tmp_path, monkeypatch):
         assert len(app.screen_stack) == 1  # nothing outside the DM view
         await dm_view(app, pilot)
         await press(pilot, "M")
-        assert isinstance(app.screen, FD.DMMenuScreen)
+        assert isinstance(app.screen, DMMenu)
         menu = app.screen.query_one("#dmmenu", OptionList)
         menu.highlighted = next(i for i in range(menu.option_count) if menu.get_option_at_index(i).id == DM.DM_GIVE)
         await press(pilot, "enter")
         form = app.screen
-        assert isinstance(form, FD.DMFormScreen)
+        assert isinstance(form, DMForm)
         assert form.query_one("#dm-fighter", Select).value == AIDA_ID
         form.query_one("#dm-item", Select).value = "painkillers"
         form.query_one("#dm-count", Input).value = "1"
@@ -95,6 +119,35 @@ def test_through_the_menu(tmp_path, monkeypatch):
         await until(pilot, lambda: len(app.screen_stack) == 1, what="the menu to close")
 
     run(FW.WorldApp(chron), monkeypatch, script)
+    assert NP.count_carried(chron.fresh(AIDA_ID), "painkillers") == before + 1
+    assert chron.entries[-1]["op"] == DM.DM_GIVE and chron.entries[-1]["by"] == W.DM
+
+
+@pytest.mark.tui_fight
+def test_through_the_menu_in_textual(tmp_path, monkeypatch):
+    chron = start(tmp_path)
+    before = NP.count_carried(chron.fresh(AIDA_ID), "painkillers")
+
+    async def script(app, pilot, timers):
+        await TUI.press(pilot, "M")
+        assert len(app.screen_stack) == 2  # nothing outside the DM view
+        await TUI.press(pilot, "D")
+        await TUI.press(pilot, "M")
+        assert isinstance(app.screen, FD.DMMenuScreen)
+        menu = app.screen.query_one("#dmmenu", OptionList)
+        menu.highlighted = next(i for i in range(menu.option_count) if menu.get_option_at_index(i).id == DM.DM_GIVE)
+        await TUI.press(pilot, "enter")
+        form = app.screen
+        assert isinstance(form, FD.DMFormScreen)
+        assert form.query_one("#dm-fighter", Select).value == AIDA_ID
+        form.query_one("#dm-item", Select).value = "painkillers"
+        form.query_one("#dm-count", Input).value = "1"
+        await TUI.settled(pilot)
+        form.query_one("#dm-count", Input).focus()
+        await TUI.press(pilot, "enter")
+        await TUI.until(pilot, lambda: len(app.screen_stack) == 2, what="the menu to close")
+
+    run_textual(FW.WorldApp(chron), monkeypatch, script)
     assert NP.count_carried(chron.fresh(AIDA_ID), "painkillers") == before + 1
     assert chron.entries[-1]["op"] == DM.DM_GIVE and chron.entries[-1]["by"] == W.DM
 
@@ -116,7 +169,7 @@ def test_a_refusal_stays_on_the_form(tmp_path, monkeypatch):
         assert "0,0 on town is not a cell to stand on" in text_of(form, "#dmmsg")
         assert app.screen is form
         await press(pilot, "escape")
-        assert isinstance(app.screen, FD.DMMenuScreen)
+        assert isinstance(app.screen, DMMenu)
 
     run(FW.WorldApp(chron), monkeypatch, script)
     assert chron.entries == []
@@ -378,9 +431,10 @@ def test_the_party_is_in_a_fight(tmp_path, monkeypatch):
     run(FW.DMApp(chron), monkeypatch, script)
 
 
+@pytest.mark.tui_fight
 def test_fight_dm_opens_the_dm_app(tmp_path, monkeypatch):
     from fights import fight as F
-    from test_campaign_screens import argv, scripted
+    from loop_scripts import argv, world_scripted
 
     chron = start(tmp_path)
 
@@ -388,7 +442,7 @@ def test_fight_dm_opens_the_dm_app(tmp_path, monkeypatch):
         assert isinstance(app, FW.DMApp)
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [look])
+    seen = world_scripted(monkeypatch, [look], textual=(FW.DMApp,))
     argv(monkeypatch, tmp_path, "--dm", str(chron.folder))
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.DMApp]
