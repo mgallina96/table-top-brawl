@@ -99,7 +99,8 @@ def test_the_moved_modules_load_no_textual():
 
 def test_a_setup_is_what_the_fight_screen_takes(make_char, tmp_path):
     """FightSetup's fields are FightApp's parameters, in order; fight_setup() builds one from a command line."""
-    params = list(inspect.signature(F.FightApp.__init__).parameters)[1:]
+    params = [p for p in list(inspect.signature(F.FightApp.__init__).parameters)[1:]
+              if p not in ("presenter", "presenter_args")]  # a built presenter, a match's or a step's arguments
     assert [f.name for f in dataclasses.fields(FS.FightSetup)] == params
     a, b = make_char("A"), make_char("B")
     p = F.parser()
