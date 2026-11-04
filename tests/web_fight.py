@@ -45,7 +45,7 @@ def dogs_fight(folder: Path) -> Path:
     app = F.FightApp(chars, env, SEED, None, folder, sides=sides, lethal=lethal, auto=(), delay=0, map_path=map_path,
                      zones=zones, tiles="dark", scenario=sc["path"], scenario_name=sc["name"],
                      objectives=OB.defaults(sc), waves=sc["waves"], scenario_state={"refs": refs})
-    (folder / F.SETTINGS).write_text(json.dumps(app.settings(), indent=2), encoding="utf-8")
+    (folder / F.SETTINGS).write_text(json.dumps(app.fight.settings(), indent=2), encoding="utf-8")
     by_name = {c["name"]: c for c in session.chars}
     aida, zoie = by_name["Aida Grassi"], by_name["Zoie Ross"]
     dogs = [R.fid(c) for c in session.chars if c not in (aida, zoie)]

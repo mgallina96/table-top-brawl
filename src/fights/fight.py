@@ -57,7 +57,7 @@ from rich.style import Style
 from rich.text import Text
 from textual import events
 from textual.actions import SkipAction
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
@@ -264,6 +264,7 @@ from fights.ui.fight.keys import FIGHT_PANELS
 from fights.present import events as EV_P
 from fights.present.fight import screens as FD
 from fights.present.fight.screen import FightPresenter
+from fights.present import keys as KY
 from fights.present import layout as L
 from fights.present.presenter import KeysPresenter, Presenter, Program
 from fights.ui.presenter_host import (
@@ -345,6 +346,7 @@ from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_r
 from fights.ui.ticks import Tick  # re-exported: F.Tick (the sides screen's AI boxes)
 
 if TYPE_CHECKING:
+    from textual.app import App
     from fights.engine.events import Outcome
     from collections.abc import Callable, Iterable, Sequence
 
@@ -474,6 +476,17 @@ class SpawnScreen(FightDialog):
     BINDINGS: ClassVar[list[BindingType]] = dialog_bindings(FD.Spawn)  # the key reference's rows
 
 
+DIALOGS: dict[type[Presenter], type[PresenterModal]] = {
+    FD.Placement: PlacementScreen,
+    FD.MapPick: MapPickScreen,
+    FD.Sides: SidesScreen,
+    FD.RosterDialog: RosterScreen,
+    FD.TargetPick: TargetScreen,
+    FD.SceneTags: EnvScreen,
+    FD.Spawn: SpawnScreen,
+}  # the fight's dialogs' screen classes (FightApp.screen_of())
+
+
 def dialog_screen(base: type[PresenterModal], presenter: Presenter) -> PresenterModal:
     """`presenter`'s screen in FightApp: a class of `base`'s (TargetScreen, ...) with its bindings and its CSS.
 
@@ -564,9 +577,6 @@ SelectOverlay:focus { border: none; }
 #logpane:focus-within { background-tint: $foreground 5%; }
 """  # what FightApp's CSS gave every screen (its dialogs' lists and selectors); the fight screen's own is the view's
 
-# the presenter's names FightApp keeps as Textual's (or its own), never forwarded
-APP_OWN = frozenset({"BINDINGS", "HELP_GROUP", "PANELS", "action_keys", "focused", "on_timer", "handle", "press"})
-
 
 class FightScreen(PresenterScreen):
     """FightPresenter drawn in FightApp: no bindings of its own (the app's answer the keys, as before)."""
@@ -635,11 +645,11 @@ class _OneFight(Program):
 class FightApp(PresenterApp):
     """The fight screen in Textual: FightPresenter (fights.present.fight.screen) drawn by the Textual adapter.
 
-    The presenter holds the fight (FightLogic's state and areas); FightApp forwards them (`app.board`, `app.over = ...`,
-    `app.begin_turn()`: FIGHT_STATE, and any name of the presenter's), keeps the fight's Textual bindings (KEY_GROUPS,
-    as before: an owner's own BINDINGS and check_action() join them) and the dialogs (ModalScreens). A subclass app (a
-    tournament's match, a campaign's step, a place) overrides FightLogic's methods on the app as before: the presenter
-    calls those overrides (its hooks, fight_hooks()), and an override's super() reaches the presenter's own.
+    The presenter (`app.fight`) holds the fight: its state, its areas and every override (a match's, a step's, a
+    place's are their presenters'). FightApp keeps the fight's Textual bindings (KEY_GROUPS, as before: an owner's own
+    BINDINGS and check_action() join them), the theme's tileset, the clipboard of a selection and the dialogs'
+    screens: the presenter pushes its dialogs through its context (`ctx.push()`, as on the web host), and
+    screen_of() draws each with its screen class (DIALOGS).
     """
 
     PANELS = FIGHT_PANELS  # the panel keys (ui/fight/keys.py); the bindings are in KEY_GROUPS
@@ -682,15 +692,11 @@ class FightApp(PresenterApp):
     ) -> None:
         """Set up the fight of `chars` (the sheets loaded), with the options of the command line (FightSetup's).
 
-        `presenter`: a fight presenter built already (a flow's match or step), drawn as it is, the app's hooks given
-        to it; else one of `PRESENTER` is built from the arguments, with `presenter_args` (a match's, a step's).
+        `presenter`: a fight presenter built already (a flow's match or step), drawn as it is; else one of
+        `PRESENTER` is built from the arguments, with `presenter_args` (a match's, a step's).
         """
         self._redraw_due = False
         if presenter is not None:
-            for name, fn in fight_hooks(self).items():
-                setattr(presenter, name, fn)
-            for name, value in owner_data(type(self)).items():
-                setattr(presenter, name, value)
             self.adopt(presenter)
             return
         setup = FightSetup(
@@ -721,10 +727,7 @@ class FightApp(PresenterApp):
             waves=waves,
             scenario_state=scenario_state,
         )
-        fight = self.PRESENTER(
-            setup, hooks=fight_hooks(self), owner_data=owner_data(type(self)), **(presenter_args or {})
-        )
-        self.adopt(fight)
+        self.adopt(self.PRESENTER(setup, **(presenter_args or {})))
 
     def adopt(self, fight: FightPresenter) -> None:
         """The app drawing `fight`: its motions frame by frame on the app's timers, its titles read as markup."""
@@ -732,29 +735,6 @@ class FightApp(PresenterApp):
         fight.markup_titles = True  # Textual reads the border titles' markup, as it did
         super().__init__(_OneFight(fight))
         self.fight = fight
-
-    # ------------------------------------------------------------------ the presenter's state, forwarded
-    def __getattr__(self, name: str) -> object:
-        """A name the app hasn't: the fight presenter's (its state and areas)."""
-        fight = self.__dict__.get("fight")
-        if fight is None or name.startswith("__"):
-            raise AttributeError(name)
-        try:
-            got = getattr(fight, name)
-        except AttributeError:
-            msg = f"{type(self).__name__!r} object has no attribute {name!r}"
-            raise AttributeError(msg) from None
-        self.redraw_soon()  # an area reached from outside (app.actions.set_target(...)) may change what is shown
-        return got
-
-    def __setattr__(self, name: str, value: object) -> None:
-        """A name of the presenter's state goes to the presenter (and the screen is drawn again); others to the app."""
-        fight = self.__dict__.get("fight")
-        if fight is not None and name in vars(fight) and name not in APP_OWN and not hasattr(App, name):
-            setattr(fight, name, value)
-            self.redraw_soon()
-            return
-        super().__setattr__(name, value)
 
     @property
     def ready(self) -> bool:
@@ -784,16 +764,6 @@ class FightApp(PresenterApp):
             self.redraw_soon()
 
     @property
-    def maps(self) -> list | None:
-        """The map picker's maps (FightLogic.map_catalog; None: no picker)."""
-        return self.fight.map_catalog
-
-    @maps.setter
-    def maps(self, value: list | None) -> None:
-        """The map picker's maps."""
-        self.fight.map_catalog = value
-
-    @property
     def fight_screen(self) -> FightScreen | None:
         """The screen drawing the fight (None before it is up)."""
         return next((s for s in self.screen_stack if isinstance(s, FightScreen)), None)
@@ -803,7 +773,15 @@ class FightApp(PresenterApp):
         return self.fight_screen or super()._get_dom_base()
 
     def screen_of(self, presenter: Presenter) -> Screen:
-        """A dialog the fight's presenter pushes (a peaceful place's talk, trade, saves) with its registered screen."""
+        """A dialog the fight's presenter pushes through its context, drawn with its screen class.
+
+        The fight's own dialogs (DIALOGS: placement, the map picker, the sides ...) as a class of their base's, their
+        first view at the screen's size; any other with its registered screen (a peaceful place's talk, trade, saves).
+        """
+        base = next((DIALOGS[cls] for cls in type(presenter).__mro__ if cls in DIALOGS), None)
+        if base is not None:
+            presenter.handle(EV_P.Resized(self.size.width, self.size.height))  # its first view at the screen's size
+            return dialog_screen(base, presenter)
         return drawn_screen(presenter) or super().screen_of(presenter)
 
     def dialog_open(self) -> bool:
@@ -844,7 +822,7 @@ class FightApp(PresenterApp):
         event.prevent_default()
         self.title = "Brawl"
         self.pick_tiles()  # no argument: at the start
-        if not self.tiles:
+        if not self.fight.tiles:
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
         self.fight.size = tuple(self.size)
         attrs = {"CSS": stylesheet(self.fight.view(), "FightScreen"), "__module__": __name__}
@@ -856,14 +834,15 @@ class FightApp(PresenterApp):
         The tileset: --tiles, else `light` on a light theme and `dark` otherwise (again when the theme changes;
         the sides' colors are given out again from its palette).
         """
-        if self.tiles:
+        fight = self.fight
+        if fight.tiles:
             return
         ts = load_tileset("dark" if self.current_theme.dark else "light")
-        if ts is not self.tileset:
-            self.tileset = ts
-            self.side_colors.clear()
+        if ts is not fight.tileset:
+            fight.tileset = ts
+            fight.side_colors.clear()
             if _:  # the theme changed (the signal's callback), not the start
-                self.board.refresh_map()
+                fight.board.refresh_map()
 
     def on_unmount(self) -> None:
         """The app closes: the round in progress goes to the narration log, the log file is closed."""
@@ -887,7 +866,7 @@ class FightApp(PresenterApp):
         before the screen gets it, and again when it bubbles back up: by then nothing plays).
         """
         if isinstance(event, (events.Key, events.MouseDown)) and "fight" in self.__dict__:
-            self.board.input_seen()
+            self.fight.board.input_seen()
             self.redraw_soon()
         await super().on_event(event)
 
@@ -911,143 +890,32 @@ class FightApp(PresenterApp):
             self.screen.clear_selection()
             self.fight.text_selected["log"] = ""
 
-    # ------------------------------------------------------------------ the dialogs (the presenter's hooks)
-    def after_dialog(self, done: Callable[..., None]) -> Callable[..., None]:
-        """`done` for a dialog's result, then the fight screen drawn (the result changed the fight)."""
 
-        def answered(*value: object) -> None:
-            done(*value)
-            self.redrawn()
+def _fight_action(name: str) -> Callable[..., None]:
+    """The app's action `name` of a KEY_GROUPS binding: the presenter's `action_<name>`, then the screen drawn.
 
-        return answered
-
-    def push_dialog(self, base: type[PresenterModal], dialog: Presenter, done: Callable[..., None]) -> None:
-        """The fight dialog `dialog` drawn as a `base` screen; `done(its answer)`, then the fight drawn again."""
-        dialog.handle(EV_P.Resized(self.size.width, self.size.height))  # its first view at the screen's size
-        self.push_screen(dialog_screen(base, dialog), self.after_dialog(done))
-
-    def open_map_pick(self, done: Callable[[str | None], None]) -> None:
-        """The map picker (MapPickScreen), then `done(the map picked)`."""
-        self.push_dialog(MapPickScreen, FD.MapPick(self.fight, self.maps or [], self.maps_folder), done)
-
-    def open_placement(self, ids: list[str], done: Callable[[], None], *, entry: bool = False) -> None:
-        """The placement screen (PlacementScreen) for `ids`, then `done()`."""
-        self.push_dialog(PlacementScreen, FD.Placement(self.fight, ids, entry=entry), lambda _: done())
-
-    def open_scene_tags(self, done: Callable[[str | None], None]) -> None:
-        """The scene tags dialog (EnvScreen)."""
-        self.push_dialog(EnvScreen, FD.SceneTags(self.env_text, self.grid.get("tags") or ()), done)
-
-    def open_target_pick(self, done: Callable[[str | None], None]) -> None:
-        """The target list (TargetScreen)."""
-        self.push_dialog(TargetScreen, FD.TargetPick(self.actions.target_items(), self.target_id), done)
-
-    def open_sides(self, done: Callable[[], None], sides: FD.Sides | None = None) -> None:
-        """The sides screen (SidesScreen) of `sides` (None: the fight's, nothing locked), then `done()`."""
-        self.push_dialog(SidesScreen, sides or FD.Sides(self.fight), lambda _: done())
-
-    def open_spawn(self) -> None:
-        """The add-object screen (SpawnScreen)."""
-        self.push_dialog(SpawnScreen, FD.Spawn(self.fight), lambda _: None)
-
-    def open_roster(self) -> None:
-        """The roster screen (RosterScreen)."""
-        self.push_dialog(RosterScreen, FD.RosterDialog(self.fight), lambda _: None)
-
-
-def _forwarded(name: str, impl: object) -> object:
-    """FightApp's forwarder of the presenter's `name`: the presenter's class's own implementation, then a redraw.
-
-    An owner's override's super() lands here, so it reaches the presenter's own code (a MatchFight's, a StepFight's
-    override, else FightPresenter's), not the override again.
+    The fight's bindings stay the app's (an owner's BINDINGS and check_action() join them, the key reference reads
+    them); each runs on `app.fight`. A presenter's `Skip` is Textual's SkipAction (the key goes on to the next).
     """
-    if isinstance(impl, property):
 
-        def get(self: FightApp) -> object:
-            self.redraw_soon()  # what it gives (an area) may be acted on
-            return getattr(type(self.fight), name).fget(self.fight)
-
-        def put(self: FightApp, value: object) -> None:
-            getattr(type(self.fight), name).fset(self.fight, value)
-            self.redraw_soon()
-
-        return property(get, put if impl.fset is not None else None, doc=impl.__doc__)
-
-    def forward(self: FightApp, *args: object, **kw: object) -> object:
-        out = getattr(type(self.fight), name)(self.fight, *args, **kw)
+    def act(self: FightApp, *args: object) -> None:
+        try:
+            getattr(self.fight, f"action_{name}")(*args)
+        except KY.Skip:
+            raise SkipAction from None
         self.redrawn()
-        return out
 
-    forward.__name__ = forward.__qualname__ = name
-    forward.__doc__ = getattr(impl, "__doc__", None)
-    return forward
-
-
-FORWARD_MORE = (
-    "close",
-    "not_here",
-    "action_close_fight",
-    "action_copy_log",
-    "key_rows",
-    "action_focus_pane",
-    "action_home_pane",
-    "open_map_pick",
-)
+    act.__name__ = act.__qualname__ = f"action_{name}"
+    act.__doc__ = f"The fight's `{name}`: FightPresenter's action_{name}()."
+    return act
 
 
-def _forward_names() -> dict[str, object]:
-    """The presenter's names FightApp forwards: FightLogic's methods and properties, and the presenter's few more."""
-    names = {**vars(FightLogic), **{n: vars(FightPresenter)[n] for n in FORWARD_MORE}}
-    return {
-        n: _forwarded(n, v if isinstance(v, property) else getattr(FightPresenter, n))
-        for n, v in names.items()
-        if not n.startswith("__")
-        and n not in APP_OWN
-        and n not in vars(FightApp)
-        and (callable(v) or isinstance(v, property))
-    }
-
-
-FORWARDERS = _forward_names()
-for _name, _fn in FORWARDERS.items():
-    setattr(FightApp, _name, _fn)
-HOOKABLE = tuple(
-    n
-    for n, v in {**vars(FightLogic), **{n: vars(FightPresenter)[n] for n in FORWARD_MORE}}.items()
-    if callable(v) and not n.startswith("__") and n not in APP_OWN
-)
-FIGHT_STATE = frozenset(FORWARDERS)  # the names FightApp forwards to its presenter (its state: any instance name too)
-HOOK_DATA = ("OUTCOME_HINT",)  # the class data an owner may set for the presenter to read
-
-
-MORE_FORWARDERS: dict[str, object] = {}  # the forwarders of a presenter subclass's own hooks (StepFight.HOOKS)
-
-
-def forward_hooks(cls: type[FightApp]) -> None:
-    """`cls` forwards its presenter class's own HOOKS (StepFight's `record_step` ...): an override's super() lands."""
-    for name in getattr(cls.PRESENTER, "HOOKS", ()):
-        fn = _forwarded(name, getattr(cls.PRESENTER, name))
-        MORE_FORWARDERS[name] = fn
-        setattr(cls, name, fn)
-
-
-def fight_hooks(app: FightApp) -> dict[str, Callable[..., object]]:
-    """The presenter's methods that `app`'s class defines: its hooks, called by the presenter instead of its own.
-
-    FightApp's dialogs, a subclass app's overrides (of FightLogic's names and of its presenter class's HOOKS), a
-    test's patch (FightPresenter's `hooks`).
-    """
-    out = {}
-    for name in (*HOOKABLE, *getattr(type(app).PRESENTER, "HOOKS", ())):
-        own = next((k.__dict__[name] for k in type(app).__mro__ if name in k.__dict__), None)
-        if own is not None and own is not FORWARDERS.get(name) and own is not MORE_FORWARDERS.get(name):
-            out[name] = getattr(app, name)
-    return out
-
-
-def owner_data(cls: type) -> dict[str, object]:
-    """The class data of HOOK_DATA a subclass app sets (a match's OUTCOME_HINT), for the presenter."""
-    return {n: getattr(cls, n) for n in HOOK_DATA if hasattr(cls, n)}
+FIGHT_ACTIONS = tuple(
+    dict.fromkeys(KY.parse_action(b.action)[0] for _, group in FK.KEY_GROUPS for b in group)
+)  # the actions of the fight's bindings
+for _name in FIGHT_ACTIONS:
+    if not hasattr(FightApp, f"action_{_name}"):
+        setattr(FightApp, f"action_{_name}", _fight_action(_name))
 
 
 # ---------------------------------------------------------------------------- scenarios

@@ -158,7 +158,7 @@ def test_the_big_map_and_the_strip(make_char):
             assert len(app.notes) == before + 1 and "isn't shown" in app.notes[-1][0]
 
     app = TextualApp(chars, "", None, map_path=WAREHOUSE)
-    app.dice = ScriptedDice({"initiative": always(5)})
+    app.fight.dice = ScriptedDice({"initiative": always(5)})
     textual_run(app, t, size=(200, 55))
 
 

@@ -111,6 +111,8 @@ class Do:
         result = self.fn(app)
         if asyncio.iscoroutine(result):
             await result
+        if isinstance(app, F.FightApp):
+            app.redrawn()  # what `fn` did to the fight's presenter, drawn
         await settled(pilot, timeout=30)
 
 
@@ -128,28 +130,34 @@ class Turns:
         for _ in range(self.n):
             await until(pilot, lambda: users_turn(app), timeout=60, what="the user's turn")
             await settled(pilot, timeout=30)
-            before = app.turn_no
+            before = fight_of(app).turn_no
             await pilot.press("i")
             await settled(pilot, timeout=30)
             await pilot.press("x")
             await until(
                 pilot,
-                lambda before=before: users_turn(app) and app.turn_no > before,
+                lambda before=before: users_turn(app) and fight_of(app).turn_no > before,
                 timeout=60,
                 what="the user's next turn",
             )
         await settled(pilot, timeout=30)
 
 
+def fight_of(app: App) -> F.FightPresenter:
+    """The fight presenter a fight's app draws (`app.fight`)."""
+    return app.fight  # type: ignore[attr-defined]
+
+
 def users_turn(app: F.FightApp) -> bool:
     """A turn the user plays, with no AI pick or auto turn pending."""
+    fight = fight_of(app)
     return (
-        bool(app.order)
-        and app.turn_no > 0
-        and not app.over
-        and not app.thinking
-        and app.auto_timer is None
-        and app.actor["name"] not in app.auto
+        bool(fight.order)
+        and fight.turn_no > 0
+        and not fight.over
+        and not fight.thinking
+        and fight.auto_timer is None
+        and fight.actor["name"] not in fight.auto
     )
 
 
@@ -343,10 +351,11 @@ def peace_place(work: Path) -> F.FightApp:
 
 def walk_to_the_bar(app: F.FightApp) -> None:
     """In peace: Aida Grassi walks up to the barman, Zoie Ross to a booth."""
-    app.select_party(app.by_name("Zoie Ross")["_id"])
-    app.walk((6, 3))
-    app.select_party(app.by_name("Aida Grassi")["_id"])
-    app.walk((12, 3))
+    fight = fight_of(app)
+    fight.select_party(fight.by_name("Zoie Ross")["_id"])
+    fight.walk((6, 3))
+    fight.select_party(fight.by_name("Aida Grassi")["_id"])
+    fight.walk((12, 3))
 
 
 def start_menu(work: Path) -> FS.StartApp:
@@ -653,7 +662,7 @@ def tile(name: str) -> Callable[[E.EditorApp], None]:
 def cursor_east(app: F.FightApp) -> None:
     """Put the focused map's cursor on the reachable cell farthest east (the actor's row first)."""
     view = app.query_one("#map", F.MapView)
-    y0 = R.st(app.actor)["position"][1]
+    y0 = R.st(fight_of(app).actor)["position"][1]
     view.cursor = max(view.shade, key=lambda c: (c[0], -abs(c[1] - y0)))
     view.reveal(view.cursor)
     view.redraw()
@@ -664,17 +673,18 @@ def next_to_the_target(app: F.FightApp) -> None:
 
     The destination on the free cell next to the selected target nearest the actor (none when next to them already).
     """
-    t = app.selected_target()
-    tp, here = R.position(t), R.position(app.actor)
+    fight = fight_of(app)
+    t = fight.selected_target()
+    tp, here = R.position(t), R.position(fight.actor)
     if R.cell_dist(here, tp) > 1:
-        cells = [d for d in app.board.shade_cells_for_dest() if R.cell_dist(d, tp) == 1]
-        app.board.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
+        cells = [d for d in fight.board.shade_cells_for_dest() if R.cell_dist(d, tp) == 1]
+        fight.board.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
 
 
 def then_cursor(app: F.FightApp) -> None:
     """Put the focused map's cursor on the second-destination cell farthest from the action cell."""
     view = app.query_one("#map", F.MapView)
-    home = app.board.action_cell(app.selected_action())
+    home = fight_of(app).board.action_cell(fight_of(app).selected_action())
     view.cursor = max(view.shade, key=lambda c: (R.cell_dist(c, home), -c[1], -c[0]))
     view.reveal(view.cursor)
     view.redraw()
@@ -1072,7 +1082,7 @@ RECIPES += [
         "peace",
         "a peaceful place: Harbor County's Lantern in peace, Aida Grassi at the bar by the barman",
         peace_place,
-        steps=[Do(walk_to_the_bar), Wait(lambda app: app.in_peace, "the peace state")],
+        steps=[Do(walk_to_the_bar), Wait(lambda app: fight_of(app).in_peace, "the peace state")],
     ),
     Recipe(
         "trade",
@@ -1080,7 +1090,7 @@ RECIPES += [
         peace_place,
         steps=[
             Do(walk_to_the_bar),
-            Wait(lambda app: app.in_peace, "the peace state"),
+            Wait(lambda app: fight_of(app).in_peace, "the peace state"),
             Press("T"),
             Wait(lambda app: isinstance(app.screen, FTR.TradeScreen), "the trade panel"),
             Press("b", "left"),

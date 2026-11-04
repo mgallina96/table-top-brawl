@@ -144,19 +144,12 @@ class MatchFight(FightPresenter):
     OUTCOME_HINT = "Enter: back to the bracket."
 
     def __init__(
-        self,
-        setup: FS.FightSetup,
-        size: tuple[int, int] = SIZE,
-        *,
-        match: Match,
-        paused: bool = False,
-        hooks: dict[str, Callable[..., object]] | None = None,
-        owner_data: dict[str, object] | None = None,
+        self, setup: FS.FightSetup, size: tuple[int, int] = SIZE, *, match: Match, paused: bool = False
     ) -> None:
         """The fight of `setup` as the tournament match `match`, auto-play paused when `paused`."""
         self.match = match
         self.taken = False  # the player took a participant back from the AI during the match
-        super().__init__(setup, size, hooks=hooks, owner_data=owner_data)
+        super().__init__(setup, size)
         self.auto_paused = paused
         if paused and self.auto:
             self.pending_log.append(PAUSED_NOTE)

@@ -144,7 +144,7 @@ def test_a_run_of_another_setting(monkeypatch, tmp_path, tree):
     async def fight(app, pilot):
         await until(pilot, lambda: app.ready)
         shown["setting"] = SET.active().id
-        shown["folder"] = app.creature_dir
+        shown["folder"] = app.fight.creature_dir
         await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [pick, fight, quit_menu])

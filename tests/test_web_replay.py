@@ -92,9 +92,9 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
     async def go():
         async with app.run_test(size=SIZE) as pilot:
             await start(app, pilot)
-            app.target_id = None
-            app.roster.refresh_roster_text()
-            return app.roster_text
+            app.fight.target_id = None
+            app.fight.roster.refresh_roster_text()
+            return app.fight.roster_text
 
     shown = asyncio.run(go())
     s = session(RP.ReplayData.load(copy))

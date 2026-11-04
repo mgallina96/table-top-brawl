@@ -86,9 +86,9 @@ def test_a_round_at_the_bar(monkeypatch, tmp_path):
         shown["balance"] = str(app.screen.query_one("#tradebal").render())
         await press(pilot, "enter")
         await until(pilot, lambda: not isinstance(app.screen, FTR.TradeScreen))
-        shown["aida"] = names(R.st(app.by_id(AIDA)))
-        shown["barman"] = R.money_carried(R.st(app.by_id(BARMAN)))
-        shown["peace"] = app.in_peace
+        shown["aida"] = names(R.st(app.fight.by_id(AIDA)))
+        shown["barman"] = R.money_carried(R.st(app.fight.by_id(BARMAN)))
+        shown["peace"] = app.fight.in_peace
         await quit_app(app, pilot)
 
     seen = play(monkeypatch, tmp_path, chron, walk_in, buy, textual=True)

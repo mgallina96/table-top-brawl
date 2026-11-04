@@ -548,8 +548,8 @@ def test_a_fight_then_the_menu(monkeypatch, tmp_path):
     async def fight(app, pilot):
         await press(pilot, "escape")
         await until(pilot, lambda: app.ready)
-        await until(pilot, lambda: (app.creature_dir / F.SETTINGS).exists())
-        shown["folder"] = app.creature_dir
+        await until(pilot, lambda: (app.fight.creature_dir / F.SETTINGS).exists())
+        shown["folder"] = app.fight.creature_dir
         await press(pilot, "ctrl+q")
 
     def menu_again(h):

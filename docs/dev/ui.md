@@ -12,25 +12,27 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
   `later()`, `in_worker()`, the dialogs' `open_*()`); the parts (`fights.present.fight.parts`) are what the view
   reads. `FightApp` keeps Textual's side: the fight's Textual bindings (`KEY_GROUPS`, so an owner's `BINDINGS` and
   `check_action()` join them as before), the theme's tileset, the clipboard of a selection, and the dialogs' Textual side:
-  every dialog is a presenter of `fights.present.fight.screens` drawn by the adapter (`push_dialog()`; `FightDialog`
+  every dialog is a presenter of `fights.present.fight.screens` drawn by the adapter (`screen_of()`; `FightDialog`
   draws the fight below after each of the dialog's events), and `KeysScreen` is `KeysPresenter` drawn. `ScenarioApp`
   is a `PresenterApp` over `ScenarioProgram`; `F.SlotScreen(sc, options, given, back=)` is still what a native app
   (a campaign, a world) pushes, and its Enter ends that app with the scenario and the sheets.
-- **The compatibility layer for the subclass apps.** `MatchApp`, `StepApp`, `PlaceApp` and `PeaceApp` (and the
-  tests) still read and write the fight on the app: `FightApp` forwards every `FightLogic` name (`FIGHT_STATE`: a
-  forwarder per method and property, which draws the screen after the call) and any other name the presenter holds
-  (`__getattr__`, `__setattr__`: `app.over = False` lands on the presenter; a name the presenter hasn't stays on the
-  app). A method the app's class defines over one of `FightLogic`'s is a hook (`fight_hooks()`): the presenter is
-  built with it and calls the app's override, whose super() reaches the forwarder and so the presenter's own code
-  (`HOOK_DATA`: the class data an owner sets, `OUTCOME_HINT`). `app.query()` looks in the fight's screen
-  (`_get_dom_base()`), so `query_one("#actions")` is the adapter's list. Pitfalls: a test or a subclass that sets a
-  name the presenter also uses for its own (`timers`, say) writes the presenter's: the presenter's internals have
-  long names (`pending_timers`, `pending_jobs`); a write to a widget the presenter draws (`#act`'s `disabled`) is lost
-  at the next draw, so the subclass apps write the part (`self.part("act").disabled`); "a dialog is up" is
-  `dialog_open()`, not the screen stack's length (the fight's screen is over the default one). A forwarder calls
-  the presenter's class's own implementation (`MatchFight`'s, `StepFight`'s override, else `FightPresenter`'s), so a
-  subclass app's super() reaches it. `FightApp.PRESENTER` is the presenter class an app builds (with
-  `presenter_args`), `FightApp(presenter=...)` draws one built already (a flow's: its hooks are given to it then).
+- **No compatibility layer: the fight is `app.fight`.** `FightApp` and its subclasses (`MatchApp`, `StepApp`,
+  `PlaceApp`, `PeaceApp`) are shells: every override of the fight's logic is a presenter's (`MatchFight`,
+  `StepFight`, `PlaceFight`, `PeaceFight`), and the fight's state is read and written on `app.fight`, never on the
+  app (`app.board` is an AttributeError; `app.over = True` sets an app attribute nobody reads). Each of the fight's
+  Textual bindings (`KEY_GROUPS`) runs the presenter's action of its name (`F.FIGHT_ACTIONS`, generated actions that
+  call `app.fight.action_<name>()` then `redrawn()`; a presenter's `KY.Skip` is Textual's `SkipAction`), so an
+  owner's `BINDINGS` and `check_action()` still join them. The fight's dialogs are pushed by the presenter through
+  its context (`ctx.push()`, as on the web host); `FightApp.screen_of()` draws them with their classes (`F.DIALOGS`,
+  their first view at the screen's size) and any other with its registered screen (`F.DRAWN`). `app.query()` looks in
+  the fight's screen (`_get_dom_base()`), so `query_one("#actions")` is the adapter's list. Pitfalls: a test that
+  changes the presenter from outside an event (`app.fight.actions.set_target(...)`) calls `app.redrawn()` before it
+  looks at the widgets; a test helper shared by the harness and Textual takes the presenter as `fight_of(app)`
+  (`app.fight` for a `FightApp`, the presenter itself on the harness); a write to a widget the presenter draws
+  (`#act`'s `disabled`) is lost at the next draw, so write the part (`app.fight.part("act").disabled`); "a dialog
+  is up" is `dialog_open()`, not the screen stack's length (the fight's screen is over the default one).
+  `FightApp.PRESENTER` is the presenter class an app builds (with `presenter_args`), `FightApp(presenter=...)` draws
+  one built already (a flow's).
 - **The tournament and the campaign are presenters** (`web-campaign-tournament`): the bracket (`Bracket`), a match
   (`MatchFight`), the party picker (`Party`), the campaign screen (`Campaign`) and a step (`StepFight`), their text,
   set-up and flows (`TournamentFlow`, `CampaignFlow`) are in `fights.present.tournament` and

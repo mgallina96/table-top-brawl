@@ -182,7 +182,7 @@ class TestTUI:
         from tui import start as tstart
 
         app = TextualApp(chars, "", None)
-        app.dice = initiative(chars, init)
+        app.fight.dice = initiative(chars, init)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -199,8 +199,9 @@ class TestTUI:
         async def t(app, pilot):
             log = app.query_one("#log", F.SelectableLog)
             log.clear()
-            app.log_line("[A covers up.]", F.SUMMARY_STYLE)
-            app.log_line("second line")
+            app.fight.log_line("[A covers up.]", F.SUMMARY_STYLE)
+            app.fight.log_line("second line")
+            app.redrawn()
             await settled(pilot)
             # drag over the first row of text (inside the border) from its first cell to the end of "covers"
             await pilot.mouse_down(app.query_one("#logpane"), offset=(1, 1))
@@ -226,8 +227,9 @@ class TestTUI:
         async def t(app, pilot):
             log = app.query_one("#log", F.SelectableLog)
             log.clear()
-            app.log_line("short")
-            app.log_line("a much longer second line")
+            app.fight.log_line("short")
+            app.fight.log_line("a much longer second line")
+            app.redrawn()
             await settled(pilot)
             # from past the end of "short" to the start of the next line: used to crash while rendering
             await pilot.mouse_down(app.query_one("#logpane"), offset=(20, 1))

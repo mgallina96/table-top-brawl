@@ -43,19 +43,27 @@ async def walk_in(app, pilot):
     await press(pilot, "e")
 
 
+def fight_of(app):
+    """The peaceful place's presenter: a Textual app's (`app.fight`), or the harness's presenter itself."""
+    return app.fight if isinstance(app, F.FightApp) else app
+
+
 def cell(app, fid: str) -> tuple:
-    return tuple(R.position(app.by_id(fid)))
+    return tuple(R.position(fight_of(app).by_id(fid)))
 
 
 async def walk(app, pilot, fid: str, to: tuple) -> None:
     """In peace: `fid` highlighted, then walked to `to` (Enter on the map, through the board)."""
-    app.select_party(fid)
-    app.board.map_pick(to)
+    fight = fight_of(app)
+    fight.select_party(fid)
+    fight.board.map_pick(to)
+    if fight is not app:
+        app.redrawn()
     await settled(pilot)
 
 
 def no_rolls(app) -> None:
-    app.dice = D.Scripted({})  # any roll in peace fails the test
+    fight_of(app).dice = D.Scripted({})  # any roll in peace fails the test
 
 
 def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts) -> list:
