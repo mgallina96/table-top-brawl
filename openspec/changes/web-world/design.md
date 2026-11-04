@@ -257,3 +257,48 @@ None for data: chronicles, saves, place folders and the heartbeat open in either
   elsewhere (written), always the command, or `E` refused in the browser until the web editor has worlds.
 - **One pass or two**: one change (written), or `web-world` (the world screen, its dialogs, saves, the DM, the table)
   and a `web-places` change (the place fights, peace, talk, trade in peace) once the campaign's step presenter exists.
+
+## What changed in practice
+
+- **`HOOKS` and `FIGHT_STATE` are not deleted** (task 3.3 left open). The world's apps no longer define any
+  FightLogic override (`PlaceApp` and `PeaceApp` are `StepApp`s over `PlaceFight` and `PeaceFight`, whose overrides
+  are the presenters' own), so the hooks a Textual app hands its presenter are FightApp's dialogs alone. Removing
+  the layer whole means FightApp opening its dialogs through `ctx.push()` and every adapter test reading the fight
+  off the presenter instead of the app: a change of the fight screen's adapter, not of the world, left for a
+  follow-up (`test_every_hook_has_an_override` and `test_a_place_still_records_through_its_override` now check the
+  place's override is `PlaceFight`'s).
+- **The world map's pane** is a `Pane` (scroll, class `mappane`, the campaign's `.mappane` as its style: 1fr) around
+  a focusable `Static` (`can_focus`, `bindings`: the four arrows); `#worldinfo` and `#entries` are panes around
+  `#worldinfotext` and `#entriestext` (the layout engine draws a border for panes only). `ctrl+q` moved first in the
+  world screen's bindings, where the App's own put it in Textual: the six world shots equal the committed ones (ids
+  normalised) and the key reference's World table shows `^q` first.
+- **Live bindings** are a descriptor (`KY.LiveBindings`): a class reads every row (the key reference, the adapter's
+  screen bindings), an instance its live ones (the router, the footer, the keys screen, the adapter's
+  check_action()); the adapter calls `refresh_bindings()` when an instance's live rows change, so Textual's footer
+  follows (the DM view's `M`, `R`, `E`, peace's keys). A peaceful place's rows are merged into the fight's as
+  Textual merges a subclass's BINDINGS (`peace.merged()`), so both footers list them in one order.
+- **`Submitted`**: Enter in a text field sends it in every host; the default `on_submitted()` presses the
+  presenter's own Enter binding, so the presenters that bound Enter keep working. Esc in a field moves the focus to
+  its pane in the kit, but the world's dialogs with a field (the save-as name, the count, the DM form) go back on
+  Esc as Textual's screens did: their `leave_field()` runs their Esc action.
+- **Progress workers** get `stopped` as a second argument when they take two (`watch.call_worker()`), so
+  `web-editor-records`' one-argument workers are untouched. The harness's `stopped()` follows a generation per
+  worker name.
+- **The watch** is `fights.present.watch.Watches` in every host; the web server's `ChronicleWatch` has every other
+  session look right after a session's event and all of them once a second. `Session.tab_attached()` counts a
+  session's tabs and sends `Attached` to its stack when the first comes or the last goes. `launch()` answers None on
+  a host that started nothing (the web host off Windows), and the world screen then says the command and copies it.
+- **The dialogs' Textual screens** keep their names (`JournalScreen`, `TradeScreen`, `DMFormScreen`, `LoadScreen`
+  ...) as `F.ViewModal` subclasses built from a presenter or its old arguments, registered in `F.DRAWN` for the apps'
+  `screen_of()`; the key reference reads them unchanged. `PeaceApp` and `FightSaves` keep Textual wrappers for the
+  peace and save keys that step aside under a dialog (an app-level Textual binding fires under a modal screen).
+- **The tests** moved through `loop_scripts.world_scripted()` (App.run() of a PresenterApp on a Harness, as
+  `flow_scripted()` did for the runs), so most bodies kept their shape; ten stay in Textual (the design's seven,
+  with the trade arrows, the DM form and `fight --dm`, plus `tests/test_world_adapter.py`'s kit parity). The DM
+  form's choices carry their values as text (`str(value)`), so a test sets `value = "painkillers"` as before.
+- **"Into the bar and back"** uses `tests/tavern.py`'s party (Aida Grassi, Zoie Ross), not Pete Rammer.
+- **Parity**: the world screen at three sizes, the DM view, the overlay off, the journal, the DM menu, the DM form
+  and its select open, the save-as name, the Load screen and its question, the DM app with the party in a place, the
+  tend screen and a peaceful place in peace are cell for cell (`tests/test_world_parity.py`, 15). Not compared cell
+  for cell: the danger overlay rated, the trade panel with its count, the partner list, the talk screen and the
+  brawl (their pictures are on the side-by-side page, and the trade picture equals its shot).

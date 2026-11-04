@@ -104,10 +104,10 @@ every event and on every advance of its clock.
 
 ### Requirement: The world's logic free of Textual
 
-The world screen's and the DM app's presenters, the journal, the tend screen, the trade panel with its count and
-partner screens, the talk screen, the DM menu and form, the save keys, the save-as name, the Load screen, a place's
-fight and a peaceful place's presenters, and the world's loop (`next_screen()`) SHALL live in `fights.present` and load
-no `textual` module. `fights.ui.fight.world`, `peace`, `trade`, `dm` and `saves` SHALL re-export every name another
+The world's logic SHALL live in `fights.present` and load no `textual` module: the world screen's and the DM app's
+presenters, the journal, the tend screen, the trade panel with its count and partner screens, the talk screen, the DM
+menu and form, the save keys, the save-as name, the Load screen, a place's fight and a peaceful place's presenters,
+and the world's loop (`WorldFlow`). `fights.ui.fight.world`, `peace`, `trade`, `dm` and `saves` SHALL re-export every name another
 module of `src/` imports from them.
 
 #### Scenario: A move in a fresh interpreter
@@ -184,8 +184,8 @@ save-as name, the Load screen and its question, and a peaceful place in peace an
 
 ### Requirement: The world's tests on the presenters, counted
 
-The `tui_fight` tests of the world screen, a place with peace, talk and trade, the saves and the Load screen, and the
-DM view and the DM app (88 on 2026-11-03: 19, 38, 13 and 18) SHALL run on the presenter harness, one for one, except
+The world's `tui_fight` tests SHALL run on the presenter harness, one for one (the world screen, a place with peace,
+talk and trade, the saves and the Load screen, and the DM view and the DM app: 88 on 2026-11-03, 19, 38, 13 and 18), except
 the adapter tests that prove what only Textual or the terminal does (7, named in the design), which keep `tui_fight`.
 Per screen, the tests on the harness plus the adapter tests SHALL be at least as many as before, and
 `docs/dev/testing.md` SHALL record both counts per screen.

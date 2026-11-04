@@ -242,7 +242,11 @@ class WorldScreen(PS.SaveKeys, Presenter):
             K.Pane(
                 title=mp.title,
                 key=mp.key,
-                body=(K.Static(world_map, id=MAP, can_focus=True, bindings=ARROWS, style={"width": "3fr", "height": "1fr"}),),
+                body=(
+                    K.Static(
+                        world_map, id=MAP, can_focus=True, bindings=ARROWS, style={"width": "3fr", "height": "1fr"}
+                    ),
+                ),
                 id="worldmapbox",
                 scroll=True,
                 classes="mappane",
