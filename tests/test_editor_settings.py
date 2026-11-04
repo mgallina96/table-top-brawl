@@ -21,9 +21,10 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine import tilesets as TS
-from tui import click, press, settled, until
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
-pytestmark = pytest.mark.tui_editor
 
 
 @pytest.fixture
@@ -50,6 +51,15 @@ def app_in(root: Path, setting: str) -> E.EditorApp:
         R.COMMON_PATH, R.COMMON_CREATURES_PATH, R.FIGHTERS_PATH, mirror(root), R.MAPS_PATH,
         scenarios=R.SCENARIOS_PATH, objects=R.COMMON_OBJECTS_PATH, tilesets=TS.TILES_PATH, logs=root / "logs",
         tournaments=R.TOURNAMENTS_PATH, campaigns=R.CAMPAIGNS_PATH)
+
+
+def harness_app_in(root: Path, setting: str) -> EH.HarnessEditor:
+    """app_in()'s editor on the presenter harness (tests/editor_harness.py)."""
+    SET.activate(SET.choose(setting))
+    return EH.HarnessEditor(
+        R.COMMON_PATH, R.COMMON_CREATURES_PATH, R.FIGHTERS_PATH, mirror(root), R.MAPS_PATH,
+        scenarios=R.SCENARIOS_PATH, objects=R.COMMON_OBJECTS_PATH, tilesets=TS.TILES_PATH, logs=root / "logs",
+        tournaments=R.TOURNAMENTS_PATH, campaigns=R.CAMPAIGNS_PATH)  # fmt: skip
 
 
 def read(path: Path) -> dict:
@@ -86,7 +96,7 @@ def test_inherited_actions(tree):
         o, _ = find(app, "jab")
         assert o.source.origin == "base"
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
 
 
 def test_a_new_sheet(tree):
@@ -101,11 +111,12 @@ def test_a_new_sheet(tree):
         made.append(app.owner.source.path)
         await press(pilot, "ctrl+s")
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     assert made[0].parent == child(tree, "fighters") and FN.is_uuid_name(made[0]) and made[0].is_file()
     assert sorted(base(tree, "fighters").iterdir()) == before
 
 
+@pytest.mark.tui_editor
 def test_a_new_map_gets_a_uuid_name_in_the_own_folder(tree):
     made = []
 
@@ -137,7 +148,7 @@ def test_changing_a_base_action_in_a_child(tree):
         await settled(pilot)
         labels["jab"] = leaf(app, "jab")
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     own = read(child(tree, "common", "actions", "actions.json"))["actions"]
     assert [(a["id"], a["cost"]) for a in own] == [("jab", 3)]
     assert base(tree, "common", "actions", "actions.json").read_bytes() == before
@@ -145,6 +156,7 @@ def test_changing_a_base_action_in_a_child(tree):
     assert not list(mirror(tree).iterdir())  # not from another setting
 
 
+@pytest.mark.tui_editor
 def test_changing_a_base_map_in_a_child(tree):
     before = base(tree, "maps", f"{ARENA}.json").read_bytes()
 
@@ -177,7 +189,7 @@ def test_dropping_an_override(tree):
         labels["jab"] = leaf(app, "jab")
         assert find(app, "jab")[1]["cost"] == 1
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     assert read(child(tree, "common", "actions", "actions.json"))["actions"] == []
     assert labels["jab"] == "jab · from base"
 
@@ -197,7 +209,7 @@ def test_hiding_a_base_creature(tree):
         await settled(pilot)
         assert not [o for o in app.owners if o.scope == "creature" and o.creature.get("id") == "wolf"]
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     assert "creatures/wolf" in read(child(tree, "setting.json"))["hide"]
     assert base(tree, "common", "creatures", "creatures.json").read_bytes() == before
     assert not (child(tree, "common", "creatures")).exists()
@@ -211,7 +223,7 @@ def test_hiding_keeps_the_setting_files_layout(tree):
     async def test(app, pilot):
         app.inherit.hide("maps", ARENA)
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     raw = path.read_bytes()
     assert b"\r\n" in raw and b'\r\n    "hide"' in raw and raw.endswith(b"\r\n")
 
@@ -224,7 +236,7 @@ def test_mirror_on_save(tree):
         await set_cost(app, pilot, "jab", 2)
         await press(pilot, "ctrl+s")
 
-    drive(app_in(tree, "base"), test)
+    drive(harness_app_in(tree, "base"), test)
     saved = base(tree, "common", "actions", "actions.json")
     assert (mirror(tree) / "actions.json").read_bytes() == saved.read_bytes()
 
@@ -234,7 +246,7 @@ def test_objects_mirrored(tree):
         app.objects[0].source.dirty = True  # written as it is
         await press(pilot, "ctrl+s")
 
-    drive(app_in(tree, "base"), test)
+    drive(harness_app_in(tree, "base"), test)
     saved = base(tree, "common", "objects", "objects.json")
     assert (mirror(tree).parent / "common_objects" / "objects.json").read_bytes() == saved.read_bytes()
 
@@ -244,7 +256,7 @@ def test_the_editor_reports_a_broken_setting(tree):
     (tree / "settings" / "child" / "setting.json").write_text(
         json.dumps({"name": "Child", "extends": "base", "hide": ["spells/fireball"]}), encoding="utf-8")
 
-    app = app_in(tree, "child")
+    app = harness_app_in(tree, "child")
     app.notify = lambda message, **kw: seen.append((str(message), kw.get("severity")))
 
     async def test(app, pilot):

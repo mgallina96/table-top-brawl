@@ -10,12 +10,13 @@ import pytest
 from textual.widgets import Select
 
 from test_editor import data, drive, fewer_sims, make_app, open_scenario, owner, select_entry
-from tui import press, settled, until
+from fight_harness import press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 __all__ = ["data", "fewer_sims"]
 
 
-@pytest.mark.tui_editor
 def test_making_a_creature_avoid(data):
     path = data / "common_creatures" / "creatures.json"
 
@@ -36,7 +37,7 @@ def test_making_a_creature_avoid(data):
         await settled(pilot)
         assert "attitude" not in o.creature
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 @pytest.mark.tui_editor

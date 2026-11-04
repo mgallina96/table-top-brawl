@@ -20,7 +20,9 @@ from fights.engine import paths
 from fights.ui.editor import folders as EF
 from test_editor import data, drive, fewer_sims, make_app, notes, owner  # noqa: F401  (fixtures)
 from test_editor_records import ask, ask_error, tree_to
-from tui import click, press, settled, until
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 
 @pytest.fixture
@@ -51,16 +53,16 @@ def move_file(path: Path, folder: Path) -> Path:
 
 
 async def pick_folder(app, pilot, rel: str) -> None:
-    """The open FolderPickScreen picks `rel` ("" the kind's root)."""
-    assert isinstance(app.screen, EF.FolderPickScreen)
-    app.screen.dismiss(EF.FolderPickScreen.option_id(rel))
+    """The open FolderPickScreen picks `rel` ("" the kind's root; on the harness its presenter)."""
+    pick = EH.FolderPickScreen if EH.is_harness(app) else EF.FolderPickScreen
+    assert isinstance(app.screen, pick)
+    app.screen.dismiss(pick.option_id(rel))
     await settled(pilot)
 
 
 # --------------------------------------------------------------------------- the tree
 
 
-@pytest.mark.tui_editor
 def test_a_sheet_in_a_subfolder(data):
     """editor, "A sheet in a subfolder": a folder node holding her; her form edits and saves that file."""
     sheet = move_file(data / "fighters" / "pete_rammer.json", data / "fighters" / "act_one")
@@ -77,12 +79,11 @@ def test_a_sheet_in_a_subfolder(data):
         app.mark_dirty(pete)
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert json.loads(sheet.read_text(encoding="utf-8"))["initiative"] == 9
     assert not (data / "fighters" / "pete_rammer.json").exists()
 
 
-@pytest.mark.tui_editor
 def test_nested_folders(data):
     """editor, "Nested folders": "city (3)" holding "harbour (2)", then the third map; folders first."""
     move_file(data / "maps" / "bar.json", data / "maps" / "city" / "harbour")
@@ -97,10 +98,9 @@ def test_nested_folders(data):
         assert sorted(labels(folder_node(app, "map", "city/harbour"))) == ["City Park", "The Bar"]
         assert app.ed.refs[city.children[1].data][1].name == "Warehouse"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_tilesets_in_a_subfolder(data):
     move_file(data / "tiles" / "light.json", data / "tiles" / "shipped")
 
@@ -109,7 +109,7 @@ def test_tilesets_in_a_subfolder(data):
         assert doc.node.parent is folder_node(app, "tileset", "shipped") and doc.source.rel == "shipped/light.json"
         assert app.drawing_doc() is not None
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- New and Copy in a folder
@@ -138,7 +138,6 @@ def test_new_in_a_folder(data):
     assert made[0].parent == data / "maps" / "harbour" and made[0].is_file() and FN.is_uuid_name(made[0])
 
 
-@pytest.mark.tui_editor
 def test_new_fighter_in_a_folder(data):
     (data / "fighters" / "act_one").mkdir()
     made = []
@@ -152,7 +151,7 @@ def test_new_fighter_in_a_folder(data):
         assert app.owner.nodes["owner"].parent is folder_node(app, "fighter", "act_one")
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert made[0].parent == data / "fighters" / "act_one" and made[0].is_file()
 
 
@@ -177,7 +176,6 @@ def test_copy_next_to_the_original(data):
 # --------------------------------------------------------------------------- folder operations
 
 
-@pytest.mark.tui_editor
 def test_a_new_folder(data):
     """editor, "A new folder": created on save, shown "act_one (0)"."""
 
@@ -198,10 +196,9 @@ def test_a_new_folder(data):
         await ask(app, pilot, name="extras")
         assert folder_node(app, "scenario", "act_one/extras").parent is folder_node(app, "scenario", "act_one")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_bad_folder_names(data):
     """editor, "A bad name": refused, saying why; no folder made."""
     (data / "maps" / "city").mkdir()
@@ -214,11 +211,11 @@ def test_bad_folder_names(data):
         for name, why in (("../up", "separator"), ("", "needs a name"), (".hidden", "dot"), ("a\\b", "separator"),
                           ("City", "already"), ("notes.txt", "already")):
             await ask(app, pilot, name=name)
-            assert isinstance(app.screen, E.AskScreen) and why in ask_error(app), name
+            assert isinstance(app.screen, EH.AskScreen) and why in ask_error(app), name
         await click(pilot, "#ask-cancel")
         assert set(app.folders.dirs["map"]) == {"city"}
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert sorted(p.name for p in (data / "maps").iterdir() if p.is_dir()) == ["city"]
 
 
@@ -251,7 +248,6 @@ def test_renaming_a_folder_follows_the_links(data):
     assert json.loads(dogs_file.read_text(encoding="utf-8"))["map"] == "harbour/alley.json"
 
 
-@pytest.mark.tui_editor
 def test_deleting_a_folder_keeps_its_records(fdata):
     """editor, "Deleting a folder keeps its records": sheets and subfolder up into the parent, the folder gone."""
     data = fdata
@@ -264,7 +260,7 @@ def test_deleting_a_folder_keeps_its_records(fdata):
         await tree_to(app, pilot, folder_node(app, "fighter", "act_one"))
         await until(pilot, lambda: app.target_kind() == "fighter")
         await click(pilot, "#delete")
-        assert isinstance(app.screen, E.ConfirmScreen) and "3 records" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "3 records" in app.screen.question
         await click(pilot, "#yes")
         assert folder_node(app, "fighter", "act_one") is None
         assert folder_node(app, "fighter", "extras").parent is app.groups["sheet"]
@@ -272,7 +268,7 @@ def test_deleting_a_folder_keeps_its_records(fdata):
         assert act.is_dir()  # on save only
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "fighters" / "aida_grassi.json").is_file() and (data / "fighters" / "zoie_ross.json").is_file()
     assert (data / "fighters" / "extras" / "luz_avalos.json").is_file() and not act.exists()
     cup = json.loads((data / "tournaments" / "back_alley_cup.json").read_text(encoding="utf-8"))
@@ -290,7 +286,7 @@ def test_deleting_a_folder_merges_and_refuses_a_clash(data):
         seen = notes(app)
         await tree_to(app, pilot, folder_node(app, "map", "city"))
         await click(pilot, "#delete")
-        assert not isinstance(app.screen, E.ConfirmScreen)
+        assert not isinstance(app.screen, EH.ConfirmScreen)
         assert any("park.json" in n for n in seen)  # refused, naming it
         doc = next(m for m in app.maps if m.source.rel == "city/park.json")
         await tree_to(app, pilot, doc.node)
@@ -308,7 +304,6 @@ def test_deleting_a_folder_merges_and_refuses_a_clash(data):
     assert (data / "maps" / "old").is_dir()
 
 
-@pytest.mark.tui_editor
 def test_a_folder_holding_unknown_files_stays(data):
     move_file(data / "maps" / "bar.json", data / "maps" / "city")
     (data / "maps" / "city" / "notes.txt").write_text("x", encoding="utf-8")
@@ -322,14 +317,13 @@ def test_a_folder_holding_unknown_files_stays(data):
         assert any("city" in n and "kept" in n for n in seen)
         assert folder_node(app, "map", "city") is not None
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "maps" / "bar.json").is_file() and (data / "maps" / "city" / "notes.txt").is_file()
 
 
 # --------------------------------------------------------------------------- marks and moves
 
 
-@pytest.mark.tui_editor
 def test_marks_stay_one_kind(fdata):
     """editor, "Marks stay one kind"; Escape clears every mark."""
 
@@ -349,7 +343,7 @@ def test_marks_stay_one_kind(fdata):
         await press(pilot, "escape")
         assert app.folders.marks == [] and not str(alley.node.label).startswith("● ")
 
-    drive(make_app(fdata), test)
+    drive(editor_app(fdata), test)
 
 
 @pytest.mark.tui_editor
@@ -438,7 +432,6 @@ def test_moving_with_nothing_marked(data):
     assert not (data / "tournaments" / "back_alley_cup.json").exists()
 
 
-@pytest.mark.tui_editor
 def test_a_name_clash_refuses_the_move(data):
     (data / "maps" / "city").mkdir()
     shutil.copy(data / "maps" / "bar.json", data / "maps" / "city" / "bar.json")
@@ -451,10 +444,9 @@ def test_a_name_clash_refuses_the_move(data):
         await pick_folder(app, pilot, "city")
         assert any("bar.json" in n for n in seen) and bar.source.rel == "bar.json" and not app.unsaved()
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_unsaved_moves_change_nothing(fdata):
     """editor, "Unsaved": a map moved and folders made, then quit without saving: every file as it was."""
     data = fdata
@@ -470,14 +462,13 @@ def test_unsaved_moves_change_nothing(fdata):
         await pick_folder(app, pilot, "city")
         assert alley.source.rel == "city/alley.json"
         await press(pilot, "ctrl+q")
-        assert isinstance(app.screen, E.ConfirmScreen) and "city/alley.json" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "city/alley.json" in app.screen.question
         await click(pilot, "#yes")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert tree_bytes(data) == before and not (data / "maps" / "city").exists()
 
 
-@pytest.mark.tui_editor
 def test_a_move_keeps_the_file_as_it_is(data):
     """A moved file that isn't edited keeps its bytes (its layout, its newline)."""
     park = data / "maps" / "park.json"
@@ -492,5 +483,5 @@ def test_a_move_keeps_the_file_as_it_is(data):
         await pick_folder(app, pilot, "city")
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "maps" / "city" / "park.json").read_bytes() == raw and not park.exists()
