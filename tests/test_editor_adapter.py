@@ -31,26 +31,26 @@ def test_a_form_of_each_record_kind(data):
         cost = app.rows["cost"].query_one(Input)
         assert isinstance(cost, Input) and cost.value == str(a["cost"])
         cost.value = "3"
-        await until(pilot, lambda: a["cost"] == 3)
+        await until(pilot, lambda: a["cost"] == 3, timeout=30)  # each a form drawn anew: slow under a parallel run
         roll = app.rows["roll"].query_one(Checkbox)
         roll.value = False
-        await until(pilot, lambda: "roll" not in a)
+        await until(pilot, lambda: "roll" not in a, timeout=30)
         app.step_lists["on_hit"].blocks[0].rows["dice"].query_one(Input).value = "1d8"
-        await until(pilot, lambda: Q.damage_dice(a) == "1d8")
+        await until(pilot, lambda: Q.damage_dice(a) == "1d8", timeout=30)
         pete = owner(app, "sheet", "Pete Rammer")
         app.select_char(pete)
         await settled(pilot)
         app.char_rows["sheet"]["stats.STR"].query_one(Input).value = "8"
-        await until(pilot, lambda: pete.record()["stats"]["STR"] == 8)
+        await until(pilot, lambda: pete.record()["stats"]["STR"] == 8, timeout=30)
         wolf = owner(app, "creature", "Wolf")
         app.select_char(wolf)
         await settled(pilot)
         agi = app.char_rows["creature"]["stats.AGI"].query_one(Input)
         agi.value = "9"
-        await until(pilot, lambda: wolf.creature["stats"]["AGI"] == 9)
+        await until(pilot, lambda: wolf.creature["stats"]["AGI"] == 9, timeout=30)
         doc = await open_object(app, pilot, "iron pipe")
         obj_row(app, "damage").query_one(Input).value = "1d10"
-        await until(pilot, lambda: doc.obj["damage"] == "1d10")
+        await until(pilot, lambda: doc.obj["damage"] == "1d10", timeout=30)
         assert app.main.query_one("#forms").current == "form-object"
 
     drive(make_app(data), test)
