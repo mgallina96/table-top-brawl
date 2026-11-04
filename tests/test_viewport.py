@@ -597,7 +597,7 @@ class TestZones:
 
     def test_twenty_fighters_fill_a_zone_from_its_centre(self, make_char):
         chars = [make_char(f"Red {i}", side="red") for i in range(20)] + [make_char("Blue", side="blue")]
-        app = F.FightApp(chars, "", 1, map_path=WAREHOUSE, zones={"red": (2, 20, 11, 29)})
+        app = F.FightApp(chars, "", 1, map_path=WAREHOUSE, zones={"red": (2, 20, 11, 29)}).fight
         for c in chars:
             app.place_fighter(c)
         cells = [R.position(c) for c in chars[:20]]
@@ -609,7 +609,7 @@ class TestZones:
 
     def test_a_full_zone_falls_back(self, make_char):
         chars = [make_char(f"Red {i}", side="red") for i in range(6)]
-        app = F.FightApp(chars, "", 1, zones={"red": (1, 1, 2, 2)})
+        app = F.FightApp(chars, "", 1, zones={"red": (1, 1, 2, 2)}).fight
         for c in chars:
             app.place_fighter(c)
         inside = [c for c in chars if F.in_zone(R.position(c), (1, 1, 2, 2))]

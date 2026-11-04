@@ -459,7 +459,7 @@ class TestMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
         return apps
 
     def test_creatures_before_the_fight(self, monkeypatch, ran, make_char, tmp_path):
