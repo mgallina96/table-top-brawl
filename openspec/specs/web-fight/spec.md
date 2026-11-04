@@ -11,8 +11,8 @@ a fight: the sheets and `--creature`s given (the map picker first, unless `--map
 fight's flags (`--seed`, `--auto`, `--delay`, `--motion`, `--callouts`, `--map`, `--place`, `--zone`, `--auto-place`,
 `--env`, `--tiles`, `--no-log`) as `fight` reads them; the program SHALL end when that fight is quit. Tournaments and
 campaigns (`--tournament`, `--campaign`, `--resume` of their folders) SHALL play as the `web-campaign-tournament`
-capability says. With `--world`, `--dm`, or `--resume` of a chronicle's folder, `fight --web` SHALL print "<what>
-isn't in the web version yet: run `uv run fight` for it" and exit with status 1.
+capability says, and `--world`, `--dm` and `--resume` of a chronicle's folder their world (the `web-world`
+capability). No flag of `fight` SHALL make `fight --web` print that something isn't in the web version yet.
 
 #### Scenario: Two sheets in a tab
 
@@ -29,17 +29,17 @@ isn't in the web version yet: run `uv run fight` for it" and exit with status 1.
 
 #### Scenario: A world on the command line
 
-- **WHEN** `fight --web --world "Ashford"` runs
-- **THEN** it prints "Ashford isn't in the web version yet: run `uv run fight` for it" and exits with status 1
+- **WHEN** `fight --web --no-browser --world Ashford` runs and a client connects
+- **THEN** the party picker for Ashford is shown, and no not-here-yet line is printed
 
 ### Requirement: The start menu's fights in the browser
 
-The web start menu SHALL open a fight's screens in the same tab, as in the terminal, from New fight (the fighter
-picker), New scenario (the scenario picker) and Resume of a fight's folder; quitting what they opened (ctrl+q) SHALL bring the start
+The web start menu SHALL open New fight (the fighter picker), New scenario (the scenario picker) and Resume of a
+fight's folder in the same tab, as in the terminal; quitting what they opened (ctrl+q) SHALL bring the start
 menu back with its resume list read again, and a setup error (what `p.error()` says) SHALL come back as the menu's
 message line, as `menu()` shows it. New tournament, New campaign and Resume of their folders SHALL open as the
-`web-campaign-tournament` capability says. New world and Resume of a chronicle SHALL still notify "<what> isn't in the
-web version yet: run `uv run fight` for it".
+`web-campaign-tournament` capability says, and New world and Resume of a chronicle as the `web-world` capability
+says; none of them SHALL notify that it isn't in the web version yet.
 
 #### Scenario: Two sheets and a wolf, in the browser
 
@@ -52,11 +52,10 @@ web version yet: run `uv run fight` for it".
 - **WHEN** a fight started from the web start menu is quit with ctrl+q
 - **THEN** the start menu's home is back, and its Resume list has that fight at the top
 
-#### Scenario: The world still waits
+#### Scenario: The world doesn't wait
 
 - **WHEN** in the web start menu New world is opened and Ashford is chosen
-- **THEN** a notification says "New world isn't in the web version yet: run `uv run fight` for it" and the world list
-  is still shown
+- **THEN** the party picker for Ashford is shown and no not-here-yet notification is given
 
 ### Requirement: The fight's logic free of Textual
 

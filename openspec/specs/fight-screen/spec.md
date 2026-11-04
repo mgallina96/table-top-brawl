@@ -2496,11 +2496,12 @@ other kind of row `l` SHALL do nothing.
 The fight's screens SHALL run on presenters through the Textual adapter (the fight screen, its dialogs: the map
 picker, placement, the roster dialog, the sides screen, the add-object screen, the target list, the scene tags and the
 keys screen; the scenario picker and the slot screen), with every key, message, toast, log line, file written and result of the fight-screen
-requirements unchanged. `FightApp` and `ScenarioApp` SHALL keep their constructors, `run()`, `ready` and the
-attributes other modules read. A tournament's match and a campaign's step SHALL be presenters of their own
+requirements unchanged. `FightApp` and `ScenarioApp` SHALL keep their constructors, `run()` and `ready`; the fight's
+state SHALL be read and written on the presenter a `FightApp` draws (`app.fight`), never forwarded from the app, and
+`FightApp` SHALL open the fight's dialogs as the web host does, through the presenter's context. A tournament's match and a campaign's step SHALL be presenters of their own
 (`MatchFight` and `StepFight`, built on the fight's presenter) run by `MatchApp` and `StepApp`; the apps the world
-builds on `StepApp` (a world's place and peaceful place) SHALL keep their keys and behaviour, their overrides called by
-the step's presenter. The sides screen SHALL take the sides it locks and what a changed AI tick reports to as
+builds on `StepApp` (a world's place and peaceful place) SHALL keep their keys and behaviour, their overrides being
+their own presenters' (`PlaceFight`, `PeaceFight`). The sides screen SHALL take the sides it locks and what a changed AI tick reports to as
 arguments. The manual's fight screenshots (`scenario-picker`, `slot-screen`, `map-picker`, `placement`, `fight`,
 `move-preview`, `then-preview`, `ai-suggestion`, `big-map`, `overview`, `levels`, `threat-overlay`, `keys`), shot
 again, SHALL be the same as before the change, their generated ids aside.
@@ -2532,5 +2533,6 @@ again, SHALL be the same as before the change, their generated ids aside.
 #### Scenario: A match is its own presenter
 
 - **WHEN** a match of the Back Alley Cup is opened in its match app
-- **THEN** the app's presenter is a `MatchFight`, and `MatchApp` defines no method of `FightPresenter.HOOKS`
+- **THEN** the app's presenter is a `MatchFight`, and `MatchApp` defines no method of `FightLogic`'s or
+  `FightPresenter`'s but Textual's own (`action_keys`, `check_action`)
 
