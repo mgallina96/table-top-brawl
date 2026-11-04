@@ -1467,7 +1467,7 @@ def wrapped_lines(text: str, width: int) -> list[str]:
 
 
 def draw_code(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:  # noqa: ARG001
-    """A code editor's text, a line per row, wrapped as Textual wraps it when soft-wrapped (the client draws its own)."""
+    """A code editor's text, a line per row, wrapped as Textual wraps it when soft-wrapped (the client draws its)."""
     comp = lay.node.comp
     if not isinstance(comp, K.CodeEditor):
         return
