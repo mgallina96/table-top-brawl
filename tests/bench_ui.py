@@ -1185,6 +1185,28 @@ def bench_editor_server(runs: int, d: Path) -> dict:
     return {k: summary(v) for k, v in times.items() if v}
 
 
+def editor_tabs(args: list, kw: dict) -> tuple[int, int]:
+    """Tabs from the form (`t`, `F`) to the first action's `name` field, then from there to the Requirements title."""
+    from present import Harness  # noqa: PLC0415
+
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor.model import EditorModel  # noqa: PLC0415
+
+    h = Harness(EP.EditorProgram(EditorModel(*args, **kw)), EDITOR_SIZE)
+    h.press("t", "F")
+    counts = []
+    for want in ("f-name", "sec-requirements"):
+        n = 0
+        while h.focused != want:
+            h.press("tab")
+            n += 1
+            if n > 100:  # noqa: PLR2004  a form's fields
+                msg = f"no {want} on Tab"
+                raise SystemExit(msg)
+        counts.append(n)
+    return counts[0], counts[1]
+
+
 def bench_editor_browser(runs: int, d: Path) -> dict | None:
     """Chromium: start-up to the first paint, `down` / `up` in the tree and `n` / `F` to the next paint."""
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
@@ -1193,7 +1215,7 @@ def bench_editor_browser(runs: int, d: Path) -> dict | None:
     from fights.present.editor.model import EditorModel  # noqa: PLC0415
 
     args, kw = editor_folders(d)
-    out: dict[str, list[float]] = {"startup": [], "tree_key": [], "tab_key": []}
+    out: dict[str, list[float]] = {"startup": [], "tree_key": [], "tab_key": [], "typed": [], "section": []}
     viewport = {"width": math.ceil(EDITOR_SIZE[0] * CELL_CSS[0]), "height": math.ceil(EDITOR_SIZE[1] * CELL_CSS[1])}
     with sync_playwright() as p, Served(None, lambda: EP.EditorProgram(EditorModel(*args, **kw))) as served:
         browser = chromium(p)
@@ -1217,6 +1239,22 @@ def bench_editor_browser(runs: int, d: Path) -> dict | None:
                 page.wait_for_timeout(200)
             got = page.evaluate("window.__fights.keys")
             out[name] = got[::2] if name == "tab_key" else got
+        # a character typed in the `name` field, then `enter` on the closed Requirements section (open, closed...)
+        to_name, to_section = editor_tabs(args, kw)
+        for key in ("t", "F", *(["Tab"] * to_name)):
+            page.keyboard.press(key)
+            page.wait_for_timeout(150)
+        for name, keys in (("typed", ("x",)), ("section", ("Enter",))):
+            if name == "section":
+                for _ in range(to_section):
+                    page.keyboard.press("Tab")
+                    page.wait_for_timeout(150)
+            page.evaluate("window.__fights.keys.length = 0")
+            for i in range(runs):
+                page.keyboard.press(keys[0])
+                page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
+                page.wait_for_timeout(200)
+            out[name] = page.evaluate("window.__fights.keys")
         browser.close()
     return {k: summary(v) for k, v in out.items() if v}
 

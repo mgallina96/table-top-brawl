@@ -30,6 +30,7 @@ PLACEHOLDER = {"placeholder": {"color": "$text-disabled", "text-style": "italic"
 CHOICE = {
     "label": {"color": "$text-disabled", "text-style": "italic"},  # SelectCurrent Static#label
     "label-value": {"color": "$foreground", "text-style": "none"},  # SelectCurrent.-has-value Static#label
+    "overlay": {"scrollbar-size-vertical": "2"},  # SelectOverlay: Textual's (EditorApp has no `*` rule making it 1)
 }
 TICK = {
     "button": {"color": "$text-muted", "background": "transparent"},

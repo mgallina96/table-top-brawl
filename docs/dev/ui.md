@@ -123,10 +123,14 @@ A **panel** is a focusable widget that is more than one control; the controls (`
   `show_dirty()` (the tree's marks are the model's), `add_doc()` / `tree_added()` / `drop_doc()`, `json_object()`.
   The presenter's dialogs are shown in Textual as the editor's own screens of the same spec (`app.dialog()`:
   AskScreen and its New fighter, creature and object kinds, ConfirmScreen, FolderPickScreen), in the browser as the
-  presenter's. The old widget-side names the native forms and the tests read stay as views over the adapter's
-  widgets (`app.rows`, `app.char_rows`, `app.step_lists`, `app.groups`, `app.maps_node`, an owner's `nodes` and a
-  doc's `node` synced after each redraw from the adapter's tree, `app.records` and `app.object_form` as calls on the
-  presenter and the model). A new feature goes into the presenter, not these views.
+  presenter's. The old widget-side names the native forms and the map side's tests read stay as views over the
+  adapter's widgets (`app.rows`, `app.char_rows`, `app.step_lists`, `app.groups`, `app.maps_node`, an owner's
+  `nodes` and a doc's `node` synced after each redraw from the adapter's tree, `app.records` and `app.object_form`
+  as calls on the presenter and the model); `tests/editor_harness.py`'s `HarnessEditor` borrows the same views for
+  the record half's tests on the harness. The old record-half widgets (the record forms and their logic, the
+  right column, the tree pane, the middle column, the object form) are gone; `ui/editor/records.py`, `objects.py` and `tree.py` keep only the
+  re-exported names, the rating's resource tracker and the tree's tables, `ui/editor/panes.py` the panel keys. A new
+  feature goes into the presenter, not these views.
 - **Pitfalls of the editor on the adapter.** A view built before the presenter's start (the screen's compose)
   has no record open: the action form is empty until `mounted()`. Textual runs every class's `on_mount`, so
   `EditorApp.on_mount` must not call PresenterApp's. A widget's own Changed after the adapter set its value is

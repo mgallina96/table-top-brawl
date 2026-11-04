@@ -1551,7 +1551,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="the editor in the browser: actions, fighters and creatures (the other kinds say they aren't there yet)",
+        help="the editor in the browser: actions, fighters, creatures, objects, folders (no map side yet)",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(

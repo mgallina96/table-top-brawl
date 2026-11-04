@@ -200,8 +200,8 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
 - `web-editor-records` (part 4): the editor presenter (`fights.present.editor.presenter`: `EditorProgram`,
   `EditorPresenter`, the dialogs `AskPresenter` and `ConfirmPresenter`), its forms generated from the field specs
   (`fights.present.editor.forms`: a `FieldState` per field, the codec's parts, ids `row-<path>`, `f-<path>`,
-  `f-<path>-<part>`), the record half's logic on the model (`fights.present.editor.records`, which the Textual
-  `Records` calls) and `Inherit` out of Textual (it tells a tree of widgets what changed through the editor's
+  `f-<path>-<part>`), the record half's logic on the model (`fights.present.editor.records`) and `Inherit` out of
+  Textual (it tells a tree of widgets what changed through the editor's
   `tree_pane`, when it has one). The tree's nodes map back to records through `RefBuilder`. The view is built once
   per change (`touch()` in `handle()`, the focus setter and a dialog's answer): routing a key and drawing ask for it
   several times. Kit additions: `compact` text fields, choices and tick boxes (Textual's `-textual-compact`: no

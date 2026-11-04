@@ -143,3 +143,32 @@ def test_a_fresh_interpreter_edits_a_record(data):
     )
     cost, mods = out.stdout.strip().splitlines()[-2:]
     assert cost == "4" and mods == "[]", out.stdout
+
+
+def test_a_binding_scoped_to_the_trees_pane(data):
+    """ui-presenters, "A binding scoped to the tree's pane": `m` on Pete Rammer marks him; in the JSON it is typed."""
+    h = editor(data)
+    h.tree_to("tree", TR.group_id("sheet"))
+    pete = next(o for o in h.presenter.model.owners if o.scope == "sheet" and o.label == "Pete Rammer")
+    h.tree_to("tree", TR.owner_id(pete))
+    h.press("m")
+    assert h.presenter.folders.marks == [pete]
+    h.press("n")
+    assert h.presenter.focused == "json"
+    h.edit_code("json", 0, 0, "m")  # the client's edit for the typed character (the browser types into the text)
+    h.press("m")  # the key, should a host send it on too: the text's, not the tree's
+    assert h.presenter.folders.marks == [pete] and h.find("json").text.startswith("m")
+
+
+def test_the_editor_in_the_harness(data):
+    """ui-presenters, "The editor in the harness": the haymaker's cost set to 4, the common file unsaved, no app."""
+    import sys
+
+    h = editor(data)
+    h.tree_to("tree", action_node(h, "haymaker"))
+    h.set_field("f-cost", "4")
+    m = h.presenter.model
+    assert m.action["id"] == "haymaker" and m.action["cost"] == 4
+    assert any(rel.endswith("actions.json") for rel in m.unsaved())
+    app = sys.modules.get("textual.app")
+    assert app is None or not getattr(app, "active_app", None) or app.active_app.get(None) is None

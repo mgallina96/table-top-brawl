@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 PANE_STYLE = {"border": "round $secondary", "padding": "0 1"}
 PANE_FOCUS_BORDER = "round $warning"
 SCROLLBAR_SIZE = 1  # `* { scrollbar-size-vertical: 1; }`
+ONE_LINE_KINDS = frozenset({"header", "footer", "input", "checkbox", "selarrow", "ctitle"})  # a line at any width
 WRAP_CONSOLE = Console(width=10_000, color_system=None, legacy_windows=False)
 
 # the default CSS of the widgets the kit's components become (Textual 8.2), only what the layout and drawing read
@@ -500,8 +501,8 @@ class Node:
 
     def content_height(self, container: tuple[int, int], width: int) -> int:
         """Its content height for `width` (Widget.get_content_height)."""
-        if not width:
-            return 0
+        if not width:  # squeezed to nothing: a one-line widget still takes its line (a tick in a grid's cell)
+            return 1 if self.kind in ONE_LINE_KINDS else 0
         if self.is_container and _KEYS is not None and self.kind not in {"screen", "modal"}:
             key = (self.kind, self.part, container, width, _comp_key(self.comp), _comp_key(self.pane))
             if (got := _HEIGHTS.get(key)) is None:
@@ -531,7 +532,7 @@ class Node:
             return len(comp.label.splitlines()) or 1
         if isinstance(comp, K.OptionList):
             return sum(len(self.option_lines(o, width)) for o in comp.options)  # as the drawing wraps them
-        if self.kind in {"header", "footer", "input", "checkbox", "selarrow", "ctitle"}:
+        if self.kind in ONE_LINE_KINDS:
             return 1
         if self.kind == "sellabel" and isinstance(comp, K.Select):
             return len(wrap(Text(comp.label), width))
@@ -1432,7 +1433,8 @@ def overlays(laid: list[Laid], size: tuple[int, int], scroll: dict[str, int]) ->
             continue
         listing = K.OptionList(options=comp.overlay, id=comp.id, classes=COMPACT_CLASS if comp.compact else "")
         rules = DEFAULTS["overlay"] | {"scrollbar-size-vertical": str(SCROLLBAR_SIZE)}
-        node = Node("overlay", listing, Styles(rules | (COMPACT_OVERLAY if comp.compact else {})))
+        rules |= (COMPACT_OVERLAY if comp.compact else {}) | comp.parts.get("overlay", {})  # the app's SelectOverlay
+        node = Node("overlay", listing, Styles(rules))
         node.part = "overlay"
         width = lay.content.width
         _, h, _ = node.box_model((width, size[1]), Fraction(width), Fraction(size[1]))

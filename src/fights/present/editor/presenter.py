@@ -1574,6 +1574,7 @@ class EditorPresenter(Presenter):
                     options=opts,
                     prompt="+ step",
                     compact=True,
+                    parts={"overlay": FM.CHOICE["overlay"]},
                     classes="stepadd",
                     tooltip="add a step",
                 )
@@ -1604,6 +1605,7 @@ class EditorPresenter(Presenter):
                         value=value,
                         allow_blank=False,
                         compact=True,
+                        parts={"overlay": FM.CHOICE["overlay"]},
                         style={"width": "1fr"},
                         tooltip="who uses the action in the figures below" if attacker else "who it is used on",
                     ),
@@ -1623,7 +1625,7 @@ class EditorPresenter(Presenter):
             scroll=True,
             classes="",
             style=RIGHT,
-            focus_style=RIGHT_FOCUS,
+            focus_style=RIGHT_FOCUS if self.focused == "right" else {},  # `#right:focus`, not within
         )
 
 
@@ -1705,6 +1707,7 @@ ASKERROR = {"color": "$error", "height": "auto"}
 ASKCHOICE = {
     "label": FM.CHOICE["label"] | {"padding": "1 0 0 0"},
     "label-value": FM.CHOICE["label-value"],
+    "overlay": FM.CHOICE["overlay"],
     "arrow": {"width": "16", "padding": "1 0 0 0", "color": "$text-muted"},
 }  # with the editor's own looks (EditorApp.CSS reaches the dialogs too)
 CONFIRMBOX = {"width": "64", "height": "auto", "border": "thick $warning", "background": "$surface", "padding": "1 2"}

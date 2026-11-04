@@ -1566,7 +1566,12 @@ def footer_bindings(
     the screen's, then the app's; the shown ones, one per action.
     """
     chain: list[list[KY.Binding]] = []
-    if focused_kind in WIDGET_KEYS:
+    comp = presenter.focused_component()
+    open_choice = isinstance(comp, K.Select) and comp.expanded
+    if open_choice:  # the open overlay has the focus: SelectOverlay's keys
+        chain.append([*(KY.Binding(k, f"_widget_{k}", show=False) for k in LIST_KEYS),
+                      KY.Binding("escape", "dismiss", "Dismiss menu")])  # fmt: skip
+    elif focused_kind in WIDGET_KEYS:
         chain.append([KY.Binding(k, f"_widget_{k}", show=False) for k in WIDGET_KEYS[focused_kind]])
     if focused_kind == MAP_KIND:  # MapView's own bindings (Go there, Stay, Recentre, Overview)
         from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
@@ -1576,7 +1581,7 @@ def footer_bindings(
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
     if presenter.MODAL:
-        chain = chain[: 1 + (1 if focused_kind in WIDGET_KEYS else 0)]
+        chain = chain[: 1 + (1 if open_choice or focused_kind in WIDGET_KEYS else 0)]
     active: dict[str, KY.Binding] = {}
     for bindings in chain:
         for b in bindings:

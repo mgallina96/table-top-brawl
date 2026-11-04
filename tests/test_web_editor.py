@@ -212,3 +212,26 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
         assert page.evaluate("document.hasFocus()")
         page.keyboard.press("Escape")
         poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))
+
+
+@pytest.mark.web
+def test_the_editors_rows(tmp_path):
+    """web-editor, "The editor's rows": `bench_ui.py --editor` (one run) prints the start-up, the tree's cursor, a
+    typed character, a section, the largest sheet and the tab switch for Textual and the web (no timing asserted)."""
+    import subprocess
+    import sys
+
+    from fights.engine import paths
+
+    pytest.importorskip("playwright.sync_api")
+    out = subprocess.run(
+        [sys.executable, "tests/bench_ui.py", "--editor", "-n", "1", "--out", str(tmp_path / "bench.json")],
+        capture_output=True, text=True, cwd=paths.ROOT, check=True, timeout=600,
+    )  # fmt: skip
+    rows = {tuple(line.split()[:2]) for line in out.stdout.splitlines() if "median" in line}
+    for step in ("startup", "tree_down", "typed", "section", "sheet", "tab"):
+        assert ("editor_textual", step) in rows and ("editor_server", step) in rows, (step, out.stdout)
+    if not any(side == "editor_browser" for side, _ in rows):
+        pytest.skip("no Chromium: the browser's rows weren't measured")
+    for step in ("startup", "tree_key", "typed", "section", "tab_key"):
+        assert ("editor_browser", step) in rows, (step, out.stdout)

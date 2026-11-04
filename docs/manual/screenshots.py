@@ -501,7 +501,12 @@ def moved_into(path: Path, folder: Path) -> None:
 
 
 def mark_fighters(*names: str) -> Callable[[E.EditorApp], None]:
-    """Fold the common actions, open the Fighters' folders, mark these fighters (as m does), cursor on act_one."""
+    """Fold the common actions, open the Fighters' folders, mark these fighters (as m does).
+
+    The cursor goes on act_one in a step of its own (`cursor_on()`), once the tree is drawn again: Textual's tree
+    keeps its cursor's line through a redraw that moves the lines, and its highlight of whatever is on that line
+    would land after this and take the presenter's cursor along.
+    """
 
     def fn(app: E.EditorApp) -> None:
         tree_open = app.ed.expanded["tree"]
@@ -510,10 +515,18 @@ def mark_fighters(*names: str) -> Callable[[E.EditorApp], None]:
         tree_open.update(f"folder:fighter:{rel}" for rel in app.folders.dirs["fighter"])
         for name in names:
             app.folders.marks.append(next(x for x in app.sheet_owners() if x.label == name))
-        app.ed.cursors["tree"] = "folder:fighter:act_one"
-        app.ed.folders.highlight_folder("fighter", "act_one")
         app.redraw()
-        app.main.query_one(Tree).focus()
+
+    return fn
+
+
+def cursor_on(kind: str, rel: str) -> Callable[[E.EditorApp], None]:
+    """The tree's cursor on folder `rel` of `kind` (New goes into it)."""
+
+    def fn(app: E.EditorApp) -> None:
+        app.ed.cursors["tree"] = f"folder:{kind}:{rel}"
+        app.ed.folders.highlight_folder(kind, rel)
+        app.redraw()
 
     return fn
 
@@ -1107,7 +1120,9 @@ RECIPES += [
         steps=[
             Wait(lambda app: app.stats_gen == app.gen, "the first action's figures", timeout=300),
             Do(open_node(lambda d: d.get("folder") == ("map", "city"))),
+            Do(lambda app: app.main.query_one(Tree).focus()),
             Do(mark_fighters("Aida Grassi", "Zoie Ross")),
+            Do(cursor_on("fighter", "act_one")),
             Wait(lambda app: app.folders.folder_at == ("fighter", "act_one"), "the cursor on act_one"),
         ],
     )

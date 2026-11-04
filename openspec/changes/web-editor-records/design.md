@@ -355,3 +355,38 @@ Fifth pass (2026-11-03, part 5 of N):
     (`tests/tui.py`), a node's `data` read as its kit id, the rating's no-op on the presenter.
   - `--open` opens the world as before (the tree's cursor stays on the first action).
 
+
+Sixth pass (2026-11-04, the last):
+
+- **The record half's tests moved to the harness after all** (section 5, as the user decided for every wave), the
+  way `web-fight` moved the fight's: a compatibility layer, `tests/editor_harness.py`, gives them the old shape on
+  the harness (`HarnessEditor`: EditorApp's arguments, the editor presenter on the same model, no native forms;
+  `EView`, a component under its widget's interface; `NodeView`, a tree node; stand-ins for the dialogs' screens
+  that answer isinstance()), and a mechanical port (`.scratch/web-editor-records/port.py`: the marker off,
+  `make_app(` to `editor_app(`, the screens' classes to the stand-ins). 105 moved, 72 stay in Textual: the map
+  side's (a check that needs a native form) and what only Textual shows, with five new adapter smoke tests
+  (`tests/test_editor_adapter.py`). The counts per file are docs/dev/testing.md's table, held by
+  `tests/test_editor_counts.py`. Two folder tests that wait for a map or a tournament to open stay in Textual.
+- **4.2 done:** `Records`, `RecordForm`, `SidePane`, `TreePane`, `CenterPane` and `ObjectForm` deleted (the last
+  one too: unused since part 5). The key reference reads the editor presenter's bindings (`EditorPresenter`'s and
+  its tree pane's `TREE_BINDINGS`); `generate.py` checks that `EditorApp`'s and `ConfirmPresenter`'s keys are their
+  twins'. One change in `docs/manual/keys.md`: ctrl+q is listed first in the editor's Everywhere table, as the
+  presenter (and so the footer) orders it.
+- **The speed** (task 5 of the brief): the host's share of a key was over 30 ms for the tree's cursor and a section
+  (a new form laid out whole). Generic and small, in `fights.present.layout` and `render`: a container's content
+  height and its placement are kept across layouts by its `layout_key()`, size, clip and scrolls; the keys are made
+  once per layout; a tree is keyed by its lines' widths; a drawing composes each node's colours once over its
+  parent's and skips what is out of sight. The editor's tree builder looks owners and actions up by key. After:
+  the tree's cursor and a section about 19 ms at the median (docs/dev/web.md, the roadmap's wave 6 numbers).
+- **What parity found** (7.1's new cases: the katana at three sizes, the attacker's overlay open, the haymaker's
+  figures done on both sides): a choice's overlay takes its app's `SelectOverlay` style (a `Select` part,
+  `overlay`; the editor's are two-cell scrollbars, Textual's default), the footer while an overlay is open shows
+  its keys (`esc Dismiss menu`), the right column's warning border is `#right:focus` only (not within), a
+  one-line widget squeezed to no width keeps its line. Esc in an Ask dialog's field cancels it, as AskScreen's.
+- **The shots (4.4).** The eight of the requirement shot again equal origin/main's own shots of the same recipes
+  (ids normalised; `editor-folders` aside, whose recipe timed out on origin/main too: Textual's tree kept its cursor
+  line through the redraw that folds the common actions, and its highlight of that line took the presenter's cursor
+  off `act_one`; the recipe now puts the cursor there in a step of its own). Against the committed SVGs, six differ:
+  they were shot before data changes (the improvised category's count, Pete Rammer's figures) and before part 5's
+  footer order (ctrl+q first); `editor-object` and `scenario-placer` equal them. The eight are committed shot anew.
+- **Not done as written:** none of the tasks; the map side stays wave 7's.

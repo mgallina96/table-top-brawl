@@ -137,7 +137,7 @@ implementers at `-n 8` at most).
 | tournament, match | the bracket, a match (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page to sign off | yes (50 to 50 + 4 tui) | yes (a cup in Chromium) | see "Wave 5" |
 | world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | cells equal Textual's (test_world_parity: the world screen at three sizes, its dialogs, a peaceful place); the six world shots unchanged; the side-by-side page (.scratch/web-world/parity.html) pending sign-off | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
 | DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | cells equal Textual's (the DM view, the menu, the form with its select open, the DM app with the party in a place); the side-by-side page pending sign-off | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
-| editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5) | actions, fighters, creatures: cells equal Textual's (test_editor_parity); the side-by-side page signed off (2026-11-03, part 4's look); part 5's page to sign off | the Textual editor runs on the presenter (part 5); its 330 `tui_editor` tests drive it through the adapter, harness twins in `tests/test_editor_presenter*.py` (26) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`) | see wave 6 |
+| editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5); the old record-half widgets deleted (part 6) | cells equal Textual's (test_editor_parity: the record half at three sizes, the katana, the attacker's overlay, the haymaker's figures); the side-by-side page signed off (2026-11-03, part 4's look); parts 5 and 6's pairs (.scratch/web-editor-records/parity.html, pairs 9 to 13) to sign off | yes (part 6): the record half's tests on the harness (`tests/editor_harness.py`), per file `tui_editor` before to moved + kept: test_editor 84 to 36 + 48, test_editor_records 36 to 29 + 7, test_editor_folders 19 to 12 + 7, test_panel_keys_editor 17 to 10 + 7, test_editor_settings 11 to 9 + 2, area 3 to 3 + 0, attitudes 2 to 1 + 1, money 1 to 1 + 0, size 2 to 2 + 0, trade 2 to 2 + 0, and 5 adapter smoke tests (docs/dev/testing.md) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`: keys, clicks, a punctuation key, Export, the JSON) | see wave 6 |
 | editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | | | | | |
 
 ## Risks
@@ -355,6 +355,28 @@ test_editor_tilesets 11, the other 17 files 57 (330 in all); harness and web tes
 The browser is faster than the Textual editor now on every row; the Textual editor on the adapter is slower than
 it was (a new record kind, a section, a tab mount Textual widgets, waiting for them on a timer), and the host's
 share of a key is 27-70 ms at the median, over the 30 ms budget for a section and a typed character's p95.
+
+## Wave 6: part 6, the numbers (web-editor-records, 2026-11-04)
+
+The record half's tests are on the harness (105 moved, 72 kept in Textual: the map side's and five adapter smoke
+tests), the old record-half widgets are gone. `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers uv run python
+tests/bench_ui.py -n 30 --editor` on this VM (4 CPUs), 200x50, median / p95 in ms:
+
+| Row | Textual (headless, to the last write) | web host (Session) | Chromium (to the paint) |
+| --- | --- | --- | --- |
+| start-up | 4385 / 4817 | 37.3 / 65.3 | 163 / 498 |
+| `down` in the tree onto the next action | 53.6 / 80.8 | 20.7 / 35.5 | 29.7 / 46.4 |
+| a character typed into `name` | 83.6 / 646 | 20.8 / 28.1 | 29.4 / 47.4 |
+| `enter` on a closed section | 1175 / 1379 | 19.4 / 336 | 31.0 / 48.3 |
+| Pete Rammer's sheet opened | 1777 / 2053 | 20.5 / 32.1 | |
+| the Form tab to the JSON tab | 577 / 1223 | 20.8 / 44.5 | 49.0 / 64.6 (`n`) |
+
+The host's share of a key is now about 20 ms at the median on every row (part 5: 27-70): a layout that starts anew
+keeps the heights and the placements of the containers that didn't change (`fights.present.layout`'s `_HEIGHTS` and
+`_PLACED`, keyed by `layout_key()`), and the drawing composes each node's colours once and skips what is out of
+sight. The section's p95 is its first opening in a fresh session (nothing cached yet); the rest are within a frame
+or two. The browser is faster than the Textual editor on every row, and within a frame's grain of the host plus
+the client's two frames. No test asserts these.
 
 ## Open questions for the spike (closed 2026-11-03)
 
