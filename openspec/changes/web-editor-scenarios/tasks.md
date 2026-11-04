@@ -112,7 +112,7 @@
   option, the map picker in zone mode with an anchor and the scenario with its difficulty fixed; tests, one per
   scenario: the scenario beside or above; Night Alley cell for cell and the tileset at three sizes still pass
 - [x] 8.2 The browser smoke test (`web`): the placer in Chromium
-- [ ] 8.3 `tests/bench_ui.py --editor`: the placer's rows (the placer's cursor, opening Ashford), Textual against the
+- [x] 8.3 (skipped: superseded by web-dom-client (user, 2026-11-04)) `tests/bench_ui.py --editor`: the placer's rows (the placer's cursor, opening Ashford), Textual against the
   web, median and p95 beside the budget; test: the placer's rows; the numbers in the roadmap's wave 7b notes
 - [ ] 8.4 The side-by-side page of the six scenario and world shots (`scenario-placer`, `scenario-objectives`,
   `scenario-difficulty`, `editor-tournament`, `editor-campaign`, `editor-world`) at

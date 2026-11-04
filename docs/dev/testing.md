@@ -287,7 +287,7 @@ holds these rows to the collection, and the record half's table above to its own
 | `test_editor_tilesets.py` | 11 | 0 | 11 | 0 |
 | `test_editor_rest.py` | 3 | 1 | 2 | 1 |
 | `test_editor_adapter.py` | 5 | 0 | 0 | 9 |
-| `test_editor_maps_parity.py` | 9 | 0 | 0 | 15 |
+| `test_editor_maps_parity.py` | 9 | 0 | 0 | 28 |
 
 The 76 run on `tests/editor_harness.py`, whose `HarnessEditor` borrows `EditorApp`'s views of the presenter's map
 and tileset areas (`app.map_form`: `painter()` the painter's `MapState` with the area's glyph, tool and layer;
@@ -306,7 +306,9 @@ wave 7b's). Kept in Textual: wave 7b's 119 (scenarios, tournaments, campaigns, w
 picker), the adapter's smoke tests (`tests/test_editor_adapter.py`: four for the map side, the painter a `MapView`
 drawn from the presenter, a map edit marking the tree, the legend dialog, a tileset's widgets mounted from the view),
 the parity tests (`tests/test_editor_maps_parity.py`, the tileset's six new), the table seen whole and the tool
-buttons' alignment, and `test_select.py`'s one. New beside them in the first part: `tests/test_kit_maps.py`,
+buttons' alignment, and `test_select.py`'s one (`web-editor-scenarios` part 1 adds the scenario form's thirteen
+parity cases to `test_editor_maps_parity.py`, against Textual's native form, and moves no test yet: its scenarios'
+tests are `tests/test_editor_scenarios_web.py` and `tests/test_kit_scenarios.py`). New beside them in the first part: `tests/test_kit_maps.py`,
 `tests/test_editor_presenter_maps.py` (the map and tileset forms' scenarios on the harness) and the painter's
 Chromium test in `tests/test_web_editor.py`.
 

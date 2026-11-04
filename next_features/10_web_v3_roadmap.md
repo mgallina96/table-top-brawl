@@ -435,16 +435,8 @@ hooks removed), the 119 map-side `tui_editor` tests moved (counts unchanged: 191
 `.scratch/web-editor-scenarios/tui_editor_counts.txt`), the world form's bench row. The side-by-side page:
 `.scratch/web-editor-scenarios/parity.html` (pair-1 to pair-7), to sign off.
 
-`bench_ui.py --editor -n 5`'s scenario rows (fixture data, 200x50, this VM, median / p95 in ms; Textual headless to
-the last write, the host a Session's handle(), Chromium key to the next paint; the difficulty's worker off):
-
-| Row | Textual | host | Chromium |
-| --- | --- | --- | --- |
-| opening Dogs in the Alley | 446 / 906 | 39 / 66 | |
-| the placer's cursor | 22 / 205 | 16 / 21 | 38 / 54 |
-
-The host's share of the placer's key is under the 30 ms mark; Chromium's key to paint (38 ms) is slower than
-Textual's median here, faster at p95.
+The speed rows (`bench_ui.py --editor`'s placer and Ashford rows, the host's share): skipped, superseded by
+`web-dom-client` (the user, 2026-11-04: the cell renderer is to be replaced by a DOM client).
 
 ## Open questions for the spike (closed 2026-11-03)
 

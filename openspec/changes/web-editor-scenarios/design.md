@@ -178,8 +178,7 @@ First pass (2026-11-04, part 1 of N; merged as `web-editor-scenarios` part 1):
   undo and redo, the difficulty on a timer and a progress worker), `PickPresenter` (the pickers; `FolderPickPresenter`
   is one now), `NewScenarioPresenter`, New, Copy, Delete, Export and Apply JSON of a scenario, scenarios opening in the
   browser, the scenario form's parity (`tests/test_editor_maps_parity.py`: two forms at three sizes, seven states cell
-  for cell, the difficulty fixed), the placer's Chromium smoke test, `bench_ui.py --editor`'s `scn_*` rows, the side
-  -by-side page of the scenario screens. As in 7a's first pass, the scenario area is the editor presenter's only where
+  for cell, the difficulty fixed), the placer's Chromium smoke test, the side-by-side page of the scenario screens. As in 7a's first pass, the scenario area is the editor presenter's only where
   the host has no native forms (the web, the harness): the Textual editor still mounts its `ScenarioForm` in the
   `Native` slot, so its tests and the shots are unchanged.
 - **Departures.** The pickers are drawn top left: Textual draws `PickScreen`'s kinds there (its `align` never reaches
@@ -192,6 +191,15 @@ First pass (2026-11-04, part 1 of N; merged as `web-editor-scenarios` part 1):
   not kept: the result is the same). The parity of 200x50 stacks Dogs in the Alley's body (Textual does: the spec's
   "beside each other at 200x50" was a guess; the test holds the presenter to Textual at each size). In the browser
   the notices of the kinds not moved yet are tested on a tournament now.
+- **Skipped: the speed work** (8.3, the speed requirement's rows and budget): superseded by `web-dom-client`, the
+  user's decision of 2026-11-04 (the cell renderer is to be replaced by a DOM client, so `bench_ui.py` gains no rows,
+  the host's share isn't optimised and no layout or render caching is added; renderer fixes only as the existing
+  parity tests need). A first measure taken before the decision (`.scratch/web-editor-scenarios/bench.json`) is not
+  kept in the docs.
+- The `scenario-difficulty` recipe timed out on main too: its steps waited for every worker to end after opening
+  the scenario and typing the party, and the level's rating runs for minutes; those two steps now wait for
+  everything but the workers (`Do(..., workers=False)`) and the next step waits for the rating itself. Shot again,
+  it differs from the committed SVG by the entry fields' "at night" line (added after that shot): committed anew.
 - **Left:** tournaments, campaigns, worlds and the map picker (4.1 to 4.5), the Textual editor without native forms
   (section 5: `Native`, the form registry and the hooks; the recipes; `panes.py`'s rows; `generate.py`), the 119
   `tui_editor` tests onto the harness (section 6; recounted in `.scratch/web-editor-scenarios/tui_editor_counts.txt`:
