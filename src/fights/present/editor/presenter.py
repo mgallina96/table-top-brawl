@@ -79,7 +79,7 @@ FIGURES, RATING = "figures", "rating"  # the debounce timers' and the workers' n
 FIGURES_DELAY, RATING_DELAY = 0.3, 0.6
 LOCK = threading.Lock()  # one simulation at a time (the AI keeps per-suggestion caches in module state)
 
-# the panels (ui/editor/panes.py's EDITOR_PANELS): the record half's four, the map side's keys kept
+# the panels: the record half's four, then the map side's forms'
 TREE = KY.Panel("tree", "Records", "t")
 FORM = KY.Panel("form|form-sheet|form-creature|form-object|form-tournament|form-campaign|form-world", "Form", "F")
 JSON_PANEL = KY.Panel("json", "JSON", "n")

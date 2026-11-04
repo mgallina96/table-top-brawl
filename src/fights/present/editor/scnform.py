@@ -568,7 +568,7 @@ class ScenarioArea:
                                              "the default words")),
             K.Column(
                 K.Static("who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)",
-                         style=RULELABEL),
+                         id="ob-who-label", style=RULELABEL),
                 K.SelectionList(id="ob-who", options=tuple(K.Option(i, i) for i in who_ids), selected=tuple(ticked),
                                 highlighted=self.ed.highlighted.get("ob-who", 0 if who_ids else None), style=WHO),
                 classes="ruleblock", id="ob-who-line",

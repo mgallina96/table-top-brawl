@@ -64,3 +64,61 @@ class AreaView:
         """An attribute of the area set, the screen drawn again."""
         setattr(self.area, self.ALIASES.get(name, name), value)
         self.redraw()
+
+
+class MapStateView:
+    """A map of a presenter (its MapState `cid`) as the old MapView subclass was read: its state, focus(), draw().
+
+    Any attribute is the state's (set: drawn again); `owner` is the presenter holding the map (a dialog's, the
+    editor's), `app` what draws it again (`redraw()`).
+    """
+
+    def __init__(self, app: object, owner: object, cid: str) -> None:
+        """The map `cid` of `owner`, drawn by `app`."""
+        object.__setattr__(self, "app", app)
+        object.__setattr__(self, "owner", owner)
+        object.__setattr__(self, "id", cid)
+
+    @property
+    def state(self) -> object:
+        """The map's MapState."""
+        return self.owner.maps[self.id]  # type: ignore[attr-defined]
+
+    def __getattr__(self, name: str) -> object:
+        """The state's attribute."""
+        return getattr(self.state, name)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """The state's attribute set, drawn again (`update`: a test watching what draw() shows)."""
+        if name == "update":
+            object.__setattr__(self, name, value)
+            return
+        setattr(self.state, name, value)
+        self.app.redraw()  # type: ignore[attr-defined]
+
+    def focus(self) -> None:
+        """The focus on the map."""
+        self.owner.focused = self.id  # type: ignore[attr-defined]
+        self.app.redraw()  # type: ignore[attr-defined]
+
+    @property
+    def has_focus(self) -> bool:
+        """Whether the map has the focus."""
+        return self.owner.focused == self.id  # type: ignore[attr-defined]
+
+    def render(self) -> object:
+        """What the map shows."""
+        from rich.text import Text  # noqa: PLC0415
+        from fights.present import kit as K  # noqa: PLC0415
+
+        comp = K.find(self.owner.view(), self.id)  # type: ignore[attr-defined]
+        text = getattr(comp, "text", "")
+        return text if isinstance(text, Text) else Text(str(text))
+
+    def draw(self) -> None:
+        """Drawn again."""
+        self.app.redraw()  # type: ignore[attr-defined]
+        self.update(self.render())
+
+    def update(self, text: object) -> None:
+        """What draw() shows (nothing more here: the view draws it)."""

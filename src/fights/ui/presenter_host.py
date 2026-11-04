@@ -152,8 +152,13 @@ def restyle(
     if was == now:
         return
     changed = {k: v for k, v in now.items() if was.get(k) != v}
-    changed |= dict.fromkeys(was.keys() - now.keys(), "initial")
+    changed |= {
+        k: "0" if k in SPACING else "initial" for k in was.keys() - now.keys()
+    }  # Textual's padding: initial is None
     set_inline(w, changed, variables or {})
+
+
+SPACING = frozenset({"padding", "margin"})  # keys whose `initial` Textual leaves None (and then fails on)
 
 
 def set_inline(w: Widget, style: dict[str, str], variables: dict[str, str]) -> None:
@@ -357,10 +362,11 @@ class TextualContext:
         return launch_editor(self.screen.app, argv)
 
     def scroll_to(self, cid: str, *, top: bool = False) -> None:
-        """Component `cid`'s widget scrolled into view in its scroll pane (Textual's scroll_to_widget())."""
-        w = self.screen.widgets.get(cid)
-        if w is not None and w.is_mounted:
-            w.screen.scroll_to_widget(w, animate=False, top=top)
+        """Component `cid`'s widget scrolled into view in its scroll pane (Textual's scroll_to_widget()).
+
+        Once the view is drawn again and laid out: the presenter asks before it redraws (a form opened at a record).
+        """
+        self.screen.scrolls.append((cid, top))  # type: ignore[attr-defined]
 
     def copy(self, text: str) -> None:
         """`text` to the terminal's clipboard (App.copy_to_clipboard)."""
@@ -388,6 +394,10 @@ class PresenterHost:
         self.widgets: dict[str, Widget] = {}
         self.tree_nodes: dict[str, dict[str, TextualTreeNode]] = {}  # each tree's Textual nodes by kit node id
         self.versions: dict[str, int] = {}  # each code editor's text version the TextArea shows
+        self.scrolls: list[tuple[str, bool]] = []  # ctx.scroll_to()'s asks, done after the next redraw is laid out
+        self.tree_pending: dict[
+            str, str
+        ] = {}  # a tree the view moved: the node its cursor goes to (move_tree_cursor())
         self.ctx = TextualContext(self)
         presenter.attach(self.ctx)
 
@@ -582,13 +592,18 @@ class PresenterHost:
     def move_tree_cursor(self, w: Tree, nid: str) -> None:
         """Put tree `w`'s cursor on node `nid` once its lines are laid out (a new node's line isn't known before)."""
         tid = w.id or ""
+        self.tree_pending[tid] = nid  # until the cursor is there, a line's own highlight (a rebuild's) isn't the user's
 
         def move() -> None:
             last = K.find(self.last, tid) if self.last is not None else None
             want = last.cursor if isinstance(last, K.Tree) and last.cursor is not None else nid  # the latest one
             node = self.tree_nodes.get(tid, {}).get(want)
+            self.tree_pending[tid] = want
             if node is not None and (w.cursor_node is None or w.cursor_node.data != want):
                 w.move_cursor(node)
+                w.call_after_refresh(lambda: self.tree_pending.pop(tid, None))  # its highlight came, or none will
+            else:
+                self.tree_pending.pop(tid, None)
 
         w.call_after_refresh(move)
 
@@ -707,6 +722,11 @@ class PresenterHost:
         """A tree's cursor moved: NodeHighlighted (unless it is the cursor the view put there)."""
         if (hit := self.tree_event(ev.control, ev.node)) is not None:
             ev.stop()
+            pending = self.tree_pending.get(hit[0])
+            if pending is not None:  # the view is moving the cursor: the lines' highlights on the way are its
+                if hit[1] == pending:
+                    self.tree_pending.pop(hit[0], None)
+                return
             comp = self.shown_now(hit[0])
             self.deliver_new(EV.NodeHighlighted(*hit), isinstance(comp, K.Tree) and comp.cursor == hit[1])
 
@@ -873,6 +893,16 @@ class PresenterHost:
         self.live_bindings = live
         if (after := getattr(self.app, "after_redraw", None)) is not None:  # type: ignore[attr-defined]
             after(self)
+        if self.scrolls:
+            asked, self.scrolls = self.scrolls, []
+            self.call_after_refresh(self.scroll_asked, asked)  # type: ignore[attr-defined]
+
+    def scroll_asked(self, asked: list[tuple[str, bool]]) -> None:
+        """ctx.scroll_to()'s asks: each component's widget scrolled into view (Textual's scroll_to_widget())."""
+        for cid, top in asked:
+            w = self.widgets.get(cid)
+            if w is not None and w.is_mounted:
+                self.scroll_to_widget(w, animate=False, top=top)  # type: ignore[attr-defined]
 
     def restructure(self, new: K.Root, old: dict[str, K.Component]) -> set[str]:
         """The containers whose children aren't the view's any more get their children reconciled.
@@ -1300,6 +1330,10 @@ class PresenterMap(MapView):
         self.fighter_cells = lambda: list(state.fighters or ())
         self.shown: K.Map | None = None
         self.show(None, comp)
+
+    def drags(self) -> bool:
+        """Whether a mouse drag marks a zone: the presenter's say (its MapState's `drags`, set by its view)."""
+        return bool(self.state.drags)
 
     def tooltip_of(self, _cell: tuple) -> str | None:
         """The tooltip the presenter set for the hovered cell (CellHovered has been handled by now)."""

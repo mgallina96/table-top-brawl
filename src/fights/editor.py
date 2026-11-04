@@ -386,51 +386,6 @@ class EditorApp(PresenterApp):
     .lline Tick { width: 1fr; }
     .lline Button { min-width: 3; margin-right: 1; }
     #form-scenario { padding: 0 1; }
-    #form-tournament { padding: 0 1; }
-    #form-campaign { padding: 0 1; }
-    #form-world { padding: 0 1; }
-    #wd-mapbox, #wd-details, #wd-entrybox, #wd-placebox, #wd-roadbox, #wd-groupbox, #wd-ends { height: auto; }
-    #wd-hint { height: auto; color: $text-muted; }
-    #wd-body { height: auto; }
-    #wd-placer { width: 1fr; height: 12; border: round $primary; }
-    #wd-placer:focus { border: round $accent; }
-    #wd-column { width: 1fr; height: auto; padding-left: 1; }
-    #wd-body.stacked { layout: vertical; }
-    #wd-body.stacked #wd-column { padding-left: 0; }
-    #wd-things { height: auto; max-height: 12; border: round $secondary; }
-    #wd-unhead { color: $text-muted; }
-    #wd-unplaced { height: auto; max-height: 6; }
-    #wd-keys, #wd-mapnote, #wd-eto { height: auto; margin-top: 1; }
-    #wd-premove { margin-top: 1; }
-    .cphead { color: $text-muted; margin-top: 1; }
-    .cpbar { height: 1; }
-    .cpbar Button { margin-right: 1; min-width: 4; }
-    .cpbar Select { width: 32; margin-right: 1; }
-    #cp-roster { height: auto; max-height: 12; }
-    #cp-anyone { height: auto; }
-    #cp-stepbox, #cp-sets, #cp-joins, #cp-next, #cp-endings { height: auto; }
-    .cprow { height: 1; layout: grid; grid-gutter: 0 1; }
-    .cpset, .cpjoin { grid-size: 3; grid-columns: 1fr 1fr 3; }
-    .cpnext { grid-size: 6; grid-columns: 12 1fr 1fr 1fr 3 3; }
-    .cpend { grid-size: 4; grid-columns: 1fr 10 2fr 3; }
-    .cprow Button { min-width: 3; }
-    .cprow Input, .cprow Select { width: 100%; }
-    #cp-scenario { width: 1fr; content-align: left middle; text-align: left; }
-    .tnline { height: 1; margin-bottom: 1; }
-    .tnline Label { width: 14; }
-    .tnline Input { width: 1fr; }
-    .tnline Select { width: 1fr; }
-    #tn-need { height: auto; }
-    .tnhead { text-style: bold; margin-top: 1; }
-    #tn-people { height: auto; max-height: 18; }
-    #tn-peoplebar, .tnround { height: 1; }
-    #tn-peoplebar Button { margin-right: 1; min-width: 4; }
-    .tnround { layout: grid; grid-size: 3; grid-columns: 1fr 11 3; grid-gutter: 0 1; }
-    .tnround Button { min-width: 3; }
-    .tnround Button.tnpick { width: 100%; content-align: left middle; text-align: left; }
-    .tnround Input { width: 100%; }
-    .tnroundhead Label { color: $text-muted; }
-    #tn-rounds, #tn-playoffrounds { height: auto; }
     #form-tileset { padding: 0 1; }
     .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }
     #ts-body { height: 1fr; }
@@ -470,9 +425,9 @@ class EditorApp(PresenterApp):
     .ruleblock Label { color: $text-muted; }
     #entry-title { height: auto; color: $text-muted; }
     #entry-fields .mapline Label { width: 10; }
-    #entry-fields, #ts-right, #tn-people, #scn-briefing { border: round $secondary; }
+    #entry-fields, #ts-right, #scn-briefing { border: round $secondary; }
     #right:focus, #palette:focus, #entries:focus, #ts-tiles:focus, #entry-fields:focus, #ts-right:focus,
-    #tn-people:focus, #scn-briefing:focus { border: round $warning; }
+    #scn-briefing:focus { border: round $warning; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [  # the editor presenter's, as the app's (the key reference reads them)
         Binding("ctrl+s", "save", "Save", priority=True),
@@ -1665,9 +1620,7 @@ def parser() -> argparse.ArgumentParser:
         "(default: dark or light, following the theme)",
     )
     p.add_argument(
-        "--web",
-        action="store_true",
-        help="the editor in the browser: every kind of record, the folders, --open",
+        "--web", action="store_true", help="the editor in the browser: every kind of record, the folders, --open"
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(
