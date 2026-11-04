@@ -38,8 +38,8 @@ on the party picker).
 
 ### Requirement: The start menu's tournaments and campaigns in the browser
 
-In the web start menu, New tournament and New campaign (their pickers, then the choice) and Resume of a tournament's
-or a campaign's folder SHALL open the run in the same tab, as in the terminal; when the run ends (quit on its bracket,
+The web start menu SHALL open a tournament or a campaign in the same tab, as in the terminal, from New tournament and
+New campaign (their pickers, then the choice) and from Resume of a tournament's or a campaign's folder; when the run ends (quit on its bracket,
 campaign screen or fight, or Esc on the party picker) the start menu SHALL come back with its resume list read again,
 and a setup error SHALL come back as the menu's message line.
 
@@ -63,10 +63,10 @@ and a setup error SHALL come back as the menu's message line.
 
 ### Requirement: The runs' logic free of Textual
 
-The bracket's, the match's, the party picker's, the campaign screen's and the step's presenters (`Bracket`,
-`MatchFight`, `Party`, `Campaign`, `StepFight`), the runs' text helpers, their set-up from the command line's or the
-start menu's arguments and their flows (`TournamentFlow`, `CampaignFlow`) SHALL live in `fights.present` and load no
-`textual` module. `fights.ui.fight.tournament` and `fights.ui.fight.campaign` SHALL re-export every name another
+The runs' logic SHALL live in `fights.present` and load no `textual` module: the bracket's, the match's, the party
+picker's, the campaign screen's and the step's presenters (`Bracket`, `MatchFight`, `Party`, `Campaign`,
+`StepFight`), the runs' text helpers, their set-up from the command line's or the start menu's arguments and their
+flows (`TournamentFlow`, `CampaignFlow`). `fights.ui.fight.tournament` and `fights.ui.fight.campaign` SHALL re-export every name another
 module of `src/` or `docs/manual/` imports from them.
 
 #### Scenario: A match in a fresh interpreter
@@ -132,8 +132,9 @@ be deleted.
 
 ### Requirement: The runs drawn as Textual draws them
 
-For the bracket, the party picker, the campaign screen and a match's and a step's fight, the layout engine's
-rectangles SHALL equal the regions Textual gives their widgets under the adapter, and the renderer's cells SHALL equal
+The runs' screens SHALL be drawn as Textual draws them: for the bracket, the party picker, the campaign screen and a
+match's and a step's fight, the layout engine's rectangles SHALL equal the regions Textual gives their widgets under
+the adapter, and the renderer's cells SHALL equal
 Textual's screen cell for cell (character, colours, bold, italic, underline, reverse, strike): the Back Alley Cup's
 bracket after its first match at 160×45, 120×40 and 100×30, and with its countdown line; the Round Robin Cup's table
 and matchday 2; a knockout of 32 participants (five stages) at 100×30, its row cut at the pane's edge; Fixture
@@ -158,8 +159,8 @@ side was refused; a step's fight at its outcome.
 
 ### Requirement: The runs' tests on the presenters, counted
 
-The `tui_fight` tests of the tournament's screens (the bracket and a match: 50 on 2026-11-03) and the campaign's (the
-party picker, the campaign screen and a step: 12) SHALL run on the presenter harness, one for one, except the adapter
+The runs' screens' tests SHALL run on the presenter harness: the `tui_fight` tests of the tournament's screens (the
+bracket and a match: 50 on 2026-11-03) and the campaign's (the party picker, the campaign screen and a step: 12), one for one, except the adapter
 tests that prove what only Textual runs (6, named in the design), which keep `tui_fight`. Per screen, the tests on the
 harness plus the adapter tests SHALL be at least as many as before, and `docs/dev/testing.md` SHALL record both counts
 per screen. The loop helpers the world's tests import from `test_campaign_screens` SHALL keep working.

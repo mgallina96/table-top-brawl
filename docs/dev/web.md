@@ -66,16 +66,24 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **`fight --web`** serves the play loop (`fights.present.loop.PlayLoop`): the start menu, then what it chose in the
   same tab (a new fight with its map picker and placement, the scenario picker and its slots, a fight folder's
   resume), then the menu again, read afresh, an error on its message line (`Program.next()`: the session swaps its
-  stack for the next screen when the screens end). A choice it can't play yet (a tournament, a campaign, a world, a
-  chronicle and their folders: `PlayLoop.playable()`, the menu's `refuse`) says "<what> isn't in the web version
-  yet: run `uv run fight` for it" (a warning) and stays. `StartMenu(only_menu=True)` (`server.start_menu()`) is the
+  stack for the next screen when the screens end). A tournament or a campaign (new, or its folder resumed) is a flow
+  of its own (`TournamentFlow`, `CampaignFlow`: `run_flow_for()`), which the loop hands over to (`PlayLoop.run_of()`)
+  and asks on every exit until it gives None, its app-level keys taken on at each screen (the party picker has the
+  "Party picker" ctrl+q and `?`, the others their own); a setup error, or one a flow raises later (a campaign's
+  `--auto` name), is the menu's note. A choice it can't play yet (a world, a chronicle: `PlayLoop.playable()`, the
+  menu's `refuse`) says "<what> isn't in the web version yet: run `uv run fight` for it" (a warning) and stays. `StartMenu(only_menu=True)` (`server.start_menu()`) is the
   menu alone, for a host with no loop. The loop's app-level keys follow where it is: the menu's ctrl+q quits the
   program, a fight's closes the fight (its own binding) and brings the menu back.
 - **`fight --web` with a fight** (`web-fight`): `run_web()` builds the fight's setup once from the command line
   (`web_setup()`: its errors are `p.error()`'s, before anything is served) and serves `FightProgram`; the first tab
   gets that setup, every other tab a new one (its own fight folder), so two tabs never share a session. A scenario
   with slots left serves `ScenarioFight` (its slot screen, then the fight; `SlotsToFill` from `web_setup()`). A
-  tournament, a campaign, a world or the DM prints the not-here-yet line and exits 1. The fight's
+  tournament or a campaign serves its flow (`serve_flow()`; each further tab a new run, a new folder; a resumed
+  folder is resumed by every tab, as two terminals would). A world, the DM or a chronicle prints the not-here-yet
+  line and exits 1.
+- **An unattended tournament with no tab** goes on: a web session runs while the server does, so an all-AI
+  tournament with auto-play on keeps playing its matches (the countdown and the match's return are the session's
+  timers) after its tab is closed, as a terminal left open does; a tab that reconnects sees it where it got to. The fight's
   ctrl+q is its own `close_fight` (the log file closed, the round written to narration.txt), not the hosts' `quit`.
 
 ## The map (web-mapview)

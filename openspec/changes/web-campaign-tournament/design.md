@@ -215,3 +215,49 @@ driving the same `TournamentState`, `CampaignState` and `Session`. The Textual v
 - Should an all-AI tournament with auto-play on keep playing on the server when its last tab is closed? Default
   written: yes (as a terminal left open does; a reconnect sees it where it got to). The alternative pauses auto-play
   when a session's last tab disconnects, which adds a rule the Textual version doesn't have.
+
+## What changed in practice
+
+- **`HOOKS` and `FIGHT_STATE` were already computed, not listed** (web-fight part 3: `fight_hooks()`, `HOOKABLE`,
+  the forwarders), so "the layer shrinks by a rule" is structural: `MatchApp` and `StepApp` define no `FightLogic`
+  method any more (their overrides are `MatchFight`'s and `StepFight`'s), so they hand the presenter no hook; the
+  hooks left are FightApp's dialogs and the world's apps' overrides. `StepFight.HOOKS` (`record_step`,
+  `party_fighter`, `note_control`) join the hookable names for an app whose `PRESENTER` is `StepFight`, and
+  `forward_hooks(StepApp)` gives them forwarders. A forwarder now calls the presenter class's own implementation
+  (`getattr(type(fight), name)`), so `PeaceApp.update_subtitle()`'s super() reaches `StepFight`'s. The tests: "A match
+  is its own presenter", "Every hook has an override" (no Textual app defines `action_keep_going`,
+  `action_pause_auto`, `action_sides`, `finish`, `finish_scenario`), "A place still records through its override".
+- **The sides screen's lock** was already `Sides(locked=, locked_note=, on_ai=)` (web-fight part 4); the names are
+  kept (not `locked_text`, `on_control`). `open_sides(done, sides)` takes the locked one.
+- **The bracket's keys:** ctrl+q moves to second in `Bracket.BINDINGS` and `Campaign.BINDINGS` (after Enter), where
+  the app's ctrl+q showed in the footer before: so the footers and the manual's shots are unchanged, and the key
+  reference's Bracket and Campaign tables list ^q second (a row order, regenerated). The tables are read from the
+  adapter's screens `BracketScreen` and `CampaignScreen` (generate.py's `FIGHT_OTHER`, as `SlotScreen`'s).
+- **Enter on a match or a step steps aside** before the outcome: `KY.Skip` (Textual's SkipAction) in the presenters,
+  `route()` going on to the focused list; `MatchApp.action_bracket()` and `StepApp.action_campaign()` raise
+  SkipAction in Textual (and with a dialog up).
+- **"Any key pauses"** is `Presenter.key_seen()`, called by `route()` and `PresenterApp.on_event()`, not
+  `Bracket.handle()` (the router hands a presenter a `Key` only when it has a binding for it).
+- **A campaign's slot screen** has ctrl+q and `?` of its own (`Slots(quit_keys=True)`): the flow has no app-level
+  keys while the campaign screen is up (its own ctrl+q is in its bindings), and the slot screen's ctrl+q ended the
+  campaign app before. In Textual the `ViewScreen` takes the instance's bindings.
+- **The party picker's keys** in a flow: the flow's `BINDINGS` and `HELP_GROUP` follow its screen (Program's ctrl+q
+  and `?`, "Party picker", on the party picker only), which `PlayLoop` takes on at each screen.
+- **The campaign's `--auto` names** are checked after the party is picked (as before); in the web loop the error is
+  the menu's note, with no parser (`fight --web --campaign`) the run just ends.
+- **The pictures:** `bracket-round-robin` equals the committed shot; `campaign-screen` equals origin/main's own output
+  (the committed one was already stale: the fixtures' data moved since); the `bracket` recipe draws at random (no
+  seed), so it was compared with origin/main's output under the same `random.seed()`: equal. The committed SVGs are
+  left as they are.
+- **Parity found, fixed in the renderer** (small, generic): a focused option list's own keys are Textual's merged
+  ones (`left` / `right` from ScrollView shadow a round robin's matchdays in the footer); a Static's own Text style
+  reads colour names as CSS colours (`bold red` is #ff0000 there, the ANSI theme's in a span or a log); a screen
+  beneath a dialog has its logs at their ends. The match's sides screen is compared as opened (the refusal itself
+  is the harness's test: a field's value set from outside keeps Textual's selection, which no key does). A fight's
+  log thumb is left out of the comparison (web-fight's 80-column wrap pitfall), and a fight's regions (its roster sits
+  in a stable gutter Textual measures a cell narrower).
+- **The tests moved through a driver, not one by one by hand**: `flow_scripted()` (tests/loop_scripts.py) replaces
+  `presenter_host.run_flow()` and runs each screen of the flow in its own Harness with the next script, so most
+  bodies kept their shape; patches of `FT.COUNTDOWN` / `FT.match_app` became `PT.COUNTDOWN` / `PT.match_fight`.
+- **Not done here:** the layout engine's "row cut at its pane" needed nothing new (the clip was already there: the
+  32-participant knockout at 100×30 is cell-equal).
