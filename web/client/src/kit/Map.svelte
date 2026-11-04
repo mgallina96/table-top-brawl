@@ -1,0 +1,142 @@
+<script lang="ts">
+  // A map on a canvas inside its box (the pane's border and title are the pane's): its cells as the server cut
+  // them from the map's text, patched cell by cell, its motions played (player.ts); the mouse sent as its place on
+  // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window).
+  import { modifiers } from "../input";
+  import { CellGrid, MapCanvas } from "../grid";
+  import { metrics, send } from "../net";
+  import { Player } from "../player";
+  import type { Cell, CellPatch, PlayFrame } from "../protocol";
+  import { cellsOf } from "../sizes";
+  import { ui } from "../store.svelte";
+  import { box as layoutBox, rulesOf } from "../style";
+  import { hex } from "../colour";
+  import { framePainted } from "../timing";
+  import { maps } from "../maps";
+  import Frame from "./Frame.svelte";
+  import type { KitProps } from "./props";
+
+  let { box, parent, ink, collapse = 0, pane }: KitProps = $props();
+
+  const n = $derived(box.n);
+  const focus = $derived(ui.focus === n.id);
+  const b = $derived(layoutBox(rulesOf(n, { focus, within: focus, pane }), { ...parent, collapse }, ink, "map"));
+
+  let inner: HTMLElement | undefined = $state();
+  let canvasEl: HTMLCanvasElement | undefined = $state();
+  let frame = $state<[number, number]>([0, 0]);
+  const grid = new CellGrid();
+  let canvas: MapCanvas | null = null;
+  let player: Player | null = null;
+
+  function drawAll(): void {
+    if (!canvas || !canvasEl) return;
+    canvas.setup(metrics, frame[0], frame[1], (n.offset as [number, number]) ?? [0, 0], hex(b.ink.bg), (n.cw as number) ?? 2);
+    canvas.drawAll(grid);
+  }
+
+  $effect(() => {
+    if (!canvasEl) return;
+    canvas = new MapCanvas(canvasEl);
+    player = new Player(
+      (cells) => canvas?.drawCells(grid, grid.apply(cells)),
+      (fn) => requestAnimationFrame(fn),
+      framePainted,
+    );
+    const id = n.id;
+    maps.set(id, {
+      play: (frames: PlayFrame[], after: CellPatch[]) => player?.play(frames, after),
+      settle: () => player?.finish(),
+    });
+    box.onCells = (cells) => {
+      player?.finish();
+      canvas?.drawCells(grid, grid.apply(cells));
+    };
+    return () => {
+      if (maps.get(id)?.settle) maps.delete(id);
+      box.onCells = null;
+    };
+  });
+
+  // the cells whole (a view, a new shape) and the frame's size: drawn again
+  $effect(() => {
+    const cells = n.cells as Cell[][];
+    void n.offset;
+    void n.cw;
+    void b.ink.bg;
+    void frame;
+    player?.finish();
+    grid.set(cells ?? []);
+    drawAll();
+  });
+
+  $effect(() => {
+    if (!inner) return;
+    const ro = new ResizeObserver(() => {
+      if (!inner) return;
+      const now = cellsOf(inner);
+      if (now[0] !== frame[0] || now[1] !== frame[1]) frame = now;
+    });
+    ro.observe(inner);
+    return () => ro.disconnect();
+  });
+
+  function at(ev: MouseEvent): [number, number] {
+    const r = inner!.getBoundingClientRect();
+    return [Math.floor((ev.clientX - r.left) / metrics.cw), Math.floor((ev.clientY - r.top) / metrics.lh)];
+  }
+
+  let lastMove = "";
+  function mouse(action: string, ev: MouseEvent): void {
+    if (!inner) return;
+    const [x, y] = at(ev);
+    if (action === "move") {
+      const key = `${x},${y}`;
+      if (key === lastMove) return;
+      lastMove = key;
+    }
+    send({ type: "map", id: n.id, action, x, y, button: ev.button, ...modifiers(ev) });
+  }
+
+  function wheel(ev: WheelEvent): void {
+    if (!ev.deltaY && !ev.deltaX) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const [x, y] = at(ev);
+    const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
+    send({ type: "map", id: n.id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) });
+  }
+</script>
+
+<Frame
+  {b}
+  id={n.id}
+  kind="map"
+  cls={n.cls ?? ""}
+  title={(pane?.title as string) ?? ""}
+  sub={(pane?.sub as string) ?? ""}
+  measure={!!n.rs}
+  tip={n.tip}
+  bind:inner
+>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <canvas
+    bind:this={canvasEl}
+    class="map"
+    data-map={n.id}
+    onmousedown={(ev) => {
+      ev.stopPropagation();
+      mouse("down", ev);
+    }}
+    onmouseup={(ev) => {
+      ev.stopPropagation();
+      mouse("up", ev);
+    }}
+    onmousemove={(ev) => mouse("move", ev)}
+    onmouseleave={() => {
+      lastMove = "";
+      send({ type: "map", id: n.id, action: "leave" });
+    }}
+    onwheel={wheel}
+  ></canvas>
+</Frame>

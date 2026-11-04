@@ -1,143 +1,118 @@
 <script lang="ts">
-  // The web client: measure a cell, connect (hello with the session id, the token and the size), paint the regions
-  // the server sends (a map region's cells on a canvas, its motion's frames played on the display's frames), send
-  // keys, typed text, the mouse as cells (with its modifiers) and resizes, and reconnect when the socket drops. It
-  // knows nothing of components: every cell is the server's.
+  // The web client: measure a cell, connect (hello with the session id, the token and the size in cells), build the
+  // screens the server sends as components (kit/), patch them, send keys (a focused field keeps its editing keys),
+  // clicks by component, the window's size, and reconnect when the socket drops. Tooltips after half a second under
+  // the mouse, the toast rack bottom right.
   import { onMount, tick } from "svelte";
-  import Region from "./Region.svelte";
-  import { CodeRegion } from "./code";
   import { COPY_FAILED, pageClipboard, writeClipboard } from "./clipboard";
-  import { CellGrid, MapCanvas, type Metrics } from "./grid";
-  import { MoveCoalescer, cellAt, keyMessage, modifiers } from "./input";
-  import { Player } from "./player";
-  import { BAD_TOKEN, type CellPatch, type PlayFrame, type Region as RegionData, type ServerMessage } from "./protocol";
-  import { drawn, framePainted, keySent, resizeSent, timings } from "./timing";
+  import { parse } from "./colour";
+  import { keyMessage } from "./input";
+  import { fieldKeeps } from "./keys";
+  import Node from "./kit/Node.svelte";
+  import Text from "./kit/Text.svelte";
+  import { maps } from "./maps";
+  import { metrics, setSender } from "./net";
+  import { BAD_TOKEN, type ServerMessage } from "./protocol";
+  import { reveal, scrollerOf } from "./reveal";
+  import { remeasure } from "./sizes";
+  import { applyOps, setFocus, setView, ui } from "./store.svelte";
+  import type { Ink, Parent } from "./style";
+  import { drawn, keySent, resizeSent } from "./timing";
 
   const FONT = "'Fira Code', monospace";
   const SESSION_KEY = "fights-session";
   const RECONNECT_MS = 500;
+  const TOOLTIP_MS = 500; // Textual's tooltip delay
+  const BASE: Ink = { fg: parse("$foreground")!, bg: parse("$background")! };
+  const TOAST_INK: Ink = { fg: parse("$foreground")!, bg: parse("$panel-lighten-1")! };
+  const SCREEN: Parent = { layout: "vertical", cross: "flex-start" };
+  const SEVERITY: Record<string, string> = {
+    information: "var(--success)",
+    warning: "var(--warning)",
+    error: "var(--error)",
+  };
 
-  let regions = $state.raw<RegionData[]>([]);
   let status = $state("connecting…");
   let measureEl: HTMLSpanElement | undefined = $state();
-
-  const canvases = new Map<string, HTMLCanvasElement>();
-  const maps = new Map<string, { grid: CellGrid; canvas: MapCanvas }>();
-  const players = new Map<string, Player>();
-  const codes = new Map<string, CodeRegion>();
-  let metrics: Metrics | null = null;
+  let ready = $state(false);
   let socket: WebSocket | null = null;
   let size: [number, number] = [0, 0];
   let ended = false;
-  let held = {}; // the modifiers of the last mouse move
-  const moves = new MoveCoalescer((cell) => send({ type: "mouse", action: "move", cell, ...held }));
+  let pointerMoved = false; // the event was the mouse's: a focus it moved isn't scrolled to (Textual's click)
 
-  function measure(): Metrics {
+  function measure(): void {
     const r = measureEl!.getBoundingClientRect();
-    const cw = r.width / 200;
-    const lh = r.height;
-    const fontSize = parseFloat(getComputedStyle(measureEl!).fontSize);
+    metrics.cw = r.width / 200;
+    metrics.lh = r.height;
+    metrics.fontSize = parseFloat(getComputedStyle(measureEl!).fontSize);
+    metrics.dpr = window.devicePixelRatio || 1;
     const ctx = document.createElement("canvas").getContext("2d")!;
-    ctx.font = `400 ${fontSize}px ${FONT}`;
+    ctx.font = `400 ${metrics.fontSize}px ${FONT}`;
     const tm = ctx.measureText("█");
     const asc = tm.fontBoundingBoxAscent;
-    const desc = tm.fontBoundingBoxDescent;
-    return { cw, lh, ascent: (lh - (asc + desc)) / 2 + asc, dpr: window.devicePixelRatio || 1, font: FONT, fontSize };
+    metrics.ascent = (metrics.lh - (asc + tm.fontBoundingBoxDescent)) / 2 + asc;
+    document.documentElement.style.setProperty("--cell", `${metrics.cw}px`);
+    document.documentElement.style.setProperty("--line", `${metrics.lh}px`);
   }
 
-  /** How many cells fit the window (`?cols=&rows=` in the address fix them: the parity shot and the benchmark). */
+  /** How many cells fit the window (`?cols=&rows=` in the address fix them: the side-by-side shots). */
   function cellsOfWindow(): [number, number] {
-    const m = metrics!;
     const params = new URLSearchParams(location.search);
     const fixed = [Number(params.get("cols")), Number(params.get("rows"))];
-    // a hair under a whole cell still counts: the measured width is a float (160 cells of 9.6 px fill 1536 px)
     const fit = (px: number, cell: number) => Math.max(1, Math.floor(px / cell + 1e-3));
-    return [fixed[0] || fit(window.innerWidth, m.cw), fixed[1] || fit(window.innerHeight, m.lh)];
+    return [fixed[0] || fit(window.innerWidth, metrics.cw), fixed[1] || fit(window.innerHeight, metrics.lh)];
   }
 
   function send(msg: object): void {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
   }
+  setSender(send);
 
-  /** A canvas element registers itself under its region's id. */
-  function canvasFor(el: HTMLCanvasElement, id: string) {
-    canvases.set(id, el);
-    return {
-      destroy() {
-        if (canvases.get(id) === el) canvases.delete(id);
-        maps.delete(id);
-      },
-    };
+  /** The element of component `id` in the top screen. */
+  function elementOf(id: string): HTMLElement | null {
+    const layers = document.querySelectorAll<HTMLElement>("main > .screen");
+    const top = layers[layers.length - 1];
+    return top?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`) ?? null;
   }
 
-  /** A code region's editor mounts itself in its element (and follows the region's `code`). */
-  function codeFor(el: HTMLElement, region: RegionData) {
-    const id = region.id;
-    const ed = new CodeRegion(el, region.code!, send, keySent);
-    codes.set(id, ed);
-    ed.update(region.code!);
-    return {
-      update(r: RegionData) {
-        if (r.code) ed.update(r.code);
-      },
-      destroy() {
-        if (codes.get(id) === ed) codes.delete(id);
-        ed.destroy();
-      },
-    };
+  /** The server's focus moved by a key: the focused component scrolled into view (centred when it was out). */
+  function showFocus(): void {
+    if (!ui.focus || pointerMoved) return;
+    const el = elementOf(ui.focus);
+    const sc = el && scrollerOf(el);
+    if (el && sc) reveal(sc, el, "center");
   }
 
-  /** Every map region set up on its canvas and drawn whole. */
-  function drawMaps(only?: Set<string>): void {
-    if (!metrics) return;
-    for (const r of regions) {
-      if (!r.map || (only && !only.has(r.id))) continue;
-      const el = canvases.get(r.id);
-      if (!el) continue;
-      let m = maps.get(r.id);
-      if (!m || (m.canvas as unknown as { el?: HTMLCanvasElement }).el !== el) {
-        m = { grid: new CellGrid(), canvas: new MapCanvas(el) };
-        (m.canvas as unknown as { el?: HTMLCanvasElement }).el = el;
-        maps.set(r.id, m);
-      }
-      m.grid.set(r.map.cells);
-      const bg = r.lines[r.map.at[1]]?.[0]?.[1]?.bg ?? "#121212";
-      m.canvas.setup(metrics, r.map.frame[0], r.map.frame[1], r.map.offset, bg, r.map.width ?? 2);
-      m.canvas.drawAll(m.grid);
+  /** A `scroll`: a component into view in its scroll pane (at its top when asked), or a focused log by a key. */
+  function scrollMessage(id: string, top: boolean, key?: string): void {
+    const el = elementOf(id);
+    if (!el) return;
+    if (key) {
+      const inner = el.querySelector<HTMLElement>(":scope > .in");
+      if (!inner) return;
+      const page = inner.clientHeight;
+      const by: Record<string, number> = { up: -metrics.lh, down: metrics.lh, pageup: -page, pagedown: page };
+      if (key === "home") inner.scrollTop = 0;
+      else if (key === "end") inner.scrollTop = inner.scrollHeight;
+      else inner.scrollTop += by[key] ?? 0;
+      return;
     }
-  }
-
-  /** Finish the motion playing on map `id` (a message touches its cells): the grid as the server holds it. */
-  function settle(id: string): void {
-    players.get(id)?.finish();
-  }
-
-  /** A `play`: the region's frames on the display's frames, then the cells after the last. */
-  function play(id: string, frames: PlayFrame[], after: CellPatch[]): void {
-    const m = maps.get(id);
-    if (!m) return;
-    let player = players.get(id);
-    if (!player) {
-      player = new Player(
-        (cells) => {
-          const now = maps.get(id);
-          if (now) now.canvas.drawCells(now.grid, now.grid.apply(cells));
-        },
-        (fn) => requestAnimationFrame(fn),
-        framePainted,
-      );
-      players.set(id, player);
-    }
-    player.play(frames, after);
+    const sc = scrollerOf(el);
+    if (sc) reveal(sc, el, top ? "top" : "nearest");
   }
 
   async function onMessage(msg: ServerMessage): Promise<void> {
     if (msg.type === "play") {
-      play(msg.region, msg.frames, msg.after);
+      maps.get(msg.id)?.play(msg.frames, msg.after);
       return;
     }
     if (msg.type === "copy") {
       if (!(await writeClipboard(msg.text, pageClipboard()))) status = COPY_FAILED;
+      return;
+    }
+    if (msg.type === "scroll") {
+      await tick();
+      scrollMessage(msg.id, !!msg.top, msg.key);
       return;
     }
     if (msg.type === "error") {
@@ -151,42 +126,24 @@
       return;
     }
     if (msg.type === "view") {
-      for (const id of players.keys()) settle(id);
+      for (const m of maps.values()) m.settle();
       if (msg.session) sessionStorage.setItem(SESSION_KEY, msg.session);
-      regions = msg.regions;
+      setView(msg.screens, msg.focus, msg.toasts);
       await tick();
-      drawMaps();
+      remeasure();
+      showFocus();
+      pointerMoved = false;
       drawn("view");
       return;
     }
-    const touched = Object.entries(msg.cells).filter(([, c]) => c.length).map(([id]) => id);
-    for (const id of [...touched, ...msg.regions.map((r) => r.id), ...msg.remove]) settle(id);
-    const byId = new Map(regions.map((r) => [r.id, r]));
-    for (const id of msg.remove) byId.delete(id);
-    const whole = new Set<string>();
-    for (const r of msg.regions) {
-      byId.set(r.id, r);
-      whole.add(r.id);
-    }
-    for (const [id, code] of Object.entries(msg.code ?? {})) {
-      const r = byId.get(id);
-      if (r) byId.set(id, { ...r, code });
-    }
-    for (const [id, y, line] of msg.rows) {
-      const r = byId.get(id);
-      if (!r) continue;
-      const lines = r.lines.slice();
-      lines[y] = line;
-      byId.set(id, { ...r, lines });
-    }
-    regions = [...byId.values()];
+    const before = ui.focus;
+    applyOps(msg.ops);
+    if (msg.toasts) ui.toasts = msg.toasts;
+    setFocus(msg.focus === undefined ? ui.focus : msg.focus);
     await tick();
-    drawMaps(whole);
-    for (const [id, changed] of Object.entries(msg.cells)) {
-      const m = maps.get(id);
-      if (!m) continue;
-      m.canvas.drawCells(m.grid, m.grid.apply(changed));
-    }
+    if (ui.focus !== before) showFocus();
+    pointerMoved = false;
+    tipAfterPatch();
     drawn("patch");
   }
 
@@ -222,50 +179,133 @@
   function onKey(ev: KeyboardEvent): void {
     const msg = keyMessage(ev);
     if (msg === null) return;
+    const target = ev.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement && target.dataset.field !== undefined && fieldKeeps(msg)) return;
+    if (msg.type === "key" && msg.key === "ctrl+c" && (window.getSelection()?.toString() ?? "") && !selectedLog()) return; // the browser copies
     ev.preventDefault(); // every key sent is the app's: no reload, no address bar, no browser undo (GUARDED)
     keySent();
+    pointerMoved = false;
     send(msg);
   }
 
   function onResize(): void {
-    if (!metrics) return;
-    metrics = { ...metrics, dpr: window.devicePixelRatio || 1 };
+    if (!ready) return;
+    metrics.dpr = window.devicePixelRatio || 1;
     const now = cellsOfWindow();
-    if (now[0] === size[0] && now[1] === size[1]) {
-      drawMaps();
-      return;
-    }
+    if (now[0] === size[0] && now[1] === size[1]) return;
     size = now;
     resizeSent();
     send({ type: "resize", cols: size[0], rows: size[1] });
   }
 
-  function cell(ev: MouseEvent): [number, number] | null {
-    return metrics ? cellAt(ev.clientX, ev.clientY, metrics.cw, metrics.lh) : null;
+  // ---------------------------------------------------------------- clicks: a press and release on one component
+
+  type Hit = { id: string; opt: string | null; key: string | null; x: number; w: number };
+  let pressed: Hit | null = null;
+
+  function hitOf(ev: MouseEvent): Hit | null {
+    const el = ev.target as HTMLElement | null;
+    const keyEl = el?.closest<HTMLElement>("[data-key]");
+    if (keyEl) return { id: "", opt: null, key: keyEl.dataset.key!, x: 0, w: 0 };
+    const click = el?.closest<HTMLElement>("[data-click]");
+    if (!click) return null;
+    const optEl = el?.closest<HTMLElement>("[data-opt]");
+    const opt = optEl && click.contains(optEl) ? optEl.dataset.opt! : null;
+    const r = click.getBoundingClientRect();
+    return { id: click.dataset.click!, opt, key: null, x: ev.clientX - r.left, w: r.width };
   }
 
-  function onMouse(action: "down" | "up", ev: MouseEvent): void {
-    const at = cell(ev);
-    if (at) send({ type: "mouse", action, cell: at, button: ev.button, ...modifiers(ev) });
+  function same(a: Hit | null, b: Hit | null): boolean {
+    return !!a && !!b && a.id === b.id && a.opt === b.opt && a.key === b.key;
+  }
+
+  function onDown(ev: MouseEvent): void {
+    pointerMoved = true;
+    pressed = hitOf(ev);
+    const t = ev.target as HTMLElement;
+    if (t.closest("button")) ev.preventDefault(); // a button never takes the browser's focus
+  }
+
+  /** The selectable log the page's selection is in, or null (its text is the server's to copy, as in Textual). */
+  function selectedLog(): HTMLElement | null {
+    const sel = window.getSelection();
+    const at = sel && sel.rangeCount ? sel.anchorNode : null;
+    const el = at instanceof HTMLElement ? at : (at?.parentElement ?? null);
+    return el?.closest<HTMLElement>(".k-log.-selectable") ?? null;
+  }
+
+  let selected = "";
+  /** After a press and release: what is selected in a selectable log goes to the server (TextSelected). */
+  function reportSelection(): void {
+    const log = selectedLog();
+    const text = log ? (window.getSelection()?.toString() ?? "") : "";
+    if (log && text !== selected) send({ type: "select", id: log.dataset.id, text });
+    else if (!log && selected) send({ type: "select", id: lastLog, text: "" });
+    selected = text;
+    if (log) lastLog = log.dataset.id ?? "";
+  }
+  let lastLog = "";
+
+  function onUp(ev: MouseEvent): void {
+    reportSelection();
+    const hit = hitOf(ev);
+    const was = pressed;
+    pressed = null;
+    if (!hit || !same(was, hit)) return;
+    if (hit.key) {
+      send({ type: "key", key: hit.key });
+      return;
+    }
+    const node = ui.screens[ui.screens.length - 1]?.index.get(hit.id)?.n;
+    let option: string | number | null = hit.opt;
+    if (node?.k === "Selector") option = hit.x < Math.floor(hit.w / metrics.cw / 2) * metrics.cw ? "<" : ">";
+    else if ((node?.k === "OptionList" || node?.k === "SelectionList") && hit.opt !== null) option = Number(hit.opt);
+    send(option === null ? { type: "click", id: hit.id } : { type: "click", id: hit.id, option });
+  }
+
+  // ---------------------------------------------------------------- tooltips
+
+  let tipText = $state("");
+  let tipAt = $state<[number, number]>([0, 0]);
+  let tipShown = $state(false);
+  let tipEl: HTMLElement | null = null;
+  let tipTimer: ReturnType<typeof setTimeout> | null = null;
+  let hovered: HTMLElement | null = null; // the element under the mouse
+
+  /** The tooltip under the mouse: the nearest component or option with one; shown after TOOLTIP_MS. */
+  function findTip(): void {
+    const el = hovered?.isConnected ? (hovered.closest<HTMLElement>("[data-tip]") ?? null) : null;
+    if (el !== tipEl) {
+      tipEl = el;
+      tipShown = false;
+      if (tipTimer) clearTimeout(tipTimer);
+      tipTimer = el ? setTimeout(() => (tipShown = true), TOOLTIP_MS) : null;
+    }
+    tipText = el?.dataset.tip ?? "";
   }
 
   function onMove(ev: MouseEvent): void {
-    const at = cell(ev);
-    held = modifiers(ev);
-    if (at) moves.move(at);
+    hovered = ev.target as HTMLElement | null;
+    tipAt = [ev.clientX, ev.clientY];
+    findTip();
   }
 
-  function onWheel(ev: WheelEvent): void {
-    const at = cell(ev);
-    if (!at || !ev.deltaY) return;
-    ev.preventDefault();
-    send({ type: "mouse", action: "wheel", cell: at, dy: ev.deltaY > 0 ? 1 : -1, ...modifiers(ev) });
+  /** After a patch: a map's tooltip follows its hovered cell (the server sets it), so it is looked for again. */
+  function tipAfterPatch(): void {
+    if (hovered && !hovered.isConnected) hovered = document.elementFromPoint(tipAt[0], tipAt[1]) as HTMLElement | null;
+    findTip();
   }
+
+  const tipStyle = $derived.by(() => {
+    const [x, y] = tipAt;
+    return `left:${x}px;top:${y + metrics.lh}px`;
+  });
 
   onMount(() => {
     void (async () => {
       await Promise.all([document.fonts.load(`400 16px ${FONT}`), document.fonts.load(`700 16px ${FONT}`)]);
-      metrics = measure();
+      measure();
+      ready = true;
       connect();
     })();
     return () => {
@@ -274,43 +314,31 @@
       ws?.close();
     };
   });
-
 </script>
 
 <svelte:window onkeydown={onKey} onresize={onResize} />
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<main
-  onmousedown={(ev) => onMouse("down", ev)}
-  onmouseup={(ev) => onMouse("up", ev)}
-  onmousemove={onMove}
-  onwheel={onWheel}
-  oncontextmenu={(ev) => ev.preventDefault()}
->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<main onmousedown={onDown} onmouseup={onUp} onmousemove={onMove} oncontextmenu={(ev) => ev.preventDefault()}>
   <span class="measure" bind:this={measureEl}>{"0".repeat(200)}</span>
-  {#each regions as region (region.id)}
-    <Region {region} />
-    {#if region.code}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        use:codeFor={region}
-        class="code"
-        data-code={region.id}
-        onmousedown={(ev) => ev.stopPropagation()}
-        onmouseup={(ev) => ev.stopPropagation()}
-        style="left:{region.box[0] + region.code.at[0]}ch;top:calc({region.box[1] +
-          region.code.at[1]} * var(--line));width:{region.code.size[0]}ch;height:calc({region.code
-          .size[1]} * var(--line))"
-      ></div>
+  {#if ready}
+    {#each ui.screens as s, i (i)}
+      <div class="screen" class:modal={s.modal} style="z-index:{i + 1}">
+        <Node box={s.root} parent={SCREEN} ink={BASE} modal={s.modal} />
+      </div>
+    {/each}
+    {#if ui.toasts.length}
+      <div class="toasts">
+        {#each ui.toasts as [num, severity, lines] (num)}
+          <div class="toast -{severity}" style="--sev:{SEVERITY[severity] ?? SEVERITY.information}">
+            <Text {lines} ink={TOAST_INK} />
+          </div>
+        {/each}
+      </div>
     {/if}
-    {#if region.map}
-      <canvas
-        use:canvasFor={region.id}
-        class="map"
-        data-map={region.id}
-        style="left:{region.box[0] + region.map.at[0]}ch;top:calc({region.box[1] + region.map.at[1]} * var(--line))"
-      ></canvas>
+    {#if tipShown && tipText}
+      <div class="tooltip" style={tipStyle}>{tipText}</div>
     {/if}
-  {/each}
+  {/if}
   {#if status}<div class="status">{status}</div>{/if}
 </main>

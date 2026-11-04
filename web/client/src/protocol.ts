@@ -1,29 +1,74 @@
-// Protocol v1.4 (1.2 adds `copy`: a text for the clipboard; 1.3 a code region: `code`, `edit`, `focus`; 1.4 its `wrap`): the messages between the web host (src/fights/web/server.py, host.py) and this client.
+// Protocol v2: the messages between the web host (src/fights/web/server.py, host.py, tree.py) and this client.
 //
-// The server draws every cell; the client paints regions: a region is a rectangle in cells with its lines of spans,
-// and a map region also carries its cells for the canvas. A `view` holds every region of a screen; a `patch` the rows
-// that changed, the regions new or moved, those gone, and the map cells that changed. The client sends keys (Textual's
-// key names), typed text, mouse events as cells (with shift, ctrl and alt), and its size. 1.1 adds `play`: a map's
-// motion, its frames as the cells each changes and their milliseconds, then the cells after the last.
+// The server sends a screen as its presenter's component tree (a `view`: the top screen, and the screens beneath
+// while it is a dialog) and after each event a `patch` of ops on nodes found by their key: `set` (a node's changed
+// fields), `replace` (a subtree whole), `log` (a log's lines dropped from the front, the lines added), `cells` (a
+// map's changed cells). Besides: `play` (a map's motion, its frames as the cells each changes), `copy` (a text for
+// the clipboard), `scroll` (a component scrolled into view, or a focused log scrolled by a key), `exit`, `error`.
+// The client sends keys (Textual's names), typed text with no field focused, clicks by component, a field's edits
+// with their version, the mouse on a map as its place on the map's text, the sizes it measured, the window's size,
+// and a code editor's edits and focus.
 
-/** A span's style: colours resolved by the server (`#rrggbb`), the flags bold, italic, underline, strike when on. */
-export type Style = { fg: string; bg: string; b?: 1; i?: 1; u?: 1; s?: 1 };
-export type Span = [string, Style];
+/** A span's own style: the colours it sets (`#rrggbb`) and its flags (bold, italic, underline, strike, dim,
+ * reverse); what it doesn't set is the element's. */
+export type SpanStyle = { fg?: string; bg?: string; b?: 1; i?: 1; u?: 1; s?: 1; d?: 1; r?: 1 };
+export type Span = [string, SpanStyle];
 export type Line = Span[];
-/** A map cell: its two characters, fg, bg and the flags as a bit mask (1 bold, 2 italic, 4 underline, 8 strike). */
+/** A map cell: its characters, fg, bg and the flags as a bit mask (1 bold, 2 italic, 4 underline, 8 strike). */
 export type Cell = [string, string, string, number];
 /** A changed map cell: its column and row in the map, then the cell. */
 export type CellPatch = [number, number, string, string, string, number];
 
-/** A map in a region: where its frame starts in the region, the first cell's offset in it, the frame, the cells;
- * `width`: a cell's characters (2, or 1 in the overview); `motion`: the motion playing (a `play` carries it). */
-export interface MapData {
-  at: [number, number];
-  offset: [number, number];
-  frame: [number, number];
-  cells: Cell[][];
-  width?: number;
-  motion?: number;
+/** An option of a list: its id, its label's lines, disabled, its tooltip, its label's flags (`el`: ellipsis). */
+export type OptionData = [string, Line[], 0 | 1, string | null, { nw?: 1; el?: 1 }];
+/** A tree node: its id, its label's lines, its children, open, whether it can open. */
+export type TreeNodeData = [string, Line[], TreeNodeData[], 0 | 1, 0 | 1];
+
+/** A node of the tree: its kind (`k`, the kit class's name), its key, what every component has, its kind's own
+ * fields, its children (`c`). */
+export interface Node {
+  k: string;
+  id: string;
+  style?: Record<string, string>;
+  cls?: string;
+  parts?: Record<string, Record<string, string>>;
+  fs?: Record<string, string>;
+  tip?: string;
+  rs?: 1;
+  f?: 1;
+  c?: Node[];
+  [field: string]: unknown;
+}
+
+export interface Screen {
+  modal: 0 | 1;
+  root: Node;
+}
+
+/** A toast: its number, severity and text. */
+export type ToastData = [number, string, Line[]];
+
+export interface ViewMessage {
+  type: "view";
+  version: string;
+  size: [number, number];
+  screens: Screen[];
+  focus: string | null;
+  toasts: ToastData[];
+  session?: string;
+}
+
+export type Op =
+  | { op: "set"; s: number; id: string; f: Record<string, unknown>; del?: string[] }
+  | { op: "replace"; s: number; id: string; node: Node }
+  | { op: "log"; s: number; id: string; drop: number; add: Line[] }
+  | { op: "cells"; s: number; id: string; cells: CellPatch[] };
+
+export interface PatchMessage {
+  type: "patch";
+  ops: Op[];
+  focus?: string | null;
+  toasts?: ToastData[];
 }
 
 /** One frame of a motion: the cells it changes from the frame before, and how long it shows. */
@@ -34,53 +79,9 @@ export interface PlayFrame {
 
 export interface PlayMessage {
   type: "play";
-  region: string;
+  id: string;
   frames: PlayFrame[];
   after: CellPatch[];
-}
-
-/** 1.3: a code region's editor: where its text starts in the region and its size in cells, the text and its
- * version, whether it has the focus, the keys it sends on (`keep`), its colours (text, background, cursor line);
- * 1.4: `wrap`, the width in cells its lines wrap at (Textual's soft-wrapped TextArea's), when they wrap. */
-export interface CodeData {
-  id: string;
-  at: [number, number];
-  size: [number, number];
-  text: string;
-  version: number;
-  focus: 0 | 1;
-  keep: string[];
-  fg: string;
-  bg: string;
-  line: string;
-  wrap?: number;
-}
-
-/** A region: its id, its place in cells ([x, y, width, height]), its lines; `exact`: glyphs on the cell grid. */
-export interface Region {
-  id: string;
-  box: [number, number, number, number];
-  lines: Line[];
-  exact?: 1;
-  map?: MapData;
-  code?: CodeData;
-}
-
-export interface ViewMessage {
-  type: "view";
-  version: string;
-  size: [number, number];
-  regions: Region[];
-  session?: string;
-}
-
-export interface PatchMessage {
-  type: "patch";
-  rows: [string, number, Line][];
-  regions: Region[];
-  remove: string[];
-  cells: Record<string, CellPatch[]>;
-  code?: Record<string, CodeData>;
 }
 
 export interface ExitMessage {
@@ -94,12 +95,28 @@ export interface ErrorMessage {
   message: string;
 }
 
-/** 1.2: a text for the browser's clipboard (a presenter copied it: `s`, ctrl+c on the log's selection). */
+/** A text for the browser's clipboard (a presenter copied it: `s`, ctrl+c on the log's selection). */
 export interface CopyMessage {
   type: "copy";
   text: string;
 }
 
-export type ServerMessage = ViewMessage | PatchMessage | PlayMessage | CopyMessage | ExitMessage | ErrorMessage;
+/** A component scrolled into view (`top`: at its pane's top), or a focused log scrolled by a key. */
+export interface ScrollMessage {
+  type: "scroll";
+  id: string;
+  top?: 0 | 1;
+  key?: string;
+}
 
+export type ServerMessage =
+  | ViewMessage
+  | PatchMessage
+  | PlayMessage
+  | CopyMessage
+  | ScrollMessage
+  | ExitMessage
+  | ErrorMessage;
+
+export const PROTOCOL = "2.0";
 export const BAD_TOKEN = 4401; // the server closes a hello without the LAN token with this code

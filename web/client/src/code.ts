@@ -1,13 +1,26 @@
-// A code region (protocol 1.3): the one region the client edits itself, in a CodeMirror 6 view placed on the cell
-// grid (a line per row, a character per cell; 1.4: a region with `wrap` wraps its lines at that many cells, as
-// Textual's soft-wrapped TextArea does), coloured as Textual's TextArea. The server owns the text:
+// A code editor (protocol v2's CodeEditor): CodeMirror 6 mounted in the component's element, coloured as
+// Textual's TextArea (its text, its background, the cursor line's $boost); a soft-wrapped one wraps its lines at
+// the element's width less the cursor's cell, as Textual's soft-wrapped TextArea does. The server owns the text:
 // each transaction's changes go back as an `edit` of the version the view shows; a new version from the server
 // replaces the document. The keys the server keeps (Esc, the program's priority bindings) are sent on, not edited.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { EditorState, type ChangeSet } from "@codemirror/state";
 import { EditorView, highlightActiveLine, keymap } from "@codemirror/view";
 import { keyMessage, type KeyLike } from "./input";
-import type { CodeData } from "./protocol";
+
+/** What the editor shows: its text and version, whether it has the focus, the keys it sends on (`keep`), its
+ * colours (text, background, cursor line), and `wrap`: the width in cells its lines wrap at, when they wrap. */
+export interface CodeData {
+  id: string;
+  text: string;
+  version: number;
+  focus: 0 | 1;
+  keep: string[];
+  fg: string;
+  bg: string;
+  line: string;
+  wrap?: number;
+}
 
 /** A transaction's changes as `[from, to, inserted]`, each against the document before it (ChangeSet order). */
 export function encodeChanges(changes: ChangeSet): [number, number, string][] {
