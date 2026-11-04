@@ -237,11 +237,21 @@ Second pass (2026-11-04, part 2, `changes/web-editor-scenarios-2`):
   - Two adapter bugs the move showed: a `PresenterMap` never took a drag in Textual (MapView's `drags()` said never
     and reset the state's at each mouse down; it now answers the MapState's `drags`), and a soft-wrapped TextArea
     whose border is set inline after its mount kept its first wrap (`rewrap()` after a redraw where the width moved;
-    the parity test of an objective selected caught it under a parallel run).
+    the parity test of an objective selected caught it under a parallel run). Two more under a parallel run: a
+    tree's late repeat of the highlight it last reported (Textual sends one twice) reopened the record before when
+    the view had moved on (the adapter drops a repeat of its last highlight while the view's cursor is elsewhere),
+    and `ctx.scroll_to()` asked before the view is drawn again scrolled to the old layout (the adapter scrolls once
+    the next redraw is laid out). A world body stacked dropped its column's padding, which Textual's inline
+    `padding: initial` turns into None and fails on: the stacked style says `padding: 0`.
   - The harness learned what the moved tests read: a picker's old class name is its presenter's class
     (`ScreenView.__class__`), a list's options read as Textual's (`prompt`, `value`, `disabled`, `tooltip`), a
     selection list's `select()` / `toggle()`, New scenario's `maps`, and `until()` stops on a worker's progress that
-    meets its condition (what a Textual test saw while the worker ran: "the first batch" of the party's rating).
+    meets its condition, the worker's run left there (what a Textual test saw while the worker ran: "the first
+    batch" of the party's rating; the rest of the run isn't waited for).
+  - The world form (the world fork's notes): the NPC and arc sections keep Textual's one-row height (the old form had
+    no height rule for them, and the shot must not change: worth its own fix); `--open` marks the box it opens with
+    the class `opened` (the kit has no outline); no ctrl+z on a world (the old form had none); the recipe opens the
+    world, then shows its city map in a second step (a Select's late `Changed` reset the map shown).
   - The tournament, campaign and world lints run on the event (Textual's 0.2 s debounce isn't kept, as the
     scenario's wasn't in part 1); a tournament round with no scenario keeps an editable extra-turns field (the kit has
     no `disabled`; typing in it writes nothing).
