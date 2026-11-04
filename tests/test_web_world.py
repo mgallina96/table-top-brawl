@@ -42,6 +42,7 @@ from tavern import BAR_EXIT, at_the_tavern
 from test_start_menu import highlight
 from test_web_campaign_tournament import pick_in, play_loop
 from test_world_screens import new_chronicle
+from test_web_fight import chromium, poll, wait_text  # noqa: F401  the fixture
 from test_worlds import ASHFORD, start, to_town
 
 SIZE = (160, 45)
@@ -90,7 +91,7 @@ def log_text(presenter: WorldScreen) -> str:
 
 
 def test_ashford_in_a_tab(monkeypatch, tmp_path, served):
-    """"Ashford in a tab": `fight --web --resume` of a new chronicle: its world screen first, the map focused."""
+    """ "Ashford in a tab": `fight --web --resume` of a new chronicle: its world screen first, the map focused."""
     chron = start(tmp_path)
     assert web_main(monkeypatch, tmp_path, "--resume", str(chron.folder)) == 0
     make, _ = served[0]
@@ -105,7 +106,7 @@ def test_ashford_in_a_tab(monkeypatch, tmp_path, served):
 
 
 def test_into_the_bar_and_back_in_one_tab(tmp_path):
-    """"Into the bar and back, in one tab": `e` at the door opens the tavern in peace; on its exit `L` comes back."""
+    """ "Into the bar and back, in one tab": `e` at the door opens the tavern in peace; on its exit `L` comes back."""
     chron = at_the_tavern(tmp_path, folder=tmp_path / "logs" / "2026-11-02_201500_chronicle")
     args = F.parser().parse_args(["--logs", str(tmp_path / "logs"), "--auto-place", "--delay", "0", "--motion", "off"])
     session = WH.Session(WL.WorldFlow(chron, args), SIZE)
@@ -124,7 +125,7 @@ def test_into_the_bar_and_back_in_one_tab(tmp_path):
 
 
 def test_new_world_from_the_menu(monkeypatch, tmp_path):
-    """"New world from the menu": Ashford started, the party picker's first two picked, the world screen in the tab."""
+    """ "New world from the menu": Ashford started, the party picker's first two picked, the world screen in the tab."""
     h = play_loop(monkeypatch, tmp_path)
     pick_in(h, "new_world", "tourlist", "Ashford")
     assert isinstance(h.presenter, Party)
@@ -135,7 +136,7 @@ def test_new_world_from_the_menu(monkeypatch, tmp_path):
 
 
 def test_back_to_the_menu(monkeypatch, tmp_path):
-    """"Back to the menu": a chronicle resumed from the Resume list, quit with ctrl+q: the home, the chronicle first."""
+    """ "Back to the menu": a chronicle resumed from the Resume list, quit with ctrl+q: the home, the chronicle first."""
     chron = new_chronicle(tmp_path)
     folder = chron.folder
     h = play_loop(monkeypatch, tmp_path)
@@ -148,14 +149,14 @@ def test_back_to_the_menu(monkeypatch, tmp_path):
 
 
 def test_a_world_is_here(monkeypatch, tmp_path, served):
-    """"A world on the command line": `fight --web --world Ashford` serves its party picker, status 0."""
+    """ "A world on the command line": `fight --web --world Ashford` serves its party picker, status 0."""
     assert web_main(monkeypatch, tmp_path, "--world", "Ashford") == 0
     make, _ = served[0]
     assert isinstance(WH.Session(make(), SIZE).presenter, Party)
 
 
 def test_nothing_not_here_yet(monkeypatch, tmp_path):
-    """"Nothing not here yet": the loop refuses no choice of the menu."""
+    """ "Nothing not here yet": the loop refuses no choice of the menu."""
     from fights.present.start import runs as RN  # noqa: PLC0415
 
     h = play_loop(monkeypatch, tmp_path)
@@ -165,7 +166,7 @@ def test_nothing_not_here_yet(monkeypatch, tmp_path):
 
 
 def test_a_chronicles_saves_from_the_menu(monkeypatch, tmp_path):
-    """"A chronicle's saves from the menu": `l` on it, a save loaded, then the chronicle resumed at that save."""
+    """ "A chronicle's saves from the menu": `l` on it, a save loaded, then the chronicle resumed at that save."""
     chron = new_chronicle(tmp_path)
     SV.save(chron.folder, SV.QUICK)
     assert chron.do({"op": W.MOVE, "to": [6, 6]}) is None
@@ -181,7 +182,7 @@ def test_a_chronicles_saves_from_the_menu(monkeypatch, tmp_path):
 
 
 def test_the_dms_own_address(monkeypatch, tmp_path, capsys):
-    """"The DM's own address": `--lan --dm` prints an address with a token; its sessions are the DM app."""
+    """ "The DM's own address": `--lan --dm` prints an address with a token; its sessions are the DM app."""
     chron = start(tmp_path)
     ran = []
     monkeypatch.setattr(WEB.uvicorn.Server, "run", lambda self: ran.append(self))
@@ -199,7 +200,7 @@ def test_the_dms_own_address(monkeypatch, tmp_path, capsys):
 
 
 def test_a_closed_tab_is_a_closed_terminal(tmp_path):
-    """"A closed tab is a closed terminal": no beat once the tab went; 70 s on, a player's `D` is the DM view."""
+    """ "A closed tab is a closed terminal": no beat once the tab went; 70 s on, a player's `D` is the DM view."""
     chron = start(tmp_path)
     dm = WH.Session(DMProgram(chron.folder), SIZE)
     dm.tab_attached(on=True)
@@ -216,7 +217,7 @@ def test_a_closed_tab_is_a_closed_terminal(tmp_path):
 
 
 def test_back_at_the_table(tmp_path):
-    """"Back at the table": the tab reconnects: the heartbeat at once, a player's `D` says the DM is here."""
+    """ "Back at the table": the tab reconnects: the heartbeat at once, a player's `D` says the DM is here."""
     chron = start(tmp_path)
     dm = WH.Session(DMProgram(chron.folder), SIZE)
     dm.tab_attached(on=True)
@@ -263,7 +264,7 @@ def two_tabs(chron: W.Chronicle) -> tuple[WH.Session, WH.Session, list]:
 
 
 def test_two_tabs_on_one_chronicle(tmp_path):
-    """"Two tabs on one chronicle": a move in the first is on the second's next frame, with no second elapsed."""
+    """ "Two tabs on one chronicle": a move in the first is on the second's next frame, with no second elapsed."""
     chron = start(tmp_path)
     one, two, frames = two_tabs(chron)
     key(one, "right", "right", "enter")
@@ -296,7 +297,7 @@ def test_the_dm_in_a_terminal_and_the_players_in_a_browser(tmp_path):
 
 
 def test_the_dm_loads_under_the_players_tab(tmp_path):
-    """"The DM loads under the players' tab": the DM's load rewinds the log; the players' tab says so."""
+    """ "The DM loads under the players' tab": the DM's load rewinds the log; the players' tab says so."""
     chron = start(tmp_path)
     to_town(chron)
     SV.save(chron.folder, SV.QUICK)
@@ -316,7 +317,7 @@ def test_the_dm_loads_under_the_players_tab(tmp_path):
 
 
 def test_two_tabs_race(tmp_path):
-    """"Two tabs race": both move at once; the loser is refused by the log's seq check, reads again, and goes on."""
+    """ "Two tabs race": both move at once; the loser is refused by the log's seq check, reads again, and goes on."""
     chron = start(tmp_path)
     one, two = world_session(chron), world_session(other_writer(chron))
     key(one, "right", "enter")
@@ -330,7 +331,7 @@ def test_two_tabs_race(tmp_path):
 
 
 def test_a_move_in_a_fresh_interpreter(tmp_path):
-    """"A move in a fresh interpreter": a web session of the world screen, three cursor moves and Enter, no Textual."""
+    """ "A move in a fresh interpreter": a web session of the world screen, three cursor moves and Enter, no Textual."""
     chron = start(tmp_path)
     code = f"""
 import sys
@@ -353,7 +354,7 @@ assert not loaded, loaded
 
 
 def test_the_old_names_still_work():
-    """"The old names still work": the Textual modules re-export the apps, the loop and the drawing helpers."""
+    """ "The old names still work": the Textual modules re-export the apps, the loop and the drawing helpers."""
     from fights.ui.fight import peace as FP  # noqa: PLC0415
     from fights.ui.fight import saves as FSV  # noqa: PLC0415
     from fights.ui.fight import world as FW  # noqa: PLC0415
@@ -369,7 +370,7 @@ def test_the_old_names_still_work():
 
 
 def test_no_console_to_open(tmp_path, monkeypatch):
-    """"No console to open": `E` in the DM view of a web session on Linux says the command and copies it."""
+    """ "No console to open": `E` in the DM view of a web session on Linux says the command and copies it."""
     monkeypatch.setattr(os, "name", "posix")
     chron = start(tmp_path)
     session = world_session(chron)
@@ -384,7 +385,7 @@ def test_no_console_to_open(tmp_path, monkeypatch):
 
 
 def test_a_place_added_from_the_browser(tmp_path):
-    """"A place added from the browser": the (fake) launcher adds the cellar; the town map offers it, no reload."""
+    """ "A place added from the browser": the (fake) launcher adds the cellar; the town map offers it, no reload."""
     import json  # noqa: PLC0415
 
     world = json.loads(ASHFORD.read_text(encoding="utf-8"))
@@ -412,7 +413,7 @@ def test_a_place_added_from_the_browser(tmp_path):
 
 
 def test_nothing_changed_nothing_read(tmp_path):
-    """"Nothing changed, nothing read": 5 s with no writer: the log wasn't read again."""
+    """ "Nothing changed, nothing read": 5 s with no writer: the log wasn't read again."""
     chron = start(tmp_path)
     h = Harness(WorldProgram(WorldScreen(chron)), SIZE)
     reads = []
@@ -423,7 +424,7 @@ def test_nothing_changed_nothing_read(tmp_path):
 
 
 def test_another_writers_entry(tmp_path):
-    """"Another writer's entry": a second Chronicle appends a move; one second on, the screen shows the party there."""
+    """ "Another writer's entry": a second Chronicle appends a move; one second on, the screen shows the party there."""
     chron = start(tmp_path)
     h = Harness(WorldProgram(WorldScreen(chron)), SIZE)
     assert other_writer(chron).do({"op": W.MOVE, "to": [6, 7]}) is None
@@ -555,3 +556,94 @@ def test_the_world_maps_arrows(tmp_path):
     h.press("p", "left")
     assert h.focused == "party" and h.presenter.cursor == (5, 6)
     assert KY.binding_for(K.find(h.view(), "worldmap").bindings, "left") is not None
+
+
+# =========================================================================== in Chromium
+
+
+def world_server(chron: W.Chronicle):
+    """A server whose every tab is a world screen of the chronicle (each its own Chronicle on the folder)."""
+    return WEB.Server(lambda: WorldProgram(WorldScreen(W.Chronicle.load(chron.folder))))
+
+
+def open_page(chromium, url: str):  # noqa: F811  the fixture's browser
+    """A page of the server at 160x45, once its first view is painted."""
+    page = chromium.new_page(viewport={"width": 1600, "height": 900})
+    page.goto(url + "?cols=160&rows=45")
+    page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+    return page
+
+
+@pytest.mark.web
+def test_a_walk_in_chromium(chromium, tmp_path):  # noqa: F811  the fixture
+    """ "A walk in Chromium": three cursor moves, Enter (the party at 7,6, the log on), `j` the journal over it, `?`
+    (a punctuation key through the client) the keys screen."""
+    from web_browser import serving  # noqa: PLC0415
+
+    chron = start(tmp_path)
+    server = world_server(chron)
+    with serving(server.app()) as url:
+        page = open_page(chromium, url)
+        session = next(iter(server.sessions.by_id.values()))
+        screen = session.presenter
+        for _ in range(3):
+            page.keyboard.press("ArrowRight")
+        poll(page, lambda: screen.cursor == (7, 6))
+        page.keyboard.press("Enter")
+        poll(page, lambda: screen.chron.state["at"]["cell"] == [7, 6])
+        wait_text(page, "worldlog", "moved to 7,6")
+        page.keyboard.press("j")
+        poll(page, lambda: type(session.presenter).__name__ == "Journal")
+        page.keyboard.press("Escape")
+        poll(page, lambda: session.presenter is screen)
+        page.keyboard.press("?")
+        poll(page, lambda: type(session.presenter).__name__ == "KeysPresenter")
+
+
+@pytest.mark.web
+def test_two_tabs_in_chromium(chromium, tmp_path):  # noqa: F811  the fixture
+    """ "Two tabs in Chromium": Enter moves the party in the first; the second paints it without a key pressed."""
+    from web_browser import serving  # noqa: PLC0415
+
+    chron = start(tmp_path)
+    server = world_server(chron)
+    with serving(server.app()) as url:
+        one = open_page(chromium, url)
+        two = open_page(chromium, url)
+        poll(one, lambda: len(server.sessions.by_id) == 2)
+        one.bring_to_front()
+        one.keyboard.press("ArrowRight")
+        one.keyboard.press("ArrowRight")
+        one.keyboard.press("Enter")
+        wait_text(two, "worldlog", "moved to 6,6")
+
+
+@pytest.mark.web
+def test_a_quick_save_in_the_tab(chromium, tmp_path):  # noqa: F811  the fixture
+    """ "A quick-save in the tab": F5 doesn't reload the page; the line says so, the save is there."""
+    from web_browser import serving  # noqa: PLC0415
+
+    chron = start(tmp_path)
+    server = world_server(chron)
+    with serving(server.app()) as url:
+        page = open_page(chromium, url)
+        page.evaluate("window.__marker = 1")
+        page.keyboard.press("F5")
+        wait_text(page, "wmsg", "Quick-saved.")
+        assert page.evaluate("window.__marker") == 1  # not reloaded
+        assert SV.find(chron.folder, SV.QUICK_ID) is not None
+
+
+@pytest.mark.web
+def test_the_load_screen_in_the_tab(chromium, tmp_path):  # noqa: F811  the fixture
+    """ "The Load screen in the tab": ctrl+l shows the Load screen; the page keeps the focus (no address bar)."""
+    from web_browser import serving  # noqa: PLC0415
+
+    chron = start(tmp_path)
+    server = world_server(chron)
+    with serving(server.app()) as url:
+        page = open_page(chromium, url)
+        session = next(iter(server.sessions.by_id.values()))
+        page.keyboard.press("Control+l")
+        poll(page, lambda: type(session.presenter).__name__ == "LoadSaves")
+        assert page.evaluate("document.hasFocus()")
