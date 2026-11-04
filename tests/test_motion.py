@@ -128,8 +128,11 @@ class TestRecord:
         assert ev["result"] == "crit"
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
-        assert [f.fighters["A"] for f in anim] == [*path, (5, 4)]
-        assert anim[-1].flash == {(6, 4): M.CRIT_BG} and anim[-1].duration == M.FLASH  # bright for a crit
+        fades = len(M.HIT_FADE)
+        assert [f.fighters["A"] for f in anim] == [*path, *[(5, 4)] * (1 + fades)]
+        hit = anim[-1 - fades]
+        assert hit.flash == {(6, 4): M.CRIT_BG} and hit.duration == M.HIT_FLASH  # bright for a crit
+        assert [f.flash for f in anim[-fades:]] == [{(6, 4): (M.CRIT_BG, s)} for s in M.HIT_FADE]  # then it fades
 
     def test_a_jab_then_a_move(self, make_char, ground):
         """The hit's flash first, then the step along `moved_after.path`."""
@@ -178,7 +181,7 @@ class TestRecord:
         assert [list(f.glyphs) for f in flight] == [[(3, 4)], [(4, 4)], [(5, 4)]]
         assert {f.glyphs[c][0] for f in flight for c in f.glyphs} == {glyph}
         assert {f.duration for f in flight} == {M.FLY_STEP}
-        assert hit.flash == {(6, 4): M.HIT_BG} and len(anim) == 4
+        assert hit.flash == {(6, 4): M.HIT_BG} and len(anim) == 4 + len(M.HIT_FADE)
 
     def test_a_miss_flies_and_doesnt_flash(self, make_char, ground, fight):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
@@ -233,7 +236,8 @@ class TestRecord:
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         assert anim[0].flash == {(4, 4): M.HIT_BG} and anim[0].fighters["B"] == (4, 4)  # struck where they stood
-        assert [f.fighters["B"] for f in anim[1:]] == [(5, 4)] and not anim[1].flash
+        slide = anim[1 + len(M.HIT_FADE) :]  # the flash fades where they were struck, then the push
+        assert [f.fighters["B"] for f in slide] == [(5, 4)] and not slide[0].flash
 
     def test_a_push_into_the_wall_records_no_slide(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(7, 4), (8, 4)])  # x 9 is the wall
@@ -260,7 +264,7 @@ class TestRecord:
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         assert anim[0].flash == {(5, 4): M.HIT_BG}
-        assert [f.fighters["B"] for f in anim[1:]] == [(4, 4), (3, 4)]  # a straight slide (over the thrower)
+        assert [f.fighters["B"] for f in anim[1 + len(M.HIT_FADE) :]] == [(4, 4), (3, 4)]  # a straight slide (over the thrower)
 
     def test_a_drag_moves_the_pair(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
@@ -352,6 +356,30 @@ class TestFrames:
         assert drawn.plain.split("\n")[4][8:10] == "x "
         styles = [str(s.style) for s in drawn.spans if s.start <= 4 * 21 + 12 < s.end]
         assert any(st.endswith(f"on {M.HIT_BG}") for st in styles)  # over the selection
+
+    def test_a_hit_fades_over_the_cells_own_background(self, make_char, ground):
+        """A fading frame's flash, (colour, share), is that colour laid at the share over the cell as drawn without it:
+        a flash, then the cell coming back, not a blink."""
+        from rich.color import Color
+        from rich.style import Style
+
+        grid = R.default_grid()
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
+        at = 4 * 21 + 12  # B's cell in the drawn text
+
+        def bg(text):
+            styles = [Style.parse(str(s.style)) for s in text.spans if s.start <= at < s.end]
+            got = next((st.bgcolor for st in reversed(styles) if st.bgcolor is not None), None)
+            return got.get_truecolor() if got is not None else None
+
+        own = bg(M.map_text(grid, [a, b], frame=M.Frame(0.1, {}))) or Color.parse(M.FADE_BASE).get_truecolor()
+        top = Color.parse(M.HIT_BG).get_truecolor()
+        shades = []
+        for share in M.HIT_FADE:
+            got = bg(M.map_text(grid, [a, b], frame=M.Frame(0.1, {}, flash={(6, 4): (M.HIT_BG, share)})))
+            assert got == tuple(round(u + (t - u) * share) for t, u in zip(top, own, strict=True))
+            shades.append(got)
+        assert shades[0] != shades[-1] and sorted(M.HIT_FADE, reverse=True) == list(M.HIT_FADE)  # fading out
 
     def test_the_dead_are_drawn_alive_until_the_end(self, make_char, ground):
         grid = R.default_grid()
@@ -452,14 +480,14 @@ class App(HarnessFight):
 
 @pytest.fixture
 def quick(monkeypatch):
-    for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
+    for name in ("MOVE_STEP", "FLY_STEP", "FLASH", "HIT_FLASH", "HIT_FADE_STEP"):
         monkeypatch.setattr(MD, name, 0.001)
 
 
 @pytest.fixture
 def slow(monkeypatch):
     """An animation that doesn't end on its own during the test."""
-    for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
+    for name in ("MOVE_STEP", "FLY_STEP", "FLASH", "HIT_FLASH", "HIT_FADE_STEP"):
         monkeypatch.setattr(MD, name, 30)
     monkeypatch.setattr(MD, "MOVE_MAX", 300)
 
@@ -588,6 +616,8 @@ class TestScreen:
         """B (AI-played) is resolved no earlier than A's animation plus the delay after A's turn was resolved."""
         monkeypatch.setattr(MD, "MOVE_STEP", 0.06)
         monkeypatch.setattr(MD, "FLASH", 0.06)
+        monkeypatch.setattr(MD, "HIT_FLASH", 0.06)
+        monkeypatch.setattr(MD, "HIT_FADE_STEP", 0.001)
         resolved = []
         real = R.step
 

@@ -15,6 +15,7 @@ import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from rich.color import Color
 from rich.style import Style
 from rich.text import Text
 
@@ -456,6 +457,8 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
 
     An open-air cell with nothing of its own on it shows the level below through it, dimmed (_through()).
     """
+    if isinstance(fading := ctx.flash.get(cell), tuple):
+        return _cell_look(ctx._replace(flash={**ctx.flash, cell: _faded(ctx, cell, *fading)}), cell)
     sel = _selection(cell, ctx.picks)
     if cell in ctx.flash:
         sel = f"on {ctx.flash[cell]}"
@@ -489,6 +492,16 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         mark_bg=mark_bg,
         unlit=cell not in ctx.lit,
     )
+
+
+def _faded(ctx: _Cells, cell: tuple[int, int], colour: str, share: float) -> str:
+    """A fading flash's colour on `cell`: `colour` laid at `share` over the cell's background as drawn without it."""
+    _, style = _cell_look(ctx._replace(flash={k: v for k, v in ctx.flash.items() if k != cell}), cell)
+    under = Style.parse(style).bgcolor if style else None
+    back = under.get_truecolor() if under is not None else Color.parse(FADE_BASE).get_truecolor()
+    top = Color.parse(colour).get_truecolor()
+    r, g, b = (round(u + (t - u) * share) for t, u in zip(top, back, strict=True))
+    return f"#{r:02x}{g:02x}{b:02x}"
 
 
 def _through(ctx: _Cells, below: tuple[int, int], sel: str) -> tuple[str, str]:
@@ -1252,7 +1265,11 @@ def _join_lines(lines: list, max_lines: int | None) -> Text:
 MOVE_STEP = 0.05  # seconds per cell of a move, a push or a landing
 MOVE_MAX = 0.6  # a whole move takes at most this long (a long path steps faster)
 FLY_STEP = 0.03  # seconds per cell of a thrown object's or a shot's flight
-FLASH = 0.15  # seconds a hit's or a cell effect's flash lasts
+FLASH = 0.15  # seconds a cell effect's flash lasts (a trap, a landing)
+HIT_FLASH = 0.1  # seconds a hit's flash shows at full colour ...
+HIT_FADE = (0.7, 0.45, 0.2)  # ... then fades out: each frame its colour this much over the cell's own background
+HIT_FADE_STEP = 0.06  # seconds each fading frame shows
+FADE_BASE = "#121212"  # what a fading flash blends over on a cell with no background of its own
 HIT_BG = "#9b2226"  # a hit's flash on the target's cell
 CRIT_BG = "#ff7b54"  # ... a crit's, brighter
 TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
@@ -1326,7 +1343,10 @@ def build_animation(
         for cell in flew.cells:
             add(FLY_STEP, glyphs={tuple(cell): glyph})
     if target in cur and ev.result in ("hit", "crit"):
-        add(FLASH, flash={cur[target]: CRIT_BG if ev.result == "crit" else HIT_BG})
+        colour = CRIT_BG if ev.result == "crit" else HIT_BG
+        add(HIT_FLASH, flash={cur[target]: colour})
+        for share in HIT_FADE:  # a flash, not a blink: it fades back to the cell
+            add(HIT_FADE_STEP, flash={cur[target]: (colour, share)})
     slides = _slides(ev)
     if target in cur:
         for a, b in slides:

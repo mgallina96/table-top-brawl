@@ -1263,7 +1263,9 @@ when the pane has room for them; a click SHALL still pick the cell under it.
 
 The fight screen SHALL, with motion on and the map shown, animate a resolved turn on the map before going on: the
 mover stepping along the recorded path (at most `MOVE_MAX` in total), a thrown object or shot flying along the recorded
-line, a flash on the target's cell for a hit or a crit (none for a miss), a pushed or thrown defender sliding to their
+line, a flash on the target's cell for a hit or a crit (none for a miss: red for a hit, brighter for a crit, shown at
+full colour for `HIT_FLASH`, then fading back to the cell's own background over the `HIT_FADE` frames), a pushed or
+thrown defender sliding to their
 end cell, and a flash on each cell whose terrain effect applied; the final frame SHALL be the real state. Dry runs
 SHALL NOT be animated.
 
@@ -1276,6 +1278,12 @@ SHALL NOT be animated.
 
 - **WHEN** a bottle is thrown at a target 4 cells away
 - **THEN** the bottle's glyph is drawn on each cell of the line, then the target's cell flashes if it hit
+
+#### Scenario: A hit flashes and fades
+
+- **WHEN** a jab hits (or crits)
+- **THEN** the target's cell is `HIT_BG` (`CRIT_BG`) for one frame, then each `HIT_FADE` frame lays that colour at a
+  smaller share over the cell's own background, then the cell is drawn as it is
 
 ### Requirement: Motion never gets in the way
 

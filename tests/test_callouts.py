@@ -317,8 +317,9 @@ class TestDrawing:
         specs = specs_of(ev, [a, b])
         M.callout_frames(anim, specs)
         kinds = [[s[0] for s in f.calls] for f in anim]
-        assert kinds[0] == ["actor"] and kinds[-1] == ["actor", "target"]  # the target's with the hit's flash
-        assert all(k == ["actor"] for k in kinds[:-1])
+        hit = len(anim) - 1 - len(M.HIT_FADE)  # the hit's flash, then its fading frames
+        assert kinds[0] == ["actor"] and all(k == ["actor", "target"] for k in kinds[hit:])  # the target's from the hit
+        assert all(k == ["actor"] for k in kinds[:hit])
         ev = rec(
             b.session.resolve(
                 R.Command(actor=b, action=common("jab"), target=a, others=[a, b]),
@@ -529,7 +530,7 @@ class TestScreen:
 
     def test_with_motion_timed_then_held_then_a_key(self, make_char, ground, hold, monkeypatch):
         hold(30)
-        for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
+        for name in ("MOVE_STEP", "FLY_STEP", "FLASH", "HIT_FLASH", "HIT_FADE_STEP"):
             monkeypatch.setattr(MD, name, 30)
         monkeypatch.setattr(MD, "MOVE_MAX", 300)
         chars = put([make_char("A", initiative=5), make_char("B", initiative=1)], [(2, 4), (6, 4)])
@@ -553,7 +554,7 @@ class TestScreen:
 
     def test_a_key_during_the_motion_clears_them_too(self, make_char, ground, hold, monkeypatch):
         hold(30)
-        for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
+        for name in ("MOVE_STEP", "FLY_STEP", "FLASH", "HIT_FLASH", "HIT_FADE_STEP"):
             monkeypatch.setattr(MD, name, 30)
         chars = put([make_char("A", initiative=5), make_char("B", initiative=1)], [(2, 4), (6, 4)])
 
