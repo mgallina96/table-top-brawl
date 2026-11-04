@@ -11,7 +11,9 @@ from textual.widgets import Input
 from fights.ui.editor import layers as LY
 from test_campaign_screens import text_of
 from test_editor import data, drive, make_app, open_map, open_scenario  # noqa: F401
-from tui import click, press, settled
+from fight_harness import click, press, settled
+import editor_harness as EH
+from editor_harness import editor_app
 
 
 # =========================================================================== the editor
@@ -21,7 +23,6 @@ def on_disk(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-@pytest.mark.tui_editor
 def test_painting_risk(data):
     path = data / "maps" / "arena.json"
 
@@ -40,13 +41,12 @@ def test_painting_risk(data):
         await press(pilot, "4")
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = on_disk(path)
     assert saved["risk"][2] == "...4......" and all(set(r) == {"."} for k, r in enumerate(saved["risk"]) if k != 2)
     assert "areas" not in saved
 
 
-@pytest.mark.tui_editor
 def test_an_area_table(data):
     path = data / "maps" / "arena.json"
 
@@ -68,7 +68,7 @@ def test_an_area_table(data):
         await press(pilot, "space")
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = on_disk(path)
     assert saved["areas"]["legend"]["d"] == {
         "name": "the docks",

@@ -521,7 +521,7 @@ async def click(pilot, selector: str, offset: tuple[int, int] = (0, 0)) -> bool:
     if not isinstance(pilot, (HarnessPilot, Harness)):
         return await TUI.click(pilot, selector, offset=offset)
     h = _harness(pilot)
-    cid = selector.removeprefix("#")
+    cid = selector.removeprefix("#") if isinstance(selector, str) else selector.id  # a selector, or a component's view
     lay = h.layout().of(cid)
     assert lay is not None, f"no {selector} laid out"
     x, y = lay.region.x + offset[0], lay.region.y + offset[1]

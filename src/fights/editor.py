@@ -1394,9 +1394,20 @@ class LegendPanelView:
         self.app = app
 
     @property
-    def glyph(self) -> str:
-        """The glyph whose entry the panel edits (the glyph painted)."""
-        return self.app.ed.map_area.glyph
+    def glyph(self) -> str | None:
+        """The glyph whose entry the panel edits (the glyph painted; None for the plain floor's note)."""
+        area = self.app.ed.map_area
+        return area.glyph if area.entry() is not None else None
+
+    @property
+    def region(self) -> object:
+        """Where the panel is laid out (#legend-entry's region)."""
+        return self.app.main.query_one("#legend-entry").region
+
+    @property
+    def note(self) -> Widget:
+        """The plain floor's note."""
+        return self.app.main.query_one("#legend-note")
 
     def entry(self) -> dict | None:
         """The entry the panel edits."""
@@ -1408,7 +1419,12 @@ class LegendPanelView:
         if cid is None:
             raise AttributeError(name)
         w = self.app.main.query_one(f"#{cid}")
-        return SelectView(w) if name in LEGEND_CHOICES else w
+        if name not in LEGEND_CHOICES:
+            return w
+        views = self.app.__dict__.setdefault("_selects", {})  # one per choice: `app.focused is panel.cover` holds
+        if cid not in views or views[cid].widget is not w:
+            views[cid] = SelectView(w)
+        return views[cid]
 
     def query_one(self, selector: str, kind: object = None) -> object:
         """A widget of the panel."""
@@ -1449,6 +1465,9 @@ class PainterView:
 
     def __setattr__(self, name: str, value: object) -> None:
         """Set the form's glyph (the panel follows) or the map's state, drawn again."""
+        if name == "update":  # a test watching what draw() shows
+            object.__setattr__(self, name, value)
+            return
         if name == "glyph":
             self.area.drop_entry_values()
             self.area.glyph = value
@@ -1469,6 +1488,11 @@ class PainterView:
         self.app.ed.focused = MF.PAINTER
         self.app.redraw()
 
+    @property
+    def has_focus(self) -> bool:
+        """Whether the painter has the focus."""
+        return self.app.ed.focused == MF.PAINTER
+
     def render(self) -> Text:
         """What the painter shows (the map with its overlays, or the broken map's line)."""
         comp = K.find(self.app.ed.view(), MF.PAINTER)
@@ -1476,8 +1500,12 @@ class PainterView:
         return text if isinstance(text, Text) else Text(str(text))
 
     def draw(self) -> None:
-        """Drawn again."""
+        """Drawn again (what it shows given to `update()`, as a Static's update() is given it: a test may watch it)."""
         self.app.redraw()
+        self.update(self.render())
+
+    def update(self, text: Text) -> None:
+        """What draw() shows (nothing more here: the view draws it)."""
 
     def preview(self) -> list:
         """The cells the pending shape would paint (from the anchor to the cursor)."""
@@ -1532,6 +1560,11 @@ class LevelBarView:
     def level(self) -> int:
         """The level painted."""
         return self.app.ed.map_area.painter.level or 0
+
+    @property
+    def picks(self) -> list:
+        """The levels' buttons, as the bar shows them left to right (the one painted has the class `-shown`)."""
+        return list(self.app.main.query(".lvpick"))
 
     def _act(self, name: str, *args: object) -> None:
         getattr(self.app.ed.map_area, name)(*args)
@@ -1890,7 +1923,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="the editor in the browser: actions, fighters, creatures, objects, folders (no map side yet)",
+        help="the editor in the browser: actions, fighters, creatures, objects, maps, tilesets, folders (not yet: "
+        "scenarios, tournaments, campaigns, worlds)",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(

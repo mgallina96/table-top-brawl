@@ -14,9 +14,10 @@ from fights.engine import resolve as R
 from test_editor import (  # noqa: F401  (fixtures)
     data, drive, fewer_sims, make_app, notes, open_scenario, pick_option, placer_at, scndoc, select_entry,
 )
-from tui import click, press, settled, until
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
-pytestmark = pytest.mark.tui_editor
 
 
 def problems_text(app) -> str:
@@ -34,6 +35,7 @@ def scenario_lines(d, stem: str) -> list[str]:
 # --------------------------------------------------------------------------- objectives
 
 
+@pytest.mark.tui_editor
 def test_survive_eight_rounds(data):
     before = scenario_lines(data, "wolves_in_the_park")
 
@@ -54,6 +56,7 @@ def test_survive_eight_rounds(data):
         "type": "survive", "side": "players", "rounds": 10, "text": "they held out until the wardens came"}
 
 
+@pytest.mark.tui_editor
 def test_type_change_drops_a_field(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -71,6 +74,7 @@ def test_type_change_drops_a_field(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_protect_needs_an_id(data):
     before = (data / "scenarios" / "wolves_in_the_park.json").read_bytes()
 
@@ -93,6 +97,7 @@ def test_protect_needs_an_id(data):
     assert (data / "scenarios" / "wolves_in_the_park.json").read_bytes() == before
 
 
+@pytest.mark.tui_editor
 def test_naming_the_alpha(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -126,6 +131,7 @@ def test_naming_the_alpha(data):
     assert saved["objectives"][-1] == {"type": "defeat", "side": "players", "who": ["alpha"]}
 
 
+@pytest.mark.tui_editor
 def test_objectives_move_and_go(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Dogs in the Alley")
@@ -147,6 +153,7 @@ def test_objectives_move_and_go(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_a_reach_zone(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -172,6 +179,7 @@ def test_a_reach_zone(data):
 # --------------------------------------------------------------------------- waves
 
 
+@pytest.mark.tui_editor
 def test_a_wave_at_round_three(data):
     before = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
 
@@ -190,6 +198,7 @@ def test_a_wave_at_round_three(data):
     assert after == before
 
 
+@pytest.mark.tui_editor
 def test_a_repeating_wave(data):
     before = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
 
@@ -211,6 +220,7 @@ def test_a_repeating_wave(data):
     assert after == before
 
 
+@pytest.mark.tui_editor
 def test_adding_a_reinforcement(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -232,6 +242,7 @@ def test_adding_a_reinforcement(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_a_new_wave_and_its_message(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Dogs in the Alley")
@@ -276,6 +287,7 @@ def test_a_new_wave_and_its_message(data):
     assert raw == E.scenario_json_compact(saved) + "\n"  # one wave per line, as the shipped ones
 
 
+@pytest.mark.tui_editor
 def test_an_entered_trigger(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -291,6 +303,7 @@ def test_an_entered_trigger(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_a_wave_fighter_is_edited_like_a_preset(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Death Match")
@@ -327,7 +340,7 @@ async def legend_panel(app, pilot, glyph) -> E.LegendPanel:
 
 async def detail(app, pilot, glyph) -> E.LegendDetailScreen:
     await click(pilot, (await legend_panel(app, pilot, glyph)).more)
-    assert isinstance(app.screen, E.LegendDetailScreen)
+    assert isinstance(app.screen, EH.LegendDetailScreen)
     return app.screen
 
 
@@ -356,13 +369,13 @@ def test_broken_glass(data):
         await press_button(app, pilot, "ld-add")
         assert "an effect needs conditions or damage" in dialog_errors(app)
         await press_button(app, pilot, "ld-apply")
-        assert isinstance(app.screen, E.LegendDetailScreen)  # refused
+        assert isinstance(app.screen, EH.LegendDetailScreen)  # refused
         (er,) = screen.rows()
         er.damage.value = "1d4"
         er.text.value = "steps on broken glass"
         await until(pilot, lambda: dialog_errors(app) == "")
         await press_button(app, pilot, "ld-apply")
-        assert not isinstance(app.screen, E.LegendDetailScreen)
+        assert not isinstance(app.screen, EH.LegendDetailScreen)
         assert doc.data["legend"]["C"] == {"name": "broken glass", "tags": [], "effects": [
             {"when": "enter", "damage": "1d4", "text": "steps on broken glass"}]}
         assert str((await legend_panel(app, pilot, "C")).more.label) == "effects (1)"
@@ -372,7 +385,7 @@ def test_broken_glass(data):
         await press(pilot, "ctrl+z")  # one undo step
         assert "effects" not in doc.data["legend"]["C"]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_light_without_a_radius(data):
@@ -383,14 +396,14 @@ def test_light_without_a_radius(data):
         app.screen.query_one("#ld-color", Input).value = "#ffcc66"
         await until(pilot, lambda: "light_color needs a light" in dialog_errors(app))
         await press_button(app, pilot, "ld-apply")
-        assert isinstance(app.screen, E.LegendDetailScreen)
+        assert isinstance(app.screen, EH.LegendDetailScreen)
         app.screen.query_one("#ld-light", Input).value = "3"
         await until(pilot, lambda: dialog_errors(app) == "")
         await press_button(app, pilot, "ld-apply")
         assert doc.data["legend"]["D"] == {**json.loads(before), "light": 3, "light_color": "#ffcc66"}
         assert str((await legend_panel(app, pilot, "D")).more.label) == "light"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_hidden_entry_gets_no_light(data):
@@ -403,7 +416,7 @@ def test_a_hidden_entry_gets_no_light(data):
         await press(pilot, "escape")
         assert "light" not in doc.data["legend"]["p"] and not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_the_fireplace_round_trip(data):
@@ -422,7 +435,7 @@ def test_the_fireplace_round_trip(data):
         assert not doc.source.dirty and not doc.undo
         assert str((await legend_panel(app, pilot, "F")).more.label) == "effects (1)"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- the placer shows whole maps
@@ -433,6 +446,7 @@ def placer_size(app):
     return p.content_size.width, p.content_size.height, p.window.cols, p.window.rows
 
 
+@pytest.mark.tui_editor
 def test_night_alley_whole_at_200x50(data):
     """Dogs in the Alley in an editor sized 200x50: the placer draws all 32x12 cells of Night Alley."""
 
@@ -454,6 +468,7 @@ def test_night_alley_whole_at_200x50(data):
     asyncio.run(go())
 
 
+@pytest.mark.tui_editor
 def test_the_warehouse_still_uses_a_window(data):
     """A map too big for the form stays beside the entry list, through the window (the placer isn't stacked)."""
 

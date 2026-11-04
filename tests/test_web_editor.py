@@ -111,6 +111,19 @@ def test_a_map_in_the_tab(data):
     assert any("map" in r for r in shown.values()) and s.presenter.maps["painter"].fit_size is not None
 
 
+
+def test_a_tileset_in_the_tab(data):
+    """Tilesets open in the browser: dark's form, its tile list and the tile's fields are in the frame."""
+    s = session(data)
+    s.frame()
+    doc = next(d for d in s.presenter.model.tilesets if d.name == "dark")
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"tileset:{doc.source.path}"))
+    view = s.handle({"type": "resize", "cols": 200, "rows": 50})
+    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
+    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
+    text = "\n".join(text_of(r) for r in shown.values())
+    assert "Tiles (T)" in text and "Rules (R)" in text and "stone_wall" in text and "(floor)" in text
+
 def test_the_painter_after_a_field(data):
     """Scenario "The painter after a field": Esc, `M`, `right` from the map's name: the painter one cell east."""
     s = session(data)

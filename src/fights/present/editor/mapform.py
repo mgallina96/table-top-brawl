@@ -365,7 +365,7 @@ class MapArea:
                 id=f"level-{z}",
                 label=names[z] if len(names[z]) <= MP.LEVEL_LABEL else names[z][: MP.LEVEL_LABEL - 1] + "…",
                 compact=True,
-                classes="lvpick",
+                classes="lvpick -shown" if z == shown else "lvpick",
                 style=LEVEL_BUTTON | (LEVEL_SHOWN if z == shown else LEVEL_HIDDEN),
                 tooltip=f"paint {names[z]} (< / > on the map: the level on the left / right)",
             )

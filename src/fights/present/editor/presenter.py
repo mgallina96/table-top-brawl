@@ -1434,6 +1434,8 @@ class EditorPresenter(Presenter):
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         target = FO.panel_target(self.view(), pid)
+        if target is None and pid == FORM.id and self.model.mode in ("map", "tileset"):
+            target = self.first_field()  # a form that doesn't take the focus itself: its first field (focus_form())
         if target is not None:
             self.focused = target
             return
@@ -1441,6 +1443,12 @@ class EditorPresenter(Presenter):
             return
         title = next(p.title for p in EDITOR_PANELS if p.id == pid)
         self.notify(NO_PANEL.format(title.lower()), WARNING)
+
+    def first_field(self) -> str | None:
+        """The id of the open form's first shown text field, or None."""
+        form = K.find(self.view(), self.form_id())
+        shown = K.shown_walk(form) if form is not None else ()
+        return next((c.id for c in shown if isinstance(c, K.Input) and c.id), None)
 
     def help_of(self, f: Field) -> Text:
         """A field's help line: its path and help; a sheet's pack adds its load against the capacity."""
