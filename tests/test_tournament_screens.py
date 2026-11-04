@@ -1335,3 +1335,49 @@ def test_undo_restores_the_extra_round(tmp_path, monkeypatch):
     assert seen["undone"] == (seen["red"], [ID[seen["red"]]], 1, seen["start"][2]) and seen["winner"] is None
     assert seen["start"][:2] == ([ID[seen["red"]]], 1)
     assert state.winner == seen["red"]
+
+
+# =========================================================================== the compatibility layer
+
+
+def fight_app_classes() -> list[type]:
+    """Every subclass of FightApp defined in `fights` (the Textual modules imported)."""
+    import importlib  # noqa: PLC0415
+    import pkgutil  # noqa: PLC0415
+
+    import fights  # noqa: PLC0415
+
+    for m in pkgutil.walk_packages(fights.__path__, "fights."):
+        if m.name.startswith("fights.ui.fight"):
+            importlib.import_module(m.name)
+    out, todo = [], [F.FightApp]
+    while todo:
+        for sub in todo.pop().__subclasses__():
+            if sub.__module__.startswith("fights."):
+                out.append(sub)
+                todo.append(sub)
+    return out
+
+
+def test_a_match_is_its_own_presenter(tmp_path):
+    """fight-screen's "A match is its own presenter": MatchApp draws a MatchFight and defines no hook of its own."""
+    state = new_state(tmp_path, FOUR[:2])
+    app = FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args_for(tmp_path)))
+    assert type(app.fight) is PT.MatchFight
+    own = {n for n in vars(FT.MatchApp) if n in F.HOOKABLE}
+    assert own == set()
+    assert set(F.fight_hooks(app)) <= {n for n in F.HOOKABLE if n in vars(F.FightApp)}  # FightApp's dialogs only
+    app.fight.close()
+
+
+def test_every_hook_has_an_override():
+    """fight-screen's "Every hook has an override": a step's own hook is a world app's override, and the match's and
+    the step's former overrides (K, p, g) are no Textual app's any more (the presenters hold them)."""
+    from fights.present.campaign import StepFight  # noqa: PLC0415
+
+    classes = fight_app_classes()
+    assert {"MatchApp", "StepApp", "PlaceApp", "PeaceApp"} <= {c.__name__ for c in classes}
+    own = {n for cls in classes if cls.__name__ != "StepApp" for n in vars(cls)}
+    assert "record_step" in own and set(StepFight.HOOKS) >= {"record_step"}
+    for name in ("action_keep_going", "action_pause_auto", "action_sides", "finish", "finish_scenario"):
+        assert not any(name in vars(cls) for cls in classes), name

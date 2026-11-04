@@ -414,3 +414,16 @@ def test_the_old_names_still_work():
         assert getattr(FT, name) is getattr(PT, name), name
     for name in ("fighter_line", "story_text", "next_text", "candidates", "StepRun", "CAMPAIGN_CSS"):
         assert getattr(FC, name) is getattr(PC, name), name
+
+
+def test_a_place_still_records_through_its_override():
+    """fight-screen's "A place still records through its override": a world's place app (PlaceApp) hands its
+    record_step() to the step's presenter as a hook, and StepApp's own is the forwarder its super() reaches.
+    (The world's screen tests play places to their outcome and read the chronicle.)"""
+    from fights.ui.fight import world as FW  # noqa: PLC0415
+
+    app = object.__new__(FW.PlaceApp)  # no fight built: only the class's hooks are read
+    hooks = F.fight_hooks(app)
+    assert hooks["record_step"].__func__ is FW.PlaceApp.record_step
+    assert FC.StepApp.record_step is F.MORE_FORWARDERS["record_step"]
+    assert "record_step" not in F.fight_hooks(object.__new__(FC.StepApp))

@@ -224,13 +224,7 @@ class MatchFight(FightPresenter):
         self.finish_scenario(outcome, next_up=next_up, extra=extra)
 
     def finish_scenario(  # type: ignore[override]  # `extra`: the match's own keyword
-        self,
-        outcome: dict,
-        *,
-        next_up: bool = True,
-        again: bool = False,
-        hint: str | None = None,
-        extra: bool = True,
+        self, outcome: dict, *, next_up: bool = True, again: bool = False, hint: str | None = None, extra: bool = True
     ) -> None:
         """The outcome: logged as for a scenario, recorded in the tournament, and back by itself when unattended.
 
@@ -583,7 +577,12 @@ class Bracket(Presenter):
             style={"width": "auto", "margin": "0 4 0 0"} | ({} if state.round_robin else {"display": "none"}),
         )
         columns = [
-            K.Static(t, id=f"stage{i}", classes="stage column", style={"width": "auto", "min-width": "24", "margin": "0 3 0 0"})
+            K.Static(
+                t,
+                id=f"stage{i}",
+                classes="stage column",
+                style={"width": "auto", "min-width": "24", "margin": "0 3 0 0"},
+            )
             for i, t in enumerate(stage_columns(state, self.day))
         ]
         stages, people = self.PANELS

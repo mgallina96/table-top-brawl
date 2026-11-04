@@ -248,6 +248,20 @@ def serve_fight(args: argparse.Namespace, first: object, again: Callable[[], obj
     return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
+def serve_flow(args: argparse.Namespace, first: Program, again: Callable[[], Program | None]) -> int:
+    """`fight --web` with a tournament or a campaign: `first` (its flow) for the first tab, a new one for each other."""
+    flows: list[Program] = [first]
+
+    def make() -> Program:
+        flow = flows.pop() if flows else again()
+        if flow is None:  # the command line named a run: a new one per tab
+            msg = "no run to serve"
+            raise RuntimeError(msg)
+        return flow
+
+    return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Serve the replay of `--replay DIR` until interrupted; returns the exit code."""
     from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415  the replay draws with the fight screen's code

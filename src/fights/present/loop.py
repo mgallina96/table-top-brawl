@@ -4,10 +4,11 @@ In the terminal `fights.ui.fight.start.menu()` runs one app after another. A bro
 `PlayLoop` is that loop as a program: it opens on the start menu (StartMenu's home); when the menu exits with a
 `Choice`, the host asks `next(choice)` for what follows: a new fight (its setup, then its map picker and placement,
 which the fight presenter opens itself), the scenario picker (then, once its slots are filled, the scenario's fight)
-or a fight folder's resume. When that ends (the fight's ctrl+q, or a setup error) the menu comes back with its
-resume list read again and the error, if any, on its message line, as `menu()` shows it. What the web can't play
-yet (a tournament, a campaign, a world, a chronicle, a tournament's or campaign's folder) the menu refuses as it
-did ("<what> isn't in the web version yet").
+or a fight folder's resume; a tournament or a campaign (new, or a folder resumed) is a flow of its own
+(`TournamentFlow`, `CampaignFlow`), which the loop hands over to until it gives None. When that ends (the fight's
+ctrl+q, a run quit, or a setup error) the menu comes back with its resume list read again and the error, if any, on
+its message line, as `menu()` shows it. What the web can't play yet (a world, a chronicle) the menu refuses as it did
+("<what> isn't in the web version yet").
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from typing import TYPE_CHECKING, NoReturn
 
 from fights.engine import settings as SET
 from fights.engine.fightfiles import FOLDER_OPTIONS, sheet_options
+from fights.present import campaign as PC
+from fights.present import tournament as PT
 from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightPresenter
 from fights.present.map.draw import load_tileset
@@ -31,7 +34,7 @@ from fights.present.start import screens as PS
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-MENU, SCENARIOS, FIGHT = "menu", "scenarios", "fight"  # where the loop is
+MENU, SCENARIOS, FIGHT, RUN = "menu", "scenarios", "fight", "run"  # where the loop is (RUN: a flow's screens)
 
 
 def choice_args(args: argparse.Namespace, choice: RN.Choice) -> argparse.Namespace:
@@ -77,6 +80,26 @@ def errors_raised(p: argparse.ArgumentParser) -> Iterator[None]:
         del p.error
 
 
+def run_flow_for(
+    p: argparse.ArgumentParser, args: argparse.Namespace, *, later: argparse.ArgumentParser | None = None
+) -> Program | None:
+    """The flow of the tournament or campaign `args` name (or resume), its state started; None: neither.
+
+    The errors are `p.error()`'s (the command line's exit, or under errors_raised() the menu's note). A new campaign's
+    state starts after its party picker: an `--auto` name that isn't a party fighter is then `later`'s error (None:
+    the run just ends).
+    """
+    kind = FS.run_kind(args)
+    if kind == "campaign":
+        if args.campaign:
+            return PC.CampaignFlow.new(later, args, PC.campaign_record(p, args))
+        return PC.CampaignFlow(PC.resume_campaign(p, args), args)
+    if kind == "tournament":
+        state = PT.start_tournament(p, args) if args.tournament else PT.resume_tournament(p, args)
+        return PT.TournamentFlow(state, args)
+    return None
+
+
 class PlayLoop(Program):
     """The start menu and what it opens, in one program (see the module's docstring).
 
@@ -97,11 +120,12 @@ class PlayLoop(Program):
         self.menu: PS.StartMenu | None = None
         self.setting: SET.Setting | None = None  # the menu's setting while a resume runs in its own
         self.run = args  # the arguments of what is played now (choice_args())
+        self.flow: Program | None = None  # the tournament's or campaign's flow being played (stage RUN)
 
     # ------------------------------------------------------------------ the menu
     def playable(self, choice: RN.Choice) -> str | None:
         """What `choice` opens that the web can't play yet (its name in NOT_HERE), else None."""
-        if choice.kind in {RN.FIGHT, RN.SCENARIO}:
+        if choice.kind in {RN.FIGHT, RN.SCENARIO, RN.TOURNAMENT, RN.CAMPAIGN}:
             return None
         if choice.kind == RN.RESUME and FS.web_elsewhere(choice_args(self.args, choice)) is None:
             return None
@@ -112,6 +136,8 @@ class PlayLoop(Program):
         args = self.args
         self.stage = MENU
         self.BINDINGS = self.MENU_BINDINGS
+        self.HELP_GROUP = PS.StartMenu.HELP_GROUP
+        self.flow = None
         self.menu = PS.StartMenu(
             logs=args.logs,
             fighters=args.fighters,
@@ -143,8 +169,28 @@ class PlayLoop(Program):
                 return FS.scenario_fight_setup(self.p, run, FS.scenario_given(self.p, path, files), list(files))
 
             return self.setup_of(scenario) or self.first()
+        if self.stage == RUN and self.flow is not None:
+            nxt = self.flow_step(lambda flow: flow.next(value))
+            if nxt is not None:
+                return nxt
         self.back_to_the_menu()
         return self.first()
+
+    def flow_step(self, step: Callable[[Program], Presenter | None]) -> Presenter | None:
+        """The flow's next screen (`step(flow)`), its keys taken on; None: the run is over (or went wrong: the note)."""
+        flow = self.flow
+        if flow is None:
+            return None
+        try:
+            with errors_raised(self.p):
+                nxt = step(flow)
+        except SystemExit as e:
+            self.note = e.code if isinstance(e.code, str) else ""
+            nxt = None
+        if nxt is not None:
+            self.BINDINGS = tuple(flow.BINDINGS)
+            self.HELP_GROUP = flow.HELP_GROUP
+        return nxt
 
     def play(self, choice: RN.Choice) -> Presenter | None:
         """The first screen of what the menu chose (None: it went wrong, the note says why)."""
@@ -166,7 +212,26 @@ class PlayLoop(Program):
         if choice.kind == RN.RESUME:
             with contextlib.suppress(SystemExit):
                 SET.activate(SET.for_run(choice.path))  # in the run's own setting
+        if FS.run_kind(run) is not None:
+            return self.run_of(run)
         return self.setup_of(lambda run: FS.fight_setup(self.p, run))
+
+    def run_of(self, run: argparse.Namespace) -> Presenter | None:
+        """A tournament's or a campaign's flow handed over to (None: a setup error, kept as the menu's note)."""
+        try:
+            with errors_raised(self.p):
+                self.flow = run_flow_for(self.p, run, later=self.p)
+        except SystemExit as e:
+            self.note = e.code if isinstance(e.code, str) else ""
+            self.flow = None
+        if self.flow is None:
+            self.back_to_the_menu()
+            return None
+        self.stage = RUN
+        first = self.flow_step(lambda flow: flow.first())
+        if first is None:
+            self.back_to_the_menu()
+        return first
 
     def setup_of(self, build: Callable[[argparse.Namespace], FS.FightSetup]) -> FightPresenter | None:
         """The fight `build(args)` sets up (None: a setup error, kept as the menu's note)."""

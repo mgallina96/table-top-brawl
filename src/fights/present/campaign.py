@@ -1,4 +1,4 @@
-"""A campaign on presenters: the party picker (`Party`), the campaign screen (`Campaign`), a step (`StepFight`), the flow.
+"""A campaign on presenters: the party picker (`Party`), the campaign screen (`Campaign`), a step, the flow.
 
 `fight --campaign NAME|PATH` (and the start menu's New campaign) loads the campaign (`campaign_record()`) and runs
 `CampaignFlow.new()`: the party is picked, the campaign's state starts in a new folder, then the campaign screen,
@@ -797,25 +797,28 @@ class CampaignFlow(Program):
     def first(self) -> Presenter:
         """The party picker (a new campaign), the step in progress, else the campaign screen."""
         if self.state is None:
-            assert self.record is not None
-            return self.show(Party(self.record, candidates(self.record, self.args.fighters)))  # type: ignore[return-value]
+            record = self.record or {}
+            return self.show(Party(record, candidates(record, self.args.fighters)))  # type: ignore[return-value]
         return self.show(self.screen())  # type: ignore[return-value]
 
     def screen(self) -> Presenter:
-        """The step in progress (resumed), else the campaign screen."""
-        assert self.state is not None
-        if unfinished(self.state):
+        """The step in progress (resumed), else the campaign screen (the state is started by then)."""
+        if self.state is not None and unfinished(self.state):
             return resumed_step_fight(self.state, self.args)
-        return Campaign(self.state, tiles=self.args.tiles)
+        return Campaign(self.state, tiles=self.args.tiles)  # type: ignore[arg-type]
 
-    def next(self, value: object) -> Presenter | None:
+    def next(self, value: object) -> Presenter | None:  # noqa: PLR0911  one return per screen and its answers
         """What follows the screen that ended with `value` (see the class's docstring)."""
         cur = self.current
         if isinstance(cur, Party):
             if not value:
                 return self.show(None)
-            p = self.p or _Strict()
-            self.state = start_campaign(p, self.args, cur.record, value)  # type: ignore[arg-type]
+            try:
+                self.state = start_campaign(self.p or _Strict(), self.args, cur.record, value)  # type: ignore[arg-type]
+            except SystemExit:
+                if self.p is not None:
+                    raise
+                return self.show(None)  # no parser to say it with: the run ends
             return self.show(self.screen())
         if isinstance(cur, Campaign):
             if not value:

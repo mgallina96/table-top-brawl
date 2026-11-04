@@ -16,7 +16,6 @@ from textual.actions import SkipAction
 from textual.binding import Binding, BindingType
 
 from fights import fight as F
-from fights.engine import tournament as _T
 from fights.present import tournament as _moved
 from fights.ui import presenter_host as PH
 
@@ -26,6 +25,8 @@ PT = _moved
 
 if TYPE_CHECKING:
     import argparse
+
+    from fights.engine import tournament as _T
 
     from textual.app import App
     from textual.screen import Screen
@@ -182,4 +183,3 @@ def run_tournament(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 def resume_tournament(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """main() with --resume on a tournament's folder: its bracket, or its unfinished match."""
     return play(_moved.resume_tournament(p, args), args)
-

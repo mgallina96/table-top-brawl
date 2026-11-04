@@ -319,6 +319,7 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     scenario_fight_setup,
     picker_entries,
     WEB_NOT_HERE,
+    web_elsewhere,
     web_setup,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
@@ -648,7 +649,7 @@ class FightApp(PresenterApp):
     # declare a new key in KEY_GROUPS
     BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
 
-    def __init__(  # noqa: PLR0913  FightSetup's fields, one keyword each
+    def __init__(
         self,
         chars: list[dict] | None = None,
         env: str = "",
@@ -1399,8 +1400,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="play in the browser instead of the terminal: the start menu, or the fight given (sheets, --resume, "
-        "--scenario); tournaments, campaigns and worlds aren't there yet",
+        help="play in the browser instead of the terminal: the start menu, or the fight, tournament or campaign "
+        "given (sheets, --resume, --scenario, --tournament, --campaign); worlds and the DM aren't there yet",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(
@@ -1485,16 +1486,22 @@ def main() -> int:
 
 
 def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """`fight --web`: the start menu, or the fight the command line gives, served to the browser (web_setup()).
+    """`fight --web`: the start menu, or the fight, tournament or campaign the command line gives, in the browser.
 
-    What the web can't play yet (a tournament, a campaign, a world, a scenario's slot screen) is said, status 1.
+    A fight's setup (web_setup()) or a run's flow (a tournament's, a campaign's: run_flow_for()) is built once from
+    the command line, its errors `p.error()`'s, before anything is served; each further tab gets a new one. What the
+    web can't play yet (a world, the DM, a chronicle) is said, status 1.
     """
-    first = web_setup(p, args) if has_target(args) else None
-    if isinstance(first, str):
-        print(WEB_NOT_HERE.format(first), file=sys.stderr)
+    from fights.present import loop as LP  # noqa: PLC0415  the presenters only when asked for
+
+    if (what := web_elsewhere(args)) is not None:
+        print(WEB_NOT_HERE.format(what), file=sys.stderr)
         return 1
     from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
 
+    if (flow := LP.run_flow_for(p, args)) is not None:
+        return WEB.serve_flow(args, flow, lambda: LP.run_flow_for(p, args))
+    first = web_setup(p, args) if has_target(args) else None
     if first is None:
         return WEB.serve_start_menu(args, p)
     return WEB.serve_fight(args, first, lambda: web_setup(p, args))

@@ -17,7 +17,6 @@ from textual.actions import SkipAction
 from textual.binding import Binding, BindingType
 
 from fights import fight as F
-from fights.engine import campaign as _C
 from fights.present import campaign as _moved
 from fights.present.scenario import Slots as _Slots
 from fights.ui import presenter_host as PH
@@ -28,6 +27,8 @@ PC = _moved
 
 if TYPE_CHECKING:
     import argparse
+
+    from fights.engine import campaign as _C
     from pathlib import Path
 
     from textual.app import App
