@@ -94,6 +94,8 @@ class View:
 
     def render(self):
         thing = self._part() or self._comp()
+        if isinstance(thing, K.Pane) and len(thing.body) == 1 and isinstance(thing.body[0], K.Static):
+            thing = thing.body[0]  # a bordered text drawn as a pane around it (the world screen's info)
         if isinstance(thing, K.Checkbox):
             return Text(f"[{'x' if thing.value else ' '}] {thing.label}")
         if hasattr(thing, "render") and callable(thing.render):

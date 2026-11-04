@@ -93,12 +93,72 @@ def flow_scripted(monkeypatch, scripts: list, size=SIZE) -> list:
     return seen
 
 
-# ---------------------------------------------------------------------------- the Textual loop (the world's tests)
+# ---------------------------------------------------------------------------- the world's loop on the harness
 
 
-def scripted(monkeypatch, scripts: list) -> list:
-    """Every App.run() runs headless, driven by the next script `async (app, pilot)`; returns the apps run."""
+def _top(self):
+    """The presenter on top of the harness a presenter runs in (a dialog's, or itself): `app.screen`'s place."""
+    h = self.__dict__.get("harness")
+    return h.presenter if isinstance(h, Harness) else self
+
+
+def _stack(self):
+    h = self.__dict__.get("harness")
+    return h.screens if isinstance(h, Harness) else [self]
+
+
+for _cls in (Presenter,):
+    if "screen" not in vars(_cls):
+        _cls.screen = property(_top)
+        _cls.screen_stack = property(_stack)
+
+
+def world_scripted(monkeypatch, scripts: list, size=SIZE, *, textual: tuple = ()) -> list:
+    """Every PresenterApp's run() (a world screen, a place, the party picker) runs on the harness, one per script.
+
+    `App.run()` of a `PresenterApp` (WorldApp, DMApp, PartyApp, a FightApp: a place's or a peaceful place's fight)
+    puts the app's program in a Harness of `size` and runs the next script `async (presenter, pilot)` with its
+    first presenter and a `fight_harness.HarnessPilot`; then the screen runs by itself (workers, then the clock)
+    until it exits, and run() returns its value. An app of a class in `textual` runs headless in Textual instead
+    (scripted()'s way). Returns the apps run, in order.
+    """
     seen = []
+    if textual:
+        scripted(monkeypatch, scripts, seen=seen)  # App.run is now the Textual loop's, for the classes in `textual`
+    plain = App.run
+
+    def run(self, **_kw):
+        if isinstance(self, textual) or not isinstance(self, PH.PresenterApp):
+            return plain(self)
+        script = scripts.pop(0)
+        seen.append(self)
+        h = Harness(self.program, size)
+        presenter = h.presenter
+        presenter.harness = h
+        FH.CURRENT["harness"] = h
+        pilot = FH.HarnessPilot(presenter, h)
+
+        async def go():
+            await FH.settled(pilot)
+            if not h.exited:
+                await script(presenter, pilot)
+            await FH.until(pilot, lambda: h.exited, what=f"{type(self).__name__} to exit", tries=5000)
+
+        asyncio.run(go())
+        if (fight := self.__dict__.get("fight")) is not None:
+            fight.close()  # the app's unmount: the round to the narration log, the log file closed
+        return h.return_value
+
+    monkeypatch.setattr(App, "run", run)
+    return seen
+
+
+# ---------------------------------------------------------------------------- the Textual loop (the adapter's tests)
+
+
+def scripted(monkeypatch, scripts: list, *, seen: list | None = None) -> list:
+    """Every App.run() runs headless, driven by the next script `async (app, pilot)`; returns the apps run."""
+    seen = [] if seen is None else seen
 
     def run(self, **_kw):
         script = scripts.pop(0)

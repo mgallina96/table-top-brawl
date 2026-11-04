@@ -268,6 +268,7 @@ from fights.present import layout as L
 from fights.present.presenter import KeysPresenter, Presenter, Program
 from fights.ui.presenter_host import (
     PresenterApp,
+    PresenterHost,
     PresenterModal,
     PresenterScreen,
     screen_bindings,
@@ -803,6 +804,10 @@ class FightApp(PresenterApp):
         """app.query() looks in the fight's screen (FightApp's widgets were the default screen's before)."""
         return self.fight_screen or super()._get_dom_base()
 
+    def screen_of(self, presenter: Presenter) -> Screen:
+        """A dialog the fight's presenter pushes (a peaceful place's talk, trade, saves) with its registered screen."""
+        return drawn_screen(presenter) or super().screen_of(presenter)
+
     def dialog_open(self) -> bool:
         """A screen is up over the fight's (a dialog, the keys screen)."""
         return self.screen is not self.fight_screen
@@ -1092,6 +1097,52 @@ class ViewScreen(PresenterScreen):
         if getattr(self.presenter, "tileset", "") is None and getattr(self.app, "tileset", None) is not None:
             self.presenter.tileset = self.app.tileset  # type: ignore[attr-defined]
             self.redraw()
+
+
+class ViewModal(PresenterModal):
+    """A dialog presenter's screen whose stylesheet is made from its view, as ViewScreen's (a class per instance).
+
+    `Screen(presenter)` or `Screen(*the presenter's arguments)` (`TradeScreen(deal, haggle=...)` as before). A
+    subclass names its `PRESENTER`, `HELP_GROUP` and `BINDINGS` (the key reference reads them) and is registered in
+    `DRAWN`, so an app's screen_of() draws that presenter with it (drawn_screen()).
+    """
+
+    PRESENTER: ClassVar[type[Presenter]] = Presenter
+
+    def __new__(cls, *args: object, **kw: object) -> ViewModal:
+        """A screen of a class of its own, for the presenter given (or built from the arguments)."""
+        given = len(args) == 1 and not kw and isinstance(args[0], cls.PRESENTER)
+        presenter = args[0] if given else cls.PRESENTER(*args, **kw)
+        attrs = {
+            "CSS": stylesheet(presenter.view(), cls.__name__),
+            "BINDINGS": screen_bindings(type(presenter)),
+            "__module__": cls.__module__,
+        }
+        screen = super().__new__(type(cls.__name__, (cls,), attrs))
+        screen.__dict__["made_for"] = presenter
+        return screen
+
+    def __init__(self, *_args: object, **_kw: object) -> None:
+        """The screen of the presenter __new__() made it for."""
+        super().__init__(self.__dict__["made_for"])
+
+    def __getattr__(self, name: str) -> object:
+        """A name the screen hasn't: its presenter's (`screen.message`, `screen.deal`), as the native screen had."""
+        made = self.__dict__.get("made_for")
+        if made is None or name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(made, name)
+
+
+DRAWN: dict[type[Presenter], type[PresenterHost]] = {}  # the screen class an app draws a presenter class with
+
+
+def drawn_screen(presenter: Presenter) -> Screen | None:
+    """`presenter`'s screen of its registered class (DRAWN, along its class's MRO), or None."""
+    for cls in type(presenter).__mro__:
+        if (base := DRAWN.get(cls)) is not None:
+            return base(presenter)  # type: ignore[call-arg, return-value]
+    return None
 
 
 class ScenarioPickScreen(ViewScreen):
