@@ -2493,16 +2493,17 @@ other kind of row `l` SHALL do nothing.
 
 ### Requirement: The fight's screens run on presenters, as before
 
-The fight's screens SHALL run on presenters, as before.
-The fight screen, its dialogs (the map picker, placement, the roster dialog, the sides screen, the add-object screen,
-the target list, the scene tags and the keys screen), the scenario picker and the slot screen SHALL run on presenters
-through the Textual adapter, with every key, message, toast, log line, file written and result of the fight-screen
+The fight's screens SHALL run on presenters through the Textual adapter (the fight screen, its dialogs: the map
+picker, placement, the roster dialog, the sides screen, the add-object screen, the target list, the scene tags and the
+keys screen; the scenario picker and the slot screen), with every key, message, toast, log line, file written and result of the fight-screen
 requirements unchanged. `FightApp` and `ScenarioApp` SHALL keep their constructors, `run()`, `ready` and the
-attributes other modules read. The apps built on `FightApp` (a tournament's match, a campaign's step, a world's place
-and peaceful place) SHALL keep their keys and behaviour, their overrides called by the fight's presenter. The manual's
-fight screenshots (`scenario-picker`, `slot-screen`, `map-picker`, `placement`, `fight`, `move-preview`,
-`then-preview`, `ai-suggestion`, `big-map`, `overview`, `levels`, `threat-overlay`, `keys`), shot again, SHALL be the
-same as before the change, their generated ids aside.
+attributes other modules read. A tournament's match and a campaign's step SHALL be presenters of their own
+(`MatchFight` and `StepFight`, built on the fight's presenter) run by `MatchApp` and `StepApp`; the apps the world
+builds on `StepApp` (a world's place and peaceful place) SHALL keep their keys and behaviour, their overrides called by
+the step's presenter. The sides screen SHALL take the sides it locks and what a changed AI tick reports to as
+arguments. The manual's fight screenshots (`scenario-picker`, `slot-screen`, `map-picker`, `placement`, `fight`,
+`move-preview`, `then-preview`, `ai-suggestion`, `big-map`, `overview`, `levels`, `threat-overlay`, `keys`), shot
+again, SHALL be the same as before the change, their generated ids aside.
 
 #### Scenario: A jab as before
 
@@ -2525,6 +2526,11 @@ same as before the change, their generated ids aside.
 #### Scenario: The slot screen from a campaign
 
 - **WHEN** a campaign's step opens the slot screen for its living party
-- **THEN** it is the slot presenter pushed by the campaign app, with the party's sheets offered, and Enter with every
-  slot filled gives the campaign app the scenario and the sheets as before
+- **THEN** it is the slot presenter pushed by the campaign's presenter, with the party's sheets offered, and Enter with
+  every slot filled gives the campaign the scenario and the sheets as before
+
+#### Scenario: A match is its own presenter
+
+- **WHEN** a match of the Back Alley Cup is opened in its match app
+- **THEN** the app's presenter is a `MatchFight`, and `MatchApp` defines no method of `FightPresenter.HOOKS`
 

@@ -8,10 +8,10 @@ TBD - created by archiving change web-shell. Update Purpose after archive.
 `uv run fight --web` SHALL serve the start menu to a browser tab through the web host, with `fight`'s folder and
 setting flags and `--port`, `--lan` and `--no-browser` as `fights-web` has them, and open the browser unless
 `--no-browser`. Every key, message and result of the start menu SHALL be as in the terminal. New fight, New scenario
-and Resume of a fight's folder SHALL open their screens in the tab (the `web-fight` capability). Choosing something
-whose screen isn't in the web version yet (New tournament, New campaign, New world, Resume of a tournament, a campaign
-or a chronicle) SHALL notify "<what> isn't in the web version yet: run `uv run fight` for it" and leave the menu as it
-was.
+and Resume of a fight's folder SHALL open their screens in the tab (the `web-fight` capability), and New tournament,
+New campaign and Resume of a tournament's or a campaign's folder theirs (the `web-campaign-tournament` capability).
+Choosing something whose screen isn't in the web version yet (New world, Resume of a chronicle) SHALL notify "<what>
+isn't in the web version yet: run `uv run fight` for it" and leave the menu as it was.
 
 #### Scenario: The home in a tab
 
@@ -20,14 +20,19 @@ was.
 
 #### Scenario: Not here yet
 
-- **WHEN** in the web start menu New is opened and New campaign is chosen
-- **THEN** a notification says "New campaign isn't in the web version yet: run `uv run fight` for it" and the New list
+- **WHEN** in the web start menu New is opened and New world is chosen
+- **THEN** a notification says "New world isn't in the web version yet: run `uv run fight` for it" and the New list
   is still shown
 
 #### Scenario: A fight is here
 
 - **WHEN** in the web start menu New is opened and New fight is chosen
 - **THEN** the fighter picker is shown and no not-here-yet notification is given
+
+#### Scenario: A campaign is here
+
+- **WHEN** in the web start menu New is opened and New campaign is chosen
+- **THEN** the campaign list is shown and no not-here-yet notification is given
 
 ### Requirement: The web host runs a program
 
