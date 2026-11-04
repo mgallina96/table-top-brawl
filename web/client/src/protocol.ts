@@ -102,12 +102,14 @@ export interface CopyMessage {
   text: string;
 }
 
-/** A component scrolled into view (`top`: at its pane's top), or a focused log scrolled by a key. */
+/** A component scrolled into view (`top`: at its pane's top; `lines`: only its lines [first, count]), or a focused
+ *  log scrolled by a key. */
 export interface ScrollMessage {
   type: "scroll";
   id: string;
   top?: 0 | 1;
   key?: string;
+  lines?: [number, number];
 }
 
 export type ServerMessage =

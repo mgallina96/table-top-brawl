@@ -1,15 +1,21 @@
 // Scrolling a scroll container (only that one) so a child is in view, as Textual's scroll_to_widget() does: the
 // least move that shows it (`center`: centred when it was out of view; `top`: at the top).
-export function reveal(scroller: HTMLElement, el: HTMLElement, how: "nearest" | "center" | "top" = "nearest"): void {
+export function reveal(
+  scroller: HTMLElement,
+  el: HTMLElement,
+  how: "nearest" | "center" | "top" = "nearest",
+  span?: [number, number], // only this part of `el`: [its offset from el's top, its height], in pixels
+): void {
   const s = scroller.getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  const top = r.top - s.top + scroller.scrollTop;
-  const bottom = top + r.height;
+  const top = r.top - s.top + scroller.scrollTop + (span ? span[0] : 0);
+  const height = span ? span[1] : r.height;
+  const bottom = top + height;
   const view = scroller.clientHeight;
   let next = scroller.scrollTop;
   if (how === "top") next = top;
   else if (top < scroller.scrollTop || bottom > scroller.scrollTop + view) {
-    if (how === "center") next = top - (view - r.height) / 2;
+    if (how === "center") next = top - (view - height) / 2;
     else next = top < scroller.scrollTop ? top : bottom - view;
   }
   next = Math.max(0, Math.min(next, scroller.scrollHeight - view));

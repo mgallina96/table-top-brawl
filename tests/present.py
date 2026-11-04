@@ -114,8 +114,8 @@ class HarnessContext:
         self.h.launched.append(list(argv))
         return self.h.launcher(list(argv))
 
-    def scroll_to(self, cid, *, top=False) -> None:
-        self.h.scroll_to(self.presenter, cid, top=top)
+    def scroll_to(self, cid, *, top=False, lines=None) -> None:
+        self.h.scroll_to(self.presenter, cid, top=top, lines=lines)
 
 
 @dataclass
@@ -226,10 +226,12 @@ class Harness:
                     self.show_keys()
             self.look()
 
-    def scroll_to(self, presenter: Presenter, cid: str, *, top: bool = False) -> None:
-        """ctx.scroll_to(): recorded (`scrolled`), as the web host sends it to its client."""
+    def scroll_to(
+        self, presenter: Presenter, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None
+    ) -> None:
+        """ctx.scroll_to(): recorded (`scrolled`: (id, top), with `lines` a third), as the web host sends it."""
         if presenter is self.presenter:
-            self.scrolled.append((cid, top))
+            self.scrolled.append((cid, top) if lines is None else (cid, top, tuple(lines)))
 
     def look(self) -> list[str]:
         """The watched files looked at: a FilesChanged to each presenter on the stack whose files changed."""

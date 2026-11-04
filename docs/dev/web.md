@@ -127,7 +127,8 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   footer key is sent as its key. Hover is CSS (`:hover`), a button's is its component's (its edges change colour).
 - Scrolling is the element's own: the wheel and the scrollbars scroll without a message; a list keeps its highlight
   in view, a tree its cursor (reveal(): the least move, within that element only); a focus moved by a key is
-  centred when it was out of view; `ctx.scroll_to()` reaches the client as `scroll`.
+  centred when it was out of view; `ctx.scroll_to()` reaches the client as `scroll` (its `lines`, [first, count],
+  revealed as a span of the element: the line height times them).
 - Tooltips: half a second under the mouse, the nearest component's or option's, at most 40 cells, on `$panel`. A
   map's tooltip is the presenter's text for the hovered cell, looked for again after each patch.
 - Sizes (`sizes.ts`): a ResizeObserver on every component that reports its size, every list, tree and log, sent

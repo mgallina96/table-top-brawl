@@ -24,9 +24,11 @@ from textual.actions import SkipAction
 from textual.app import App, SuspendNotSupported
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
+from textual.geometry import Region
 from textual.screen import ModalScreen, Screen
 from textual.suggester import SuggestFromList
 from textual.validation import Integer
+from textual.widget import Widget
 from textual.widgets import (
     Button,
     Collapsible,
@@ -63,7 +65,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
     from textual.timer import Timer
-    from textual.widget import Widget
     from textual.widgets.tree import TreeNode as TextualTreeNode
 
     from fights.present.events import Event
@@ -247,6 +248,21 @@ def pane_class(c: K.Pane) -> type[Widget]:
     return _PANE_CLASSES[key]
 
 
+def scroll_lines(w: Widget, lines: tuple[int, int], *, top: bool = False) -> None:
+    """Lines (first, count) of widget `w` brought into view in its nearest ancestor that scrolls (none: it fits)."""
+    scroller = next((a for a in w.ancestors if isinstance(a, Widget) and a.allow_vertical_scroll), None)
+    if scroller is None:
+        return
+    first, count = lines
+    vr = w.virtual_region
+    region = Region(vr.x, vr.y + first, vr.width, max(1, count))
+    node = w.parent
+    while node is not None and node is not scroller and isinstance(node, Widget):
+        region = region.translate(node.virtual_region.offset)  # into the next container's coordinates
+        node = node.parent
+    scroller.scroll_to_region(region, animate=False, top=top, immediate=True)
+
+
 class TextualContext:
     """The context a PresenterScreen gives its presenter: Textual's screen stack, timers and workers."""
 
@@ -356,12 +372,13 @@ class TextualContext:
         """The editor with the app suspended (launch_editor(): a console of its own where it can't suspend)."""
         return launch_editor(self.screen.app, argv)
 
-    def scroll_to(self, cid: str, *, top: bool = False) -> None:
+    def scroll_to(self, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None) -> None:
         """Component `cid`'s widget scrolled into view in its scroll pane (Textual's scroll_to_widget()).
 
         Once the view is drawn again and laid out: the presenter asks before it redraws (a form opened at a record).
+        `lines`: (first, count) of the widget's lines, only those brought into view.
         """
-        self.screen.scrolls.append((cid, top))  # type: ignore[attr-defined]
+        self.screen.scrolls.append((cid, top, lines))  # type: ignore[attr-defined]
 
     def copy(self, text: str) -> None:
         """`text` to the terminal's clipboard (App.copy_to_clipboard)."""
@@ -389,7 +406,7 @@ class PresenterHost:
         self.widgets: dict[str, Widget] = {}
         self.tree_nodes: dict[str, dict[str, TextualTreeNode]] = {}  # each tree's Textual nodes by kit node id
         self.versions: dict[str, int] = {}  # each code editor's text version the TextArea shows
-        self.scrolls: list[tuple[str, bool]] = []  # ctx.scroll_to()'s asks, done after the next redraw is laid out
+        self.scrolls: list[tuple[str, bool, tuple | None]] = []  # ctx.scroll_to()'s asks, done once laid out again
         self.tree_seen: dict[str, str] = {}  # each tree's last highlight taken (a late repeat of it is dropped)
         self.ctx = TextualContext(self)
         presenter.attach(self.ctx)
@@ -884,12 +901,19 @@ class PresenterHost:
             asked, self.scrolls = self.scrolls, []
             self.call_after_refresh(self.scroll_asked, asked)  # type: ignore[attr-defined]
 
-    def scroll_asked(self, asked: list[tuple[str, bool]]) -> None:
-        """ctx.scroll_to()'s asks: each component's widget scrolled into view (Textual's scroll_to_widget())."""
-        for cid, top in asked:
+    def scroll_asked(self, asked: list[tuple[str, bool, tuple | None]]) -> None:
+        """ctx.scroll_to()'s asks: each component's widget scrolled into view (Textual's scroll_to_widget()).
+
+        With `lines` (first, count): that part of the widget, in the nearest pane that scrolls (scroll_lines()).
+        """
+        for cid, top, lines in asked:
             w = self.widgets.get(cid)
-            if w is not None and w.is_mounted:
+            if w is None or not w.is_mounted:
+                continue
+            if lines is None:
                 self.scroll_to_widget(w, animate=False, top=top)  # type: ignore[attr-defined]
+            else:
+                scroll_lines(w, lines, top=top)
 
     def restructure(self, new: K.Root, old: dict[str, K.Component]) -> set[str]:
         """The containers whose children aren't the view's any more get their children reconciled.

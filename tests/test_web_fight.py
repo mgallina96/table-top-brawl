@@ -162,7 +162,7 @@ def test_a_turn_plays_on_the_client(tmp_path):
     fp.action_id = "back_off"
     fp.actions.rebuild_actions()
     patch = session.handle({"type": "key", "key": "x"})
-    plays = session.take_plays()
+    plays = [p for p in session.take_plays() if p["type"] == "play"]  # (the roster's `scroll` to the next actor too)
     assert [(p["type"], p["id"]) for p in plays] == [("play", "map")]
     assert len(plays[0]["frames"]) > 1
     assert all("motion" not in op.get("f", {}) for op in patch["ops"] if op["id"] == "map")
@@ -189,6 +189,26 @@ def test_the_rosters_flash_plays_with_the_maps(tmp_path):
     sets = [i for i, f in enumerate(play["frames"]) if any(op["id"] == "status" for op in f.get("ops", ()))]
     assert set(lit) <= set(sets)  # each frame of the flash, with the map's
     assert not any(op["id"] == "status" and "text" in op.get("f", {}) for op in patch["ops"])
+
+
+def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):
+    """A new turn on the web: a `scroll` of the roster with the actor's lines ([first, count]), for the client to
+    bring into view the least way."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    session.take_plays()
+    fp.action_id = "back_off"
+    fp.actions.rebuild_actions()
+    session.handle({"type": "key", "key": "x"})
+    fid = R.fid(fp.actor)
+    want = {
+        "type": "scroll",
+        "id": "status",
+        "top": 0,
+        "lines": [fp.roster_lines.index(fid), fp.roster_lines.count(fid)],
+    }
+    assert want in session.take_plays()
 
 
 def test_the_summary_in_the_browser(tmp_path):

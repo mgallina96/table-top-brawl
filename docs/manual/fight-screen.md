@@ -63,8 +63,10 @@ One block per fighter, in initiative order:
   carry with its load against their capacity ("pack: bandage ×2, kitchen knife · 3/10", [Inventory](objects.md#inventory)),
   and what they wear ("wearing: motorcycle helmet, leather jacket", [Equipment](objects.md#equipment)).
 
-A click on an opponent's lines makes them the target. With more than 12 fighters the roster puts the fighter whose
-turn it is first, then the others ordered by distance (or initiative, or side: `v` changes it), the dead last.
+A click on an opponent's lines makes them the target. The roster keeps the initiative order the fight started with,
+however many fight. With more than 12, `v` can order it by distance instead (the fighter whose turn it is first, then
+the nearest) or by side, the dead last, and back to initiative. When the list doesn't fit, each turn scrolls it to the
+fighter whose turn it is.
 
 ## The map pane
 

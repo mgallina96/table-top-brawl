@@ -178,6 +178,7 @@ class FightLogic:
         self.memory = AI.Repeats()
         self.motion_target: str | None = None  # the target of the turn being animated (its hit lights the roster)
         self.roster_flashed = False  # the roster was last drawn with a flash on (drawn again once the frame has none)
+        self.roster_revealed: tuple | None = None  # the turn (number, actor id) the roster last scrolled to its actor
         self.history: dict[tuple, int] = self.memory.history
         # the stall clock: quiet rounds in a row, passed to every suggestion (idle moves cost more; not saved)
         self.stall = AI.Stall()
@@ -234,7 +235,7 @@ class FightLogic:
         self.strip_texts: list[str] = []  # what the strip holds now, as plain text (for tests; the app never reads it)
         self.strip_following = True  # at the bottom: new lines keep it there; scrolled up: it holds its place
         self.strip_new = 0  # lines written since it was scrolled up ("↓ N new")
-        self.status_mode = "distance"  # how a big fight's status table is ordered (v: STATUS_ORDERS in turn)
+        self.status_mode = "initiative"  # how a big fight's status table is ordered (v: STATUS_ORDERS in turn)
         self.status_title = "Fighters"  # the roster's title (says the order in a big fight)
         self.roster_lines: list = []  # the fighter each line of the roster is about (None: the header)
         self.roster_text = Text()

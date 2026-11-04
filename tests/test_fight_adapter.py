@@ -150,3 +150,32 @@ def test_the_slot_screens_open_list():
             await t(app, pilot)
 
     asyncio.run(go())
+
+
+def test_a_long_roster_scrolls_to_the_actor(make_char):
+    """In Textual: forty fighters don't fit the roster; scrolled to its end, the next turn's actor (near its top) is
+    brought back into view by the new turn (scroll_lines(), the least move)."""
+    from test_fight import WAREHOUSE, choose
+
+    chars = [make_char(f"Red {i}", initiative=5, side="red") for i in range(20)]
+    chars += [make_char(f"Blue {i}", initiative=1, side="blue") for i in range(20)]
+    zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
+    app = TextualApp(chars, "", None, map_path=WAREHOUSE, zones=zones)
+    app.fight.dice = ScriptedDice({"initiative": always(5)})
+
+    def actor_shown(app) -> bool:
+        side, status, fight = app.query_one("#side"), app.query_one("#status"), app.fight
+        y = status.virtual_region.y + fight.roster_lines.index(R.fid(fight.actor))
+        return side.scroll_y <= y < side.scroll_y + side.scrollable_content_region.height
+
+    async def t(app, pilot):
+        side = app.query_one("#side")
+        assert side.max_scroll_y > 0
+        side.scroll_end(animate=False, immediate=True)
+        await settled(pilot)
+        await choose(app, pilot, "wait")
+        app.fight.action_act()
+        app.redrawn()  # a call from outside the screen's events: drawn now
+        await until(pilot, lambda: actor_shown(app) and side.scroll_y < side.max_scroll_y)
+
+    run(app, t, size=(200, 55))

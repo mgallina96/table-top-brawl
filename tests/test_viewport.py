@@ -584,7 +584,7 @@ class TestStatusOrder:
     def test_initiative_and_side(self):
         cs = self.chars()
         actor = cs[3]
-        assert F.status_order(cs, actor, "initiative") == [actor] + [c for c in cs if c is not actor]
+        assert F.status_order(cs, actor, "initiative") == cs  # the turn order as it is: the actor where they stand
         by_side = F.status_order(cs, actor, "side")
         sides = [c["side"] for c in by_side[1:]]
         assert sides == sorted(sides)  # blue, then red, each by distance
@@ -598,6 +598,7 @@ class TestStatusOrder:
             R.st(c).pop("position")
         rows = F.status_order(cs, cs[10], "distance")
         assert rows[-3:] == cs[:3] and rows[0] is cs[10]
+        assert F.status_order(cs, cs[10], "initiative") == cs  # by initiative the dead stay where they were
 
     def test_no_actor_yet(self):
         cs = self.chars()

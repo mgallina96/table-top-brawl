@@ -34,3 +34,6 @@ class Fight(Protocol):
 
     def in_worker(self, name: str, job: Callable[[], object], done: Callable[[object], None]) -> None:
         """`job()` off the screen's thread; `done(result)` back on it when it ends."""
+
+    def scroll_to(self, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None) -> None:
+        """Component `cid` (only its `lines`, (first, count)) scrolled into view in its pane (Presenter's)."""

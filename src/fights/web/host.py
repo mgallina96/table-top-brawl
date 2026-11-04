@@ -153,9 +153,12 @@ class WebContext:
             return None
         return False
 
-    def scroll_to(self, cid: str, *, top: bool = False) -> None:
-        """Component `cid` scrolled into view in its scroll pane (`top`: at the pane's top): a `scroll` message."""
-        self.session.scroll_to(self.presenter, cid, top=top)
+    def scroll_to(self, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None) -> None:
+        """Component `cid` scrolled into view in its scroll pane (`top`: at the pane's top): a `scroll` message.
+
+        `lines`: (first, count) of its text's lines, the part brought into view.
+        """
+        self.session.scroll_to(self.presenter, cid, top=top, lines=lines)
 
 
 class Session:
@@ -418,10 +421,15 @@ class Session:
         """Whether a map of the top presenter is playing a motion."""
         return any(state.playing for state in self.presenter.maps.values())
 
-    def scroll_to(self, presenter: Presenter, cid: str, *, top: bool = False) -> None:
-        """ctx.scroll_to() of `presenter` (the top one's only): the client scrolls `cid` into view."""
+    def scroll_to(
+        self, presenter: Presenter, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None
+    ) -> None:
+        """ctx.scroll_to() of `presenter` (the top one's only): the client scrolls `cid` (its `lines`) into view."""
         if presenter is self.presenter:
-            self.plays.append({"type": "scroll", "id": cid, "top": 1 if top else 0})
+            msg: dict = {"type": "scroll", "id": cid, "top": 1 if top else 0}
+            if lines is not None:
+                msg["lines"] = [int(lines[0]), int(lines[1])]
+            self.plays.append(msg)
 
     # ------------------------------------------------------------------ messages in
 

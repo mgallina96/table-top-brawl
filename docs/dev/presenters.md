@@ -293,7 +293,8 @@ style's explicit cells (the presenters give their panes `screen_layout()`'s), ne
   it as a generated `PresenterMap` subclass, `map_class()`) and `fit` (`MapState.fit_to()` / `refit()`). Any
   component may `report_size`: a presenter with `SIZED` gets `Sized(id, width, height)` when its size changed (the
   adapter reads its widgets' content sizes after a refresh, `presenter.sizes_reported()`; the web client measures
-  and sends them, `Presenter.report_sizes()`). `ctx.scroll_to(id, top)` in every host, and
+  and sends them, `Presenter.report_sizes()`). `ctx.scroll_to(id, top)` in every host (with `lines=(first, count)`: only those lines of it, the least move;
+  `scroll_lines()` in Textual, `reveal()`'s span on the web), and
   the harness and the web host scroll a focus moved by a key into view as Screen.set_focus() does (centred, its top
   kept). A pane holding one map is drawn as the map with the pane's title, as a list pane is. The map form is
   `fights.present.editor.mapform.MapArea` and the tileset form `fights.present.editor.tileform.TilesetArea`, areas of

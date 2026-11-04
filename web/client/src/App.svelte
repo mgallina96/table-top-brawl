@@ -84,7 +84,7 @@
   }
 
   /** A `scroll`: a component into view in its scroll pane (at its top when asked), or a focused log by a key. */
-  function scrollMessage(id: string, top: boolean, key?: string): void {
+  function scrollMessage(id: string, top: boolean, key?: string, lines?: [number, number]): void {
     const el = elementOf(id);
     if (!el) return;
     if (key) {
@@ -98,7 +98,8 @@
       return;
     }
     const sc = scrollerOf(el);
-    if (sc) reveal(sc, el, top ? "top" : "nearest");
+    const span: [number, number] | undefined = lines ? [lines[0] * metrics.lh, lines[1] * metrics.lh] : undefined;
+    if (sc) reveal(sc, el, top ? "top" : "nearest", span);
   }
 
   async function onMessage(msg: ServerMessage): Promise<void> {
@@ -112,7 +113,7 @@
     }
     if (msg.type === "scroll") {
       await tick();
-      scrollMessage(msg.id, !!msg.top, msg.key);
+      scrollMessage(msg.id, !!msg.top, msg.key, msg.lines);
       return;
     }
     if (msg.type === "error") {

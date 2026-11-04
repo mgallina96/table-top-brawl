@@ -775,15 +775,27 @@ everyone is inside it.
 
 ### Requirement: The status table with many fighters
 
-The roster SHALL scroll when its fighters don't fit. With more than 12 fighters it SHALL list the actor first, then the
-others in the order chosen with `v` (by distance to the actor, nearest first; by initiative; by side and then
-distance), the dead last (dimmed and struck through; the fled have left the roster), and SHALL name the order in its
-title. With 12 or fewer it SHALL stay
-in initiative order.
+The roster SHALL scroll when its fighters don't fit. With more than 12 fighters it SHALL list them in the order chosen
+with `v`, named in its title: by initiative (the default) in the turn order the fight's start rolled, the rows never
+moving as turns pass (the actor marked where they stand, the dead dimmed and struck through where they were); by
+distance (the actor first, then the nearest living) or by side and then distance, both with the dead last. The fled
+have left the roster. With 12 or fewer it SHALL stay in initiative order. Each new turn SHALL scroll the roster the
+least way that shows the actor's lines (nothing when they show already), once per turn, so a scroll of the user's
+during the turn stays.
+
+#### Scenario: The actor scrolled into view
+
+- **WHEN** 40 fighters are in the fight, the roster is scrolled to its end and the next turn is of a fighter near its top
+- **THEN** the roster scrolls back so that fighter's lines show
+
+#### Scenario: Big fights keep the initiative order
+
+- **WHEN** 40 fighters are in the fight and a turn passes
+- **THEN** the roster is in the turn order before and after it, by initiative in its title
 
 #### Scenario: Nearest first
 
-- **WHEN** 40 fighters are in the fight and it is Marco's turn
+- **WHEN** 40 fighters are in the fight, it is Marco's turn and `v` picked the order by distance
 - **THEN** Marco is the first in the roster and the nearest living fighter the second
 
 #### Scenario: Small fights are unchanged

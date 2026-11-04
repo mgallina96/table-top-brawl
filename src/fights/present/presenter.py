@@ -80,8 +80,11 @@ class Context(Protocol):
     def launch(self, argv: Sequence[str]) -> bool:
         """Run the editor (`python -m fights.editor argv`) as a child: whether the screen waited for it to end."""
 
-    def scroll_to(self, cid: str, *, top: bool = False) -> None:
-        """Scroll component `cid` into view in its scroll pane (`top`: at its top; Textual's scroll_to_widget())."""
+    def scroll_to(self, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None) -> None:
+        """Scroll component `cid` into view in its scroll pane (`top`: at its top; Textual's scroll_to_widget()).
+
+        `lines`: (first, count) of its text's lines, the part brought into view (the actor's rows of a long roster).
+        """
 
 
 class Presenter:
@@ -352,10 +355,16 @@ class Presenter:
             )
         return kept[1]
 
-    def scroll_to(self, cid: str, *, top: bool = False) -> None:
-        """Scroll component `cid` into view in its scroll pane (`top`: at the pane's top), through the context."""
+    def scroll_to(self, cid: str, *, top: bool = False, lines: tuple[int, int] | None = None) -> None:
+        """Scroll component `cid` into view in its scroll pane (`top`: at the pane's top), through the context.
+
+        `lines`: (first, count) of its text's lines, only those brought into view (the nearest way).
+        """
         if self.ctx is not None and hasattr(self.ctx, "scroll_to"):
-            self.ctx.scroll_to(cid, top=top)
+            if lines is None:
+                self.ctx.scroll_to(cid, top=top)
+            else:
+                self.ctx.scroll_to(cid, top=top, lines=lines)
 
     def on_click(self, event: EV.Click) -> None:
         """A click on a component the host has no behaviour for (a map's cell)."""

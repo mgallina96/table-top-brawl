@@ -4838,6 +4838,12 @@ class TestBigFight:
 
         async def t(app, pilot):
             actor = app.actor
+            assert self.names(app) == app.order and len(app.order) == 40  # by initiative: the turn order as it is
+            assert app.status_title == "Fighters (F) · by initiative (v)" == app.query_one("#side").border_title
+            await wait_turn(app, pilot)
+            assert app.actor is not actor and self.names(app) == app.order  # a turn later: not a row moved
+            actor = app.actor
+            await press(pilot, "v")
             names = self.names(app)
             assert len(names) == 40 and names[0] == actor["name"]
             here = R.position(actor)
@@ -4846,14 +4852,34 @@ class TestBigFight:
                 key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])),
             )
             assert names[1] == nearest["name"]
-            assert app.status_title == "Fighters (F) · by distance (v)" == app.query_one("#side").border_title
-            await press(pilot, "v")
-            assert app.status_title == "Fighters (F) · by initiative (v)"
-            assert self.names(app) == [actor["name"]] + [n for n in app.order if n != actor["name"]]
+            assert app.status_title == "Fighters (F) · by distance (v)"
             await press(pilot, "v")
             assert app.status_title == "Fighters (F) · by side (v)"
             await press(pilot, "v")
-            assert app.status_mode == "distance"
+            assert app.status_mode == "initiative"
+
+        run_app(big_app(chars, zones=zones), t, size=(200, 55))
+
+    def test_the_actor_scrolled_into_view(self, make_char):
+        """Each new turn asks the roster's actor lines into view (ctx.scroll_to(lines=...)), once per turn: the
+        roster drawn again during the turn asks nothing (a scroll of the user's stays)."""
+        chars = self.forty(make_char)
+        zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
+
+        def asked(app):
+            return [s for s in app.harness.scrolled if s[0] == "status"]
+
+        def rows(app):
+            fid = R.fid(app.actor)
+            return (app.roster_lines.index(fid), app.roster_lines.count(fid))
+
+        async def t(app, pilot):
+            assert asked(app)[-1] == ("status", False, rows(app))
+            n = len(asked(app))
+            app.roster.refresh_roster_text()
+            assert len(asked(app)) == n  # the same turn: no second ask
+            await wait_turn(app, pilot)
+            assert len(asked(app)) == n + 1 and asked(app)[-1] == ("status", False, rows(app))
 
         run_app(big_app(chars, zones=zones), t, size=(200, 55))
 
@@ -4862,6 +4888,8 @@ class TestBigFight:
         zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
 
         async def t(app, pilot):
+            assert self.names(app) == app.order  # by initiative the dead keep their place
+            await press(pilot, "v")  # by distance: the dead last
             assert self.names(app)[-2:] == [n for n in app.order if n in ("Red 0", "Red 1")]
             last = list(roster_of(app))[-1]
             at = app.roster_text.plain.index(last, app.roster_text.plain.index("\n"))
