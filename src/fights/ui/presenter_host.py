@@ -152,13 +152,8 @@ def restyle(
     if was == now:
         return
     changed = {k: v for k, v in now.items() if was.get(k) != v}
-    changed |= {
-        k: "0" if k in SPACING else "initial" for k in was.keys() - now.keys()
-    }  # Textual's padding: initial is None
+    changed |= dict.fromkeys(was.keys() - now.keys(), "initial")
     set_inline(w, changed, variables or {})
-
-
-SPACING = frozenset({"padding", "margin"})  # keys whose `initial` Textual leaves None (and then fails on)
 
 
 def set_inline(w: Widget, style: dict[str, str], variables: dict[str, str]) -> None:
@@ -589,16 +584,22 @@ class PresenterHost:
 
         add(w.root, c.nodes)
 
-    def move_tree_cursor(self, w: Tree, nid: str) -> None:
-        """Put tree `w`'s cursor on node `nid` once its lines are laid out (a new node's line isn't known before)."""
+    def move_tree_cursor(self, w: Tree, nid: str, *, rebuilt: bool = False) -> None:
+        """Put tree `w`'s cursor on node `nid` once its lines are laid out (a new node's line isn't known before).
+
+        `rebuilt`: its nodes were just made again, so until the cursor is there a line's own highlight (the
+        rebuild's, on whatever node now holds the old cursor line) isn't the user's and is dropped.
+        """
         tid = w.id or ""
-        self.tree_pending[tid] = nid  # until the cursor is there, a line's own highlight (a rebuild's) isn't the user's
+        if rebuilt:
+            self.tree_pending[tid] = nid
 
         def move() -> None:
             last = K.find(self.last, tid) if self.last is not None else None
             want = last.cursor if isinstance(last, K.Tree) and last.cursor is not None else nid  # the latest one
             node = self.tree_nodes.get(tid, {}).get(want)
-            self.tree_pending[tid] = want
+            if tid in self.tree_pending:
+                self.tree_pending[tid] = want
             if node is not None and (w.cursor_node is None or w.cursor_node.data != want):
                 w.move_cursor(node)
                 w.call_after_refresh(lambda: self.tree_pending.pop(tid, None))  # its highlight came, or none will
@@ -1137,7 +1138,8 @@ class PresenterHost:
         Its nodes open and close as the view says; the cursor moves when the view moved it.
         """
         index = self.tree_nodes.setdefault(new.id or "", {})
-        if old is None or tree_shape(old.nodes) != tree_shape(new.nodes):
+        rebuilt = old is None or tree_shape(old.nodes) != tree_shape(new.nodes)
+        if rebuilt:
             self.fill_tree(w, new)
         else:
             for n, _ in walk_tree(new.nodes):
@@ -1151,7 +1153,7 @@ class PresenterHost:
                     with w.prevent(Tree.NodeExpanded, Tree.NodeCollapsed):
                         (tn.expand if n.expanded else tn.collapse)()
         if new.cursor is not None and (w.cursor_node is None or w.cursor_node.data != new.cursor):
-            self.move_tree_cursor(w, new.cursor)
+            self.move_tree_cursor(w, new.cursor, rebuilt=rebuilt)
 
     def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:  # noqa: PLR0912  one case per change
         """An option list (or selection list) brought to `new`: its options, its ticks, its highlight."""

@@ -551,6 +551,8 @@ class Harness:
                 w.owner.handle(EV.WorkerProgress(w.name, value))
                 if self.watch is not None and self.watched is None:
                     self.watched = self.watch() or None
+                    if self.watched is not None:
+                        raise WatchMet  # the rest of the worker's run isn't waited for (a test's until() is met)
 
             def stopped(w=w) -> bool:
                 gone = all(f.presenter is not w.owner for f in self.stack)
@@ -558,11 +560,18 @@ class Harness:
 
             try:
                 result, error = (call_worker(w.fn, post, stopped) if w.progress else w.fn()), None
+            except WatchMet:
+                ran += 1
+                continue
             except Exception as e:  # noqa: BLE001  a worker's error is its event
                 result, error = None, e
             w.owner.handle(EV.WorkerDone(w.name, result, error))
             ran += 1
         return ran
+
+
+class WatchMet(BaseException):  # noqa: N818  not an error (nor caught as one by the worker): until() is met
+    """until()'s condition held after a worker's progress: the worker stops there, its result never delivered."""
 
 
 def tree_path(nodes: tuple[K.TreeNode, ...], nid: str) -> list[K.TreeNode] | None:
