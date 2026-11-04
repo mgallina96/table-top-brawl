@@ -33,33 +33,6 @@ SHALL end when that fight is quit. `--tournament`, `--campaign` and `--resume` o
 - **WHEN** `fight --no-browser --world Ashford` runs and a client connects
 - **THEN** the party picker for Ashford is shown, and no not-here-yet line is printed
 
-### Requirement: The fight drawn as Textual draws it
-
-For the fight screen and its screens, the layout engine's rectangles SHALL equal the regions Textual gave their
-widgets, and the renderer's cells SHALL equal Textual's screen cell for cell (character, colours, bold, italic,
-underline, strike), both as frozen in `tests/__snapshots__/` before Textual was removed: the fight screen of two
-fixture sheets on `alley.json` at 160×45, 120×40 and 100×30, the expanded map with its log strip, a screen of 100×28
-with the map hidden, the log with a selection, a toast; the map picker, placement, the roster dialog, the sides screen
-with a select open, the add-object screen, the target list filtered, the scene tags, the keys screen; the scenario
-picker and the slot screen. The keys screen's "Command palette" row, which only Textual had, SHALL stay out of the
-comparison.
-
-#### Scenario: The fight screen at three sizes
-
-- **WHEN** the fight of Aida Grassi and Zoie Ross on `alley.json` is drawn after one jab at 160×45, 120×40 and 100×30
-- **THEN** at each size every component's rectangle and every cell of the screen equal the frozen ones
-
-#### Scenario: The sides screen with a select open
-
-- **WHEN** the sides screen is open over the fight at 160×45 and Aida Grassi's lethality select is opened
-- **THEN** every cell, the open overlay's included, equals the frozen one
-
-#### Scenario: The slot screen
-
-- **WHEN** the slot screen of Dogs in the Alley is drawn at 160×45 with First in filled by Aida Grassi and Second in
-  focused
-- **THEN** every cell equals the frozen one, the map pane's lit slot included
-
 ## REMOVED Requirements
 
 ### Requirement: The fight's tests on the presenters, counted
@@ -69,15 +42,6 @@ wave 4; the adapter's tests and the `tui_fight` marker are deleted with Textual.
 
 **Migration**: The fight's tests stay on the presenter harness, unmarked; the counts per screen recorded in
 `docs/dev/testing.md` by wave 4 stay as history.
-
-### Requirement: The fight at parity
-
-**Reason**: Parity was the gate for leaving Textual; the cut-over closes it, and the Textual fight screen and the
-Textual half of `tests/bench_ui.py --fight` are gone.
-
-**Migration**: The cells are held by the frozen references (`The fight drawn as Textual draws it`), the browser by the
-fight's smoke test ("A turn in Chromium" stays as a `web` test under `web-app`'s A browser smoke test per screen), and
-the speed by `tests/bench_ui.py --fight`'s web rows against the Textual figures kept in `docs/dev/web.md`.
 
 ### Requirement: The start menu's fights in the browser
 

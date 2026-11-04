@@ -121,31 +121,6 @@ again once its file changes.
 - **WHEN** the DM presses `E` in the browser and the (fake) launcher adds a place `cellar` with an entry on `town`
 - **THEN** the town map offers the `cellar` entry without the tab being reloaded
 
-### Requirement: The world drawn as Textual draws it
-
-For the world's screens, the layout engine's rectangles SHALL equal the regions Textual gave their widgets, and the
-renderer's cells SHALL equal Textual's screen cell for cell (character, colours, bold, italic, underline, strike), both
-as frozen in `tests/__snapshots__/` before Textual was removed: the world screen of Ashford at 160×45, 120×40 and
-100×30, the DM view with the risk heat and with the danger overlay rated, the DM app with the party in a place, the
-journal, the tend screen, the trade panel with its count screen, the partner list, the talk screen with a greyed
-choice, the DM menu, the DM form with a select open, the save-as name, the Load screen and its question, and a
-peaceful place in peace and in its brawl.
-
-#### Scenario: The world screen at three sizes
-
-- **WHEN** the world screen of a chronicle of Ashford is drawn after three moves at 160×45, 120×40 and 100×30
-- **THEN** at each size every component's rectangle and every cell of the screen equal the frozen ones
-
-#### Scenario: The DM form with a select open
-
-- **WHEN** the DM form for Give is open over the DM view at 160×45 and its fighter select is opened
-- **THEN** every cell, the open overlay and the compact fields included, equals the frozen one
-
-#### Scenario: A greyed choice
-
-- **WHEN** the talk screen with an NPC shows a choice that needs what the fighter doesn't carry, at 160×45
-- **THEN** every cell equals the frozen one, the greyed choice with its reason in italics included
-
 ## REMOVED Requirements
 
 ### Requirement: The world's tests on the presenters, counted
@@ -155,15 +130,6 @@ wave 5; the adapter's tests and the marker are deleted with Textual.
 
 **Migration**: The world's tests stay on the presenter harness, unmarked; the counts recorded in `docs/dev/testing.md`
 stay as history.
-
-### Requirement: The world at parity
-
-**Reason**: Parity was the gate for leaving Textual; the cut-over closes it, and the Textual world, the DM app in a
-terminal and the Textual half of `tests/bench_ui.py` are gone.
-
-**Migration**: The cells are held by the frozen references (`The world drawn as Textual draws it`), the browser by the
-world's and the DM app's smoke tests (`web-app`: A browser smoke test per screen), and the speed by
-`tests/bench_ui.py`'s web rows against the Textual figures kept in `docs/dev/web.md`.
 
 ### Requirement: The world's logic free of Textual
 

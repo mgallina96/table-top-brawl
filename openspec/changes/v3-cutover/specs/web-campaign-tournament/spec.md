@@ -25,32 +25,6 @@ SHALL come back as the menu's message line.
 - **WHEN** New campaign is chosen in the start menu and Esc is pressed on the party picker
 - **THEN** the start menu is back and no campaign folder was written in the logs folder
 
-### Requirement: The runs drawn as Textual draws them
-
-For the bracket, the party picker, the campaign screen and a match's and a step's fight, the layout engine's
-rectangles SHALL equal the regions Textual gave their widgets, and the renderer's cells SHALL equal Textual's screen
-cell for cell (character, colours, bold, italic, underline, reverse, strike), both as frozen in `tests/__snapshots__/`
-before Textual was removed: the Back Alley Cup's bracket after its first match at 160×45, 120×40 and 100×30, and with
-its countdown line; the Round Robin Cup's table and matchday 2; a knockout of 32 participants (five stages) at 100×30,
-its row cut at the pane's edge; Fixture Night's party picker with one fighter picked and a message; its campaign
-screen after the first step with a dead fighter struck through, and after the ending; a match's fight with its
-sub-title, and its sides screen after a locked side was refused; a step's fight at its outcome.
-
-#### Scenario: The bracket at three sizes
-
-- **WHEN** the Back Alley Cup's bracket after its first match is drawn at 160×45, 120×40 and 100×30
-- **THEN** at each size every component's rectangle and every cell of the screen equal the frozen ones
-
-#### Scenario: A bracket wider than its pane
-
-- **WHEN** a knockout of 32 participants (five stages) is drawn at 100×30
-- **THEN** the stages that fit are drawn and the next is cut at the pane's border, every cell equal to the frozen one
-
-#### Scenario: The dead struck through
-
-- **WHEN** Fixture Night's campaign screen is drawn at 160×45 after a first step in which Wolf died
-- **THEN** Wolf's line is struck through and dim with "dead", and every cell equals the frozen one
-
 ## REMOVED Requirements
 
 ### Requirement: The compatibility layer shrinks
@@ -69,15 +43,6 @@ wave 5; the adapter's tests and the marker are deleted with Textual.
 
 **Migration**: The runs' tests stay on the presenter harness, unmarked; the counts recorded in `docs/dev/testing.md`
 stay as history.
-
-### Requirement: Tournaments and campaigns at parity
-
-**Reason**: Parity was the gate for leaving Textual; the cut-over closes it, and the Textual runs and the Textual half
-of `tests/bench_ui.py` are gone.
-
-**Migration**: The cells are held by the frozen references (`The runs drawn as Textual draws them`), the browser by the
-runs' smoke tests (`web-app`: A browser smoke test per screen), and the speed by `tests/bench_ui.py`'s web rows against
-the Textual figures kept in `docs/dev/web.md`.
 
 ### Requirement: Tournaments and campaigns in the browser
 

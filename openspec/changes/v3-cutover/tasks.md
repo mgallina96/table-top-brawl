@@ -2,8 +2,8 @@
 
 - [ ] 0.1 The gate: read the parity table in `next_features/10_web_v3_roadmap.md`; every row (start menu; fight,
   pickers, slots; campaign, party; tournament, match; world, place, peace, trade, talk, journal, saves; DM view, DM
-  app; editor) has all of Presenter, Looks (signed off), Tests on presenters, Browser smoke and Speed ticked, and each
-  side-by-side page has the user's sign-off date. If any is missing, stop here and report which; nothing below starts
+  app; editor) has all of Presenter, Looks (signed off on the DOM page, `.scratch/web-dom-client/parity.html`), Tests on
+  presenters, Browser smoke and Speed ticked, and the page has the user's sign-off date. If any is missing, stop here and report which; nothing below starts
 - [ ] 0.2 Check that every earlier wave is merged and archived (`openspec list` shows none of `web-shell`,
   `web-mapview`, `web-fight`, `web-campaign-tournament`, `web-world`, `web-editor-records`, `web-editor-maps`,
   `web-editor-scenarios`)
@@ -15,19 +15,17 @@
   (`grep -rn "textual\|fights\.ui" --include=*.py src tests docs`), the work list for section 4
 - [ ] 0.5 Tag the parent of the branch `v2-last` (the last commit with the Textual front end), pushed with the PR
 
-## 1. Freeze Textual (commit 1, Textual still installed)
+## 1. Freeze Textual's behaviours (commit 1, Textual still installed)
 
-- [ ] 1.1 The snapshot format in one helper (`tests/frozen.py`): a cell grid as text rows plus per-row style runs, a
-  layout as `id: x,y w×h` lines, a behaviour trace as one state per input; the readers of Textual's screen and regions
-  kept behind `FIGHTS_FREEZE_FROM=textual`
-- [ ] 1.2 Rewrite every parity test to compare with the `snapshot` fixture: `tests/test_layout_engine.py`,
-  `test_render_parity.py`, `test_map_parity.py`, `test_fight_parity.py`, `test_campaign_tournament_parity.py`,
-  `test_world_parity.py`, `test_editor_parity.py`, `test_editor_maps_parity.py`, and the behaviour parity tests in
-  `tests/test_presenters.py` and the waves' files
+- [ ] 1.1 The snapshot format in one helper (`tests/frozen.py`): a behaviour trace as one state per input; the readers
+  of Textual's widgets kept behind `FIGHTS_FREEZE_FROM=textual`
+- [ ] 1.2 Rewrite every behaviour parity test to compare with the `snapshot` fixture: `tests/test_presenters.py` and the
+  waves' files (the kit's `test_kit_*.py` behaviour tests); no cell or layout parity is left to freeze
+  (`web-dom-client` deleted it)
 - [ ] 1.3 Record: `FIGHTS_FREEZE_FROM=textual uv run pytest <those files> --snapshot-update` (not under `-n`), then a
   plain `uv run pytest <those files>`: it must pass with no code change; commit the snapshots alone
-- [ ] 1.4 Tests, one per scenario (`web-app` Textual's look and behaviour frozen): a colour changed by mistake, refrozen
-  on purpose, a behaviour drifts (each by a temporary change in a test of the helper, not the renderer)
+- [ ] 1.4 Tests, one per scenario (`web-app` Textual's behaviours frozen): a behaviour drifts, refrozen on purpose (by
+  a temporary change in a test of the helper)
 
 ## 2. The web by default (commit 2)
 

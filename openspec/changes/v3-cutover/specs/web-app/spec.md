@@ -84,33 +84,26 @@ in every program.
 - **WHEN** the shipped `base` setting's `tiles/` folder is listed
 - **THEN** it holds the tilesets named `dark` and `ascii` and none named `light`
 
-### Requirement: Textual's look and behaviour frozen
+### Requirement: Textual's behaviours frozen
 
-The layout, cell and behaviour parity tests of waves 1 to 7 SHALL compare the layout engine's rectangles, the
-renderer's cells and the kit's behaviours with syrupy snapshots in `tests/__snapshots__/` recorded from Textual's side
-before Textual was removed: per screen and size the rectangle of every component by id; per cell its character,
-foreground and background colours, bold, italic, underline, strike (and reverse where the wave compared it); per input
-of a behaviour test the state after it (highlight, selection, value, cursor, scroll, open nodes, active tab). A
-difference SHALL fail naming the screen, the size and the first differing row and cells, or the input and both states.
-After an intended change the snapshots of one file SHALL be refrozen with `uv run pytest <that file>
---snapshot-update`.
-
-#### Scenario: A colour changed by mistake
-
-- **WHEN** the renderer draws the focused pane's border in `secondary` instead of `primary` and
-  `tests/test_render_parity.py` runs
-- **THEN** the home at 160×45 fails, naming the row and the border's cells with the frozen and the drawn colours
-
-#### Scenario: Refrozen on purpose
-
-- **WHEN** after that change `uv run pytest tests/test_render_parity.py --snapshot-update` runs and then
-  `uv run pytest tests/test_render_parity.py`
-- **THEN** the second run passes, and only that file's snapshot changed
+The behaviour parity tests of waves 1 to 7 SHALL compare the kit's behaviours with syrupy snapshots recorded from
+Textual's side before Textual was removed (in `tests/__snapshots__/`; the kit driven with the same input in Textual's
+widgets and in `fights.present.behave`): per input of a behaviour test the state after it
+(highlight, selection, value, cursor, scroll, open nodes, active tab). A difference SHALL fail naming the input and
+both states. After an intended change the snapshots of one file SHALL be refrozen with `uv run pytest <that file>
+--snapshot-update`. The look is not frozen: since `web-dom-client` the browser lays the screens out and draws them,
+and their look is the signed-off side-by-side page and the DOM tests (`web-client`).
 
 #### Scenario: A behaviour drifts
 
 - **WHEN** the kit's option list stops wrapping on `up` and the behaviour test of thirty options, one disabled, runs
 - **THEN** it fails at the `up` from the first option, naming the frozen highlight (the last option) and the kit's
+
+#### Scenario: Refrozen on purpose
+
+- **WHEN** after an intended change `uv run pytest tests/test_presenters.py --snapshot-update` runs and then
+  `uv run pytest tests/test_presenters.py`
+- **THEN** the second run passes, and only that file's snapshot changed
 
 ### Requirement: A browser smoke test per screen
 
