@@ -13,6 +13,9 @@
     h.tree_to("tree", "action:common:jab")         # a tree's cursor to a node by id (its ancestors opened first)
     h.edit_code("json", 10, 11, "2")               # a code editor's text edited as the web client's edits are
     h.exited, h.return_value                       # what the app ended with
+    h.look()                                       # the watched files looked at (after every key and advance too)
+    h.detach(); h.attach()                         # the session's tab gone and back (Attached events)
+    h.launched, h.launcher                         # the editor's runs (ctx.launch()), what answers them
 
 The screen stack is a list: a push attaches the new presenter and calls its `mounted()`, a pop hands its value to the
 callback the push gave. `quit` (ctrl+q) exits with None, `keys` (`?`) pushes a KeysPresenter whose `groups` a test
@@ -31,6 +34,7 @@ from fights.present import kit as K
 from fights.present import layout as L
 from fights.present import render as RD
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.present.watch import Watches, call_worker
 
 
 class _Single(Program):
@@ -96,6 +100,17 @@ class HarnessContext:
     def copy(self, text) -> None:
         self.h.clipboard.append(text)
 
+    def watch(self, paths, name) -> None:
+        self.h.watches.setdefault(id(self.presenter), (self.presenter, Watches()))[1].watch(paths, name)
+
+    def unwatch(self, name) -> None:
+        if (got := self.h.watches.get(id(self.presenter))) is not None:
+            got[1].unwatch(name)
+
+    def launch(self, argv) -> bool:
+        self.h.launched.append(list(argv))
+        return self.h.launcher(list(argv))
+
 
 @dataclass
 class _Frame:
@@ -120,6 +135,9 @@ class Harness:
     return_value: object = None
     draw_states: dict = field(default_factory=dict)  # each presenter's render.ScreenState, by id()
     clipboard: list[str] = field(default_factory=list)  # every text copied (ctx.copy()), the latest last
+    watches: dict = field(default_factory=dict)  # id(presenter) -> (presenter, Watches)
+    launched: list[list[str]] = field(default_factory=list)  # each ctx.launch()'s argv
+    launcher: object = lambda _argv: True  # what answers ctx.launch() (the screen waited: True)
 
     def __post_init__(self) -> None:
         self.program = self.target if isinstance(self.target, Program) else _Single(self.target)
@@ -203,6 +221,28 @@ class Harness:
             elif outcome == "keys":
                 if not isinstance(self.presenter, KeysPresenter):
                     self.show_keys()
+            self.look()
+
+    def look(self) -> list[str]:
+        """The watched files looked at: a FilesChanged to each presenter on the stack whose files changed."""
+        names = []
+        on_stack = {id(f.presenter) for f in self.stack}
+        for pid, (presenter, w) in list(self.watches.items()):
+            if pid not in on_stack:
+                del self.watches[pid]
+                continue
+            for name in w.look():
+                names.append(name)
+                presenter.handle(EV.FilesChanged(name))
+        return names
+
+    def detach(self) -> None:
+        """The session's last tab went: Attached(False) to the presenter on top."""
+        self.presenter.handle(EV.Attached(on=False))
+
+    def attach(self) -> None:
+        """A tab came back: Attached(True) to the presenter on top."""
+        self.presenter.handle(EV.Attached(on=True))
 
     def scroll_log(self, key: str) -> bool:
         """A focused log's scroll key (RichLog's own bindings): its offset moved; whether `key` was one."""
@@ -233,6 +273,7 @@ class Harness:
             events = [EV.Click(target, option)]
         for event in events:
             self.presenter.handle(event)
+        self.look()
 
     # ------------------------------------------------------------------ the mouse on a map
 
@@ -467,7 +508,9 @@ class Harness:
             self.timers.remove(timer)
             self.now = timer.due
             timer.owner.handle(EV.Timer(timer.name))
+            self.look()
         self.now = target
+        self.look()
 
     def run_workers(self) -> int:
         """Run the workers started so far, each result (or error) a WorkerDone to its owner; how many ran."""
@@ -478,8 +521,12 @@ class Harness:
             def post(value, w=w) -> None:
                 w.owner.handle(EV.WorkerProgress(w.name, value))
 
+            def stopped(w=w) -> bool:
+                gone = all(f.presenter is not w.owner for f in self.stack)
+                return gone or any(o.name == w.name and o.owner is w.owner for o in self.workers)
+
             try:
-                result, error = (w.fn(post) if w.progress else w.fn()), None
+                result, error = (call_worker(w.fn, post, stopped) if w.progress else w.fn()), None
             except Exception as e:  # noqa: BLE001  a worker's error is its event
                 result, error = None, e
             w.owner.handle(EV.WorkerDone(w.name, result, error))

@@ -25,6 +25,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
+import subprocess
+import sys
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -37,11 +40,13 @@ from fights.present import kit as K
 from fights.present import layout as L
 from fights.present import render as RD
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
+from fights.present.watch import Watches, call_worker
 from fights.web import spans as SP
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Sequence
     from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
 
 PROTOCOL = "1.3"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client; 1.2: `copy`;
 # 1.3: a code region (`code` on a region and in a patch; `edit` and `focus` from the client)
@@ -156,6 +161,27 @@ class WebContext:
         """`text` to the browser's clipboard: a `copy` message, sent before the next frame."""
         self.session.plays.append({"type": "copy", "text": text})
 
+    def watch(self, paths: Iterable[str | Path], name: str) -> None:
+        """Watch `paths` as `name` (looked at after each event and by the server's watch every second)."""
+        self.session.watches.setdefault(id(self.presenter), (self.presenter, Watches()))[1].watch(paths, name)
+
+    def unwatch(self, name: str) -> None:
+        """Stop watching `name`'s files."""
+        if (got := self.session.watches.get(id(self.presenter))) is not None:
+            got[1].unwatch(name)
+
+    def launch(self, argv: Sequence[str]) -> bool | None:
+        """The editor in a console of its own where the system gives one (False: not waited for), else None.
+
+        A tab can't be suspended: on Windows the editor opens in a new console; elsewhere nothing is started and the
+        presenter says the command to run.
+        """
+        if os.name != "nt" or (flags := getattr(subprocess, "CREATE_NEW_CONSOLE", 0)) == 0:
+            return None
+        cmd = [sys.executable, "-m", "fights.editor", *argv]
+        subprocess.Popen(cmd, creationflags=flags)  # noqa: S603  our own editor, our own arguments
+        return False
+
 
 class Session:
     """One tab's run of a program: see the module's docstring.
@@ -195,6 +221,10 @@ class Session:
         self.motions: dict[str, int] = {}  # each map region's motion last sent as a `play`
         self.played: dict[str, set[tuple[int, int]]] = {}  # the cells a region's frames touched, while they may show
         self.cut_short = False  # a key or a press ended a motion: the next patch sends the cells its frames touched
+        self.watches: dict[int, tuple[Presenter, Watches]] = {}  # each presenter's watched files
+        self.hub: object | None = None  # the server's ChronicleWatch (fights.web.watch): told after each event
+        self.tabs = 0  # the tabs connected to the session now
+        self.workers: dict[tuple[int, str], int] = {}  # each presenter's worker generations, by name
         self.push(program.first(), None, None)
 
     @staticmethod
@@ -303,10 +333,16 @@ class Session:
     ) -> asyncio.Future | None:
         """`fn` on the pool's thread; its result (or error) to `presenter` as WorkerDone on the loop.
 
-        With `progress`, `fn(post)`: each `post(value)` reaches `presenter` as WorkerProgress on the loop, in order,
-        before the WorkerDone (the loop runs callbacks in the order they were scheduled).
+        With `progress`, `fn(post)` or `fn(post, stopped)`: each `post(value)` reaches `presenter` as WorkerProgress
+        on the loop, in order, before the WorkerDone (the loop runs callbacks in the order they were scheduled);
+        `stopped()` is true once another worker of that name started for it, or it left the stack.
         """
         loop = self.running_loop()
+        key = (id(presenter), name)
+        gen = self.workers[key] = self.workers.get(key, 0) + 1
+
+        def stopped() -> bool:
+            return self.workers.get(key) != gen or all(f.presenter is not presenter for f in self.stack)
 
         def progressed(value: object) -> None:
             presenter.handle(EV.WorkerProgress(name, value))
@@ -317,8 +353,8 @@ class Session:
 
             def fn() -> object:
                 if loop is None:
-                    return plain(progressed)
-                return plain(lambda value: loop.call_soon_threadsafe(progressed, value))
+                    return call_worker(plain, progressed, stopped)
+                return call_worker(plain, lambda value: loop.call_soon_threadsafe(progressed, value), stopped)
 
         if loop is None:
             try:
@@ -336,6 +372,33 @@ class Session:
 
         future.add_done_callback(done)  # scheduled after the posts the thread made (call_soon_threadsafe, in order)
         return future
+
+    # ------------------------------------------------------------------ watched files and tabs
+
+    def look(self) -> bool:
+        """The watched files looked at: a FilesChanged to each presenter on the stack whose files changed; any?"""
+        on_stack = {id(f.presenter) for f in self.stack}
+        changed = False
+        for pid, (presenter, w) in list(self.watches.items()):
+            if pid not in on_stack:
+                del self.watches[pid]
+                continue
+            for name in w.look():
+                presenter.handle(EV.FilesChanged(name))
+                changed = True
+        return changed
+
+    def watched_paths(self) -> set[str]:
+        """Every file this session's presenters watch."""
+        return {p for _, w in self.watches.values() for p in w.all_paths()}
+
+    def tab_attached(self, *, on: bool) -> None:
+        """A tab connected (`on`) or went: Attached to the stack's presenters when the first comes or the last goes."""
+        before = self.tabs
+        self.tabs = max(0, self.tabs + (1 if on else -1))
+        if (before == 0) != (self.tabs == 0):
+            for frame in list(self.stack):
+                frame.presenter.handle(EV.Attached(on=on))
 
     def changed(self) -> None:
         """Something changed with no message from the tab: what to draw goes out (when a tab is connected)."""
@@ -379,6 +442,9 @@ class Session:
             changed = self.code_message(msg)
         else:
             return {"type": "error", "message": f"unknown message {kind!r}"}
+        changed = self.look() or changed
+        if self.hub is not None:
+            self.hub.after_event(self)  # type: ignore[attr-defined]  # the others watching what this one wrote
         if not changed:
             return {"type": "patch", "rows": [], "regions": [], "remove": [], "cells": {}}
         return self.frame()
