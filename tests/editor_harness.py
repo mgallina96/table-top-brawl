@@ -13,7 +13,8 @@ The app the tests read is `HarnessEditor`: the model's attributes (`owners`, `ac
 for Textual's nodes). `app.screen` is the presenter on top (a dialog's as a `ScreenView`), and `ConfirmScreen`,
 `AskScreen`, `NewFighterScreen`, `NewCreatureScreen`, `FolderPickScreen` here answer isinstance() for it.
 
-The map-side kinds have no form on the harness (the presenter's not-here-yet line): their tests stay in Textual.
+The maps and tilesets are the presenter's areas here as in Textual (`app.map_form`, `app.tileset_form`: EditorApp's
+views); scenarios, tournaments, campaigns and worlds have no form on the harness (not here yet): their tests stay in Textual.
 """
 
 from __future__ import annotations

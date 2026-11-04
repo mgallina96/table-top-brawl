@@ -224,10 +224,10 @@ class EditorPresenter(Presenter):
     def __init__(self, model: EditorModel, native: object | None = None) -> None:
         """The editor over `model`: nothing open until it is mounted.
 
-        `native`: the map-side kinds' forms a host draws itself (the Textual editor: `Native` slots in `#forms`),
-        or None (the web: those kinds aren't here yet). It answers `open(kind, doc)`, `verb(verb)` (New, Copy or
-        Delete of its kinds and tiles), `export()`, `apply_json()`, `changed()`, `focus_panel(pid)`,
-        `tile_focus()`, `lint_hooks()`, `forget_map(path)`, `saved()` and `open_target(what)`.
+        `native`: the forms a host draws itself (the Textual editor's scenarios, tournaments, campaigns and worlds:
+        `Native` slots in `#forms`), or None (the web: those kinds aren't here yet). It answers `open(kind, doc)`,
+        `verb(verb)` (New, Copy or Delete of its kinds), `export()`, `apply_json()`, `changed()`, `focus_panel(pid)`,
+        `lint_hooks()`, `dialog(d, then)`, `saved()` and `open_target(what)`. The maps and tilesets are its own areas.
         """
         super().__init__()
         self.model = model

@@ -291,7 +291,7 @@ holds these rows to the collection, and the record half's table above to its own
 
 The 76 run on `tests/editor_harness.py`, whose `HarnessEditor` borrows `EditorApp`'s views of the presenter's map
 and tileset areas (`app.map_form`: `painter()` the painter's `MapState` with the area's glyph, tool and layer;
-`panel()` the legend panel's fields by their old names, a choice read as the old Select was, an int or `Select.NULL`;
+`panel()` the legend panel's fields by their old names, a choice read as the old Select was, an int or Textual's blank;
 `level_bar()` with `names`, `level`, `picks`; `app.tileset_form` with `tile_list`), and gains stand-ins for
 `LegendDetailScreen`, `NewMapScreen`, `NewTileScreen`, `NewTilesetScreen`, `RenameScreen` and `RuleRow`, an option
 list's `option_count`, `get_option_at_index()` and `highlighted`, a rule row's `kind` and fields, the legend dialog's

@@ -1,7 +1,7 @@
 """The editor presenter's map side held to the Textual editor cell for cell (`web-editor-maps`, task 7.1).
 
-The same screen reached the same way on both sides: the Textual `EditorApp` (its native map form) and the editor
-presenter on the harness (the layout engine and the renderer, what the web host sends), the same data, the same map
+The same screen reached the same way on both sides: the Textual `EditorApp` (the adapter drawing the map and tileset
+forms; before the switch, its native forms gave the same cells) and the editor presenter on the harness (the layout engine and the renderer, what the web host sends), the same data, the same map
 opened and the same keys pressed, then every cell compared. These start the Textual editor, so they carry
 `tui_editor`.
 """
