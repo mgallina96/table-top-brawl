@@ -95,7 +95,7 @@ def test_nested_folders(data):
         assert labels(app.maps_node)[:2] == ["city (3)", "empty (0)"]  # folders first, by name; an empty one shown
         assert labels(city)[0] == "harbour (2)" and len(labels(city)) == 2
         assert sorted(labels(folder_node(app, "map", "city/harbour"))) == ["City Park", "The Bar"]
-        assert city.children[1].data["map"].name == "Warehouse"
+        assert app.ed.refs[city.children[1].data][1].name == "Warehouse"
 
     drive(make_app(data), test)
 

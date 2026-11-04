@@ -99,7 +99,7 @@ def in_text_field(app: EditorApp) -> bool:
     """The focus is in an input, a closed choice or a text area of the main screen (what Esc leaves)."""
     f = app.focused
     closed_choice = isinstance(f, Select) or type(f).__name__ == "SelectCurrent"  # an open list has the overlay focused
-    return len(app.screen_stack) == 1 and (isinstance(f, (Input, TextArea)) or closed_choice)
+    return app.screen is app.main and (isinstance(f, (Input, TextArea)) or closed_choice)
 
 
 def leave_field(app: EditorApp) -> None:

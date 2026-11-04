@@ -110,7 +110,6 @@ def test_marks_unsaved_and_counts_follow(tdata):
         app.folders.marks.append(pete)
         app.mark_dirty(owner(app, "sheet", next(o.label for o in app.sheet_owners() if o is not pete)))
         app.folders.dirs["fighter"].add("act_two")
-        app.folders.fill("fighter")
         app.show_dirty()
         await settled(pilot)
         textual, computed = the_two(app)

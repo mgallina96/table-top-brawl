@@ -229,11 +229,11 @@ class TournamentForm(VerticalScroll):
         ed.action, ed.char, ed.map = None, None, None
         ed.tournament = doc
         ed.mode, ed.new_kind = "tournament", "tournament"
-        ed.main.query_one("#forms", ContentSwitcher).current = "form-tournament"
+        ed.show_form()
         ed.records.show_matchup(on=False)
         self.refresh_form()
         ed.show_json()
-        ed.sub_title = f"tournament: {doc.source.rel}"
+        ed.set_subtitle(f"tournament: {doc.source.rel}")
         self.tournament_changed(now=True)
 
     def refresh_form(self) -> None:

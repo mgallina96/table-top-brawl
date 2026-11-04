@@ -137,7 +137,7 @@ implementers at `-n 8` at most).
 | tournament, match | the bracket, a match (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page to sign off | yes (50 to 50 + 4 tui) | yes (a cup in Chromium) | see "Wave 5" |
 | world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | cells equal Textual's (test_world_parity: the world screen at three sizes, its dialogs, a peaceful place); the six world shots unchanged; the side-by-side page (.scratch/web-world/parity.html) pending sign-off | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
 | DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | cells equal Textual's (the DM view, the menu, the form with its select open, the DM app with the party in a place); the side-by-side page pending sign-off | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
-| editor: records | actions, fighters, creatures (wave 6 part 4); objects, folders: no | actions, fighters, creatures: cells equal Textual's (test_editor_parity); the side-by-side page signed off (2026-11-03) | partly (`tests/test_editor_presenter.py`) | yes (`tests/test_web_editor.py`) | see wave 6 |
+| editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5) | actions, fighters, creatures: cells equal Textual's (test_editor_parity); the side-by-side page signed off (2026-11-03, part 4's look); part 5's page to sign off | the Textual editor runs on the presenter (part 5); its 330 `tui_editor` tests drive it through the adapter, harness twins in `tests/test_editor_presenter*.py` (26) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`) | see wave 6 |
 | editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | | | | | |
 
 ## Risks
@@ -324,6 +324,31 @@ the 30 ms the fight's map takes at p95 but for the trade panel (a new view: 69 m
 whole world screen). The cursor move is the one row over one frame in Chromium (42.7 ms at p95, Textual 15.7): the
 world map is one `Static` whose whole text is drawn again per move (the patch carries two rows, the drawing doesn't
 skip the rest); a cached map text per cursor is the fix to try. No test asserts these.
+
+## Wave 6: part 5 (web-editor-records, 2026-11-04)
+
+The Textual editor runs on the editor presenter (`EditorApp` a `PresenterApp`, the map-side forms in `Native`
+slots); objects, folders, marks, Move, Export and the dialogs are the presenter's; the JSON tab is CodeMirror in the
+browser (protocol 1.3's code regions). The record half's `tui_editor` tests were not moved to the harness: they run
+on the adapter (design.md's fifth pass). `tui_editor` tests per file now: test_editor 84, test_editor_records 36,
+test_editor_levels 21, test_editor_world_placer 21, test_editor_folders 19, test_editor_rules 18,
+test_editor_tournaments 18, test_editor_parity 17, test_panel_keys_editor 17, test_editor_settings 11,
+test_editor_tilesets 11, the other 17 files 57 (330 in all); harness and web tests of the editor: 38.
+
+`uv run python tests/bench_ui.py -n 5 --editor` on this VM, 200x50, median / p95 in ms:
+
+| Row | Textual (headless, to the last write) | web host (Session) | Chromium (to the paint) |
+| --- | --- | --- | --- |
+| start-up | 2633 / 3173 | 40.1 / 46.9 | 178 / 356 |
+| `down` in the tree onto the next action | 42.4 / 46.6 | 35.5 / 38.5 | 46.9 / 64.8 |
+| a character typed into `name` | 67.2 / 609 | 32.8 / 43.3 | |
+| `enter` on a closed section | 641 / 965 | 70.3 / 457 | |
+| Pete Rammer's sheet opened | 1213 / 1367 | 37.1 / 55.5 | |
+| the Form tab to the JSON tab | 477 / 799 | 27.2 / 35.4 | 48.7 / 73.9 (`n`) |
+
+The browser is faster than the Textual editor now on every row; the Textual editor on the adapter is slower than
+it was (a new record kind, a section, a tab mount Textual widgets, waiting for them on a timer), and the host's
+share of a key is 27-70 ms at the median, over the 30 ms budget for a section and a typed character's p95.
 
 ## Open questions for the spike (closed 2026-11-03)
 

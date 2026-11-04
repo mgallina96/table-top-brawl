@@ -17,6 +17,8 @@ from textual.widgets import Checkbox, Input, Select, Static
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights import editor as E
+from fights.present.editor import presenter as EPR
+from fights.present.editor import records as PRR
 from fights.ui.editor import maps as EM
 from fights.ui.editor import records as ER
 from fights.ui.editor import steps as ES
@@ -26,10 +28,10 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from conftest import sample
-from tui import click, press, settled, start, until
+from tui import node_id, tree_label, tree_labels, tree_to, click, press, settled, start, until
 
 ROOT = paths.ROOT
-COMPUTE_RATING = ER.Records.compute_rating
+COMPUTE_RATING = EPR.EditorPresenter.compute_rating
 
 
 @pytest.fixture(autouse=True)
@@ -37,16 +39,16 @@ def fewer_sims(monkeypatch):
     monkeypatch.setattr(B, "SIMS", 300)
     monkeypatch.setattr(B, "PEER_SIMS", 60)
     monkeypatch.setattr(RT, "DUELS", 6)
-    monkeypatch.setattr(ER, "RATING_JOBS", 1)  # no process pools in every editor test (test_strength_panel has one)
+    monkeypatch.setattr(PRR, "RATING_JOBS", 1)  # no process pools in every editor test (test_strength_panel has one)
     # No strength rating unless a test asks for it (the `rating` fixture): its duels run in a thread and stream progress
     # messages, so under load a settled() wait in a test that only opens a character could time out.
-    monkeypatch.setattr(ER.Records, "compute_rating", lambda self: None)
+    monkeypatch.setattr(EPR.EditorPresenter, "compute_rating", lambda self: None)
 
 
 @pytest.fixture
 def rating(monkeypatch, fewer_sims):
     """The editor rates the open character, as in the app (the tests that check the strength panel)."""
-    monkeypatch.setattr(ER.Records, "compute_rating", COMPUTE_RATING)
+    monkeypatch.setattr(EPR.EditorPresenter, "compute_rating", COMPUTE_RATING)
 
 
 @pytest.fixture
@@ -80,14 +82,14 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles=tiles,
                       scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
                       tournaments=d / "tournaments", campaigns=d / "campaigns", worlds=d / "worlds")
-    show = app.records.show_stats
+    done = app.ed.on_worker_done
 
-    def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
-        show(gen, *args)
-        if gen == app.gen:
-            app.stats_gen = gen
+    def shown(event):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
+        done(event)
+        if isinstance(event.result, tuple) and event.result[0] == app.gen:
+            app.stats_gen = app.gen
 
-    app.stats_gen, app.records.show_stats = None, shown
+    app.stats_gen, app.ed.on_worker_done = None, shown
     return app
 
 
@@ -414,7 +416,7 @@ def test_tree_groups_by_category(data):
     from textual.widgets import Tree
 
     def layout(o):
-        return [(c.data["category"], [str(x.label) for x in c.children]) for c in o.nodes["owner"].children]
+        return [(c.data.rpartition(":")[2], [str(x.label) for x in c.children]) for c in o.nodes["owner"].children]
 
     async def test(app, pilot):
         o, _ = find(app, "jab")
@@ -427,7 +429,7 @@ def test_tree_groups_by_category(data):
         app.rows["category"].query_one(Select).value = "dirty"
         await settled(pilot)
         assert "jab" in dict(layout(o))["dirty"] and "jab" not in dict(layout(o))["strike"]
-        await until(pilot, lambda: app.query_one(Tree).cursor_node.data.get("action") is a)
+        await until(pilot, lambda: app.ed.refs.get(app.query_one(Tree).cursor_node.data, ())[2:] == (a,))
         assert app.action is a
         app.rows["id"].query_one(Input).value = "aaa_jab"
         await settled(pilot)
@@ -435,7 +437,7 @@ def test_tree_groups_by_category(data):
         tree = app.query_one(Tree)  # browsing with the keyboard still selects actions
         tree.focus()
         await press(pilot, "down")
-        assert app.action is tree.cursor_node.data["action"] is not a
+        assert app.action is app.ed.refs[tree.cursor_node.data][2] is not a
 
     drive(make_app(data), test)
     ids = [a["id"] for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"]]
@@ -912,7 +914,7 @@ def test_new_takes_the_highlighted_category(data):
         tree = app.query_one(Tree)
         common = next(o for o in app.owners if o.scope == "common")
         tree.focus()
-        node = next(n for n in common.nodes["owner"].children if n.data["category"] == "grapple")
+        node = next(n for n in common.nodes["owner"].children if n.data.endswith(":grapple"))
         tree.move_cursor(node)
         await until(pilot, lambda: app.new_category == "grapple")
         await press(pilot, "ctrl+n")
@@ -1078,10 +1080,10 @@ def test_maps_in_the_tree(data):
     (maps / "list.json").write_text("[1, 2]", encoding="utf-8")  # not a map at all
 
     async def test(app, pilot):
-        assert [str(n.label) for n in app.maps_node.children] == [  # editor-folders: a subfolder is a folder node
+        assert tree_labels(app, "group:map") == [  # editor-folders: a subfolder is a folder node
             "bars (1)", "Night Alley", "Arena", "Ashford Region", "Ashford Town", "The Bar", "Broken", "Dark Room", "Elemental Yard", "City Park", "The Pit",
             "Shove Hazards", "Slide Floor", "Soft Mat", "Turret Deck", "Two Level Loft", "Warehouse"]
-        assert [str(n.label) for n in app.maps_node.children[0].children] == ["The Dive"]
+        assert tree_labels(app, f"folder:map:bars") == ["The Dive"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
         assert app.map_form.map_problems(broken)[0] == ["rows must all have the same length"]
@@ -1094,11 +1096,7 @@ def test_maps_in_the_tree(data):
 @pytest.mark.tui_editor
 def test_opening_a_map_from_the_tree(data):
     async def test(app, pilot):
-        tree = app.main.query_one(E.Tree)
-        app.maps_node.expand()
-        await settled(pilot)
-        tree.focus()
-        tree.move_cursor(mapdoc(app, "Arena").node)
+        await tree_to(app, pilot, node_id(app, mapdoc(app, "Arena")))
         await until(pilot, lambda: app.mode == "map")
         assert app.main.query_one("#forms", E.ContentSwitcher).current == "form-map"
         assert not any(m.display for m in app.main.query(".matchup"))
@@ -1625,7 +1623,7 @@ def test_new_map_saved(data):
         made.append(doc.source.path)
         assert doc.name == "Back Alley" and doc.new and doc.source.dirty and not doc.source.path.exists()
         assert doc.source.path.parent == data / "maps" and FN.is_uuid_name(doc.source.path)
-        assert str(doc.node.label) == "* Back Alley"
+        assert tree_label(app, node_id(app, doc)) == "* Back Alley"
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty and not doc.new
 
@@ -1666,7 +1664,7 @@ def test_copy_map(data):
         assert doc.source.path.parent == data / "maps" and FN.is_uuid_name(doc.source.path)
         assert doc.data["rows"] == arena.data["rows"] and doc.data["legend"] == arena.data["legend"]
         assert doc.data["legend"] is not arena.data["legend"]
-        assert "* Arena copy" in [str(n.label) for n in app.maps_node.children]
+        assert "* Arena copy" in tree_labels(app, "group:map")
         app.map_form.select_map(arena)
         app.action_copy()  # the name is taken now: numbered; the file is another uuid
         await settled(pilot)
@@ -1933,18 +1931,14 @@ def test_scenarios_in_the_tree(data):
     (scn / "list.json").write_text("[1, 2]", encoding="utf-8")
 
     async def test(app, pilot):
-        assert [str(n.label) for n in app.scenarios_node.children] == [
+        assert tree_labels(app, "group:scenario") == [
             "Bar Brawl", "Broken", "Death Match", "Dogs in the Alley", "Loft Brawl", "Road Ambush", "Tournament Duel",
             "Tournament Teams", "Wolves in the Park"]
         assert app.skipped_scenarios == ["list.json"]
         assert app.scenario_form.scenario_problems(scndoc(app, "Broken"))[0] == ["fighters: an entry needs a 'sheet' or a 'creature'"]
         for name in ("Death Match", "Dogs in the Alley", "Wolves in the Park"):
             assert app.scenario_form.scenario_problems(scndoc(app, name)) == ([], [])
-        tree = app.main.query_one(E.Tree)
-        app.scenarios_node.expand()
-        await settled(pilot)
-        tree.focus()
-        tree.move_cursor(scndoc(app, "Dogs in the Alley").node)
+        await tree_to(app, pilot, node_id(app, scndoc(app, "Dogs in the Alley")))
         await until(pilot, lambda: app.mode == "scenario")
         await settled(pilot)
         assert app.main.query_one("#forms", E.ContentSwitcher).current == "form-scenario"
@@ -2145,12 +2139,12 @@ def test_an_undone_edit_isnt_unsaved(data):
         await placer_at(app, pilot, (20, 8))
         await press(pilot, "o")
         await pick_option(pilot, app.screen, "object:brick")
-        assert doc.source.dirty and str(doc.node.label) == "* Dogs in the Alley"
+        assert doc.source.dirty and tree_label(app, node_id(app, doc)) == "* Dogs in the Alley"
         app.scenario_form.placer().focus()
         await settled(pilot)
         await press(pilot, "ctrl+z")
         assert doc.data == before and not doc.source.dirty
-        assert str(doc.node.label) == "Dogs in the Alley" and app.title == "Brawl editor"
+        assert tree_label(app, node_id(app, doc)) == "Dogs in the Alley" and app.title == "Brawl editor"
 
     drive(make_app(data), test)
 
@@ -2183,7 +2177,7 @@ def test_entry_fields(data):
         # header fields
         app.main.query_one("#scn-name", Input).value = "Dogs at Night"
         await until(pilot, lambda: doc.data["name"] == "Dogs at Night")
-        assert str(doc.node.label) == "* Dogs at Night"
+        assert tree_label(app, node_id(app, doc)) == "* Dogs at Night"
         app.main.query_one("#scn-tags", Input).value = "blinding"
         await until(pilot, lambda: doc.data["tags"] == ["blinding"])
         app.main.query_one("#scn-briefing", E.TextArea).load_text("")
@@ -2268,7 +2262,7 @@ def test_new_and_copied_scenarios(data):
         assert doc.name == "Rooftop" and doc.new and doc.source.dirty and not target.exists()
         assert doc.data == {"name": "Rooftop", "map": "bar.json", "tags": [], "fighters": [], "objects": [],
                             "slots": []}
-        assert "* Rooftop" in [str(n.label) for n in app.scenarios_node.children]
+        assert "* Rooftop" in tree_labels(app, "group:scenario")
         await until(pilot, lambda: B.TOO_FEW in problems_text(app))
         await press(pilot, "ctrl+s")  # nobody in it yet: refused
         assert not target.exists() and any(B.TOO_FEW in m for m in seen)

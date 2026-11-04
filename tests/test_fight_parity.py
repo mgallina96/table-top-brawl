@@ -15,6 +15,8 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightProgram
+from fights.present.map import state as MS
+from fights.ui.mapview import MapView
 from fights.web import host as WH
 from parity import differences, report, textual_cells
 from tui import press, settled, start
@@ -48,6 +50,7 @@ def textual_fight(tmp_path, size, keys, *, jabbed: bool, extra=PLACES, alley=Tru
     async def go():
         async with app.run_test(size=size) as pilot:
             await start(app, pilot, screen=F.PresenterModal)  # a fight on its map picker or placement starts there
+            hold_callouts(app)
             if jabbed:
                 jab(app)
                 await press(pilot, "x")
@@ -58,6 +61,17 @@ def textual_fight(tmp_path, size, keys, *, jabbed: bool, extra=PLACES, alley=Tru
 
     asyncio.run(go())
     return out["cells"]
+
+
+def hold_callouts(app) -> None:
+    """The map's callout hold never falls due (as `settle` never fires it): a loaded machine took over its second."""
+    for view in app.query(MapView):
+        timer = view.state_timer
+
+        def held(seconds: float, kind: str, timer=timer) -> object | None:
+            return None if kind == MS.HOLD else timer(seconds, kind)
+
+        view.state.set_timer = held
 
 
 def presenter_fight(tmp_path, size, keys, *, jabbed: bool, extra=PLACES, alley=True) -> list:

@@ -106,7 +106,14 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
 - Panel keys: `tests/panel_check.py` (`problems(app)`, `panels_of`, `table_of`: reads only) is asked of each screen;
   `test_panel_keys.py` (core) holds the static checks, `test_panel_keys_fight.py` and `test_panel_keys_editor.py` open
   the screens and press the keys.
-- The editor's rating runs only with the `rating` fixture; other editor tests leave `Records.compute_rating` a no-op.
+- The editor's rating runs only with the `rating` fixture; other editor tests leave
+  `EditorPresenter.compute_rating` a no-op.
+- The editor's tree is the presenter's: `tests/tui.py`'s `tree_to(app, pilot, node_id)` (a record or a kit node id:
+  `group:sheet`, `folder:map:city`, `owner:<key>`, `action:<key>:<id>`, `map:<path>`), `node_id()`, `tree_label()`
+  and `tree_labels()` find nodes by id; `app.groups[...]`, `app.maps_node` and a record's `nodes` / `node` are the
+  adapter's Textual nodes (their `data` is the kit id). The record half's `tui_editor` tests run on the adapter
+  (`app.rows[path]` is the row's widget), so they prove the adapter draws the presenter; its harness tests are in
+  `tests/test_editor_presenter*.py`. `pending()` counts a presenter screen whose new widgets are still mounting.
   The scenario form's difficulty panel likewise rates only with the `scenario_rating` fixture (conftest switches
   `ScenarioRating.auto` off otherwise: its playouts would load every test that opens a scenario); a test of it never
   calls `settled()` once the scenario is open (the worker runs for a while) and waits with `until()`.

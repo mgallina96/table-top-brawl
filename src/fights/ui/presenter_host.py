@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING, ClassVar
@@ -105,13 +106,18 @@ def part_selector(c: K.Component, part: str) -> str:
     return f"#{c.id}{tail}"
 
 
-def stylesheet(root: K.Root, screen_name: str) -> str:
-    """The CSS of a view: the root's style on the screen, every other component's (and its parts') on its id."""
+def stylesheet(root: K.Root, screen_name: str, *, inline: bool = False) -> str:
+    """The CSS of a view: the root's style on the screen, every other component's (and its parts') on its id.
+
+    `inline`: a component without an id is left to its widget's inline styles (`inline_css()`), else refused.
+    """
     out = style_rules(screen_name, root.style) if root.style else ""
     for c in K.walk(root):
         if c is root or not (c.style or c.focus_style or c.parts):
             continue
         if c.id is None:
+            if inline:
+                continue
             msg = f"{screen_name}: a {type(c).__name__} with a style needs an id"
             raise ValueError(msg)
         if c.style:
@@ -126,7 +132,7 @@ def stylesheet(root: K.Root, screen_name: str) -> str:
 ROW_LAYOUT = {K.Row: "horizontal", K.Column: "vertical"}  # a row turned column (or back) keeps its widget
 
 
-def restyle(w: Widget, old: K.Component, new: K.Component) -> None:
+def restyle(w: Widget, old: K.Component, new: K.Component, variables: dict[str, str] | None = None) -> None:
     """The style keys that changed since the last view, inline on `w` (a key dropped: `initial`).
 
     The stylesheet is the first view's; a view whose sizes or display change with the state (the fight's columns
@@ -139,7 +145,16 @@ def restyle(w: Widget, old: K.Component, new: K.Component) -> None:
         return
     changed = {k: v for k, v in new.style.items() if old.style.get(k) != v}
     changed |= dict.fromkeys(old.style.keys() - new.style.keys(), "initial")
-    w.set_styles(" ".join(f"{k}: {v};" for k, v in changed.items()))
+    w.set_styles(inline_css(changed, variables or {}))
+
+
+def inline_css(style: dict[str, str], variables: dict[str, str]) -> str:
+    """A component's style as a widget's inline CSS, its `$variables` written out (inline CSS has none)."""
+    out = []
+    for k, v in style.items():
+        value = re.sub(r"\$([a-z0-9-]+)", lambda m: variables.get(m.group(1), m.group(0)), v)
+        out.append(f"{k}: {value};")
+    return " ".join(out)
 
 
 def pane_titles(root: K.Root) -> dict[str, tuple[str, str]]:
@@ -354,7 +369,7 @@ class PresenterHost:
             if (w := self.build(c)) is not None:
                 yield w
 
-    def build(self, c: K.Component) -> Widget | None:  # noqa: PLR0912  one branch per kind
+    def build(self, c: K.Component) -> Widget | None:  # noqa: PLR0912, PLR0915  one branch per kind
         """The native widget of component `c` (and of what it holds)."""
         w: Widget
         if isinstance(c, K.Header):
@@ -369,14 +384,18 @@ class PresenterHost:
             else:
                 kids = [x for x in (self.build(b) for b in c.body) if x is not None]
                 w = pane_class(c)(*kids, id=c.id, classes=c.classes)
+                self.inline(c, w)
             w.border_title = c.border_title
             w.border_subtitle = c.subtitle or None
+            setattr(w, KIT_KEY, child_key(c))
+            setattr(w, KIT_COMP, c)
             if c.id is not None and not c.is_list:
                 self.widgets[c.id] = w
             return w
         if isinstance(c, (K.Row, K.Column)):
             kids = [x for x in (self.build(b) for b in c.children) if x is not None]
             w = (Horizontal if isinstance(c, K.Row) else Vertical)(*kids, id=c.id, classes=c.classes)
+            setattr(w, KIT_KEY, child_key(c))
         elif isinstance(c, K.Selector):
             w = PresenterSelector(self, c)
         elif isinstance(c, K.Static):
@@ -404,11 +423,33 @@ class PresenterHost:
             return None
         if c.tooltip is not None:
             w.tooltip = c.tooltip
+        setattr(w, KIT_KEY, child_key(c))
+        setattr(w, KIT_COMP, c)
+        self.inline(c, w)
         if not c.shown:
             w.display = False
         if c.id is not None:
             self.widgets[c.id] = w
         return w
+
+    def inline(self, c: K.Component, w: Widget) -> None:
+        """A component the screen's stylesheet doesn't style (no id, or not in the first view): its inline styles.
+
+        Only a presenter with `INLINE_STYLES` (the editor's forms change with the record) has such components; their
+        focus styles and parts are the app's stylesheet's.
+        """
+        if not c.style or not getattr(self.presenter, "INLINE_STYLES", False):
+            return
+        if c.id is not None and c.id in getattr(self, "STYLED", frozenset()):
+            return
+        w.set_styles(inline_css(c.style, self.variables()))
+
+    def variables(self) -> dict[str, str]:
+        """The app's CSS variables (an inline style's `$name` written out), read once."""
+        variables = getattr(self, "css_variables", None)
+        if variables is None:
+            variables = self.css_variables = self.app.get_css_variables()  # type: ignore[attr-defined]
+        return variables
 
     def on_text_selected(self, _ev: events.TextSelected) -> None:
         """The mouse let go after selecting: the focused-or-not log's selection to its presenter (TextSelected)."""
@@ -488,8 +529,10 @@ class PresenterHost:
         tid = w.id or ""
 
         def move() -> None:
-            node = self.tree_nodes.get(tid, {}).get(nid)
-            if node is not None and (w.cursor_node is None or w.cursor_node.data != nid):
+            last = K.find(self.last, tid) if self.last is not None else None
+            want = last.cursor if isinstance(last, K.Tree) and last.cursor is not None else nid  # the latest one
+            node = self.tree_nodes.get(tid, {}).get(want)
+            if node is not None and (w.cursor_node is None or w.cursor_node.data != want):
                 w.move_cursor(node)
 
         w.call_after_refresh(move)
@@ -590,7 +633,8 @@ class PresenterHost:
     def on_input_changed(self, ev: Input.Changed) -> None:
         """A field's value changed."""
         if (wid := self.known(ev.input)) is not None and self.presenter.values.get(wid) != ev.value:
-            self.deliver(EV.Changed(wid, ev.value))
+            comp = self.shown_now(wid)
+            self.deliver_new(EV.Changed(wid, ev.value), isinstance(comp, K.Input) and comp.value == ev.value)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
         """Enter in a field: Submitted (the presenter's own Enter binding by default, as on the web host)."""
@@ -712,6 +756,9 @@ class PresenterHost:
             w = next((a for a in w.ancestors if isinstance(a, kind)), w)  # type: ignore[assignment]
         if (wid := self.known(w)) is not None:
             self.presenter.focused = wid
+            self.focus_synced = wid  # the presenter knows: a move back to where it was is a move
+            if getattr(self.presenter, "REDRAW_ON_FOCUS", False):  # its view follows the focus (a help line)
+                self.redraw()
 
     def on_key(self, ev: events.Key) -> None:
         """Esc in a text field: the focus to the pane that holds it."""
@@ -733,6 +780,14 @@ class PresenterHost:
     def sync_header(self, root: K.Root) -> None:
         """The screen's sub-title from the view's header."""
         header = next((c for c in K.walk(root) if isinstance(c, K.Header)), None)
+        app = self.app  # type: ignore[attr-defined]
+        if (
+            header is not None
+            and header.title is not None
+            and isinstance(self, PresenterScreen)
+            and app.title != header.title
+        ):
+            app.title = header.title
         if header is not None and header.sub_title is not None and self.sub_title != header.sub_title:  # type: ignore[attr-defined]
             self.sub_title = header.sub_title  # type: ignore[attr-defined]
 
@@ -742,10 +797,23 @@ class PresenterHost:
             return
         new = self.presenter.view()
         old = K.by_id(self.last) if self.last is not None else {}
+        fresh = self.restructure(new, old)
+        stale = getattr(self, "stale", set())
+        waiting = set()
         for cid, comp in K.by_id(new).items():
             w = self.widgets.get(cid)
-            if w is not None:
-                self.update(w, old.get(cid), comp)
+            if w is None or cid in fresh:
+                continue
+            if not w.is_mounted:  # built moments ago, not composed yet: brought whole once it is
+                if w._closing or w._closed or any(a._pruning for a in w.ancestors_with_self):  # noqa: SLF001  gone
+                    del self.widgets[cid]
+                else:
+                    waiting.add(cid)
+                continue
+            self.update(w, None if cid in stale else old.get(cid), comp)
+        self.stale = waiting
+        if waiting:
+            self.retry()
         for wid, (title, subtitle) in pane_titles(new).items():
             w = self.widgets.get(wid) or next(iter(self.query(f"#{wid}")), None)  # type: ignore[attr-defined]
             if w is not None and w.border_title != title:
@@ -759,6 +827,130 @@ class PresenterHost:
         if live != getattr(self, "live_bindings", live):
             self.refresh_bindings()  # type: ignore[attr-defined]  # the footer asks check_action() again
         self.live_bindings = live
+        if (after := getattr(self.app, "after_redraw", None)) is not None:  # type: ignore[attr-defined]
+            after(self)
+
+    def restructure(self, new: K.Root, old: dict[str, K.Component]) -> set[str]:
+        """The containers whose children aren't the view's any more get their children reconciled.
+
+        A container's mounted children are compared with the view's by key (`child_key()`: kind and id, an
+        anonymous one's own shape, which build() leaves on each widget): the same keys are updated widget by
+        widget, as before; other keys keep the children both have, remove the others and mount the new ones in
+        their place (a `Native`'s widget, registered once, is never removed). A new child whose id a widget still
+        being removed holds waits for the next redraw. The ids of every component built anew, which need no update.
+        """
+        fresh: set[str] = set()
+        if not old:
+            return fresh
+
+        def visit(c: K.Component) -> None:
+            w = self.widgets.get(c.id) if c.id is not None else None
+            if w is not None and not w.is_mounted:  # built moments ago with these children, not composed yet
+                return
+            if w is not None and isinstance(c, RESHAPED) and not (isinstance(c, K.Pane) and c.is_list):
+                live = [k for k in self.mount_point(w).children if not k._pruning]  # noqa: SLF001  being removed
+                if [getattr(k, KIT_KEY, None) for k in live] != [child_key(x) for x in c.children]:
+                    if not all(k.is_mounted for k in live):  # removing a widget still mounting breaks it
+                        self.retry()
+                        return
+                    for child in self.reconcile(w, live, c, fresh):
+                        visit(child)
+                    return
+            for child in c.children:
+                visit(child)
+
+        visit(new)
+        return fresh
+
+    def reconcile(self, w: Widget, live: list[Widget], now: K.Component, fresh: set[str]) -> list[K.Component]:  # noqa: PLR0912  one case per child
+        """Container widget `w`'s children (`live`) brought to `now`'s; the children kept (to look inside again).
+
+        A child of both keeps its widget; a widget no child of `now` has is removed (its ids forgotten first); a
+        child only in `now` is built and mounted before the next kept widget (or at the end), unless a widget being
+        removed still holds its id (the next redraw mounts it). A switcher's new children other than the current
+        one are hidden, as ContentSwitcher hides them.
+        """
+        target = self.mount_point(w)
+        natives = {id(n) for n in self.native_widgets()}
+        pool: dict[object, list[Widget]] = {}
+        for kid in live:
+            pool.setdefault(getattr(kid, KIT_KEY, None), []).append(kid)
+        plan: list[tuple[K.Component, Widget | None]] = []
+        for comp in now.children:
+            hits = pool.get(child_key(comp))
+            plan.append((comp, hits.pop(0) if hits else None))
+        reused = {id(kid) for _, kid in plan if kid is not None}
+        for kid in live:
+            if id(kid) not in reused and id(kid) not in natives:
+                self.forget_widget(kid)
+                kid.remove()
+        leaving = {k.id for k in target.children if k.id is not None and (k._pruning or id(k) not in reused)}  # noqa: SLF001
+        kept: list[K.Component] = []
+        for i, (comp, kid) in enumerate(plan):
+            if kid is not None:
+                kept.append(comp)
+                continue
+            if isinstance(comp, K.Native) or (comp.id is not None and comp.id in leaving):
+                if comp.id in leaving:
+                    self.retry()  # once the old one is gone
+                continue
+            nw = self.build(comp)
+            if nw is None:
+                continue
+            if isinstance(now, K.Switcher) and comp.id != now.current:
+                nw.display = False
+            nxt = next((k for _, k in plan[i + 1 :] if k is not None), None)
+            if nxt is not None:
+                target.mount(nw, before=nxt)
+            else:
+                target.mount(nw)
+            fresh.update(x.id for x in K.walk(comp) if x.id is not None)
+        if isinstance(now, K.Switcher) and isinstance(w, ContentSwitcher) and now.current is not None:
+            current = next((k for k in target.children if k.id == now.current and not k._pruning), None)  # noqa: SLF001
+            if current is not None:
+                w.current = now.current
+        return kept
+
+    def retry(self) -> None:
+        """Draw again shortly: widgets just built aren't mounted yet (a timer, so their mounting gets the loop).
+
+        Neither call_after_refresh() (the idle callbacks run until none is left) nor call_later() (the screen's
+        queue never empties) lets the new widgets' own message loops run.
+        """
+        if getattr(self, "retrying", None) is None:
+
+            def again() -> None:
+                self.retrying = None
+                self.redraw()
+
+            self.retrying = self.set_timer(0.01, again)  # type: ignore[attr-defined]
+
+    def forget_widget(self, w: Widget) -> None:
+        """Widget `w` and what it holds are no longer drawn: their ids out of the table (a native's kept)."""
+        natives = {id(n) for n in self.native_widgets()}
+        comp = getattr(w, KIT_COMP, None)
+        ids = {x.id for x in K.walk(comp) if x.id is not None and not isinstance(x, K.Native)} if comp else set()
+        ids |= {x.id for x in w.walk_children(with_self=True) if x.id is not None and id(x) not in natives}
+        for cid in ids:
+            held = self.widgets.get(cid)
+            if (
+                held is not None
+                and id(held) not in natives
+                and (held is w or not held.is_mounted or w in held.ancestors)
+            ):
+                del self.widgets[cid]
+                self.tree_nodes.pop(cid, None)
+
+    def native_widgets(self) -> list[Widget]:
+        """The widgets the app registered for `Native` slots."""
+        return list(getattr(self.app, "natives", {}).values())  # type: ignore[attr-defined]
+
+    @staticmethod
+    def mount_point(w: Widget) -> Widget:
+        """Where a container widget's children are mounted (a Collapsible's inside its Contents)."""
+        if isinstance(w, Collapsible):
+            return w.query_one(Collapsible.Contents)
+        return w
 
     def sync_focus(self) -> None:
         """Focus the presenter's focused component when the widget focused is another.
@@ -784,7 +976,7 @@ class PresenterHost:
         if old is not None and old.shown != new.shown:
             w.display = new.shown
         if old is not None:
-            restyle(w, old, new)
+            restyle(w, old, new, self.variables())
         if isinstance(w, (PresenterSelector, PresenterLog)):
             w.bring(new)  # type: ignore[arg-type]  # each widget's own component
         elif isinstance(new, K.Static) and isinstance(w, Static):
@@ -797,8 +989,14 @@ class PresenterHost:
                 w.variant = new.variant  # type: ignore[assignment]
         elif isinstance(new, K.OptionList) and isinstance(w, OptionList):
             self.update_list(w, old if isinstance(old, K.OptionList) else None, new)
-        elif isinstance(new, K.Input) and isinstance(w, Input) and w.value != new.value:
-            w.value = new.value
+        elif (
+            isinstance(new, K.Input)
+            and isinstance(w, Input)
+            and w.value != new.value
+            and (not isinstance(old, K.Input) or w.value == old.value)  # typed on since: the next Changed is coming
+        ):
+            with w.prevent(Input.Changed):  # the view's own value: nothing to report back
+                w.value = new.value
         elif isinstance(new, K.Map) and isinstance(w, PresenterMap):
             w.show(old if isinstance(old, K.Map) else None, new)
         else:
@@ -839,8 +1037,8 @@ class PresenterHost:
             if new.active_id is not None and w.active != new.active_id:
                 w.active = new.active_id
         elif isinstance(new, K.Switcher) and isinstance(w, ContentSwitcher):
-            if w.current != new.current:
-                w.current = new.current
+            if w.current != new.current and any(k.id == new.current and not k._pruning for k in w.children):  # noqa: SLF001
+                w.current = new.current  # (a child still mounting: once it is, the next redraw shows it)
         elif (
             isinstance(new, K.CodeEditor) and isinstance(w, TextArea) and self.versions.get(new.id or "") != new.version
         ):
@@ -1043,6 +1241,32 @@ class PresenterMap(MapView):
             self.tooltip = new.tooltip
 
 
+RESHAPED = (K.Row, K.Column, K.Grid, K.Pane, K.Switcher, K.Collapsible)  # the containers rebuilt on a new shape
+
+
+KIT_KEY = "_kit_key"  # the attribute build() leaves on a widget: its component's child_key()
+KIT_COMP = "_kit_comp"  # ... and the component it was built from
+
+
+def child_key(c: K.Component) -> tuple:
+    """A child's key in its container: its kind and id, an anonymous one's own shape."""
+    return (type(c).__name__, c.id if c.id is not None else shape(c))
+
+
+def shape(c: K.Component) -> tuple:
+    """A container's children's shape: each child's kind and id, an anonymous child's own children's shape inside.
+
+    Two views of the same shape are drawn by updating the widgets; a change of shape rebuilds the children.
+    """
+    out = []
+    for child in c.children:
+        if child.id is not None:
+            out.append((type(child).__name__, child.id))
+        else:
+            out.append((type(child).__name__, shape(child)))
+    return tuple(out)
+
+
 def walk_tree(nodes: tuple[K.TreeNode, ...]) -> Iterable[tuple[K.TreeNode, K.TreeNode | None]]:
     """Every kit tree node under `nodes` (shown or not), with its parent, in order."""
     stack: list[tuple[K.TreeNode, K.TreeNode | None]] = [(n, None) for n in reversed(nodes)]
@@ -1097,11 +1321,13 @@ def screen_class(presenter: Presenter) -> type[PresenterHost]:
     """
     cls = type(presenter)
     name = f"{cls.__name__}Screen"
-    css = stylesheet(presenter.view(), name)
+    first = presenter.view()
+    css = stylesheet(first, name, inline=getattr(cls, "INLINE_STYLES", False))
     if (cls, css) not in _CLASSES:
         base = PresenterModal if cls.MODAL else PresenterScreen
         attrs = {
             "CSS": css,
+            "STYLED": frozenset(c.id for c in K.walk(first) if c.id is not None and c.style),
             "BINDINGS": screen_bindings(cls),
             "PANELS": cls.PANELS,
             "HELP_GROUP": cls.HELP_GROUP,
@@ -1137,7 +1363,8 @@ class PresenterApp(App):
         """The title, then the first presenter's screen."""
         self.title = self.program.TITLE
         self.sub_title = self.program.SUB_TITLE
-        self.push_screen(self.screen_of(self.program.first()))
+        if getattr(self.screen, "presenter", None) is None:  # unless the default screen is the presenter's
+            self.push_screen(self.screen_of(self.program.first()))
 
     def screen_of(self, presenter: Presenter) -> Screen:
         """The screen drawing `presenter` (a subclass may draw some with its own screen classes)."""

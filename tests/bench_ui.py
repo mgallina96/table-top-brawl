@@ -42,6 +42,11 @@ and `a`, the Round Robin Cup's start-up and `right`, Enter on the bracket to the
 match app's start-up), Fixture Night's campaign screen start-up and Enter to its slot screen; Textual headless to
 the last write, the host's Session (start-up to the first view, a key's handle()), Chromium to the paint.
 
+--editor (web-editor-records): the editor at 200x50 on the fixture data, Textual's EditorApp headless (the editor
+presenter under the adapter, each step to its last write) against the web host (a Session's handle()) and Chromium
+(key to the next paint): start-up, `down` in the tree onto the next action, a character typed into the `name` field,
+`enter` on the closed Requirements section, Pete Rammer's sheet opened, the Form tab to the JSON tab (`n` / `F`).
+
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
 SVG's terminal area too, and writes the side-by-side page with both.
@@ -1029,6 +1034,191 @@ def bench_start_browser(runs: int, kw: dict) -> dict | None:
     return {k: summary(v) for k, v in out.items()}
 
 
+# --------------------------------------------------------------------------- the editor (web-editor-records)
+
+EDITOR_SIZE = (200, 50)
+EDITOR_STEPS = ("startup", "tree_down", "typed", "section", "sheet", "tab")
+
+
+def editor_data(work: Path) -> Path:
+    """The editor's folders: copies of the fixture data in `work` (test_editor's `data` fixture's layout)."""
+    from fights.engine import paths  # noqa: PLC0415
+
+    d = work / "editor"
+    if d.exists():
+        shutil.rmtree(d)
+    shutil.copytree(paths.DATA / "common" / "actions", d / "common_actions")
+    shutil.copytree(paths.DATA / "common" / "creatures", d / "common_creatures")
+    shutil.copytree(paths.DATA / "common" / "objects", d / "objects")
+    shutil.copytree(paths.DATA / "fighters", d / "fighters")
+    (d / "refs" / "common_actions").mkdir(parents=True)
+    for k in ("maps", "scenarios", "tiles", "tournaments", "campaigns", "worlds"):
+        shutil.copytree(paths.DATA / k, d / k)
+    (d / "logs").mkdir()
+    return d
+
+
+def editor_folders(d: Path) -> tuple[list, dict]:
+    """EditorApp's and EditorModel's arguments over `d`."""
+    args = [d / "common_actions", d / "common_creatures", d / "fighters", d / "refs" / "common_actions", d / "maps"]
+    kw = {"scenarios": d / "scenarios", "objects": d / "objects", "tilesets": d / "tiles", "logs": d / "logs",
+          "tournaments": d / "tournaments", "campaigns": d / "campaigns", "worlds": d / "worlds"}  # fmt: skip
+    return args, kw
+
+
+def bench_editor(runs: int, work: Path) -> dict:
+    """The editor: Textual's EditorApp against the web host's Session and Chromium (see the module's docstring)."""
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+
+    EP.EditorPresenter.compute_rating = lambda self: None  # the figures' workers aren't what is measured
+    EP.EditorPresenter.compute_stats = lambda self: None
+    d = editor_data(work)
+    out = {"editor_textual": bench_editor_textual(runs, d), "editor_server": bench_editor_server(runs, d)}
+    browser = bench_editor_browser(runs, d)
+    if browser is not None:
+        out["editor_browser"] = browser
+    return out
+
+
+def bench_editor_textual(runs: int, d: Path) -> dict:
+    """EditorApp headless: each step to the screen's last write."""
+    from fights import editor as E  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    times: dict[str, list[float]] = {k: [] for k in EDITOR_STEPS}
+    args, kw = editor_folders(d)
+
+    async def one(*, first: bool) -> None:
+        app = E.EditorApp(*args, **kw)
+        writes: list[float] = []
+        display = app._display  # noqa: SLF001  the hook: when the screen is written
+
+        def hooked(screen: object, renderable: object) -> None:
+            writes.append(time.perf_counter())
+            display(screen, renderable)
+
+        app._display = hooked  # noqa: SLF001
+
+        async def step(name: str, act: object) -> None:
+            await settled(pilot, timeout=60)
+            writes.clear()
+            t0 = time.perf_counter()
+            await act()  # type: ignore[operator]
+            await settled(pilot, timeout=60)
+            if writes:
+                times[name].append(1000 * (writes[-1] - t0))
+
+        t0 = time.perf_counter()
+        async with app.run_test(size=EDITOR_SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=60)
+            if first:
+                times["startup"].append(1000 * (writes[-1] - t0))
+            app.main.query_one("#tree").focus()
+            await step("tree_down", lambda: pilot.press("down"))
+            name = app.main.query_one("#f-name")
+            name.focus()
+            await settled(pilot, timeout=60)
+            await step("typed", lambda: pilot.press("x"))
+            app.ed.focused = "sec-requirements"
+            app.redraw()
+            await step("section", lambda: pilot.press("enter"))
+            pete = next(o for o in app.owners if o.scope == "sheet" and o.label == "Pete Rammer")
+
+            async def sheet() -> None:
+                app.select_char(pete)
+
+            await step("sheet", sheet)
+            app.main.query_one("#tree").focus()
+            await step("tab", lambda: pilot.press("n"))
+            app.main.query_one("#tree").focus()
+            await step("tab", lambda: pilot.press("F"))
+
+    for _ in range(runs):
+        asyncio.run(one(first=True))
+    return {k: summary(v) for k, v in times.items() if v}
+
+
+def bench_editor_server(runs: int, d: Path) -> dict:
+    """The web host: a Session's handle() (and frame()) of each step."""
+    from fights.present import events as EV  # noqa: PLC0415
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor.model import EditorModel  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    args, kw = editor_folders(d)
+    times: dict[str, list[float]] = {k: [] for k in EDITOR_STEPS}
+
+    def timed(name: str, fn: object) -> None:
+        t0 = time.perf_counter()
+        fn()  # type: ignore[operator]
+        times[name].append(1000 * (time.perf_counter() - t0))
+
+    for _ in range(runs):
+        holder: dict = {}
+
+        def startup() -> None:
+            holder["s"] = Session(EP.EditorProgram(EditorModel(*args, **kw)), EDITOR_SIZE)
+            holder["s"].view_message()
+
+        timed("startup", startup)
+        s = holder["s"]
+        p = s.presenter
+        timed("tree_down", lambda: s.handle({"type": "key", "key": "down"}))
+        p.focused = "f-name"
+        s.frame()
+        timed("typed", lambda: s.handle({"type": "text", "text": "x"}))
+        p.focused = "sec-requirements"
+        s.frame()
+        timed("section", lambda: s.handle({"type": "key", "key": "enter"}))
+        pete = next(o for o in p.model.owners if o.scope == "sheet" and o.label == "Pete Rammer")
+        p.expanded["tree"].add("group:sheet")
+        timed("sheet", lambda: (p.handle(EV.NodeHighlighted("tree", f"owner:{pete.key}")), s.frame()))
+        p.focused = "tree"
+        s.frame()
+        timed("tab", lambda: s.handle({"type": "key", "key": "n"}))
+        p.focused = "tree"
+        s.frame()
+        timed("tab", lambda: s.handle({"type": "key", "key": "F"}))
+    return {k: summary(v) for k, v in times.items() if v}
+
+
+def bench_editor_browser(runs: int, d: Path) -> dict | None:
+    """Chromium: start-up to the first paint, `down` / `up` in the tree and `n` / `F` to the next paint."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor.model import EditorModel  # noqa: PLC0415
+
+    args, kw = editor_folders(d)
+    out: dict[str, list[float]] = {"startup": [], "tree_key": [], "tab_key": []}
+    viewport = {"width": math.ceil(EDITOR_SIZE[0] * CELL_CSS[0]), "height": math.ceil(EDITOR_SIZE[1] * CELL_CSS[1])}
+    with sync_playwright() as p, Served(None, lambda: EP.EditorProgram(EditorModel(*args, **kw))) as served:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        url = served.url.replace(f"cols={SIZE[0]}&rows={SIZE[1]}", f"cols={EDITOR_SIZE[0]}&rows={EDITOR_SIZE[1]}")
+        for _ in range(runs):
+            page = browser.new_page(viewport=viewport)
+            page.goto(url)
+            page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+            out["startup"].append(page.evaluate("window.__fights.firstPaint"))
+            page.close()
+        page = browser.new_page(viewport=viewport)
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+        for name, keys in (("tree_key", ("ArrowDown", "ArrowUp")), ("tab_key", ("n", "Escape"))):
+            page.evaluate("window.__fights.keys.length = 0")
+            for i in range(2 * runs if name == "tab_key" else runs):
+                page.keyboard.press(keys[i % 2])  # `n` to the JSON's text, Esc (a key it sends on) back to the tree
+                page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
+                page.wait_for_timeout(200)
+            got = page.evaluate("window.__fights.keys")
+            out[name] = got[::2] if name == "tab_key" else got
+        browser.close()
+    return {k: summary(v) for k, v in out.items() if v}
+
+
 # --------------------------------------------------------------------------- the parity page
 
 
@@ -1126,6 +1316,7 @@ def main(argv: list[str] | None = None) -> int:
         "--campaign-tournament", action="store_true", help="the bracket's, a match's and the campaign's rows only"
     )
     p.add_argument("--world", action="store_true", help="the world screen's and a peaceful place's rows only")
+    p.add_argument("--editor", action="store_true", help="the editor's rows only (Textual against the web)")
     args = p.parse_args(argv)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     if args.parity:
@@ -1147,6 +1338,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.world:
             results |= bench_world(args.runs, work)
             args.only = "world"
+        if args.editor:
+            results |= bench_editor(args.runs, work)
+            args.only = "editor"
         if args.only in (None, "textual"):
             results["textual"] = bench_textual(folder, args.runs, work)
         if args.only in (None, "server", "web"):

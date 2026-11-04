@@ -420,11 +420,11 @@ class WorldForm(GroupFields, VerticalScroll):
             self.selection = self.making = None
         ed.world = doc
         ed.mode, ed.new_kind = "world", "world"
-        ed.main.query_one("#forms", ContentSwitcher).current = "form-world"
+        ed.show_form()
         ed.records.show_matchup(on=False)
         self.refresh_form()
         ed.show_json()
-        ed.sub_title = f"world: {doc.source.rel}"
+        ed.set_subtitle(f"world: {doc.source.rel}")
         self.world_changed(now=True)
 
     def open_record(self, rid: str) -> str | None:

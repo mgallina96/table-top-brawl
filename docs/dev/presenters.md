@@ -212,6 +212,19 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   its scrollbars are two cells (`scrollbar-size-vertical: 2` on its scroll panes); `AskScreen .askline Static`
   reaches a choice's label and arrow inside the dialog. Tests: `tests/test_editor_presenter.py` (the harness),
   `tests/test_editor_parity.py` (cell for cell against `EditorApp`), `tests/test_web_editor.py`.
+- `web-editor-records` (part 5): the adapter draws a view whose shape changes. A container whose children's keys
+  (`child_key()`: kind and id, an anonymous child's own shape; build() leaves it on each widget) differ from its
+  mounted children's is reconciled (`reconcile()`): the children of both keep their widgets, the others are removed
+  and the new ones mounted in place (a `Native` never). Pitfalls: a widget just built isn't composed yet (its
+  children aren't in `children`): it is skipped until mounted, and so is a container still mounting a child (removing
+  a widget mid-mount breaks Textual's Select); updates to a widget not mounted yet wait (`stale`), retried on a
+  10 ms timer, since call_after_refresh() callbacks and call_later() messages run until none is left and starve the
+  new widgets' own loops; a new child whose id a widget still being removed holds waits for the next redraw. A
+  presenter whose views change with its state (`INLINE_STYLES`) gives the components the class stylesheet doesn't
+  know their style inline, `$variables` written out (inline CSS has none). `REDRAW_ON_FOCUS` draws again when a
+  widget takes the focus (the editor's help line). A tab switched from the view moves a focus left in the hidden
+  tab to the tab bar (else the adapter focused the hidden widget, and Textual showed its tab again). The focus a
+  widget took is the presenter's synced focus, so moving back to the previous component is a move.
 - `web-fight` (wave 4, first part): the kit's `Selector` (a `Static` whose text `kit.selector_text()` draws; `left` /
   `right` and a click on a half, `kit.LEFT_HALF` / `kit.RIGHT_HALF` as the click's option, report a `Changed` with
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`

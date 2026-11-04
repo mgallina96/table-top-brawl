@@ -610,11 +610,11 @@ class TilesetForm(Vertical):
             self.editor.tile_sel = next(iter(doc.tiles), None)
         self.editor.tileset_doc = doc
         self.editor.mode, self.editor.new_kind = "tileset", "tileset"
-        self.editor.main.query_one("#forms", ContentSwitcher).current = "form-tileset"
+        self.editor.show_form()
         self.editor.records.show_matchup(on=False)
         self.refresh_tileset_form()
         self.editor.show_json()
-        self.editor.sub_title = f"tileset: {doc.source.rel}"
+        self.editor.set_subtitle(f"tileset: {doc.source.rel}")
         self.tileset_changed(now=True)
 
     def ts(self, wid: str) -> Widget:
@@ -757,8 +757,8 @@ class TilesetForm(Vertical):
             return
         doc.snapshot()
         doc.restore(trial)
-        if wid == "ts-name" and doc.node is not None:
-            doc.node.set_label(doc.label)
+        if wid == "ts-name":
+            self.editor.show_dirty()
         self.tileset_edited(tiles=wid.startswith("tile-") or wid == "ts-floor")
 
     def _tileset_change(
@@ -873,10 +873,7 @@ class TilesetForm(Vertical):
         """The open tileset's lint into #problems, and its summary."""
         if self.editor.mode != "tileset" or self.editor.tileset_doc is None or not self.editor.screen_stack:
             return
-        try:
-            box = self.editor.main.query_one("#problems", Static)
-        except NoMatches:
-            return
+        box = self.editor.problems_box()
         doc = self.editor.tileset_doc
         errors, warnings = self.tileset_problems(doc)
         _put_problems(box, errors, warnings)
@@ -1011,14 +1008,8 @@ class TilesetForm(Vertical):
         )
         doc = TilesetDoc(src, new=True)
         self.editor.tilesets.append(doc)
-        parent = self.editor.folders.node_for_path("tileset", path)
-        doc.node = parent.add_leaf(doc.label, data={"tileset": doc})
-        parent.expand()
-        self.editor.groups["tileset"].expand()
-        self.editor.show_dirty()
+        self.editor.tree_added("tileset", doc)
         self.select_tileset(doc)
-        tree = self.editor.main.query_one(Tree)
-        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
 
     def delete_tileset(self) -> None:
         """Delete the open tileset, once confirmed (not a shipped one)."""

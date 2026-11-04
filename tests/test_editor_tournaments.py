@@ -15,7 +15,7 @@ from fights.engine import paths
 from fights.ui.editor import tournaments as ET
 from fights.ui.editor.dialogs import Tick
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import press, settled, until
+from tui import tree_label, tree_labels, press, settled, until
 
 pytestmark = pytest.mark.tui_editor
 
@@ -41,8 +41,7 @@ def need(app) -> str:
 
 def test_the_tournaments_section(data):
     async def test(app, pilot):
-        node = app.groups["tournament"]
-        assert str(node.label) == "Tournaments" and [str(n.label) for n in node.children] == [
+        assert tree_label(app, "group:tournament") == "Tournaments" and tree_labels(app, "group:tournament") == [
             "Back Alley Cup", "Crew Cup", "Round Robin Cup"]
         doc = await open_cup(app, pilot)
         assert app.mode == "tournament" and app.main.query_one("#forms").current == "form-tournament"

@@ -13,7 +13,7 @@ from textual.widgets import Input, Select
 from fights.engine import paths
 from fights.ui.editor import campaigns as EC
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import press, settled, until
+from tui import tree_label, tree_labels, press, settled, until
 
 pytestmark = pytest.mark.tui_editor
 
@@ -67,8 +67,7 @@ async def type_in(pilot, box: Input, text: str) -> None:
 
 def test_the_campaigns_section(night):
     async def test(app, pilot):
-        node = app.groups["campaign"]
-        assert str(node.label) == "Campaigns" and [str(n.label) for n in node.children] == [
+        assert tree_label(app, "group:campaign") == "Campaigns" and tree_labels(app, "group:campaign") == [
             "Branch Night", "Fixture Night"]
         doc = await open_campaign(app, pilot)
         assert app.mode == "campaign" and app.main.query_one("#forms").current == "form-campaign"

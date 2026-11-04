@@ -13,7 +13,7 @@ from fights import editor as E
 from fights.engine import filenames as FN
 from fights.engine import tilesets as T
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import click, press, settled, until
+from tui import node_id, tree_labels, tree_to, click, press, settled, until
 
 pytestmark = pytest.mark.tui_editor
 
@@ -51,14 +51,9 @@ async def ask(app, pilot, **values):
 
 def test_tilesets_in_the_tree(data):
     async def test(app, pilot):
-        group = app.groups["tileset"]
-        assert [str(n.label) for n in group.children] == ["ascii", "dark", "light"]
+        assert tree_labels(app, "group:tileset") == ["ascii", "dark", "light"]
         assert str(app.main.query_one(E.Tree).root.children[-1].label) == "Tilesets"  # the last group
-        app.groups["tileset"].expand()
-        await settled(pilot)
-        tree = app.main.query_one(E.Tree)
-        tree.focus()
-        tree.move_cursor(tsdoc(app, "light").node)
+        await tree_to(app, pilot, node_id(app, tsdoc(app, "light")))
         await until(pilot, lambda: app.mode == "tileset" and app.tileset_doc.name == "light")
         assert app.main.query_one("#forms").current == "form-tileset"
         assert app.main.query_one("#ts-floor").value == "floor" and app.tile_sel == "floor"

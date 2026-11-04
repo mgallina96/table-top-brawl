@@ -57,6 +57,7 @@ export class CodeRegion {
     parent: HTMLElement,
     public code: CodeData,
     private send: (msg: object) => void,
+    private kept: () => void = () => {},
   ) {
     this.version = code.version;
     this.view = new EditorView({
@@ -93,6 +94,7 @@ export class CodeRegion {
     }
     ev.preventDefault();
     ev.stopPropagation();
+    this.kept(); // timed as the page's own keys are (window.__fights.keys)
     this.send(msg);
   }
 

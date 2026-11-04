@@ -193,11 +193,11 @@ class CampaignForm(VerticalScroll):
             self.at = 0
         ed.campaign = doc
         ed.mode, ed.new_kind = "campaign", "campaign"
-        ed.main.query_one("#forms", ContentSwitcher).current = "form-campaign"
+        ed.show_form()
         ed.records.show_matchup(on=False)
         self.refresh_form()
         ed.show_json()
-        ed.sub_title = f"campaign: {doc.source.rel}"
+        ed.set_subtitle(f"campaign: {doc.source.rel}")
         self.campaign_changed(now=True)
 
     def refresh_form(self) -> None:
