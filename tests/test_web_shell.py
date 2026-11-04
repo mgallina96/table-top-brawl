@@ -604,3 +604,11 @@ def test_ctrl_c_stops_the_server_quietly(monkeypatch):
     monkeypatch.setattr(SV.uvicorn.Server, "run", interrupted)
     assert SV.serve(lambda: None, browser=False) == 0  # type: ignore[arg-type, return-value]
     assert len(stopped) == 1
+
+
+def test_the_bundle_is_asked_again_on_every_load():
+    """The bundle's files carry no hash in their names: each goes with `no-cache`, so a rebuild reaches the tab."""
+    client = TestClient(SV.Server(lambda: None).app())  # type: ignore[arg-type, return-value]
+    got = client.get("/assets/index.js")
+    assert got.status_code == 200  # noqa: PLR2004  HTTP OK
+    assert got.headers["cache-control"] == "no-cache"

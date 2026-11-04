@@ -42,9 +42,12 @@ from fights.web import host as H
 from fights.web.watch import ChronicleWatch
 
 if TYPE_CHECKING:
+    import os
     from collections.abc import Callable
 
     from starlette.requests import Request
+    from starlette.responses import Response
+    from starlette.types import Scope
 
     from fights.present.presenter import Program
 
@@ -55,6 +58,21 @@ BAD_TOKEN = 4401  # the close code of a hello without the LAN token
 TOKEN_BYTES = 16
 WORKERS = 4  # the threads the sessions' workers share
 STOP_WAIT = 2  # seconds the server waits for open tabs when stopped
+
+
+class FreshFiles(StaticFiles):
+    """The bundle's files, each asked again on every load (`no-cache`: a 304 when unchanged).
+
+    Their names carry no hash (`assets/index.js`), so without it a browser may keep a build's script after the next.
+    """
+
+    def file_response(
+        self, full_path: os.PathLike[str] | str, stat_result: os.stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        """StaticFiles' response with `Cache-Control: no-cache`."""
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 class Server:
@@ -157,7 +175,7 @@ class Server:
         """The Starlette app: `/`, `/ws` and the bundle's files."""
         routes = [Route("/", self.index), WebSocketRoute("/ws", self.socket)]
         if STATIC.is_dir():
-            routes.append(Mount("/", StaticFiles(directory=STATIC)))
+            routes.append(Mount("/", FreshFiles(directory=STATIC)))
         return Starlette(routes=routes)
 
 
