@@ -183,7 +183,7 @@ class DMMenu(Presenter):
 
     def view(self) -> K.Root:
         """One option per command, then the undo, in a list titled DM."""
-        rows = tuple(K.Option(op, label) for label, op, _ in MENU) + (K.Option(UNDO, "Undo DM entry"),)
+        rows = (*(K.Option(op, label) for label, op, _ in MENU), K.Option(UNDO, "Undo DM entry"))
         ol = K.OptionList(id=self.LIST, options=rows, highlighted=self.highlighted.get(self.LIST), style=MENU_LIST)
         return K.Root(K.Pane(title="DM", body=(ol,), classes=""), style=DIALOG)
 
@@ -270,7 +270,9 @@ class DMForm(Presenter):
     @staticmethod
     def line(key: str, label: str, control: K.Component) -> K.Row:
         """A labelled line of the form."""
-        return K.Row(K.Static(label, id=f"dmlabel-{key}", style=LABEL), control, id=f"dmline-{key}", classes="dmline", style=LINE)
+        return K.Row(
+            K.Static(label, id=f"dmlabel-{key}", style=LABEL), control, id=f"dmline-{key}", classes="dmline", style=LINE
+        )
 
     def control(self, f: Field) -> K.Component:
         """The control of field `f`: a choice for a picked kind, else a line of text."""

@@ -193,6 +193,34 @@ patches `fights.present.tournament`'s `COUNTDOWN` and `match_fight` (the flow re
 `tests/test_web_campaign_tournament.py` (the runs on the web host and in the loop, a fresh interpreter, two
 Chromium tests) and `tests/test_campaign_tournament_parity.py` (12, `tui_fight`: cell parity against Textual).
 
+### The world's tests, counted per screen (web-world)
+
+The world's `tui_fight` tests move to the harness one for one (counted with `uv run pytest --collect-only -q -m
+tui_fight` on 2026-11-03 before, 2026-11-04 after; `tests/test_world_counts.py` holds the rows to the collection):
+
+| Screen | `tui_fight` before | harness after | `tui_fight` after |
+| --- | --- | --- | --- |
+| the world screen (`test_world_screens.py`, rest, roam, arcs, road, the party's money, `test_world_adapter.py`) | 19 | 17 | 7 |
+| a place, peace, talk and trade (peace, night, NPCs, trade, the money's two till tests) | 38 | 37 | 1 |
+| saves and the Load screen (`test_saves_screens.py`) | 13 | 15 | 0 |
+| the DM view and the DM app (`test_dm_screens.py`) | 18 | 17 | 2 |
+
+The ten kept in Textual prove what only the adapter or the terminal does: the world screen's first draw
+(`test_the_first_look`), the start menu's New world into the Textual world screen (`test_starting_a_world`), the
+trade panel's arrows across its columns (`test_a_round_at_the_bar`), the DM form's select and tick
+(`test_through_the_menu_in_textual`, a copy of the harness test), `fight --dm` opening the Textual DM app, and
+`tests/test_world_adapter.py`'s parity of the kit's new pieces (the map's arrows, Enter in a field, only digits), the
+editor suspending the terminal (`test_the_terminal_waits`) and the save-as name typed in Textual. The world on the
+harness: `tests/loop_scripts.py`'s `world_scripted()` patches `App.run()` so that a `PresenterApp`'s program (the
+world screen, a place's `PlaceFight` / `PeaceFight`, the party picker) runs in a Harness of its own with the next
+script (`textual=` keeps some classes in Textual, `menu=True` runs the start menu's script on its Harness); a
+presenter answers `screen` and `screen_stack` there (the harness's top and stack), `timers.advance(FW.REFRESH)` is
+`fight_harness.ManualTimers` over the harness's clock, which looks at the watched files. The screens' ids moved in
+two places: `#worldinfo` and `#entries` are panes around `#worldinfotext` and `#entriestext` (a harness view of a
+pane holding one text renders that text). Beside them: `tests/test_web_world.py` (the web host, the play loop,
+table play, the DM's server, a fresh interpreter) and `tests/test_world_parity.py` (`tui_fight`: cells against
+Textual's).
+
 ## Benchmarks
 
 Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and

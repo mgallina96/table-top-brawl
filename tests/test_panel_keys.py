@@ -57,6 +57,17 @@ def table(cls: type) -> tuple:
 
 # the classes with at most one panel, and why: the panel-key test asks nothing of them
 ONE_PANEL = {
+    "WorldApp": "a frame for the world screen (WorldMapScreen), which carries the panels",
+    "DMApp": "a frame for the DM app's screen (DMMapScreen), which carries the panels",
+    "Journal": "one scroll box, the journal",
+    "Tend": "one list, the choices",
+    "Count": "one field, the number",
+    "PartnerPick": "one list, the partners",
+    "DMMenu": "one list, the commands",
+    "DMForm": "one form: its fields in order, Tab between them",
+    "NameSave": "one field, the name",
+    "Talk": "one list, the choices",
+    "ViewModal": "the base of the dialogs' screens drawn from a presenter (each one's table is its presenter's)",
     "Replay": "the web replay viewer: it only steps through a log, nothing to focus",
     "ScenarioApp": "its screens carry the keys (ScenarioPickScreen); the slot screen has the slots only",
     "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
@@ -143,7 +154,9 @@ TABLES = {
     "Campaign": {"story": "s", "party": "p", "nextpane": "n"},
     "CampaignPick": {"tourlist": "c", "toursum": "s"},
     "WorldPick": {"tourlist": "w", "toursum": "s"},
-    "WorldApp": {"worldmap": "m", "party": "p", "worldlog": "l"},
+    "WorldMapScreen": {"worldmap": "m", "party": "p", "worldlog": "l"},
+    "WorldScreen": {"worldmap": "m", "party": "p", "worldlog": "l"},
+    "Trade": {"tradeleft": "a", "traderight": "b"},
     "PartyScreen": {"cands": "f", "crew": "p"},
     "Party": {"cands": "f", "crew": "p"},
     "RosterScreen": {"rosterlist": "l", "rostersummary": "d"},

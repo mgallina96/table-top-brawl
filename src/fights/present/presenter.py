@@ -191,7 +191,7 @@ class Presenter:
         """The component tree, from the state."""
         raise NotImplementedError
 
-    def handle(self, event: Event) -> bool:  # noqa: PLR0912  one case per kind of event
+    def handle(self, event: Event) -> bool:  # noqa: PLR0912, PLR0915  one case per kind of event
         """Answer `event`: whether it was taken (a Key with no binding of this presenter isn't)."""
         match event:
             case EV.Key(name):

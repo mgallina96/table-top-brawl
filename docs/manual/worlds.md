@@ -22,6 +22,11 @@ uv run fight --world "harbor county" --auto "Aida Grassi"
 
 First comes the party screen, as for a [campaign](campaigns.md#picking-the-party); then the world screen.
 
+A world plays in the browser too (`uv run fight --web --world NAME`, `--web --resume` of a chronicle's folder, or New
+world and Resume in the web start menu): the same screens, keys and saves, cell for cell. The save keys (`F5`, `F9`,
+`ctrl+s`, `ctrl+l`) work there as in the terminal: the page keeps the browser from reloading, saving the page or
+moving to the address bar ([The start menu in the browser](command-line.md#the-start-menu-in-the-browser)).
+
 ### The world screen
 
 ![Harbor County's world screen](images/world-screen.svg)

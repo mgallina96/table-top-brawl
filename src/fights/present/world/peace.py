@@ -36,7 +36,7 @@ from fights.present.world.place import PlaceFight
 from fights.present.world.trade import PartnerPick, Trade
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from fights.engine.events import Outcome
     from fights.present import events as PEV
@@ -133,6 +133,41 @@ class Talk(Presenter):
             self.ctx.pop(None)
 
 
+PEACE_ROWS: tuple[KY.Binding, ...] = (
+    KY.Binding(
+        "F", "pick_fight", "Pick a fight", tooltip="In peace: the whole action list; an attack starts the fight"
+    ),
+    KY.Binding(
+        "L",
+        "leave_place",
+        "Leave",
+        tooltip="In peace, a party fighter on an exit: the party leaves the place",
+        priority=True,
+    ),
+    KY.Binding("y", "talk", "Talk", tooltip="In peace: talk to the one next to the fighter with something to say"),
+    KY.Binding("T", "trade", "Trade", tooltip="In peace: trade with a companion or a non-hostile someone next to you"),
+    KY.Binding("Y", "next_party", "Next party fighter", show=False),
+    KY.Binding("F", "focus_pane('side')", "Fighters (in a fight)", show=False),  # F's own key outside peace
+    KY.Binding("T", "pick_target", "Choose the target from a list (in a fight)", show=False),  # T outside
+)
+
+
+def merged(base: Iterable[KY.Binding], more: Iterable[KY.Binding]) -> tuple[KY.Binding, ...]:
+    """`more` merged into `base` as Textual merges a subclass's BINDINGS: a key already bound keeps its place (the
+    new row first there), a new key goes at the end; the footer and the router then read them in Textual's order.
+    """  # noqa: D205  the summary is one sentence over two lines
+    out = list(base)
+    for b in more:
+        at = next((i for i, o in enumerate(out) if o.key == b.key), None)
+        if at is None:
+            out.append(b)
+        else:
+            while at + 1 < len(out) and out[at + 1].key == b.key and out[at + 1] in more:
+                at += 1  # after the rows of `more` already put there, in their order
+            out.insert(at if out[at] not in more else at + 1, b)
+    return tuple(out)
+
+
 class PeaceFight(PlaceFight):
     """The fight screen for a peaceful place of a world: the peace state, the fight that breaks out, the calm.
 
@@ -141,30 +176,7 @@ class PeaceFight(PlaceFight):
     it `F` focuses the fighters and `T` picks the target from a list, as on any fight screen.
     """
 
-    BINDINGS = KY.LiveBindings(
-        (
-            KY.Binding(
-                "F", "pick_fight", "Pick a fight", tooltip="In peace: the whole action list; an attack starts the fight"
-            ),
-            KY.Binding(
-                "L",
-                "leave_place",
-                "Leave",
-                tooltip="In peace, a party fighter on an exit: the party leaves the place",
-                priority=True,
-            ),
-            KY.Binding(
-                "y", "talk", "Talk", tooltip="In peace: talk to the one next to the fighter with something to say"
-            ),
-            KY.Binding(
-                "T", "trade", "Trade", tooltip="In peace: trade with a companion or a non-hostile someone next to you"
-            ),
-            KY.Binding("Y", "next_party", "Next party fighter", show=False),
-            KY.Binding("F", "focus_pane('side')", "Fighters (in a fight)", show=False),  # F's own key outside peace
-            KY.Binding("T", "pick_target", "Choose the target from a list (in a fight)", show=False),  # T outside
-            *PlaceFight.BINDINGS,
-        )
-    )
+    BINDINGS = KY.LiveBindings(merged(PlaceFight.BINDINGS, PEACE_ROWS))
     HELP_GROUP = PEACE_GROUP
 
     def __init__(self, *args: object, **kw: object) -> None:
@@ -819,7 +831,7 @@ class PeaceFight(PlaceFight):
         """The keys screen's groups: the peaceful place's keys after General, then the save keys."""
         groups = FightPresenter.key_rows(self)
         at = next((i + 1 for i, (name, _) in enumerate(groups) if name == "General"), 0)
-        groups.insert(at, (PEACE_GROUP, KY.binding_rows(type(self).BINDINGS[:PEACE_KEYS])))
+        groups.insert(at, (PEACE_GROUP, KY.binding_rows(PEACE_ROWS[:PEACE_KEYS])))
         return PS.with_saves(groups)
 
     def open_dialog(self, dialog: Presenter, done: Callable[[object], None]) -> None:

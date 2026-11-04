@@ -11,6 +11,7 @@ touched (a value the widget already has is never set back). `PresenterApp` runs 
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -283,10 +284,8 @@ class TextualContext:
 
             def post(value: object) -> None:
                 if not stopped():
-                    try:
+                    with contextlib.suppress(RuntimeError):  # the app is gone
                         host.app.call_from_thread(host.deliver, EV.WorkerProgress(name, value))
-                    except RuntimeError:  # the app is gone
-                        pass
 
             def work() -> object:
                 return call_worker(fn, post, stopped)
@@ -756,6 +755,10 @@ class PresenterHost:
         self.sync_header(new)
         self.last = new
         self.sync_focus()
+        live = tuple(b.action for b in self.presenter.BINDINGS)  # a presenter's live bindings (KY.LiveBindings)
+        if live != getattr(self, "live_bindings", live):
+            self.refresh_bindings()  # type: ignore[attr-defined]  # the footer asks check_action() again
+        self.live_bindings = live
 
     def sync_focus(self) -> None:
         """Focus the presenter's focused component when the widget focused is another.

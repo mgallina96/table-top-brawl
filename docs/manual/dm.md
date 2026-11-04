@@ -77,6 +77,10 @@ says "editing the world...". Once the world file is saved, the world screen read
 checks ([When the world changes](worlds.md#when-the-world-changes)): a place added shows up at once, and a map pulled
 from under the party sends it back to the start, with the reason in the log.
 
+In a browser tab the game can't wait: on Windows the editor opens in a console of its own; elsewhere the message line
+says "run `uv run editor --open world:<world>/<place>` in a terminal: the world is read again once saved" and the
+command is copied to the clipboard. Either way the world is read again once its file is saved.
+
 ## The DM app: a second terminal
 
 To run a world for players at the table, open the chronicle twice: the players' game in one terminal, the DM's in
@@ -101,6 +105,19 @@ timeline. The players can still save (`F5`, `ctrl+s`) but not load while the DM 
 table: ask them to load"); the DM app has `F5`, `F9`, `ctrl+s` and `ctrl+l` and loads in place, while the party is on
 the map ("the party is in a place: load when they are back on the map" otherwise). The players' world screen follows
 within a second, saying "The DM loaded a save.", and opens the place or the fight the save holds.
+
+The table works in a browser too, and mixed: the DM app serves on a server of its own, so the players' address never
+opens it.
+
+```bash
+uv run fight --web --lan --resume data/logs/2026-11-02_201500_chronicle   # the players, on any device
+uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle       # the DM, on another address and token
+```
+
+Each tab is a seat of its own on the chronicle, as each terminal is: a move in one tab is on the others of that server
+at once, and on another server's or a terminal's within a second. The DM app's heartbeat is kept while its tab is
+open: a closed tab frees the players' `D` a minute later, as a closed terminal does, a reload beats again at once,
+and stopping the DM's server (ctrl+c) removes it.
 
 ## fights-world
 

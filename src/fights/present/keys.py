@@ -22,7 +22,7 @@ from fights.present import events as EV
 from fights.present import kit as K
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from fights.present.presenter import Presenter
 
@@ -204,6 +204,18 @@ class LiveBindings:
             return self.rows
         live = obj.binding_live  # type: ignore[attr-defined]
         return tuple(b for b in self.rows if live(parse_action(b.action)[0]))
+
+    def __iter__(self) -> Iterator[Binding]:
+        """Every row (the descriptor read off a class's __dict__ is a table too)."""
+        return iter(self.rows)
+
+    def __len__(self) -> int:
+        """How many rows."""
+        return len(self.rows)
+
+    def __getitem__(self, k: int | slice) -> Binding | tuple[Binding, ...]:
+        """A row, or a slice of the rows."""
+        return self.rows[k]
 
 
 class Skip(Exception):  # noqa: N818  Textual's name for it is SkipAction

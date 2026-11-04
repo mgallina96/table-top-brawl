@@ -206,7 +206,7 @@ class WorldFlow(Program):
         return self.show(self.screen())  # type: ignore[return-value]
 
     def screen(self) -> Presenter | None:
-        """An encounter's fight, the place in progress, the world screen (the notice on it), or None: nothing to open."""
+        """An encounter's fight, the place in progress, the world screen (with the notice), or None: nothing to open."""
         chron, args = self.chron, self.args
         assert chron is not None  # noqa: S101  started by now
         if chron.is_encounter():  # a sleep's or a long turn's fight: never taken back, opened or gone on with
@@ -232,7 +232,10 @@ class WorldFlow(Program):
                 return self.show(None)
             try:
                 self.chron = W.Chronicle.start(
-                    chronicle_folder(self.args.logs), cur.record, value, seed=self.args.seed  # type: ignore[arg-type]
+                    chronicle_folder(self.args.logs),
+                    cur.record,
+                    value,
+                    seed=self.args.seed,  # type: ignore[arg-type]
                 )
                 set_auto(self.p, self.chron, self.args.auto)
             except SystemExit:

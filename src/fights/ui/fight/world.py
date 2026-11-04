@@ -27,13 +27,7 @@ from fights.present.world import screen as _screen
 from fights.present.world import text as _text
 from fights.present.campaign import Party
 from fights.present.world import loop as WL
-from fights.present.world.loop import (
-    chronicle_folder,
-    enter_command,
-    load_save,
-    set_auto,
-    unfinished,
-)
+from fights.present.world.loop import chronicle_folder, enter_command, load_save, set_auto, unfinished
 from fights.present.world.peace import PeaceFight
 from fights.present.world.place import PlaceFight, PlaceStep
 from fights.present.world.screen import DMWorld, WorldProgram, WorldScreen
@@ -83,7 +77,7 @@ class WorldMapScreen(F.ViewScreen):
             app.sub_title = presenter.sub_title  # type: ignore[attr-defined]
 
 
-class DMMapScreen(WorldMapScreen):
+class DMMapScreen(WorldMapScreen, inherit_bindings=False):
     """The DM app's screen (DMWorld) as Textual draws it."""
 
     PRESENTER = DMWorld

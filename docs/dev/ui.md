@@ -37,10 +37,11 @@ Behaviour is in `openspec/specs/fight-screen` (map drawing included) and `opensp
   `fights.present.campaign`, re-exported by `ui/fight/tournament.py` and `campaign.py`, whose apps are shells:
   `TournamentApp`, `PartyApp` and `CampaignApp` `PresenterApp`s (their screens `BracketScreen`, `PartyScreen`,
   `CampaignScreen`), `MatchApp` and `StepApp` `FightApp`s over `MatchFight` and `StepFight`. `play()` runs the flow
-  one app per screen (`presenter_host.run_flow()`). `StepApp` stays the base of the world's `PlaceApp` and `PeaceApp`
-  until `web-world`: `StepFight.HOOKS` (`record_step`, `party_fighter`, `note_control`) are hookable too, and
-  `forward_hooks()` gives `StepApp` their forwarders. MatchApp and StepApp define no hook any more; `web-world` turns
-  the last subclass apps into presenters and drops the layer.
+  one app per screen (`presenter_host.run_flow()`). `StepApp` is the base of the world's `PlaceApp` and `PeaceApp`,
+  shells over `PlaceFight` and `PeaceFight` (`fights.present.world`): no subclass app defines a FightLogic override
+  any more, so the presenter's hooks are FightApp's dialogs alone. The world screen, the DM app and the world's
+  dialogs are presenters too (`WorldApp`, `DMApp`: `PresenterApp`s), and `play()` runs `WorldFlow` one app per
+  screen.
 - **The map, the log and the strip are in panes**: the border, its title and the focus colour are the pane's
   (`#mappane`, `#logpane`, `#strippane`), the widget inside (`#map`, `#log`, `#strip`) has none; a test that measures
   or clicks "inside the border" goes through the pane. The map's state is the presenter's `MapState`

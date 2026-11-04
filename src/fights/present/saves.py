@@ -2,8 +2,9 @@
 
 `LoadSaves` lists a chronicle's saves (SV.list_saves()): Enter asks and pops with the save's id (the caller loads
 it), `d` asks and deletes a named save, Esc pops with None; `refusal` says why loading is refused now (the DM is at
-the table). `Sure` asks a question: `y` pops with True, `n` or Esc with False. `NameSave` asks a named save's name; `SaveKeys` is the save
-keys' mixin of the world screen and a chronicle's places (F5, F9, ctrl+s, ctrl+l: `SAVE_BINDINGS`).
+the table). `Sure` asks a question: `y` pops with True, `n` or Esc with False. `NameSave` asks a named save's
+name; `SaveKeys` is the save keys' mixin of the world screen and a chronicle's places (F5, F9, ctrl+s, ctrl+l:
+`SAVE_BINDINGS`).
 """
 
 from __future__ import annotations

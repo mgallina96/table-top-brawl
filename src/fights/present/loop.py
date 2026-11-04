@@ -4,10 +4,10 @@ In the terminal `fights.ui.fight.start.menu()` runs one app after another. A bro
 `PlayLoop` is that loop as a program: it opens on the start menu (StartMenu's home); when the menu exits with a
 `Choice`, the host asks `next(choice)` for what follows: a new fight (its setup, then its map picker and placement,
 which the fight presenter opens itself), the scenario picker (then, once its slots are filled, the scenario's fight)
-or a fight folder's resume; a tournament, a campaign or a world (new, or a folder resumed) is a flow of its own
-(`TournamentFlow`, `CampaignFlow`, `WorldFlow`), which the loop hands over to until it gives None. When that ends (the fight's
-ctrl+q, a run quit, or a setup error) the menu comes back with its resume list read again and the error, if any, on
-its message line, as `menu()` shows it. Since web-world nothing of the menu is refused.
+or a fight folder's resume; a tournament, a campaign or a world (new, or a folder resumed) is a flow of its
+own (`TournamentFlow`, `CampaignFlow`, `WorldFlow`), which the loop hands over to until it gives None. When that ends
+(the fight's ctrl+q, a run quit, or a setup error) the menu comes back with its resume list read again and the
+error, if any, on its message line, as `menu()` shows it. Since web-world nothing of the menu is refused.
 """
 
 from __future__ import annotations

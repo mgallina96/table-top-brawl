@@ -242,3 +242,25 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   Pitfalls: `Presenter.selected` is the selection lists' dict (a method named `selected()` shadows it); Textual reads
   a Static's own Text style colour names as CSS colours (`red` is #ff0000, a span's `red` the ANSI theme's); a
   focused option list's own `left` / `right` (its ScrollView's) shadow the screen's in the footer.
+- `web-world` (wave 5b): `fights.present.world` (`text.py` the drawing helpers moved from `ui/fight/world.py`,
+  `screen.py` `WorldScreen`, `DMWorld`, `WorldProgram`, `DMProgram`, `screens.py` `Journal` and `Tend`, `trade.py`
+  `Trade`, `Count`, `PartnerPick`, `dm.py` `DMMenu` and `DMForm`, `place.py` `PlaceStep` and `PlaceFight`,
+  `peace.py` `PeaceFight` and `Talk`, `loop.py` `WorldFlow`, the world's loop both front ends run), and in
+  `fights.present.saves` `NameSave` and the save keys' mixin `SaveKeys` (`SAVE_BINDINGS`, `with_saves()`). Kit and
+  context: a focusable `Static` (`can_focus`) with its own `bindings` (the world map's arrows: `keys.scoped_binding()`
+  reads a static's as a pane's; the adapter draws it as a generated `Static` class, `static_class()`),
+  `KY.LiveBindings` and `Presenter.binding_live(action)` (an instance's BINDINGS are the live rows, so the router,
+  the footer, the keys screen and the adapter's check_action() follow the DM view's `M`, `R`, `E` and peace's keys),
+  `Submitted` (Enter in a text field; the default `on_submitted()` runs the presenter's Enter binding, as before),
+  `FilesChanged` with `ctx.watch()` / `ctx.unwatch()` (`fights.present.watch.Watches`: the adapter looks every
+  `REFRESH` second on the app's interval, so `ManualTimers` holds it; the harness after every key and advance),
+  `Attached` (the web host's tabs), `ctx.launch(argv)` (True: waited, False: started in a console of its own, None:
+  nothing started), and progress workers given `stopped()` as a second argument (`watch.call_worker()`; a newer
+  worker of the name, or the screen gone). Textual's side: `WorldApp`, `DMApp` are `PresenterApp`s over the world
+  presenters (`WorldMapScreen`, `DMMapScreen`), `PlaceApp` and `PeaceApp` `StepApp`s over `PlaceFight` and
+  `PeaceFight`; the dialogs' screens are `F.ViewModal` subclasses registered in `F.DRAWN` (`F.drawn_screen()`, read
+  by the apps' `screen_of()`), built from a presenter or its arguments as the native screens were. `PeaceApp` keeps
+  Textual wrappers for its peace keys and the save keys (`FSV.FightSaves`) that step aside while a dialog is up: an
+  app-level Textual binding fires under a modal screen, which no presenter host does. The world's apps define no
+  FightLogic override any more, so the hooks left are FightApp's dialogs; `HOOKS` and `FIGHT_STATE` themselves stay
+  (see the change's design notes).

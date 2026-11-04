@@ -201,8 +201,11 @@ class WorldScreen(PS.SaveKeys, Presenter):
         right = K.Column(
             K.Pane(
                 title=chron.world["name"],
-                body=(K.Static(TX.info_text(chron, dm=self.dm, cursor=self.cursor, look=self.cursor_look()),
-                               id="worldinfotext"),),
+                body=(
+                    K.Static(
+                        TX.info_text(chron, dm=self.dm, cursor=self.cursor, look=self.cursor_look()), id="worldinfotext"
+                    ),
+                ),
                 id="worldinfo",
                 style=PANE,
             ),
