@@ -22,7 +22,20 @@ def play(grid, chars, turns: int, sides=None):
         r = AI.suggest(c, chars, ENV, sides, grid=grid)[0]
         use_grid(c.session, grid)
         c.session.set_sides(sides)
-        c.session.resolve(R.Command(actor=c, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to"), away=r.get("away"), land=r.get("land")), rng)
+        c.session.resolve(
+            R.Command(
+                actor=c,
+                action=r["action"],
+                target=r["target"],
+                object=r["object"],
+                others=chars,
+                compel_target=r["compel_target"],
+                to=r.get("to"),
+                away=r.get("away"),
+                land=r.get("land"),
+            ),
+            rng,
+        )
         R.cleanup_scene(chars)
         if R.steps_to(grid, R.position(a), R.position(b)) <= 2:
             return t // 2 + 1
@@ -67,11 +80,13 @@ def test_someone_who_wants_out_walks_the_path_to_the_exit(make_char, tmp_path):
     R.place_scene(a, (10, 10), [b], grid)
     R.place_scene(b, (1, 1), [a], grid)
     R.want_to_yield(a, Events())
-    walks = [m for m in AI.moves(a, [a, b], R.all_actions(a), ENV, [a, b], grid=grid)
-             if m.action["id"] == "wait" and any("exit" in label for label, _ in m.extra)]
+    walks = [
+        m
+        for m in AI.moves(a, [a, b], R.all_actions(a), ENV, [a, b], grid=grid)
+        if m.action["id"] == "wait" and any("exit" in label for label, _ in m.extra)
+    ]
     assert walks
     d = walks[0].to
     here, there = R.steps_to(grid, (10, 10), (10, 19)), R.steps_to(grid, d, (10, 19))
     assert there < here  # closer by the way round the wall, not straight at it
     assert here - there == R.speed(a)  # a whole move's worth along the way round, not a step wasted on the wall
-

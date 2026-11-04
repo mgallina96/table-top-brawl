@@ -18,17 +18,6 @@ from test_editor import data, mirror  # noqa: F401  the fixture
 from test_editor_presenter import action_node, editor, fewer_sims  # noqa: F401  (autouse)
 
 
-def test_new_tournament_not_here_yet(data):
-    """web-editor, "New scenario not here yet" (a tournament now: scenarios are in): ctrl+n on the Tournaments group
-    notifies; the tournaments are the same."""
-    h = editor(data)
-    before = list(h.presenter.model.tournaments)
-    h.tree_to("tree", TR.group_id("tournament"))
-    h.press("ctrl+n")
-    assert ("New tournament isn't in the web version yet: run `uv run editor` for it", "warning") in h.notifications
-    assert h.presenter.model.tournaments == before
-
-
 def test_a_map_moved_in_the_browser(data):
     """web-editor, "A map moved in the browser": Folder `city` on Maps, Night Alley moved there, saved; the
     scenario that named `alley.json` names `city/alley.json`."""
@@ -140,7 +129,12 @@ print(sorted(n for n in sys.modules if n == "textual" or n.startswith("textual."
 def test_a_fresh_interpreter_edits_a_record(data):
     """web-editor, "A fresh interpreter edits a record": the haymaker's cost saved as 4, no textual module loaded."""
     out = subprocess.run(
-        [sys.executable, "-c", FRESH, str(data)], capture_output=True, text=True, cwd=paths.ROOT, check=True, timeout=120
+        [sys.executable, "-c", FRESH, str(data)],
+        capture_output=True,
+        text=True,
+        cwd=paths.ROOT,
+        check=True,
+        timeout=120,
     )
     cost, mods = out.stdout.strip().splitlines()[-2:]
     assert cost == "4" and mods == "[]", out.stdout

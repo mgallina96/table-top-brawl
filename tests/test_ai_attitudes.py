@@ -47,8 +47,10 @@ def mv(a, target, aim=None):
 
 
 def flee(c, frm, scene):
-    return c.session.act(R.Command(actor=c, action=act(c, "flee"), target=frm, others=scene, env=ENV),
-                         ScriptedDice({"attack": 9, "defense": 2}))
+    return c.session.act(
+        R.Command(actor=c, action=act(c, "flee"), target=frm, others=scene, env=ENV),
+        ScriptedDice({"attack": 9, "defense": 2}),
+    )
 
 
 def all_moves(actor, scene, **kw):
@@ -65,8 +67,10 @@ class TestAttitudeOf:
         assert AI.attitude_of(a) == "aggressive" and AI.attitude_of(a, {}) == "aggressive"
 
         def ranked(**kw):
-            return [(r["action"]["id"], (r["target"] or {}).get("name"), r["to"], round(r["score"], 6))
-                    for r in AI.suggest(a, [a, b], ENV, **kw)]
+            return [
+                (r["action"]["id"], (r["target"] or {}).get("name"), r["to"], round(r["score"], 6))
+                for r in AI.suggest(a, [a, b], ENV, **kw)
+            ]
 
         now = ranked(attitudes={})
         with AI.all_aggressive():  # what the AI did before attitudes: everyone plays aggressive
@@ -127,16 +131,20 @@ class TestPassive:
         man, b = make_char("Man", attitude="passive"), make_char("B")
         put([man, b], (1, 4), (2, 4))
         man.session.set_status(man, {**man.status, "conditions": {"cornered": None}})
-        out = (b.session.resolve(R.Command(actor=b, action=act(b, "jab"), target=man, others=()),
-                                    ScriptedDice({"attack": 9, "defense": 2, "damage": 1})))
+        out = b.session.resolve(
+            R.Command(actor=b, action=act(b, "jab"), target=man, others=()),
+            ScriptedDice({"attack": 9, "defense": 2, "damage": 1}),
+        )
         assert out.of(EV.WantsToYield, who="Man")  # no nerve die was asked for (ScriptedDice would fail)
         assert (R.compulsion(man) or {}).get("yield")
 
     def test_hit_in_the_open_is_no_yield(self, make_char):
         man, b = make_char("Man", attitude="passive"), make_char("B")
         put([man, b], (4, 4), (5, 4))
-        out = (b.session.resolve(R.Command(actor=b, action=act(b, "jab"), target=man, others=()),
-                                    ScriptedDice({"attack": 9, "defense": 2, "damage": 1})))
+        out = b.session.resolve(
+            R.Command(actor=b, action=act(b, "jab"), target=man, others=()),
+            ScriptedDice({"attack": 9, "defense": 2, "damage": 1}),
+        )
         assert not out.of(EV.WantsToYield) and R.compulsion(man) is None
 
 
@@ -163,8 +171,15 @@ class TestAvoiding:
     def test_on_a_map_with_no_exit_the_safest_cell(self, make_char, tmp_path):
         woman, thug = make_char("Woman", attitude="avoiding"), make_char("Thug")
         path = tmp_path / "box.json"
-        path.write_text(json.dumps({"name": "Box", "rows": ["#######", "#.....#", "#.....#", "#######"],
-                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        path.write_text(
+            json.dumps(
+                {
+                    "name": "Box",
+                    "rows": ["#######", "#.....#", "#.....#", "#######"],
+                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}},
+                }
+            )
+        )
         g = R.load_map(str(path))
         use_grid(woman.session, g)
         for c, cell in ((woman, (2, 1)), (thug, (1, 1))):
@@ -190,8 +205,12 @@ class TestDefensive:
         put([d, e], (2, 4), (6, 4))
         bottle = next(o for o in R.common_objects() if o["name"] == "beer bottle")
         e.session.set_status(e, {**e.status, "holding": dict(bottle)})
-        out = e.session.resolve(R.Command(actor=e, action=act(e, "throw_object"), target=d, object=e.status["holding"],
-                                          others=[d, e], env=ENV), ScriptedDice({"attack": 2, "defense": 9}))
+        out = e.session.resolve(
+            R.Command(
+                actor=e, action=act(e, "throw_object"), target=d, object=e.status["holding"], others=[d, e], env=ENV
+            ),
+            ScriptedDice({"attack": 2, "defense": 9}),
+        )
         assert out.has(EV.Attacked) and R.provoked_by(d) == ["E"]
         opts = all_moves(d, [d, e])
         assert any(R.dist_to_cell(e, end_of(m, d)) < 4 or (m.target is e and AI.Q.closing(m.action)) for m in opts)
@@ -229,7 +248,10 @@ class TestFollow:
         assert AI.suggest(woman, [woman, hero, thug], ENV)[0]["action"]["id"] == "flee"
 
     def test_nobody_to_follow(self, make_char):
-        woman, friend = make_char("Woman", attitude="follow", side="good"), make_char("F", side="good", attitude="passive")
+        woman, friend = (
+            make_char("Woman", attitude="follow", side="good"),
+            make_char("F", side="good", attitude="passive"),
+        )
         thug = make_char("Thug")
         put([woman, friend, thug], (4, 4), (6, 6), (4, 1))
         scene = [woman, friend, thug]
@@ -245,12 +267,14 @@ class TestProvokedBy:
     def test_a_miss_still_counts(self, make_char):
         a, b = make_char("a"), make_char("b")
         put([a, b], (4, 4), (5, 4))
-        out = a.session.resolve(R.Command(actor=a, action=act(a, "jab"), target=b, others=()),
-                                ScriptedDice({"attack": 1, "defense": 9}))
+        out = a.session.resolve(
+            R.Command(actor=a, action=act(a, "jab"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 9})
+        )
         assert out.of(EV.Attacked)[0].result == "miss"
         assert R.provoked_by(b) == ["a"] and R.provoked_by(a) == []
-        a.session.resolve(R.Command(actor=a, action=act(a, "jab"), target=b, others=()),
-                          ScriptedDice({"attack": 1, "defense": 9}))
+        a.session.resolve(
+            R.Command(actor=a, action=act(a, "jab"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 9})
+        )
         assert R.provoked_by(b) == ["a"]  # no repeats
 
     def test_a_trap_is_no_grudge(self, make_char, fight, tmp_path):
@@ -258,15 +282,19 @@ class TestProvokedBy:
         (trap,) = spawn_creature(fight, "blade_trap", tmp_path / "den")
         put([b, trap], (4, 5), (5, 5))
         swing = next(a for a in trap["actions"] if a["id"] == "swing")
-        out = trap.session.resolve(R.Command(actor=trap, action=swing, target=b, others=()),
-                                   ScriptedDice({"attack": 9, "defense": 2, "damage": 1}))
+        out = trap.session.resolve(
+            R.Command(actor=trap, action=swing, target=b, others=()),
+            ScriptedDice({"attack": 9, "defense": 2, "damage": 1}),
+        )
         assert out.has(EV.Attacked) and R.provoked_by(b) == []
 
     def test_a_replay_rebuilds_it(self, make_char, fight):
         a, b = make_char("A"), make_char("B")
         put([a, b], (4, 4), (5, 4))
-        a.session.act(R.Command(actor=a, action=act(a, "jab"), target=b, others=[a, b], env=ENV),
-                      ScriptedDice({"attack": 1, "defense": 9}))
+        a.session.act(
+            R.Command(actor=a, action=act(a, "jab"), target=b, others=[a, b], env=ENV),
+            ScriptedDice({"attack": 1, "defense": 9}),
+        )
         assert R.provoked_by(b) == ["A"]
         again = SS.replay(fight.folder)
         assert again.state.fighters["B"]["provoked_by"] == ["A"]
@@ -304,8 +332,14 @@ class TestHarmlessFoesLast:
 
         def spy(actor, a, target, *args, **kw):
             if R.fid(actor) == "Man":
-                seen.append((a["id"], AI.harmful(mv(a, target, aim=kw.get("aim")), actor, [actor, target]
-                                                 if target is not None else [actor])))
+                seen.append(
+                    (
+                        a["id"],
+                        AI.harmful(
+                            mv(a, target, aim=kw.get("aim")), actor, [actor, target] if target is not None else [actor]
+                        ),
+                    )
+                )
             return real(actor, a, target, *args, **kw)
 
         monkeypatch.setattr(R, "resolve_scene", spy)

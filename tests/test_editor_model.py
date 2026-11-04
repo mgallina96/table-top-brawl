@@ -64,7 +64,8 @@ def defined_in(new) -> list[str]:
 
 def test_the_map_side_names_are_re_exported():
     """web-editor-maps: every name of the maps' and tilesets' model is the same object where it was (maps.py,
-    legend.py, tiles.py; layers.py whole)."""
+    legend.py, tiles.py; layers.py whole).
+    """
     from fights.present.editor import layers as PLY
     from fights.present.editor import maps as PMP
 
@@ -75,6 +76,52 @@ def test_the_map_side_names_are_re_exported():
     assert missing == []
     ui_layers = importlib.import_module("fights.ui.editor.layers")
     assert [n for n in defined_in(PLY) if getattr(ui_layers, n, None) is not getattr(PLY, n)] == []
+
+
+def test_the_campaign_names_are_re_exported():
+    """web-editor-scenarios: every name of the campaign form's model is the same object in ui/editor/campaigns.py,
+    which holds no Textual widget any more.
+    """
+    from fights.present.editor import campaigns as PCM
+
+    ui = importlib.import_module("fights.ui.editor.campaigns")
+    names = defined_in(PCM)
+    assert len(names) > 20
+    assert [n for n in names if getattr(ui, n, None) is not getattr(PCM, n)] == []
+    assert not any(getattr(v, "__module__", "").startswith("textual") for v in vars(ui).values())
+
+
+def test_the_tournament_names_are_re_exported():
+    """web-editor-scenarios: every name of the tournament form's model is the same object where it was."""
+    from fights.present.editor import tournaments as PTN
+    from fights.ui.editor import tournaments as UTN
+
+    names = defined_in(PTN)
+    assert len(names) > 20
+    assert [n for n in names if getattr(UTN, n, None) is not getattr(PTN, n)] == []
+
+
+@pytest.mark.parametrize(
+    ("new", "old"),
+    [
+        ("worlds", "worlds"),
+        ("world_placer", "world_placer"),
+        ("groups", "world_groups"),
+        ("arcs", "world_arcs"),
+        ("npcs", "npcs"),
+        ("mappick", "mappick"),
+    ],
+)
+def test_the_world_names_are_re_exported(new, old):
+    """web-editor-scenarios: every name of the world form's model (the world, its placer's drawing, the groups,
+    the stories, the people, the map picker) is the same object where it was; no Textual widget is left there.
+    """
+    model = importlib.import_module(f"fights.present.editor.{new}")
+    ui = importlib.import_module(f"fights.ui.editor.{old}")
+    names = [n for n in defined_in(model) if n != "MapPickPresenter" or old == "mappick"]
+    assert names
+    assert [n for n in names if getattr(ui, n, None) is not getattr(model, n)] == []
+    assert not any(getattr(v, "__module__", "").startswith("textual") for v in vars(ui).values())
 
 
 def test_the_folder_helpers_are_re_exported():
@@ -129,7 +176,8 @@ def every_record() -> list[tuple[str, dict]]:
 
 def test_loading_any_record_reads_back_unchanged():
     """Scenario "Browsing changes nothing", in the codec: each field of each record, shown then read back, is its
-    canonical value (what the form compares to before it marks anything)."""
+    canonical value (what the form compares to before it marks anything).
+    """
     templates = R.common_objects()
     records = every_record()
     kinds = {form for form, _ in records}
@@ -238,7 +286,8 @@ def test_steps_go_where_the_engine_plays_them():
 
 def test_no_margin_on_a_miss_in_the_model():
     """Scenario "No margin on a miss", in the blocks' rule: the miss list's condition has no margin row, the hit
-    list's shows its 3."""
+    list's shows its 3.
+    """
     haymaker = common_action("haymaker")
     rolled = PS.rolled(haymaker)
     assert rolled
@@ -322,7 +371,8 @@ print(json.dumps([next(a["cost"] for a in saved["actions"] if a["id"] == "haymak
 
 def test_a_fresh_interpreter_edits_a_record(tmp_path):
     """Scenario "A fresh interpreter edits a record", up to the model: the haymaker's cost set to 4 through the
-    codec and its common file written, with no textual module loaded."""
+    codec and its common file written, with no textual module loaded.
+    """
     out = subprocess.run(
         [sys.executable, "-c", EDIT, str(tmp_path / "common.json")],
         capture_output=True,
@@ -379,7 +429,8 @@ def test_an_edit_is_unsaved_and_its_error_blocks_the_save():
 
 def test_the_model_saves_without_the_app(tmp_path):
     """save() writes the changed common file (and its mirror), removes a deleted sheet's file, and leaves nothing
-    unsaved; a map's saved file is forgotten through the hook."""
+    unsaved; a map's saved file is forgotten through the hook.
+    """
     import shutil
 
     common, fighters, maps = tmp_path / "common", tmp_path / "fighters", tmp_path / "maps"
@@ -388,9 +439,20 @@ def test_the_model_saves_without_the_app(tmp_path):
     shutil.copytree(R.MAPS_PATH, maps)
     mirror = tmp_path / "refs" / "common_actions"
     mirror.mkdir(parents=True)
-    m = PM.EditorModel(common, R.COMMON_CREATURES_PATH, fighters, mirror, maps, scenarios=None,
-                       objects=R.COMMON_OBJECTS_PATH, tilesets=T.TILES_PATH, logs=None, tournaments=None,
-                       campaigns=None, worlds=None)
+    m = PM.EditorModel(
+        common,
+        R.COMMON_CREATURES_PATH,
+        fighters,
+        mirror,
+        maps,
+        scenarios=None,
+        objects=R.COMMON_OBJECTS_PATH,
+        tilesets=T.TILES_PATH,
+        logs=None,
+        tournaments=None,
+        campaigns=None,
+        worlds=None,
+    )
     forgotten = []
     m.saving = PM.SaveHooks(forget_map=forgotten.append)
     o = next(o for o in m.owners if o.scope == "common" and any(a.get("id") == "haymaker" for a in o.actions))
@@ -410,15 +472,26 @@ def test_the_model_saves_without_the_app(tmp_path):
     assert m.unsaved() == set() and m.trash == []
 
 
-def test_the_other_kinds_lint_through_their_hooks():
+def test_the_map_side_lints_on_the_model(monkeypatch):
+    """web-editor-scenarios 2.3: a scenario's, tournament's, campaign's and world's errors block a save from the
+    model's own lint (fights.present.editor's module of each kind); a hook for them is unused.
+    """
+    from fights.present.editor import campaigns as CPM  # noqa: PLC0415
+    from fights.present.editor import scenarios as SCM  # noqa: PLC0415
+    from fights.present.editor import tournaments as TNM  # noqa: PLC0415
+    from fights.present.editor import worlds as WDM  # noqa: PLC0415
+
     m = model()
-    doc = m.scenarios[0]
-    doc.source.dirty = True
+    docs = [m.scenarios[0], m.tournaments[0], m.campaigns[0], m.worlds[0]]
     linted = []
-    m.lint_hooks["scenarios"] = lambda d: (linted.append(d), (["no exit"], []))[1]
-    assert m.blocking_errors() == [f"{doc.label}: no exit"]
-    assert linted == [doc]
-    assert doc.source.rel in m.unsaved()
+    for mod, name in ((SCM, "scenario"), (TNM, "tournament"), (CPM, "campaign"), (WDM, "world")):
+        monkeypatch.setattr(mod, f"{name}_problems", lambda _m, d: (linted.append(d), (["no exit"], []))[1])
+    for doc in docs:
+        doc.source.dirty = True
+    m.lint_hooks["scenarios"] = lambda d: (["from a hook"], [])
+    assert m.blocking_errors() == [f"{doc.label}: no exit" for doc in docs]
+    assert linted == docs
+    assert docs[0].source.rel in m.unsaved()
 
 
 def test_maps_and_tilesets_lint_on_the_model():
@@ -467,8 +540,9 @@ def test_a_scenarios_presets_are_the_models_sheets():
     assert m.preset_owner(doc, raw) is sheet
     assert m.preset_owner(doc, "no_such_sheet.json") is None
     key = sheet.source.path.resolve()
-    names = m.scenarios_naming(lambda d, e: (o := m.preset_owner(d, e.get("sheet"))) is not None
-                               and o.source.path.resolve() == key)
+    names = m.scenarios_naming(
+        lambda d, e: (o := m.preset_owner(d, e.get("sheet"))) is not None and o.source.path.resolve() == key
+    )
     assert names == [doc.name]
 
 

@@ -23,14 +23,27 @@ BAR = paths.DATA / "maps" / "bar.json"
 
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 TABLE = {"name": "a table", "tags": [], "blocks": True, "cost": 2}
-CHAIRS = {"name": "the chairs", "tags": [], "cost": 2, "effects": [
-    {"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "trips over a chair"}]}
-GLASS = {"name": "broken glass", "tags": [], "effects": [
-    {"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}]}
+CHAIRS = {
+    "name": "the chairs",
+    "tags": [],
+    "cost": 2,
+    "effects": [
+        {"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "trips over a chair"}
+    ],
+}
+GLASS = {
+    "name": "broken glass",
+    "tags": [],
+    "effects": [{"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}],
+}
 CROWD = {"name": "a crowd", "tags": [], "cost": 2, "opaque": True}
 WINDOW = {"name": "a window", "tags": ["wall"], "blocks": True, "opaque": False}
-FIRE = {"name": "the fireplace", "tags": ["wall"], "blocks": True, "effects": [
-    {"when": "shoved", "damage": "1d6", "text": "is shoved against the fireplace"}]}
+FIRE = {
+    "name": "the fireplace",
+    "tags": ["wall"],
+    "blocks": True,
+    "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved against the fireplace"}],
+}
 EMBERS = {"name": "the embers", "tags": [], "effects": [{"when": "stay", "damage": "1d4"}]}
 
 
@@ -75,7 +88,10 @@ class TestCost:
         assert cells[(4, 2)] == 2  # round it (two diagonal steps) is as cheap as over it (2 + 1 = 3): cheapest wins
         assert (3, 2) not in cells
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("wait"), others=[a], to=(3, 2), env=set())) == "can't reach 3,2: blocked"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("wait"), others=[a], to=(3, 2), env=set()))
+            == "can't reach 3,2: blocked"
+        )
 
     def test_over_the_table_in_a_corridor(self, make_char, tmp_path):
         g = room(tmp_path, ["#######", "#..T..#", "#######"], T=TABLE)
@@ -85,7 +101,10 @@ class TestCost:
         assert R.move_path(a, (4, 1), [a], g) == [(3, 1), (4, 1)]
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(4, 1)), ScriptedDice()))
-        assert R.position(a) == (4, 1) and (ev.out.first(EV.Moved).how, ev.out.first(EV.Moved).feature) == ("climb", "a table")
+        assert R.position(a) == (4, 1) and (ev.out.first(EV.Moved).how, ev.out.first(EV.Moved).feature) == (
+            "climb",
+            "a table",
+        )
         assert ev["summary"].startswith("A climbs over a table.")
 
     def test_no_corner_cut_between_a_table_and_a_wall(self, make_char, tmp_path):
@@ -126,6 +145,7 @@ class TestCost:
 
     def test_bar_regions_are_one(self):
         from fights.engine import balance as B
+
         g = R.load_map(str(BAR))
         assert len(B.map_regions(g)) == 1
 
@@ -143,7 +163,9 @@ class TestCost:
         put(g, (a, (1, 1)), (b, (2, 1)))
         shove = tweak(common("shove"), "push", cells=2)
         use_grid(a.session, g)
-        a.session.resolve(R.Command(actor=a, action=shove, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
+        a.session.resolve(
+            R.Command(actor=a, action=shove, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5})
+        )
         assert R.position(b) == (4, 1)
 
     def test_push_stops_before_a_table(self, make_char, tmp_path):
@@ -151,7 +173,12 @@ class TestCost:
         a, b = make_char("A"), make_char("B")
         put(g, (a, (1, 1)), (b, (2, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 5}),
+            )
+        )
         assert R.position(b) == (2, 1) and ev["push_blocked"] == 1 and "against" not in ev  # no wall tag
 
 
@@ -176,22 +203,38 @@ class TestSight:
         holding(a, "throwable", "light")
         assert not R.sees((3, 2), (7, 2), g)
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b], env=set())) == "can't see Dario"
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b], env=set())
+            )
+            == "can't see Dario"
+        )
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("taunt"), target=b, others=[a, b], env=set())) == "can't see Dario"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("taunt"), target=b, others=[a, b], env=set()))
+            == "can't see Dario"
+        )
 
     def test_through_the_window(self, make_char, tmp_path):
         g, a, b = self.scene(make_char, tmp_path, WINDOW)
         holding(a, "throwable", "light")
         assert R.sees((3, 2), (7, 2), g) and R.blocking(g, (5, 2))
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b], env=set())) is None
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b], env=set())
+            )
+            is None
+        )
 
     def test_the_crowd_hides(self, make_char, tmp_path):
         g, a, b = self.scene(make_char, tmp_path, CROWD)
         holding(a, "ranged")
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("shoot"), target=b, others=[a, b], env=set())) == "can't see Dario"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("shoot"), target=b, others=[a, b], env=set()))
+            == "can't see Dario"
+        )
         c = make_char("C", speed=4)
         put(g, (c, (4, 1)))
         assert (5, 2) in R.reachable(c, [a, b, c], g)  # walking through it is fine
@@ -200,7 +243,13 @@ class TestSight:
         g, a, b = self.scene(make_char, tmp_path, WALL)
         holding(a, "ranged")
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("shoot"), target=b, others=[a, b], to=(3, 1), env=set())) is None
+        assert (
+            R.why_not(
+                a.session.state,
+                R.Command(actor=a, action=common("shoot"), target=b, others=[a, b], to=(3, 1), env=set()),
+            )
+            is None
+        )
         assert R.sees((3, 1), (7, 2), g)
 
     def test_neighbours_always_see(self, make_char, tmp_path):
@@ -230,7 +279,12 @@ class TestSight:
     def test_running_round_the_wall_is_not_checked(self, make_char, tmp_path):
         g, a, b = self.scene(make_char, tmp_path, WALL)
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], env=set())) is None
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], env=set())
+            )
+            is None
+        )
 
     def test_jab_and_closing_actions_are_not_checked(self, make_char, tmp_path):
         g = room(tmp_path, ["#######", "#.....#", "#..#..#", "#.....#", "#######"])
@@ -238,7 +292,10 @@ class TestSight:
         put(g, (a, (2, 2)), (b, (4, 2)))
         assert not R.sees((2, 2), (4, 2), g)
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("tackle"), target=b, others=[a, b], env=set())) is None  # steps in first
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("tackle"), target=b, others=[a, b], env=set()))
+            is None
+        )  # steps in first
         assert R.sight_problem(common("jab"), a, b, g) == "can't see B"  # what it would say from 2 cells
 
 
@@ -252,7 +309,10 @@ class TestEffects:
         put(g, (a, (1, 1)), (b, (5, 1)))
         jab = common("jab")
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 1), env=set())) is None  # judged standing there
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 1), env=set()))
+            is None
+        )  # judged standing there
         rng = ScriptedDice({"cell_check": 1})  # the chair's check d10, as she steps on it: no jab dice
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 1)), rng))
@@ -260,12 +320,25 @@ class TestEffects:
         assert ev["result"] == "interrupted" and ev["attack_roll"] is None and ev["damage"] == 0
         assert R.st(b)["hp"] == 20 and R.has(a, "prone") and R.position(a) == (2, 1)
         assert R.st(a)["stamina"] == 6  # 5 + 1, the jab's cost not paid
-        assert ev["interrupted"] == {"at": [2, 1], "feature": "the chairs", "text": "trips over a chair",
-                                     "during": "move"}
-        assert ev["terrain"] == [{"name": "Aida", "feature": "the chairs", "when": "enter",
-                                  "check": {"roll": 5, "need": 6, "ok": False, "parts": [["d10", 1], ["AGI", 4]]},
-                                  "conditions": ["prone"], "damage": 0, "text": "trips over a chair", "at": [2, 1],
-                                  "during": "move"}]
+        assert ev["interrupted"] == {
+            "at": [2, 1],
+            "feature": "the chairs",
+            "text": "trips over a chair",
+            "during": "move",
+        }
+        assert ev["terrain"] == [
+            {
+                "name": "Aida",
+                "feature": "the chairs",
+                "when": "enter",
+                "check": {"roll": 5, "need": 6, "ok": False, "parts": [["d10", 1], ["AGI", 4]]},
+                "conditions": ["prone"],
+                "damage": 0,
+                "text": "trips over a chair",
+                "at": [2, 1],
+                "during": "move",
+            }
+        ]
         assert "Aida: jab" not in ev["summary"]
         assert "Aida trips over a chair. The jab never comes." in ev["summary"]
         assert "Aida stopped on 2,1 by the chairs; jab not taken" in ev["beat"]
@@ -275,8 +348,17 @@ class TestEffects:
         a, b = make_char("Aida", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (4, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(3, 1)), ScriptedDice({"cell_check": 1})))
-        assert not R.has(a, "prone") and ev["terrain"][0]["check"] == {"roll": 6, "need": 6, "ok": True, "parts": [["d10", 1], ["AGI", 5]]}
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("wait"), others=[a, b], to=(3, 1)), ScriptedDice({"cell_check": 1})
+            )
+        )
+        assert not R.has(a, "prone") and ev["terrain"][0]["check"] == {
+            "roll": 6,
+            "need": 6,
+            "ok": True,
+            "parts": [["d10", 1], ["AGI", 5]],
+        }
         assert "trips" not in ev["summary"]
 
     def test_the_dice_order(self, make_char, tmp_path):
@@ -284,7 +366,9 @@ class TestEffects:
         g = room(tmp_path, ["#######", "#.h...#", "#######"], h=CHAIRS)
         a, b = make_char("A", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
-        rng = ScriptedDice({"cell_check": 10, "attack": 9, "defense": 2, "damage": 3})  # the chair's check d10 as it is entered, then the jab's dice
+        rng = ScriptedDice(
+            {"cell_check": 10, "attack": 9, "defense": 2, "damage": 3}
+        )  # the chair's check d10 as it is entered, then the jab's dice
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), rng))
         assert rng.names() == ["cell_check", "attack", "defense", "damage"]
@@ -314,14 +398,24 @@ class TestEffects:
         g = room(tmp_path, ["######", "F...##", "######"], F=FIRE)
         a, b = make_char("A"), make_char("Bo")
         put(g, (b, (1, 1)), (a, (2, 1)))
-        rng = ScriptedDice({"attack": 6, "defense": 5, "cell_damage": 4})  # the shove's attack and defense, then the fireplace's 1d6
+        rng = ScriptedDice(
+            {"attack": 6, "defense": 5, "cell_damage": 4}
+        )  # the shove's attack and defense, then the fireplace's 1d6
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), rng))
         assert rng.asked[-1][:3] == ("cell_damage", "Bo", "1d6")
         assert R.st(b)["hp"] == 16 and ev["against"] == "the fireplace"
-        assert ev["terrain"][0] | {} == {"name": "Bo", "feature": "the fireplace", "when": "shoved", "check": None,
-                                         "conditions": [], "damage": 4, "text": "is shoved against the fireplace",
-                                         "severity": R.severity(4, 20), "at": [0, 1]}
+        assert ev["terrain"][0] | {} == {
+            "name": "Bo",
+            "feature": "the fireplace",
+            "when": "shoved",
+            "check": None,
+            "conditions": [],
+            "damage": 4,
+            "text": "is shoved against the fireplace",
+            "severity": R.severity(4, 20),
+            "at": [0, 1],
+        }
         assert "Bo is shoved against the fireplace." in ev["summary"]
 
     def test_pushed_onto_glass(self, make_char, tmp_path):
@@ -330,7 +424,12 @@ class TestEffects:
         a, b = make_char("A"), make_char("Bo")
         put(g, (b, (2, 1)), (a, (3, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 5}),
+            )
+        )
         assert R.position(b) == (1, 1) and R.bleeds(b)
         assert "Bo is bleeding" in ev["summary"]
 
@@ -358,8 +457,11 @@ class TestEffects:
         assert "terrain" not in ev and R.st(a)["hp"] == 20
 
     def test_the_dead_are_skipped(self, make_char, tmp_path):
-        pit = {"name": "the pit", "tags": [], "effects": [{"when": "enter", "damage": "1d12"},
-                                                          {"when": "stay", "damage": "1d4"}]}
+        pit = {
+            "name": "the pit",
+            "tags": [],
+            "effects": [{"when": "enter", "damage": "1d12"}, {"when": "stay", "damage": "1d4"}],
+        }
         g = room(tmp_path, ["#####", "#.p.#", "#####"], p=pit)
         a = make_char("A", current={"hp": 1})
         put(g, (a, (1, 1)))
@@ -382,7 +484,12 @@ class TestEffects:
         a, b = make_char("A", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)),
+                ScriptedDice({"attack": 9, "defense": 2, "damage": 3}),
+            )
+        )
         assert R.position(a) == (4, 1) and R.bleeds(a) and ev["result"] in ("hit", "crit")
         assert "interrupted" not in ev and ev["terrain"][0]["during"] == "move"
         s = ev["summary"]
@@ -393,7 +500,12 @@ class TestEffects:
         a, b = make_char("A", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"cell_check": 6, "attack": 9, "defense": 2, "damage": 3})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)),
+                ScriptedDice({"cell_check": 6, "attack": 9, "defense": 2, "damage": 3}),
+            )
+        )
         assert R.position(a) == (4, 1) and not R.has(a, "prone") and ev["result"] in ("hit", "crit")
 
     def test_a_dash_cut_short(self, make_char, tmp_path):
@@ -402,7 +514,11 @@ class TestEffects:
         b = make_char("B")
         put(g, (a, (1, 1)), (b, (7, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b]), ScriptedDice({"cell_check": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("close_in"), target=b, others=[a, b]), ScriptedDice({"cell_check": 1})
+            )
+        )
         assert R.position(a) == (2, 1) and R.has(a, "prone")
         assert ev["interrupted"]["during"] == "action" and ev["result"] == "auto"
         assert R.st(a)["stamina"] == 5  # the dash was taken: paid (5 + 1 - 1)
@@ -414,7 +530,11 @@ class TestEffects:
         bottle = {"name": "beer bottle", "tags": ["throwable"], "at": [2, 6]}
         fight.set_ground([*fight.state.ground, bottle])
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pick_up"), object=bottle, others=[a, z], then=(3, 5)), ScriptedDice()))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("pick_up"), object=bottle, others=[a, z], then=(3, 5)), ScriptedDice()
+            )
+        )
         assert R.position(a) == (3, 5) and ev["terrain"][0]["feature"] == "broken glass"
         assert ev["terrain"][0]["during"] == "then"
         assert "Aida Grassi loses 1 HP to bleeding" in ev["flags"]
@@ -425,7 +545,9 @@ class TestEffects:
         g = R.load_map(BAR)
         a, z = make_char("Aida Grassi"), make_char("Zoie Ross")
         put(g, (a, (5, 8)), (z, (6, 8)))
-        rng = ScriptedDice({"attack": 9, "defense": 2, "damage": 3, "cell_check": 1})  # the jab's dice, then the chair's check (1 + AGI 5: met)
+        rng = ScriptedDice(
+            {"attack": 9, "defense": 2, "damage": 3, "cell_check": 1}
+        )  # the jab's dice, then the chair's check (1 + AGI 5: met)
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z], then=(5, 9)), rng))
         assert rng.names() == ["attack", "defense", "damage", "cell_check"]
@@ -435,7 +557,9 @@ class TestEffects:
         g = room(tmp_path, ["#####", "#.e.#", "#...#", "#####"], e=EMBERS)
         a, b = make_char("A"), make_char("B")
         put(g, (a, (1, 2)), (b, (2, 2)))
-        rng = ScriptedDice({"attack": 9, "defense": 2, "damage": 3, "cell_damage": 2})  # the jab's dice, then the embers' 1d4 at the end of the turn
+        rng = ScriptedDice(
+            {"attack": 9, "defense": 2, "damage": 3, "cell_damage": 2}
+        )  # the jab's dice, then the embers' 1d4 at the end of the turn
         use_grid(a.session, g)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(2, 1)), rng))
         assert rng.asked[-1][:3] == ("cell_damage", "A", "1d4")
@@ -446,7 +570,11 @@ class TestEffects:
         a = make_char("A", speed=5)
         put(g, (a, (1, 1)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a], to=(3, 1), then=(5, 1)), ScriptedDice()))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("guard"), others=[a], to=(3, 1), then=(5, 1)), ScriptedDice()
+            )
+        )
         assert R.position(a) == (5, 1) and len(R.bleeds(a)) == 1 and len(ev["terrain"]) == 1
 
     def test_the_plate_stops_the_second_move(self, make_char, fight):
@@ -458,7 +586,11 @@ class TestEffects:
         fight.set_ground([*fight.state.ground, bottle])
         rng = ScriptedDice({"cell_check": 1, "cell_damage": 3})  # the plate's check d10 (failed), then its 1d6
         use_grid(p.session, g)
-        ev = rec(p.session.resolve(R.Command(actor=p, action=common("pick_up"), object=bottle, others=[p, z], then=(20, 0)), rng))
+        ev = rec(
+            p.session.resolve(
+                R.Command(actor=p, action=common("pick_up"), object=bottle, others=[p, z], then=(20, 0)), rng
+            )
+        )
         assert "Pete Rammer drops beer bottle" in ev["flags"]  # picked up, dropped in the fall
         assert R.position(p) == (20, 1) and R.has(p, "prone") and R.st(p)["hp"] == 17
         assert ev["interrupted"]["during"] == "then" and ev["moved_after"]["to"] == [20, 1]
@@ -472,13 +604,23 @@ class TestEffects:
         z = make_char("Zoie Ross")
         put(g, (p, (4, 8)), (z, (6, 8)))
         use_grid(p.session, g)
-        ev = rec(p.session.resolve(R.Command(actor=p, action=common("jab"), target=z, others=[p, z], to=(5, 9)), ScriptedDice({"cell_check": 1})))
+        ev = rec(
+            p.session.resolve(
+                R.Command(actor=p, action=common("jab"), target=z, others=[p, z], to=(5, 9)),
+                ScriptedDice({"cell_check": 1}),
+            )
+        )
         assert R.has(p, "prone") and R.position(p) == (5, 9) and R.st(z)["hp"] == 20
         assert ev["result"] == "interrupted" and R.st(p)["stamina"] == 7
-        assert ev["interrupted"] == {"at": [5, 9], "feature": "the chairs", "text": "trips over a chair",
-                                     "during": "move"}
+        assert ev["interrupted"] == {
+            "at": [5, 9],
+            "feature": "the chairs",
+            "text": "trips over a chair",
+            "during": "move",
+        }
         assert ev["summary"].startswith(
-            "Pete Rammer closes in on Zoie Ross. Pete Rammer trips over a chair. The jab never comes.")
+            "Pete Rammer closes in on Zoie Ross. Pete Rammer trips over a chair. The jab never comes."
+        )
         assert "Pete Rammer stopped on 5,9 by the chairs; jab not taken" in ev["beat"]
 
     def test_a_drag_over_glass(self, make_char, tmp_path):
@@ -488,18 +630,42 @@ class TestEffects:
         R.set_range_scene(a, b, "clinch", [a, b], g)
         drag = common("drag")
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=drag, target=b, others=[a, b], to=(4, 1)), ScriptedDice({"attack": 9, "defense": 2})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=drag, target=b, others=[a, b], to=(4, 1)),
+                ScriptedDice({"attack": 9, "defense": 2}),
+            )
+        )
         assert R.position(a) == (4, 1) and R.position(b) == (3, 1)
         assert [r["name"] for r in ev["terrain"]] == ["A"]  # the dragger walked onto it; the glass hurts on `enter`
 
 
 # =========================================================================== traps (once, hidden)
 
-PLATE = {"name": "a pressure plate", "tags": [], "hidden": True, "spent_name": "a sprung trap", "effects": [
-    {"when": "enter", "once": True, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6", "conditions": ["prone"],
-     "text": "is thrown off balance by a hidden plate", "avoid_text": "jumps clear"}]}
-SNARE = {"name": "a snare", "tags": [], "effects": [  # a trap anyone can see: once, not hidden
-    {"when": "enter", "once": True, "conditions": ["prone"], "text": "is caught in a snare"}]}
+PLATE = {
+    "name": "a pressure plate",
+    "tags": [],
+    "hidden": True,
+    "spent_name": "a sprung trap",
+    "effects": [
+        {
+            "when": "enter",
+            "once": True,
+            "check": {"stat": "AGI", "dc": 7},
+            "damage": "1d6",
+            "conditions": ["prone"],
+            "text": "is thrown off balance by a hidden plate",
+            "avoid_text": "jumps clear",
+        }
+    ],
+}
+SNARE = {
+    "name": "a snare",
+    "tags": [],
+    "effects": [  # a trap anyone can see: once, not hidden
+        {"when": "enter", "once": True, "conditions": ["prone"], "text": "is caught in a snare"}
+    ],
+}
 
 
 def walk_to(c, cell, scene, g, *dice):
@@ -610,15 +776,29 @@ class TestTraps:
         me = work.by_id["A"]
         assert work.hide_unrevealed
         with R.seen_traps(work.traps):
-            ev = rec(R.resolve_scene(me, common("wait"), None, None, ScriptedDice({"cell_check": 1, "cell_damage": 2}), [me],
-                                 to=(5, 1), grid=g))  # only the revealed plate fires, in the private copy
+            ev = rec(
+                R.resolve_scene(
+                    me,
+                    common("wait"),
+                    None,
+                    None,
+                    ScriptedDice({"cell_check": 1, "cell_damage": 2}),
+                    [me],
+                    to=(5, 1),
+                    grid=g,
+                )
+            )  # only the revealed plate fires, in the private copy
         assert [r["feature"] for r in ev["terrain"]] == ["a pressure plate"]
         assert work.traps["spent"] == {(4, 1, 0)}
         assert trap_dict(fight) == {"spent": set(), "revealed": {(4, 1)}}  # nothing stuck
 
     def test_upkeep_stay_traps(self, make_char, tmp_path, fight):
-        coals = {"name": "hot coals", "tags": [], "hidden": True, "effects": [
-            {"when": "stay", "once": True, "damage": "1d4"}]}
+        coals = {
+            "name": "hot coals",
+            "tags": [],
+            "hidden": True,
+            "effects": [{"when": "stay", "once": True, "damage": "1d4"}],
+        }
         g = room(tmp_path, ["#####", "#.c.#", "#####"], c=coals)
         a = make_char("A")
         put(g, (a, (2, 1)))
@@ -666,9 +846,15 @@ class TestTrapRules:
     def test_once_on_stay_is_a_warning(self):
         from fights.engine import balance as B
 
-        data = {"name": "R", "rows": ["#####", "#.cD#", "#####"], "legend": {
-            "#": WALL, "D": {"name": "the door", "tags": ["exit"]},
-            "c": {"name": "hot coals", "tags": [], "effects": [{"when": "stay", "once": True, "damage": "1d4"}]}}}
+        data = {
+            "name": "R",
+            "rows": ["#####", "#.cD#", "#####"],
+            "legend": {
+                "#": WALL,
+                "D": {"name": "the door", "tags": ["exit"]},
+                "c": {"name": "hot coals", "tags": [], "effects": [{"when": "stay", "once": True, "damage": "1d4"}]},
+            },
+        }
         errors, warnings = B.lint_map(data, [], R.common_actions())
         assert not errors and any("once effect on stay" in w for w in warnings)
 
@@ -698,9 +884,16 @@ class TestCover:
         a, b = thrower(make_char, g, (14, 11), (14, 14))  # the table on 14,13 is next to Bo
         throw = common("throw_object")
         use_grid(a.session, g)
-        assert R.sees((14, 11), (14, 14), g) and R.why_not(a.session.state, R.Command(actor=a, action=throw, target=b, others=[a, b], env=set())) is None
+        assert (
+            R.sees((14, 11), (14, 14), g)
+            and R.why_not(a.session.state, R.Command(actor=a, action=throw, target=b, others=[a, b], env=set())) is None
+        )
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=throw, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=throw, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})
+            )
+        )
         assert ["behind a table", 1] in ev["defense_parts"]
         assert sum(x for _, x in ev["defense_parts"]) == ev["defense_roll"]
         assert ev["cover"] == {"cell": [14, 13], "name": "a table", "value": 1}
@@ -710,7 +903,12 @@ class TestCover:
         g = R.load_map(BAR)
         a, b = thrower(make_char, g, (5, 7), (5, 3))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 5, "defense": 5}),
+            )
+        )
         assert ["behind the bar", 2] in ev["defense_parts"] and ev["cover"]["value"] == 2
 
     def test_cover_next_to_the_shooter(self, make_char):
@@ -718,7 +916,12 @@ class TestCover:
         a, b = thrower(make_char, g, (11, 9), (11, 12))  # the table on 11,10 is next to Aida, not to Bo
         assert R.cover_at((11, 9), (11, 12), g) == (0, None)
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 5, "defense": 5}),
+            )
+        )
         assert "cover" not in ev and not any(lab.startswith("behind") for lab, _ in ev["defense_parts"])
 
     def test_not_in_melee(self, make_char):
@@ -726,20 +929,33 @@ class TestCover:
         a, b = make_char("Aida"), make_char("Bo")
         put(g, (a, (14, 12)), (b, (15, 12)))  # Bo next to the table on 14,13
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
         assert "cover" not in ev and R.cover_of((14, 12), (15, 12), g) == 0
 
     def test_open_ground(self, make_char):
         g = R.default_grid()
         a, b = thrower(make_char, g, (2, 4), (6, 4))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 5, "defense": 5}),
+            )
+        )
         assert "cover" not in ev and [lab for lab, _ in ev["defense_parts"]] == ["d10", "AGI"]
 
     def test_the_highest_counts(self, tmp_path):
-        g = room(tmp_path, ["#######", "#.....#", "#..lh.#", "#.....#", "#######"],
-                 l={"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 1},
-                 h={"name": "a dumpster", "tags": [], "blocks": True, "opaque": False, "cover": 2})
+        g = room(
+            tmp_path,
+            ["#######", "#.....#", "#..lh.#", "#.....#", "#######"],
+            l={"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 1},
+            h={"name": "a dumpster", "tags": [], "blocks": True, "opaque": False, "cover": 2},
+        )
         assert g["cells"][(3, 2)]["cover"] == 1 and g["cells"][(1, 1)]["cover"] == 0
         assert R.cover_at((1, 2), (5, 2), g) == (2, (4, 2))  # the dumpster next to the defender, not the bench
         assert R.cover_at((1, 1), (5, 3), g) == (0, None)  # the bench on that line is 2 from the defender
@@ -750,14 +966,33 @@ class TestCover:
         assert {e["name"]: e["cover"] for e in bar["cells"].values() if e["cover"]} == {"the bar": 2, "a table": 1}
         assert not any(e["opaque"] for e in bar["cells"].values() if e["cover"])
         assert {e["name"] for e in park["cells"].values() if e["cover"] == 1} == {
-            "a bench", "the fountain", "the railings"}
+            "a bench",
+            "the fountain",
+            "the railings",
+        }
         assert {e["name"]: e["cover"] for e in alley["cells"].values() if e["cover"]} == {"a dumpster": 2}
 
     def test_cover_fields(self):
         from fights.engine import schema
-        assert "cover" in schema.map_error({"name": "R", "rows": ["#."], "legend": {
-            "#": {"name": "a crate", "blocks": True, "opaque": False, "cover": 3}}})
-        bad = {"name": "R", "rows": ["p."], "legend": {"p": {"name": "a plate", "tags": [], "hidden": True,
-                                                              "cover": 1, "effects": [{"when": "enter",
-                                                                                       "conditions": ["prone"]}]}}}
+
+        assert "cover" in schema.map_error(
+            {
+                "name": "R",
+                "rows": ["#."],
+                "legend": {"#": {"name": "a crate", "blocks": True, "opaque": False, "cover": 3}},
+            }
+        )
+        bad = {
+            "name": "R",
+            "rows": ["p."],
+            "legend": {
+                "p": {
+                    "name": "a plate",
+                    "tags": [],
+                    "hidden": True,
+                    "cover": 1,
+                    "effects": [{"when": "enter", "conditions": ["prone"]}],
+                }
+            },
+        }
         assert "a hidden entry must look like floor" in schema.map_error(bad)

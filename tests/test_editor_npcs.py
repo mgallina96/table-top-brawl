@@ -2,23 +2,22 @@
 ("Stocking up", "The outline"), plus an NPC added and removed and the stock line's round trip.
 
 Driven headless on test_editor's copies in tmp_path (`data`): the fixtures' Ashford, its place `anchor` (the bar
-brawl, whose presets are the scenario's own)."""
+brawl, whose presets are the scenario's own).
+"""
 
 from __future__ import annotations
 
 import copy
 import json
 
-import pytest
 from textual.widgets import Input, Select, Static
 
 from fights.ui.editor import npcs as EN
 from tavern import VINCE
-from test_editor import data, drive, make_app  # noqa: F401  (fixtures)
+from editor_harness import editor_app as make_app
+from test_editor import data, drive  # noqa: F401  (fixtures)
 from test_editor_worlds import open_world, type_in, wdoc
-from tui import settled, until
-
-pytestmark = pytest.mark.tui_editor
+from fight_harness import settled, until
 
 
 def with_vince(data):
@@ -35,8 +34,11 @@ def with_vince(data):
 
 def test_the_stock_line():
     stock = EN.parse_stock("painkillers x2; hip flask x3 daily;  ; beer bottle")
-    assert stock == [{"object": "painkillers", "count": 2}, {"object": "hip flask", "count": 3, "daily": True},
-                     {"object": "beer bottle", "count": 1}]
+    assert stock == [
+        {"object": "painkillers", "count": 2},
+        {"object": "hip flask", "count": 3, "daily": True},
+        {"object": "beer bottle", "count": 1},
+    ]
     assert EN.stock_text(stock) == "painkillers x2; hip flask x3 daily; beer bottle x1"
 
 
@@ -53,8 +55,10 @@ def test_stocking_up(data):
 
     drive(make_app(data), test)
     shop = json.loads(path.read_text(encoding="utf-8"))["npcs"][0]["shop"]
-    assert shop == {"money": 40, "stock": [{"object": "painkillers", "count": 2},
-                                          {"object": "hip flask", "count": 3, "daily": True}]}
+    assert shop == {
+        "money": 40,
+        "stock": [{"object": "painkillers", "count": 2}, {"object": "hip flask", "count": 3, "daily": True}],
+    }
 
 
 def test_the_outline(data):

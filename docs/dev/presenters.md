@@ -150,7 +150,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   titles the same way (`markup_plain()`), and gives them to the adapter as written (`markup_titles`). `focused_component()` is built from the parts for the list, the selectors,
   the map and the logs, so routing a key builds no extra view.
 - `web-editor-records` (wave 6, first part): the editor's kit (`Grid`, `Select`, `Checkbox`, `Tree` with its
-  `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native`), a component's `tooltip`, an
+  `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native` until wave 7b), a component's `tooltip`, an
   integer `Input` (`type=K.INTEGER`), the style keys `content-align`, `layout`, `grid-size`, `grid-columns`,
   `grid-gutter`; the events `NodeHighlighted`, `NodeSelected`, `NodeToggled` (a tree's node, or with node `""` a
   section or a choice's overlay) and `WorkerProgress`. The presenter keeps their state as it keeps a list's:
@@ -160,7 +160,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   (`keys.scoped_binding()`, the innermost first, after the focused component's own keys: Textual's order for a
   widget's `BINDINGS`). `ctx.notify(text, severity, timeout)` and `ctx.run_worker(fn, name, progress=True)` (`fn(post)`;
   each post a `WorkerProgress` before the `WorkerDone`) in every host. The adapter fills a `Native` with the widget
-  the app put in `PresenterApp.natives` under its name and never touches it again. The parity tests of the tree and
+  the app put in its `natives` table under its name (until wave 7b) and never touches it again. The parity tests of the tree and
   the integer field are in `tests/test_kit_components.py`. Pitfalls the tree's parity showed: Textual's cursor is a line
   clamped to the shown lines, so a move to the hidden root (`shift+left` on a top node) or to no sibling lands on the
   first line; `space` with no cursor toggles the last line (index -1); `enter` selects and toggles (the tree's auto expand).
@@ -310,7 +310,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   forms: its placer a `kit.Map` with the placer's keys (`PLACER_BINDINGS`: the area's `scn_*` actions, `map.pick`,
   `map.clear`, `map.overview`), `drags` while a zone is being marked (`ZoneMarked` applies it), its overlays drawn by
   `scenarios.placer_text()` over `placer_layers()`; the body beside or above the entry list from `Sized` (`scn-body`
-  reports its size: `scenarios.stacked()`, `fit_scenario_body()`'s rule); the difficulty a context timer of 0.6 s
+  reports its size: `scenarios.stacked()`, the old form's fit rule); the difficulty a context timer of 0.6 s
   (`scn-rating`) and a progress worker, a stale result dropped by the area's `gen`, the cache by content. The pick
   dialogs are `PickPresenter` (title, rows of label, id, pickable; `FolderPickPresenter` is one), drawn top left as
   Textual draws the PickScreen kinds, and New scenario is `NewScenarioPresenter`. Pitfalls: the side fields suggest
@@ -318,3 +318,12 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   "p" typed on an emptied side still shows "layers"); a presenter's `maps` is its map states (a dialog's own list of
   maps needs another name); in the stacked body's row the entry list's width must be said (`1fr`, Textual's default
   there).
+- `web-editor-scenarios` (wave 7b, part 2): `Native` is gone from the kit, the adapter, the layout engine and the
+  renderer, and the editor presenter's `native` with it (its `host` only shows the record half's dialogs as the
+  Textual editor's own screens). Every form of the map side is an area (`EditorPresenter.areas`; the tournament's,
+  campaign's and world's on `fights.present.editor.area.FormArea`, their actions `<PREFIX><name>` run on the area by
+  `run_action()`), drawn by every host; the pickers are `fights.present.editor.pick.PickPresenter` kinds (one class
+  each, its own `TITLE_TEXT`). Pitfalls: a `PresenterMap` answers MapView's `drags()` with its MapState's `drags`
+  (MapView's own says never, and resets the state's at each mouse down: no drag reached a presenter's map in
+  Textual); a soft-wrapped `TextArea` whose width moves without a Resize (its border set inline after the mount)
+  keeps its old wrap, so the adapter wraps it again after each redraw where the width moved (`rewrap()`).

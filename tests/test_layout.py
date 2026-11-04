@@ -22,7 +22,22 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
 
-ENGINE = ("resolve", "ai", "rating", "balance", "schema", "vocab", "tilesets", "objectives", "paths", "state", "session", "events", "narration", "expect")
+ENGINE = (
+    "resolve",
+    "ai",
+    "rating",
+    "balance",
+    "schema",
+    "vocab",
+    "tilesets",
+    "objectives",
+    "paths",
+    "state",
+    "session",
+    "events",
+    "narration",
+    "expect",
+)
 # the only module state the engine keeps: caches and counters (a fight's state lives in a FightState, not here)
 GLOBALS = {
     "ai.py": {"_CACHE", "_NEUTRAL_STYLES", "_MARCH", "_WORK"},
@@ -47,8 +62,11 @@ def entry(name: str, *args) -> subprocess.CompletedProcess:
 def test_engine_imports_no_textual():
     """Importing every engine module (in a fresh interpreter) loads no Textual module: the UI lives in fights.ui and
     the two apps."""
-    code = ("import sys; " + "; ".join(f"import fights.engine.{m}" for m in ENGINE)
-            + "; print(sorted(m for m in sys.modules if m == 'textual' or m.startswith('textual.')))")
+    code = (
+        "import sys; "
+        + "; ".join(f"import fights.engine.{m}" for m in ENGINE)
+        + "; print(sorted(m for m in sys.modules if m == 'textual' or m.startswith('textual.')))"
+    )
     out = run("-c", code)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]"
@@ -93,8 +111,12 @@ def test_the_apps_areas_do_not_import_each_other(area, other):
     and relative imports are resolved to the module they name. Shared code goes in fights.ui (mapview, ticks) or the
     engine."""
     banned = (f"fights.ui.{other}", f"fights.{other}")
-    found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "ui" / area).rglob("*.py")
-                   for name in imported_names(f) if any(name == b or name.startswith(b + ".") for b in banned))
+    found = sorted(
+        f"{f.relative_to(PACKAGE)}: {name}"
+        for f in (PACKAGE / "ui" / area).rglob("*.py")
+        for name in imported_names(f)
+        if any(name == b or name.startswith(b + ".") for b in banned)
+    )
     assert found == []
 
 
@@ -103,24 +125,40 @@ def test_the_web_package_never_imports_textual():
     under TYPE_CHECKING either; the replay may import fights.ui.mapview and fights.ui.fight.roster for their drawing
     functions, which still sit beside Textual widgets until web-mapview and web-fight. theme.py, the build-time tool
     that asks Textual for its theme's variables, is the one exception."""
-    found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "web").rglob("*.py") if f.name != "theme.py"
-                   for name in imported_names(f) if name == "textual" or name.startswith("textual."))
+    found = sorted(
+        f"{f.relative_to(PACKAGE)}: {name}"
+        for f in (PACKAGE / "web").rglob("*.py")
+        if f.name != "theme.py"
+        for name in imported_names(f)
+        if name == "textual" or name.startswith("textual.")
+    )
     assert found == []
 
 
 def test_the_web_package_imports_nothing_of_fights_ui():
     """fights.web imports nothing of fights.ui (web-fight): the replay viewer reads the fight screen's layout, roster,
     panels and words from fights.present.fight. theme.py, the build-time tool, is the one exception."""
-    found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "web").rglob("*.py") if f.name != "theme.py"
-                   for name in imported_names(f) if name == "fights.ui" or name.startswith("fights.ui."))
+    found = sorted(
+        f"{f.relative_to(PACKAGE)}: {name}"
+        for f in (PACKAGE / "web").rglob("*.py")
+        if f.name != "theme.py"
+        for name in imported_names(f)
+        if name == "fights.ui" or name.startswith("fights.ui.")
+    )
     assert found == []
 
 
 def test_the_fights_setup_is_under_the_presenters_rule():
     """fights.present.fight and fights.present.scenario (the fight's setup, its words, layout, keys and roster) are
     checked as every presenter module is, and hold no banned import."""
-    for module in ("fight/setup.py", "fight/text.py", "fight/layout.py", "fight/keys.py", "fight/roster.py",
-                   "scenario.py"):
+    for module in (
+        "fight/setup.py",
+        "fight/text.py",
+        "fight/layout.py",
+        "fight/keys.py",
+        "fight/roster.py",
+        "scenario.py",
+    ):
         assert (PACKAGE / "present" / module).is_file()
     assert not [m for m in present_imports() if m.startswith(("fights.present.fight", "fights.present.scenario"))]
 
@@ -132,9 +170,12 @@ def present_imports(root: Path = PACKAGE.parent) -> list[str]:
     """Every import of a banned module (Textual, fights.ui, fights.web) in fights/present/ under `root`: "module:
     name", lazy and TYPE_CHECKING imports included."""
     folder = root / "fights" / "present"
-    return sorted(f"{'.'.join(f.relative_to(root).with_suffix('').parts)}: {name}" for f in folder.rglob("*.py")
-                  for name in imported_names(f, root)
-                  if any(name == b or name.startswith(b + ".") for b in PRESENT_BANNED))
+    return sorted(
+        f"{'.'.join(f.relative_to(root).with_suffix('').parts)}: {name}"
+        for f in folder.rglob("*.py")
+        for name in imported_names(f, root)
+        if any(name == b or name.startswith(b + ".") for b in PRESENT_BANNED)
+    )
 
 
 def test_presenters_import_neither_textual_nor_the_hosts():
@@ -149,8 +190,10 @@ def test_a_presenter_that_imports_textual(tmp_path):
     folder.mkdir(parents=True)
     (folder / "ok.py").write_text("from fights.present import kit as K\n", encoding="utf-8")
     (folder / "bad.py").write_text("def f():\n    from textual.widgets import Static\n", encoding="utf-8")
-    assert present_imports(tmp_path) == ["fights.present.start.bad: textual.widgets",
-                                         "fights.present.start.bad: textual.widgets.Static"]
+    assert present_imports(tmp_path) == [
+        "fights.present.start.bad: textual.widgets",
+        "fights.present.start.bad: textual.widgets.Static",
+    ]
 
 
 def test_the_map_is_under_the_presenters_rule(tmp_path):
@@ -160,8 +203,10 @@ def test_the_map_is_under_the_presenters_rule(tmp_path):
     folder = tmp_path / "fights" / "present" / "map"
     folder.mkdir(parents=True)
     (folder / "bad.py").write_text("from fights.ui.mapview import MapView\n", encoding="utf-8")
-    assert present_imports(tmp_path) == ["fights.present.map.bad: fights.ui.mapview",
-                                         "fights.present.map.bad: fights.ui.mapview.MapView"]
+    assert present_imports(tmp_path) == [
+        "fights.present.map.bad: fights.ui.mapview",
+        "fights.present.map.bad: fights.ui.mapview.MapView",
+    ]
     assert not [m for m in present_imports() if m.startswith("fights.present.map")]
 
 
@@ -170,15 +215,22 @@ def test_the_web_host_imports_no_textual_app():
     screen's Textual-side functions): a web start menu loads no Textual (tests/test_web_shell.py's fresh interpreter
     checks the whole chain)."""
     banned = ("textual", "fights.ui", "fights.fight", "fights.editor", "fights.web.replay", "fights.web.server")
-    found = sorted(name for name in imported_names(PACKAGE / "web" / "host.py")
-                   if any(name == b or name.startswith(b + ".") for b in banned))
+    found = sorted(
+        name
+        for name in imported_names(PACKAGE / "web" / "host.py")
+        if any(name == b or name.startswith(b + ".") for b in banned)
+    )
     assert found == []
 
 
 def test_the_engine_imports_no_presenter():
     """The engine imports nothing of fights.present: presenters sit above it, as the apps do."""
-    found = sorted(f"{f.name}: {name}" for f in (PACKAGE / "engine").rglob("*.py") for name in imported_names(f)
-                   if name == "fights.present" or name.startswith("fights.present."))
+    found = sorted(
+        f"{f.name}: {name}"
+        for f in (PACKAGE / "engine").rglob("*.py")
+        for name in imported_names(f)
+        if name == "fights.present" or name.startswith("fights.present.")
+    )
     assert found == []
 
 
@@ -187,8 +239,12 @@ def test_no_test_waits_real_time():
     ManualTimers, and "nothing happened" is asserted on the state that rules it out, so how fast the machine is
     decides nothing."""
     timed = re.compile(r"pilot\.pause\(\s*[0-9.]")
-    found = [f"{f.name}:{n}" for f in sorted((paths.ROOT / "tests").glob("*.py"))
-             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1) if timed.search(line)]
+    found = [
+        f"{f.name}:{n}"
+        for f in sorted((paths.ROOT / "tests").glob("*.py"))
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+        if timed.search(line)
+    ]
     assert found == []
 
 
@@ -199,14 +255,28 @@ def test_ticks_are_drawn_as_brackets():
     """Every checkbox and selection list is fights.ui.ticks's Tick / TickList ([x] / [ ]): Textual's own draw an X that
     is always there, on or off, and only recolour it. fights.present is left out: its kit's SelectionList is plain
     data (it imports no Textual), drawn as a TickList by the adapter."""
-    raw = [f"{f.relative_to(PACKAGE)}: {s}" for f in sorted(PACKAGE.rglob("*.py"))
-           if f.name != "ticks.py" and "present" not in f.relative_to(PACKAGE).parts
-           for s in RAW_TICKS if s in f.read_text(encoding="utf-8").replace("class Tick(Checkbox)", "")]
+    raw = [
+        f"{f.relative_to(PACKAGE)}: {s}"
+        for f in sorted(PACKAGE.rglob("*.py"))
+        if f.name != "ticks.py" and "present" not in f.relative_to(PACKAGE).parts
+        for s in RAW_TICKS
+        if s in f.read_text(encoding="utf-8").replace("class Tick(Checkbox)", "")
+    ]
     assert raw == []
 
 
-FOLDERS = ("DATA", "COMMON", "COMMON_ACTIONS", "COMMON_OBJECTS", "COMMON_CREATURES", "FIGHTERS", "MAPS", "SCENARIOS",
-           "TILES", "SKILL")
+FOLDERS = (
+    "DATA",
+    "COMMON",
+    "COMMON_ACTIONS",
+    "COMMON_OBJECTS",
+    "COMMON_CREATURES",
+    "FIGHTERS",
+    "MAPS",
+    "SCENARIOS",
+    "TILES",
+    "SKILL",
+)
 
 
 @pytest.mark.parametrize("name", FOLDERS)
@@ -229,16 +299,26 @@ def test_the_tests_read_the_fixtures():
     for name in FOLDERS[:-1]:  # all but SKILL, which isn't data
         assert getattr(paths, name).is_relative_to(paths.DATA), name
         assert not getattr(paths, name).is_relative_to(paths.SHIPPED), name
-    for p in (R.COMMON_PATH, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH, R.MAPS_PATH, R.SCENARIOS_PATH,
-              T.TILES_PATH, F.FIGHTERS_PATH, E.FIGHTERS_PATH):
+    for p in (
+        R.COMMON_PATH,
+        R.COMMON_OBJECTS_PATH,
+        R.COMMON_CREATURES_PATH,
+        R.MAPS_PATH,
+        R.SCENARIOS_PATH,
+        T.TILES_PATH,
+        F.FIGHTERS_PATH,
+        E.FIGHTERS_PATH,
+    ):
         assert Path(p).is_relative_to(paths.DATA), p
 
 
 def test_without_the_variable_the_defaults_are_the_shipped_data():
     """With FIGHTS_DATA unset (a fresh interpreter), every default location is under the project's data/."""
-    code = ("import json; from fights.engine import paths, resolve as R; from fights import fight as F; "
-            "print(json.dumps([str(p) for p in (paths.DATA, paths.FIGHTERS, paths.MAPS, paths.SCENARIOS, paths.TILES, "
-            "paths.COMMON_ACTIONS, R.COMMON_PATH, R.MAPS_PATH, R.SCENARIOS_PATH, F.LOG_DIR)]))")
+    code = (
+        "import json; from fights.engine import paths, resolve as R; from fights import fight as F; "
+        "print(json.dumps([str(p) for p in (paths.DATA, paths.FIGHTERS, paths.MAPS, paths.SCENARIOS, paths.TILES, "
+        "paths.COMMON_ACTIONS, R.COMMON_PATH, R.MAPS_PATH, R.SCENARIOS_PATH, F.LOG_DIR)]))"
+    )
     env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
     out = run("-c", code, env=env)
     assert out.returncode == 0, out.stderr
@@ -257,8 +337,13 @@ def test_the_entry_points_read_the_fixtures(tmp_path):
     folder, reads the fixtures' sheets, and its defaults are the fixtures."""
     exe = shutil.which("fights-resolve", path=str(BIN))
     assert exe, "run uv sync"
-    out = subprocess.run([exe, "--fight", str(tmp_path / "f"), "status", "fighters/aida_grassi.json",
-                          "fighters/zoie_ross.json"], capture_output=True, text=True, cwd=paths.DATA, timeout=300)
+    out = subprocess.run(
+        [exe, "--fight", str(tmp_path / "f"), "status", "fighters/aida_grassi.json", "fighters/zoie_ross.json"],
+        capture_output=True,
+        text=True,
+        cwd=paths.DATA,
+        timeout=300,
+    )
     assert out.returncode == 0, out.stderr
     assert "Aida" in out.stdout
     shown = run("-c", "from fights.engine import resolve as R; print(R.COMMON_PATH)")
@@ -271,7 +356,9 @@ def test_nothing_left_at_the_root():
     assert (PACKAGE / "__init__.py").is_file()
     assert (PACKAGE / "fight.py").is_file() and (PACKAGE / "editor.py").is_file()
     assert (PACKAGE / "engine" / "__init__.py").is_file() and (PACKAGE / "ui" / "__init__.py").is_file()
-    assert (PACKAGE / "ui" / "editor" / "__init__.py").is_file() and (PACKAGE / "ui" / "fight" / "__init__.py").is_file()
+    assert (PACKAGE / "ui" / "editor" / "__init__.py").is_file() and (
+        PACKAGE / "ui" / "fight" / "__init__.py"
+    ).is_file()
     assert {f"{m}.py" for m in ENGINE} <= {p.name for p in (PACKAGE / "engine").glob("*.py")}
     assert not (paths.ROOT / "engine").exists() and not (paths.ROOT / "ui").exists()
 
@@ -288,11 +375,18 @@ def test_defaults_come_from_paths():
     """Every default location is under the project folder and none under src/ (a path still built from a module's
     own folder would land there). conftest points R.CLI_FIGHT and fight.LOG_DIR into tmp_path, so those two are
     checked against paths in a fresh interpreter."""
-    defaults = {"R.COMMON_PATH": R.COMMON_PATH, "R.COMMON_OBJECTS_PATH": R.COMMON_OBJECTS_PATH,
-                "R.COMMON_CREATURES_PATH": R.COMMON_CREATURES_PATH, "R.MAPS_PATH": R.MAPS_PATH,
-                "R.SCENARIOS_PATH": R.SCENARIOS_PATH, "TILES_PATH": T.TILES_PATH, "B.BUILDER_PATH": B.BUILDER_PATH,
-                "fight.FIGHTERS_PATH": F.FIGHTERS_PATH, "editor.FIGHTERS_PATH": E.FIGHTERS_PATH,
-                "editor.MIRROR_PATH": E.MIRROR_PATH}
+    defaults = {
+        "R.COMMON_PATH": R.COMMON_PATH,
+        "R.COMMON_OBJECTS_PATH": R.COMMON_OBJECTS_PATH,
+        "R.COMMON_CREATURES_PATH": R.COMMON_CREATURES_PATH,
+        "R.MAPS_PATH": R.MAPS_PATH,
+        "R.SCENARIOS_PATH": R.SCENARIOS_PATH,
+        "TILES_PATH": T.TILES_PATH,
+        "B.BUILDER_PATH": B.BUILDER_PATH,
+        "fight.FIGHTERS_PATH": F.FIGHTERS_PATH,
+        "editor.FIGHTERS_PATH": E.FIGHTERS_PATH,
+        "editor.MIRROR_PATH": E.MIRROR_PATH,
+    }
     for name, p in defaults.items():
         assert p.exists(), name
         assert p.is_relative_to(paths.ROOT), name
@@ -300,7 +394,9 @@ def test_defaults_come_from_paths():
     assert Path(R.COMMON_PATH) == paths.DATA / "common" / "actions"
     assert Path(R.MAPS_PATH) == paths.DATA / "maps" and Path(R.SCENARIOS_PATH) == paths.DATA / "scenarios"
     assert not hasattr(R, "HERE")
-    out = run("-c", "import fights.fight as fight, fights.engine.resolve as R; print(fight.LOG_DIR); print(R.CLI_FIGHT)")
+    out = run(
+        "-c", "import fights.fight as fight, fights.engine.resolve as R; print(fight.LOG_DIR); print(R.CLI_FIGHT)"
+    )
     assert out.returncode == 0, out.stderr
     assert out.stdout.split("\n")[:2] == [str(paths.LOGS), str(paths.LOGS / "cli")]
 
@@ -313,26 +409,42 @@ def test_scenario_paths_resolve_under_data(tmp_path):
     assert alley["map_path"] == str((paths.MAPS / "alley.json").resolve())
     sc = tmp_path / "elsewhere" / "s.json"
     sc.parent.mkdir()
-    sc.write_text(json.dumps({"name": "S", "map": "alley.json",
-                              "fighters": [{"sheet": "fighters/aida_grassi.json", "at": [1, 1]}]}), encoding="utf-8")
+    sc.write_text(
+        json.dumps(
+            {"name": "S", "map": "alley.json", "fighters": [{"sheet": "fighters/aida_grassi.json", "at": [1, 1]}]}
+        ),
+        encoding="utf-8",
+    )
     loaded = R.load_scenario(sc)
     assert loaded["fighters"][0]["sheet"] == str((paths.FIGHTERS / "aida_grassi.json").resolve())
     assert loaded["map_path"] == str((paths.MAPS / "alley.json").resolve())
     from_root = paths.DATA.relative_to(paths.ROOT) / "fighters" / "aida_grassi.json"  # tests/fixtures/data/...
-    assert R.resolve_scenario_path(from_root, None, R.scenario_sheet_bases()) \
-        == (paths.FIGHTERS / "aida_grassi.json").resolve()  # a path from the root still works
+    assert (
+        R.resolve_scenario_path(from_root, None, R.scenario_sheet_bases())
+        == (paths.FIGHTERS / "aida_grassi.json").resolve()
+    )  # a path from the root still works
 
 
-@pytest.mark.parametrize("module", ["fights.engine.resolve", "fights.engine.rating", "fights.engine.balance",
-                                    "fights.fight", "fights.editor", "fights.web"])
+@pytest.mark.parametrize(
+    "module",
+    [
+        "fights.engine.resolve",
+        "fights.engine.rating",
+        "fights.engine.balance",
+        "fights.fight",
+        "fights.editor",
+        "fights.web",
+    ],
+)
 def test_command_lines_run_as_modules(module):
     out = run("-m", module, "--help")
     assert out.returncode == 0, out.stderr
     assert "usage:" in out.stdout
 
 
-@pytest.mark.parametrize("name", ["fights-resolve", "fights-rating", "fights-balance", "fights-world", "fight", "editor",
-                                  "fights-web"])
+@pytest.mark.parametrize(
+    "name", ["fights-resolve", "fights-rating", "fights-balance", "fights-world", "fight", "editor", "fights-web"]
+)
 def test_entry_points_run(name):
     out = entry(name, "--help")
     assert out.returncode == 0, out.stderr

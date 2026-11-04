@@ -44,10 +44,9 @@ from fights import editor as E
 from fights import fight as F
 from fights.ui.editor import dialogs as editor_dialogs
 from fights.ui.editor import docs as editor_docs
-from fights.ui.editor import mappick as editor_mappick
-from fights.ui.editor import world_placer as editor_world_placer
-from fights.ui.editor import scenarios as editor_scenarios
-from fights.ui.editor import tournaments as editor_tournaments
+from fights.present.editor import mappick as editor_mappick
+from fights.present.editor import scnform as editor_scnform
+from fights.present.editor import world_placer as editor_world_placer
 from fights.present.editor import legend as editor_legend
 from fights.present.editor import mapform as editor_mapform
 from fights.present.editor import presenter as editor_presenter
@@ -206,11 +205,10 @@ EDITOR_MODULES = (
     editor_mapform,
     editor_mappick,
     editor_world_placer,
-    editor_scenarios,
+    editor_scnform,
     editor_tileform,
     editor_dialogs,
     editor_legend,
-    editor_tournaments,
     editor_presenter,
 )
 EDITOR_SCREENS = [
@@ -218,14 +216,21 @@ EDITOR_SCREENS = [
     ("The tree", ["EditorPresenter.TREE_BINDINGS"]),
     ("The map painter", ["MapArea.PAINTER_BINDINGS"]),
     ("The map form", ["MapArea.FORM_BINDINGS"]),
-    ("The scenario placer", ["ScenarioPlacer"]),
-    ("The world placer", ["WorldPlacer"]),
-    ("The map picker (the world form's pick buttons)", ["PickMap"]),
-    ("The scenario form", ["ScenarioForm"]),
+    ("The scenario placer", ["SCENARIO_PLACER"]),
+    ("The world placer", ["WORLD_PLACER"]),
+    ("The map picker (the world form's pick buttons)", ["MAP_PICKER"]),
+    ("The scenario form", ["ScenarioArea.FORM_BINDINGS"]),
     ("The tileset form", ["TilesetArea.FORM_BINDINGS"]),
-    ("Dialogs", ["ConfirmScreen", "NewMapPresenter", "PickScreen", "NewScenarioScreen", "AskScreen", "LegendDetail"]),
+    (
+        "Dialogs",
+        ["ConfirmScreen", "NewMapPresenter", "PickScreen", "NewScenarioPresenter", "AskScreen", "LegendDetail"],
+    ),
 ]
-SHOWN_ONLY = {"NewMapPresenter"}  # a dialog presenter's hidden keys (Enter in a field creates) aren't listed
+SHOWN_ONLY = {"NewMapPresenter", "NewScenarioPresenter"}  # a dialog presenter's hidden keys aren't listed
+OWNER_MAPS = {  # a map's owner keys, then the map's it doesn't rebind (as Textual merges a MapView subclass's)
+    "SCENARIO_PLACER": lambda: editor_scnform.PLACER_BINDINGS,
+    "WORLD_PLACER": lambda: editor_world_placer.PLACER_BINDINGS,
+}  # the map picker: its own two keys only, as PickMap listed them
 
 
 def other_screens() -> list[type]:
@@ -251,11 +256,18 @@ SAME_KEYS = {
     "AskPresenter": None,  # AskScreen's Esc, and Enter in a field creates (Input.Submitted in Textual)
     "FolderPickPresenter": None,  # Move's picker: Esc cancels, as FolderPickScreen (no table of its own)
     "PickPresenter": "PickScreen",  # the pickers (web-editor-scenarios): PickScreen's Esc
+    "DimPickScreen": "PickScreen",  # Move's folder picker's base: PickScreen's Esc
+    "MapPickPresenter": None,  # its keys are its map's (MAP_PICKER) and Esc
 }
 
 
 def editor_bindings(name: str) -> list:
     """The bindings an EDITOR_SCREENS name stands for: a class's BINDINGS, or `Class.ATTR` (a pane's scoped keys)."""
+    if name == "MAP_PICKER":
+        return list(editor_mappick.PICK_BINDINGS)
+    if name in OWNER_MAPS:
+        own = list(OWNER_MAPS[name]())
+        return own + [b for b in MAP_BINDINGS if b.key not in {x.key for x in own}]
     cls_name, _, attr = name.partition(".")
     cls = next(getattr(m, cls_name) for m in EDITOR_MODULES if hasattr(m, cls_name))
     if name == "MapArea.PAINTER_BINDINGS":  # the painter's own keys, then the map's it doesn't rebind
@@ -263,8 +275,6 @@ def editor_bindings(name: str) -> list:
         return own + [b for b in MAP_BINDINGS if b.key not in {x.key for x in own}]
     if attr:
         return list(getattr(cls, attr))
-    if name in ("ScenarioPlacer", "WorldPlacer"):
-        return bindings_of(cls)
     if name in SHOWN_ONLY:
         return [b for b in cls.__dict__["BINDINGS"] if b.show]
     return list(cls.__dict__["BINDINGS"])

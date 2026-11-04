@@ -15,11 +15,22 @@ import sys
 from fights.engine import paths
 
 SCREENS = {
-    "the world screen": ("test_world_screens.py", "test_rest_screens.py", "test_roam_screens.py",
-                         "test_arcs_screens.py", "test_road_screens.py", "test_money_screens.py::test_the_partys",
-                         "test_world_adapter.py"),
-    "a place, peace, talk and trade": ("test_peace_screens.py", "test_night_screens.py", "test_npcs_screens.py",
-                                       "test_trade_screens.py", "test_money_screens.py"),
+    "the world screen": (
+        "test_world_screens.py",
+        "test_rest_screens.py",
+        "test_roam_screens.py",
+        "test_arcs_screens.py",
+        "test_road_screens.py",
+        "test_money_screens.py::test_the_partys",
+        "test_world_adapter.py",
+    ),
+    "a place, peace, talk and trade": (
+        "test_peace_screens.py",
+        "test_night_screens.py",
+        "test_npcs_screens.py",
+        "test_trade_screens.py",
+        "test_money_screens.py",
+    ),
     "saves and the Load screen": ("test_saves_screens.py",),
     "the DM view and the DM app": ("test_dm_screens.py",),
 }
@@ -30,9 +41,22 @@ def collected(marker: str | None) -> list[str]:
     """The node ids `pytest --collect-only [-m marker]` finds in FILES."""
     extra = ["-m", marker] if marker else []
     out = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:randomly", *extra,
-         *(f"tests/{f}" for f in FILES)],
-        capture_output=True, text=True, cwd=paths.ROOT, check=False, timeout=300,
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "-p",
+            "no:randomly",
+            *extra,
+            *(f"tests/{f}" for f in FILES),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=paths.ROOT,
+        check=False,
+        timeout=300,
     )
     return [line for line in out.stdout.splitlines() if "::" in line]
 
@@ -53,7 +77,7 @@ def table() -> dict[str, list[int]]:
 
 
 def test_the_worlds_counts_hold():
-    """"The world's counts hold": per screen, harness plus tui_fight after >= before; the table says the counts."""
+    """ "The world's counts hold": per screen, harness plus tui_fight after >= before; the table says the counts."""
     every, tui = collected(None), set(collected("tui_fight"))
     rows = table()
     for name in SCREENS:

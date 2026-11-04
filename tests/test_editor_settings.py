@@ -26,7 +26,6 @@ import editor_harness as EH
 from editor_harness import editor_app
 
 
-
 @pytest.fixture
 def tree(tmp_path, monkeypatch) -> Path:
     """A copy of the settings fixture as the data root, with empty mirror folders and logs."""
@@ -48,9 +47,18 @@ def app_in(root: Path, setting: str) -> E.EditorApp:
     """The editor on `setting`'s layers, as `editor --setting NAME` opens it."""
     SET.activate(SET.choose(setting))
     return E.EditorApp(
-        R.COMMON_PATH, R.COMMON_CREATURES_PATH, R.FIGHTERS_PATH, mirror(root), R.MAPS_PATH,
-        scenarios=R.SCENARIOS_PATH, objects=R.COMMON_OBJECTS_PATH, tilesets=TS.TILES_PATH, logs=root / "logs",
-        tournaments=R.TOURNAMENTS_PATH, campaigns=R.CAMPAIGNS_PATH)
+        R.COMMON_PATH,
+        R.COMMON_CREATURES_PATH,
+        R.FIGHTERS_PATH,
+        mirror(root),
+        R.MAPS_PATH,
+        scenarios=R.SCENARIOS_PATH,
+        objects=R.COMMON_OBJECTS_PATH,
+        tilesets=TS.TILES_PATH,
+        logs=root / "logs",
+        tournaments=R.TOURNAMENTS_PATH,
+        campaigns=R.CAMPAIGNS_PATH,
+    )
 
 
 def harness_app_in(root: Path, setting: str) -> EH.HarnessEditor:
@@ -252,7 +260,8 @@ def test_objects_mirrored(tree):
 def test_the_editor_reports_a_broken_setting(tree):
     seen = []
     (tree / "settings" / "child" / "setting.json").write_text(
-        json.dumps({"name": "Child", "extends": "base", "hide": ["spells/fireball"]}), encoding="utf-8")
+        json.dumps({"name": "Child", "extends": "base", "hide": ["spells/fireball"]}), encoding="utf-8"
+    )
 
     app = harness_app_in(tree, "child")
     app.notify = lambda message, **kw: seen.append((str(message), kw.get("severity")))

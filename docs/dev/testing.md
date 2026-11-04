@@ -15,6 +15,17 @@ What each test file covers is in its docstring.
   `uv run python tests/select.py --run` runs the core plus the UI groups the branch's changed paths can affect;
   `RULES` in `tests/select.py` is the one table (a `src/` path no rule matches adds both groups, anything else adds
   nothing; `tests/test_select.py` checks it). A new module under `src/` needs a rule if it should not trigger both.
+- **The budget** (the user, 2026-11-04): a change's selection finishes in five minutes of wall clock on the
+  development machine (`BUDGET_S` in `tests/select.py`); the whole suite stays near ten minutes however big the
+  project grows, since a slower loop costs more than the bugs it catches. A slow run is a failed run: `--run` passes
+  `--session-timeout=300` (pytest stops between tests and still prints the 15 slowest), kills pytest with its xdist
+  workers 30 s later if a test is still running (`taskkill /T` on Windows, the process group elsewhere), and exits 3
+  for any run past the budget. Over budget, in this order: select better (a
+  path that pulls in a whole UI group it can't affect gets a narrower rule), then make the slow tests cheaper: the
+  presenter harness instead of a Textual app, one shared setup (a module-scoped fixture, a fight folder copied rather
+  than played to its state) instead of one per test, a parametrised table instead of a test per case, the property
+  checked once rather than at every size or seed, an expensive exhaustive check marked `slow`. Never raise
+  `BUDGET_S`, and don't drop a test that covers a spec scenario to get under it.
 - **Full**: `uv run pytest -n auto --dist worksteal --full` (about 2600 tests, 3 minutes): the `slow` tests and every
   item of the editor's browse tests (without `--full`, `conftest.sample()` keeps the first of each key plus the first
   and last). Not a gate: the nightly run and the `full-tests` label use it; run it by hand only when chasing a failure.
@@ -296,7 +307,7 @@ and tileset areas (`app.map_form`: `painter()` the painter's `MapState` with the
 `LegendDetailScreen`, `NewMapScreen`, `NewTileScreen`, `NewTilesetScreen`, `RenameScreen` and `RuleRow`, an option
 list's `option_count`, `get_option_at_index()` and `highlighted`, a rule row's `kind` and fields, the legend dialog's
 `rows()`, the theme (a light one draws with `light`) and, for a map test that reads a scenario's errors, the scenario
-form's lint (`ScenarioLint`: ScenarioForm's own functions). The harness lays the view out after each change, as
+form's lint (ScenarioForm's own functions then; the scenario form's view since wave 7b). The harness lays the view out after each change, as
 Textual does, so the painter's window is fitted (`Sized`). What changed in the bodies
 (`.scratch/web-editor-maps/port.py` did the marker, `make_app(` and the screens): the shared helpers' waits through
 `fight_harness` (`click()` takes a component's view), `test_editor_settings.py`'s two on `harness_app_in()`, a
@@ -311,6 +322,46 @@ parity cases to `test_editor_maps_parity.py`, against Textual's native form, and
 tests are `tests/test_editor_scenarios_web.py` and `tests/test_kit_scenarios.py`). New beside them in the first part: `tests/test_kit_maps.py`,
 `tests/test_editor_presenter_maps.py` (the map and tileset forms' scenarios on the harness) and the painter's
 Chromium test in `tests/test_web_editor.py`.
+
+### The editor's map side, wave 7b, counted per file (web-editor-scenarios)
+
+The scenarios', tournaments', campaigns' and worlds' `tui_editor` tests (and the map picker's, the placers', the
+map-side panel keys') moved to the harness one for one (122 of them, 131 with the spec scenarios' new tests in the
+same files; counted on 2026-11-04 before (main at 9b1d11c, part 1 merged) and after; `tests/test_editor_counts.py`
+holds these rows to the collection, the earlier tables to their own numbers):
+
+| File | `tui_editor` before | unmarked before | moved to the harness | `tui_editor` after |
+| --- | --- | --- | --- | --- |
+| `test_editor.py` | 14 | 81 | 14 | 0 |
+| `test_editor_records.py` | 5 | 32 | 5 | 0 |
+| `test_panel_keys_editor.py` | 4 | 13 | 5 | 1 |
+| `test_editor_levels.py` | 3 | 20 | 3 | 0 |
+| `test_editor_rules.py` | 14 | 4 | 14 | 0 |
+| `test_editor_rest.py` | 1 | 3 | 1 | 0 |
+| `test_editor_attitudes.py` | 1 | 1 | 1 | 0 |
+| `test_editor_world_placer.py` | 21 | 0 | 21 | 0 |
+| `test_editor_tournaments.py` | 18 | 0 | 21 | 0 |
+| `test_editor_roads.py` | 8 | 0 | 8 | 0 |
+| `test_editor_campaigns.py` | 8 | 0 | 9 | 0 |
+| `test_editor_worlds.py` | 4 | 0 | 8 | 0 |
+| `test_editor_peace.py` | 4 | 0 | 4 | 0 |
+| `test_editor_npcs.py` | 4 | 0 | 4 | 0 |
+| `test_editor_dm.py` | 4 | 0 | 4 | 0 |
+| `test_editor_arcs.py` | 4 | 0 | 4 | 0 |
+| `test_editor_night.py` | 3 | 0 | 3 | 0 |
+| `test_editor_roam.py` | 2 | 0 | 2 | 0 |
+| `test_editor_adapter.py` | 9 | 0 | 0 | 11 |
+
+Every form is the presenter's in Textual too, so they need no Textual app: the views `app.scenario_form`,
+`tournament_form`, `campaign_form` and `world_form` (`fights.ui.editor.views.AreaView` kinds, a placer's MapState
+behind `placer()`) serve both apps, a picker's old screen class is its presenter's class (`ScreenView.__class__`
+answers isinstance() for it), a list's options read as Textual's (`prompt`, `value`, `disabled`, `tooltip`), a
+selection list takes `select()` and `toggle()`, and `until()` stops at a worker's progress that meets its condition
+(what a Textual test saw while the worker ran). What changed in the bodies: `make_app(` to `editor_app(`, the
+screens' classes to the harness's stand-ins, a widget's old `name` to its id. `tui_editor` holds what only Textual
+shows: the adapter's tests (`test_editor_adapter.py`: a form of each kind drawn from the view, no native form or
+hook left, a drag on the placer, the world form's `scroll_to()`), the parity tests, the table seen whole, the tool
+buttons' alignment, the folders' and the tree's Textual checks, and `test_select.py`'s one.
 
 ## Benchmarks
 

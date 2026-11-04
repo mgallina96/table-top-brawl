@@ -1,6 +1,8 @@
 """editor.py (add-tournaments): the Tournaments section and its form, from the editor spec's scenarios (a sixth
 participant, an ineligible scenario, rounds following the participants) and New / Copy / Delete / save. Driven
-headless on copies in tmp_path (test_editor's `data` fixture, the fixtures' tournaments and scenarios)."""
+on the editor presenter's harness (tests/editor_harness.py) on copies in tmp_path (test_editor's `data` fixture, the
+fixtures' tournaments and scenarios).
+"""
 
 from __future__ import annotations
 
@@ -14,10 +16,11 @@ from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.ui.editor import tournaments as ET
 from fights.ui.editor.dialogs import Tick
-from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import tree_label, tree_labels, press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from test_editor import data, drive, fewer_sims, notes
+from tui import tree_label, tree_labels
+from fight_harness import press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 
 def tdoc(app, name="Back Alley Cup"):
@@ -32,7 +35,7 @@ async def open_cup(app, pilot, name="Back Alley Cup"):
 
 
 def rows(app) -> list[str]:
-    return [str(b.label) for b in app.main.query("#tn-rounds Button") if (b.name or "").startswith("round:")]
+    return [str(b.label) for b in app.main.query("#tn-rounds Button") if b.id.startswith("tn-round-round-")]
 
 
 def need(app) -> str:
@@ -42,7 +45,10 @@ def need(app) -> str:
 def test_the_tournaments_section(data):
     async def test(app, pilot):
         assert tree_label(app, "group:tournament") == "Tournaments" and tree_labels(app, "group:tournament") == [
-            "Back Alley Cup", "Crew Cup", "Round Robin Cup"]
+            "Back Alley Cup",
+            "Crew Cup",
+            "Round Robin Cup",
+        ]
         doc = await open_cup(app, pilot)
         assert app.mode == "tournament" and app.main.query_one("#forms").current == "form-tournament"
         assert app.main.query_one("#tn-name").value == "Back Alley Cup"
@@ -52,7 +58,7 @@ def test_the_tournaments_section(data):
         assert rows(app) == ["Round 1: Tournament Duel", "Round 2: Tournament Duel"]
         assert json.loads(app.main.query_one("#json").text) == doc.data
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_sixth_participant(data):
@@ -69,7 +75,7 @@ def test_a_sixth_participant(data):
         await press(pilot, "ctrl+s")
         assert any("participants: 6 is not a power of 2 (2, 4, 8, 16 or 32)" in m for m in said), said
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "tournaments" / "back_alley_cup.json").read_bytes() == before
 
 
@@ -80,15 +86,16 @@ def test_an_ineligible_scenario(data):
         await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
         await settled(pilot)
         ol = app.screen.query_one("#picklist", OptionList)
-        prompts = [(str(ol.get_option_at_index(i).prompt), ol.get_option_at_index(i).disabled)
-                   for i in range(ol.option_count)]
+        prompts = [
+            (str(ol.get_option_at_index(i).prompt), ol.get_option_at_index(i).disabled) for i in range(ol.option_count)
+        ]
         dogs = next(p for p in prompts if p[0].startswith("Dogs in the Alley"))
         assert dogs == ("Dogs in the Alley  needs exactly two slots on two different sides", True)
         assert prompts[0] == ("Tournament Duel", False)  # the eligible ones first
         assert all(p[1] for p in prompts[1:])
         await press(pilot, "escape")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_rounds_follow_the_participants(data):
@@ -108,7 +115,7 @@ def test_rounds_follow_the_participants(data):
         assert doc.data["rounds"] == ["tournament_duel", "tournament_duel", "tournament_duel"]
         assert need(app) == "8 participants: 3 rounds"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_fighter_enters_once(data):
@@ -139,7 +146,7 @@ def test_a_fighter_enters_once(data):
         await settled(pilot)
         assert {i for i, o in (await picker()).items() if o.disabled} == dimmed
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_participants_move_and_change_control(data):
@@ -153,7 +160,9 @@ def test_participants_move_and_change_control(data):
         form.down_participant()
         await settled(pilot)
         assert [p.get("sheet") or p.get("creature") for p in doc.data["participants"]][:2] == [
-            "fighters/zoie_ross.json", "fighters/aida_grassi.json"]
+            "fighters/zoie_ross.json",
+            "fighters/aida_grassi.json",
+        ]
         assert people.highlighted == 1
         form.ai_participant()
         assert doc.data["participants"][1] == {"sheet": "fighters/aida_grassi.json", "auto": True}
@@ -163,7 +172,7 @@ def test_participants_move_and_change_control(data):
         await settled(pilot)
         assert len(doc.data["participants"]) == 3 and doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_new_copy_delete_and_save(data):
@@ -173,7 +182,7 @@ def test_new_copy_delete_and_save(data):
     async def test(app, pilot):
         await open_cup(app, pilot)
         await press(pilot, "ctrl+n")
-        await until(pilot, lambda: isinstance(app.screen, ET.AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         await settled(pilot)
         app.screen.query_one("Input").value = "Little Cup"
         await press(pilot, "enter")
@@ -205,12 +214,15 @@ def test_new_copy_delete_and_save(data):
         assert any(m.startswith("Saved") for m in said), said
 
     made = []
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     folder = data / "tournaments"
     assert not (folder / "back_alley_cup.json").exists()
     little = made[0].read_text(encoding="utf-8")
-    assert json.loads(little) == {"name": "Little Cup", "participants": [{"creature": "rat"}, {"creature": "wolf"}],
-                                  "rounds": ["tournament_duel"]}
+    assert json.loads(little) == {
+        "name": "Little Cup",
+        "participants": [{"creature": "rat"}, {"creature": "wolf"}],
+        "rounds": ["tournament_duel"],
+    }
     assert '\n    {"creature": "rat"},\n' in little.replace("\r\n", "\n")  # compact: a participant per line
     assert json.loads(made[1].read_text(encoding="utf-8"))["name"] == "Back Alley Cup copy"  # "Duplicate a tournament"
     assert not (folder / "back_alley_cup_copy.json").exists() and not (folder / "little_cup.json").exists()
@@ -225,7 +237,7 @@ def test_json_apply(data):
         await settled(pilot)
         assert doc.data["seed"] == 11 and app.main.query_one("#tn-seed").value == "11" and doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_rounds_line():
@@ -250,21 +262,26 @@ def test_matchdays_follow_the_format(data):
         await until(pilot, lambda: doc.data.get("format") == "round_robin")
         await settled(pilot)
         assert need(app) == "5 participants: 5 matchdays (3 to fill)"
-        assert rows(app)[:3] == ["Matchday 1: Tournament Duel", "Matchday 2: Tournament Duel", "Matchday 3: (pick a scenario)"]
+        assert rows(app)[:3] == [
+            "Matchday 1: Tournament Duel",
+            "Matchday 2: Tournament Duel",
+            "Matchday 3: (pick a scenario)",
+        ]
         assert app.main.query_one("#tn-playoffline").display
         app.main.query_one("#tn-playoff", Select).value = "4"
         await until(pilot, lambda: doc.data.get("playoff") == 4)
         await settled(pilot)
         assert need(app).endswith("playoff of 4: 2 rounds (2 to fill)")
-        playoff_rows = [str(b.label) for b in app.main.query("#tn-playoffrounds Button")
-                        if (b.name or "").startswith("playoff:")]
+        playoff_rows = [
+            str(b.label) for b in app.main.query("#tn-playoffrounds Button") if b.id.startswith("tn-round-playoff-")
+        ]
         assert playoff_rows == ["Playoff round 1: (pick a scenario)", "Playoff round 2: (pick a scenario)"]
         assert app.main.query_one("#tn-playoffrounds").size.height == 3  # the header and both rows on screen
         app.main.query_one("#tn-format", Select).value = "knockout"
         await until(pilot, lambda: "format" not in doc.data)
         assert "playoff" not in doc.data and "playoff_rounds" not in doc.data
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_teams_pick_team_sized_scenarios(data):
@@ -275,13 +292,14 @@ def test_teams_pick_team_sized_scenarios(data):
         await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
         await settled(pilot)
         ol = app.screen.query_one("#picklist", OptionList)
-        prompts = [(str(ol.get_option_at_index(i).prompt), ol.get_option_at_index(i).disabled)
-                   for i in range(ol.option_count)]
+        prompts = [
+            (str(ol.get_option_at_index(i).prompt), ol.get_option_at_index(i).disabled) for i in range(ol.option_count)
+        ]
         assert prompts[0] == ("Tournament Teams", False)
         assert ("Tournament Duel  needs 2 slots on each of two sides", True) in prompts
         await press(pilot, "escape")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_teams_are_edited(data):
@@ -289,19 +307,19 @@ def test_teams_are_edited(data):
         doc = await open_cup(app, pilot)
         form = app.tournament_form
         app.main.query_one("#tn-mode", Select).value = "teams"
-        await until(pilot, lambda: isinstance(app.screen, ET.ConfirmScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.ConfirmScreen))
         await press(pilot, "escape")  # cancelled: the participants stay
         await until(pilot, lambda: app.main.query_one("#tn-mode", Select).value == "participants")
         assert len(doc.data["participants"]) == 4
         app.main.query_one("#tn-mode", Select).value = "teams"
-        await until(pilot, lambda: isinstance(app.screen, ET.ConfirmScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.ConfirmScreen))
         await settled(pilot)
         app.screen.dismiss(True)
         await until(pilot, lambda: doc.data.get("teams") == [])
         assert "participants" not in doc.data and app.main.query_one("#tn-team").display
         for name in ("Night Shift", "The Pack"):
             form.add_team()
-            await until(pilot, lambda: isinstance(app.screen, ET.AskScreen))
+            await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
             await settled(pilot)
             app.screen.query_one("Input").value = name
             await press(pilot, "enter")
@@ -321,7 +339,7 @@ def test_teams_are_edited(data):
         assert doc.data["teams"][1]["members"] == [{"creature": "rat", "auto": True}, {"creature": "wolf"}]
         people.highlighted = 3  # The Pack
         form.rename_team()
-        await until(pilot, lambda: isinstance(app.screen, ET.AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         await settled(pilot)
         app.screen.query_one("Input").value = "Night Shift"
         await press(pilot, "enter")
@@ -334,7 +352,7 @@ def test_teams_are_edited(data):
         await settled(pilot)
         assert [t["name"] for t in doc.data["teams"]] == ["Strays"]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_full_recovery_tick(data):
@@ -345,7 +363,7 @@ def test_full_recovery_tick(data):
         app.main.query_one("#tn-full", Tick).value = False
         await until(pilot, lambda: "full_recovery" not in doc.data)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_lines():
@@ -356,7 +374,7 @@ def test_lines():
 
 
 def risk_field(app, i: int, kind: str = "round") -> Input:
-    return next(t for t in app.main.query(Input) if t.name == f"{ET.RISK}{kind}:{i}")
+    return app.main.query_one(f"#tn-risk-{kind}-{i}", Input)
 
 
 def cup_with_sheets(data):
@@ -397,9 +415,11 @@ def test_the_extra_turns_field(data):
         await until(pilot, lambda: doc.data["rounds"][1] == "tournament_duel")
         await save(app, pilot, doc)
 
-    drive(make_app(data), test)
-    assert saved == [["tournament_duel", {"scenario": "tournament_duel", "high_risk": 2}],
-                     ["tournament_duel", "tournament_duel"]]
+    drive(editor_app(data), test)
+    assert saved == [
+        ["tournament_duel", {"scenario": "tournament_duel", "high_risk": 2}],
+        ["tournament_duel", "tournament_duel"],
+    ]
 
 
 def test_an_old_switch_opens_as_one(data):
@@ -419,7 +439,7 @@ def test_an_old_switch_opens_as_one(data):
         await press(pilot, "ctrl+s")
         await until(pilot, lambda: not doc.source.dirty)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert seen == {"fields": ("0", "1"), "dirty": False}
     assert json.loads(cup.read_text(encoding="utf-8"))["rounds"][1] == {"scenario": "tournament_duel", "high_risk": 1}
 
@@ -434,15 +454,73 @@ def test_the_summary_notes():
 def test_participant_rows_and_their_tooltips(data):
     async def test(app, pilot):
         await open_cup(app, pilot)
-        people = app.main.query_one("#tn-people", ET.PeopleList)
+        people = app.main.query_one("#tn-people", OptionList)
         lines = [str(people.get_option_at_index(i).prompt) for i in range(people.option_count)]
         assert [line[:9] for line in lines] == [" 1. you  ", " 2. AI   ", " 3. AI   ", " 4. you  "]  # a fixed column
         assert lines[2:] == [" 3. AI   wolf  creature", " 4. you  Pete Rammer"]
-        assert people.tips == ["sheet: fighters/aida_grassi.json", "sheet: fighters/zoie_ross.json",
-                               "creature: wolf", "sheet: fighters/pete_rammer.json"]
-        people._mouse_hovering_over = 1
-        assert people.tooltip == "sheet: fighters/zoie_ross.json"
-        people._mouse_hovering_over = None
-        assert people.tooltip is None
+        assert [o.tooltip for o in people.options] == [
+            "sheet: fighters/aida_grassi.json",
+            "sheet: fighters/zoie_ross.json",
+            "creature: wolf",
+            "sheet: fighters/pete_rammer.json",
+        ]
+        assert people.options[1].tooltip == "sheet: fighters/zoie_ross.json"  # the row under the mouse: its own
+        assert people.tooltip is None  # the list's own: none
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
+
+
+# =========================================================================== web-editor-scenarios (task 4.5)
+
+
+def test_the_back_alley_cups_rounds(data):
+    """web-editor, "The Back Alley Cup's rounds": the rounds' line and the four entrants in order."""
+
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        assert need(app) == "4 participants: 2 rounds"
+        people = app.main.query_one("#tn-people", OptionList)
+        lines = [str(people.get_option_at_index(i).prompt) for i in range(people.option_count)]
+        assert [line[:4] for line in lines] == [" 1. ", " 2. ", " 3. ", " 4. "]
+        assert len(doc.data["participants"]) == 4 and lines[2].endswith("wolf  creature")
+
+    drive(editor_app(data), test)
+
+
+def test_extra_turns_out_of_range(data):
+    """web-editor, "Extra turns out of range": "2" writes the first round as high risk; "11" is drawn invalid and
+    leaves the round as it was.
+    """
+    from fights.engine import schema as S
+
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        risk_field(app, 0).value = "2"
+        await settled(pilot)
+        assert doc.data["rounds"][0] == {"scenario": "tournament_duel", "high_risk": 2}
+        risk_field(app, 0).value = str(S.HIGH_RISK_MAX + 1)
+        await settled(pilot)
+        assert risk_field(app, 0).has_class("-invalid")
+        assert doc.data["rounds"][0] == {"scenario": "tournament_duel", "high_risk": 2}
+
+    drive(editor_app(data), test)
+
+
+def test_a_fighter_already_in(data):
+    """web-editor, "A fighter already in": + participant lists Aida Grassi dimmed and not pickable, the creatures
+    pickable.
+    """
+    cup_with_sheets(data)
+
+    async def test(app, pilot):
+        await open_cup(app, pilot)
+        app.main.query_one("#tn-add").press()
+        await until(pilot, lambda: isinstance(app.screen, ET.ParticipantPickScreen))
+        ol = app.screen.query_one("#picklist", OptionList)
+        opts = [ol.get_option_at_index(i) for i in range(ol.option_count)]
+        aida = next(o for o in opts if str(o.prompt).startswith("fighter: Aida Grassi"))
+        assert str(aida.prompt) == "fighter: Aida Grassi  (in already)" and aida.disabled
+        assert all(not o.disabled for o in opts if o.id.startswith("creature:"))
+        await press(pilot, "escape")
+
+    drive(editor_app(data), test)

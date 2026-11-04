@@ -497,8 +497,13 @@ def test_played_as_a_straight_fight(monkeypatch, tmp_path):
         await quit_app(app, pilot)
 
     world_scripted(monkeypatch, [look])
-    argv(monkeypatch, tmp_path, "--scenario", path, paths.DATA / "fighters" / "aida_grassi.json",
-         paths.DATA / "fighters" / "zoie_ross.json")
+    argv(
+        monkeypatch,
+        tmp_path,
+        "--scenario",
+        path,
+        paths.DATA / "fighters" / "aida_grassi.json",
+        paths.DATA / "fighters" / "zoie_ross.json",
+    )
     assert F.main() == 0
     assert shown["kind"] is FightPresenter and shown["keys"] == 4 and not shown["peace"]
-

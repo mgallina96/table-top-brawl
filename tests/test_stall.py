@@ -19,10 +19,28 @@ from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creatur
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
-STEADY = migrate_action({"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
-          "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."})
-HOTEL_VOICE = migrate_action({"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
-               "self_conditions": ["guarding"], "description": "A cover up by another name."})
+STEADY = migrate_action(
+    {
+        "id": "steady",
+        "name": "steady",
+        "category": "defense",
+        "target": "self",
+        "cost": 0,
+        "self_conditions": [{"cond": "bolstered", "turns": 1}],
+        "description": "Gathers themselves.",
+    }
+)
+HOTEL_VOICE = migrate_action(
+    {
+        "id": "hotel_voice",
+        "name": "hotel voice",
+        "category": "defense",
+        "target": "self",
+        "cost": 1,
+        "self_conditions": ["guarding"],
+        "description": "A cover up by another name.",
+    }
+)
 
 
 @pytest.fixture(autouse=True)
@@ -166,7 +184,11 @@ class TestClock:
         clock.best_gap = 1
         taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
         before = AI.Stall.view(trio)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=taunt, target=b, others=trio), ScriptedDice({"attack": 10, "defense": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=taunt, target=b, others=trio), ScriptedDice({"attack": 10, "defense": 1})
+            )
+        )
         R.cleanup_scene(trio)
         assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
         assert not clock.note(before, AI.Stall.view(trio), 3)
@@ -175,9 +197,11 @@ class TestClock:
     def test_harm_resets_it(self, trio):
         a, b, _ = trio
         a.session.set_range(a, b, "striking")  # next to each other: a pin needs a clinch
-        for change in (lambda: arrange(a, pinned_by="B"),
-                       lambda: arrange(a, submission_hold={"by": "B", "action": "x", "name": "x"}),
-                       lambda: R.st(b)["conditions"].update(unconscious=2)):  # out cold, no HP lost
+        for change in (
+            lambda: arrange(a, pinned_by="B"),
+            lambda: arrange(a, submission_hold={"by": "B", "action": "x", "name": "x"}),
+            lambda: R.st(b)["conditions"].update(unconscious=2),
+        ):  # out cold, no HP lost
             clock = AI.Stall()
             for _ in range(3):
                 self.turn(clock, trio)
@@ -222,8 +246,9 @@ class TestPressure:
     def test_idle_moves_get_the_part_and_others_dont(self, make_char):
         a, b = put([make_char("A"), make_char("B")], (2, 4), (7, 4))
         for stall in (0, 1):  # a fight in progress, or quiet for a round only: no pressure
-            assert not any(p[0] == AI.STALLING for r in AI.suggest(a, [a, b], ENV, deep=False, stall=stall)
-                           for p in r["parts"])
+            assert not any(
+                p[0] == AI.STALLING for r in AI.suggest(a, [a, b], ENV, deep=False, stall=stall) for p in r["parts"]
+            )
         calm = AI.suggest(a, [a, b], ENV, deep=False)
         ranked = AI.suggest(a, [a, b], ENV, deep=False, stall=3)
         assert ranked
@@ -257,6 +282,7 @@ class TestPressure:
     def test_a_standoff_breaks(self, make_char):
         """Two lone fighters 6 apart whose best move is to gather themselves (a sheet's own cover up): without the
         pressure they never move; with it one of them closes in within 4 quiet rounds."""
+
         def play(pressure: bool) -> int | None:
             a, b = make_char("A", actions=[STEADY]), make_char("B", actions=[STEADY])
             chars = put([a, b], (1, 4), (7, 4))
@@ -267,7 +293,18 @@ class TestPressure:
                 r = AI.suggest(c, chars, ENV, budget=AI.FIGHT, stall=clock.quiet if pressure else 0)[0]
                 if not AI.idle(r, c, chars):
                     return clock.quiet
-                c.session.resolve(R.Command(actor=c, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to")), rng)
+                c.session.resolve(
+                    R.Command(
+                        actor=c,
+                        action=r["action"],
+                        target=r["target"],
+                        object=r["object"],
+                        others=chars,
+                        compel_target=r["compel_target"],
+                        to=r.get("to"),
+                    ),
+                    rng,
+                )
                 R.cleanup_scene(chars)
                 clock.note(before, AI.Stall.view(chars), len(chars))
             return None
@@ -280,6 +317,7 @@ class TestPressure:
         """A survivor clinched with someone they put down isn't held (reclinch-downed): the clinch holds nobody, so
         they march off towards the enemy left, calm or under pressure."""
         from test_path import open_map
+
         grid = open_map(tmp_path)
         z, body, far = make_char("Z"), make_char("Body"), make_char("Far")
         chars = [z, body, far]
@@ -403,6 +441,7 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
     Bridge, tests/fixtures/taunt_loop_pair.json). The round a fighter's blow landed or the fight ended; None when
     neither happened within `rounds`."""
     from test_ai_grid import chains, deck
+
     g = deck()
     pair = json.loads(PAIR.read_text(encoding="utf-8"))
     a, b = (make_char(name, **pair[key]) for name, key in (("A", "held"), ("B", "taunter")))
@@ -413,7 +452,11 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
         R.place_scene(c, cell, chars, g)
     clinch(a, ch)
     rng = Dice(seed)
-    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
+    order = sorted(
+        chars,
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     stall, memory = AI.Stall(), AI.Repeats()
     fighters = (a, b)
     for n in range(1, rounds + 1):
@@ -426,13 +469,35 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
                 R.upkeep_scene(actor, rng, g)
             else:
                 fp = memory.fingerprint(actor, chars, None, g)
-                ranked = AI.suggest(actor, chars, set(), grid=g, budget=AI.FIGHT, order=order, stall=stall.quiet,
-                                    repeats=memory.penalty(actor["name"], fp))
+                ranked = AI.suggest(
+                    actor,
+                    chars,
+                    set(),
+                    grid=g,
+                    budget=AI.FIGHT,
+                    order=order,
+                    stall=stall.quiet,
+                    repeats=memory.penalty(actor["name"], fp),
+                )
                 ranked = memory.rank(ranked, actor["name"], fp)
                 if ranked:
                     r = ranked[0]
                     use_grid(actor.session, g)
-                    actor.session.resolve(R.Command(actor=actor, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to"), then=r.get("then"), away=r.get("away"), land=r.get("land")), rng)
+                    actor.session.resolve(
+                        R.Command(
+                            actor=actor,
+                            action=r["action"],
+                            target=r["target"],
+                            object=r["object"],
+                            others=chars,
+                            compel_target=r["compel_target"],
+                            to=r.get("to"),
+                            then=r.get("then"),
+                            away=r.get("away"),
+                            land=r.get("land"),
+                        ),
+                        rng,
+                    )
                     memory.record(actor["name"], r["action"]["id"], fp)
                 else:
                     R.upkeep_scene(actor, rng, g)

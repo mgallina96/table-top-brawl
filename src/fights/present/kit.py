@@ -5,8 +5,8 @@ layout as a small subset of Textual CSS (`STYLE_KEYS`), which the Textual adapte
 Containers: `Row`, `Column` and `Pane` (a border, a title and the panel key shown in it). Leaves: `Static` (Rich text),
 `Button`, `OptionList`, `SelectionList`, `Input`, `Header`, `Footer`, `Map` (a map as drawn, with its MapState on the
 presenter) and `MapCells` (a map's cells the web client draws on a canvas). The editor's (`web-editor-records`):
-`Grid`, `Select`, `Checkbox`, `Tree`, `Tabs`, `Switcher`, `Collapsible`, `CodeEditor` and `Native` (a native
-widget's slot in Textual); any component may carry a tooltip.
+`Grid`, `Select`, `Checkbox`, `Tree`, `Tabs`, `Switcher`, `Collapsible` and `CodeEditor` (`soft_wrap`: its lines
+wrap at its width); any component may carry a tooltip.
 A component with the class `exact` is painted by the web client glyph by glyph on the cell grid. The
 interactive components' state (the highlighted option, the ticked ones, a field's value) is part of them: the
 presenter holds it and the view says it.
@@ -710,17 +710,6 @@ class CodeEditor(Component):
     def focusable(self) -> bool:
         """The text takes the focus."""
         return True
-
-
-@dataclass
-class Native(Component):
-    """A slot the Textual adapter fills with the native widget its app registered as `name`, kept across redraws.
-
-    The hosts without Textual show `text` there.
-    """
-
-    name: str = ""
-    text: str = ""
 
 
 @dataclass

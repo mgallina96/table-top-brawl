@@ -159,7 +159,9 @@ def test_not_with_the_angry_ones(tmp_path):
 
 def test_not_with_a_dog(tmp_path):
     sc = copy.deepcopy(TAVERN)
-    sc["fighters"].append({"id": "dog", "creature": "guard_dog", "at": [14, 5], "side": "tavern", "attitude": "passive"})
+    sc["fighters"].append(
+        {"id": "dog", "creature": "guard_dog", "at": [14, 5], "side": "tavern", "attitude": "passive"}
+    )
     _, session, refs = bar(tmp_path, sc)
     session.place(session.fighter(AIDA), (13, 6))
     found = partners_of(session, refs, attitudes={refs["dog"]: "passive"})
@@ -298,7 +300,10 @@ def test_the_narrator_at_the_bar():
     a, b = deal.sides[0].sheet | {"_id": AIDA}, deal.sides[1].sheet | {"_id": "luz_avalos"}
     row = {"op": W.TRADE, **TR.entry_fields(deal, a, b, "barman", preset=True)}
     lines, _ = W.told(row, None)
-    assert lines == ["Aida Grassi buys painkillers from the barman.", "Aida Grassi sells a kitchen knife to the barman."]
+    assert lines == [
+        "Aida Grassi buys painkillers from the barman.",
+        "Aida Grassi sells a kitchen knife to the barman.",
+    ]
     assert not re.search(r"\d", " ".join(lines))
 
 
@@ -382,8 +387,10 @@ def test_sold_out(tmp_path):
     aida = session.fighter(AIDA)
     sa = copy.deepcopy(R.st(aida)) | {"pack": [money(20)]}
     session.set_status(aida, sa)
-    deal = TR.Deal(TR.Trader(aida.sheet, sa, True), TR.Trader(session.fighter(refs["barman"]).sheet,
-                                                                R.st(session.fighter(refs["barman"])), False))
+    deal = TR.Deal(
+        TR.Trader(aida.sheet, sa, True),
+        TR.Trader(session.fighter(refs["barman"]).sheet, R.st(session.fighter(refs["barman"])), False),
+    )
     assert deal.move(1, item(deal, 1, "painkillers")) is None
     mine, his = deal.statuses()
     session.trade({AIDA: mine, refs["barman"]: his})

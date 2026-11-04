@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import os
 import subprocess
 import sys
 import time
@@ -172,15 +171,17 @@ class WebContext:
             got[1].unwatch(name)
 
     def launch(self, argv: Sequence[str]) -> bool | None:
-        """The editor in a console of its own where the system gives one (False: not waited for), else None.
+        """The web editor on `argv` in a new tab (False: not waited for), else None (it couldn't be started).
 
-        A tab can't be suspended: on Windows the editor opens in a new console; elsewhere nothing is started and the
-        presenter says the command to run.
+        A tab can't be suspended: `editor --web` runs as a child process of its own and opens its page in the
+        browser (web-editor-scenarios: every kind is in the web editor, `--open world:` too); when it can't be
+        started the presenter says the command to run.
         """
-        if os.name != "nt" or (flags := getattr(subprocess, "CREATE_NEW_CONSOLE", 0)) == 0:
+        cmd = [sys.executable, "-m", "fights.editor", "--web", *argv]
+        try:
+            subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603  our own editor, our own arguments
+        except OSError:
             return None
-        cmd = [sys.executable, "-m", "fights.editor", *argv]
-        subprocess.Popen(cmd, creationflags=flags)  # noqa: S603  our own editor, our own arguments
         return False
 
     def scroll_to(self, cid: str, *, top: bool = False) -> None:

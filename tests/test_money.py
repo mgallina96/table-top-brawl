@@ -338,8 +338,14 @@ def test_in_words(city, make_char, fight):
 def test_money_words():
     cur = ("dollar", "dollars")
     got = [R.money_words(n, cur) for n in (1, 2, 9, 10, 99, 100)]
-    assert got == ["a dollar", "a few dollars", "a few dollars", "some dollars", "some dollars",
-                   "a fat roll of dollars"]
+    assert got == [
+        "a dollar",
+        "a few dollars",
+        "a few dollars",
+        "some dollars",
+        "some dollars",
+        "a fat roll of dollars",
+    ]
 
 
 def test_the_lock_in_words(city, make_char, fight):

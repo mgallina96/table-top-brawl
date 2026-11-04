@@ -53,8 +53,12 @@ class TestObjectives:
         assert check(objs, chars, s) is None
         R.st(by(chars, "Y"))["conditions"]["unconscious"] = 2  # out cold can't act either
         out = check(objs, chars, s)
-        assert out == {"side": "players", "result": "win", "type": "last_side",
-                       "text": "Players win: everyone left standing is with them"}
+        assert out == {
+            "side": "players",
+            "result": "win",
+            "type": "last_side",
+            "text": "Players win: everyone left standing is with them",
+        }
 
     def test_last_side_needs_someone_able(self):
         chars = scene()
@@ -164,24 +168,33 @@ class TestObjectives:
         objs = [{"type": "protect", "side": "players", "who": ["witness"]}]
         assert check(objs, chars, s) is None
         down(by(chars, "B"))
-        assert check(objs, chars, s) == {"side": "players", "result": "lose", "type": "protect",
-                                         "text": "Players lose: B is down"}
+        assert check(objs, chars, s) == {
+            "side": "players",
+            "result": "lose",
+            "type": "protect",
+            "text": "Players lose: B is down",
+        }
 
     def test_list_order(self):
         chars = scene()
         s = state(chars, round=9)
         down(by(chars, "X"))
         down(by(chars, "Y"))
-        objs = [{"type": "survive", "side": "players", "rounds": 8, "text": "first"},
-                {"type": "last_side", "side": "players", "text": "second"}]
+        objs = [
+            {"type": "survive", "side": "players", "rounds": 8, "text": "first"},
+            {"type": "last_side", "side": "players", "text": "second"},
+        ]
         assert check(objs, chars, s)["text"] == "Players win: first"
         assert check(objs[::-1], chars, s)["text"] == "Players win: second"
 
 
 class TestDefaults:
     def test_last_side_for_every_side(self):
-        sc = {"fighters": [{"side": "dogs"}, {"side": "dogs"}, {}], "slots": [{"side": "players"}, {}],
-              "objectives": []}
+        sc = {
+            "fighters": [{"side": "dogs"}, {"side": "dogs"}, {}],
+            "slots": [{"side": "players"}, {}],
+            "objectives": [],
+        }
         assert OB.defaults(sc) == [{"type": "last_side", "side": "dogs"}, {"type": "last_side", "side": "players"}]
 
     def test_own_objectives_win(self):
@@ -295,7 +308,14 @@ class TestState:
         chars = scene()
         s = state(chars)
         assert OB.hint([{"type": "last_side", "side": "dogs"}], chars, SIDES, s) == ""
-        assert OB.hint([{"type": "last_side", "side": "dogs"}, {"type": "survive", "side": "players", "rounds": 8}],
-                       chars, SIDES, s) == "survive to round 8"
+        assert (
+            OB.hint(
+                [{"type": "last_side", "side": "dogs"}, {"type": "survive", "side": "players", "rounds": 8}],
+                chars,
+                SIDES,
+                s,
+            )
+            == "survive to round 8"
+        )
         s.flee(by(chars, "A"), SIDES)
         assert OB.hint([{"type": "escape", "side": "players"}], chars, SIDES, s) == "1 of 2 out"

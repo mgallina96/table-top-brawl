@@ -16,7 +16,18 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_grapples, saved_status, spawn_creature, rec, Events, use_grid
+from conftest import (
+    ScriptedDice,
+    action,
+    common,
+    initiative,
+    saved_grapples,
+    saved_status,
+    spawn_creature,
+    rec,
+    Events,
+    use_grid,
+)
 from fight_harness import press, settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -50,7 +61,10 @@ class TestTypes:
         R.set_range_scene(a, w, "striking")
         bite = action(id="bite", requires={"self_type": ["beast"]})
         assert R.why_not(w.session.state, R.Command(actor=w, action=bite, target=a, others=(), env=set())) is None
-        assert R.why_not(a.session.state, R.Command(actor=a, action=bite, target=w, others=(), env=set())) == "actor is not beast"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=bite, target=w, others=(), env=set()))
+            == "actor is not beast"
+        )
 
     def test_target_type_gate(self, make_char):
         a, b = make_char("A"), make_char("B")
@@ -59,8 +73,14 @@ class TestTypes:
         R.set_range_scene(a, b, "striking")
         insult = action(id="insult", requires={"target_type": ["humanoid"]})
         assert R.why_not(a.session.state, R.Command(actor=a, action=insult, target=b, others=(), env=set())) is None
-        assert R.why_not(a.session.state, R.Command(actor=a, action=insult, target=w, others=(), env=set())) == "defender is not humanoid"
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("taunt"), target=w, others=(), env=set())) == "defender is not humanoid"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=insult, target=w, others=(), env=set()))
+            == "defender is not humanoid"
+        )
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("taunt"), target=w, others=(), env=set()))
+            == "defender is not humanoid"
+        )
 
     def test_common_pool_is_filtered_by_type(self, make_char):
         a = make_char("A")
@@ -217,12 +237,22 @@ class TestFixed:
         assert R.move_block(trap) == "fixed"
         assert R.reachable(trap, scene) == {(5, 5): 0}
         swing = R.all_actions(trap)[0]
-        assert R.why_not(trap.session.state, R.Command(actor=trap, action=swing, target=a, others=scene, to=(4, 4), env=set())) == "can't move: fixed"
+        assert (
+            R.why_not(
+                trap.session.state, R.Command(actor=trap, action=swing, target=a, others=scene, to=(4, 4), env=set())
+            )
+            == "can't move: fixed"
+        )
 
     def test_a_shove_does_nothing(self, make_char, trap):
         a = make_char("A")
         scene = at((a, (3, 4)), (trap, (4, 4)))
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=trap, others=scene), ScriptedDice({"attack": 10, "defense": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=trap, others=scene),
+                ScriptedDice({"attack": 10, "defense": 1}),
+            )
+        )
         assert ev["result"] in ("hit", "crit") and R.position(trap) == (4, 4)
         assert ev["push_blocked"] == 1 and ev["pushed"] == 0
         assert not any("driven_back" in f for f in ev["flags"]) and "cornered" not in R.st(trap)["conditions"]
@@ -230,22 +260,52 @@ class TestFixed:
     def test_no_grapple(self, make_char, turret):
         a = make_char("A", stats={"STR": 8})
         scene = at((a, (3, 4)), (turret, (5, 4)))
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("tackle"), target=turret, others=scene, env=set())) == "Crossbow turret 1 can't be grappled"
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("tackle"), target=turret, others=scene, env=set())
+            )
+            == "Crossbow turret 1 can't be grappled"
+        )
         R.place_scene(a, (4, 4), scene)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("grab"), target=turret, others=scene, env=set())) == "Crossbow turret 1 can't be grappled"
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("grab"), target=turret, others=scene, env=set())
+            )
+            == "Crossbow turret 1 can't be grappled"
+        )
 
     def test_no_pin_drag_throw_or_compulsion(self, make_char, trap):
         a = make_char("A", stats={"STR": 8, "TEC": 6})
         scene = at((a, (3, 4)), (trap, (4, 4)))
         a.session.set_range(a, trap, "clinch")  # a setup only: no action gets there
         R.st(trap)["conditions"]["prone"] = None
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("pin"), target=trap, others=scene, env=set())) == "Blade trap 1 can't be grappled"
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=trap, others=scene, env=set())) == "Blade trap 1 can't be moved"
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("throw"), target=trap, others=scene, env=set())) == "Blade trap 1 can't be moved"
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("fear"), target=trap, others=scene, env=set())) == "Blade trap 1 can't be compelled"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("pin"), target=trap, others=scene, env=set()))
+            == "Blade trap 1 can't be grappled"
+        )
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=trap, others=scene, env=set()))
+            == "Blade trap 1 can't be moved"
+        )
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("throw"), target=trap, others=scene, env=set()))
+            == "Blade trap 1 can't be moved"
+        )
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("fear"), target=trap, others=scene, env=set()))
+            == "Blade trap 1 can't be compelled"
+        )
         sub = action(submission=True, range=["clinch"])
-        assert R.why_not(a.session.state, R.Command(actor=a, action=sub, target=trap, others=scene, env=set())) == "Blade trap 1 can't be grappled"
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("arm_bar"), target=trap, others=scene, env=set())) == "defender is not humanoid"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=sub, target=trap, others=scene, env=set()))
+            == "Blade trap 1 can't be grappled"
+        )
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("arm_bar"), target=trap, others=scene, env=set())
+            )
+            == "defender is not humanoid"
+        )
 
     def test_never_pinned(self, trap):
         ev = Events()
@@ -407,6 +467,7 @@ class TestTUI:
             assert {"Wolf 1", "Wolf 2"} <= {app.by_id(i)["name"] for i in app.order} and app.actor["name"] == "A"
             assert "+ spawned Wolf 2 (beast)" in app.logged
             from test_fight import roster_of
+
             rows = roster_of(app)
             assert "beast · wolf pack" in rows["Wolf 1"][1] and "beast · wolf pack" in rows["Wolf 2"][1]  # one pack
             assert {p.stem for p in den.glob("*.json")} == {R.fid(app.by_name(n)) for n in ("Wolf 1", "Wolf 2")}
@@ -459,15 +520,16 @@ class TestMain:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+        monkeypatch.setattr(
+            F.FightApp, "run", lambda self: apps.append(self.fight)
+        )  # the presenter: the fight it built
         return apps
 
     def test_creatures_before_the_fight(self, monkeypatch, ran, make_char, tmp_path):
         a = make_char("A")
         logs = tmp_path / "logs"
         monkeypatch.setattr(
-            sys, "argv",
-            ["fight.py", a["_path"], "--creature", "wolf", "--creature", "wolf", "--logs", str(logs)],
+            sys, "argv", ["fight.py", a["_path"], "--creature", "wolf", "--creature", "wolf", "--logs", str(logs)]
         )
         assert F.main() == 0
         app = ran[0]
@@ -477,7 +539,8 @@ class TestMain:
 
     def test_creatures_alone_count(self, monkeypatch, ran, tmp_path):
         monkeypatch.setattr(
-            sys, "argv",
+            sys,
+            "argv",
             ["fight.py", "--creature", "wolf", "--creature", "guard_dog", "--logs", str(tmp_path), "--no-log"],
         )
         assert F.main() == 0

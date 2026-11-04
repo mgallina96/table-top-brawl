@@ -70,7 +70,7 @@ def test_a_scenario_opens_in_the_form(data):
     h = editor(data)
     doc = open_scenario(h)
     p = h.presenter
-    assert p.form_id() == "form-scenario" and p.not_here is None
+    assert p.form_id() == "form-scenario"
     assert p.model.entry == ("fighters", 0)
     assert h.find("scn-name").value == "Dogs in the Alley"
     assert "Slot S1: First in" in "\n".join(h.options("entries"))

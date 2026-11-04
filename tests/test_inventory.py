@@ -89,7 +89,16 @@ class TestWeight:
     def test_derived_weights(self):
         katana = obj("katana")
         assert katana["requires"] == {"TEC": 6}
-        got = [R.weight(o) for o in (obj("pocket knife"), DUMBBELL, obj("baseball bat"), katana, {"name": "x", "tags": [], "weight": 3})]
+        got = [
+            R.weight(o)
+            for o in (
+                obj("pocket knife"),
+                DUMBBELL,
+                obj("baseball bat"),
+                katana,
+                {"name": "x", "tags": [], "weight": 3},
+            )
+        ]
         assert got == [1, 8, 5, 2, 3]
 
     def test_capacity_and_load(self, make_char):
@@ -258,7 +267,10 @@ class TestDownAndDead:
         a, b = pair
         put(a, holding=obj("baseball bat"), pack=items([BANDAGE]), hp=2)
         hay = common("haymaker")
-        b.session.resolve(R.Command(actor=b, action=hay, target=a, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 4}, otherwise=1, spare=True))
+        b.session.resolve(
+            R.Command(actor=b, action=hay, target=a, others=()),
+            ScriptedDice({"attack": 9, "defense": 5, "damage": 4}, otherwise=1, spare=True),
+        )
         assert R.st(a)["hp"] <= 0 and not R.dead(a)
         assert names(b.session.state.ground) == ["baseball bat"]
         assert pack(a) == [BANDAGE]
@@ -268,7 +280,10 @@ class TestDownAndDead:
         put(a, holding=obj("baseball bat"), pack=items([BANDAGE, "kitchen knife"]), hp=1, max_hp=4)
         cell = R.position(a)
         hay = common("haymaker")
-        out = b.session.resolve(R.Command(actor=b, action=hay, target=a, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 5}, otherwise=1, spare=True))
+        out = b.session.resolve(
+            R.Command(actor=b, action=hay, target=a, others=()),
+            ScriptedDice({"attack": 9, "defense": 5, "damage": 5}, otherwise=1, spare=True),
+        )
         assert R.dead(a) and pack(a) == []
         ground = b.session.state.ground
         assert names(ground) == ["baseball bat", "bandage", "kitchen knife"]
@@ -290,7 +305,9 @@ class TestFightState:
         path.write_text(json.dumps(sheet), encoding="utf-8")
         s = dict(copy.deepcopy(sheet["starting_status"]), hp=6)
         s.pop("pack", None)
-        (folder / R.STATE).write_text(json.dumps({"version": 5, "fighters": {"marco": s}, "present": ["marco"], "ground": []}), encoding="utf-8")
+        (folder / R.STATE).write_text(
+            json.dumps({"version": 5, "fighters": {"marco": s}, "present": ["marco"], "ground": []}), encoding="utf-8"
+        )
         session = R.open_fight(folder, sheets=[str(path)])
         st = session.state.fighters["marco"]
         assert st["hp"] == 6 and st["pack"] == []
@@ -403,7 +420,9 @@ class TestAI:
         put(a, holding=obj("baseball bat"))
         fight.state = fight.state.replace(ground=(dict(obj("kitchen knife"), at=[3, 4]),))
         parts = dict(next(r for r in suggest(a, [a, b]) if r["action"]["id"] == "stash")["parts"])
-        assert parts["stashes kitchen knife"] == pytest.approx(AI.STASH_SHARE * AI.weapon_worth(a, obj("kitchen knife")))
+        assert parts["stashes kitchen knife"] == pytest.approx(
+            AI.STASH_SHARE * AI.weapon_worth(a, obj("kitchen knife"))
+        )
 
 
 # --------------------------------------------------------------------------- the command line

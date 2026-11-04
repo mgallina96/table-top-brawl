@@ -83,8 +83,13 @@ class TestRelations:
 
     def test_the_lock_closes_at_lock_at(self, pair):
         a, b = pair
-        lock = action(id="lock", name="test lock", category="grapple", range=["clinch"],
-                      submission={"lock_at": 2, "escape_penalty": 3, "hold": {"stamina": 1}})
+        lock = action(
+            id="lock",
+            name="test lock",
+            category="grapple",
+            range=["clinch"],
+            submission={"lock_at": 2, "escape_penalty": 3, "hold": {"stamina": 1}},
+        )
         a.session.set_range(a, b, "clinch")
         run(a, lock, b)
         assert R.hold_lock(b) is None and R.hold_progress(b) == 1
@@ -127,8 +132,12 @@ class TestPruning:
         for who, cell in ((a, (5, 5)), (b, (6, 5)), (c, (6, 6))):
             stand(who, *cell)
         clinch(a, b)
-        arrange(b, pinned_by="A", submission_progress=2,
-                submission_hold={"by": "A", "action": "choke", "name": "choke", "escape_penalty": 3, "hold": {}})
+        arrange(
+            b,
+            pinned_by="A",
+            submission_progress=2,
+            submission_hold={"by": "A", "action": "choke", "name": "choke", "escape_penalty": 3, "hold": {}},
+        )
         assert kinds(a.session) == ["clinch", "hold", "pin"]
         return a, b, c
 
@@ -151,12 +160,20 @@ class TestPruning:
 
     def test_slipping_away(self, held):
         a, b, _ = held
-        slip = action(id="slip", category="movement", range=["striking", "clinch"], set_range="apart", cost=0,
-                      attack="AGI", defense="STR")
+        slip = action(
+            id="slip",
+            category="movement",
+            range=["striking", "clinch"],
+            set_range="apart",
+            cost=0,
+            attack="AGI",
+            defense="STR",
+        )
         run(a, slip, b)
-        assert R.band_between(a, b) == "apart" and not any(R.fid(a) in (g["holder"], g["held"])
-                                                           and R.fid(b) in (g["holder"], g["held"])
-                                                           for g in a.session.state.grapples)
+        assert R.band_between(a, b) == "apart" and not any(
+            R.fid(a) in (g["holder"], g["held"]) and R.fid(b) in (g["holder"], g["held"])
+            for g in a.session.state.grapples
+        )
 
     def test_death_ends_them(self, held):
         a, b, _ = held
@@ -190,7 +207,9 @@ class TestPruning:
 
     def test_a_pin_without_its_clinch_cannot_stay(self, held):
         a, b, _ = held
-        a.session.update(lambda scene: scene.grapples.__setitem__(slice(None), [g for g in scene.grapples if g["kind"] != "clinch"]))
+        a.session.update(
+            lambda scene: scene.grapples.__setitem__(slice(None), [g for g in scene.grapples if g["kind"] != "clinch"])
+        )
         a.session.update(lambda scene: R.prune_grapples(scene))
         assert a.session.state.grapples == ()
 

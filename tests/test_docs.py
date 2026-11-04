@@ -16,28 +16,160 @@ from fights.engine import paths
 
 ROOT = paths.ROOT
 DEV = ROOT / "docs" / "dev"
-DEV_DOCS = ("architecture.md", "engine.md", "grid.md", "narration.md", "ai.md", "ui.md", "scenarios.md", "testing.md", "web.md", "presenters.md")
+DEV_DOCS = (
+    "architecture.md",
+    "engine.md",
+    "grid.md",
+    "narration.md",
+    "ai.md",
+    "ui.md",
+    "scenarios.md",
+    "testing.md",
+    "web.md",
+    "presenters.md",
+)
 # Names from Textual, pydantic, pytest, the standard library and the tools that the docs may name.
-THIRD_PARTY = frozenset({
-    "run_test", "export_screenshot", "model_validate", "model_dump", "model_copy", "model_fields", "pilot", "pause",
-    "randint", "random", "Random", "choice", "perf_counter", "monkeypatch", "tmp_path", "parametrize", "mark",
-    "fixture", "warns", "raises", "approx", "skip", "xfail", "filterwarnings", "snapshot", "settings", "given",
-    "run_worker", "call_later", "call_after_refresh", "set_interval", "set_timer", "refresh", "query_one",
-    "compose", "on_mount", "BINDINGS", "CSS", "DEFAULT_CSS", "ModalScreen", "Screen", "App", "Widget", "Static",
-    "DataTable", "OptionList", "Input", "TextArea", "RichLog", "Tree", "TabbedContent", "TextualDiagnosticWarning",
-    "BaseModel", "ConfigDict", "Field", "field_validator", "model_validator", "dataclass", "frozen", "slots",
-    "lru_cache", "cache", "deepcopy", "json", "pathlib", "argparse", "uuid4", "wcwidth", "pyscn", "ruff", "noqa",
-    "TYPE_CHECKING", "__file__", "__name__", "__main__", "UserWarning", "ValueError", "KeyError", "SystemExit",
-    *(f"tui_{k}" for k in ("editor", "fight")), "PgUp", "PgDn", "ARG001", "grade", "health_score", "complexity_score", "duplication_score", "coupling_score", "cohesion_score",
-    "dependency_score", "architecture_score", "dead_code_score", "uv_build", "JSON", "UTF", "CRLF", "LF", "SVG", "CBO", "CI", "UUID", "ANSI", "TUI", "CLI", "AI", "DSL", "RNG", "CLAUDE_CODE_REMOTE",
-})
+THIRD_PARTY = frozenset(
+    {
+        "run_test",
+        "export_screenshot",
+        "model_validate",
+        "model_dump",
+        "model_copy",
+        "model_fields",
+        "pilot",
+        "pause",
+        "randint",
+        "random",
+        "Random",
+        "choice",
+        "perf_counter",
+        "monkeypatch",
+        "tmp_path",
+        "parametrize",
+        "mark",
+        "fixture",
+        "warns",
+        "raises",
+        "approx",
+        "skip",
+        "xfail",
+        "filterwarnings",
+        "snapshot",
+        "settings",
+        "given",
+        "run_worker",
+        "call_later",
+        "call_after_refresh",
+        "set_interval",
+        "set_timer",
+        "refresh",
+        "query_one",
+        "compose",
+        "on_mount",
+        "BINDINGS",
+        "CSS",
+        "DEFAULT_CSS",
+        "ModalScreen",
+        "Screen",
+        "App",
+        "Widget",
+        "Static",
+        "DataTable",
+        "OptionList",
+        "Input",
+        "TextArea",
+        "RichLog",
+        "Tree",
+        "TabbedContent",
+        "TextualDiagnosticWarning",
+        "BaseModel",
+        "ConfigDict",
+        "Field",
+        "field_validator",
+        "model_validator",
+        "dataclass",
+        "frozen",
+        "slots",
+        "lru_cache",
+        "cache",
+        "deepcopy",
+        "json",
+        "pathlib",
+        "argparse",
+        "uuid4",
+        "wcwidth",
+        "pyscn",
+        "ruff",
+        "noqa",
+        "TYPE_CHECKING",
+        "__file__",
+        "__name__",
+        "__main__",
+        "UserWarning",
+        "ValueError",
+        "KeyError",
+        "SystemExit",
+        *(f"tui_{k}" for k in ("editor", "fight")),
+        "PgUp",
+        "PgDn",
+        "ARG001",
+        "grade",
+        "health_score",
+        "complexity_score",
+        "duplication_score",
+        "coupling_score",
+        "cohesion_score",
+        "dependency_score",
+        "architecture_score",
+        "dead_code_score",
+        "uv_build",
+        "JSON",
+        "UTF",
+        "CRLF",
+        "LF",
+        "SVG",
+        "CBO",
+        "CI",
+        "UUID",
+        "ANSI",
+        "TUI",
+        "CLI",
+        "AI",
+        "DSL",
+        "RNG",
+        "CLAUDE_CODE_REMOTE",
+    }
+)
 # Sheet, creature, object and action ids the specs and docs use as worked examples (data, not code).
-EXAMPLES = frozenset({"aida_grassi", "aida_grassi_2", "zoie_ross", "wolf_1", "wolf_copy", "rat_king", "pool_table",
-                      "leg_kick"})
+EXAMPLES = frozenset(
+    {"aida_grassi", "aida_grassi_2", "zoie_ross", "wolf_1", "wolf_copy", "rat_king", "pool_table", "leg_kick"}
+)
 PATH_PREFIXES = ("src/", "tests/", "data/", "docs/", "openspec/", ".claude/", ".github/")
 RUNTIME_PATHS = ("data/logs", "data/exports")  # made by running the apps, never committed
-FILE_EXTENSIONS = frozenset({"py", "json", "md", "yaml", "yml", "toml", "txt", "svg", "sh", "log", "jsonl", "state",
-                             "commands", "lock", "cfg", "ini", "html", "css", "png"})
+FILE_EXTENSIONS = frozenset(
+    {
+        "py",
+        "json",
+        "md",
+        "yaml",
+        "yml",
+        "toml",
+        "txt",
+        "svg",
+        "sh",
+        "log",
+        "jsonl",
+        "state",
+        "commands",
+        "lock",
+        "cfg",
+        "ini",
+        "html",
+        "css",
+        "png",
+    }
+)
 
 IDENT = re.compile(r"[A-Za-z_]\w*")
 FENCE = re.compile(r"^```.*?^```", re.S | re.M)
@@ -71,7 +203,12 @@ def defined_names(root: Path) -> set[str]:
         in_src = file.relative_to(root).parts[0] == "src"
         for node in ast.walk(tree):
             names |= _node_names(node)
-            if in_src and isinstance(node, ast.Constant) and isinstance(node.value, str) and IDENT.fullmatch(node.value):
+            if (
+                in_src
+                and isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and IDENT.fullmatch(node.value)
+            ):
                 names.add(node.value)
     for file in (root / "tests" / "fixtures" / "data").rglob("*.json"):
         names |= json_names(read(file))
@@ -133,8 +270,13 @@ def identifier(span: str) -> str | None:
     last = word.split(".")[-1]
     if DOTTED.match(word) and last in FILE_EXTENSIONS:
         return None
-    shaped = (bool(call) or bool(DOTTED.match(word)) or bool(UPPER.match(last)) or bool(CAMEL.match(last))
-              or bool(SNAKE.match(last)))
+    shaped = (
+        bool(call)
+        or bool(DOTTED.match(word))
+        or bool(UPPER.match(last))
+        or bool(CAMEL.match(last))
+        or bool(SNAKE.match(last))
+    )
     return last if shaped and re.fullmatch(r"[A-Za-z_]\w*", last) else None
 
 
@@ -172,7 +314,11 @@ def missing_paths(text: str, root: Path) -> list[tuple[int, str]]:
 def checked_docs(root: Path) -> list[Path]:
     """The files whose names and paths must be real."""
     docs = sorted((root / "docs" / "dev").glob("*.md"))
-    docs += [root / "CLAUDE.md", root / "openspec" / "config.yaml", root / ".claude" / "agents" / "change-implementer.md"]
+    docs += [
+        root / "CLAUDE.md",
+        root / "openspec" / "config.yaml",
+        root / ".claude" / "agents" / "change-implementer.md",
+    ]
     return [d for d in docs if d.exists()]
 
 
@@ -240,8 +386,7 @@ def test_stale_names_in_the_specs_are_only_warnings(defined):
     """A spec is edited through a change, so a rename mustn't block a PR: each stale name is a warning."""
     for spec in sorted((ROOT / "openspec" / "specs").glob("*/spec.md")):
         for number, span in stale_names(read(spec), defined):
-            warnings.warn(f"{spec.relative_to(ROOT).as_posix()}:{number} names `{span}`, defined nowhere",
-                          stacklevel=1)
+            warnings.warn(f"{spec.relative_to(ROOT).as_posix()}:{number} names `{span}`, defined nowhere", stacklevel=1)
 
 
 # The checks themselves, on synthetic docs.
@@ -257,10 +402,13 @@ def synthetic(tmp_path: Path, files: dict[str, str]) -> Path:
 
 
 def test_a_removed_function_is_found(tmp_path):
-    root = synthetic(tmp_path, {
-        "src/fights/a.py": "def kept():\n    pass\n",
-        "docs/dev/engine.md": "line one\n\n`R.fork()` copies a scene, `kept()` doesn't.\n",
-    })
+    root = synthetic(
+        tmp_path,
+        {
+            "src/fights/a.py": "def kept():\n    pass\n",
+            "docs/dev/engine.md": "line one\n\n`R.fork()` copies a scene, `kept()` doesn't.\n",
+        },
+    )
     found = doc_findings(root, defined_names(root))
     assert found == ["docs/dev/engine.md:3 names `R.fork()`, defined nowhere"]
 
@@ -268,24 +416,36 @@ def test_a_removed_function_is_found(tmp_path):
 def test_a_missing_path_is_found(tmp_path):
     root = synthetic(tmp_path, {"CLAUDE.md": "See `docs/v2/plan.md` and `docs/dev/*.md` and `data/logs/<date>`.\n"})
     found = doc_findings(root, set())
-    assert found == ["CLAUDE.md:1 names the path docs/v2/plan.md, which doesn't exist",
-                     "CLAUDE.md:1 names the path docs/dev/*.md, which doesn't exist"]
+    assert found == [
+        "CLAUDE.md:1 names the path docs/v2/plan.md, which doesn't exist",
+        "CLAUDE.md:1 names the path docs/dev/*.md, which doesn't exist",
+    ]
 
 
 def test_a_pattern_path_matches_at_least_one_file(tmp_path):
-    root = synthetic(tmp_path, {"CLAUDE.md": "`docs/dev/*.md` and `uv run python docs/manual/generate.py`\n",
-                                "docs/dev/a.md": "x\n", "docs/manual/generate.py": "x = 1\n"})
+    root = synthetic(
+        tmp_path,
+        {
+            "CLAUDE.md": "`docs/dev/*.md` and `uv run python docs/manual/generate.py`\n",
+            "docs/dev/a.md": "x\n",
+            "docs/manual/generate.py": "x = 1\n",
+        },
+    )
     assert doc_findings(root, defined_names(root)) == []
 
 
 def test_a_third_party_name_passes(tmp_path):
-    root = synthetic(tmp_path, {"docs/dev/testing.md": "Use `export_screenshot()` and `run_test()`, `other_thing()`.\n"})
+    root = synthetic(
+        tmp_path, {"docs/dev/testing.md": "Use `export_screenshot()` and `run_test()`, `other_thing()`.\n"}
+    )
     assert THIRD_PARTY >= {"export_screenshot", "run_test"}
     assert doc_findings(root, set()) == ["docs/dev/testing.md:1 names `other_thing()`, defined nowhere"]
 
 
 def test_prose_and_commands_are_not_names(tmp_path):
-    root = synthetic(tmp_path, {"CLAUDE.md": "`uv run fight`, `jab`, `a.json`, `1.5`, `Aida Grassi`\n```\nnot_a_span()\n```\n"})
+    root = synthetic(
+        tmp_path, {"CLAUDE.md": "`uv run fight`, `jab`, `a.json`, `1.5`, `Aida Grassi`\n```\nnot_a_span()\n```\n"}
+    )
     assert doc_findings(root, set()) == []
 
 

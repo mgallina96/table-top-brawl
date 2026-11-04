@@ -212,9 +212,7 @@ class TestUsing:
         )
         assert R.st(a)["hp"] <= 0
         ground = a.session.state.ground
-        assert [(o["name"], o.get("uses"), tuple(o["at"])) for o in ground] == [
-            ("hip flask", 2, tuple(R.position(a)))
-        ]
+        assert [(o["name"], o.get("uses"), tuple(o["at"])) for o in ground] == [("hip flask", 2, tuple(R.position(a)))]
 
     def test_nothing_to_use(self, make_char):
         a = make_char("A")
@@ -253,7 +251,9 @@ class TestUsing:
             auto=True, range=["striking", "clinch"], on_hit=[{"step": "use_held"}, {"step": "heal", "dice": "1d4"}]
         )
         both["category"] = "recovery"
-        out = a.session.resolve(R.Command(actor=a, action=both, target=b, others=()), ScriptedDice({"heal": 2, "use": 3}))
+        out = a.session.resolve(
+            R.Command(actor=a, action=both, target=b, others=()), ScriptedDice({"heal": 2, "use": 3})
+        )
         kinds = [(type(e).__name__, getattr(e, "amount", None)) for e in out.events]
         mine = [k for k in kinds if k[0] in ("Healed", "BackUp", "ItemUsed")]
         assert mine == [("Healed", 2), ("BackUp", None), ("Healed", 3), ("ItemUsed", None)]
@@ -362,7 +362,9 @@ class TestWords:
         a = make_char("A")
         hold(a, FLASK)
         ev = rec(use_self(a))
-        assert ev["used"] == [{"by": "A", "on": "A", "item": "hip flask", "left": 2, "stamina": ev["used"][0]["stamina"]}]
+        assert ev["used"] == [
+            {"by": "A", "on": "A", "item": "hip flask", "left": 2, "stamina": ev["used"][0]["stamina"]}
+        ]
 
     def test_the_details(self, make_char):
         a = make_char("A")

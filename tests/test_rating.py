@@ -82,8 +82,18 @@ def test_the_ai_only_plays_legal_moves(monkeypatch, fight):
     real = R.resolve_scene
 
     def checked(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
-        why = R.why_not_scene(a, actor, target, set(), obj, others, compel_target, to=kw.get("to"),
-                              sides=kw.get("sides"), grid=kw.get("grid"))
+        why = R.why_not_scene(
+            a,
+            actor,
+            target,
+            set(),
+            obj,
+            others,
+            compel_target,
+            to=kw.get("to"),
+            sides=kw.get("sides"),
+            grid=kw.get("grid"),
+        )
         assert why is None, (a["id"], kw.get("to"))
         assert a["id"] != "help" and not Q.flee(a) or R.compulsion(actor), a["id"]
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
@@ -111,7 +121,10 @@ def test_duels_start_on_the_arena_with_the_sides_swapped(monkeypatch):
     for seed in (0, 1, 2, 3):
         first.clear()
         RT.duel(B.baseline(5), B.baseline(5), seed, R.common_actions(), max_turns=1)
-        assert abs(first["Fighter"][0] - first["Opponent"][0]) == RT.DUEL_GAP and first["Fighter"][1] == first["Opponent"][1]
+        assert (
+            abs(first["Fighter"][0] - first["Opponent"][0]) == RT.DUEL_GAP
+            and first["Fighter"][1] == first["Opponent"][1]
+        )
         west.append(first["Fighter"][0] < first["Opponent"][0])
     assert west == [True, False, True, False]
 
@@ -184,10 +197,30 @@ def test_duels_play_the_best_move(monkeypatch):
     played = []
 
     def watch(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
-        opts = RT.AI.moves(actor, next(c for c in others if c is not actor), RT.actions_for(actor, R.common_actions()),
-                           set(), others, sides=RT.DUEL_SIDES, grid=kw.get("grid"))
-        vals = [RT.AI.value(m.action, actor, m.target, m.object, others, sides=RT.DUEL_SIDES, ct=m.compel_target, to=m.to,
-                            extra=m.extra, grid=kw.get("grid")) for m in opts]
+        opts = RT.AI.moves(
+            actor,
+            next(c for c in others if c is not actor),
+            RT.actions_for(actor, R.common_actions()),
+            set(),
+            others,
+            sides=RT.DUEL_SIDES,
+            grid=kw.get("grid"),
+        )
+        vals = [
+            RT.AI.value(
+                m.action,
+                actor,
+                m.target,
+                m.object,
+                others,
+                sides=RT.DUEL_SIDES,
+                ct=m.compel_target,
+                to=m.to,
+                extra=m.extra,
+                grid=kw.get("grid"),
+            )
+            for m in opts
+        ]
         top = max(vals)
         first = opts[vals.index(top)]
         assert (a["id"], kw.get("to")) == (first.action["id"], first.to)
@@ -269,11 +302,14 @@ class TestGated:
         assert g["actions"] == [] and g["share"] == 0 and RT.gated_text(g) == ""
 
     def test_tags_and_sizes(self):
-        c = own(B.baseline(5), action(id="opener", requires={"target_tags": ["armored"]}),
-                action(id="either", requires={"target_tags_any": ["wolf", "undead"]}),
-                action(id="not_these", requires={"target_tags_not": ["armored"]}),
-                action(id="giant_killer", requires={"target_size": {"min": "large"}}),
-                action(id="bully", requires={"target_vs_self": "smaller"}))
+        c = own(
+            B.baseline(5),
+            action(id="opener", requires={"target_tags": ["armored"]}),
+            action(id="either", requires={"target_tags_any": ["wolf", "undead"]}),
+            action(id="not_these", requires={"target_tags_not": ["armored"]}),
+            action(id="giant_killer", requires={"target_size": {"min": "large"}}),
+            action(id="bully", requires={"target_vs_self": "smaller"}),
+        )
         got = [aid for aid, _ in RT.gated(c)["actions"]]
         assert got == ["opener", "either", "giant_killer", "bully"]
 
@@ -287,9 +323,12 @@ class TestMatchedTags:
         assert "can_opener" in dict(r["breakdown"]["used"])
 
     def test_an_excluded_tag_is_never_given(self):
-        c = own(B.baseline(5), action(id="opener", requires={"target_tags": ["armored", "slow"]}),
-                action(id="soft", requires={"target_tags_not": ["armored"]}),
-                action(id="any", requires={"target_tags_any": [["undead", "slow"], "wolf"]}))
+        c = own(
+            B.baseline(5),
+            action(id="opener", requires={"target_tags": ["armored", "slow"]}),
+            action(id="soft", requires={"target_tags_not": ["armored"]}),
+            action(id="any", requires={"target_tags_any": [["undead", "slow"], "wolf"]}),
+        )
         assert RT.matched_tags(c) == ["slow", "undead"]
         assert "armored" not in RT.opponent(5, RT.matched_tags(c)).get("tags", [])
 
@@ -319,8 +358,23 @@ class TestScene:
 
 class TestCommandLine:
     def test_a_party_in_a_scenario(self, capsys):
-        assert RT.main(["--party", "Aida Grassi", "--party", "Zoie Ross", "--scenario", "Dogs in the Alley",
-                        "-n", "2", "-j", "1"]) == 0
+        assert (
+            RT.main(
+                [
+                    "--party",
+                    "Aida Grassi",
+                    "--party",
+                    "Zoie Ross",
+                    "--scenario",
+                    "Dogs in the Alley",
+                    "-n",
+                    "2",
+                    "-j",
+                    "1",
+                ]
+            )
+            == 0
+        )
         out = capsys.readouterr().out
         assert "score" in out and "deaths" in out and any(b in out for b in ("trivial", "easy", "hard", "deadly"))
         for name in ("Aida Grassi", "Zoie Ross", "Guard dog 1", "Guard dog 2", "Guard dog 3"):
@@ -345,8 +399,10 @@ class TestCommandLine:
         assert "for 1" in capsys.readouterr().out
 
     def test_quick(self, capsys):
-        assert RT.main(["--party", "creature:rat", "--scenario", "Dogs in the Alley", "--quick", "-n", "1",
-                        "-j", "1"]) == 0
+        assert (
+            RT.main(["--party", "creature:rat", "--scenario", "Dogs in the Alley", "--quick", "-n", "1", "-j", "1"])
+            == 0
+        )
         assert "simulate: the party has 1, the scenario rates for 2" not in capsys.readouterr().out
 
     def test_party_status(self, capsys, tmp_path):
@@ -354,13 +410,18 @@ class TestCommandLine:
         from fights.engine import campaign as C
 
         record = C.load_campaign(paths.DATA / "campaigns" / "fixture_night.json")
-        state = C.CampaignState.start(tmp_path / "camp", record,
-                                      [{"name": "Aida Grassi", "sheet": str(paths.DATA / "fighters" / "aida_grassi.json")}])
+        state = C.CampaignState.start(
+            tmp_path / "camp",
+            record,
+            [{"name": "Aida Grassi", "sheet": str(paths.DATA / "fighters" / "aida_grassi.json")}],
+        )
         fid = state.party[0]
         st = R.fresh_status(R.load(state.sheet_for(fid)))
         st["hp"] = 5
         state.status[fid] = st
         state.save()
-        assert RT.main(["--party-status", str(tmp_path / "camp"), "--scenario", "Dogs in the Alley",
-                        "-n", "1", "-j", "1"]) == 0
+        assert (
+            RT.main(["--party-status", str(tmp_path / "camp"), "--scenario", "Dogs in the Alley", "-n", "1", "-j", "1"])
+            == 0
+        )
         assert "Aida Grassi" in capsys.readouterr().out

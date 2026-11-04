@@ -19,7 +19,6 @@ from fight_harness import press, until
 from fights.present.scenario import Slots
 
 
-
 def chronicle(tmp_path, arc: dict) -> W.Chronicle:
     world = W.load_world(arc_world(tmp_path, world_data(arcs=[arc])))
     folder = tmp_path / "logs" / "2026-11-03_201500_chronicle"

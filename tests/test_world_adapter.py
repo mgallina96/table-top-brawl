@@ -53,7 +53,7 @@ class DialogApp(PH.PresenterApp):
 
 
 def test_the_world_maps_arrows_in_textual(tmp_path):
-    """"The world map's arrows": right moves the cursor east in both; after p and left the party list has the focus."""
+    """ "The world map's arrows": right moves the cursor east in both; after p and left the party list has the focus."""
     chron = start(tmp_path)
     shown = {}
 
@@ -73,7 +73,7 @@ def test_the_world_maps_arrows_in_textual(tmp_path):
 
 
 def test_enter_in_a_field_in_textual():
-    """"Enter in a field": "docks" typed in the save-as name and Enter: both answer "docks"."""
+    """ "Enter in a field": "docks" typed in the save-as name and Enter: both answer "docks"."""
     shown = {}
 
     async def script(app, pilot):
@@ -99,7 +99,7 @@ def test_enter_in_a_field_in_textual():
 
 
 def test_only_digits_in_textual():
-    """"Only digits": the count field holding "3" gets backspace, x, 2: "2" in both."""
+    """ "Only digits": the count field holding "3" gets backspace, x, 2: "2" in both."""
     shown = {}
 
     async def script(app, pilot):
@@ -113,7 +113,7 @@ def test_only_digits_in_textual():
 
 
 def test_the_terminal_waits(tmp_path, monkeypatch):
-    """"The terminal waits": `E` under the Textual adapter suspends the app until the editor exits; launch() waited."""
+    """ "The terminal waits": `E` under the Textual adapter suspends the app until the editor exits; launch() waited."""
     chron = start(tmp_path)
     ran = []
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: ran.append(cmd))

@@ -21,6 +21,7 @@ from fights.engine import schema as S
 ROOT = paths.ROOT
 SHEETS = [str(f) for f in R.data_files(paths.DATA / "fighters")]
 
+
 def check_action(a: dict):
     """The action schema (schema.Action: fields, types, conditions, stats, dice, the cross-field rules)."""
     assert S.action_errors(a) == [], f"{a.get('id')}: {S.action_errors(a)}"
@@ -61,9 +62,7 @@ def test_common_ids_unique():
     assert len(ids) == len(set(ids))
 
 
-@pytest.mark.parametrize(
-    "aid", [a["id"] for _, a in R.load_entries(R.COMMON_PATH, "actions", lambda a: a.get("id"))]
-)
+@pytest.mark.parametrize("aid", [a["id"] for _, a in R.load_entries(R.COMMON_PATH, "actions", lambda a: a.get("id"))])
 def test_common_action_schema(aid):
     check_action(next(a for a in R.common_actions() if a["id"] == aid))
 
@@ -77,17 +76,14 @@ def test_creature_ids_unique():
 
 
 @pytest.mark.parametrize(
-    "cid",
-    [t["id"] for _, t in R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))],
+    "cid", [t["id"] for _, t in R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))]
 )
 def test_creature_template(cid, tmp_path):
     tpl = R.creature_template(cid)
     assert R.check_creature(tpl) is None
     kind = R.creature_type(tpl)
     usable = {  # common actions this type gets: an own action with the same id would silently replace one
-        a["id"]
-        for a in R.common_actions()
-        if kind in a.get("requires", {}).get("self_type", R.CREATURE_TYPES)
+        a["id"] for a in R.common_actions() if kind in a.get("requires", {}).get("self_type", R.CREATURE_TYPES)
     }
     for a in tpl.get("actions", []):
         check_action(dict(a, source="character"))
@@ -152,8 +148,14 @@ class TestSheets:
             fight.set_range(sheet["_id"], "dummy", r)
             for a in R.all_actions(fight.fighter(sheet["_id"])):
                 t = None if a.get("target", "opponent") == "self" else "dummy"
-                command = R.Command(actor=sheet["_id"], action=a, target=t, object={"name": "x", "tags": []},
-                                    others=(), env={"wall", "blinding"})
+                command = R.Command(
+                    actor=sheet["_id"],
+                    action=a,
+                    target=t,
+                    object={"name": "x", "tags": []},
+                    others=(),
+                    env={"wall", "blinding"},
+                )
                 res = R.why_not(fight.state, command)
                 assert res is None or isinstance(res, str)
 
@@ -234,13 +236,17 @@ def test_bar_has_every_kind_of_terrain_and_is_connected():
     assert kinds["broken glass"]["effects"][0]["when"] == "enter"
     assert kinds["a crowd"]["opaque"] and not kinds["a crowd"]["blocks"] and kinds["a crowd"]["cost"] == 2
     assert kinds["a window"]["blocks"] and not kinds["a window"]["opaque"]
-    assert kinds["the fireplace"]["effects"][0] == {"when": "shoved", "damage": "1d6",
-                                                    "text": "is shoved against the fireplace"}
+    assert kinds["the fireplace"]["effects"][0] == {
+        "when": "shoved",
+        "damage": "1d6",
+        "text": "is shoved against the fireplace",
+    }
     assert len({e["name"] for e in grid["cells"].values() if "exit" in e["tags"]}) == 2
 
 
-
-@pytest.mark.parametrize("name, size, exits", [("alley", (32, 12), 3), ("park", (40, 24), 1), ("pit_arena", (30, 20), 1)])
+@pytest.mark.parametrize(
+    "name, size, exits", [("alley", (32, 12), 3), ("park", (40, 24), 1), ("pit_arena", (30, 20), 1)]
+)
 def test_content_maps_are_clean_and_connected(name, size, exits):
     """The night alley, the park and the pit: lint clean (no warnings either), one walkable region, the named
     exits, a light, and a hidden trap in the alley and the pit."""
@@ -260,6 +266,7 @@ def test_the_pit_hurts_whoever_is_shoved_in():
     pit = {e["when"]: e for e in kinds["a spiked pit"]["effects"]}
     assert set(pit) == {"enter", "shoved", "stay"} and "check" not in pit["shoved"] and pit["shoved"]["damage"]
     assert not kinds["a spiked pit"]["blocks"]
+
 
 # --------------------------------------------------------------------------- tilesets
 
@@ -308,8 +315,16 @@ SCENARIOS = R.data_files(paths.DATA / "scenarios")
 
 
 def test_the_fixture_scenarios():
-    assert [p.stem for p in SCENARIOS] == ["bar_brawl", "death_match", "dogs_in_the_alley", "loft_brawl", "road_ambush", "tournament_duel",
-                                           "tournament_teams", "wolves_in_the_park"]
+    assert [p.stem for p in SCENARIOS] == [
+        "bar_brawl",
+        "death_match",
+        "dogs_in_the_alley",
+        "loft_brawl",
+        "road_ambush",
+        "tournament_duel",
+        "tournament_teams",
+        "wolves_in_the_park",
+    ]
 
 
 TOURNAMENTS = R.data_files(paths.DATA / "tournaments")
@@ -330,7 +345,11 @@ def test_shipped_scenarios_lint_clean(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert B.lint_scenario(data, path) == ([], [])
     sc = R.load_scenario(path)
-    if path.stem in ("tournament_duel", "tournament_teams", "road_ambush"):  # the default arena on purpose (small: quick matches), map_path None
+    if path.stem in (
+        "tournament_duel",
+        "tournament_teams",
+        "road_ambush",
+    ):  # the default arena on purpose (small: quick matches), map_path None
         assert sc["map_path"] is None and R.default_map_path().is_file()
     else:
         assert sc["map_path"] and Path(sc["map_path"]).is_file()

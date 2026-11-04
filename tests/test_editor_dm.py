@@ -1,16 +1,15 @@
 """editor.py --open (dm-tools): the editor started on a world's place, entry or NPC, from the editor spec's scenarios
 (straight to the bar, nothing by that name). Driven headless on copies in tmp_path (test_editor's `data` fixture: the
-fixtures' worlds, maps and scenarios)."""
+fixtures' worlds, maps and scenarios).
+"""
 
 from __future__ import annotations
 
-import pytest
 from textual.widgets import Input
 
-from test_editor import data, drive, make_app, notes  # noqa: F401  (fixtures)
-from tui import until
-
-pytestmark = pytest.mark.tui_editor
+from editor_harness import editor_app as make_app
+from test_editor import data, drive, notes  # noqa: F401  (fixtures)
+from fight_harness import until
 
 
 def opened(d, what: str):

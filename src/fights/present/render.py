@@ -802,7 +802,6 @@ def draw_node(grid: Grid, lay: L.Laid, st: Styled, state: DrawState) -> None:  #
         "ctitle",
         "sellabel",
         "selarrow",
-        "native",
     }:
         grid.fill(lay.region, st.plain.cell(" "), clip)
     draw_border(grid, lay, st, state)
@@ -1367,7 +1366,7 @@ def underline(span: tuple[int, int], width: int, dim: Look, lit: Look) -> list[t
 
 
 def draw_part_text(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:  # noqa: ARG001  the drawers' signature
-    """A section's title, a choice's label or arrow, a native slot's text: drawn as a Static draws its text."""
+    """A section's title, a choice's label or arrow: drawn as a Static draws its text."""
     node, comp = lay.node, lay.node.comp
     text: Text | str = ""
     if node.kind == "ctitle" and isinstance(comp, K.Collapsible):
@@ -1376,8 +1375,6 @@ def draw_part_text(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: 
         text = Text(comp.label)
     elif node.kind == "selarrow" and isinstance(comp, K.Select):
         text = Text("▲" if comp.expanded else "▼")
-    elif node.kind == "native" and isinstance(comp, K.Native):
-        text = comp.text
     c = lay.content
     inner = c if clip is None else c.intersection(clip)
     for i, line in enumerate(L.wrap(L.as_text(text), c.width)[: c.height]):
@@ -1550,7 +1547,6 @@ EDITOR_DRAWERS = {
     "ctitle": draw_part_text,
     "sellabel": draw_part_text,
     "selarrow": draw_part_text,
-    "native": draw_part_text,
     "checkbox": draw_checkbox,
     "code": draw_code,
     "overlay": draw_overlay,

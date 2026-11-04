@@ -107,9 +107,21 @@ def draw_arena(window=None, tileset=None):
     chars = scene()
     colors: dict = {}
     objs = [{"name": "bottle", "tags": [], "at": [6, 2]}]
-    t = M.map_text(grid, chars, sides=None, colors=colors, actor=chars[0], auto={"Dario"},
-                   shade={(3, 3), (3, 4), (2, 4)}, cursor=(3, 4), dest=(3, 3), away=(4, 4), objects=objs,
-                   window=window, tileset=tileset)
+    t = M.map_text(
+        grid,
+        chars,
+        sides=None,
+        colors=colors,
+        actor=chars[0],
+        auto={"Dario"},
+        shade={(3, 3), (3, 4), (2, 4)},
+        cursor=(3, 4),
+        dest=(3, 3),
+        away=(4, 4),
+        objects=objs,
+        window=window,
+        tileset=tileset,
+    )
     t.append("\n")
     t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objects=objs, tileset=tileset))
     return {"plain": t.plain, "spans": [[s.start, s.end, str(s.style)] for s in t.spans]}
@@ -138,7 +150,7 @@ def test_only_the_window_is_drawn():
     rows = text.plain.split("\n")
     assert len(rows) == 19 and {len(r) for r in rows} == {96}
     col, row = win.from_cell((25, 25))
-    assert rows[row][2 * col:2 * col + 2] == "In"
+    assert rows[row][2 * col : 2 * col + 2] == "In"
     assert "Ou" not in text.plain
     legend = M.legend_text(grid, chars, None, {}, 2 * win.cols)
     assert max(len(line) for line in legend.plain.split("\n")) <= 96
@@ -157,7 +169,7 @@ def cell_of(text, grid, x, y, x0=0, y0=0):
     width = len(lines[0]) + 1
     i = (y - y0) * width + 2 * (x - x0)
     styles = [str(sp.style) for sp in text.spans if sp.start <= i < sp.end]
-    return text.plain[i:i + 2], " ".join(styles)
+    return text.plain[i : i + 2], " ".join(styles)
 
 
 class TestTiles:
@@ -201,10 +213,18 @@ class TestTiles:
         seen = {M.variant_of(floor, grid, c) for c, e in grid["cells"].items() if not e["blocks"]}
         assert seen == set(floor["variants"])  # every variant is used somewhere
         # the same in another run (another hash seed): the hash is the map's name and the cell, not hash()
-        code = ("import json; from fights.ui import mapview as M; from fights.engine import resolve as R; g = R.load_map(%r); "
-                "print(json.dumps(M.map_text(g, [], tileset='dark').plain))" % WAREHOUSE)
-        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
-                             env={**os.environ, "PYTHONHASHSEED": "12345"}, check=True).stdout
+        code = (
+            "import json; from fights.ui import mapview as M; from fights.engine import resolve as R; g = R.load_map(%r); "
+            "print(json.dumps(M.map_text(g, [], tileset='dark').plain))" % WAREHOUSE
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+            env={**os.environ, "PYTHONHASHSEED": "12345"},
+            check=True,
+        ).stdout
         assert json.loads(out) == one.plain
 
     def test_the_checker(self):
@@ -221,8 +241,10 @@ class TestTiles:
         glyph, style = cell_of(text, grid, 4, 9)
         assert glyph == "▯ " and style.endswith(M.CURSOR_BG) and M.load_tileset("dark")["tiles"]["door"]["fg"] in style
         text = M.map_text(grid, [], tileset="dark", shade={(0, 0)})
-        assert cell_of(text, grid, 0, 0) == ("╔═", f"{M.load_tileset('dark')['tiles']['stone_wall']['fg']} "
-                                                   f"{M.SHADE_BG}")
+        assert cell_of(text, grid, 0, 0) == (
+            "╔═",
+            f"{M.load_tileset('dark')['tiles']['stone_wall']['fg']} {M.SHADE_BG}",
+        )
 
     def test_a_fighter_keeps_the_composed_background(self):
         grid = R.default_grid()
@@ -244,10 +266,12 @@ class TestTiles:
 
     def test_objects_by_their_tags(self):
         grid = R.default_grid()
-        objs = [{"name": "kitchen knife", "tags": ["sharp", "light"], "at": [2, 2]},
-                {"name": "beer bottle", "tags": ["light", "throwable", "breakable"], "at": [3, 2]},
-                {"name": "sling", "tags": ["ranged"], "at": [4, 2]},
-                {"name": "chair leg", "tags": ["swingable"], "at": [5, 2]}]
+        objs = [
+            {"name": "kitchen knife", "tags": ["sharp", "light"], "at": [2, 2]},
+            {"name": "beer bottle", "tags": ["light", "throwable", "breakable"], "at": [3, 2]},
+            {"name": "sling", "tags": ["ranged"], "at": [4, 2]},
+            {"name": "chair leg", "tags": ["swingable"], "at": [5, 2]},
+        ]
         text = M.map_text(grid, [], objects=objs, tileset="dark")
         assert [cell_of(text, grid, x, 2)[0] for x in (2, 3, 4, 5)] == ["/ ", "¡ ", "} ", "∘ "]
         legend = M.legend_text(grid, [], None, {}, 80, objects=objs, tileset="dark").plain
@@ -264,8 +288,9 @@ class TestTiles:
         assert [colors["red"], colors["blue"]] == list(M.SIDE_COLORS[:2])
         legend = M.legend_text(grid, [red, blue], None, colors, 80, tileset="dark")
         assert "Ro red" in legend.plain and "Br blue" in legend.plain
-        assert any(legend.plain[sp.start:sp.end] == "Ro" and str(sp.style) == f"bold {colors['red']}"
-                   for sp in legend.spans)
+        assert any(
+            legend.plain[sp.start : sp.end] == "Ro" and str(sp.style) == f"bold {colors['red']}" for sp in legend.spans
+        )
         light: dict = {}
         M.map_text(grid, [red, blue], colors=light, tileset="light")
         assert [light["red"], light["blue"]] == M.load_tileset("light")["sides"][:2]  # the tileset's palette
@@ -289,11 +314,11 @@ class TestTiles:
         chars = [at(sheet("Aida"), 21, 2)]
         for ts in ("dark", "light", "ascii"):
             assert M.map_text(bar, chars, tileset=ts) == M.map_text(plain, chars, tileset=ts), ts
-            assert M.legend_text(bar, chars, None, {}, 90, tileset=ts) == M.legend_text(plain, chars, None, {}, 90,
-                                                                                       tileset=ts)
+            assert M.legend_text(bar, chars, None, {}, 90, tileset=ts) == M.legend_text(
+                plain, chars, None, {}, 90, tileset=ts
+            )
             for kw in ({}, {"cols": 12, "rows": 4}):
-                assert M.overview_text(bar, chars, tileset=ts, **kw) == M.overview_text(plain, chars, tileset=ts,
-                                                                                       **kw)
+                assert M.overview_text(bar, chars, tileset=ts, **kw) == M.overview_text(plain, chars, tileset=ts, **kw)
         assert M.tile_of(bar, PLATE, "dark") == M.tile_of(plain, PLATE, "dark")
         drawn = M.map_text(bar, chars, tileset="dark")
         floor = M.load_tileset("dark")["tiles"]["floor"]
@@ -309,9 +334,13 @@ class TestTiles:
 class TestOffscreen:
     def test_counts_by_direction_and_side(self):
         win = M.Viewport(20, 20, 10, 10, w=50, h=50)
-        chars = [at(sheet("R1", side="red"), 5, 22), at(sheet("R2", side="red"), 3, 27),
-                 at(sheet("B1", side="blue"), 40, 5), at(sheet("In", side="blue"), 25, 25),
-                 at(sheet("Solo"), 25, 45)]
+        chars = [
+            at(sheet("R1", side="red"), 5, 22),
+            at(sheet("R2", side="red"), 3, 27),
+            at(sheet("B1", side="blue"), 40, 5),
+            at(sheet("In", side="blue"), 25, 25),
+            at(sheet("Solo"), 25, 45),
+        ]
         dead = at(sheet("Dead", side="red"), 1, 25)
         R.st(dead)["hp"] = -50
         actor = at(sheet("Me", side="blue"), 1, 1)
@@ -396,8 +425,7 @@ class TestOverviewTiles:
         grid = R.load_map(WAREHOUSE)
         me = at(sheet("Me", side="red"), 21, 21)
         win = M.Viewport(10, 10, 20, 10, w=50, h=50)
-        text, s = M.overview_text(grid, [me], actor=me, window=win, cursor=(40, 40), cols=48, rows=16,
-                                  tileset="dark")
+        text, s = M.overview_text(grid, [me], actor=me, window=win, cursor=(40, 40), cols=48, rows=16, tileset="dark")
         lines = text.plain.split("\n")
         assert lines[10][20] == "◆"  # 40 // 2, 40 // 4
         i = 5 * 26 + 10  # the character holding 21,21: 21 // 2, 21 // 4
@@ -451,7 +479,7 @@ class TestBodies:
         """(the 2 characters, the style) drawn at x,y of the whole arena (21 characters a row with the newline)."""
         i = y * 21 + 2 * x
         styles = [str(sp.style) for sp in text.spans if sp.start <= i < sp.end]
-        return text.plain[i:i + 2], " ".join(styles)
+        return text.plain[i : i + 2], " ".join(styles)
 
     def test_a_body_where_it_fell(self):
         dario = corpse("Dario", (5, 3), side="street")
@@ -465,7 +493,7 @@ class TestBodies:
         assert "strike" not in self.cell(text, 6, 3)[1]
         assert legend.plain.endswith("Xx dead")
         assert legend.plain.count("street") == 1  # the sides list leaves the dead out (Lucia keeps street in)
-        dead_spans = [str(sp.style) for sp in legend.spans if legend.plain[sp.start:sp.end] == "Xx"]
+        dead_spans = [str(sp.style) for sp in legend.spans if legend.plain[sp.start : sp.end] == "Xx"]
         assert dead_spans == [M.DEAD_STYLE]
 
     def test_the_side_colors_are_unchanged_by_bodies(self):
@@ -485,11 +513,9 @@ class TestBodies:
         text, _, _ = self.draw([corpse("Dario", (5, 3))], objects=objs)
         assert self.cell(text, 5, 3) == ("Da", M.DEAD_STYLE)
 
-    @pytest.mark.parametrize("kw, shown", [
-        ({"cursor": (5, 3), "ghost": "Ma"}, "Ma"),
-        ({"dest": (5, 3)}, "[]"),
-        ({"away": (5, 3)}, "<>"),
-    ])
+    @pytest.mark.parametrize(
+        "kw, shown", [({"cursor": (5, 3), "ghost": "Ma"}, "Ma"), ({"dest": (5, 3)}, "[]"), ({"away": (5, 3)}, "<>")]
+    )
     def test_the_markers_win_over_a_body(self, kw, shown):
         text, _, _ = self.draw([corpse("Dario", (5, 3))], **kw)
         assert self.cell(text, 5, 3)[0] == shown
@@ -520,8 +546,9 @@ class TestBodies:
         dario, marco = corpse("Dario", (5, 3), side="street"), at(sheet("Marco", side="bar"), 2, 3)
         with_body, _ = M.overview_text(grid, [marco, dario], cols=20, rows=5)
         without, _ = M.overview_text(grid, [marco], cols=20, rows=5)
-        assert [(sp.start, sp.end, str(sp.style)) for sp in with_body.spans] == \
-            [(sp.start, sp.end, str(sp.style)) for sp in without.spans]
+        assert [(sp.start, sp.end, str(sp.style)) for sp in with_body.spans] == [
+            (sp.start, sp.end, str(sp.style)) for sp in without.spans
+        ]
         assert M.offscreen(M.Viewport(0, 0, 3, 3, w=10, h=10), [marco, dario]) == {"↓": {"bar": 1}}  # not ↘
 
     def test_the_fled_are_not_drawn(self):
@@ -548,8 +575,10 @@ class TestStatusOrder:
         assert rows[0] is actor and len(rows) == 40
         d = [R.cell_dist(R.position(actor), R.position(c)) for c in rows[1:]]
         assert d == sorted(d)
-        nearest = min((c for c in cs if c is not actor), key=lambda c: (R.cell_dist(R.position(actor),
-                                                                                    R.position(c)), cs.index(c)))
+        nearest = min(
+            (c for c in cs if c is not actor),
+            key=lambda c: (R.cell_dist(R.position(actor), R.position(c)), cs.index(c)),
+        )
         assert rows[1] is nearest
 
     def test_initiative_and_side(self):
@@ -703,8 +732,9 @@ class TestOverlays:
         floor = M.load_tileset("dark")["tiles"]["floor"]
         floor_bg = floor["bg"] if (3 + 4) % 2 == 0 else floor["checker"]
         assert bg_of(cell_of(drawn, grid, 3, 4)[1]) == M._mix(floor_bg, M.THREAT_BG, M.THREAT_SHARES[1])
-        one = M.map_text(grid, [me, foe], overlay=M.overlay_for(("threat",), AI.threat_cells(me, [me, foe], grid)),
-                         tileset="dark")
+        one = M.map_text(
+            grid, [me, foe], overlay=M.overlay_for(("threat",), AI.threat_cells(me, [me, foe], grid)), tileset="dark"
+        )
         assert bg_of(cell_of(one, grid, 3, 4)[1]) == M._mix(floor_bg, M.THREAT_BG, M.THREAT_SHARES[0])
         assert bg_of(cell_of(one, grid, 1, 1)[1]) == floor["bg"]  # 1 + 1 even: the tile's own background
 
@@ -823,7 +853,7 @@ class TestOverlays:
         lines = text.plain.split("\n")
         assert lines[0] == "  0 1 2 3 4 5 " and [ln[:2] for ln in lines[1:]] == ["20", "21", "22"]
         assert len(lines) == 4 and {len(ln) for ln in lines} == {14}
-        bold = [text.plain[sp.start:sp.end] for sp in text.spans if str(sp.style) == "bold"]
+        bold = [text.plain[sp.start : sp.end] for sp in text.spans if str(sp.style) == "bold"]
         assert "0 " in bold and "5 " in bold and "20" in bold  # every fifth emphasised
 
     def test_legend_items_for_the_overlays(self):
@@ -845,11 +875,21 @@ class TestOverlays:
         for ts in ("dark", "light", "ascii"):
             drawn = []
             for g in (bar, plain):
-                look = M.overlay_for(("threat", "sight"), AI.threat_cells(me, chars, g),
-                                     M.seen_cells(R.position(me), g))
+                look = M.overlay_for(
+                    ("threat", "sight"), AI.threat_cells(me, chars, g), M.seen_cells(R.position(me), g)
+                )
                 assert M.light_map(g, ts) == M.light_map(plain, ts)
-                drawn.append(M.map_text(g, chars, actor=me, overlay=look, tileset=ts, marks=M.preview_marks(
-                    path=R.path_to(R.reachable(me, chars, g, paths=True)[1], (20, 2)))))
+                drawn.append(
+                    M.map_text(
+                        g,
+                        chars,
+                        actor=me,
+                        overlay=look,
+                        tileset=ts,
+                        marks=M.preview_marks(path=R.path_to(R.reachable(me, chars, g, paths=True)[1], (20, 2))),
+                    )
+                )
             assert drawn[0] == drawn[1], ts
-            assert M.legend_text(bar, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight")) == \
-                M.legend_text(plain, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight"))
+            assert M.legend_text(bar, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight")) == M.legend_text(
+                plain, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight")
+            )

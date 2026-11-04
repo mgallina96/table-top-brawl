@@ -111,17 +111,24 @@ class GridProbe:
     @staticmethod
     def view() -> K.Root:
         tools = K.Grid(
-            *(K.Button(label=name, id=f"b-{name.lower()}", style={"width": "100%", "min-width": "6"})
-              for name in ("New", "Copy", "Export", "Delete", "Folder", "Rename", "Move")),
-            id="tools", style={"height": "6", "grid-size": "4", "grid-columns": "1fr", "grid-gutter": "0 1"},
+            *(
+                K.Button(label=name, id=f"b-{name.lower()}", style={"width": "100%", "min-width": "6"})
+                for name in ("New", "Copy", "Export", "Delete", "Folder", "Rename", "Move")
+            ),
+            id="tools",
+            style={"height": "6", "grid-size": "4", "grid-columns": "1fr", "grid-gutter": "0 1"},
         )
         ticks = K.Grid(
             *(K.Static(f"tick {i}", id=f"t{i}", style={"width": "1fr"}) for i in range(6)),
-            id="ticks", style={"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"},
+            id="ticks",
+            style={"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"},
         )
         rows = K.Grid(
-            K.Static("a", id="ra"), K.Static("b", id="rb"), K.Static("c", id="rc"),
-            id="cprow", style={"height": "1", "grid-size": "3", "grid-columns": "1fr 10 3", "grid-gutter": "0 1"},
+            K.Static("a", id="ra"),
+            K.Static("b", id="rb"),
+            K.Static("c", id="rc"),
+            id="cprow",
+            style={"height": "1", "grid-size": "3", "grid-columns": "1fr 10 3", "grid-gutter": "0 1"},
         )
         return K.Root(K.Column(tools, ticks, rows, id="col", style={"width": "42", "height": "auto"}))
 

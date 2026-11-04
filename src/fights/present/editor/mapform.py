@@ -214,7 +214,6 @@ class MapArea:
         m.owner = m.new_owner = None  # type: ignore[attr-defined]
         m.action, m.char, m.map = None, None, doc  # type: ignore[attr-defined]
         m.mode, m.new_kind = "map", "map"  # type: ignore[attr-defined]
-        self.ed.not_here = None
         self.ed.fields, self.ed.steps = {}, {}
         if id(doc) not in self.saved and not doc.source.dirty:
             self.saved[id(doc)] = copy.deepcopy(doc.data)

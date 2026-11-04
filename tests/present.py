@@ -138,6 +138,8 @@ class Harness:
     workers: list[_Worker] = field(default_factory=list)
     now: float = 0.0
     exited: bool = False
+    watch: object = None  # until()'s condition, tried after each progress a worker posts (what Textual would show)
+    watched: object = None  # its first true value seen there
     return_value: object = None
     draw_states: dict = field(default_factory=dict)  # each presenter's render.ScreenState, by id()
     clipboard: list[str] = field(default_factory=list)  # every text copied (ctx.copy()), the latest last
@@ -358,8 +360,9 @@ class Harness:
                     self.presenter.handle(event)
         self.map_mouse("move", x, y)
 
-    def wheel(self, x: int, y: int, direction: int = 1, *, shift: bool = False, ctrl: bool = False,
-              alt: bool = False) -> None:
+    def wheel(
+        self, x: int, y: int, direction: int = 1, *, shift: bool = False, ctrl: bool = False, alt: bool = False
+    ) -> None:
         """The wheel turns at (x, y) (1 down, -1 up; `shift`: sideways on a map)."""
         del ctrl, alt
         if self.map_at(x, y) is not None:
@@ -547,6 +550,10 @@ class Harness:
 
             def post(value, w=w) -> None:
                 w.owner.handle(EV.WorkerProgress(w.name, value))
+                if self.watch is not None and self.watched is None:
+                    self.watched = self.watch() or None
+                    if self.watched is not None:
+                        raise WatchMet  # the rest of the worker's run isn't waited for (a test's until() is met)
 
             def stopped(w=w) -> bool:
                 gone = all(f.presenter is not w.owner for f in self.stack)
@@ -554,11 +561,18 @@ class Harness:
 
             try:
                 result, error = (call_worker(w.fn, post, stopped) if w.progress else w.fn()), None
+            except WatchMet:
+                ran += 1
+                continue
             except Exception as e:  # noqa: BLE001  a worker's error is its event
                 result, error = None, e
             w.owner.handle(EV.WorkerDone(w.name, result, error))
             ran += 1
         return ran
+
+
+class WatchMet(BaseException):  # noqa: N818  not an error (nor caught as one by the worker): until() is met
+    """until()'s condition held after a worker's progress: the worker stops there, its result never delivered."""
 
 
 def tree_path(nodes: tuple[K.TreeNode, ...], nid: str) -> list[K.TreeNode] | None:

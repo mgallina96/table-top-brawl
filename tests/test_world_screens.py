@@ -52,7 +52,6 @@ def map_lines(app) -> list[str]:
     return text_of(app, "#worldmap").split("\n")
 
 
-
 def cell_text(app, x: int, y: int) -> str:
     return map_lines(app)[y][2 * x : 2 * x + 2]
 

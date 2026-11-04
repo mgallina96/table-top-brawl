@@ -123,11 +123,15 @@ class TestReclinch:
     def test_pin_then_choke(self, let_go):
         a, b = let_go
         reclinch(a, b)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=[a, b]), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=[a, b]), ScriptedDice(HIT))
+        )
         assert ev["result"] != "miss", ev
         a.session.cleanup()
         assert R.pinned_by(b) == "A"
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=[a, b]), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=[a, b]), ScriptedDice(HIT))
+        )
         assert ev["result"] != "miss", ev
         a.session.cleanup()
         assert R.pinned_by(b) == "A" and R.hold_progress(b) == 1
@@ -150,7 +154,11 @@ class TestReclinch:
         a.session.set_range(a, b, "clinch")
         R.st(b)["hp"] = 2
         hit = action(id="crank", damage="1d6", submission=True, range=["clinch"])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 6})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=hit, target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 6})
+            )
+        )
         assert "B:down" in ev["flags"] and R.hold_progress(b) == 0
 
     def test_a_bear_hug_on_a_downed_opponent_holds_only_while_the_holder_can_act(self, make_char):
@@ -162,7 +170,9 @@ class TestReclinch:
         down(b)
         a.session.cleanup()
         assert R.band_between(a, b) == "striking"
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("bear_hug"), target=b, others=[a, b]), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(R.Command(actor=a, action=common("bear_hug"), target=b, others=[a, b]), ScriptedDice(HIT))
+        )
         assert ev["result"] != "miss", ev
         a.session.cleanup()
         assert R.hold_lock(b)["name"] == "bear hug" and R.pinned_by(b) == "A"
@@ -178,14 +188,27 @@ class TestReclinch:
         clinch(a, b)
         out_cold(b)
         a.session.cleanup()
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("neck_snap"), target=b, others=[a, b], env=set())) is not None  # not clinched any more
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("neck_snap"), target=b, others=[a, b], env=set())
+            )
+            is not None
+        )  # not clinched any more
         reclinch(a, b)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("neck_snap"), target=b, others=[a, b], env=set())) is None
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=common("neck_snap"), target=b, others=[a, b], env=set())
+            )
+            is None
+        )
 
     def test_drag_a_downed_opponent(self, let_go):
         a, b = let_go
         reclinch(a, b)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=[a, b], env=set())) is None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=[a, b], env=set()))
+            is None
+        )
 
     def test_knee_still_refuses_a_prone_target(self, let_go):
         a, b = let_go
@@ -250,6 +273,3 @@ class TestWalkAway:
         a.session.cleanup()
         moves = AI.moves(a, [b, c], R.all_actions(a), set(), [a, b, c])
         assert all(m.to is None for m in moves)  # held by B again
-
-
-

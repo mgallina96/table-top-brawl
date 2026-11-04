@@ -156,7 +156,9 @@ def test_two_bandages_for_zoie(monkeypatch, tmp_path):
 
     async def give(app, pilot):
         await press(pilot, "r")
-        await until(pilot, lambda: isinstance(getattr(app.screen, "presenter", app.screen), Trade), what="the trade panel")
+        await until(
+            pilot, lambda: isinstance(getattr(app.screen, "presenter", app.screen), Trade), what="the trade panel"
+        )
         shown["free"] = str(app.screen.query_one("#tradebal").render())
         await press(pilot, "down", "right")  # past the book in her hand, to the bandages
         await until(pilot, lambda: isinstance(app.screen, Count), what="how many")

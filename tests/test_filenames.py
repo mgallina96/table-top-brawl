@@ -151,7 +151,9 @@ class TestFightByName:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+        monkeypatch.setattr(
+            F.FightApp, "run", lambda self: apps.append(self.fight)
+        )  # the presenter: the fight it built
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -201,7 +203,10 @@ def test_a_scenarios_links_follow_the_rename(data):
     sc.write_text(json.dumps(raw, indent=2), encoding="utf-8")
     renames = FN.migrate(data)
     new_sc = renamed(renames, sc)
-    alley, aida = renamed(renames, data / "maps" / "alley.json"), renamed(renames, data / "fighters" / "aida_grassi.json")
+    alley, aida = (
+        renamed(renames, data / "maps" / "alley.json"),
+        renamed(renames, data / "fighters" / "aida_grassi.json"),
+    )
     assert all(uuid_file(new) and not old.exists() and new.exists() for old, new in renames)
     got = json.loads(new_sc.read_text(encoding="utf-8"))
     assert got["map"] == alley.name and got["fighters"][-1]["sheet"] == f"fighters/{aida.name}"
@@ -220,8 +225,9 @@ def test_every_item_folder_is_renamed(data):
 
 def test_a_tournaments_sheets_and_stem_rounds_follow(data):
     cup = data / "tournaments" / "back_alley_cup.json"
-    text = cup.read_text(encoding="utf-8").replace('"rounds": ["tournament_duel", "tournament_duel"]',
-                                                    '"rounds": ["tournament_duel", "Tournament Duel"]')
+    text = cup.read_text(encoding="utf-8").replace(
+        '"rounds": ["tournament_duel", "tournament_duel"]', '"rounds": ["tournament_duel", "Tournament Duel"]'
+    )
     cup.write_text(text, encoding="utf-8")
     renames = FN.migrate(data)
     new_cup = renamed(renames, cup)
@@ -240,18 +246,28 @@ def settings_folder(data: Path, *sheets: str, **more) -> Path:
     """A fight folder under data/logs whose fight.settings lists these sheets of data/fighters (absolute)."""
     folder = data / "logs" / "2026-10-01_120000"
     folder.mkdir(parents=True)
-    body = {"sheets": [os.path.abspath(data / "fighters" / s) for s in sheets], "sides": {}, "lethal": {},
-            "env": "", "auto": [], **more}
+    body = {
+        "sheets": [os.path.abspath(data / "fighters" / s) for s in sheets],
+        "sides": {},
+        "lethal": {},
+        "env": "",
+        "auto": [],
+        **more,
+    }
     (folder / F.SETTINGS).write_text(json.dumps(body, indent=2), encoding="utf-8")
     return folder
 
 
 def test_resuming_a_migrated_fight(data, monkeypatch):
     """data-file-names, "Resuming a migrated fight"."""
-    folder = settings_folder(data, "aida_grassi.json", "zoya_mitchell.json",
-                             map=os.path.abspath(data / "maps" / "bar.json"),
-                             scenario=os.path.abspath(data / "scenarios" / "death_match.json"),
-                             elsewhere=os.path.abspath(data.parent / "fighters" / "aida_grassi.json"))
+    folder = settings_folder(
+        data,
+        "aida_grassi.json",
+        "zoya_mitchell.json",
+        map=os.path.abspath(data / "maps" / "bar.json"),
+        scenario=os.path.abspath(data / "scenarios" / "death_match.json"),
+        elsewhere=os.path.abspath(data.parent / "fighters" / "aida_grassi.json"),
+    )
     renames = FN.migrate(data)
     saved = F.load_settings(folder)
     aida = renamed(renames, data / "fighters" / "aida_grassi.json")
@@ -270,10 +286,14 @@ def test_resuming_a_migrated_fight(data, monkeypatch):
 def test_a_tournament_state_follows(data):
     folder = data / "logs" / "2026-10-01_130000_tournament"
     folder.mkdir(parents=True)
-    state = {"tournament": {"path": os.path.abspath(data / "tournaments" / "crew_cup.json"),
-                            "rounds": [os.path.abspath(data / "scenarios" / "tournament_teams.json")],
-                            "fighters": [{"sheet": os.path.abspath(data / "fighters" / "luz_avalos.json")}]},
-             "stages": [{"scenario": {"map": "alley.json"}}]}
+    state = {
+        "tournament": {
+            "path": os.path.abspath(data / "tournaments" / "crew_cup.json"),
+            "rounds": [os.path.abspath(data / "scenarios" / "tournament_teams.json")],
+            "fighters": [{"sheet": os.path.abspath(data / "fighters" / "luz_avalos.json")}],
+        },
+        "stages": [{"scenario": {"map": "alley.json"}}],
+    }
     (folder / "tournament.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
     renames = FN.migrate(data)
     got = json.loads((folder / "tournament.json").read_text(encoding="utf-8"))
@@ -329,7 +349,9 @@ def test_the_map_picker_leaves_uuid_file_names_out(tmp_path):
     uuid_map = FN.new_path(maps)
     shutil.copy(paths.DATA / "maps" / "warehouse.json", uuid_map)
     shutil.copy(paths.DATA / "maps" / "warehouse.json", maps / "warehouse.json")
-    assert F.file_note(str(uuid_map), maps) == "" and F.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
+    assert (
+        F.file_note(str(uuid_map), maps) == "" and F.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
+    )
     entry = next(m for m in R.map_catalog(maps) if m["path"] == str(uuid_map))
     assert F.map_preview(entry, [], 60, 20, maps).plain.split("\n")[0] == "Warehouse  50x50"
 

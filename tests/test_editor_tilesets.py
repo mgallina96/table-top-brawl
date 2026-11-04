@@ -19,7 +19,6 @@ import editor_harness as EH
 from editor_harness import editor_app
 
 
-
 def tsdoc(app, stem):
     return next(d for d in app.tilesets if d.source.path.stem == stem)
 
@@ -118,7 +117,9 @@ def test_a_pool_table_in_both_tilesets(data):
     drive(editor_app(data, tiles="dark"), test)
     for stem in ("dark", "light"):
         assert "pool_table" in json.loads((data / "tiles" / f"{stem}.json").read_text(encoding="utf-8"))["tiles"]
-    assert json.loads((data / "tiles" / "dark.json").read_text(encoding="utf-8"))["tiles"]["pool_table"]["glyph"] == "▦▦"
+    assert (
+        json.loads((data / "tiles" / "dark.json").read_text(encoding="utf-8"))["tiles"]["pool_table"]["glyph"] == "▦▦"
+    )
 
 
 def test_live_preview_in_the_painter(data):
@@ -127,15 +128,16 @@ def test_live_preview_in_the_painter(data):
         await pick_tile(app, pilot, "wood_table")
         app.main.query_one("#tile-fg", Input).value = "#ff00aa"
         await until(pilot, lambda: app.tileset["tiles"]["wood_table"]["fg"] == "#ff00aa")
-        assert tsdoc(app, "dark").source.dirty and not (data / "tiles" / "dark.json").read_text(
-            encoding="utf-8").count("#ff00aa")
+        assert tsdoc(app, "dark").source.dirty and not (data / "tiles" / "dark.json").read_text(encoding="utf-8").count(
+            "#ff00aa"
+        )
         bar = next(m for m in app.maps if m.name == "The Bar")
         app.map_form.select_map(bar)
         await settled(pilot)
         p = app.map_form.painter()
         cell = next(c for c, e in p.grid["cells"].items() if e["name"] == "a table")
         drawn = E.MV.map_text(p.grid, [], rows=bar.data["rows"], tileset=app.tileset)
-        at = sum(len(line) + 1 for line in drawn.plain.split("\n")[:cell[1]]) + 2 * cell[0]
+        at = sum(len(line) + 1 for line in drawn.plain.split("\n")[: cell[1]]) + 2 * cell[0]
         assert any("#ff00aa" in str(s.style) for s in drawn.spans if s.start <= at < s.end)
 
     drive(editor_app(data, tiles="dark"), test)
@@ -201,8 +203,10 @@ def test_tile_deletes_refused_and_done(data):
         await click(pilot, "#yes")
         assert "bench" not in doc.tiles and doc.source.dirty
         park = next(m for m in app.maps if m.name == "City Park")
-        await until(pilot, lambda: any("tile 'bench' isn't in the dark tileset" in w
-                                       for w in app.map_form.map_problems(park)[1]))  # the drawing tileset, unsaved
+        await until(
+            pilot,
+            lambda: any("tile 'bench' isn't in the dark tileset" in w for w in app.map_form.map_problems(park)[1]),
+        )  # the drawing tileset, unsaved
         await pick_tile(app, pilot, "crate")
         await click(pilot, "#ts-copytile")
         assert app.tile_sel == "crate_copy" and doc.tiles["crate_copy"] == doc.tiles["crate"]

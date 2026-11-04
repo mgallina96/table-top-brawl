@@ -93,7 +93,9 @@ def test_a_renamed_action_stays_under_the_cursor(data):
     h.set_field("f-id", "haymaker_two")
     assert h.find("tree").cursor == action_node(h, "haymaker_two")
     assert h.presenter.model.action["id"] == "haymaker_two"
-    h.set_field("f-category", "grapple") if isinstance(h.find("f-category"), K.Input) else h.pick("f-category", "grapple")
+    h.set_field("f-category", "grapple") if isinstance(h.find("f-category"), K.Input) else h.pick(
+        "f-category", "grapple"
+    )
     assert h.find("tree").cursor == action_node(h, "haymaker_two")
     assert f"category:{h.presenter.model.owner.key}:grapple" in h.presenter.expanded["tree"]
 
@@ -186,18 +188,6 @@ def test_a_cost_through_the_json(data):
     assert h.presenter.model.action["cost"] == 7
 
 
-def test_a_tournament_is_not_here_yet(data):
-    """web-editor, "A scenario not here yet" (a tournament now: scenarios are in): the form's line, the right column
-    empty, no toast."""
-    h = editor(data)
-    m = h.presenter.model
-    doc = next(d for d in m.tournaments if d.name == "Back Alley Cup")
-    h.tree_to("tree", f"tournament:{doc.source.path}")
-    assert h.presenter.not_here == "Tournaments aren't in the web version yet: run `uv run editor` for them"
-    assert h.text("problems") == "" and h.text("stats") == ""
-    assert h.notifications == []
-
-
 def test_esc_leaves_a_field(data):
     h = editor(data)
     h.click("f-name")
@@ -212,3 +202,20 @@ def test_a_fields_help(data):
     h.view()
     assert h.presenter.help.plain.startswith("cost  ")
     assert isinstance(h.find("help"), K.Static)
+
+
+def test_a_world_opened_from_the_command_line(data):
+    """web-editor, "A world opened from the command line" (web-editor-scenarios): `--open world:Ashford/anchor` (the
+    model's `open_at`, as `editor --web --open` sets it): the Form tab shows Ashford's world form with the entry into
+    The Anchor selected, and the tree's cursor is on Ashford."""
+    from fights.present.editor import tree as TRE  # noqa: PLC0415
+
+    model = make_model(data)
+    model.open_at = "world:Ashford/anchor"
+    h = Harness(EP.EditorProgram(model), SIZE)
+    p = h.presenter
+    doc = next(d for d in model.worlds if d.name == "Ashford")
+    assert model.mode == "world" and model.world is doc and p.form_id() == "form-world"
+    assert p.world_area.selection == ("entry", "bar_door") and p.world_area.opened == ("place", "anchor")
+    assert p.cursors["tree"] == TRE.doc_id("world", doc)
+    assert not [n for n in h.notifications if "--open" in n[0]]

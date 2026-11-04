@@ -694,10 +694,11 @@ uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle
 `uv run editor --web` opens the editor in the browser instead of the terminal: the same tree, tools, Form and JSON
 tabs, help line, checks and figures, drawn cell for cell as the terminal draws them. Actions, fighters, creatures
 and objects are edited there (Export of a fighter too), maps (the painter, the palette, the legend, the layers and
-levels), tilesets (their tiles, rules and colours) and scenarios (the placer, the entries, the briefing, the
-difficulty) too, and the tree's folder tools (Folder, Rename, Move, marking with `m`) work on every kind; tournaments,
-campaigns and worlds stay in the tree but open nothing: the form says they aren't in the web version yet, and New,
-Copy, Delete or Export on them and `--open` say so too. It takes the editor's own folder options, then:
+levels), tilesets (their tiles, rules and colours), scenarios (the placer, the entries, the briefing, the
+difficulty), tournaments, campaigns and worlds (the world placer, the roads, the groups, the people, the stories, the
+map picker) too, with New, Copy, Delete and Export of each, and the tree's folder tools (Folder, Rename, Move, marking
+with `m`) work on every kind. It takes the editor's own folder options, `--open world:NAME[/ID]` (the world's form at
+that place, entry or NPC), then:
 
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.
@@ -707,6 +708,7 @@ Copy, Delete or Export on them and `--open` say so too. It takes the editor's ow
 ```bash
 uv run editor --web
 uv run editor --web --port 8767 --no-browser
+uv run editor --web --open world:Ashford/anchor
 ```
 
 ## The replay viewer in the browser

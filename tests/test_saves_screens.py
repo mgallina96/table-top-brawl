@@ -32,6 +32,7 @@ from fights.present.scenario import Slots
 from fights.present.saves import NameSave
 from fights.present.presenter import KeysPresenter
 
+
 def fix(chron: W.Chronicle, **changes) -> None:
     """The DM sets state keys (a reconcile entry: no autosave)."""
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": changes})

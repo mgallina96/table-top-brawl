@@ -102,8 +102,21 @@ def scripted_tui(monkeypatch, scripts: list) -> list:
 
 def argv(monkeypatch, tmp_path, *extra) -> None:
     """fight.py with the logs in tmp_path, no placement screen, no animation."""
-    monkeypatch.setattr(sys, "argv", ["fight.py", "--logs", str(tmp_path / "logs"), "--auto-place",
-                                      "--motion", "off", "--callouts", "off", *map(str, extra)])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fight.py",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--auto-place",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            *map(str, extra),
+        ],
+    )
 
 
 def write(path: Path, data) -> Path:
@@ -119,8 +132,9 @@ def fighter(name: str) -> str:
 def fight_folder(logs: Path, stamp: str, *names: str, **settings) -> Path:
     """A saved fight of the fixture sheets `names` in logs/stamp (its fight.settings only)."""
     folder = logs / stamp
-    write(folder / F.SETTINGS, {"sheets": [fighter(n) for n in names], "sides": {}, "lethal": {}, "env": "",
-                                **settings})
+    write(
+        folder / F.SETTINGS, {"sheets": [fighter(n) for n in names], "sides": {}, "lethal": {}, "env": "", **settings}
+    )
     return folder
 
 
@@ -195,8 +209,16 @@ class TestSavedRuns:
     def logs(self, tmp_path):
         logs = tmp_path / "logs"
         fight_folder(logs, "2026-10-21_101500", "aida_grassi", "zoie_ross", round=2)
-        fight_folder(logs, "2026-10-22_090000", "aida_grassi", "pete_rammer", scenario=str(DOGS),
-                     scenario_name="Dogs in the Alley", scenario_state={"round": 4}, round=4)
+        fight_folder(
+            logs,
+            "2026-10-22_090000",
+            "aida_grassi",
+            "pete_rammer",
+            scenario=str(DOGS),
+            scenario_name="Dogs in the Alley",
+            scenario_state={"round": 4},
+            round=4,
+        )
         write(logs / "2026-10-23_080000" / F.SETTINGS, "{not json")
         cup_folder(logs, "2026-10-27_095200")
         cup_folder(logs, "2026-10-26_200000", winner="Aida Grassi")
@@ -208,13 +230,27 @@ class TestSavedRuns:
     def test_kinds_names_and_order(self, logs):
         runs = FS.saved_runs(logs)
         assert [Path(r["path"]).name for r in runs] == [
-            "2026-10-27_095200_tournament", "2026-10-26_200000_tournament", "2026-10-23_080000",
-            "2026-10-22_090000", "2026-10-21_101500"]
+            "2026-10-27_095200_tournament",
+            "2026-10-26_200000_tournament",
+            "2026-10-23_080000",
+            "2026-10-22_090000",
+            "2026-10-21_101500",
+        ]
         assert [r["kind"] for r in runs] == ["tournament", "tournament", "fight", "scenario", "fight"]
-        assert [r["name"] for r in runs] == ["Back Alley Cup", "Back Alley Cup", "2026-10-23_080000",
-                                             "Dogs in the Alley", "Aida Grassi, Zoie Ross"]
-        assert [r["started"] for r in runs] == ["27 Oct 09:52", "26 Oct 20:00", "23 Oct 08:00", "22 Oct 09:00",
-                                                "21 Oct 10:15"]
+        assert [r["name"] for r in runs] == [
+            "Back Alley Cup",
+            "Back Alley Cup",
+            "2026-10-23_080000",
+            "Dogs in the Alley",
+            "Aida Grassi, Zoie Ross",
+        ]
+        assert [r["started"] for r in runs] == [
+            "27 Oct 09:52",
+            "26 Oct 20:00",
+            "23 Oct 08:00",
+            "22 Oct 09:00",
+            "21 Oct 10:15",
+        ]
 
     def test_progress(self, logs):
         runs = {Path(r["path"]).name: r for r in FS.saved_runs(logs)}
@@ -273,8 +309,13 @@ def test_bare_fight(monkeypatch, tmp_path):
     assert shown["resume"] == ("nothing to resume yet", True)
     assert shown["ids"] == ["new_fight", "new_scenario", "new_tournament", "new_campaign", "new_world"]
     assert shown["list"] == "New (m)"
-    assert [p.split("\n")[0] for p in shown["prompts"]] == ["New fight", "New scenario", "New tournament",
-                                                              "New campaign", "New world"]
+    assert [p.split("\n")[0] for p in shown["prompts"]] == [
+        "New fight",
+        "New scenario",
+        "New tournament",
+        "New campaign",
+        "New world",
+    ]
     assert shown["back"]
 
 
@@ -308,8 +349,12 @@ def test_the_home_draws_as_before(monkeypatch, tmp_path):
 
 
 def test_nothing_to_resume(tmp_path):
-    h = Harness(PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
-                             tournaments=R.TOURNAMENTS_PATH), SIZE)
+    h = Harness(
+        PS.StartMenu(
+            logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH
+        ),
+        SIZE,
+    )
     h.press("r")
     assert h.message == "nothing to resume yet" and h.text("homemsg") == "nothing to resume yet"
     assert isinstance(h.presenter, PS.Home) and len(h.screens) == 1
@@ -363,15 +408,27 @@ def play_loop(monkeypatch, tmp_path, *extra) -> Harness:
 
 
 def test_going_on_with_a_fight(monkeypatch, tmp_path):
-    folder = fight_folder(tmp_path / "logs", "2026-10-22_090000", "aida_grassi", "pete_rammer", scenario=str(DOGS),
-                          scenario_name="Dogs in the Alley", scenario_state={"round": 4}, round=4)
+    folder = fight_folder(
+        tmp_path / "logs",
+        "2026-10-22_090000",
+        "aida_grassi",
+        "pete_rammer",
+        scenario=str(DOGS),
+        scenario_name="Dogs in the Alley",
+        scenario_state={"round": 4},
+        round=4,
+    )
     h = play_loop(monkeypatch, tmp_path)
     highlight(h, "run0")
     h.press("enter")
     fight = h.presenter
     assert isinstance(fight, FightPresenter) and fight.ready
     assert (fight.creature_dir, fight.round_no, fight.scenario_name, sorted(c["name"] for c in fight.chars)) == (
-        folder, 4, "Dogs in the Alley", ["Aida Grassi", "Pete Rammer"])
+        folder,
+        4,
+        "Dogs in the Alley",
+        ["Aida Grassi", "Pete Rammer"],
+    )
     h.press("ctrl+q")
     assert isinstance(h.presenter, PS.Home) and not h.exited
 
@@ -418,7 +475,9 @@ def test_two_sheets_and_a_wolf(monkeypatch, tmp_path):
     h = play_loop(monkeypatch, tmp_path)
     new_fight(h, ["aida_grassi", "zoie_ross"], wolves=1)
     assert isinstance(h.presenter, FD.MapPick)
-    h.highlight("picklist", next(f"m{i}" for i, m in enumerate(h.presenter.catalog) if m["path"].endswith("alley.json")))
+    h.highlight(
+        "picklist", next(f"m{i}" for i, m in enumerate(h.presenter.catalog) if m["path"].endswith("alley.json"))
+    )
     h.press("enter")
     fight = h.screens[-2] if isinstance(h.presenter, FD.Placement) else h.presenter
     names = [c["name"] for c in fight.chars]
@@ -506,15 +565,26 @@ def test_starting_a_cup(monkeypatch, tmp_path):
     assert F.main() == 0
     assert [type(a) for a in seen] == [FS.StartApp, FT.TournamentApp, FS.StartApp]
     assert shown["bracket"] == ("Back Alley Cup", True, 0)
-    for words in ("knockout", "Aida Grassi", "Zoie Ross", "Wolf", "Pete Rammer", "AI at the start: Zoie Ross, Wolf",
-                  "Tournament Duel", "Recovery"):
+    for words in (
+        "knockout",
+        "Aida Grassi",
+        "Zoie Ross",
+        "Wolf",
+        "Pete Rammer",
+        "AI at the start: Zoie Ross, Wolf",
+        "Tournament Duel",
+        "Recovery",
+    ):
         assert words in shown["summary"], words
     assert shown["top"].startswith("Back Alley Cup\n")
 
 
 def test_an_unusable_tournament(monkeypatch, tmp_path):
     folder = tmp_path / "tournaments"
-    write(folder / "a_cup.json", CUP.read_text(encoding="utf-8").replace("fighters/", paths.FIGHTERS.resolve().as_posix() + "/"))
+    write(
+        folder / "a_cup.json",
+        CUP.read_text(encoding="utf-8").replace("fighters/", paths.FIGHTERS.resolve().as_posix() + "/"),
+    )
     write(folder / "b_broken.json", {"name": "Broken Cup", "participants": [], "rounds": []})
     shown = {}
 
@@ -596,8 +666,15 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
         session = app.session
         if not shown:  # something on the first fight's ground
             session.set_ground([*session.state.ground, {"name": "beer bottle", "tags": ["light"], "at": [1, 1]}])
-        shown.append({"folder": app.creature_dir, "open": session.folder, "names": [c["name"] for c in app.chars],
-                      "statuses": set(session.state.fighters), "pool": list(session.state.ground)})
+        shown.append(
+            {
+                "folder": app.creature_dir,
+                "open": session.folder,
+                "names": [c["name"] for c in app.chars],
+                "statuses": set(session.state.fighters),
+                "pool": list(session.state.ground),
+            }
+        )
         h.press("ctrl+q")
     one, two = shown
     assert one["folder"] != two["folder"] and two["open"] == two["folder"]
@@ -624,8 +701,14 @@ def test_picking_and_filling_a_scenario(monkeypatch, tmp_path):
     highlight(h, "new_scenario")
     h.press("enter")
     assert isinstance(h.presenter, SC.ScenarioPick)
-    h.highlight("scnlist", next(f"e{i}" for i, e in enumerate(h.presenter.entries)
-                                if (e.get("scenario") or {}).get("name") == "Wolves in the Park"))
+    h.highlight(
+        "scnlist",
+        next(
+            f"e{i}"
+            for i, e in enumerate(h.presenter.entries)
+            if (e.get("scenario") or {}).get("name") == "Wolves in the Park"
+        ),
+    )
     h.press("enter")
     assert isinstance(h.presenter, SC.Slots)
     for i, name in enumerate(("aida_grassi", "zoie_ross", "pete_rammer")):

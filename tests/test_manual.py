@@ -23,10 +23,30 @@ MANUAL = ROOT / "docs" / "manual"
 IMAGES = MANUAL / "images"
 README = ROOT / "README.md"
 PAGES = sorted(MANUAL.glob("*.md"))
-PLAYERS = ["getting-started.md", "playing.md", "fight-screen.md", "map.md", "ai.md", "tournaments.md", "campaigns.md",
-           "worlds.md", "dm.md", "rules.md", "keys.md"]
-CREATORS = ["characters.md", "actions.md", "objects.md", "creatures.md", "maps.md", "scenarios.md", "editor.md", "settings.md",
-            "command-line.md"]
+PLAYERS = [
+    "getting-started.md",
+    "playing.md",
+    "fight-screen.md",
+    "map.md",
+    "ai.md",
+    "tournaments.md",
+    "campaigns.md",
+    "worlds.md",
+    "dm.md",
+    "rules.md",
+    "keys.md",
+]
+CREATORS = [
+    "characters.md",
+    "actions.md",
+    "objects.md",
+    "creatures.md",
+    "maps.md",
+    "scenarios.md",
+    "editor.md",
+    "settings.md",
+    "command-line.md",
+]
 INTERNAL = ("why_not", "R.", "FightApp", "MapView")
 
 
@@ -90,8 +110,9 @@ def anchors(path: Path) -> set[str]:
 def test_generated_sections_are_up_to_date(page):
     G = load("generate")
     path = MANUAL / page
-    assert G.expected(path) == path.read_bytes().decode("utf-8"), \
+    assert G.expected(path) == path.read_bytes().decode("utf-8"), (
         f"docs/manual/{page} is out of date: run uv run python docs/manual/generate.py"
+    )
 
 
 def test_every_generated_section_has_its_page():
@@ -103,7 +124,9 @@ def test_every_generated_section_has_its_page():
 def test_generate_rewrites_only_between_the_markers(tmp_path):
     G = load("generate")
     page = tmp_path / "keys.md"
-    page.write_bytes(b"# Keys\r\n\r\nBefore.\r\n<!-- generated: keys -->\r\nstale\r\n<!-- end generated -->\r\nAfter.\r\n")
+    page.write_bytes(
+        b"# Keys\r\n\r\nBefore.\r\n<!-- generated: keys -->\r\nstale\r\n<!-- end generated -->\r\nAfter.\r\n"
+    )
     out = G.expected(page)
     assert out.startswith("# Keys\r\n\r\nBefore.\r\n<!-- generated: keys -->\r\n")
     assert out.endswith("<!-- end generated -->\r\nAfter.\r\n")
@@ -136,7 +159,9 @@ def test_the_skill_schema_carries_the_step_list_too():
     """The brawl-character skill's action schema holds the same generated step list as actions.md."""
     G = load("generate")
     skill = G.SKILL_SCHEMA
-    assert G.expected(skill) == skill.read_bytes().decode("utf-8"),         "the skill's action_schema.md is out of date: run uv run python docs/manual/generate.py"
+    assert G.expected(skill) == skill.read_bytes().decode("utf-8"), (
+        "the skill's action_schema.md is out of date: run uv run python docs/manual/generate.py"
+    )
     assert "<!-- generated: action-steps -->" in text(skill)
 
 
@@ -243,10 +268,24 @@ def test_every_image_is_used_and_has_a_recipe():
 
 # --------------------------------------------------------------------------- commands in code blocks
 
-PROGRAMS = ("fight", "editor", "fights-resolve", "fights-rating", "fights-balance", "fights-world", "fights-web")  # the entry points: uv run fight
-MODULES = {"fights.fight": "fight", "fights.editor": "editor", "fights.engine.resolve": "fights-resolve",
-           "fights.engine.rating": "fights-rating", "fights.engine.balance": "fights-balance",
-           "fights.dmcli": "fights-world", "fights.web": "fights-web"}  # python -m fights.fight
+PROGRAMS = (
+    "fight",
+    "editor",
+    "fights-resolve",
+    "fights-rating",
+    "fights-balance",
+    "fights-world",
+    "fights-web",
+)  # the entry points: uv run fight
+MODULES = {
+    "fights.fight": "fight",
+    "fights.editor": "editor",
+    "fights.engine.resolve": "fights-resolve",
+    "fights.engine.rating": "fights-rating",
+    "fights.engine.balance": "fights-balance",
+    "fights.dmcli": "fights-world",
+    "fights.web": "fights-web",
+}  # python -m fights.fight
 OLD = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")  # the old scripts: python fight.py
 
 
@@ -257,9 +296,15 @@ def parsers() -> dict:
     from fights.engine import balance, rating
     from fights.web import server as web
 
-    return {"fight": fight.parser(), "editor": editor.parser(), "fights-resolve": R.parser(),
-            "fights-rating": rating.parser(), "fights-balance": balance.parser(),
-            "fights-world": dmcli.parser(), "fights-web": web.parser()}
+    return {
+        "fight": fight.parser(),
+        "editor": editor.parser(),
+        "fights-resolve": R.parser(),
+        "fights-rating": rating.parser(),
+        "fights-balance": balance.parser(),
+        "fights-world": dmcli.parser(),
+        "fights-web": web.parser(),
+    }
 
 
 def options(p: argparse.ArgumentParser) -> set[str]:
@@ -281,14 +326,14 @@ def commands():
                 except ValueError:
                     continue
                 for i, w in enumerate(words):
-                    if w in PROGRAMS and i > 1 and words[i - 2:i] == ["uv", "run"]:
-                        out.append((path.name, w, words[i + 1:]))
-                    elif w in MODULES and i > 1 and words[i - 2:i] == ["python", "-m"]:
-                        out.append((path.name, MODULES[w], words[i + 1:]))
-                    elif w.startswith("engine.") and i > 1 and words[i - 2:i] == ["python", "-m"]:
-                        out.append((path.name, w, words[i + 1:]))  # the old module: test_no_old_commands says so
+                    if w in PROGRAMS and i > 1 and words[i - 2 : i] == ["uv", "run"]:
+                        out.append((path.name, w, words[i + 1 :]))
+                    elif w in MODULES and i > 1 and words[i - 2 : i] == ["python", "-m"]:
+                        out.append((path.name, MODULES[w], words[i + 1 :]))
+                    elif w.startswith("engine.") and i > 1 and words[i - 2 : i] == ["python", "-m"]:
+                        out.append((path.name, w, words[i + 1 :]))  # the old module: test_no_old_commands says so
                     elif Path(w).name in OLD and i and words[i - 1] == "python":
-                        out.append((path.name, w, words[i + 1:]))  # the old way: test_no_old_commands says so
+                        out.append((path.name, w, words[i + 1 :]))  # the old way: test_no_old_commands says so
     return out
 
 
@@ -339,7 +384,10 @@ def missing_named_files(shipped: Path) -> list[str]:
     missing = []
     for page, _, args in commands():
         for i, a in enumerate(args):
-            if re.fullmatch(r"data/(settings/[^/<>]+/)?(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
+            if (
+                re.fullmatch(r"data/(settings/[^/<>]+/)?(fighters|maps|scenarios)/[^*<>]+\.json", a)
+                and len(Path(a).stem) > 1
+            ):
                 if not (shipped / Path(a).relative_to("data")).exists():  # one-letter stems are placeholders
                     missing.append(f"{page}: {a}")
             prev = args[i - 1] if i else ""
@@ -353,8 +401,12 @@ def missing_named_files(shipped: Path) -> list[str]:
 def test_named_files_exist():
     """The data paths the commands write are under data/ (software: fails); the files they name exist in the
     shipped data/ (content: a missing one is a warning naming the page and the file, never a failure)."""
-    bad = [f"{page}: {a} (the data is under data/ now)" for page, _, args in commands() for a in args
-           if re.match(r"(common_\w+|fighters|maps|scenarios|tiles|logs)/", a)]
+    bad = [
+        f"{page}: {a} (the data is under data/ now)"
+        for page, _, args in commands()
+        for a in args
+        if re.match(r"(common_\w+|fighters|maps|scenarios|tiles|logs)/", a)
+    ]
     assert not bad, f"commands name data paths outside data/: {bad}"
     for m in missing_named_files(paths.SHIPPED):
         warnings.warn(f"the manual names a file data/ doesn't have: {m}", stacklevel=1)

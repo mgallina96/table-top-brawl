@@ -106,16 +106,28 @@ def base_fight(tree: Path, logs: Path, stamp: str, **extra) -> Path:
     zoya = tree / "settings" / "base" / "fighters" / f"{ZOYA}.json"
     other = write(zoya.with_name("6a2b0f7d-8e9c-4d1f-a0b3-5c6d7e8f9a01.json"), {**read(zoya), "name": "Zed Copy"})
     folder = logs / stamp
-    write(folder / F.SETTINGS, {"version": F.SETTINGS_VERSION, "sheets": [str(zoya), str(other)], "sides": {},
-                                "lethal": {}, "env": "", **extra})
+    write(
+        folder / F.SETTINGS,
+        {
+            "version": F.SETTINGS_VERSION,
+            "sheets": [str(zoya), str(other)],
+            "sides": {},
+            "lethal": {},
+            "env": "",
+            **extra,
+        },
+    )
     return folder
 
 
 def test_a_screens_result(tmp_path, tree):
     """The home pushes the setting picker, the picker pops with `base`: the home's callback has it, and its setting
     line says so."""
-    h = Harness(PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
-                             tournaments=R.TOURNAMENTS_PATH))
+    h = Harness(
+        PS.StartMenu(
+            logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH
+        )
+    )
     home = h.presenter
     got = []
     original = home.setting_picked
@@ -174,4 +186,3 @@ def test_a_missing_setting(monkeypatch, tmp_path, tree):
     assert [type(a) for a in seen] == [FS.StartApp]
     assert "unusable" in shown["prompt"]
     assert "unknown setting 'fantasy'" in shown["message"] and shown["running"]
-

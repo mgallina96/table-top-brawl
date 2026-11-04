@@ -13,7 +13,7 @@ ROOT = TESTS.parent
 
 # a test file run in a child pytest with the project's own configuration: a TUI wait that never ends, then a test
 # that passes (the run must go on past the hang)
-HUNG = '''
+HUNG = """
 import asyncio
 
 import pytest
@@ -34,16 +34,36 @@ def test_a_wait_that_never_ends():
 
 def test_after_the_hang():
     assert True
-'''
+"""
 
 
 def _run_hung(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
     (tmp_path / "test_hung.py").write_text(HUNG, encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(TESTS), os.environ.get("PYTHONPATH", "")])}
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-c", str(ROOT / "pyproject.toml"), "--rootdir", str(tmp_path),
-         "-p", "no:cacheprovider", "-p", "timeout_dump", "-q", str(tmp_path / "test_hung.py"), *args],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=120, cwd=tmp_path,
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-c",
+            str(ROOT / "pyproject.toml"),
+            "--rootdir",
+            str(tmp_path),
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "timeout_dump",
+            "-q",
+            str(tmp_path / "test_hung.py"),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=120,
+        cwd=tmp_path,
     )
 
 

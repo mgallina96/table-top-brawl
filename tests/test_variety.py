@@ -11,8 +11,14 @@ from fights.engine import ai
 
 def entry(action_id, score, tied=False, simulated=True, repeat=None):
     """A suggest() entry: only what pick_varied() reads."""
-    r = {"action": {"id": action_id, "name": action_id}, "target": None, "score": score, "parts": [],
-         "simulated": simulated, "heuristic": score}
+    r = {
+        "action": {"id": action_id, "name": action_id},
+        "target": None,
+        "score": score,
+        "parts": [],
+        "simulated": simulated,
+        "heuristic": score,
+    }
     if tied:
         r["tied"] = True
     if repeat:
@@ -50,7 +56,7 @@ class TestCloseCalls:
         got = picks(lambda: [entry("jab", 3.0), entry("cross", 2.6)], n=2000)
         assert got["jab"] > got["cross"] > 0
         # exp(-0.4 / 0.5): cross is drawn about 31% of the time
-        assert abs(got["cross"] / 2000 - 1 / (1 + 2.718281828 ** 0.8)) < 0.04
+        assert abs(got["cross"] / 2000 - 1 / (1 + 2.718281828**0.8)) < 0.04
 
     def test_a_clear_winner_is_always_picked(self):
         got = picks(lambda: [entry("choke", 5.0), entry("jab", 2.0), entry("cross", 1.0)])
@@ -59,18 +65,29 @@ class TestCloseCalls:
     def test_one_candidate_says_one(self):
         best, n = ai.pick_varied([entry("choke", 5.0), entry("jab", 2.0)], random.Random(1), ai.Recent(), "A")
         assert best["action"]["id"] == "choke" and n == 1
-        best, n = ai.pick_varied([entry("jab", 3.0), entry("cross", 3.0, tied=True), entry("hook", 2.8)],
-                                 random.Random(1), ai.Recent(), "A")
+        best, n = ai.pick_varied(
+            [entry("jab", 3.0), entry("cross", 3.0, tied=True), entry("hook", 2.8)], random.Random(1), ai.Recent(), "A"
+        )
         assert n == 3
 
     def test_unplayed_entries_are_never_candidates(self):
-        got = picks(lambda: [entry("jab", 3.0), entry("cross", 1.0), entry("rest", 9.0, simulated=False),
-                             entry("near", 3.0, simulated=False)])
+        got = picks(
+            lambda: [
+                entry("jab", 3.0),
+                entry("cross", 1.0),
+                entry("rest", 9.0, simulated=False),
+                entry("near", 3.0, simulated=False),
+            ]
+        )
         assert got == Counter({"jab": 400})
 
     def test_forced_takes_the_first(self):
-        got = Counter(ai.pick_varied([entry("jab", 3.0), entry("cross", 3.0, tied=True)], random.Random(i),
-                                     ai.Recent(), "A", forced=True)[0]["action"]["id"] for i in range(50))
+        got = Counter(
+            ai.pick_varied(
+                [entry("jab", 3.0), entry("cross", 3.0, tied=True)], random.Random(i), ai.Recent(), "A", forced=True
+            )[0]["action"]["id"]
+            for i in range(50)
+        )
         assert got == Counter({"jab": 50})
 
     def test_empty_and_nothing_played_out(self):
@@ -141,6 +158,5 @@ class TestRecency:
     def test_unplayed_moves_stay_behind(self):
         rec = ai.Recent()
         rec.note("A", "jab")
-        ranked = ai.rank_recent([entry("jab", 1.0), entry("rest", 9.0, simulated=False), entry("cross", 0.5)],
-                                rec, "A")
+        ranked = ai.rank_recent([entry("jab", 1.0), entry("rest", 9.0, simulated=False), entry("cross", 0.5)], rec, "A")
         assert ids(ranked) == ["cross", "jab", "rest"]

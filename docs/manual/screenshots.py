@@ -45,10 +45,11 @@ from fights.ui.fight import dm as FD  # noqa: E402  after tests/ is on the path,
 from fights.engine import dm as DM  # noqa: E402  after tests/ is on the path, like the others
 from fights.ui.fight import trade as FTR  # noqa: E402  after tests/ is on the path, like the others
 from fights.engine import world as W  # noqa: E402  after tests/ is on the path, like the others
+from fights.present import events as PEV  # noqa: E402
 from fights.present.start import screens as PS  # noqa: E402
 from fights.ui.fight import start as FS  # noqa: E402
 from fights.ui.fight import tournament as FT  # noqa: E402
-from fights.ui.editor import scenario_rating as SR  # noqa: E402
+from fights.present.editor import scnform as SCF  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 
@@ -407,14 +408,14 @@ def editor(_work: Path) -> E.EditorApp:
         tournaments=R.TOURNAMENTS_PATH,
         campaigns=R.CAMPAIGNS_PATH,
     )
-    SR.ScenarioRating.auto = False  # a scenario's difficulty panel only where a recipe shows it (its runs take minutes)
+    SCF.ScenarioArea.AUTO = False  # a scenario's difficulty panel only where a recipe shows it (its runs take minutes)
     return instrumented(app)
 
 
 def editor_rating(work: Path) -> E.EditorApp:
     """The editor, its scenario form rating the open scenario (the difficulty panel's shot)."""
     app = editor(work)
-    SR.ScenarioRating.auto = True
+    SCF.ScenarioArea.AUTO = True
     return app
 
 
@@ -714,10 +715,15 @@ def select_entry(kind: str, i: int) -> Callable[[E.EditorApp], None]:
     return fn
 
 
+def world_open(app: E.EditorApp) -> None:
+    """Harbor County's world form (its widgets mounted before the next step shows another map; the tree as it was)."""
+    app.ed.world_area.open(next(d for d in app.worlds if d.name == "Harbor County"))
+    app.redraw()
+
+
 def world_on_city(app: E.EditorApp) -> None:
     """Harbor County's world form on its city map, The Lantern's door selected and the placer in view."""
     form = app.world_form
-    form.select_world(next(d for d in app.worlds if d.name == "Harbor County"))
     form.show_map(1, ("entry", "lantern_door"))
     form.placer.cursor = (9, 1)
     form.placer.focus()
@@ -1041,7 +1047,7 @@ RECIPES += [
         steps=[
             Do(open_node(campaign_node("Night Shift"))),
             Wait(lambda app: app.mode == "campaign" and app.campaign.name == "Night Shift", "the campaign"),
-            Do(lambda app: setattr(app.main.query_one("#cp-step", Select), "value", "1")),
+            Do(lambda app: (app.ed.handle(PEV.Changed("cp-step", "1")), app.redraw())),  # the step choice
             Wait(lambda app: app.campaign_form.at == 1, "the park step"),
         ],
     ),
@@ -1052,6 +1058,8 @@ RECIPES += [
         EDITOR_SIZE,
         title="editor.py",
         steps=[
+            Do(world_open),
+            Wait(lambda app: app.mode == "world" and app.world.name == "Harbor County", "Harbor County"),
             Do(world_on_city),
             Wait(
                 lambda app: (

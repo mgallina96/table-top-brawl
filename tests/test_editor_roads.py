@@ -3,7 +3,8 @@ by `world-map-canvas`), from the editor spec's scenarios: a road along the coast
 picked on the map, arriving where the cursor is, changed their mind, dragging the party zone, dragging a door.
 
 Driven headless on test_editor's copies in tmp_path (`data`): the fixtures' Ashford, and test_roads' coast written
-into the copies (its three maps in the editor's maps folder, found by name)."""
+into the copies (its three maps in the editor's maps folder, found by name).
+"""
 
 from __future__ import annotations
 
@@ -14,12 +15,11 @@ from textual.widgets import Button, Input
 
 from fights.ui.editor.mappick import MapPickScreen
 from fights.ui.editor.worlds import FarMapPickScreen
-from test_editor import data, drive, make_app, open_scenario  # noqa: F401  (fixtures)
+from editor_harness import drag, editor_app as make_app
+from test_editor import data, drive, open_scenario  # noqa: F401  (fixtures)
 from test_editor_worlds import enter_at, open_world, pick_option, select_at, show_map, type_in, wdoc
 from test_roads import COUNTY, COVE, HARBOR, LEGEND, coast
-from tui import drag, press, settled, until
-
-pytestmark = pytest.mark.tui_editor
+from fight_harness import press, settled, until
 
 HARBOR_AT, COVE_AT = 1, 2  # the coast's maps
 REGION, TOWN = 0, 1  # Ashford's
@@ -45,7 +45,9 @@ def shore(data):
 
 
 def named(app, cls, name):
-    return next(w for w in app.main.query(cls) if w.name == name)
+    """A road end's widget by its old name (`endzone:0`): the presenter's `wd-endzone-0`."""
+    del cls
+    return app.main.query_one("#wd-" + name.replace(":", "-"))
 
 
 async def open_pick(app, pilot, bid: str) -> MapPickScreen:

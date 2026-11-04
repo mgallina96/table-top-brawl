@@ -54,12 +54,7 @@ class Panel(Presenter):
         return K.Root(
             K.Selector(id="targets", title="Target", key="t", items=TARGETS, index=ids.index(self.values["targets"])),
             K.Log(
-                id="log",
-                buffer=self.buffer,
-                wrap=True,
-                follow=K.FOLLOW_BOTTOM,
-                selectable=True,
-                style={"height": "10"},
+                id="log", buffer=self.buffer, wrap=True, follow=K.FOLLOW_BOTTOM, selectable=True, style={"height": "10"}
             ),
             K.Static("below", id="below"),
         )
@@ -126,9 +121,7 @@ def test_picking_a_lethality():
     options = (("unconscious", "unconscious"), ("down", "down"), ("dead", "dead"))
     keys = ["enter", "down", "enter"]
     textual = drive_textual(
-        Select(options, value="down", allow_blank=False, id="lethal"),
-        keys,
-        lambda w: (w.expanded, w.value),
+        Select(options, value="down", allow_blank=False, id="lethal"), keys, lambda w: (w.expanded, w.value)
     )
     select = K.Select(id="lethal", options=options, value="down", allow_blank=False)
     highlighted = None

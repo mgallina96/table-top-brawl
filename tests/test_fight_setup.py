@@ -29,8 +29,19 @@ def test_the_old_names_still_work():
     for name in ("KeysScreen", "binding_rows", "SlotScreen", "SidesScreen", "load_settings", "scenario_setup"):
         assert getattr(F, name, None) is not None, name
     assert F.scenario_setup is FS.scenario_setup
-    for name in ("misfits", "zone_problem", "parse_zone", "map_preview", "new_fight_folder", "sheet_files",
-                 "_main_chars", "_main_zones", "_open_main_fight", "delay_arg", "find_scenario"):
+    for name in (
+        "misfits",
+        "zone_problem",
+        "parse_zone",
+        "map_preview",
+        "new_fight_folder",
+        "sheet_files",
+        "_main_chars",
+        "_main_zones",
+        "_open_main_fight",
+        "delay_arg",
+        "find_scenario",
+    ):
         assert getattr(F, name) is getattr(FS, name), name
     for name in ("scenario_map", "scenario_briefing", "bottom_rows", "scenario_stubs", "goal_text", "BRIEF_MIN"):
         assert getattr(F, name) is getattr(SC, name), name
@@ -99,13 +110,27 @@ def test_the_moved_modules_load_no_textual():
 
 def test_a_setup_is_what_the_fight_screen_takes(make_char, tmp_path):
     """FightSetup's fields are FightApp's parameters, in order; fight_setup() builds one from a command line."""
-    params = [p for p in list(inspect.signature(F.FightApp.__init__).parameters)[1:]
-              if p not in ("presenter", "presenter_args")]  # a built presenter, a match's or a step's arguments
+    params = [
+        p
+        for p in list(inspect.signature(F.FightApp.__init__).parameters)[1:]
+        if p not in ("presenter", "presenter_args")
+    ]  # a built presenter, a match's or a step's arguments
     assert [f.name for f in dataclasses.fields(FS.FightSetup)] == params
     a, b = make_char("A"), make_char("B")
     p = F.parser()
-    args = p.parse_args([a["_path"], b["_path"], "--auto-place", "--map", str(R.MAPS_PATH / "alley.json"),
-                         "--logs", str(tmp_path / "logs"), "--seed", "3"])
+    args = p.parse_args(
+        [
+            a["_path"],
+            b["_path"],
+            "--auto-place",
+            "--map",
+            str(R.MAPS_PATH / "alley.json"),
+            "--logs",
+            str(tmp_path / "logs"),
+            "--seed",
+            "3",
+        ]
+    )
     F.apply_setting(p, args)
     setup = FS.fight_setup(p, args)
     assert [c["name"] for c in setup.chars] == ["A", "B"] and setup.seed == 3 and setup.maps is None

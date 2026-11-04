@@ -123,8 +123,10 @@ def test_a_straight_line(tmp_path):
         "name": "Straight",
         "party": {"size": 1},
         "start": "one",
-        "steps": [{"id": "one", "scenario": alley, "next": [{"go": "two"}]},
-                  {"id": "two", "scenario": alley, "next": [{"go": "done"}]}],
+        "steps": [
+            {"id": "one", "scenario": alley, "next": [{"go": "two"}]},
+            {"id": "two", "scenario": alley, "next": [{"go": "done"}]},
+        ],
         "endings": [{"id": "done", "result": "win", "text": "Over."}],
     }
     assert lint(tmp_path, data) == ([], [])
@@ -173,8 +175,9 @@ def test_the_lints_other_checks(tmp_path):
     data["steps"][1]["id"] = "free"
     data["steps"][2]["scenario"] = scenario(tmp_path, "Mixed", other_side=True)
     data["party"] = {"size": 2, "roster": [AIDA]}
-    data["steps"].append({"id": "lost", "scenario": "no_such_scenario", "joins": [{"creature": "dragon"}],
-                          "next": [{"go": "free"}]})
+    data["steps"].append(
+        {"id": "lost", "scenario": "no_such_scenario", "joins": [{"creature": "dragon"}], "next": [{"go": "free"}]}
+    )
     errors, warnings = lint(tmp_path, data)
     assert "id 'free' is used twice (steps and endings share their ids)" in errors
     assert "start: unknown step 'nowhere'" in errors
@@ -265,8 +268,13 @@ def test_hurt_and_loaded(tmp_path):
     knife = {"name": "kitchen knife", "tags": ["sharp", "light"]}
     bandage = {"name": "bandage", "tags": ["consumable"], "uses": 1}
     end = state.fresh("aida_grassi") | {
-        "hp": 6, "max_hp": 28, "knockdowns": 1, "holding": knife, "pack": [bandage],
-        "conditions": {"wounded": 1, "dazed": 1}, "position": [3, 4],
+        "hp": 6,
+        "max_hp": 28,
+        "knockdowns": 1,
+        "holding": knife,
+        "pack": [bandage],
+        "conditions": {"wounded": 1, "dazed": 1},
+        "position": [3, 4],
     }
     state.record_step(WIN, {"aida_grassi": end}, {})
     s = state.status["aida_grassi"]

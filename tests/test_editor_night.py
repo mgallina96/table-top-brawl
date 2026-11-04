@@ -10,14 +10,13 @@ import json
 import pytest
 from textual.widgets import Input, Select
 
+from editor_harness import editor_app
 from test_editor import data, drive, fewer_sims, make_app, open_scenario, select_entry
 from test_editor_npcs import with_vince
 from test_editor_worlds import open_world, type_in, wdoc
-from tui import press, until
+from fight_harness import press, until
 
 __all__ = ["data", "fewer_sims"]
-
-pytestmark = pytest.mark.tui_editor
 
 
 def test_a_lit_town(data):
@@ -31,7 +30,7 @@ def test_a_lit_town(data):
         app.action_save()
         await until(pilot, lambda: not wdoc(app).source.dirty)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     town = json.loads(path.read_text(encoding="utf-8"))["maps"][1]
     assert town["id"] == "town" and town["night_sight"] == 3
 
@@ -48,7 +47,7 @@ def test_a_sleeping_shopkeeper(data):
         app.action_save()
         await until(pilot, lambda: not wdoc(app).source.dirty)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     vince = json.loads(path.read_text(encoding="utf-8"))["npcs"][0]
     assert vince["night"] == "asleep" and vince["shop"] == {"hours": "always"}
 
@@ -67,4 +66,4 @@ def test_a_preset_gone_home(data):
         await select_entry(app, pilot, "slots", 0)
         assert not app.main.query_one("#ent-night-line").display  # a slot is the player's
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)

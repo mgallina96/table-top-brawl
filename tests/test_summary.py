@@ -60,7 +60,10 @@ class TestWording:
     def test_description_follows_the_name(self, pair):
         a, b = pair
         act = action(name="the Glasgow kiss", description="a headbutt to the face", damage="1d4")
-        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        assert (
+            run(a, act, b, ScriptedDice(HIT | {"damage": 3}))
+            == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        )
 
     def test_narration_replaces_the_description(self, pair):
         a, b = pair
@@ -70,9 +73,14 @@ class TestWording:
             narration="a headbutt to the face",
             damage="1d4",
         )
-        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        assert (
+            run(a, act, b, ScriptedDice(HIT | {"damage": 3}))
+            == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        )
         act = action(name="the Glasgow kiss", narration="a headbutt to the face", damage="1d4")  # no description
-        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})).startswith("A: the Glasgow kiss (a headbutt to the face) against")
+        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})).startswith(
+            "A: the Glasgow kiss (a headbutt to the face) against"
+        )
 
     @pytest.mark.parametrize("bad", ["", "   ", 3, None])
     def test_narration_must_be_text(self, bad):
@@ -88,7 +96,10 @@ class TestWording:
     def test_self_actions_say_their_effects(self, pair):
         a, b = pair
         assert run(a, common("guard"), None, ScriptedDice()) == "A covers up."
-        assert run(a, common("wait"), None, ScriptedDice()) == "A: do nothing (too spent or stunned to act, and lets the moment pass)."
+        assert (
+            run(a, common("wait"), None, ScriptedDice())
+            == "A: do nothing (too spent or stunned to act, and lets the moment pass)."
+        )
 
     def test_movement_and_range(self, pair):
         a, b = pair
@@ -100,14 +111,19 @@ class TestWording:
     def test_numbers_in_flags_are_reworded(self, pair):
         a, b = pair
         R.st(b)["conditions"]["bleeding"] = [3, 3]
-        put(b, submission_hold={
-            "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
-        })
+        put(
+            b,
+            submission_hold={
+                "by": "A",
+                "action": "lock",
+                "name": "lock",
+                "escape_penalty": 0,
+                "hold": {"damage": "1d4"},
+            },
+        )
         ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 2})))
         assert "B loses 2 HP to bleeding" in ev["flags"] and "B takes 2 damage from the hold" in ev["flags"]
-        assert ev["summary"] == (
-            "B does nothing. B keeps bleeding. B is held in a lock. B is hurt by the hold."
-        )
+        assert ev["summary"] == ("B does nothing. B keeps bleeding. B is held in a lock. B is hurt by the hold.")
 
     def test_skipped_turns(self, pair):
         a, b = pair
@@ -128,7 +144,10 @@ class TestWording:
         R.set_range_scene(a, b, "apart")
         a["stats"]["WIT"] = 7
         text = run(a, common("compel_duel"), b, ScriptedDice({"attack": 4, "defense": 5}))  # 4 + 7 vs 5 + 5: margin 1
-        assert text == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."
+        assert (
+            text
+            == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."
+        )
 
 
 class TestTUI:
@@ -147,7 +166,10 @@ class TestTUI:
         return app
 
     def test_summary_closes_every_real_turn(self, make_char, monkeypatch):
-        a, b = make_char("A", initiative=9), make_char("B", initiative=1, current={"hp": 0, "conditions": {"down": None}})
+        a, b = (
+            make_char("A", initiative=9),
+            make_char("B", initiative=1, current={"hp": 0, "conditions": {"down": None}}),
+        )
         c = make_char("C", initiative=0)
         styles = []
         orig = FightPresenter.log_line
@@ -307,6 +329,8 @@ class TestFates:
         a, b = pair
         R.st(a)["hp"] = 1
         R.st(a)["conditions"]["bleeding"] = [3] * 12  # 12 HP at the end of the turn: past -10
-        text = run(a, action(**dict(self.SQUEEZE, self_conditions=["off_balance"])), b, ScriptedDice(HIT | {"damage": 1}))
+        text = run(
+            a, action(**dict(self.SQUEEZE, self_conditions=["off_balance"])), b, ScriptedDice(HIT | {"damage": 1})
+        )
         assert "A is dead" in text and "A is off balance" not in text and "ocked together" not in text
         assert "B is dazed" in text  # the target is fine: theirs are told

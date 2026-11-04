@@ -19,7 +19,8 @@ from textual.containers import Horizontal, Vertical
 from textual.content import Content
 from textual.message import Message
 from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Input, Select, Static
+from textual.widgets import Button, Checkbox, Input, OptionList, Select, Static
+from textual.widgets.option_list import Option
 
 from fights.present.editor import codec as CD
 from fights.present.editor.dialogs import Ask  # noqa: TC001  re-exported: the editor's modules import it from here
@@ -28,6 +29,7 @@ from fights.ui.ticks import Tick
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from rich.text import Text
     from textual.app import ComposeResult
 
 
@@ -321,3 +323,62 @@ class RenameScreen(AskScreen):
     """Rename (a tile): the new name."""
 
     HEADING = "Rename"
+
+
+class PickScreen(ModalScreen[str | None]):
+    """A list to pick one thing from: Enter or a click picks (the option's id), Esc cancels.
+
+    Textual's own, for the dialogs the Textual editor still draws itself (Move's FolderPickScreen); the map side's
+    pickers are the presenter's (fights.present.editor.pick).
+    """
+
+    CSS = """
+    PickScreen { align: center middle; }
+    #pickbox { width: 64; height: 24; border: thick $primary; background: $surface; padding: 1 2; }
+    #picklist { height: 1fr; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
+    TITLE_TEXT = "Pick one (Enter), Esc cancels"
+
+    def __init__(self, options: list[tuple[str, str]]) -> None:
+        """Set up the list: `options` are (label, id) pairs."""
+        super().__init__()
+        self.options = options
+
+    def compose(self) -> ComposeResult:
+        """The title and the list."""
+        with Vertical(id="pickbox"):
+            yield Static(self.TITLE_TEXT)
+            yield OptionList(*(Option(label, id=oid) for label, oid in self.options), id="picklist")
+
+    def on_mount(self) -> None:
+        """The list takes the focus."""
+        self.query_one("#picklist", OptionList).focus()
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        """Enter or a click: the option's id."""
+        ev.stop()
+        self.dismiss(ev.option.id)
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        """Keep the highlight inside the dialog."""
+        ev.stop()
+
+    def action_cancel(self) -> None:
+        """Esc: cancel (None)."""
+        self.dismiss(None)
+
+
+class DimPickScreen(PickScreen):
+    """A PickScreen whose options can be shown dimmed and not pickable."""
+
+    def __init__(self, options: list[tuple[Text | str, str, bool]]) -> None:
+        """Set up the list: (label, id, pickable) triples."""
+        super().__init__([(str(label), oid) for label, oid, _ in options])
+        self.rows = options
+
+    def compose(self) -> ComposeResult:
+        """The title and the list, the options that can't be picked disabled."""
+        with Vertical(id="pickbox"):
+            yield Static(self.TITLE_TEXT)
+            yield OptionList(*(Option(label, id=oid, disabled=not ok) for label, oid, ok in self.rows), id="picklist")

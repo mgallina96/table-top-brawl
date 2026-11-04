@@ -58,12 +58,21 @@ class Probe(Presenter):
             node(f"action:aida:{n}", Text.assemble(n, (" *", "yellow")) if n == "jab" else n)
             for n in ("haymaker", "jab", "hook")
         )
-        aida = node("owner:aida", "Aida Grassi", (node("category:aida:strike", "strike (3)", strikes),
-                                                  node("category:aida:grapple", "grapple", (node("action:aida:x", "x"),))))
+        aida = node(
+            "owner:aida",
+            "Aida Grassi",
+            (
+                node("category:aida:strike", "strike (3)", strikes),
+                node("category:aida:grapple", "grapple", (node("action:aida:x", "x"),)),
+            ),
+        )
         bob = node("owner:bob", Text("Bob (from base)", style="dim"), (node("action:bob:jab", "jab"),))
         return K.Tree(
             id="tree",
-            nodes=(node("group:sheet", "Fighters", (aida, bob)), node("group:object", "Objects", (node("o", "katana"),))),
+            nodes=(
+                node("group:sheet", "Fighters", (aida, bob)),
+                node("group:object", "Objects", (node("o", "katana"),)),
+            ),
             cursor=self.cursors.get("tree"),
             style={"height": "1fr", "border": "round $primary"},
         )
@@ -72,50 +81,120 @@ class Probe(Presenter):
         label = {"width": "22", "color": "$text-muted"}
         line = {"height": "auto"}
         rows = (
-            K.Row(K.Static("name", id="l-name", style=label),
-                  K.Input(id="name", value=self.values.get("name", "Haymaker"), compact=self.compact,
-                          style={"width": "1fr"}), id="row-name", style=line),
-            K.Row(K.Static("cost", id="l-cost", style=label),
-                  K.Input(id="cost", type=K.INTEGER, value=self.values.get("cost", ""), placeholder="none (e.g. 2)",
-                          parts=PLACEHOLDER, compact=self.compact, style={"width": "12"}),
-                  id="row-cost", style=line),
-            K.Row(K.Static("stat", id="l-stat", style=label),
-                  K.Select(id="stat", options=(("STR", "STR"), ("DEX", "DEX"), ("CON", "CON")),
-                           value=self.values.get("stat", K.BLANK), prompt="none", parts=CHOICE,
-                           expanded=self.opened.get("stat", False), compact=self.compact,
-                           style={"width": "1fr"}),
-                  id="row-stat", style=line),
-            K.Row(K.Static("ranged", id="l-ranged", style=label),
-                  K.Checkbox(id="ranged", label="", value=self.ticked("ranged"), parts=TICK, compact=self.compact,
-                             style={"width": "6", "background": "transparent"}),
-                  id="row-ranged", style=line),
-            K.Grid(*(K.Checkbox(id=f"t{i}", label=name, value=self.ticked(f"t{i}"), parts=TICK,
-                                compact=self.compact,
-                                style={"width": "1fr", "background": "transparent"})
-                     for i, name in enumerate(("melee", "reach", "ranged", "thrown", "area"))),
-                   id="ticks", style={"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"}),
+            K.Row(
+                K.Static("name", id="l-name", style=label),
+                K.Input(
+                    id="name", value=self.values.get("name", "Haymaker"), compact=self.compact, style={"width": "1fr"}
+                ),
+                id="row-name",
+                style=line,
+            ),
+            K.Row(
+                K.Static("cost", id="l-cost", style=label),
+                K.Input(
+                    id="cost",
+                    type=K.INTEGER,
+                    value=self.values.get("cost", ""),
+                    placeholder="none (e.g. 2)",
+                    parts=PLACEHOLDER,
+                    compact=self.compact,
+                    style={"width": "12"},
+                ),
+                id="row-cost",
+                style=line,
+            ),
+            K.Row(
+                K.Static("stat", id="l-stat", style=label),
+                K.Select(
+                    id="stat",
+                    options=(("STR", "STR"), ("DEX", "DEX"), ("CON", "CON")),
+                    value=self.values.get("stat", K.BLANK),
+                    prompt="none",
+                    parts=CHOICE,
+                    expanded=self.opened.get("stat", False),
+                    compact=self.compact,
+                    style={"width": "1fr"},
+                ),
+                id="row-stat",
+                style=line,
+            ),
+            K.Row(
+                K.Static("ranged", id="l-ranged", style=label),
+                K.Checkbox(
+                    id="ranged",
+                    label="",
+                    value=self.ticked("ranged"),
+                    parts=TICK,
+                    compact=self.compact,
+                    style={"width": "6", "background": "transparent"},
+                ),
+                id="row-ranged",
+                style=line,
+            ),
+            K.Grid(
+                *(
+                    K.Checkbox(
+                        id=f"t{i}",
+                        label=name,
+                        value=self.ticked(f"t{i}"),
+                        parts=TICK,
+                        compact=self.compact,
+                        style={"width": "1fr", "background": "transparent"},
+                    )
+                    for i, name in enumerate(("melee", "reach", "ranged", "thrown", "area"))
+                ),
+                id="ticks",
+                style={"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr"},
+            ),
         )
-        basics = K.Collapsible(id="sec-basics", title="Basics", collapsed=not self.opened.get("sec-basics", True),
-                               body=rows, style={"height": "auto", "padding": "0 0 0 1"},
-                               parts={"contents": {"padding": "0 0 0 1"}})
-        reasons = K.Collapsible(id="sec-reasons", title="Reasons", collapsed=not self.opened.get("sec-reasons", False),
-                                body=(K.Static("why"),), style={"height": "auto", "padding": "0 0 0 1"},
-                                parts={"contents": {"padding": "0 0 0 1"}})
+        basics = K.Collapsible(
+            id="sec-basics",
+            title="Basics",
+            collapsed=not self.opened.get("sec-basics", True),
+            body=rows,
+            style={"height": "auto", "padding": "0 0 0 1"},
+            parts={"contents": {"padding": "0 0 0 1"}},
+        )
+        reasons = K.Collapsible(
+            id="sec-reasons",
+            title="Reasons",
+            collapsed=not self.opened.get("sec-reasons", False),
+            body=(K.Static("why"),),
+            style={"height": "auto", "padding": "0 0 0 1"},
+            parts={"contents": {"padding": "0 0 0 1"}},
+        )
         return K.Pane(body=(basics, reasons), id="form", scroll=True, style={"padding": "0 1"}, classes="")
 
     def view(self) -> K.Root:
         tabs = ("formtab", "jsontab")
         active = tabs[self.highlighted.get("tabs") or 0]
-        center = K.Tabs(id="tabs", active=active, style={"height": "1fr"}, panes=(
-            K.TabPane("formtab", "Form", (K.Switcher(id="forms", current="form", body=(self.form(),)),)),
-            K.TabPane("jsontab", "JSON", (K.CodeEditor(id="json", text='{\n  "name": "Haymaker"\n}',
-                                                    style={"height": "1fr"}),)),
-        ))
+        center = K.Tabs(
+            id="tabs",
+            active=active,
+            style={"height": "1fr"},
+            panes=(
+                K.TabPane("formtab", "Form", (K.Switcher(id="forms", current="form", body=(self.form(),)),)),
+                K.TabPane(
+                    "jsontab",
+                    "JSON",
+                    (K.CodeEditor(id="json", text='{\n  "name": "Haymaker"\n}', style={"height": "1fr"}),),
+                ),
+            ),
+        )
         tool = {"width": "100%", "min-width": "6", "content-align": "left middle", "text-align": "left"}
         tools = K.Grid(
-            *(K.Button(id=f"b-{n.lower()}", label=n, compact=True, variant="error" if n == "Delete" else "default",
-                       style=tool) for n in ("New", "Copy", "Export", "Delete", "Folder", "Rename", "Move")),
-            id="tools", style={"height": "2", "grid-size": "4", "grid-columns": "1fr", "grid-gutter": "0 1"},
+            *(
+                K.Button(
+                    id=f"b-{n.lower()}",
+                    label=n,
+                    compact=True,
+                    variant="error" if n == "Delete" else "default",
+                    style=tool,
+                )
+                for n in ("New", "Copy", "Export", "Delete", "Folder", "Rename", "Move")
+            ),
+            id="tools",
+            style={"height": "2", "grid-size": "4", "grid-columns": "1fr", "grid-gutter": "0 1"},
         )
         middle = K.Static("centred", id="middle", style={"height": "3", "content-align": "left middle"})
         left = K.Column(self.tree(), tools, middle, id="left", style={"width": "36"})
@@ -178,7 +257,9 @@ CASES = {
     "typing over the selected text": (lambda: Probe("name"), ["x", "y"]),
     "backspace on the selected text": (lambda: Probe("name"), ["backspace", "z"]),
     "tab into a field selects it, a refused key keeps it": (
-        lambda: Probe("cost", {"cost": "12"}), ["shift+tab", "tab", "a", "5", "1"]),
+        lambda: Probe("cost", {"cost": "12"}),
+        ["shift+tab", "tab", "a", "5", "1"],
+    ),
     "compact fields, a text field focused": (lambda: Probe("name", compact=True), []),
     "compact fields, an integer typed": (lambda: Probe("cost", compact=True), ["4", "2"]),
     "compact fields, a choice focused": (lambda: Probe("stat", compact=True), []),
@@ -226,14 +307,6 @@ def test_a_tooltip_on_a_component():
     assert not differences(cells, grid.cells), report(cells, grid.cells)
 
 
-def test_a_native_slot_shows_its_text_without_textual():
-    view = K.Root(K.Native(id="slot", name="map", text="Maps aren't in the web version yet"))
-    layout = L.lay_out(view, 60, 10)
-    assert layout.rects["slot"] == L.Rect(0, 0, 60, 1)
-    grid = RD.draw(layout, RD.DrawState())
-    assert grid.text()[0].startswith("Maps aren't in the web version yet")
-
-
 def test_parts_outside_the_widgets_are_refused():
     with pytest.raises(ValueError, match="no such parts"):
         K.Static("x", id="x", parts={"contents": {}})
@@ -242,8 +315,15 @@ def test_parts_outside_the_widgets_are_refused():
 
 
 def probe_state(p: Probe) -> tuple:
-    return (p.cursors.get("tree"), sorted(p.expanded["tree"]), dict(p.opened), p.values.get("stat", K.BLANK),
-            p.ticked("t1"), p.highlighted.get("tabs") or 0, p.focused)
+    return (
+        p.cursors.get("tree"),
+        sorted(p.expanded["tree"]),
+        dict(p.opened),
+        p.values.get("stat", K.BLANK),
+        p.ticked("t1"),
+        p.highlighted.get("tabs") or 0,
+        p.focused,
+    )
 
 
 @pytest.mark.tui_fight

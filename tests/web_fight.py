@@ -42,9 +42,25 @@ def dogs_fight(folder: Path) -> Path:
     grid = R.load_map(sc["map_path"])
     slots = [str(paths.FIGHTERS / "aida_grassi.json"), str(paths.FIGHTERS / "zoie_ross.json")]
     chars, sides, lethal, _auto, zones, env, map_path, _intro, refs = F.scenario_setup(session, sc, slots, folder, grid)
-    app = F.FightApp(chars, env, SEED, None, folder, sides=sides, lethal=lethal, auto=(), delay=0, map_path=map_path,
-                     zones=zones, tiles="dark", scenario=sc["path"], scenario_name=sc["name"],
-                     objectives=OB.defaults(sc), waves=sc["waves"], scenario_state={"refs": refs})
+    app = F.FightApp(
+        chars,
+        env,
+        SEED,
+        None,
+        folder,
+        sides=sides,
+        lethal=lethal,
+        auto=(),
+        delay=0,
+        map_path=map_path,
+        zones=zones,
+        tiles="dark",
+        scenario=sc["path"],
+        scenario_name=sc["name"],
+        objectives=OB.defaults(sc),
+        waves=sc["waves"],
+        scenario_state={"refs": refs},
+    )
     (folder / F.SETTINGS).write_text(json.dumps(app.fight.settings(), indent=2), encoding="utf-8")
     by_name = {c["name"]: c for c in session.chars}
     aida, zoie = by_name["Aida Grassi"], by_name["Zoie Ross"]

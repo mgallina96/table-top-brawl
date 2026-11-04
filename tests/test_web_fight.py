@@ -42,8 +42,23 @@ def web_main(monkeypatch, tmp_path, *argv: str) -> int:
 def setup_of(tmp_path, *extra: str) -> FS.FightSetup:
     """The fixture duo on the Night Alley side by side (seed 3), from a command line, as `fight` reads it."""
     p = F.parser()
-    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--map", ALLEY, "--place", "Zoie Ross=2,5",
-                         "--place", "Aida Grassi=3,5", "--logs", str(tmp_path / "logs"), "--seed", "3", *extra])
+    args = p.parse_args(
+        [
+            "Aida Grassi",
+            "Zoie Ross",
+            "--map",
+            ALLEY,
+            "--place",
+            "Zoie Ross=2,5",
+            "--place",
+            "Aida Grassi=3,5",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--seed",
+            "3",
+            *extra,
+        ]
+    )
     F.apply_setting(p, args)
     F._apply_paths(p, args)
     return FS.fight_setup(p, args)
@@ -57,8 +72,12 @@ def key(session: WH.Session, *names: str) -> None:
 
 def test_two_sheets_in_a_tab(monkeypatch, tmp_path, served):
     """web-fight, "Two sheets in a tab": the fight screen first, both in the roster, the map, the list focused."""
-    assert web_main(monkeypatch, tmp_path, "Aida Grassi", "Zoie Ross", "--map", "Night Alley", "--auto-place",
-                    "--seed", "3") == 0
+    assert (
+        web_main(
+            monkeypatch, tmp_path, "Aida Grassi", "Zoie Ross", "--map", "Night Alley", "--auto-place", "--seed", "3"
+        )
+        == 0
+    )
     session = WH.Session(served[0](), SIZE)
     fp = session.presenter
     assert isinstance(fp, FightPresenter)
@@ -573,8 +592,18 @@ def test_the_fights_keys_pass_the_audit():
     from fights.present.scenario import ScenarioPick, Slots
     from test_web_shell import GUARDED, KEPT
 
-    keyed = [FightPresenter, FD.MapPick, FD.Placement, FD.Sides, FD.RosterDialog, FD.Spawn, FD.TargetPick,
-             FD.SceneTags, ScenarioPick, Slots]
+    keyed = [
+        FightPresenter,
+        FD.MapPick,
+        FD.Placement,
+        FD.Sides,
+        FD.RosterDialog,
+        FD.Spawn,
+        FD.TargetPick,
+        FD.SceneTags,
+        ScenarioPick,
+        Slots,
+    ]
     on_kept = [f"{cls.__name__}: {k}" for cls in keyed for b in cls.BINDINGS for k in b.keys if k in KEPT]
     assert on_kept == []
     assert [b.key for b in PlayLoop.MENU_BINDINGS] == ["ctrl+q", "question_mark"]

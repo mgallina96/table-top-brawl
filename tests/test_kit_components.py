@@ -1,5 +1,5 @@
 """The editor's kit components (`web-editor-records`): their behaviour held to Textual's, scoped bindings, worker
-progress, a native slot, the harness's editor helpers.
+progress, no native slot, the harness's editor helpers.
 
 The parity tests drive Textual's widget and `fights.present.behave` with the same keys and compare after each one;
 they start an app, so they carry `tui_fight` like the adapter's tests. The rest run on the harness, no marker.
@@ -37,8 +37,12 @@ class KitTree:
 
     def view(self) -> K.Tree:
         nodes = tuple(
-            K.TreeNode(g, g, tuple(K.TreeNode(f"{g}.{i}", f"leaf {i}", allow_expand=False) for i in range(n)),
-                       expanded=g in self.open)
+            K.TreeNode(
+                g,
+                g,
+                tuple(K.TreeNode(f"{g}.{i}", f"leaf {i}", allow_expand=False) for i in range(n)),
+                expanded=g in self.open,
+            )
             for g, n, _ in GROUPS
         )
         return K.Tree(id="tree", nodes=nodes, cursor=self.cursor)
@@ -91,8 +95,24 @@ def test_forty_nodes_two_closed():
 
 @pytest.mark.tui_fight
 def test_the_trees_other_keys():
-    keys = ["down", "shift+down", "shift+down", "shift+down", "shift+right", "end", "shift+left", "space",
-            "pagedown", "home", "shift+space", "shift+space", "down", "space", "up", "pageup"]
+    keys = [
+        "down",
+        "shift+down",
+        "shift+down",
+        "shift+down",
+        "shift+right",
+        "end",
+        "shift+left",
+        "space",
+        "pagedown",
+        "home",
+        "shift+space",
+        "shift+space",
+        "down",
+        "space",
+        "up",
+        "pageup",
+    ]
     textual, kit = drive_tree(keys)
     assert kit == textual
 
@@ -128,7 +148,8 @@ def test_letters_in_a_number():
 
 def test_a_section_tabs_a_choice_and_a_tick():
     assert BH.answer(K.Collapsible(id="roll", title="Roll", collapsed=False), "enter") == [
-        EV.NodeToggled("roll", "", expanded=False)]
+        EV.NodeToggled("roll", "", expanded=False)
+    ]
     tabs = K.Tabs(id="tabs", panes=(K.TabPane("form", "Form"), K.TabPane("json", "JSON")), active="form")
     assert BH.answer(tabs, "right") == [EV.Highlighted("tabs", "json", 1)]
     assert BH.answer(tabs, "left") == [EV.Highlighted("tabs", "json", 1)]  # wrapping
@@ -136,8 +157,10 @@ def test_a_section_tabs_a_choice_and_a_tick():
     assert BH.answer(choice, "enter") == [EV.NodeToggled("stat", "", expanded=True), EV.Highlighted("stat", "DEX", 2)]
     choice.expanded = True
     assert BH.answer(choice, "up", highlighted=2) == [EV.Highlighted("stat", "STR", 1)]
-    assert BH.answer(choice, "enter", highlighted=1) == [EV.Changed("stat", "STR"),
-                                                         EV.NodeToggled("stat", "", expanded=False)]
+    assert BH.answer(choice, "enter", highlighted=1) == [
+        EV.Changed("stat", "STR"),
+        EV.NodeToggled("stat", "", expanded=False),
+    ]
     assert BH.answer(choice, "escape", highlighted=1) == [EV.NodeToggled("stat", "", expanded=False)]
     assert BH.answer(K.Checkbox(id="t", value=False), "space") == [EV.Toggled("t", "t", on=True)]
 
@@ -145,10 +168,17 @@ def test_a_section_tabs_a_choice_and_a_tick():
 def test_only_the_shown_parts_take_the_focus():
     view = K.Root(
         K.Collapsible(id="sec", title="Basics", collapsed=True, body=(K.Input(id="name"),)),
-        K.Switcher(id="forms", current="b", body=(K.Column(K.Input(id="in-a"), id="a"),
-                                                  K.Column(K.Input(id="in-b"), id="b"))),
-        K.Tabs(id="tabs", panes=(K.TabPane("form", "Form", (K.Button(id="go"),)),
-                                 K.TabPane("json", "JSON", (K.CodeEditor(id="json"),))), active="json"),
+        K.Switcher(
+            id="forms", current="b", body=(K.Column(K.Input(id="in-a"), id="a"), K.Column(K.Input(id="in-b"), id="b"))
+        ),
+        K.Tabs(
+            id="tabs",
+            panes=(
+                K.TabPane("form", "Form", (K.Button(id="go"),)),
+                K.TabPane("json", "JSON", (K.CodeEditor(id="json"),)),
+            ),
+            active="json",
+        ),
     )
     ids = [c.id for c in K.shown_walk(view) if c.focusable]
     assert ids == ["sec", "in-b", "tabs", "json"]
@@ -257,53 +287,17 @@ def test_progress_before_the_result_in_textual():
     asyncio.run(go())
 
 
-# ---------------------------------------------------------------------- a native widget
+# ---------------------------------------------------------------------- no native slot
 
 
-class WithNative(Presenter):
-    """A native slot `probe` beside a counter the presenter changes."""
+def test_no_native_slot():
+    """ui-presenters, "No native slot" (web-editor-scenarios): the kit has no Native component, the adapter fills no
+    slot with an app's widget, and the layout engine knows no native kind."""
+    from fights.present import layout as L  # noqa: PLC0415
 
-    BINDINGS = (KY.Binding("plus", "count", "Count"),)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.count = 0
-
-    def view(self) -> K.Root:
-        return K.Root(K.Static(f"count {self.count}", id="count"),
-                      K.Native(id="slot", name="probe", text="The probe isn't here yet"))
-
-    def action_count(self) -> None:
-        self.count += 1
-
-
-class NativeApp(PH.PresenterApp):
-    def __init__(self) -> None:
-        class One(Program):
-            def first(self) -> Presenter:
-                return WithNative()
-
-        super().__init__(One())
-        self.probe = Static("native")
-        self.natives["probe"] = self.probe
-
-
-@pytest.mark.tui_fight
-def test_a_native_widget_kept():
-    app = NativeApp()
-
-    async def go():
-        async with app.run_test(size=(60, 20)) as pilot:
-            await until(pilot, lambda: app.ready)
-            app.probe.update("set by the app")
-            await pilot.press("plus")
-            await until(pilot, lambda: app.presenter.count == 1)
-            await settled(pilot)
-            assert app.screen.query_one("#slot") is app.probe
-            assert str(app.probe.render()) == "set by the app"
-            assert str(app.screen.query_one("#count", Static).render()) == "count 1"
-
-    asyncio.run(go())
+    assert not hasattr(K, "Native")
+    assert not hasattr(PH.PresenterScreen, "native") and not hasattr(PH.PresenterScreen, "native_widgets")
+    assert "native" not in L.DEFAULTS and "native" not in set(L.EDITOR_KINDS.values())
 
 
 # ---------------------------------------------------------------------- the harness's helpers
@@ -317,13 +311,18 @@ class Form(Presenter):
         self.focused = "tree"
 
     def view(self) -> K.Root:
-        group = K.TreeNode("group", "Actions", (K.TreeNode("jab", "jab"),), expanded="group" in self.expanded.get(
-            "tree", set()))
+        group = K.TreeNode(
+            "group", "Actions", (K.TreeNode("jab", "jab"),), expanded="group" in self.expanded.get("tree", set())
+        )
         return K.Root(
             K.Tree(id="tree", nodes=(group,), cursor=self.cursors.get("tree")),
             K.Input(id="cost", type=K.INTEGER, value=self.values.get("cost", "")),
-            K.Select(id="stat", options=(("STR", "STR"),), value=self.values.get("stat", K.BLANK),
-                     expanded=self.opened.get("stat", False)),
+            K.Select(
+                id="stat",
+                options=(("STR", "STR"),),
+                value=self.values.get("stat", K.BLANK),
+                expanded=self.opened.get("stat", False),
+            ),
             K.Checkbox(id="tick", value=self.ticked("tick")),
             K.CodeEditor(id="json", text=self.values.get("json", '{"cost": 1}')),
         )
@@ -361,30 +360,65 @@ class EditorKit(Presenter):
 
     def view(self) -> K.Root:
         open_nodes = self.expanded.setdefault("tree", {"g0"})
-        nodes = tuple(
-            K.TreeNode(g, g, tuple(K.TreeNode(f"{g}.{i}", f"leaf {i}", allow_expand=False) for i in range(3)),
-                       expanded=g in open_nodes)
-            for g in ("g0", "g1")
-        ) + self.extra
+        nodes = (
+            tuple(
+                K.TreeNode(
+                    g,
+                    g,
+                    tuple(K.TreeNode(f"{g}.{i}", f"leaf {i}", allow_expand=False) for i in range(3)),
+                    expanded=g in open_nodes,
+                )
+                for g in ("g0", "g1")
+            )
+            + self.extra
+        )
         tree = K.Tree(id="tree", nodes=nodes, cursor=self.cursors.get("tree"), style={"height": "10"})
-        left = K.Pane(title="Records", key="t", body=(tree,), id="left", bindings=(KY.Binding("m", "mark"),),
-                      style={"width": "30"})
+        left = K.Pane(
+            title="Records",
+            key="t",
+            body=(tree,),
+            id="left",
+            bindings=(KY.Binding("m", "mark"),),
+            style={"width": "30"},
+        )
         section = K.Collapsible(
-            id="sec", title="Basics", collapsed=not self.opened.get("sec", True),
-            body=(K.Checkbox(id="tick", label="ranged", value=self.ticked("tick")),
-                  K.Select(id="stat", options=(("STR", "STR"), ("DEX", "DEX")), value=self.values.get("stat", K.BLANK),
-                           prompt="none", expanded=self.opened.get("stat", False)),
-                  K.Input(id="cost", type=K.INTEGER, value=self.values.get("cost", ""))),
+            id="sec",
+            title="Basics",
+            collapsed=not self.opened.get("sec", True),
+            body=(
+                K.Checkbox(id="tick", label="ranged", value=self.ticked("tick")),
+                K.Select(
+                    id="stat",
+                    options=(("STR", "STR"), ("DEX", "DEX")),
+                    value=self.values.get("stat", K.BLANK),
+                    prompt="none",
+                    expanded=self.opened.get("stat", False),
+                ),
+                K.Input(id="cost", type=K.INTEGER, value=self.values.get("cost", "")),
+            ),
         )
         tabs = ("formtab", "jsontab")
         active = tabs[self.highlighted.get("tabs") or 0]
-        center = K.Tabs(id="tabs", active=active, panes=(
-            K.TabPane("formtab", "Form", (K.Switcher(id="forms", current="fa", body=(K.Column(section, id="fa"),)),)),
-            K.TabPane("jsontab", "JSON", (K.CodeEditor(id="json", text=self.values.get("json", "{}"),
-                                                    version=self.version),)),
-        ))
-        grid = K.Grid(K.Button(id="new", label="New"), K.Button(id="copy", label="Copy"), id="tools",
-                      style={"grid-size": "2", "height": "3"})
+        center = K.Tabs(
+            id="tabs",
+            active=active,
+            panes=(
+                K.TabPane(
+                    "formtab", "Form", (K.Switcher(id="forms", current="fa", body=(K.Column(section, id="fa"),)),)
+                ),
+                K.TabPane(
+                    "jsontab",
+                    "JSON",
+                    (K.CodeEditor(id="json", text=self.values.get("json", "{}"), version=self.version),),
+                ),
+            ),
+        )
+        grid = K.Grid(
+            K.Button(id="new", label="New"),
+            K.Button(id="copy", label="Copy"),
+            id="tools",
+            style={"grid-size": "2", "height": "3"},
+        )
         return K.Root(K.Row(left, K.Column(center, grid, id="center"), id="main"))
 
     def action_mark(self) -> None:
@@ -394,9 +428,17 @@ class EditorKit(Presenter):
         self.picked.append(event.target)
 
     def state(self) -> tuple:
-        return (self.cursors.get("tree"), sorted(self.expanded.get("tree", ())), self.opened.get("sec", True),
-                self.highlighted.get("tabs") or 0, self.ticked("tick"), self.values.get("stat", K.BLANK),
-                self.values.get("cost", ""), list(self.marks), list(self.picked))
+        return (
+            self.cursors.get("tree"),
+            sorted(self.expanded.get("tree", ())),
+            self.opened.get("sec", True),
+            self.highlighted.get("tabs") or 0,
+            self.ticked("tick"),
+            self.values.get("stat", K.BLANK),
+            self.values.get("cost", ""),
+            list(self.marks),
+            list(self.picked),
+        )
 
 
 class KitApp(PH.PresenterApp):
@@ -441,8 +483,17 @@ def test_the_adapter_draws_the_editors_components():
         async with app.run_test(size=(100, 30)) as pilot:
             await until(pilot, lambda: app.ready)
             await settled(pilot)
-            kinds = {"tree": Tree, "sec": Collapsible, "tick": Tick, "stat": Select, "cost": Input,
-                     "tabs": TabbedContent, "forms": ContentSwitcher, "json": TextArea, "tools": Grid}
+            kinds = {
+                "tree": Tree,
+                "sec": Collapsible,
+                "tick": Tick,
+                "stat": Select,
+                "cost": Input,
+                "tabs": TabbedContent,
+                "forms": ContentSwitcher,
+                "json": TextArea,
+                "tools": Grid,
+            }
             for cid, kind in kinds.items():
                 assert isinstance(app.screen.query_one(f"#{cid}"), kind), cid
             for focus, keys in STEPS:

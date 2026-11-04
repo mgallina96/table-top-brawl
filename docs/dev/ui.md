@@ -110,38 +110,31 @@ A **panel** is a focusable widget that is more than one control; the controls (`
 - **Raw, not loaded.** Every list is read raw into a `Doc`: a `Source` per file (keeps indent, newline style and final newline so a save diffs by the edited lines only), an `Owner` per common file, creature template or sheet, and `MapDoc`, `ScenarioDoc`, `TournamentDoc`, `TilesetDoc` and `ObjectDoc` for the rest. The editor never goes through the engine's loaders, which inject `source` and migrate. Old-format actions and sheets open migrated in memory, marked unsaved with a notice; saving rewrites them.
 - **Forms are generated** from `SECTIONS` / `FIELDS` (and the sheet and creature sections): a `Field` is a path, a kind, a label, help and choices. A new field needs a row in the form, help text (the manual's reference is generated from it and fails without), and the schema or the engine does nothing with it.
 - **The model out of Textual** (`web-editor-records`, in progress): the documents and loaders (`Source`, `Owner`, `ObjectDoc`, `MapDoc`, ...), the field specs (`Field`, `FORMS`) and the step specs (`step_fields()`, `allowed_kinds()`) live in `fights.present.editor` (`docs.py`, `fields.py`, `steps.py`); `ui/editor/docs.py`, `fields.py` and `steps.py` keep the widgets and re-export every moved name (`tests/test_editor_model.py` checks), so `from fights.ui.editor.docs import Source` still works. A field's value in and out of its widgets is `fights.present.editor.codec` (`to_parts()`, `from_parts()`, `canon()`): `FieldRow.read()`, `write()` and `canon()` only move the codec's parts to and from the widgets, so a new field kind's rule goes in the codec, once.
-- **The editor's model** (`fights.present.editor.model.EditorModel`, `app.model`): the records of every kind, the open one (`mode`, `owner`, `action`, ...), the trash, `gen`, the caches and the matchup keys; the lint, `unsaved()`, `blocking_errors()` (the map-side kinds' lint through `model.lint_hooks`, which `EditorApp.blocking_errors()` sets from the forms), `save()` (the setting's and the folders' sides through `model.saving`, a `SaveHooks`), `preset_owner()` and `scenarios_naming()`. `EditorApp` reads and sets those attributes through properties (`editor.MODEL_ATTRS`): `app.owners is app.model.owners`, so the map-side forms and the tests read them as before; a new piece of record state goes on the model and into `MODEL_ATTRS`, never on the app. The tree's nodes with stable ids are computed from the model by `fights.present.editor.tree` (held equal to the Textual tree by `tests/test_editor_tree.py`; the Textual editor still builds its own until it runs on the presenter). The step lists' state (`add_step()`, `remove_step()`, `write_list()`, `collect_step()`) and the condition rows (`codec.cond_row_parts()`, `cond_row_entry()`) are pure too; `StepList`, `StepBlock` and `CondRow` run on them.
-- **`EditorApp` is a shell over the editor presenter** (`web-editor-records`, part 5): a `PresenterApp` whose default
-  screen is the editor presenter's (`get_default_screen()`, so `app.query()` and `screen_stack[0]` find it as they
-  found the old screen). The record half (the tree, the action, sheet, creature and object forms, the JSON tab, the
-  checks, the figures, the folders' tools) and the map and tileset forms (`web-editor-maps`: `MapArea` and
-  `TilesetArea` in `fights.present.editor`, the painter an area over `MapState`, their dialogs drawn from the
-  presenter by `app.dialog()`'s fallback) are the presenter's, drawn by the adapter; the native forms left for wave
-  7b (`ScenarioForm`, `TournamentForm`, `CampaignForm`, `WorldForm`) are `Native` slots in `#forms`,
-  made in `get_default_screen()` and never remounted. The app is the presenter's `native` (EditorPresenter's
-  docstring lists the calls: `open(kind, doc)`, `verb()`, `export()`, `dialog()`, `lint_hooks()`, ...) and the native
-  forms reach the shared parts through hooks on the app: `show_form()` (instead of setting `#forms`),
-  `set_subtitle()`, `show_help()`, `problems_box()` / `stats_box()` (a `SideBox` that writes into the presenter),
-  `show_dirty()` (the tree's marks are the model's), `add_doc()` / `tree_added()` / `drop_doc()`, `json_object()`.
-  The presenter's dialogs are shown in Textual as the editor's own screens of the same spec (`app.dialog()`:
-  AskScreen and its New fighter, creature and object kinds, ConfirmScreen, FolderPickScreen), in the browser as the
-  presenter's. The old widget-side names the native forms and the map side's tests read stay as views over the
-  adapter's widgets (`app.rows`, `app.char_rows`, `app.step_lists`, `app.groups`, `app.maps_node`, an owner's
-  `nodes` and a doc's `node` synced after each redraw from the adapter's tree, `app.records` and `app.object_form`
-  as calls on the presenter and the model, `app.map_form` and `app.tileset_form` as `MapFormView` and
-  `TilesetFormView` over the areas: `painter()`, `panel()`, `level_bar()`, `select_map()`, `tile_list`); the drawing
-  tileset and the map and tileset lints are the model's (`drawing_tileset()`, `map_problems()`,
-  `tileset_problems()`: `blocking_errors()` needs no hook for them). `tests/editor_harness.py`'s `HarnessEditor`
-  borrows the same views for the record half's and the map side's tests on the harness. In the web host and the
-  harness the scenario form is the presenter's too (`web-editor-scenarios` part 1: `ScenarioArea` in
-  `fights.present.editor.scnform`, the placer an area over `MapState`, its model `fights.present.editor.scenarios`,
-  which the native `ScenarioForm` and `ScenarioRating` now call for their words, entries, placer layers, lint,
-  summary and difficulty); the Textual editor keeps its native form until part 2. `ui/editor/maps.py` keeps
-  `FittedMap` (the native placers' widget) and two helpers, `legend.py`, `tiles.py` and `layers.py` only
-  re-export. The old record-half widgets (the record forms and their logic, the
-  right column, the tree pane, the middle column, the object form) are gone; `ui/editor/records.py`, `objects.py` and `tree.py` keep only the
-  re-exported names, the rating's resource tracker and the tree's tables, `ui/editor/panes.py` the panel keys. A new
-  feature goes into the presenter, not these views.
+- **The editor's model** (`fights.present.editor.model.EditorModel`, `app.model`): the records of every kind, the open one (`mode`, `owner`, `action`, ...), the trash, `gen`, the caches and the matchup keys; the lint, `unsaved()`, `blocking_errors()` (every kind's lint on the model, the objects' through `model.lint_hooks`), `save()` (the setting's and the folders' sides through `model.saving`, a `SaveHooks`), `preset_owner()` and `scenarios_naming()`. `EditorApp` reads and sets those attributes through properties (`editor.MODEL_ATTRS`): `app.owners is app.model.owners`, so the map-side forms and the tests read them as before; a new piece of record state goes on the model and into `MODEL_ATTRS`, never on the app. The tree's nodes with stable ids are computed from the model by `fights.present.editor.tree` (held equal to the Textual tree by `tests/test_editor_tree.py`; the Textual editor still builds its own until it runs on the presenter). The step lists' state (`add_step()`, `remove_step()`, `write_list()`, `collect_step()`) and the condition rows (`codec.cond_row_parts()`, `cond_row_entry()`) are pure too; `StepList`, `StepBlock` and `CondRow` run on them.
+- **`EditorApp` is a shell over the editor presenter** (`web-editor-records` part 5, `web-editor-scenarios`): a
+  `PresenterApp` whose default screen is the editor presenter's (`get_default_screen()`, so `app.query()` and
+  `screen_stack[0]` find it as they found the old screen). Every form is the presenter's, drawn by the adapter: the
+  record half (the tree, the action, sheet, creature and object forms, the JSON tab, the checks, the figures, the
+  folders' tools) and the map side's areas (`ed.areas` by mode: `MapArea`, `TilesetArea`, `ScenarioArea`,
+  `TournamentArea`, `CampaignArea`, `WorldArea` in `fights.present.editor`; the last three on
+  `fights.present.editor.area.FormArea`, their keys' actions `tn_*`, `cp_*`, `wd_*` run on the area by
+  `EditorPresenter.run_action()`; the placers are areas over a `MapState`). There is no native slot, no form
+  registry and no hook: an area writes the presenter's state (`problems`, `stats`, `sub_title`, `help`, the tree's
+  cursor through `cursor_on()`), the lints are the model's (`blocking_errors()` calls each kind's
+  `fights.present.editor.<kind>s.<kind>_problems()`; `lint_hooks` is left for the objects). The one call left to the
+  app is `dialog()` (the presenter's `host`): the record half's dialogs are shown in Textual as the editor's own
+  screens of the same spec (AskScreen and its New fighter, creature and object kinds, ConfirmScreen,
+  FolderPickScreen); every other dialog (the pickers of `fights.present.editor.pick`, New scenario, the legend
+  dialog, the map picker) is drawn from its presenter. What the tests and the manual's recipes read of the old forms
+  are views (`app.rows`, `app.char_rows`, `app.step_lists`, `app.groups`, `app.maps_node`, an owner's `nodes` and a
+  doc's `node` synced after each redraw, `app.records`, `app.object_form`, `app.map_form` and `app.tileset_form`
+  in editor.py; `app.scenario_form`, `tournament_form`, `campaign_form` and `world_form` are
+  `fights.ui.editor.views.AreaView` kinds in the old modules: `select_<kind>()`, the area's own calls, a placer's
+  `MapState` behind `placer()`); an old screen class's name (`PresetPickScreen`, `RoundPickScreen`,
+  `MapPickScreen`, ...) is its presenter's class. `tests/editor_harness.py`'s `HarnessEditor` borrows the same
+  views. `ui/editor/` holds no editor logic any more: re-exports, those views, Textual's `PickScreen` /
+  `DimPickScreen` for FolderPickScreen, `panes.py`'s Esc out of a TextArea; the cut-over deletes it. A new feature
+  goes into the presenter, not these views.
 - **Pitfalls of the editor on the adapter.** A view built before the presenter's start (the screen's compose)
   has no record open: the action form is empty until `mounted()`. Textual runs every class's `on_mount`, so
   `EditorApp.on_mount` must not call PresenterApp's. A widget's own Changed after the adapter set its value is
@@ -161,7 +154,7 @@ A **panel** is a focusable widget that is more than one control; the controls (`
 - **New, Copy, Delete** go through one dispatch on the kind of the node last highlighted or the record last opened; names are unique in any case, files are new uuid4 names, and a delete asks first.
 - **The map painter** is a `kit.Map` with its owner's keys (`MapArea.PAINTER_BINDINGS`) that never draws
   fighters, its overlays `paint_text()` over `map_text()`; shapes use Bresenham lines, the first press sets an anchor. A levelled map is painted from the whole levelled grid, and the scenario placer converts cells with the engine's `to_cell` / `zone_to_cells`, so a level the map lacks is None, not an error.
-- **The world placer** (`WorldPlacer`, `ui/editor/world_placer.py`) follows the scenario placer's pattern: the form fills it and answers its keys (`placer_key()`, `placer_zone()`, `placer_select()`), the placer knows nothing of the world file, and zone marking (two Enters or a drag, Esc) lives in the placer. The picker and the placer number a map's things through the same `Mark` list (`marks_on()`, `mark_numbers()`), so a number on the map, a row of the list and a picker's label always agree. The selection is by ids (`("entry", id)`, `("road", id, end)`, ...), never list indices: an edit that removes or reorders a list can't leave the details on the wrong thing, a stale selection becomes none (`valid_selection()`), and a field that renames the selected thing must move the selection to the new id before its `edit()` runs (the change finds the record by the old id it captured). Delete takes an entry off the map but keeps its place or map, unplaced: places are what NPC homes, arcs and dialogue effects name, and deleting a way down must never delete a subtree of maps; `remove place` is the explicit removal. Making a thing (`p`, `m`, `r`, `g`) is a small state machine (`making`, then the pickers in turn) whose last step applies one `edit()`, so the undo history and the lint see one change.
+- **The world placer** (the world area's `kit.Map` over its MapState `wd-placer`, its keys `fights.present.editor.world_placer.PLACER_BINDINGS`, its overlays `world_placer_text()`) follows the scenario placer's pattern: the area answers its keys, the map knows nothing of the world file, and zone marking (two Enters or a drag, Esc) is the area's `marking` state. The picker and the placer number a map's things through the same `Mark` list (`marks_on()`, `mark_numbers()`), so a number on the map, a row of the list and a picker's label always agree. The selection is by ids (`("entry", id)`, `("road", id, end)`, ...), never list indices: an edit that removes or reorders a list can't leave the details on the wrong thing, a stale selection becomes none (`valid_selection()`), and a field that renames the selected thing must move the selection to the new id before its `edit()` runs (the change finds the record by the old id it captured). Delete takes an entry off the map but keeps its place or map, unplaced: places are what NPC homes, arcs and dialogue effects name, and deleting a way down must never delete a subtree of maps; `remove place` is the explicit removal. Making a thing (`p`, `m`, `r`, `g`) is a small state machine (`making`, then the pickers in turn) whose last step applies one `edit()`, so the undo history and the lint see one change.
 - **Workers.** Stats and rating run in workers; their results land back on the UI thread; a result for a record no longer selected must be dropped, not shown.
 
 ## Pitfalls

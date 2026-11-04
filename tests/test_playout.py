@@ -35,8 +35,16 @@ def by_name(state) -> dict:
 
 def arena_scenario(fighters, slots, objectives=(), waves=()) -> dict:
     """A scenario as R.load_scenario() makes it, on the default arena (no file)."""
-    return {"name": "Test", "map_path": None, "tags": [], "fighters": list(fighters), "objects": [],
-            "slots": list(slots), "objectives": list(objectives), "waves": list(waves)}
+    return {
+        "name": "Test",
+        "map_path": None,
+        "tags": [],
+        "fighters": list(fighters),
+        "objects": [],
+        "slots": list(slots),
+        "objectives": list(objectives),
+        "waves": list(waves),
+    }
 
 
 # =========================================================================== setup
@@ -74,13 +82,16 @@ class TestSetup:
         zoie = person("zoie_ross")
         dead = copy.deepcopy(zoie["starting_status"])
         dead["hp"] = -dead["max_hp"]
-        pl = PO.setup(scenario("wolves_in_the_park"), [person("aida_grassi"), zoie, person("pete_rammer")],
-                      statuses={1: dead})
+        pl = PO.setup(
+            scenario("wolves_in_the_park"), [person("aida_grassi"), zoie, person("pete_rammer")], statuses={1: dead}
+        )
         assert pl.party == ["aida_grassi", "pete_rammer"] and pl.left_out == ["Zoie Ross"]
         assert "zoie_ross" not in pl.state.fighters and any("Zoie Ross" in n for n in pl.notes)
 
     def test_a_bigger_party_leaves_its_last_out(self):
-        pl = PO.setup(scenario("dogs_in_the_alley"), [person("aida_grassi"), person("zoie_ross"), person("pete_rammer")])
+        pl = PO.setup(
+            scenario("dogs_in_the_alley"), [person("aida_grassi"), person("zoie_ross"), person("pete_rammer")]
+        )
         assert pl.party == ["aida_grassi", "zoie_ross"] and pl.left_out == ["Pete Rammer"]
 
     def test_the_same_placement_as_the_screen(self, fight):
@@ -128,8 +139,7 @@ class TestPlay:
         pl = PO.setup(sc, [hero])
         rat = pl.sc.refs["rat"]
         pl.state = pl.state.with_status(rat, {**pl.state.fighters[rat], "hp": 1})
-        dice = ScriptedDice({"initiative:Hero": 10, "initiative:Rat 1": 1, "attack": 10, "defense": 1},
-                            otherwise=10)
+        dice = ScriptedDice({"initiative:Hero": 10, "initiative:Rat 1": 1, "attack": 10, "defense": 1}, otherwise=10)
         r = PO.play(pl, dice)
         assert r["result"] == PO.WIN and "the rat is done" in r["outcome"]["text"] and r["rounds"] == 1
         assert sum(r["fighters"]["hero"]["used"].values()) == 1 and not r["fighters"][rat]["used"]

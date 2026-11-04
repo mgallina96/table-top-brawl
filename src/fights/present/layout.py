@@ -147,7 +147,6 @@ DEFAULTS["code"] = {  # TextArea
     "color": "$foreground",
     "background": "$surface",
 }
-DEFAULTS["native"] = {"height": "auto"}  # what a host without Textual shows for a native slot: its text
 CONTAINERS = frozenset(
     {
         "screen",
@@ -479,7 +478,7 @@ class Node:
             return width
         return container[0]
 
-    def editor_content_width(self) -> int | None:  # noqa: PLR0911  one answer per part
+    def editor_content_width(self) -> int | None:
         """The optimal content width of an editor widget's part, or None (not one, or it fills its container)."""
         comp = self.comp
         if self.kind == "ctitle" and isinstance(comp, K.Collapsible):
@@ -492,8 +491,6 @@ class Node:
             return 1
         if self.kind == "tree" and isinstance(comp, K.Tree):
             return max((tree_line_width(n, depth) for n, depth in tree_depths(comp)), default=0)
-        if self.kind == "native" and isinstance(comp, K.Native):
-            return text_width(comp.text)
         return None
 
     @property
@@ -514,7 +511,7 @@ class Node:
             return got
         return self.measured_content_height(container, width)
 
-    def measured_content_height(self, container: tuple[int, int], width: int) -> int:  # noqa: PLR0911, PLR0912  one per kind
+    def measured_content_height(self, container: tuple[int, int], width: int) -> int:  # noqa: PLR0911  one per kind
         """content_height() measured (not looked up)."""
         if self.is_container:
             kids = self.shown_children
@@ -540,8 +537,6 @@ class Node:
             return len(wrap(Text(comp.label), width))
         if self.kind == "tree" and isinstance(comp, K.Tree):
             return len(comp.lines())
-        if self.kind == "native" and isinstance(comp, K.Native):
-            return len(wrap(as_text(comp.text), width))
         if self.kind == "code" and isinstance(comp, K.CodeEditor):
             return comp.text.count("\n") + 1
         return 0
@@ -1020,7 +1015,6 @@ EDITOR_KINDS: dict[type, str] = {
     K.Select: "select",
     K.Checkbox: "checkbox",
     K.CodeEditor: "code",
-    K.Native: "native",
 }
 
 

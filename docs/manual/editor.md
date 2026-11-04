@@ -499,6 +499,11 @@ briefing (its lines wrap as in the terminal), the status line, the placer with i
 `o`, `w` add, Enter or a click moves the selected entry, `z`, `y` and `x` mark a zone by two corners or by dragging
 from one to the other, `Y`, `X`, `c`, Delete, `v`, `<` and `>`), the entry list and the selected entry's,
 objective's or wave's fields (the side fields suggest the scenario's sides), the difficulty in the right column,
-ctrl+z and ctrl+y, and New, Copy, Delete and Export of a scenario. Tournaments, campaigns and worlds are listed in the
-tree but open nothing yet: the form says they aren't in the web version ("Tournaments aren't in the web version yet:
-run `uv run editor` for them"), and so do New, Copy, Delete and Export on them and `--open`.
+ctrl+z and ctrl+y, and New, Copy, Delete and Export of a scenario. So are tournaments (the fields, the entrants with
+their buttons and the participant picker, the rounds with their scenario picker and extra turns, the playoff),
+campaigns (the fields, the roster, the step chosen with its rows, the endings, the step scenario picker) and worlds
+(the fields, the roster and the start, the maps one at a time with the world placer and its keys, the details, the
+unplaced places, the roads, the groups, the people and the stories, the map picker behind each `pick` button), with
+New, Copy, Delete and Export of each. The whole editor is there: `--open world:NAME[/ID]` opens a world's form at
+that place, entry or NPC, and `E` in the DM view of a world in the browser opens the world in the web editor in a
+new tab.

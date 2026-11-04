@@ -40,7 +40,6 @@ def test_making_a_creature_avoid(data):
     drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_clearing_a_presets_attitude(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -55,4 +54,4 @@ def test_clearing_a_presets_attitude(data):
         await select_entry(app, pilot, "slots", 0)
         assert not app.main.query_one("#ent-attitude-line").display  # a slot is the player's: no attitude
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)

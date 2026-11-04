@@ -31,7 +31,9 @@ def duo(make_char):
 
 
 def why(a, b, req):
-    return R.why_not(a.session.state, R.Command(actor=a, action=action(requires=req), target=b, others=[a, b], env=set()))
+    return R.why_not(
+        a.session.state, R.Command(actor=a, action=action(requires=req), target=b, others=[a, b], env=set())
+    )
 
 
 class TestRequires:
@@ -50,7 +52,9 @@ class TestRequires:
         a, b = duo
         assert why(a, b, {"target_tags_any": ["boss", "undead"]}) is None  # one of them is enough
         assert why(a, b, {"target_tags_any": [["undead", "giant"], "boss"]}) is None  # the group matches
-        assert why(a, b, {"target_tags_any": [["undead", "tiny"], "boss"]}) == "defender needs a tag: undead+tiny / boss"
+        assert (
+            why(a, b, {"target_tags_any": [["undead", "tiny"], "boss"]}) == "defender needs a tag: undead+tiny / boss"
+        )
         assert why(a, b, {"self_tags_any": [["cop", "armored"]]}) is None
         assert why(a, b, {"self_tags_any": ["priest", "medic"]}) == "actor needs a tag: priest / medic"
 
@@ -61,7 +65,8 @@ class TestRequires:
         assert why(a, b, {"self_tags_not": ["armored", "cop"]}) == "actor is tagged armored, cop"
         assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["tiny"]}) is None
         assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["giant"]}) == (
-            "defender is tagged giant")
+            "defender is tagged giant"
+        )
 
     def test_both_kinds_together(self, duo):
         a, b = duo
@@ -79,7 +84,13 @@ class TestRequires:
         a, _ = duo
         rally = action(target="self", requires={"self_tags": ["cop"]}, self_conditions=["bolstered"])
         assert R.why_not(a.session.state, R.Command(actor=a, action=rally, others=(), env=set())) is None
-        assert R.why_not(a.session.state, R.Command(actor=a, action=dict(rally, requires={"self_tags": ["undead"]}), others=(), env=set())) == "actor is not tagged undead"
+        assert (
+            R.why_not(
+                a.session.state,
+                R.Command(actor=a, action=dict(rally, requires={"self_tags": ["undead"]}), others=(), env=set()),
+            )
+            == "actor is not tagged undead"
+        )
 
 
 class TestValidation:
@@ -95,8 +106,15 @@ class TestValidation:
 
     @pytest.mark.parametrize(
         "req",
-        [{"self_tags": "cop"}, {"target_tags": ["Cop"]}, {"target_tags_any": "boss"}, {"self_tags_any": [[]]},
-         {"self_tags_any": [["ok", "Not Ok"]]}, {"target_tags_not": "undead"}, {"self_tags_not": ["Not Ok"]}],
+        [
+            {"self_tags": "cop"},
+            {"target_tags": ["Cop"]},
+            {"target_tags_any": "boss"},
+            {"self_tags_any": [[]]},
+            {"self_tags_any": [["ok", "Not Ok"]]},
+            {"target_tags_not": "undead"},
+            {"self_tags_not": ["Not Ok"]},
+        ],
     )
     def test_malformed_requirements_are_rejected_on_load(self, req):
         assert "requires." in R.check_action_conditions({"requires": req})
@@ -116,8 +134,12 @@ class TestValidation:
 
 class TestTools:
     def test_balance_sets_the_tags_up(self):
-        smite = action(id="smite", damage="1d8", damage_stat="STR",
-                       requires={"self_tags": ["priest"], "target_tags_any": [["undead", "giant"], "demon"]})
+        smite = action(
+            id="smite",
+            damage="1d8",
+            damage_stat="STR",
+            requires={"self_tags": ["priest"], "target_tags_any": [["undead", "giant"], "demon"]},
+        )
         rep = B.analyze(smite, n=50)
         assert rep["blocked"] is None
         assert "attacker tagged priest" in rep["notes"] and "defender tagged undead, giant" in rep["notes"]
@@ -147,12 +169,30 @@ class TestTools:
 
     def test_builder_keeps_the_tags(self):
         b = B.builder()
-        draft = {"name": "Sister Ada", "tier": "fit", "style": "brawler", "tags": ["priest", "nun"],
-                 "stats": {"STR": 5, "AGI": 6, "END": 6, "TEC": 5, "WIT": 6, "NRV": 5},
-                 "actions": [migrate_action({"id": "rebuke", "name": "rebuke", "description": "a hand on the forehead",
-                              "category": "dirty", "target": "opponent", "range": ["striking"], "cost": 2,
-                              "attack": "NRV", "defense": "NRV", "on_hit": ["rattled"],
-                              "requires": {"target_tags_any": ["undead", "demon"]}})]}
+        draft = {
+            "name": "Sister Ada",
+            "tier": "fit",
+            "style": "brawler",
+            "tags": ["priest", "nun"],
+            "stats": {"STR": 5, "AGI": 6, "END": 6, "TEC": 5, "WIT": 6, "NRV": 5},
+            "actions": [
+                migrate_action(
+                    {
+                        "id": "rebuke",
+                        "name": "rebuke",
+                        "description": "a hand on the forehead",
+                        "category": "dirty",
+                        "target": "opponent",
+                        "range": ["striking"],
+                        "cost": 2,
+                        "attack": "NRV",
+                        "defense": "NRV",
+                        "on_hit": ["rattled"],
+                        "requires": {"target_tags_any": ["undead", "demon"]},
+                    }
+                )
+            ],
+        }
         char, errors, _ = b.build(draft)
         assert not errors and char["tags"] == ["priest", "nun"]
         _, errors, _ = b.build(dict(draft, tags=["Priest"]))

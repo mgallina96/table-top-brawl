@@ -77,9 +77,11 @@ says "editing the world...". Once the world file is saved, the world screen read
 checks ([When the world changes](worlds.md#when-the-world-changes)): a place added shows up at once, and a map pulled
 from under the party sends it back to the start, with the reason in the log.
 
-In a browser tab the game can't wait: on Windows the editor opens in a console of its own; elsewhere the message line
-says "run `uv run editor --open world:<world>/<place>` in a terminal: the world is read again once saved" and the
-command is copied to the clipboard. Either way the world is read again once its file is saved.
+In a browser tab the game can't wait: the web editor (`uv run editor --web --open world:<world>/<place>`) starts on
+its own and opens the world's form in a new tab, and the message line says "editing the world...". Where it can't be
+started, the message line says "run `uv run editor --open world:<world>/<place>` in a terminal: the world is read
+again once saved" and the command is copied to the clipboard. Either way the world is read again once its file is
+saved.
 
 ## The DM app: a second terminal
 

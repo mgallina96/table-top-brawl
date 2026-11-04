@@ -8,6 +8,11 @@
 The core is every test that is neither `tui_editor`, `tui_fight` nor `slow` (the markers are in pyproject.toml). A
 selection never includes `slow`: only the full runs do (`pytest --full`, no `-m`: nightly, on dispatch, and on a PR
 labelled `full-tests`). The rules are one table, RULES, checked by tests/test_select.py.
+
+The budget: a change's selection runs in BUDGET_S (five minutes) of wall clock on this machine, and a run that
+doesn't fit fails like a failing test. `--run` gives pytest `--session-timeout` (it stops between tests at the budget
+and still prints the slowest, `--durations`), kills the whole process tree GRACE_S later if a test is still running,
+and exits OVER_BUDGET for any run past the budget: select better (RULES) or make the tests faster, don't raise it.
 """
 
 import os
@@ -32,8 +37,10 @@ elif __name__ == "__main__":  # a script: keep tests/ off the path before anythi
     sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
 
 import argparse
+import signal
 import shlex
 import subprocess
+import time
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
@@ -42,6 +49,10 @@ GROUPS = (EDITOR, FIGHT)
 BOTH = frozenset(GROUPS)
 CORE = "not tui_editor and not tui_fight and not slow"
 RUNNER = ["-n", "auto", "--dist", "worksteal"]
+BUDGET_S = 300  # a change's selection, wall clock (the project rule: five minutes, whatever the project's size)
+OVER_BUDGET = 3  # the exit status of a run stopped by, or finished past, BUDGET_S
+GRACE_S = 30  # after pytest's own stop at the budget, how long a test still running gets before the tree is killed
+DURATIONS = "--durations=15"  # the slowest tests, printed by every --run
 
 # (glob, groups): every rule a path matches adds its groups. Globs are fnmatch on POSIX paths from the project root
 # (`*` crosses folders). A path under src/ that no rule matches adds both groups (the safe default); any other
@@ -98,7 +109,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_shipped_data.py", frozenset({FIGHT})),  # the start menu's shots drawn again (test_the_same_pictures)
     # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
     ("src/fights/present/*", frozenset({FIGHT})),
-    ("src/fights/present/editor/*", frozenset({EDITOR})),  # the editor's documents, specs and codec (FieldRow runs on it)
+    (
+        "src/fights/present/editor/*",
+        frozenset({EDITOR}),
+    ),  # the editor's documents, specs and codec (FieldRow runs on it)
     ("src/fights/present/map/*", BOTH),  # the map's drawing and MapState: the fight's MapView and the editor's maps
     ("tests/test_map_state.py", frozenset({FIGHT})),  # a map in the Textual adapter
     ("tests/test_map_parity.py", frozenset({FIGHT})),  # the map drawn by both, cell for cell
@@ -132,7 +146,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/world.py", BOTH),
     ("src/fights/engine/roam.py", frozenset({FIGHT})),  # the world screen's roaming groups (pure: no editor form)
     ("src/fights/engine/saves.py", frozenset({FIGHT})),  # a chronicle's saves: the world screen, places, the start menu
-    ("src/fights/engine/rest.py", BOTH),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
+    (
+        "src/fights/engine/rest.py",
+        BOTH,
+    ),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
     ("src/fights/engine/peace.py", BOTH),  # a peaceful place's rules: the fight screen, the editor's lint
     ("src/fights/engine/trade.py", frozenset({FIGHT})),  # the trade panel's rules: the peaceful place, the world screen
     ("tests/tavern.py", BOTH),  # the peaceful tavern of the peace screens' tests (its people: the editor's too)
@@ -226,7 +243,38 @@ def main(argv: list[str] | None = None) -> int:
     print("pytest " + shlex.join(cmd), flush=True)
     if not args.run:
         return 0
-    return subprocess.call([sys.executable, "-m", "pytest", *cmd])
+    start = time.monotonic()
+    status = run_pytest([*cmd, DURATIONS, f"--session-timeout={BUDGET_S}"], BUDGET_S + GRACE_S)
+    return budget(status, time.monotonic() - start)
+
+
+def run_pytest(args: list[str], limit: float) -> int:
+    """Run pytest with `args`; past `limit` seconds kill it with its workers. Its status, or OVER_BUDGET if killed."""
+    posix = os.name == "posix"
+    proc = subprocess.Popen([sys.executable, "-m", "pytest", *args], start_new_session=posix)  # noqa: S603  our own pytest
+    try:
+        return proc.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        print(f"test budget: killed after {limit:.0f} s (a test was still running past the budget)", flush=True)
+        if posix:
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:  # the xdist workers are the process's children: taskkill takes the tree
+            subprocess.call(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL)  # noqa: S603, S607  Windows' own tool
+        proc.wait()
+        return OVER_BUDGET
+
+
+def budget(status: int, seconds: float) -> int:
+    """Say how the run's wall clock compares with BUDGET_S; any run past it gives OVER_BUDGET, like a failure."""
+    minutes = f"{seconds / 60:.1f} min"
+    if seconds <= BUDGET_S:
+        print(f"test budget: {minutes} of {BUDGET_S // 60} min")
+        return status
+    print(
+        f"test budget EXCEEDED: {minutes}, over the {BUDGET_S // 60} min budget; the run counts as failed. Select"
+        " better (RULES in tests/select.py) or make the slowest tests above faster; don't raise the budget."
+    )
+    return OVER_BUDGET
 
 
 if __name__ == "__main__":

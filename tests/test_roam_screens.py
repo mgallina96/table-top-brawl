@@ -20,7 +20,6 @@ from test_roam import ZOIE, county, fix, one, world_file
 from fight_harness import press, settled
 
 
-
 def chronicle(tmp_path, data: dict, cell, **tokens) -> W.Chronicle:
     world = W.load_world(world_file(tmp_path, data))
     folder = tmp_path / "logs" / "2026-11-03_201500_chronicle"

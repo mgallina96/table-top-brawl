@@ -3,9 +3,10 @@
 `EditorModel` loads every kind of record the editor edits (the map-side kinds raw, as the forms load them, so links,
 uses and the folders work on them), and holds the open record (`mode` and the record of that kind), the trash, the
 generation counter `gen` that drops a stale worker's result, the caches and the matchup keys. Its operations are the
-lint, the unsaved files, the blocking errors (the map-side kinds' lint through `lint_hooks`, which their forms
-register), the scenarios naming a record and the words a confirmation says about them, and what New, Copy and Delete
-act on. Nothing in it draws: the Textual editor keeps it as `app.model` and reads its attributes through properties.
+lint, the unsaved files, the blocking errors (every kind's lint on the model: the scenarios', tournaments',
+campaigns' and worlds' from `fights.present.editor`'s module of that kind), the scenarios naming a record and the
+words a confirmation says about them, and what New, Copy and Delete act on. Nothing in it draws: the Textual editor
+keeps it as `app.model` and reads its attributes through properties.
 """
 
 from __future__ import annotations
@@ -165,7 +166,7 @@ class EditorModel:
         self.gen = 0  # the figures' generation: results of an older edit are dropped
         self.open_at: str | None = None  # --open world:NAME[/ID]: shown once the editor is up
         self.folders: object | None = None  # the folders and marks (its unsaved() joins the model's)
-        self.lint_hooks: dict[str, Callable[[object], tuple[list, list]]] = {}  # list name -> its records' lint
+        self.lint_hooks: dict[str, Callable[[object], tuple[list, list]]] = {}  # list name -> its lint (objects)
         self.saving = SaveHooks()  # what save() asks of the editor around it
         self.tiles: str | None = None  # --tiles NAME|PATH: what the map side draws with (None: by the theme)
         self.theme_tiles = "dark"  # what --tiles defaults to: dark, or light on a light theme (the host says)
@@ -462,9 +463,21 @@ class EditorModel:
         return B.lint_tileset(doc.data, [d.data for d in self.tilesets if d is not doc and d.name != MP.ASCII])
 
     def blocking_errors(self) -> list[str]:
-        """Every error that blocks ctrl+s, by record (maps and tilesets here, the other kinds' through `lint_hooks`)."""
+        """Every error that blocks ctrl+s, by record (each kind's lint; the objects' through `lint_hooks`)."""
+        from fights.present.editor import campaigns as CPM  # noqa: PLC0415  they import the model's module
+        from fights.present.editor import scenarios as SCM  # noqa: PLC0415
+        from fights.present.editor import tournaments as TNM  # noqa: PLC0415
+        from fights.present.editor import worlds as WDM  # noqa: PLC0415
+
         out = self.owner_errors()
-        own = {"maps": self.map_problems, "tilesets": self.tileset_problems}
+        own = {
+            "maps": self.map_problems,
+            "tilesets": self.tileset_problems,
+            "scenarios": lambda d: SCM.scenario_problems(self, d),
+            "tournaments": lambda d: TNM.tournament_problems(self, d),
+            "campaigns": lambda d: CPM.campaign_problems(self, d),
+            "worlds": lambda d: WDM.world_problems(self, d),
+        }
         for name in LINTED:
             lint = own.get(name) or self.lint_hooks.get(name)
             if lint is None:

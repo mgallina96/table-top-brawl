@@ -37,10 +37,22 @@ TAVERN = {
     "briefing": "A quiet tavern on the square.",
     "map": "bar.json",
     "fighters": [
-        {"id": "barman", "sheet": "fighters/luz_avalos.json", "at": [12, 5], "side": "tavern",
-         "attitude": "passive", "greeting": BARMAN_GREETING},
-        {"id": "bouncer", "sheet": "fighters/pete_rammer.json", "at": [10, 14], "side": "tavern",
-         "attitude": "defensive", "greeting": BOUNCER_GREETING},
+        {
+            "id": "barman",
+            "sheet": "fighters/luz_avalos.json",
+            "at": [12, 5],
+            "side": "tavern",
+            "attitude": "passive",
+            "greeting": BARMAN_GREETING,
+        },
+        {
+            "id": "bouncer",
+            "sheet": "fighters/pete_rammer.json",
+            "at": [10, 14],
+            "side": "tavern",
+            "attitude": "defensive",
+            "greeting": BOUNCER_GREETING,
+        },
     ],
     "objects": [{"name": "beer bottle", "at": [6, 7]}],
     "slots": [
@@ -95,8 +107,10 @@ def at_the_tavern(tmp_path, folder: Path | None = None, world: Path | None = Non
 def enter_tavern(chron: W.Chronicle) -> None:
     """The party walks into the tavern (the engine's enter, as the world screen writes it)."""
     fighters = chron.living()
-    assert chron.do({"op": W.ENTER, "entry": "tavern_door", "fighters": fighters, "peace": True,
-                     "name": "The Tavern"}) is None
+    assert (
+        chron.do({"op": W.ENTER, "entry": "tavern_door", "fighters": fighters, "peace": True, "name": "The Tavern"})
+        is None
+    )
 
 
 # --------------------------------------------------------------------------- npcs-and-shops: the tavern's people
@@ -104,31 +118,63 @@ def enter_tavern(chron: W.Chronicle) -> None:
 VINCE_DIALOGUE = {
     "start": "start",
     "nodes": [
-        {"id": "start", "line": "What'll it be?", "choices": [
-            {"text": "What's for sale?", "effects": [{"effect": "trade"}]},
-            {"text": "Seen anything odd?", "needs": {"not_flags": ["heard_about_alley"]},
-             "effects": [{"effect": "set_flag", "flag": "heard_about_alley"},
-                         {"effect": "reveal_place", "place": "anchor"}], "go": "rumor"},
-            {"text": "Nothing."},
-        ]},
-        {"id": "rumor", "line": "Dogs. In the alley behind the Anchor. Off the chain.", "choices": [
-            {"text": "Thanks."},
-        ]},
+        {
+            "id": "start",
+            "line": "What'll it be?",
+            "choices": [
+                {"text": "What's for sale?", "effects": [{"effect": "trade"}]},
+                {
+                    "text": "Seen anything odd?",
+                    "needs": {"not_flags": ["heard_about_alley"]},
+                    "effects": [
+                        {"effect": "set_flag", "flag": "heard_about_alley"},
+                        {"effect": "reveal_place", "place": "anchor"},
+                    ],
+                    "go": "rumor",
+                },
+                {"text": "Nothing."},
+            ],
+        },
+        {
+            "id": "rumor",
+            "line": "Dogs. In the alley behind the Anchor. Off the chain.",
+            "choices": [{"text": "Thanks."}],
+        },
     ],
 }
 VINCE = {
-    "id": "vince", "name": "Vince", "sheet": "fighters/luz_avalos.json", "pronoun": "he",
-    "home": {"place": "tavern", "preset": "barman"}, "attitude": "passive", "dialogue": VINCE_DIALOGUE,
-    "shop": {"markup": 1.5, "discount": 0.5, "money": 40, "haggle_dc": 8,
-             "stock": [{"object": "hip flask", "count": 3, "daily": True}, {"object": "painkillers", "count": 2}]},
+    "id": "vince",
+    "name": "Vince",
+    "sheet": "fighters/luz_avalos.json",
+    "pronoun": "he",
+    "home": {"place": "tavern", "preset": "barman"},
+    "attitude": "passive",
+    "dialogue": VINCE_DIALOGUE,
+    "shop": {
+        "markup": 1.5,
+        "discount": 0.5,
+        "money": 40,
+        "haggle_dc": 8,
+        "stock": [{"object": "hip flask", "count": 3, "daily": True}, {"object": "painkillers", "count": 2}],
+    },
 }
 DEZ = {
-    "id": "dez", "name": "Dez", "sheet": "fighters/pete_rammer.json", "pronoun": "he",
-    "home": {"place": "tavern", "preset": "bouncer"}, "attitude": "defensive",
-    "dialogue": {"start": "start", "nodes": [{"id": "start", "line": "Keep it civil in here.", "choices": [
-        {"text": "Come with us.", "effects": [{"effect": "join"}]},
-        {"text": "Sure thing."},
-    ]}]},
+    "id": "dez",
+    "name": "Dez",
+    "sheet": "fighters/pete_rammer.json",
+    "pronoun": "he",
+    "home": {"place": "tavern", "preset": "bouncer"},
+    "attitude": "defensive",
+    "dialogue": {
+        "start": "start",
+        "nodes": [
+            {
+                "id": "start",
+                "line": "Keep it civil in here.",
+                "choices": [{"text": "Come with us.", "effects": [{"effect": "join"}]}, {"text": "Sure thing."}],
+            }
+        ],
+    },
 }
 
 

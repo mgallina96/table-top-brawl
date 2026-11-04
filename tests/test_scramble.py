@@ -19,7 +19,6 @@ from conftest import ScriptedDice, common, rec, put
 from fight_harness import settled, start
 
 
-
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
     pass
@@ -79,7 +78,12 @@ class TestContest:
 
     def test_everyone_is_rolled_against(self, floored):
         a, b, c, d = floored
-        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": [6, 6], "defense:A": 5, "defense:C": 5})))
+        ev = rec(
+            b.session.resolve(
+                R.Command(actor=b, action=common("scramble_up"), others=floored),
+                ScriptedDice({"attack": [6, 6], "defense:A": 5, "defense:C": 5}),
+            )
+        )
         assert ev["kept_down_by"] == ["A", "C"]
 
     def test_holders_who_cant_act_dont_count(self, floored):
@@ -99,15 +103,27 @@ class TestContest:
         a, b, c, d = floored
         c.session.set_range(c, b, "apart")
         R.st(a)["conditions"]["off_balance"] = 1  # -2 defense
-        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5})))
+        ev = rec(
+            b.session.resolve(
+                R.Command(actor=b, action=common("scramble_up"), others=floored),
+                ScriptedDice({"attack": 6, "defense": 5}),
+            )
+        )
         assert ev["contests"][0]["defense_roll"] == 8 and ev["result"] == "hit"
 
     def test_the_pin_window(self, floored):
         """Kept down in the clinch: the holder pins on their turn."""
         a, b, c, d = floored
         c.session.set_range(c, b, "apart")
-        b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5}))
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=floored), ScriptedDice({"attack": 6, "defense": 5})))
+        b.session.resolve(
+            R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5})
+        )
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("pin"), target=b, others=floored),
+                ScriptedDice({"attack": 6, "defense": 5}),
+            )
+        )
         assert "pinned" in ev["target_conditions"] and R.pinned_by(b) == "A"
 
 
@@ -119,7 +135,9 @@ class TestCLI:
         assert R.main(["act", b["_path"], "scramble_up", "--with", a["_path"]]) == 1
         out = json.loads(capsys.readouterr().out)
         assert out["error"] == "more sheets needed" and "C" in out["reason"]
-        assert R.main(["act", b["_path"], "scramble_up", "--with", a["_path"], "--with", c["_path"], "--seed", "1"]) == 0
+        assert (
+            R.main(["act", b["_path"], "scramble_up", "--with", a["_path"], "--with", c["_path"], "--seed", "1"]) == 0
+        )
         ev = json.loads(capsys.readouterr().out)
         assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
 
@@ -148,7 +166,10 @@ class TestTUI:
                 app.dice = ScriptedDice({"attack": 6, "defense": 5})
                 app.action_act()
                 await settled(pilot)
-                assert "   vs A: attack 10 (d10 6 + AGI 5 - 1 prone) vs defense 10 (d10 5 + STR 5) -> keeps them down" in app.logged
+                assert (
+                    "   vs A: attack 10 (d10 6 + AGI 5 - 1 prone) vs defense 10 (d10 5 + STR 5) -> keeps them down"
+                    in app.logged
+                )
                 assert not any(line.startswith("   attack None") for line in app.logged)
 
         asyncio.run(go())

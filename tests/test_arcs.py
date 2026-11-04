@@ -86,12 +86,17 @@ def test_a_campaign_with_errors_is_refused(tmp_path):
     broken = copy.deepcopy(NIGHT_SHIFT)
     broken["steps"][0]["next"] = [{"result": "win", "go": "nowhere"}]
     errors, _ = lint(tmp_path, world_data(), broken)
-    assert any(e.startswith("arcs: night_shift: night_shift.json: steps: alley: next goes to unknown step") for e in errors)
+    assert any(
+        e.startswith("arcs: night_shift: night_shift.json: steps: alley: next goes to unknown step") for e in errors
+    )
 
 
 def test_two_stories_in_one_bar(tmp_path):
-    dock = {"id": "dock_war", "campaign": "night_shift.json", "places": {"alley": "the_anchor", "park": "the_park",
-                                                                         "mezzanine": "the_lantern"}}
+    dock = {
+        "id": "dock_war",
+        "campaign": "night_shift.json",
+        "places": {"alley": "the_anchor", "park": "the_park", "mezzanine": "the_lantern"},
+    }
     lantern = copy.deepcopy(ARC)
     lantern["places"]["mezzanine"] = "the_lantern"
     _, warnings = lint(tmp_path, world_data(arcs=[lantern, dock]))
@@ -314,7 +319,10 @@ def test_reading_a_world_flag(tmp_path):
     play(chron, "back_alley", LOSS)
     assert arc_state(chron)["step"] == "park"
     assert AR.view(ARCS, ["heard_about_alley", "night_shift.boss_spared", "dock_war.x"]) == {
-        "world.heard_about_alley", "boss_spared", "dock_war.x"}
+        "world.heard_about_alley",
+        "boss_spared",
+        "dock_war.x",
+    }
     assert AR.full_name(ARCS, "boss_spared") == "night_shift.boss_spared"
     assert AR.full_name(ARCS, "world.x") == "x" and AR.full_name(ARCS, "dock_war.x") == "dock_war.x"
 
@@ -392,8 +400,18 @@ def lantern(tmp_path, data: dict | None = None) -> tuple[W.Chronicle, object, di
 
     chron = chronicle(tmp_path, arc_world(tmp_path, data))
     stand(chron, (8, 3))
-    assert chron.do({"op": W.ENTER, "entry": "the_lantern_door", "fighters": chron.living(), "peace": True,
-                     "name": "The Lantern"}) is None
+    assert (
+        chron.do(
+            {
+                "op": W.ENTER,
+                "entry": "the_lantern_door",
+                "fighters": chron.living(),
+                "peace": True,
+                "name": "The Lantern",
+            }
+        )
+        is None
+    )
     session, refs = tavern_state(None, chron)
     return chron, session, refs
 

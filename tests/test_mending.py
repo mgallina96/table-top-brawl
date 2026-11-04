@@ -192,8 +192,16 @@ def test_a_new_fight(make_char, tmp_path):
 
 
 def test_between_campaign_steps():
-    s = {"hp": 10, "max_hp": 20, "stamina": 3, "max_stamina": 10, "conditions": {}, "knockdowns": 0,
-         "charges_used": {"field_dressing": 1}, "holding": None}
+    s = {
+        "hp": 10,
+        "max_hp": 20,
+        "stamina": 3,
+        "max_stamina": 10,
+        "conditions": {},
+        "knockdowns": 0,
+        "charges_used": {"field_dressing": 1},
+        "holding": None,
+    }
     assert "charges_used" not in C.carry(s) and "charges_used" not in T.recover(s)
 
 

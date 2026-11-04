@@ -12,12 +12,20 @@ from textual.widgets import Input, Select, SelectionList, Static
 from fights import editor as E
 from fights.engine import resolve as R
 from test_editor import (  # noqa: F401  (fixtures)
-    data, drive, fewer_sims, make_app, notes, open_scenario, pick_option, placer_at, scndoc, select_entry,
+    data,
+    drive,
+    fewer_sims,
+    make_app,
+    notes,
+    open_scenario,
+    pick_option,
+    placer_at,
+    scndoc,
+    select_entry,
 )
 from fight_harness import click, press, settled, until
 import editor_harness as EH
 from editor_harness import editor_app
-
 
 
 def problems_text(app) -> str:
@@ -35,46 +43,50 @@ def scenario_lines(d, stem: str) -> list[str]:
 # --------------------------------------------------------------------------- objectives
 
 
-@pytest.mark.tui_editor
 def test_survive_eight_rounds(data):
     before = scenario_lines(data, "wolves_in_the_park")
 
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
         await select_entry(app, pilot, "objectives", 0)
-        assert field(app, "ob-type", ).value == "survive" and field(app, "ob-rounds").value == "8"
+        assert field(app, "ob-type").value == "survive" and field(app, "ob-rounds").value == "8"
         assert field(app, "ob-rounds-line").display and not field(app, "ob-who-line").display
         field(app, "ob-rounds").value = "10"
         await until(pilot, lambda: doc.data["objectives"][0].get("rounds") == 10)
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     after = scenario_lines(data, "wolves_in_the_park")
     changed = [(a, b) for a, b in zip(before, after) if a != b]
     assert len(before) == len(after) and len(changed) == 1
     assert json.loads(changed[0][1].strip().rstrip(",")) == {
-        "type": "survive", "side": "players", "rounds": 10, "text": "they held out until the wardens came"}
+        "type": "survive",
+        "side": "players",
+        "rounds": 10,
+        "text": "they held out until the wardens came",
+    }
 
 
-@pytest.mark.tui_editor
 def test_type_change_drops_a_field(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
         await select_entry(app, pilot, "objectives", 0)
         field(app, "ob-type").value = "defeat"
         await until(pilot, lambda: doc.data["objectives"][0]["type"] == "defeat")
-        assert doc.data["objectives"][0] == {"type": "defeat", "side": "players",
-                                             "text": "they held out until the wardens came"}
+        assert doc.data["objectives"][0] == {
+            "type": "defeat",
+            "side": "players",
+            "text": "they held out until the wardens came",
+        }
         await until(pilot, lambda: field(app, "ob-who-line").display and not field(app, "ob-rounds-line").display)
         app.scenario_form.placer().focus()
         await settled(pilot)
         await press(pilot, "ctrl+z")  # one undo step
         assert doc.data["objectives"][0]["rounds"] == 8 and doc.data["objectives"][0]["type"] == "survive"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_protect_needs_an_id(data):
     before = (data / "scenarios" / "wolves_in_the_park.json").read_bytes()
 
@@ -93,11 +105,10 @@ def test_protect_needs_an_id(data):
         await press(pilot, "ctrl+s")
         assert any("protect needs 'who'" in m for m in seen) and doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "scenarios" / "wolves_in_the_park.json").read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_naming_the_alpha(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -125,13 +136,12 @@ def test_naming_the_alpha(data):
         await until(pilot, lambda: "no problems" in problems_text(app))
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads((data / "scenarios" / "wolves_in_the_park.json").read_text(encoding="utf-8"))
     assert saved["fighters"][0] == {"creature": "wolf_alpha", "at": [15, 18], "side": "pack", "id": "alpha"}
     assert saved["objectives"][-1] == {"type": "defeat", "side": "players", "who": ["alpha"]}
 
 
-@pytest.mark.tui_editor
 def test_objectives_move_and_go(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Dogs in the Alley")
@@ -150,10 +160,9 @@ def test_objectives_move_and_go(data):
         assert E.NO_OBJECTIVES in prompts  # the default, said
         await until(pilot, lambda: "none: last side standing wins (dogs, players)" in str(app.stats_box().render()))
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_reach_zone(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -173,13 +182,12 @@ def test_a_reach_zone(data):
         assert {(30, 3), (31, 4)} <= p.zones  # drawn while it is selected
         await until(pilot, lambda: "no problems" in problems_text(app))
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- waves
 
 
-@pytest.mark.tui_editor
 def test_a_wave_at_round_three(data):
     before = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
 
@@ -191,14 +199,13 @@ def test_a_wave_at_round_three(data):
         await until(pilot, lambda: doc.data["waves"][0]["when"] == {"round": 3})
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     after = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
     assert after["waves"][0]["when"] == {"round": 3}
     before["waves"][0]["when"] = {"round": 3}
     assert after == before
 
 
-@pytest.mark.tui_editor
 def test_a_repeating_wave(data):
     before = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
 
@@ -214,13 +221,12 @@ def test_a_repeating_wave(data):
         await until(pilot, lambda: "no problems" in problems_text(app))
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     after = json.loads((data / "scenarios" / "death_match.json").read_text(encoding="utf-8"))
     before["waves"][0] |= {"times": 4, "every": 2}
     assert after == before
 
 
-@pytest.mark.tui_editor
 def test_adding_a_reinforcement(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -239,10 +245,9 @@ def test_adding_a_reinforcement(data):
         await select_entry(app, pilot, "fighters", 0)
         assert not p.waves  # another entry: the wave isn't drawn
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_new_wave_and_its_message(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Dogs in the Alley")
@@ -259,8 +264,10 @@ def test_a_new_wave_and_its_message(data):
         await select_entry(app, pilot, "waves", 1)
         field(app, "wv-message").value = "2 more dogs"  # "A digit in the message"
         await until(pilot, lambda: doc.data["waves"][1]["message"] == "2 more dogs")
-        await until(pilot, lambda: "wave 2: the message has a digit (the narrator's words have no numbers)"
-                    in problems_text(app))
+        await until(
+            pilot,
+            lambda: "wave 2: the message has a digit (the narrator's words have no numbers)" in problems_text(app),
+        )
         field(app, "wv-message").value = "More dogs."
         await until(pilot, lambda: doc.data["waves"][1]["message"] == "More dogs.")
         await select_entry(app, pilot, "wave_fighters", 1, 0)
@@ -279,15 +286,17 @@ def test_a_new_wave_and_its_message(data):
         await until(pilot, lambda: "no problems" in problems_text(app))
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads((data / "scenarios" / "dogs_in_the_alley.json").read_text(encoding="utf-8"))
-    assert saved["waves"][1] == {"when": {"down": "dogs", "count": 2}, "message": "More dogs.",
-                                 "fighters": [{"creature": "guard_dog"}]}
+    assert saved["waves"][1] == {
+        "when": {"down": "dogs", "count": 2},
+        "message": "More dogs.",
+        "fighters": [{"creature": "guard_dog"}],
+    }
     raw = (data / "scenarios" / "dogs_in_the_alley.json").read_text(encoding="utf-8")
     assert raw == E.scenario_json_compact(saved) + "\n"  # one wave per line, as the shipped ones
 
 
-@pytest.mark.tui_editor
 def test_an_entered_trigger(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
@@ -300,10 +309,9 @@ def test_an_entered_trigger(data):
         await press(pilot, "enter")
         assert doc.data["waves"][0]["when"] == {"entered": [3, 15, 5, 16], "side": "players"}
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_wave_fighter_is_edited_like_a_preset(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Death Match")
@@ -315,7 +323,7 @@ def test_a_wave_fighter_is_edited_like_a_preset(data):
         field(app, "ent-auto").value = True  # back to the default: removed
         await until(pilot, lambda: "auto" not in doc.data["waves"][0]["fighters"][0])
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- legend effects and lights
@@ -376,11 +384,15 @@ def test_broken_glass(data):
         await until(pilot, lambda: dialog_errors(app) == "")
         await press_button(app, pilot, "ld-apply")
         assert not isinstance(app.screen, EH.LegendDetailScreen)
-        assert doc.data["legend"]["C"] == {"name": "broken glass", "tags": [], "effects": [
-            {"when": "enter", "damage": "1d4", "text": "steps on broken glass"}]}
+        assert doc.data["legend"]["C"] == {
+            "name": "broken glass",
+            "tags": [],
+            "effects": [{"when": "enter", "damage": "1d4", "text": "steps on broken glass"}],
+        }
         assert str((await legend_panel(app, pilot, "C")).more.label) == "effects (1)"
-        await until(pilot, lambda: "broken glass: enter: 1d4 damage (steps on broken glass)"
-                    in str(app.stats_box().render()))
+        await until(
+            pilot, lambda: "broken glass: enter: 1d4 damage (steps on broken glass)" in str(app.stats_box().render())
+        )
         (await legend_panel(app, pilot, "C")).name_in.focus()
         await press(pilot, "ctrl+z")  # one undo step
         assert "effects" not in doc.data["legend"]["C"]
@@ -446,49 +458,37 @@ def placer_size(app):
     return p.content_size.width, p.content_size.height, p.window.cols, p.window.rows
 
 
-@pytest.mark.tui_editor
 def test_night_alley_whole_at_200x50(data):
     """Dogs in the Alley in an editor sized 200x50: the placer draws all 32x12 cells of Night Alley."""
 
-    async def go():
-        app = make_app(data)
-        async with app.run_test(size=(200, 50)) as pilot:
-            from tui import start
-            await start(app, pilot)
-            await open_scenario(app, pilot, "Dogs in the Alley")
-            p = app.scenario_form.placer()
-            await until(pilot, lambda: p.grid is not None and p.content_size.height > 0)
-            await settled(pilot)
-            assert (p.grid["w"], p.grid["h"]) == (32, 12)
-            assert p.window.is_whole, placer_size(app)
-            lines = [line for line in str(p.render()).split("\n") if line.strip()]
-            assert len(lines) >= 12 and not p.overview
+    async def test(app, pilot):
+        await open_scenario(app, pilot, "Dogs in the Alley")
+        p = app.scenario_form.placer()
+        await until(pilot, lambda: p.grid is not None and p.content_size.height > 0)
+        await settled(pilot)
+        assert (p.grid["w"], p.grid["h"]) == (32, 12)
+        assert p.window.is_whole, placer_size(app)
+        lines = [line for line in str(p.render()).split("\n") if line.strip()]
+        assert len(lines) >= 12 and not p.overview
 
-    import asyncio
-    asyncio.run(go())
+    drive(editor_app(data), test, size=(200, 50))
 
 
-@pytest.mark.tui_editor
 def test_the_warehouse_still_uses_a_window(data):
     """A map too big for the form stays beside the entry list, through the window (the placer isn't stacked)."""
 
-    async def go():
-        app = make_app(data)
-        async with app.run_test(size=(200, 50)) as pilot:
-            from tui import start
-            await start(app, pilot)
-            doc = scndoc(app, "Dogs in the Alley")
-            doc.data["map"] = "warehouse.json"
-            await open_scenario(app, pilot, "Dogs in the Alley")
-            p = app.scenario_form.placer()
-            await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50 and p.content_size.width > 0)
-            await settled(pilot)
-            assert not p.window.is_whole and not app.main.query_one("#scn-body").has_class("stacked")
-            doc.data["map"] = "arena.json"  # a small map beside the list, as before
-            app.scenario_form.select_scenario(doc)
-            await settled(pilot)
-            await until(pilot, lambda: p.window.is_whole and p.grid["w"] == 10)
-            assert not app.main.query_one("#scn-body").has_class("stacked")
+    async def test(app, pilot):
+        doc = scndoc(app, "Dogs in the Alley")
+        doc.data["map"] = "warehouse.json"
+        await open_scenario(app, pilot, "Dogs in the Alley")
+        p = app.scenario_form.placer()
+        await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50 and p.content_size.width > 0)
+        await settled(pilot)
+        assert not p.window.is_whole and not app.main.query_one("#scn-body").has_class("stacked")
+        doc.data["map"] = "arena.json"  # a small map beside the list, as before
+        app.scenario_form.select_scenario(doc)
+        await settled(pilot)
+        await until(pilot, lambda: p.window.is_whole and p.grid["w"] == 10)
+        assert not app.main.query_one("#scn-body").has_class("stacked")
 
-    import asyncio
-    asyncio.run(go())
+    drive(editor_app(data), test, size=(200, 50))

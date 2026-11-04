@@ -35,13 +35,17 @@ class TestTurns:
         act = action(on_hit=[{"cond": "blinded", "min_margin": 3, "turns": 1}])
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice(HIT))
         assert "blinded" not in conds(b)
-        a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice({"attack": 8, "defense": 5}))
+        a.session.resolve(
+            R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice({"attack": 8, "defense": 5})
+        )
         assert conds(b)["blinded"] == 1
 
     def test_on_crit_accepts_objects(self, pair):
         """The bear's tear: {"cond": "bleeding"} in on_crit used to crash."""
         a, b = pair
-        act = action(on_hit=["bleeding"], on_crit=[{"cond": "bleeding", "turns": 2}, {"cond": "dazed", "min_margin": 9}])
+        act = action(
+            on_hit=["bleeding"], on_crit=[{"cond": "bleeding", "turns": 2}, {"cond": "dazed", "min_margin": 9}]
+        )
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice(CRIT)))
         assert sorted(R.bleeds(b)) == [2, R.CONDITIONS["bleeding"][2]]
         assert "dazed" in conds(b) and ev["target_conditions"] == ["dazed", "bleeding"]
@@ -89,16 +93,26 @@ class TestTurns:
         a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A", submission_progress=2)
         conds(b).update(prone=None)
-        put(b, submission_progress=2, submission_hold={
-            "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0,
-            "hold": {"conditions": [{"cond": "winded", "turns": 3}]},
-        })
+        put(
+            b,
+            submission_progress=2,
+            submission_hold={
+                "by": "A",
+                "action": "lock",
+                "name": "lock",
+                "escape_penalty": 0,
+                "hold": {"conditions": [{"cond": "winded", "turns": 3}]},
+            },
+        )
         R.upkeep_scene(b, ScriptedDice())
         assert conds(b)["winded"] == 3
 
     def test_ticking(self, pair):
         a, b = pair
-        a.session.resolve(R.Command(actor=a, action=action(on_hit=[{"cond": "rattled", "turns": 2}]), target=b, others=[a, b]), ScriptedDice(HIT))
+        a.session.resolve(
+            R.Command(actor=a, action=action(on_hit=[{"cond": "rattled", "turns": 2}]), target=b, others=[a, b]),
+            ScriptedDice(HIT),
+        )
         R.upkeep_scene(b, ScriptedDice())
         assert conds(b)["rattled"] == 1
         R.upkeep_scene(b, ScriptedDice())
@@ -109,8 +123,14 @@ class TestValidation:
     @pytest.mark.parametrize(
         "field, err",
         [
-            ({"on_hit": [{"step": "condition", "cond": "dazzled"}]}, "on_hit[0] condition: unknown condition 'dazzled'"),
-            ({"on_crit": [{"step": "condition", "cond": "sleepy"}]}, "on_crit[0] condition: unknown condition 'sleepy'"),
+            (
+                {"on_hit": [{"step": "condition", "cond": "dazzled"}]},
+                "on_hit[0] condition: unknown condition 'dazzled'",
+            ),
+            (
+                {"on_crit": [{"step": "condition", "cond": "sleepy"}]},
+                "on_crit[0] condition: unknown condition 'sleepy'",
+            ),
             ({"on_hit": [{"step": "remove", "conds": ["sleepy"]}]}, "on_hit[0] remove: unknown condition 'sleepy'"),
             (
                 {"on_hit": [{"step": "submission", "hold": {"conditions": ["sleepy"]}}]},
@@ -124,7 +144,10 @@ class TestValidation:
     @pytest.mark.parametrize(
         "field, err",
         [
-            ({"on_crit": [{"step": "condition", "cond": "dazed", "for": 2}]}, "on_crit[0] condition: unknown keys ['for']"),
+            (
+                {"on_crit": [{"step": "condition", "cond": "dazed", "for": 2}]},
+                "on_crit[0] condition: unknown keys ['for']",
+            ),
             ({"on_hit": [{"step": "condition", "cond": "dazed", "turns": 0}]}, "turns must be an integer >= 1"),
             ({"on_hit": [{"step": "condition", "cond": "dazed", "min_margin": "2"}]}, "min_margin must be an integer"),
         ],
@@ -180,7 +203,12 @@ class TestKnockout:
         R.st(b)["holding"] = {"name": "bottle", "tags": ["light"]}
         put(b, submission_hold={"by": "A", "action": "x", "name": "x", "escape_penalty": 0, "hold": {}})
         act = action(damage="1d6", on_crit=[self.KO])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 6})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=act, target=b, others=[a, b]),
+                ScriptedDice({"attack": 10, "defense": 1, "damage": 6}),
+            )
+        )
         assert conds(b)["unconscious"] == 2 and "B:unconscious" in ev["flags"]
         assert R.st(b)["holding"] is None and fight.state.ground[-1]["name"] == "bottle"
         assert R.hold_lock(b) is None
@@ -190,12 +218,19 @@ class TestKnockout:
 
     def test_plain_hit_doesnt(self, pair):
         a, b = pair
-        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d6", on_crit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 3})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=action(damage="1d6", on_crit=[self.KO]), target=b, others=[a, b]),
+                ScriptedDice(HIT | {"damage": 3}),
+            )
+        )
         assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
 
     def test_wears_off(self, pair):
         a, b = pair
-        a.session.resolve(R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT))
+        a.session.resolve(
+            R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT)
+        )
         R.upkeep_scene(b, ScriptedDice())
         assert conds(b)["unconscious"] == 1
         ev = rec(R.upkeep_scene(b, ScriptedDice()))
@@ -205,7 +240,11 @@ class TestKnockout:
         a, b = pair
         R.st(b)["hp"] = 0
         R.settle(b, Events(), was_down=False, was_dead=False)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT)
+            )
+        )
         assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
 
     def test_trample(self, tmp_path, fight):

@@ -83,7 +83,7 @@ class ManualTimers:
 def _describe(cond) -> str:
     try:
         return inspect.getsource(cond).strip()
-    except (OSError, TypeError):
+    except OSError, TypeError:
         return repr(cond)
 
 
@@ -170,6 +170,7 @@ async def start(app, pilot, timeout: float = TIMEOUT, screen=None, workers: bool
     not for its workers, when the test looks at an AI that is still thinking). With `screen` (a Screen class), a
     start that stops on that screen counts too: a FightApp with a map catalog is ready only once its map picker
     has closed."""
+
     def up():
         return app.ready or (screen is not None and isinstance(app.screen, screen))
 
@@ -271,8 +272,10 @@ def cell_offset(view, cell) -> tuple[int, int]:
     padding, rulers and window taken into account (MapView.cell_at() read backwards)."""
     region, content = view.region, view.content_region
     col, row = view.window.from_cell(cell)
-    return (content.x - region.x + view.pad[0] + view.ruler[0] + 2 * col,
-            content.y - region.y + view.pad[1] + view.ruler[1] + row)
+    return (
+        content.x - region.x + view.pad[0] + view.ruler[0] + 2 * col,
+        content.y - region.y + view.pad[1] + view.ruler[1] + row,
+    )
 
 
 async def drag(pilot, view, a, b):

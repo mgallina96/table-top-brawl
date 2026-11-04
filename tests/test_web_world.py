@@ -369,9 +369,35 @@ def test_the_old_names_still_work():
 # =========================================================================== editing the world from the browser
 
 
+def test_the_web_editor_in_a_new_tab(tmp_path, monkeypatch):
+    """web-world, "The web editor in a new tab" (web-editor-scenarios, task 7.3): `E` in the DM view of a web session
+    starts `editor --web --open world:Ashford/to_town` as a child process (it opens its own tab); the world is read
+    again once saved."""
+    import subprocess  # noqa: PLC0415
+
+    started = []
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: started.append(cmd))
+    chron = start(tmp_path)
+    session = world_session(chron)
+    key(session, "D")
+    session.presenter.cursor = (10, 4)  # in the to_town entry
+    session.take_plays()
+    session.handle({"type": "key", "key": "E"})
+    (cmd,) = started
+    assert cmd[1:5] == ["-m", "fights.editor", "--web", "--open"] and cmd[5] == "world:Ashford/to_town"
+    assert session.presenter.message == "editing the world... (it is read again once saved)"
+    assert not [m for m in session.take_plays() if m["type"] == "copy"]
+
+
 def test_no_console_to_open(tmp_path, monkeypatch):
-    """ "No console to open": `E` in the DM view of a web session on Linux says the command and copies it."""
-    monkeypatch.setattr(os, "name", "posix")
+    """ "No console to open" (now: no editor to start): when the web editor can't be started, `E` in the DM view
+    says the command and copies it."""
+    import subprocess  # noqa: PLC0415
+
+    def refused(*_a, **_kw):
+        raise OSError("no such program")
+
+    monkeypatch.setattr(subprocess, "Popen", refused)
     chron = start(tmp_path)
     session = world_session(chron)
     key(session, "D")

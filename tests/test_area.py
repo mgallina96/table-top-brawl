@@ -300,7 +300,9 @@ class TestSteps:
         a, b = make_char("A"), make_char("B")
         put(fight, open_room, (a, (5, 5)), (b, (6, 5)))
         start = fight.state
-        s1, o1 = R.step(start, R.Command(actor="A", action=one, target="B"), ScriptedDice({"attack": 7, "defense": 3, "damage": 4}))  # noqa: E501
+        s1, o1 = R.step(
+            start, R.Command(actor="A", action=one, target="B"), ScriptedDice({"attack": 7, "defense": 3, "damage": 4})
+        )  # noqa: E501
         s2, o2 = R.step(start, cmd("A", many), ScriptedDice({"attack": 7, "defense": 3, "damage": 4}))
 
         def after_attack(out):
@@ -384,7 +386,10 @@ class TestCommonAreas:
         put(fight, open_room, (a, (1, 5)), (b, (5, 5)), (c, (6, 5)))
         assert why(fight, a, "lob_firebomb", (5, 5)) is None
         assert sorted(R.caught(fight.state, cmd(a, "lob_firebomb", (5, 5)))) == ["B", "C"]
-        out = fight.act(R.Command(actor=a, action="throw_firebomb", target=b), ScriptedDice({"attack": 9, "defense": 1, "damage": 2}))  # noqa: E501
+        out = fight.act(
+            R.Command(actor=a, action="throw_firebomb", target=b),
+            ScriptedDice({"attack": 9, "defense": 1, "damage": 2}),
+        )  # noqa: E501
         assert {r.target for r in out.of(EV.Attacked)} == {"B"}
         assert R.st(c)["hp"] == 20
 
@@ -458,7 +463,11 @@ class TestWords:
         a = self._three(make_char, fight, open_room)
         dice = ScriptedDice({"attack": 6, "defense:Bruno": 2, "defense:Zoie": 2, "defense:Marco": 9, "damage": 2})
         r = rec(fight.act(cmd(a, area_action()), dice))
-        assert {row["id"]: row["result"] for row in r["area"]["caught"]} == {"Bruno": "hit", "Zoie": "hit", "Marco": "miss"}  # noqa: E501
+        assert {row["id"]: row["result"] for row in r["area"]["caught"]} == {
+            "Bruno": "hit",
+            "Zoie": "hit",
+            "Marco": "miss",
+        }  # noqa: E501
 
 
 class TestCommandLine:

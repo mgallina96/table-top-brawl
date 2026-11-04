@@ -27,12 +27,20 @@ from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, SHEETS, play, start
 MAX_TURNS = 60  # short fights: shrinking needs them, and most invariants break early when they break
 TAGS = ["blinding", "open", "wall"]
 ROSTER = {json.loads(Path(p).read_text(encoding="utf-8"))["name"]: p for p in SHEETS}
-MAPS = {name: R.load_map(str(paths.DATA / "maps" / f"{name}.json")) for name in
-        ("arena", "bar", "pit_arena", "warehouse", "alley", "park")}
+MAPS = {
+    name: R.load_map(str(paths.DATA / "maps" / f"{name}.json"))
+    for name in ("arena", "bar", "pit_arena", "warehouse", "alley", "park")
+}
 # where a fight on a big map is played (within 6 cells of the cell): the bar's room and its back door (the hidden
 # plate), the pit, the warehouse's north loading door, the alley, the park
-AROUND = {"bar": (6, 8), "bar_back": (20, 2), "pit_arena": (14, 8), "warehouse": (24, 5), "alley": (12, 4),
-          "park": (19, 8)}
+AROUND = {
+    "bar": (6, 8),
+    "bar_back": (20, 2),
+    "pit_arena": (14, 8),
+    "warehouse": (24, 5),
+    "alley": (12, 4),
+    "park": (19, 8),
+}
 
 # The autouse `_fight` fixture (conftest.py) is function-scoped, so hypothesis would warn that it isn't reset
 # between examples: these tests never touch the fight folder (nothing is saved), and every example plays on a state
@@ -156,8 +164,16 @@ def run(data, chars: list[dict], *, grid: str = "arena", around=None, prefer=Non
     state = start(chars, MAPS[grid])
     if arrange is not None:
         state = arrange(state)
-    turns, _ = play(state, [R.fid(c) for c in chars], dice, DrawChooser(data), env=env_of(data), max_turns=MAX_TURNS,
-                    prefer=prefer, around=around)
+    turns, _ = play(
+        state,
+        [R.fid(c) for c in chars],
+        dice,
+        DrawChooser(data),
+        env=env_of(data),
+        max_turns=MAX_TURNS,
+        prefer=prefer,
+        around=around,
+    )
     return turns
 
 
@@ -226,7 +242,9 @@ def test_grapple_fights_keep_the_invariants(data):
 def test_compel_fights_keep_the_invariants(data):
     """Everyone has the three compel moves (each target mode and fallback) and prefers them."""
     chars = [synthetic(data, n, COMPELS) for n in "ABC"]
-    run(data, chars, prefer=COMPEL_FIRST, arrange=lambda s: R.set_range(s, R.fid(chars[0]), R.fid(chars[1]), "striking"))
+    run(
+        data, chars, prefer=COMPEL_FIRST, arrange=lambda s: R.set_range(s, R.fid(chars[0]), R.fid(chars[1]), "striking")
+    )
 
 
 @fights(10)
@@ -248,5 +266,10 @@ def test_blade_trap_fights_keep_the_invariants(data):
     hit back, and is never moved, pinned or clinched."""
     chars = [synthetic(data, n) for n in "ABC"]
     trap = creature("blade_trap", "Blade trap 1")
-    run(data, [*chars, trap], prefer=GRAPPLE, around=(4, 4),
-        arrange=lambda s: R.place(R.place(s, R.fid(trap), (4, 4)), R.fid(chars[0]), (4, 5)))
+    run(
+        data,
+        [*chars, trap],
+        prefer=GRAPPLE,
+        around=(4, 4),
+        arrange=lambda s: R.place(R.place(s, R.fid(trap), (4, 4)), R.fid(chars[0]), (4, 5)),
+    )

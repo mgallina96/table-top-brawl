@@ -46,7 +46,10 @@ def test_field_sets_come_from_the_models():
     [
         ({"zap": 1, "zip": 2}, "unknown fields ['zap', 'zip']"),
         ({"requires": {"x": 1, "y": 2}}, "unknown requires keys ['x', 'y']"),
-        ({"on_hit": [{"step": "submission", "hold": {"turns": 1}}]}, "on_hit[0] submission.hold: unknown keys ['turns']"),
+        (
+            {"on_hit": [{"step": "submission", "hold": {"turns": 1}}]},
+            "on_hit[0] submission.hold: unknown keys ['turns']",
+        ),
         ({"on_hit": [{"step": "submission", "lock_at": 0}]}, "on_hit[0] submission: lock_at must be an integer >= 1"),
         ({"on_hit": [{"step": "compel", "category": "brawl", "resist": {}}]}, "on_hit[0] compel: category"),
         ({"on_hit": [{"step": "compel", "category": "strike"}]}, "on_hit[0] compel: missing 'resist'"),
@@ -55,17 +58,29 @@ def test_field_sets_come_from_the_models():
         ({"target": "self", "on_hit": [{"step": "break_holds"}]}, "on_hit[0] break_holds: only on an opponent action"),
         ({"on_hit": [{"step": "zap"}]}, "on_hit[0]: unknown step 'zap'"),
         ({"on_miss": [{"step": "damage", "dice": "1d4"}]}, "on_miss[0] damage: can't go in on_miss"),
-        ({"on_hit": [{"step": "damage", "dice": "1d4"}, {"step": "push", "cells": 0}]}, "on_hit[1] push: cells must be an integer >= 1"),
+        (
+            {"on_hit": [{"step": "damage", "dice": "1d4"}, {"step": "push", "cells": 0}]},
+            "on_hit[1] push: cells must be an integer >= 1",
+        ),
         ({"on_hit": [{"step": "push", "cells": 1}, {"step": "push", "cells": 2}]}, "push appears twice"),
         ({"on_hit": [{"step": "catch_breath", "stamina": 2}]}, "on_hit[0] catch_breath: only on a self action"),
         ({"before": [{"step": "dash"}], "on_hit": [{"step": "unclinch"}]}, "dash and unclinch can't be combined"),
         ({"on_hit": [{"step": "condition", "cond": "sleepy"}]}, "on_hit[0] condition: unknown condition 'sleepy'"),
         ({"on_crit": [{"step": "condition", "cond": "dazed", "for": 2}]}, "on_crit[0] condition: unknown keys ['for']"),
-        ({"on_hit": [{"step": "condition", "cond": "dazed", "turns": 0}]}, "on_hit[0] condition: turns must be an integer >= 1"),
+        (
+            {"on_hit": [{"step": "condition", "cond": "dazed", "turns": 0}]},
+            "on_hit[0] condition: turns must be an integer >= 1",
+        ),
         ({"on_hit": [{"step": "condition", "cond": "dazed", "min_margin": "2"}]}, "min_margin must be an integer"),
-        ({"on_miss": [{"step": "condition", "on": "self", "cond": "prone", "min_margin": 2}]}, "min_margin has no effect in on_miss"),
+        (
+            {"on_miss": [{"step": "condition", "on": "self", "cond": "prone", "min_margin": 2}]},
+            "min_margin has no effect in on_miss",
+        ),
         ({"on_hit": [{"step": "flee"}]}, "on_hit[0] flee: needs range [apart] and requires.not_in_reach"),
-        ({"on_hit": [{"step": "submission", "lock_at": 2, "pass_out": {"at": 1}}]}, "pass_out.at can't come before lock_at"),
+        (
+            {"on_hit": [{"step": "submission", "lock_at": 2, "pass_out": {"at": 1}}]},
+            "pass_out.at can't come before lock_at",
+        ),
         ({"roll": {"attack": "STR|LCK", "defense": "AGI"}}, "roll.attack must be a stat or 'A|B'"),
         ({"roll": {"attack": "STR", "defense": "AGI", "to_hit": True}}, "roll.to_hit must be an integer"),
         ({"roll": None}, "roll must be an object"),
@@ -150,8 +165,7 @@ def test_a_leftover_current_status_is_a_warning():
     data["current_status"].update(knockdowns=1, submission_hold=None)
     errors, warnings = B.lint_sheet(data)
     assert errors == [] and B.LEFTOVER in warnings
-    assert B.LEFTOVER == ("current_status is left over from before fight states: only resuming an old fight "
-                          "reads it")
+    assert B.LEFTOVER == ("current_status is left over from before fight states: only resuming an old fight reads it")
 
 
 def test_load_tier_is_lenient_where_load_was():
@@ -185,10 +199,13 @@ def test_explicit_null_is_not_absent_sheet(key):
     assert any(key in e for e in S.sheet_errors(sheet("A", **{key: None})))
 
 
-@pytest.mark.parametrize("rows, legend", [
-    (["##", "##"], {"#": {"name": "the wall", "blocks": True}}),
-    (["#.", ".#"], {"#": {"name": "the wall", "blocks": True}, ".": {"name": "rubble", "blocks": True}}),
-])
+@pytest.mark.parametrize(
+    "rows, legend",
+    [
+        (["##", "##"], {"#": {"name": "the wall", "blocks": True}}),
+        (["#.", ".#"], {"#": {"name": "the wall", "blocks": True}, ".": {"name": "rubble", "blocks": True}}),
+    ],
+)
 def test_map_needs_a_cell_to_stand_on(rows, legend):
     assert S.map_error({"name": "Box", "rows": rows, "legend": legend}) == "the map has no cell to stand on"
 
@@ -198,39 +215,76 @@ def test_map_with_one_standable_cell_is_fine():
 
 
 def box(legend_entry: dict, glyph: str = "h") -> dict:
-    return {"name": "Box", "rows": ["#" + glyph + "."], "legend": {"#": {"name": "w", "blocks": True},
-                                                                   glyph: legend_entry}}
+    return {
+        "name": "Box",
+        "rows": ["#" + glyph + "."],
+        "legend": {"#": {"name": "w", "blocks": True}, glyph: legend_entry},
+    }
 
 
-@pytest.mark.parametrize("entry, msg", [
-    ({"name": "chairs", "cost": 0}, "legend 'h': cost must be an integer >= 1"),
-    ({"name": "chairs", "cost": True}, "legend 'h': cost must be an integer"),
-    ({"name": "chairs", "opaque": "yes"}, "legend 'h': opaque must be true or false"),
-    ({"name": "chairs", "effects": [{"when": "enter"}]}, "legend 'h': effects: an effect needs conditions or damage"),
-    ({"name": "chairs", "effects": [{"when": "leave", "damage": "1d4"}]}, "legend 'h': effects.when: must be 'enter', 'stay' or 'shoved'"),
-    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1x4"}]}, "legend 'h': effects.damage: must look like 1d6"),
-    ({"name": "chairs", "effects": [{"when": "enter", "conditions": ["sleepy"]}]},
-     "legend 'h': effects.conditions: unknown condition 'sleepy'"),
-    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "check": {"stat": "LCK", "dc": 6}}]},
-     "legend 'h': effects.check.stat: must be a stat or 'A|B'"),
-    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "check": {"stat": "AGI"}}]},
-     "legend 'h': missing 'effects.check.dc'"),
-    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "text": "takes 3 cuts"}]},
-     "legend 'h': effects.text: must have no digits"),
-    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "zap": 1}]},
-     "legend 'h': unknown effects keys ['zap']"),
-])
+@pytest.mark.parametrize(
+    "entry, msg",
+    [
+        ({"name": "chairs", "cost": 0}, "legend 'h': cost must be an integer >= 1"),
+        ({"name": "chairs", "cost": True}, "legend 'h': cost must be an integer"),
+        ({"name": "chairs", "opaque": "yes"}, "legend 'h': opaque must be true or false"),
+        (
+            {"name": "chairs", "effects": [{"when": "enter"}]},
+            "legend 'h': effects: an effect needs conditions or damage",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "leave", "damage": "1d4"}]},
+            "legend 'h': effects.when: must be 'enter', 'stay' or 'shoved'",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "enter", "damage": "1x4"}]},
+            "legend 'h': effects.damage: must look like 1d6",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "enter", "conditions": ["sleepy"]}]},
+            "legend 'h': effects.conditions: unknown condition 'sleepy'",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "check": {"stat": "LCK", "dc": 6}}]},
+            "legend 'h': effects.check.stat: must be a stat or 'A|B'",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "check": {"stat": "AGI"}}]},
+            "legend 'h': missing 'effects.check.dc'",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "text": "takes 3 cuts"}]},
+            "legend 'h': effects.text: must have no digits",
+        ),
+        (
+            {"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "zap": 1}]},
+            "legend 'h': unknown effects keys ['zap']",
+        ),
+    ],
+)
 def test_legend_terrain_messages(entry, msg):
     err = S.map_error(box(entry))
     assert err is not None and msg in err, err
 
 
 def test_legend_terrain_is_fine():
-    entry = {"name": "the chairs", "tags": [], "cost": 2, "opaque": False, "effects": [
-        {"when": "enter", "check": {"stat": "STR|AGI", "dc": 6}, "conditions": ["prone", {"cond": "bleeding",
-                                                                                            "turns": 2}],
-         "damage": "1d4", "text": "trips over a chair"},
-        {"when": "stay", "damage": "1d6"}, {"when": "shoved", "conditions": ["dazed"]}]}
+    entry = {
+        "name": "the chairs",
+        "tags": [],
+        "cost": 2,
+        "opaque": False,
+        "effects": [
+            {
+                "when": "enter",
+                "check": {"stat": "STR|AGI", "dc": 6},
+                "conditions": ["prone", {"cond": "bleeding", "turns": 2}],
+                "damage": "1d4",
+                "text": "trips over a chair",
+            },
+            {"when": "stay", "damage": "1d6"},
+            {"when": "shoved", "conditions": ["dazed"]},
+        ],
+    }
     assert S.map_error(box(entry)) is None
     assert {"cost", "opaque", "effects"} <= S.LEGEND_FIELDS and {"when", "check", "text"} <= S.EFFECT_FIELDS
 
@@ -239,10 +293,13 @@ def test_legend_terrain_is_fine():
 
 
 def tileset(**kw) -> dict:
-    base = {"name": "t", "tiles": {"floor": {"glyph": "· "}, "wall": {"glyph": "██", "join": "wall"},
-                                   "thing": {"fg": "#aabbcc"}},
-            "defaults": [{"tags": ["wall"], "tile": "wall"}, {"tile": "thing"}], "floor": "floor",
-            "objects": [{"tags": ["sharp"], "glyph": "/ "}, {"glyph": "o "}]}
+    base = {
+        "name": "t",
+        "tiles": {"floor": {"glyph": "· "}, "wall": {"glyph": "██", "join": "wall"}, "thing": {"fg": "#aabbcc"}},
+        "defaults": [{"tags": ["wall"], "tile": "wall"}, {"tile": "thing"}],
+        "floor": "floor",
+        "objects": [{"tags": ["sharp"], "glyph": "/ "}, {"glyph": "o "}],
+    }
     return {**base, **kw}
 
 
@@ -253,20 +310,23 @@ def test_a_minimal_tileset_is_fine():
     assert {"glyph", "fg", "bg", "variants", "checker", "join"} <= S.TILE_FIELDS
 
 
-@pytest.mark.parametrize("change, msg", [
-    (lambda t: t["tiles"].update(brick={"glyph": "🧱 "}), "glyph '🧱' is not single-width"),
-    (lambda t: t["tiles"]["floor"].update(variants=["· ", "́ "]), "is not single-width"),
-    (lambda t: t["tiles"]["floor"].update(glyph="·"), "tiles.floor.glyph must be exactly 2 characters"),
-    (lambda t: t["tiles"]["floor"].update(fg="red"), "tiles.floor.fg must be a colour '#rrggbb' or 'default'"),
-    (lambda t: t["tiles"]["thing"].update(lines="dotted"), "tiles.thing.lines"),
-    (lambda t: t.update(defaults=[{"tags": ["wall"], "tile": "wall"}]), "the last default rule must have no tags"),
-    (lambda t: t.update(defaults=[{"blocks": True, "tile": "wall"}]), "the last default rule must have no tags"),
-    (lambda t: t.update(defaults=[{"tile": "stone"}]), "unknown tile 'stone'"),
-    (lambda t: t.update(floor="sand"), "unknown tile 'sand'"),
-    (lambda t: t.update(objects=[{"tags": ["sharp"], "glyph": "/ "}]), "the last object rule must have no tags"),
-    (lambda t: t.update(sides=["#12345"]), "sides: must be a colour"),
-    (lambda t: t.update(zap=1), "unknown fields ['zap']"),
-])
+@pytest.mark.parametrize(
+    "change, msg",
+    [
+        (lambda t: t["tiles"].update(brick={"glyph": "🧱 "}), "glyph '🧱' is not single-width"),
+        (lambda t: t["tiles"]["floor"].update(variants=["· ", "́ "]), "is not single-width"),
+        (lambda t: t["tiles"]["floor"].update(glyph="·"), "tiles.floor.glyph must be exactly 2 characters"),
+        (lambda t: t["tiles"]["floor"].update(fg="red"), "tiles.floor.fg must be a colour '#rrggbb' or 'default'"),
+        (lambda t: t["tiles"]["thing"].update(lines="dotted"), "tiles.thing.lines"),
+        (lambda t: t.update(defaults=[{"tags": ["wall"], "tile": "wall"}]), "the last default rule must have no tags"),
+        (lambda t: t.update(defaults=[{"blocks": True, "tile": "wall"}]), "the last default rule must have no tags"),
+        (lambda t: t.update(defaults=[{"tile": "stone"}]), "unknown tile 'stone'"),
+        (lambda t: t.update(floor="sand"), "unknown tile 'sand'"),
+        (lambda t: t.update(objects=[{"tags": ["sharp"], "glyph": "/ "}]), "the last object rule must have no tags"),
+        (lambda t: t.update(sides=["#12345"]), "sides: must be a colour"),
+        (lambda t: t.update(zap=1), "unknown fields ['zap']"),
+    ],
+)
 def test_tileset_messages(change, msg):
     t = tileset()
     change(t)
@@ -278,19 +338,26 @@ def test_a_legend_entry_names_a_tile():
     legend = {"#": {"name": "w", "blocks": True, "tile": "stone_wall"}}
     assert S.map_error({"name": "Box", "rows": ["#."], "legend": legend}) is None
     legend["#"]["tile"] = "Stone Wall"
-    assert S.map_error({"name": "Box", "rows": ["#."], "legend": legend}) == \
-        "legend '#': tile must be snake_case (a-z, 0-9, _)"
+    assert (
+        S.map_error({"name": "Box", "rows": ["#."], "legend": legend})
+        == "legend '#': tile must be snake_case (a-z, 0-9, _)"
+    )
 
 
-@pytest.mark.parametrize("entry, msg", [
-    ({"name": "a lamp", "light": 0}, "legend 'h': light must be an integer from 1 to 8"),
-    ({"name": "a lamp", "light": 9}, "legend 'h': light must be an integer from 1 to 8"),
-    ({"name": "a lamp", "light": True}, "legend 'h': light must be an integer from 1 to 8"),
-    ({"name": "a lamp", "light": 3, "light_color": "yellow"}, "legend 'h': light_color must be a colour '#rrggbb'"),
-    ({"name": "a lamp", "light_color": "#ffcc66"}, "legend 'h': light_color needs a light"),
-    ({"name": "a plate", "hidden": True, "light": 2, "effects": [{"when": "enter", "damage": "1d4"}]},
-     "legend 'h': a hidden entry can't give light (it would give itself away)"),
-])
+@pytest.mark.parametrize(
+    "entry, msg",
+    [
+        ({"name": "a lamp", "light": 0}, "legend 'h': light must be an integer from 1 to 8"),
+        ({"name": "a lamp", "light": 9}, "legend 'h': light must be an integer from 1 to 8"),
+        ({"name": "a lamp", "light": True}, "legend 'h': light must be an integer from 1 to 8"),
+        ({"name": "a lamp", "light": 3, "light_color": "yellow"}, "legend 'h': light_color must be a colour '#rrggbb'"),
+        ({"name": "a lamp", "light_color": "#ffcc66"}, "legend 'h': light_color needs a light"),
+        (
+            {"name": "a plate", "hidden": True, "light": 2, "effects": [{"when": "enter", "damage": "1d4"}]},
+            "legend 'h': a hidden entry can't give light (it would give itself away)",
+        ),
+    ],
+)
 def test_light_messages(entry, msg):
     err = S.map_error(box(entry))
     assert err is not None and msg in err, err

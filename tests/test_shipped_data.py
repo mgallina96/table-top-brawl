@@ -118,8 +118,14 @@ def smoke_fight(map_path: Path, seed: int) -> None:
     assert len(set(names)) == len(names), names
     fight_rng = random.Random(seed)
     env = {"wall", "blinding", "open"} if seed % 2 else set()
-    play(start(chars, R.load_map(str(map_path))), [R.fid(c) for c in chars], D.Dice(fight_rng),
-         RandomChooser(fight_rng), env=env, max_turns=SMOKE_ROUNDS * len(chars))
+    play(
+        start(chars, R.load_map(str(map_path))),
+        [R.fid(c) for c in chars],
+        D.Dice(fight_rng),
+        RandomChooser(fight_rng),
+        env=env,
+        max_turns=SMOKE_ROUNDS * len(chars),
+    )
 
 
 def kind_files(setting: str, kind: str) -> list[Path]:
@@ -173,8 +179,9 @@ def test_skill_copy_in_sync(folder):
 
 def test_every_shipped_action_is_legal_somewhere():
     """balance.scenario() sets up a scene where each shipped action (common, creature, sheet) can be used."""
-    blocked = [f"{src}.{a['id']}: {rep}" for src, a in shipped_actions()
-               if (rep := B.analyze(a, n=5)["blocked"]) is not None]
+    blocked = [
+        f"{src}.{a['id']}: {rep}" for src, a in shipped_actions() if (rep := B.analyze(a, n=5)["blocked"]) is not None
+    ]
     assert not blocked, blocked
 
 
@@ -196,8 +203,9 @@ def test_without_the_variable_the_defaults_are_the_default_settings():
         "print(json.dumps({'setting': s.id, 'logs': str(paths.LOGS), 'chain': [str(f) for f in S.chain_folders()],"
         "'kinds': {a: [str(f) for f in getattr(R, a).folders] for _, a, _ in S.TARGETS if hasattr(R, a)}}))"
     )
-    out = json.loads(subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
-                                    check=True).stdout)
+    out = json.loads(
+        subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout
+    )
     default = SET.default_id(paths.SHIPPED)
     assert out["setting"] == default and Path(out["logs"]) == paths.SHIPPED / "logs"
     chain = [Path(f) for f in out["chain"]]
@@ -267,9 +275,19 @@ def test_content_edits_keep_the_checks_green(tmp_path, monkeypatch):
     data["starting_status"]["holding"] = None
     sheet.write_text(json.dumps(data, indent=2), encoding="utf-8")
     new_map = root / "maps" / "tiny_yard.json"
-    new_map.write_text(json.dumps({"name": "Tiny yard", "rows": ["#" * 12] + ["#" + "." * 10 + "#"] * 6 + ["#####DD#####"],
-                                   "legend": {"#": {"name": "the fence", "tags": ["wall"], "blocks": True},
-                                              "D": {"name": "the gate", "tags": ["exit"]}}}), encoding="utf-8")
+    new_map.write_text(
+        json.dumps(
+            {
+                "name": "Tiny yard",
+                "rows": ["#" * 12] + ["#" + "." * 10 + "#"] * 6 + ["#####DD#####"],
+                "legend": {
+                    "#": {"name": "the fence", "tags": ["wall"], "blocks": True},
+                    "D": {"name": "the gate", "tags": ["exit"]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     assert data_errors() == []
     refs = tmp_path / "references"  # the skill's mirror of this copy (the real one mirrors the real base)
     shutil.copytree(root / "common" / "actions", refs / "common_actions")
@@ -295,8 +313,11 @@ def test_the_shipped_data_is_in_the_step_format():
     from fights.engine.steps import migrate as M  # noqa: PLC0415
 
     roots = [
-        *(f for s in (paths.SHIPPED / "settings").iterdir() for f in (s / "common" / "actions",
-                                                                       s / "common" / "creatures", s / "fighters")),
+        *(
+            f
+            for s in (paths.SHIPPED / "settings").iterdir()
+            for f in (s / "common" / "actions", s / "common" / "creatures", s / "fighters")
+        ),
         SKILL_REFS / "common_actions",
         Path(__file__).resolve().parent / "fixtures" / "data" / "common",
         Path(__file__).resolve().parent / "fixtures" / "data" / "fighters",
@@ -312,7 +333,9 @@ def test_the_skills_copy_of_the_migration_is_the_engines():
     """The builder carries steps/migrate.py as scripts/migrate_actions.py (it is stdlib-only and the skill runs without
     the project), so a draft written the old way still builds: the two stay equal."""
     mine = (SKILL_SCRIPTS / "migrate_actions.py").read_bytes().replace(b"\r\n", b"\n")
-    engines = Path(paths.ROOT / "src" / "fights" / "engine" / "steps" / "migrate.py").read_bytes().replace(b"\r\n", b"\n")
+    engines = (
+        Path(paths.ROOT / "src" / "fights" / "engine" / "steps" / "migrate.py").read_bytes().replace(b"\r\n", b"\n")
+    )
     assert mine == engines
 
 
@@ -417,9 +440,7 @@ TUNNEL_TOP = 17  # the Dragon's Lair rows from here down: the cave's narrow end 
 
 
 def test_the_dragon_fits_its_lair_but_not_the_tunnel():
-    lair = next(
-        f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Dragon's Lair"
-    )
+    lair = next(f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Dragon's Lair")
     grid = R.load_map(lair)
     dragon = start([R.creature_sheet(R.creature_template("dragon"), "Dragon 1")], grid).view().fighters[0]
     assert R.place_problem(dragon, (28, 3), [], grid) is None  # on the hoard
@@ -458,9 +479,7 @@ SERVICE_CORRIDOR_TOP = 19  # the Foundry Floor rows from here down: the 2-wide s
 
 
 def test_the_mech_fits_its_bay_but_not_the_service_corridor():
-    foundry = next(
-        f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Foundry Floor"
-    )
+    foundry = next(f for f in files("maps") if json.loads(f.read_text(encoding="utf-8"))["name"] == "Foundry Floor")
     grid = R.load_map(foundry)
     mech = start([R.creature_sheet(R.creature_template("siege_mech"), "Siege mech 1")], grid).view().fighters[0]
     assert R.place_problem(mech, (27, 3), [], grid) is None  # in the assembly bay
@@ -470,11 +489,7 @@ def test_the_mech_fits_its_bay_but_not_the_service_corridor():
 
 @pytest.mark.parametrize("tileset", ["dark", "light"])
 def test_every_shipped_map_is_drawn_by_the_dark_and_light_tilesets(tileset):
-    ts = next(
-        t
-        for f in files("tiles")
-        if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset
-    )
+    ts = next(t for f in files("tiles") if (t := json.loads(f.read_text(encoding="utf-8"))).get("name") == tileset)
     assert "fire" in ts["tiles"] and len(ts["tiles"]["fire"]["glyph"]) == 2
     for f in files("maps"):
         for entry in json.loads(f.read_text(encoding="utf-8"))["legend"].values():
@@ -504,20 +519,44 @@ def test_fire_and_water_on_the_shipped_maps():
         shoved = [e for e in effects_of(shipped_map(name), glyph) if e["when"] == "shoved"]
         assert any(e.get("damage") == "1d6" for e in shoved)
         assert any(e.get("conditions") == [{"cond": "burning", "turns": 3}] for e in shoved)
-    for name, glyph in (("Night Alley", "~"), ("Alley Court", "~"), ("Rec Center Court", "~"), ("The Spike Bridge", "~"),
-                        ("The Spike Bridge", "w"), ("Park Square", "w"), ("City Park", "w")):
+    for name, glyph in (
+        ("Night Alley", "~"),
+        ("Alley Court", "~"),
+        ("Rec Center Court", "~"),
+        ("The Spike Bridge", "~"),
+        ("The Spike Bridge", "w"),
+        ("Park Square", "w"),
+        ("City Park", "w"),
+    ):
         wet = [e for e in effects_of(shipped_map(name), glyph) if e.get("conditions") == [{"cond": "wet", "turns": 3}]]
         assert wet and all(e["when"] in ("enter", "shoved") and "check" not in e for e in wet), (name, glyph)
     for name in ("Park Square", "City Park"):
-        assert {e["when"] for e in effects_of(shipped_map(name), "w") if e.get("conditions") == [{"cond": "wet", "turns": 3}]} == {"enter", "shoved"}
+        assert {
+            e["when"]
+            for e in effects_of(shipped_map(name), "w")
+            if e.get("conditions") == [{"cond": "wet", "turns": 3}]
+        } == {"enter", "shoved"}
 
 
 # ---------------------------------------------------------------------------- the start menu's pictures
 
 
 START_SHOTS = ("start-menu", "start-resume")  # the manual's shots of the start menu, drawn through the presenters
-FIGHT_SHOTS = ("scenario-picker", "slot-screen", "map-picker", "placement", "fight", "move-preview", "then-preview",
-               "ai-suggestion", "big-map", "overview", "levels", "threat-overlay", "keys")  # the fight's (web-fight)
+FIGHT_SHOTS = (
+    "scenario-picker",
+    "slot-screen",
+    "map-picker",
+    "placement",
+    "fight",
+    "move-preview",
+    "then-preview",
+    "ai-suggestion",
+    "big-map",
+    "overview",
+    "levels",
+    "threat-overlay",
+    "keys",
+)  # the fight's (web-fight)
 
 
 def normalised(svg: str) -> str:

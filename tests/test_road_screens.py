@@ -16,7 +16,6 @@ from test_roads import AIDA, fix, world_file
 from fight_harness import press
 
 
-
 def at_the_east_gate(tmp_path) -> W.Chronicle:
     world = W.load_world(world_file(tmp_path))
     folder = tmp_path / "logs" / "2026-11-03_101500_chronicle"

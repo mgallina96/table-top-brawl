@@ -125,7 +125,9 @@ class TestReferences:
         a.session.resolve(R.Command(actor=a, action=common("pin"), target=z, others=[a, z]), ScriptedDice(HIT))
         assert R.pinned_by(z) == AIDA
         a.session.resolve(R.Command(actor=a, action=common("choke"), target=z, others=[a, z]), ScriptedDice(HIT))
-        a.session.resolve(R.Command(actor=a, action=common("choke"), target=z, others=[a, z]), ScriptedDice(HIT | {"yield": 10}))  # the lock closes: one yield check
+        a.session.resolve(
+            R.Command(actor=a, action=common("choke"), target=z, others=[a, z]), ScriptedDice(HIT | {"yield": 10})
+        )  # the lock closes: one yield check
         assert R.hold_on(z)["holder"] == AIDA and R.pinned_by(z) == AIDA
 
     def test_compel_by_id(self, tmp_path, fight):
@@ -133,7 +135,11 @@ class TestReferences:
         a, z = pair(fight, tmp_path)
         R.set_range_scene(a, z, "apart")
         a["stats"]["WIT"] = 9
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=z, others=[a, z]), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("compel_duel"), target=z, others=[a, z]), ScriptedDice(HIT)
+            )
+        )
         comp = R.compulsion(z)
         assert comp["by"] == AIDA and comp["target"] == AIDA
         assert f"{ZOIE}:compelled" in ev["flags"] and ev["compelled"]["target"] == AIDA
@@ -163,7 +169,12 @@ class TestReferences:
         R.st(z)["conditions"]["prone"] = None
         a.session.resolve(R.Command(actor=a, action=common("pin"), target=z, others=[a, z, luz]), ScriptedDice(HIT))
         R.set_range_scene(luz, a, "striking", [z])
-        ev = rec(luz.session.resolve(R.Command(actor=luz, action=common("pull_off"), target=a, others=[a, z, luz]), ScriptedDice({"attack": 10, "defense": 1})))
+        ev = rec(
+            luz.session.resolve(
+                R.Command(actor=luz, action=common("pull_off"), target=a, others=[a, z, luz]),
+                ScriptedDice({"attack": 10, "defense": 1}),
+            )
+        )
         assert ev["released"] == [ZOIE] and f"{ZOIE}:released" in ev["flags"]
         assert ev["names"][ZOIE] == "Zoie Ross" and "Zoie Ross is pulled free of the hold" in ev["summary"]
 
@@ -171,7 +182,12 @@ class TestReferences:
         a, z = pair(fight, tmp_path)
         a.session.set_range(a, z, "clinch")
         R.st(a)["conditions"]["prone"] = None
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("scramble_up"), others=[a, z]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("scramble_up"), others=[a, z]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
         assert ev["kept_down_by"] == [ZOIE] and ev["contests"][0]["vs"] == ZOIE
         assert "Aida Grassi is kept down by Zoie Ross" in ev["flags"]
 
@@ -190,15 +206,24 @@ class TestTheOutcome:
     def test_a_jab_between_readable_stems(self, tmp_path, fight):
         """narration-output, "A jab between readable stems"."""
         a, z = pair(fight, tmp_path)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z]), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z]), ScriptedDice(HIT))
+        )
         assert ev["actor"] == AIDA and ev["target"] == ZOIE
         assert ev["names"] == {AIDA: "Aida Grassi", ZOIE: "Zoie Ross"}
         assert ev["summary"].startswith("Aida Grassi") and ev["target_state"]["range"] == {AIDA: "striking"}
 
     def test_a_tag_flag_by_id(self):
         """narration-output, "A tag flag by id"."""
-        e = made(actor="x", target=ZOIE, names={"x": "Aida", ZOIE: "Zoie Ross"}, action_name="jab",
-                 category="strike", result="hit", flags=[f"{ZOIE}:down"])
+        e = made(
+            actor="x",
+            target=ZOIE,
+            names={"x": "Aida", ZOIE: "Zoie Ross"},
+            action_name="jab",
+            category="strike",
+            result="hit",
+            flags=[f"{ZOIE}:down"],
+        )
         assert "Zoie Ross goes down" in N.summary(e) and "Zoie Ross goes down" in N.beat(e)
 
     @pytest.mark.parametrize("aid", ["jab", "compel_duel", "pin"])
@@ -210,7 +235,12 @@ class TestTheOutcome:
             a, z = pair(session, tmp_path / str(len(out)), names=stems)
             R.set_range_scene(a, z, "apart" if aid == "compel_duel" else "clinch")
             R.st(z)["conditions"]["prone"] = None
-            ev = rec(a.session.resolve(R.Command(actor=a, action=common(aid), target=z, others=[a, z]), ScriptedDice(HIT | ({"damage": 2} if aid == "jab" else {}))))
+            ev = rec(
+                a.session.resolve(
+                    R.Command(actor=a, action=common(aid), target=z, others=[a, z]),
+                    ScriptedDice(HIT | ({"damage": 2} if aid == "jab" else {})),
+                )
+            )
             out.append((ev["summary"], ev["beat"]))
         assert out[0] == out[1]
 
@@ -227,8 +257,9 @@ class TestTheOutcome:
             session = R.open_fight(tmp_path / f"fight{len(out)}")
             a, z = pair(session, tmp_path / str(len(out)), names=stems)
             ranked = AI.suggest(a, [a, z], set())
-            out.append([(r["action"]["id"], r["target"] and r["target"]["name"], r.get("to"), r["score"])
-                        for r in ranked])
+            out.append(
+                [(r["action"]["id"], r["target"] and r["target"]["name"], r.get("to"), r["score"]) for r in ranked]
+            )
         assert out[0] == out[1]
 
 
@@ -249,17 +280,24 @@ class TestCli:
 
     def test_a_compel_target_by_name(self, capsys, tmp_path):
         """resolve-cli, "A compel target by name"."""
-        goad = action(id="goad", name="goad", category="dirty", range=["apart", "striking", "clinch"], attack="WIT",
-                      defense="NRV", compel={"category": "strike", "target": "choose",
-                                             "resist": {"stat": "NRV", "dc": 20}})
+        goad = action(
+            id="goad",
+            name="goad",
+            category="dirty",
+            range=["apart", "striking", "clinch"],
+            attack="WIT",
+            defense="NRV",
+            compel={"category": "strike", "target": "choose", "resist": {"stat": "NRV", "dc": 20}},
+        )
         del goad["source"]
         a = copy_sheet(tmp_path, AIDA, actions=[goad])
         z, luz = copy_sheet(tmp_path, ZOIE), copy_sheet(tmp_path, LUZ)
         run(capsys, "range", a, z, "apart")
         run(capsys, "range", a, luz, "striking", "--with", z)
         for seed in range(50):
-            code, out = run(capsys, "act", a, "goad", luz, "--with", z, "--compel-target", "zoie ross", "--seed",
-                            seed, "--dry-run")
+            code, out = run(
+                capsys, "act", a, "goad", luz, "--with", z, "--compel-target", "zoie ross", "--seed", seed, "--dry-run"
+            )
             assert code == 0, out
             if out["result"] != "miss":
                 break
@@ -288,9 +326,13 @@ def entry(c_path: Path, **over) -> dict:
 class TestMigration:
     def test_an_old_cli_fight(self, capsys):
         """fight-state, "An old CLI fight"."""
-        old_state(R.CLI_FIGHT, {"Aida Grassi": entry(fixture(AIDA), hp=6, position=[3, 4],
-                                                     range={"Zoie Ross": "clinch"}),
-                                "Zoie Ross": entry(fixture(ZOIE), position=[4, 4], range={"Aida Grassi": "clinch"})})
+        old_state(
+            R.CLI_FIGHT,
+            {
+                "Aida Grassi": entry(fixture(AIDA), hp=6, position=[3, 4], range={"Zoie Ross": "clinch"}),
+                "Zoie Ross": entry(fixture(ZOIE), position=[4, 4], range={"Aida Grassi": "clinch"}),
+            },
+        )
         code, ev = run(capsys, "act", "Aida Grassi", "jab", "Zoie Ross", "--seed", 1)
         assert code == 0 and ev["actor_state"]["hp"] == 6
         data = state_of(R.CLI_FIGHT)
@@ -300,10 +342,13 @@ class TestMigration:
 
     def test_a_dry_run_migrates_nothing_on_disk(self, capsys):
         """fight-state, "A dry run migrates nothing on disk"."""
-        path = old_state(R.CLI_FIGHT, {"Aida Grassi": entry(fixture(AIDA), position=[3, 4],
-                                                            range={"Zoie Ross": "striking"}),
-                                       "Zoie Ross": entry(fixture(ZOIE), position=[4, 4],
-                                                          range={"Aida Grassi": "striking"})})
+        path = old_state(
+            R.CLI_FIGHT,
+            {
+                "Aida Grassi": entry(fixture(AIDA), position=[3, 4], range={"Zoie Ross": "striking"}),
+                "Zoie Ross": entry(fixture(ZOIE), position=[4, 4], range={"Aida Grassi": "striking"}),
+            },
+        )
         before = path.read_bytes()
         code, out = run(capsys, "act", "Aida Grassi", "jab", "Zoie Ross", "--seed", 1, "--dry-run")
         assert code == 0, out
@@ -325,8 +370,9 @@ class TestMigration:
         """fight-state, "Nobody by that name"."""
         folder = tmp_path / "old"
         aida = copy_sheet(tmp_path, AIDA)
-        old_state(folder, {"Ghost": entry(aida), "Aida Grassi": entry(aida, range={"Ghost": "striking"},
-                                                                       pinned_by="Ghost")})
+        old_state(
+            folder, {"Ghost": entry(aida), "Aida Grassi": entry(aida, range={"Ghost": "striking"}, pinned_by="Ghost")}
+        )
         session = R.open_fight(folder, sheets=[str(aida)])
         assert "fight.state: no sheet named 'Ghost'; their state is dropped" in capsys.readouterr().err
         c = session.join(R.load(str(aida)))
@@ -351,11 +397,22 @@ class TestMigration:
         folder = tmp_path / "old"
         folder.mkdir()
         luz, aida = copy_sheet(tmp_path, LUZ), copy_sheet(tmp_path, AIDA)
-        (folder / F.SETTINGS).write_text(json.dumps({"sheets": [str(luz), str(aida)], "sides": {"Luz Avalos": "cops"},
-                                                     "lethal": {}, "env": "", "auto": ["Aida Grassi"]}),
-                                         encoding="utf-8")
+        (folder / F.SETTINGS).write_text(
+            json.dumps(
+                {
+                    "sheets": [str(luz), str(aida)],
+                    "sides": {"Luz Avalos": "cops"},
+                    "lethal": {},
+                    "env": "",
+                    "auto": ["Aida Grassi"],
+                }
+            ),
+            encoding="utf-8",
+        )
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+        monkeypatch.setattr(
+            F.FightApp, "run", lambda self: apps.append(self.fight)
+        )  # the presenter: the fight it built
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
         assert F.main() == 0
         app = apps[0]
@@ -370,11 +427,21 @@ class TestMigration:
         folder = tmp_path / "old"
         folder.mkdir()
         aida = copy_sheet(tmp_path, AIDA)
-        (folder / F.SETTINGS).write_text(json.dumps({
-            "sheets": [str(aida)], "objectives": [],
-            "scenario_state": {"refs": {"aida": "Aida Grassi"}, "fled": ["Aida Grassi"],
-                               "seen": {"Aida Grassi": "players"}, "started": {"players": ["Aida Grassi"]}}}),
-            encoding="utf-8")
+        (folder / F.SETTINGS).write_text(
+            json.dumps(
+                {
+                    "sheets": [str(aida)],
+                    "objectives": [],
+                    "scenario_state": {
+                        "refs": {"aida": "Aida Grassi"},
+                        "fled": ["Aida Grassi"],
+                        "seen": {"Aida Grassi": "players"},
+                        "started": {"players": ["Aida Grassi"]},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
         st = OB.ScenarioState.from_json(F.load_settings(folder)["scenario_state"])
         assert st.refs == {"aida": AIDA} and st.fled == [AIDA] and st.seen == {AIDA: "players"}
         assert st.started == {"players": [AIDA]} and st.names == {AIDA: "Aida Grassi"}
@@ -405,7 +472,9 @@ class TestTournaments:
         """tournaments, "A numbered copy"."""
         state = tournament(tmp_path, [{"sheet": "fighters/aida_grassi.json"}] * 2)
         assert [(f["name"], f["id"]) for f in state.record["fighters"]] == [
-            ("Aida Grassi", AIDA), ("Aida Grassi 2", "aida_grassi_2")]
+            ("Aida Grassi", AIDA),
+            ("Aida Grassi 2", "aida_grassi_2"),
+        ]
         assert Path(state.sheet_for("aida_grassi_2")).stem == "aida_grassi_2"
         assert state.record["entrants"][1] == {"name": "Aida Grassi 2", "members": ["aida_grassi_2"]}
 
@@ -417,10 +486,17 @@ class TestTournaments:
         for f in data["tournament"]["fighters"]:
             f.pop("id")
         names = {AIDA: "Aida Grassi", ZOIE: "Zoie Ross"}
-        data["tournament"]["entrants"] = [{"name": e["name"], "members": [names[m] for m in e["members"]]}
-                                          for e in data["tournament"]["entrants"]]
-        data["status"] = {"Aida Grassi": {"hp": 4, "range": {"Zoie Ross": "clinch"}, "pinned_by": "Zoie Ross",
-                                          "conditions": {"pinned": None}}}  # grapple keys of an old status
+        data["tournament"]["entrants"] = [
+            {"name": e["name"], "members": [names[m] for m in e["members"]]} for e in data["tournament"]["entrants"]
+        ]
+        data["status"] = {
+            "Aida Grassi": {
+                "hp": 4,
+                "range": {"Zoie Ross": "clinch"},
+                "pinned_by": "Zoie Ross",
+                "conditions": {"pinned": None},
+            }
+        }  # grapple keys of an old status
         data["control"] = {names[k]: v for k, v in data["control"].items()}
         data["killed"] = ["Zoie Ross"]
         (state.folder / TN.STATE_FILE).write_text(json.dumps(data), encoding="utf-8")
@@ -446,10 +522,20 @@ def test_a_fight_state_follows_the_rename(tmp_path, monkeypatch, fight):
     a, z = session.join(R.load(str(aida))), session.join(R.load(str(zoie)))
     session.set_range(a, z, "clinch")
     session.set_status(a, {**R.st(a), "hp": 6})
-    (folder / F.SETTINGS).write_text(json.dumps({"version": 2, "sheets": [os.path.abspath(aida),
-                                                                          os.path.abspath(zoie)],
-                                                 "sides": {AIDA: "red"}, "lethal": {}, "env": "", "auto": [ZOIE]},
-                                                indent=2), encoding="utf-8")
+    (folder / F.SETTINGS).write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "sheets": [os.path.abspath(aida), os.path.abspath(zoie)],
+                "sides": {AIDA: "red"},
+                "lethal": {},
+                "env": "",
+                "auto": [ZOIE],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     renames = dict(FN.migrate(data))
     new_aida, new_zoie = renames[aida].stem, renames[zoie].stem
     state = state_of(folder)
@@ -476,8 +562,9 @@ def test_a_renamed_sheet_resumes(tmp_path, monkeypatch, capsys, fight):
     session.place(b, (8, 4))
     session.set_status(a, {**R.st(a), "hp": 6})
     session.set_sides({"luz": "cops"})
-    (folder / F.SETTINGS).write_text(json.dumps({"version": 2, "sheets": [str(luz), str(aida)],
-                                                 "sides": {"luz": "cops"}}), encoding="utf-8")
+    (folder / F.SETTINGS).write_text(
+        json.dumps({"version": 2, "sheets": [str(luz), str(aida)], "sides": {"luz": "cops"}}), encoding="utf-8"
+    )
     data = json.loads(luz.read_text(encoding="utf-8"))
     luz.write_text(json.dumps(data | {"name": "Luz Avalos"}), encoding="utf-8")
     apps = []

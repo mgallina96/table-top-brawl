@@ -40,51 +40,57 @@ GRAPPLE = (  # preference tiers: finish what a pin started, rescue, then set up 
 
 
 COMPELS = [  # one of each target mode and fallback; shaken off by resist checks or by damage
-    migrate_action({
-        "id": "goad",
-        "name": "goad",
-        "category": "dirty",
-        "target": "opponent",
-        "range": ["apart", "striking", "clinch"],
-        "cost": 1,
-        "attack": "WIT",
-        "defense": "NRV|WIT",
-        "compel": {"category": "strike", "target": "actor", "turns": 2, "resist": {"stat": "WIT", "dc": 9}},
-    }),
-    migrate_action({
-        "id": "turn_them",
-        "name": "turn them",
-        "category": "dirty",
-        "target": "opponent",
-        "range": ["apart", "striking"],
-        "cost": 2,
-        "attack": "WIT",
-        "defense": "WIT",
-        "compel": {
-            "category": ["strike", "grapple"],
-            "target": "choose",
-            "turns": 3,
-            "fallback": "skip",
-            "resist": {"stat": "NRV", "dc": 8},
-        },
-    }),
-    migrate_action({
-        "id": "freeze",
-        "name": "freeze",
-        "category": "dirty",
-        "target": "opponent",
-        "range": ["striking"],
-        "cost": 1,
-        "attack": "WIT",
-        "defense": "NRV",
-        "compel": {
-            "actions": ["guard", "wait"],
-            "turns": 2,
-            "fallback": "skip",
-            "resist": {"stat": "NRV|END", "dc": 10},
-            "broken_by_damage": 3,
-        },
-    }),
+    migrate_action(
+        {
+            "id": "goad",
+            "name": "goad",
+            "category": "dirty",
+            "target": "opponent",
+            "range": ["apart", "striking", "clinch"],
+            "cost": 1,
+            "attack": "WIT",
+            "defense": "NRV|WIT",
+            "compel": {"category": "strike", "target": "actor", "turns": 2, "resist": {"stat": "WIT", "dc": 9}},
+        }
+    ),
+    migrate_action(
+        {
+            "id": "turn_them",
+            "name": "turn them",
+            "category": "dirty",
+            "target": "opponent",
+            "range": ["apart", "striking"],
+            "cost": 2,
+            "attack": "WIT",
+            "defense": "WIT",
+            "compel": {
+                "category": ["strike", "grapple"],
+                "target": "choose",
+                "turns": 3,
+                "fallback": "skip",
+                "resist": {"stat": "NRV", "dc": 8},
+            },
+        }
+    ),
+    migrate_action(
+        {
+            "id": "freeze",
+            "name": "freeze",
+            "category": "dirty",
+            "target": "opponent",
+            "range": ["striking"],
+            "cost": 1,
+            "attack": "WIT",
+            "defense": "NRV",
+            "compel": {
+                "actions": ["guard", "wait"],
+                "turns": 2,
+                "fallback": "skip",
+                "resist": {"stat": "NRV|END", "dc": 10},
+                "broken_by_damage": 3,
+            },
+        }
+    ),
 ]
 COMPEL_FIRST = ({"goad", "turn_them", "freeze"},)
 
@@ -455,7 +461,9 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
                 )
 
             if Q.area(a):  # aimed at everyone's cell in turn (an around once)
-                aims = sorted({R.position(c) for c in chars if c is not actor and R.on_grid(c)}) if Q.aims(a) else [None]
+                aims = (
+                    sorted({R.position(c) for c in chars if c is not actor and R.on_grid(c)}) if Q.aims(a) else [None]
+                )
                 options += [(a, None, obj, None, aim) for aim in aims if ok(None, None, aim=aim)]
             elif a.get("target", "opponent") == "self":
                 if ok(None, None):
@@ -574,7 +582,9 @@ def play_turn(
 
     assert R.why_not(state, cmd(to=to)) is None, (a["id"], to)  # the engine agrees
     then = None
-    if Q.splits(a) and not Q.area(a) and choose.chance(0.3, "a move after the action"):  # to a cell the engine accepts before the roll
+    if (
+        Q.splits(a) and not Q.area(a) and choose.chance(0.3, "a move after the action")
+    ):  # to a cell the engine accepts before the roll
         after = sorted(R.then_reach(a, actor, t, to, chars, sides=state.sides, grid=grid))
         then = choose.choice(after, "then to") if after else None
         assert R.why_not(state, cmd(to=to, then=then)) is None, (a["id"], then)

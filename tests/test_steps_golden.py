@@ -167,8 +167,18 @@ def test_a_compel_choose(make_char, snapshot_json):
         R.set_range_scene(x, y, "striking")
     scene = [a, b, c]
     act = action(
-        id="order", range=["striking"], attack="WIT", defense="NRV", on_hit=[],
-        compel={"category": ["strike"], "target": "choose", "turns": 2, "fallback": "free", "resist": {"stat": "NRV", "dc": 8}},
+        id="order",
+        range=["striking"],
+        attack="WIT",
+        defense="NRV",
+        on_hit=[],
+        compel={
+            "category": ["strike"],
+            "target": "choose",
+            "turns": 2,
+            "fallback": "free",
+            "resist": {"stat": "NRV", "dc": 8},
+        },
     )
     got = {
         "ordered": play(a, act, b, scene, {"attack": 8, "defense": 2}, compel_target=c),

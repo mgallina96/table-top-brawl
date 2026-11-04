@@ -209,7 +209,6 @@ class TilesetArea:
             self.tile = next(iter(doc.tiles), None)
         m.tileset_doc = doc  # type: ignore[attr-defined]
         m.mode, m.new_kind = "tileset", "tileset"  # type: ignore[attr-defined]
-        self.ed.not_here = None
         self.ed.fields, self.ed.steps = {}, {}
         self.drop_values()
         self.ed.sub_title = f"tileset: {doc.source.rel}"

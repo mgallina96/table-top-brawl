@@ -205,3 +205,53 @@ First pass (2026-11-04, part 1 of N; merged as `web-editor-scenarios` part 1):
   `tui_editor` tests onto the harness (section 6; recounted in `.scratch/web-editor-scenarios/tui_editor_counts.txt`:
   191 `tui_editor` now, the map side's files as 7a left them), `--open world:` in the browser (7.1, 7.3), the world
   form's bench row and parity, the docs' whole-editor wording.
+
+Second pass (2026-11-04, part 2, `changes/web-editor-scenarios-2`):
+
+- **Scope decisions by the user (2026-11-04).** Every benchmark and every piece of speed work is skipped: 8.3 (already
+  skipped in part 1), the world form's bench row, any `tests/bench_ui.py` row; reason: the cell renderer is being
+  replaced by a real DOM web client (`web-dom-client`, written on main in parallel). For the same reason no new
+  cell-for-cell parity test of the web renderer was written for the tournament, campaign, world and map-picker forms
+  (8.1's new forms) and the side-by-side page (8.4) wasn't built; the renderer, `layout.py`, `render.py`, the web
+  host's region cutting and the client were left alone beyond what the editor needs to open every kind (nothing was
+  needed). The existing parity tests pass. The web-editor delta's "The whole editor at parity" requirement keeps its
+  text; its speed rows, side-by-side sign-off and "The placer's rows" scenario wait for `web-dom-client`.
+- **Done:** every map-side kind is an area of the editor presenter (`EditorPresenter.areas` by mode); the
+  tournament, campaign and world forms (`tnform.py`, `cpform.py`, `wdform.py`, on the new `area.FormArea`, their
+  model in `tournaments.py`, `campaigns.py`, `worlds.py` and the world's parts) and the map picker
+  (`mappick.MapPickPresenter`); the pickers are `fights.present.editor.pick.PickPresenter` kinds, one class each; the
+  lints on the model (`blocking_errors()` calls each kind's `<kind>_problems(m, doc)`, no hook); `kit.Native`, the
+  adapter's slot, the app's form registry and every hook gone; `EditorApp` a shell whose old form attributes are
+  views (`fights.ui.editor.views.AreaView` kinds); `ui/editor/` reduced to re-exports, those views, Textual's
+  `PickScreen`/`DimPickScreen` (FolderPickScreen's) and `panes.py`'s Esc out of a TextArea; `generate.py` reads the
+  presenters' bindings (the key reference unchanged); the recipes through the presenter, the fourteen editor shots
+  unchanged; the map side's `tui_editor` tests on the harness; `editor --web` opens every kind and `--open world:`;
+  `E` in the web DM view starts the web editor.
+- **Departures and decisions.**
+  - The presenter keeps one door to its host: `host.dialog(d, then)` (was `native`), so the record half's dialogs
+    stay the Textual editor's own AskScreen, ConfirmScreen and FolderPickScreen in Textual (the adapter test "New
+    with the Fighters group highlighted" asks for NewFighterScreen); every other dialog is drawn from its presenter.
+  - `E` in the browser (7.3) starts `editor --web` with the world's `--open` as a child process, which opens its own
+    tab with the browser module (no client message, no protocol change); where the process can't be started the old
+    message and copy remain. `web-world`'s requirement is modified in this change's delta (`specs/web-world`).
+  - Two adapter bugs the move showed: a `PresenterMap` never took a drag in Textual (MapView's `drags()` said never
+    and reset the state's at each mouse down; it now answers the MapState's `drags`), and a soft-wrapped TextArea
+    whose border is set inline after its mount kept its first wrap (`rewrap()` after a redraw where the width moved;
+    the parity test of an objective selected caught it under a parallel run). Two more under a parallel run: a
+    tree's late repeat of the highlight it last reported (Textual sends one twice) reopened the record before when
+    the view had moved on (the adapter drops a repeat of its last highlight while the view's cursor is elsewhere),
+    and `ctx.scroll_to()` asked before the view is drawn again scrolled to the old layout (the adapter scrolls once
+    the next redraw is laid out). A world body stacked dropped its column's padding, which Textual's inline
+    `padding: initial` turns into None and fails on: the stacked style says `padding: 0`.
+  - The harness learned what the moved tests read: a picker's old class name is its presenter's class
+    (`ScreenView.__class__`), a list's options read as Textual's (`prompt`, `value`, `disabled`, `tooltip`), a
+    selection list's `select()` / `toggle()`, New scenario's `maps`, and `until()` stops on a worker's progress that
+    meets its condition, the worker's run left there (what a Textual test saw while the worker ran: "the first
+    batch" of the party's rating; the rest of the run isn't waited for).
+  - The world form (the world fork's notes): the NPC and arc sections keep Textual's one-row height (the old form had
+    no height rule for them, and the shot must not change: worth its own fix); `--open` marks the box it opens with
+    the class `opened` (the kit has no outline); no ctrl+z on a world (the old form had none); the recipe opens the
+    world, then shows its city map in a second step (a Select's late `Changed` reset the map shown).
+  - The tournament, campaign and world lints run on the event (Textual's 0.2 s debounce isn't kept, as the
+    scenario's wasn't in part 1); a tournament round with no scenario keeps an editable extra-turns field (the kit has
+    no `disabled`; typing in it writes nothing).

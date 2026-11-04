@@ -29,13 +29,17 @@ def arena() -> dict:
 def paint(data: dict, cell, glyph: str) -> dict:
     x, y = cell
     row = data["rows"][y]
-    data["rows"][y] = row[:x] + glyph + row[x + 1:]
+    data["rows"][y] = row[:x] + glyph + row[x + 1 :]
     return data
 
 
 def room(rows, legend=None, **kw) -> dict:
-    return {"name": "Room", "rows": rows, "legend": legend or {"#": WALL, "D": {"name": "door", "tags": ["exit"]}},
-            **kw}
+    return {
+        "name": "Room",
+        "rows": rows,
+        "legend": legend or {"#": WALL, "D": {"name": "door", "tags": ["exit"]}},
+        **kw,
+    }
 
 
 # --------------------------------------------------------------------------- lint
@@ -108,23 +112,38 @@ def test_tags_nobody_asks_for_warn():
     assert not any("asks" in w for w in B.lint_map(data)[1])  # without `asked`: not checked
     feats, scene = B.asked_tags([{"requires": {"self_near": ["tre"], "env_tag": "foggy"}}])
     assert (feats, scene) == ({"tre"}, {"foggy"})
-    assert not any("asks" in w for w in B.lint_map(data, asked=[{"requires": {"self_near": ["tre", "wall", "exit"],
-                                                                              "env_tag": "foggy"}},
-                                                                {"requires": {"env_tag": "blinding"}}])[1])
+    assert not any(
+        "asks" in w
+        for w in B.lint_map(
+            data,
+            asked=[
+                {"requires": {"self_near": ["tre", "wall", "exit"], "env_tag": "foggy"}},
+                {"requires": {"env_tag": "blinding"}},
+            ],
+        )[1]
+    )
 
 
 def test_terrain_that_cant_work_warns():
     table = {"name": "a table", "tags": [], "blocks": True, "cost": 2}
-    fire = {"name": "the fire", "tags": ["wall"], "blocks": True, "effects": [{"when": "stay", "damage": "1d4"},
-                                                                             {"when": "enter", "damage": "1d4"}]}
+    fire = {
+        "name": "the fire",
+        "tags": ["wall"],
+        "blocks": True,
+        "effects": [{"when": "stay", "damage": "1d4"}, {"when": "enter", "damage": "1d4"}],
+    }
     rows = ["##########", "#T.....TT#", "#...T....#", "####D###F#"]
     _, warnings = B.lint_map(room(rows, {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "T": table, "F": fire}))
     assert "legend 'T' (a table): 2 crossable cells can't be crossed (first at 1,1)" in warnings  # 1,1 and 8,1
     assert "legend 'F' (the fire): a stay effect on a blocking cell (nobody ends a turn there)" in warnings
     assert "legend 'F' (the fire): an enter effect on a cell nobody can enter" in warnings
     shoved = dict(fire, effects=[{"when": "shoved", "damage": "1d4"}])
-    _, warnings = B.lint_map(room(rows[:2] + ["#........#", "####D###F#"],
-                                  {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "T": table, "F": shoved}))
+    _, warnings = B.lint_map(
+        room(
+            rows[:2] + ["#........#", "####D###F#"],
+            {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "T": table, "F": shoved},
+        )
+    )
     assert not any("'F'" in w for w in warnings)
 
 
@@ -223,10 +242,15 @@ def test_map_text_from_rows_in_memory_with_tiles():
 
 
 def test_cover_on_an_opaque_cell_never_applies():
-    data = {"name": "R", "rows": ["#####", "#.P.#", "#.D.#"], "legend": {
-        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
-        "P": {"name": "a pillar", "tags": [], "blocks": True, "cover": 2},
-        "D": {"name": "the door", "tags": ["exit"]}}}
+    data = {
+        "name": "R",
+        "rows": ["#####", "#.P.#", "#.D.#"],
+        "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "P": {"name": "a pillar", "tags": [], "blocks": True, "cover": 2},
+            "D": {"name": "the door", "tags": ["exit"]},
+        },
+    }
     assert "legend 'P' (a pillar): cover on an opaque cell never applies" in B.lint_map(data)[1]
     data["legend"]["P"]["opaque"] = False
     assert not any("cover" in w for w in B.lint_map(data)[1])
@@ -234,15 +258,23 @@ def test_cover_on_an_opaque_cell_never_applies():
 
 def test_slide_soft_and_dark_warnings():
     """terrain-slide-dark-soft: slide on a blocking cell, soft where nothing lands, a dark map with no light."""
-    data = {"name": "R", "rows": ["#####", "#.P.#", "#mDs#", "#####"], "legend": {
-        "#": {"name": "the wall", "tags": ["wall"], "blocks": True, "slide": True},
-        "P": {"name": "a padded pillar", "tags": [], "blocks": True, "soft": 1},
-        "m": {"name": "the mat", "tags": [], "soft": 2},
-        "s": {"name": "the polished floor", "tags": [], "slide": True},
-        "D": {"name": "the door", "tags": ["exit"]}}, "dark": True}
+    data = {
+        "name": "R",
+        "rows": ["#####", "#.P.#", "#mDs#", "#####"],
+        "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True, "slide": True},
+            "P": {"name": "a padded pillar", "tags": [], "blocks": True, "soft": 1},
+            "m": {"name": "the mat", "tags": [], "soft": 2},
+            "s": {"name": "the polished floor", "tags": [], "slide": True},
+            "D": {"name": "the door", "tags": ["exit"]},
+        },
+        "dark": True,
+    }
     warnings = B.lint_map(data)[1]
     assert "legend '#' (the wall): slide on a blocking cell (nobody is ever pushed onto it)" in warnings
-    assert "legend 'P' (a padded pillar): soft on a blocking cell with no shoved effect (nothing lands on it)" in warnings
+    assert (
+        "legend 'P' (a padded pillar): soft on a blocking cell with no shoved effect (nothing lands on it)" in warnings
+    )
     assert "a dark map with no light: nothing is lit (give a legend entry a light)" in warnings
     assert not any("'m'" in w or "'s'" in w for w in warnings)
     data["legend"]["P"]["effects"] = [{"when": "shoved", "damage": "1d4"}]

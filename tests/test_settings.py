@@ -214,7 +214,10 @@ def test_a_folder_option_wins(tree, tmp_path):
     args = p.parse_args(["--setting", "child", "--maps", str(maps)])
     F.apply_setting(p, args)
     assert Path(args.maps) == maps and not isinstance(args.maps, SET.Layers)
-    assert args.scenarios.folders == (tree / "settings" / "child" / "scenarios", tree / "settings" / "base" / "scenarios")
+    assert args.scenarios.folders == (
+        tree / "settings" / "child" / "scenarios",
+        tree / "settings" / "base" / "scenarios",
+    )
 
 
 def test_several_settings_and_no_default(tree):
@@ -262,8 +265,10 @@ def test_a_hidden_map_is_not_linked(tree):
 
 def fight_folder(tmp_path: Path, sheets: list[str], **extra) -> Path:
     folder = tmp_path / "logs" / "2026-11-01_100000"
-    write(folder / F.SETTINGS, {"version": F.SETTINGS_VERSION, "sheets": sheets, "sides": {}, "lethal": {},
-                                "env": "", **extra})
+    write(
+        folder / F.SETTINGS,
+        {"version": F.SETTINGS_VERSION, "sheets": sheets, "sides": {}, "lethal": {}, "env": "", **extra},
+    )
     return folder
 
 

@@ -86,9 +86,21 @@ def mirror(d: Path) -> Path:
 
 def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
-    app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles=tiles,
-                      scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
-                      tournaments=d / "tournaments", campaigns=d / "campaigns", worlds=d / "worlds")
+    app = E.EditorApp(
+        d / "common_actions",
+        d / "common_creatures",
+        d / "fighters",
+        mirror(d),
+        d / "maps",
+        tiles=tiles,
+        scenarios=d / "scenarios",
+        objects=d / "objects",
+        tilesets=d / "tiles",
+        logs=d / "logs",
+        tournaments=d / "tournaments",
+        campaigns=d / "campaigns",
+        worlds=d / "worlds",
+    )
     done = app.ed.on_worker_done
 
     def shown(event):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
@@ -515,7 +527,9 @@ def test_stats_panel(data):
         await pick(app, pilot, "cross")
         s = await stats(app, pilot)
         assert s["report"]["hit"] == 0.45 and s["grid"][1][1] == 0.45
-        assert {p["id"] for p, _ in s["peers"]} >= {"jab", "haymaker"} and "cross" not in {p["id"] for p, _ in s["peers"]}
+        assert {p["id"] for p, _ in s["peers"]} >= {"jab", "haymaker"} and "cross" not in {
+            p["id"] for p, _ in s["peers"]
+        }
         text = str(app.query_one("#stats", Static).render())
         assert "Hit 45%" in text and "> this one" in text
         app.step_lists["on_hit"].blocks[0].rows["dice"].query_one(Input).value = "4d12"  # edits feed the figures
@@ -531,17 +545,49 @@ def test_stats_panel(data):
 
 def test_main_parses_paths(monkeypatch, data):
     seen = {}
-    monkeypatch.setattr(E.EditorApp, "run", lambda self: seen.update(
-        common=self.common_root, mirror=self.mirror, maps=self.maps_root, objects=self.objects_root,
-        tilesets=self.tilesets_root, objects_mirror=self.objects_mirror))
+    monkeypatch.setattr(
+        E.EditorApp,
+        "run",
+        lambda self: seen.update(
+            common=self.common_root,
+            mirror=self.mirror,
+            maps=self.maps_root,
+            objects=self.objects_root,
+            tilesets=self.tilesets_root,
+            objects_mirror=self.objects_mirror,
+        ),
+    )
     monkeypatch.setattr(R, "COMMON_PATH", R.COMMON_PATH)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", R.COMMON_CREATURES_PATH)
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", R.COMMON_OBJECTS_PATH)
-    assert E.main(["--common", str(data / "common_actions"), "--creatures", str(data / "common_creatures"),
-                   "--fighters", str(data / "fighters"), "--no-mirror", "--maps", str(data / "maps"),
-                   "--objects", str(data / "objects"), "--tilesets", str(data / "tiles")]) == 0
-    assert seen == {"common": data / "common_actions", "mirror": None, "maps": data / "maps",
-                    "objects": data / "objects", "tilesets": data / "tiles", "objects_mirror": None}
+    assert (
+        E.main(
+            [
+                "--common",
+                str(data / "common_actions"),
+                "--creatures",
+                str(data / "common_creatures"),
+                "--fighters",
+                str(data / "fighters"),
+                "--no-mirror",
+                "--maps",
+                str(data / "maps"),
+                "--objects",
+                str(data / "objects"),
+                "--tilesets",
+                str(data / "tiles"),
+            ]
+        )
+        == 0
+    )
+    assert seen == {
+        "common": data / "common_actions",
+        "mirror": None,
+        "maps": data / "maps",
+        "objects": data / "objects",
+        "tilesets": data / "tiles",
+        "objects_mirror": None,
+    }
     assert R.library().paths[1] == data / "objects"  # the engine reads the editor's objects
     seen.clear()
     E.main(["--mirror", str(mirror(data))])
@@ -594,6 +640,7 @@ def test_form_covers_every_object_field():
 
 def test_browsing_every_character_changes_nothing(data, full):
     """Without --full, a sample: the first character of each kind in each file, and the first and the last."""
+
     async def test(app, pilot):
         chars = [o for o in app.owners if o.scope != "common"]
         for o in sample(chars, lambda o: (o.scope, o.source.rel), full):
@@ -680,8 +727,11 @@ def test_creature_edit_and_save(data):
         assert not o.source.dirty
 
     drive(editor_app(data), test)
-    tpl = next(t for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t.get("id"))
-               if t["id"] == "dire_wolf")
+    tpl = next(
+        t
+        for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t.get("id"))
+        if t["id"] == "dire_wolf"
+    )
     assert tpl["stats"]["AGI"] == 9 and tpl["hp"] == 30 and R.check_creature(tpl) is None
 
 
@@ -789,7 +839,10 @@ def test_tags_in_the_editor(data):
         app.rows["requires.target_tags_any"].query_one(Input).value = "zz_welder+zz_large, zz_boss"
         await settled(pilot)
         assert a["requires"]["target_tags_any"] == [["zz_welder", "zz_large"], "zz_boss"]
-        assert any("no fighter or creature is tagged zz_boss, zz_large, zz_welder" in w for w in app.records.problems(app.owner, a)[1])
+        assert any(
+            "no fighter or creature is tagged zz_boss, zz_large, zz_welder" in w
+            for w in app.records.problems(app.owner, a)[1]
+        )
         app.select_char(o)
         await settled(pilot)
         app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
@@ -811,8 +864,10 @@ def test_tags_in_the_editor(data):
 
 def test_a_long_narrator_text_warns_and_still_saves(data):
     """A description over 100 characters (no narration) is a warning: it shows, and the action saves."""
-    long = "throws a quick, light punch with the lead hand, snapping it back before the other fighter can " \
-           "catch the arm, then resets the stance to go again"
+    long = (
+        "throws a quick, light punch with the lead hand, snapping it back before the other fighter can "
+        "catch the arm, then resets the stance to go again"
+    )
     assert len(long) > 100
 
     async def test(app, pilot):
@@ -820,8 +875,10 @@ def test_a_long_narrator_text_warns_and_still_saves(data):
         app.rows["description"].query_one(Input).value = long
         await settled(pilot)
         errors, warnings = app.records.problems(app.owner, a)
-        assert f"jab: the narrator's text (description) is {len(long)} characters; keep it to 100 or add a " \
-               "shorter narration" in warnings
+        assert (
+            f"jab: the narrator's text (description) is {len(long)} characters; keep it to 100 or add a "
+            "shorter narration" in warnings
+        )
         assert not errors
         await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty
@@ -857,7 +914,9 @@ def test_positional_fields_in_the_editor(data):
         assert "charge" not in a["roll"]
         app.step_lists["on_hit"].add("drag")
         await settled(pilot)
-        assert Q.drag(a) == 2 and any("drag" in e for e in app.records.problems(app.owner, a)[0])  # jab isn't a clinch action
+        assert Q.drag(a) == 2 and any(
+            "drag" in e for e in app.records.problems(app.owner, a)[0]
+        )  # jab isn't a clinch action
         app.step_lists["on_hit"].blocks[-1].query_one(".stepremove").press()
         await settled(pilot)
         assert Q.drag(a) is None
@@ -1046,8 +1105,12 @@ async def paint(pilot, painter, glyph, *cells):
 
 def write_map(path: Path, rows, legend=None, name=None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"name": name or path.stem.title(), "rows": rows,
-                                "legend": legend if legend is not None else {}}, indent=2), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {"name": name or path.stem.title(), "rows": rows, "legend": legend if legend is not None else {}}, indent=2
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_maps_in_the_tree(data):
@@ -1059,8 +1122,24 @@ def test_maps_in_the_tree(data):
 
     async def test(app, pilot):
         assert tree_labels(app, "group:map") == [  # editor-folders: a subfolder is a folder node
-            "bars (1)", "Night Alley", "Arena", "Ashford Region", "Ashford Town", "The Bar", "Broken", "Dark Room", "Elemental Yard", "City Park", "The Pit",
-            "Shove Hazards", "Slide Floor", "Soft Mat", "Turret Deck", "Two Level Loft", "Warehouse"]
+            "bars (1)",
+            "Night Alley",
+            "Arena",
+            "Ashford Region",
+            "Ashford Town",
+            "The Bar",
+            "Broken",
+            "Dark Room",
+            "Elemental Yard",
+            "City Park",
+            "The Pit",
+            "Shove Hazards",
+            "Slide Floor",
+            "Soft Mat",
+            "Turret Deck",
+            "Two Level Loft",
+            "Warehouse",
+        ]
         assert tree_labels(app, f"folder:map:bars") == ["The Dive"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
@@ -1081,7 +1160,10 @@ def test_opening_a_map_from_the_tree(data):
         assert (app.main.query_one("#map-w", Input).value, app.main.query_one("#map-h", Input).value) == ("10", "10")
         assert app.map_form.panel().glyph == "." and app.map_form.panel().name_in.value == "the floor"
         assert [app.main.query_one("#palette", E.OptionList).get_option_at_index(i).id for i in range(3)] == [
-            ".", "#", "D"]
+            ".",
+            "#",
+            "D",
+        ]
         p = app.map_form.painter()
         await until(pilot, lambda: p.window.is_whole)  # fitted once the form has its size
         assert (p.grid["w"], p.grid["h"]) == (10, 10)
@@ -1094,6 +1176,7 @@ def test_opening_a_map_from_the_tree(data):
 
 def test_browsing_every_map_changes_nothing(data, full):
     """Without --full, a sample: the first map of each file layout, and the first and the last."""
+
     async def test(app, pilot):
         for doc in sample(app.maps, lambda d: d.source.layout, full):
             before = json.dumps(doc.data)
@@ -1116,14 +1199,23 @@ def test_map_round_trip(data, newline):
     before = {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")}
 
     async def test(app, pilot):
-        assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "The Bar": "compact",
-                                                               "Warehouse": "json", "Night Alley": "compact",
-                                                               "City Park": "compact", "The Pit": "compact",
-                                                               "Shove Hazards": "compact", "Dark Room": "compact",
-                                                               "Slide Floor": "compact", "Soft Mat": "compact",
-                                                               "Turret Deck": "compact", "Two Level Loft": "json",
-                                                               "Elemental Yard": "compact", "Ashford Region": "compact",
-                                                               "Ashford Town": "compact"}
+        assert {d.name: d.source.layout for d in app.maps} == {
+            "Arena": "compact",
+            "The Bar": "compact",
+            "Warehouse": "json",
+            "Night Alley": "compact",
+            "City Park": "compact",
+            "The Pit": "compact",
+            "Shove Hazards": "compact",
+            "Dark Room": "compact",
+            "Slide Floor": "compact",
+            "Soft Mat": "compact",
+            "Turret Deck": "compact",
+            "Two Level Loft": "json",
+            "Elemental Yard": "compact",
+            "Ashford Region": "compact",
+            "Ashford Town": "compact",
+        }
         for d in app.maps:
             d.source.dirty = True
         await press(pilot, "ctrl+s")
@@ -1251,6 +1343,7 @@ def test_legend_editing(data):
 def test_legend_cost_and_sight(data):
     """A slow crowd: cost 2 and opaque; empty cost and sight "as blocks" remove the keys; the summary lists the
     terrain and counts the crowd's cells as walkable."""
+
     async def test(app, pilot):
         doc = await open_map(app, pilot)
         stand = sum(not c["blocks"] for c in app.map_form.painter().grid["cells"].values())
@@ -1264,7 +1357,10 @@ def test_legend_cost_and_sight(data):
         assert doc.data["legend"]["C"] == {"name": "a crowd", "tags": [], "cost": 2, "opaque": True}
         await paint(pilot, app.map_form.painter(), "C", (3, 3), (4, 3))
         assert sum(not c["blocks"] for c in app.map_form.painter().grid["cells"].values()) == stand  # walkable
-        assert app.map_form.painter().grid["cells"][(3, 3)]["opaque"] and app.map_form.painter().grid["cells"][(3, 3)]["cost"] == 2
+        assert (
+            app.map_form.painter().grid["cells"][(3, 3)]["opaque"]
+            and app.map_form.painter().grid["cells"][(3, 3)]["cost"] == 2
+        )
         await until(pilot, lambda: "a crowd: slow, cost 2; blocks sight" in str(app.stats_box().render()))
         row.cost_in.value = ""
         row.opaque.value = E.Select.NULL
@@ -1293,16 +1389,29 @@ def test_giving_a_bench_cover(data):
         assert "cover" not in doc.data["legend"]["n"]
         row.cover.value = 1
         await settled(pilot)
-        assert doc.data["legend"]["n"] == {"name": "a bench", "tags": [], "blocks": True, "cost": 2,
-                                           "opaque": False, "tile": "bench", "cover": 1}
+        assert doc.data["legend"]["n"] == {
+            "name": "a bench",
+            "tags": [],
+            "blocks": True,
+            "cost": 2,
+            "opaque": False,
+            "tile": "bench",
+            "cover": 1,
+        }
         await until(pilot, lambda: "low cover" in str(app.stats_box().render()))
         await press(pilot, "ctrl+s")
 
     drive(editor_app(data), test)
     after = json.loads(path.read_text(encoding="utf-8"))
     assert after["legend"]["n"]["cover"] == 1 and after == json.loads(before)
-    assert MV.terrain_mark(R.load_map(str(path))["cells"][next(
-        (x, y) for y, r in enumerate(after["rows"]) for x, g in enumerate(r) if g == "n")]) == " (climb 2, low cover)"
+    assert (
+        MV.terrain_mark(
+            R.load_map(str(path))["cells"][
+                next((x, y) for y, r in enumerate(after["rows"]) for x, g in enumerate(r) if g == "n")
+            ]
+        )
+        == " (climb 2, low cover)"
+    )
 
 
 def test_a_dark_attic(data):
@@ -1357,6 +1466,7 @@ def test_a_sliding_floor(data):
 
 def test_terrain_fields_untouched_are_kept(data):
     """Opening the bar and browsing its legend writes nothing back: cost, opaque and effects stay as loaded."""
+
     async def test(app, pilot):
         doc = await open_map(app, pilot, "The Bar")
         before = json.dumps(doc.data["legend"])
@@ -1398,16 +1508,27 @@ def test_removing_a_used_legend_entry(data):
 
 def panel_widgets(panel) -> dict:
     """Every field of the legend panel, by what it edits."""
-    return {"glyph": panel.g, "name": panel.name_in, "tags": panel.tags_in, "cost": panel.cost_in,
-            "sight": panel.opaque, "cover": panel.cover, "blocks": panel.blocks, "hidden": panel.hidden,
-            "tile": panel.tile, "effects": panel.more, "remove": panel.query_one(".ldel"),
-            "between levels": panel.between}
+    return {
+        "glyph": panel.g,
+        "name": panel.name_in,
+        "tags": panel.tags_in,
+        "cost": panel.cost_in,
+        "sight": panel.opaque,
+        "cover": panel.cover,
+        "blocks": panel.blocks,
+        "hidden": panel.hidden,
+        "tile": panel.tile,
+        "effects": panel.more,
+        "remove": panel.query_one(".ldel"),
+        "between levels": panel.between,
+    }
 
 
 @pytest.mark.parametrize("size", [(200, 50), (80, 24)], ids=["200x50", "80x24"])
 def test_every_legend_field_is_visible(data, size):
     """The bar's table highlighted in the palette: the panel shows its whole name and every field inside the
     palette box, at 200x50 and at 80x24, and each can take the focus."""
+
     async def test(app, pilot):
         await open_map(app, pilot, "The Bar")
         panel = await legend_panel(app, pilot, "T")
@@ -1460,6 +1581,7 @@ def legend_kind(entry: dict) -> str:
 def test_browsing_the_legend_changes_nothing(data, full):
     """Every glyph of every shipped map highlighted in turn, without an edit: no map is unsaved or changed.
     Without --full, a sample per map: the floor, the first glyph of each kind, and the first and the last."""
+
     async def test(app, pilot):
         for doc in app.maps:
             before = json.dumps(doc.data)
@@ -1476,8 +1598,12 @@ def test_browsing_the_legend_changes_nothing(data, full):
 
 
 def test_plain_floor(data):
-    write_map(data / "maps" / "bare.json", ["###", "#.#", "###"], {"#": {"name": "the wall", "tags": ["wall"],
-                                                                        "blocks": True}}, name="Bare")
+    write_map(
+        data / "maps" / "bare.json",
+        ["###", "#.#", "###"],
+        {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}},
+        name="Bare",
+    )
 
     async def test(app, pilot):
         await open_map(app, pilot, "Bare")
@@ -1496,6 +1622,7 @@ def test_plain_floor(data):
 
 def test_undo_drops_the_shown_entry(data):
     """A new feature, shown in the panel, undone: the palette and the panel fall back to the floor."""
+
     async def test(app, pilot):
         doc = await open_map(app, pilot)
         app.map_form.add_legend()
@@ -1516,6 +1643,7 @@ def test_undo_drops_the_shown_entry(data):
 
 def test_palette_hints(data):
     """Each palette line: the glyph, its name, then what it does, dimmed and cut to the box."""
+
     async def test(app, pilot):
         await open_map(app, pilot, "The Bar")
         pal = app.main.query_one("#palette", E.OptionList)
@@ -1645,8 +1773,9 @@ def test_map_saves_refused_on_errors(data):
         await settled(pilot)
         await press(pilot, "ctrl+s")
         assert any("the map has no cell to stand on" in m for m in seen) and not (data / "maps" / "box.json").exists()
-        await until(pilot, lambda: "the map has no cell to stand on" in str(
-            app.main.query_one("#problems", Static).render()))
+        await until(
+            pilot, lambda: "the map has no cell to stand on" in str(app.main.query_one("#problems", Static).render())
+        )
         app.map.source.dirty = False  # out of the way
         await open_map(app, pilot)  # a ragged map from the JSON tab
         raw = json.loads(arena_file(data).read_text(encoding="utf-8"))
@@ -1666,6 +1795,7 @@ def test_map_saves_refused_on_errors(data):
 def test_map_save_refused_for_a_numbered_feature(data):
     """A legend name with a digit would put a number in the narrator's summary: balance.lint_map() counts it as an
     error (map_name_errors()), so the editor won't save it."""
+
     async def test(app, pilot):
         seen = notes(app)
         await open_map(app, pilot)
@@ -1702,9 +1832,20 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     assert R.blocking(grid, (4, 4)) and R.blocking(grid, (4, 9))
     # nothing that refers to the map is touched: sheets, no fight.state, no fight.settings
     assert sheet.read_bytes() == sheet_before
-    assert sorted(p.name for p in data.iterdir()) == ["campaigns", "common_actions", "common_creatures", "fighters", "logs",
-                                                     "maps", "objects", "refs", "scenarios", "tiles",
-                                                     "tournaments", "worlds"]
+    assert sorted(p.name for p in data.iterdir()) == [
+        "campaigns",
+        "common_actions",
+        "common_creatures",
+        "fighters",
+        "logs",
+        "maps",
+        "objects",
+        "refs",
+        "scenarios",
+        "tiles",
+        "tournaments",
+        "worlds",
+    ]
     assert not list(mirror(data).iterdir()) and not list((data / "logs").iterdir())
 
 
@@ -1737,8 +1878,9 @@ def test_the_hidden_checkbox(data):
         door = await legend_panel(app, pilot, "D")
         door.hidden.value = True  # floor-like: fine (the lint then asks for an effect)
         await until(pilot, lambda: doc.data["legend"]["D"].get("hidden") is True)
-        await until(pilot, lambda: "a hidden entry needs an effect" in str(app.main.query_one("#problems",
-                                                                                                Static).render()))
+        await until(
+            pilot, lambda: "a hidden entry needs an effect" in str(app.main.query_one("#problems", Static).render())
+        )
         door.hidden.value = False
         await until(pilot, lambda: "hidden" not in doc.data["legend"]["D"])
 
@@ -1768,6 +1910,7 @@ def test_the_tile_picker_writes_and_removes_tile(data):
     """The warehouse's crates drawn as wooden tables: the picker writes `tile`, the painter draws it, the summary
     says so, ctrl+s saves it; back to "(default: crate)" removes the key (the warehouse names crate itself, so
     the default the rules give it is the wall's, stone_wall)."""
+
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Warehouse")
         p = app.map_form.painter()
@@ -1780,7 +1923,7 @@ def test_the_tile_picker_writes_and_removes_tile(data):
         assert doc.data["legend"]["C"]["tile"] == "wood_table" and doc.source.dirty
         drawn = MV.map_text(p.grid, [], rows=doc.data["rows"], tileset=app.tileset)
         lines = drawn.plain.split("\n")
-        assert lines[cell[1]][2 * cell[0]:2 * cell[0] + 2] == "▬▬"
+        assert lines[cell[1]][2 * cell[0] : 2 * cell[0] + 2] == "▬▬"
         assert MV.tile_of(p.grid, cell, app.tileset, "C", shown=False)[0] == "wood_table"
         await until(pilot, lambda: "a stack of crates: wood_table (named)" in str(app.stats_box().render()))
         await press(pilot, "ctrl+s")
@@ -1870,19 +2013,29 @@ def problems_text(app) -> str:
     return str(app.main.query_one("#problems", Static).render())
 
 
-@pytest.mark.tui_editor
 def test_scenarios_in_the_tree(data):
     scn = data / "scenarios"
-    (scn / "broken.json").write_text(json.dumps({"name": "Broken", "map": "alley.json", "fighters": [{"at": [1, 1]}]}),
-                                     encoding="utf-8")
+    (scn / "broken.json").write_text(
+        json.dumps({"name": "Broken", "map": "alley.json", "fighters": [{"at": [1, 1]}]}), encoding="utf-8"
+    )
     (scn / "list.json").write_text("[1, 2]", encoding="utf-8")
 
     async def test(app, pilot):
         assert tree_labels(app, "group:scenario") == [
-            "Bar Brawl", "Broken", "Death Match", "Dogs in the Alley", "Loft Brawl", "Road Ambush", "Tournament Duel",
-            "Tournament Teams", "Wolves in the Park"]
+            "Bar Brawl",
+            "Broken",
+            "Death Match",
+            "Dogs in the Alley",
+            "Loft Brawl",
+            "Road Ambush",
+            "Tournament Duel",
+            "Tournament Teams",
+            "Wolves in the Park",
+        ]
         assert app.skipped_scenarios == ["list.json"]
-        assert app.scenario_form.scenario_problems(scndoc(app, "Broken"))[0] == ["fighters: an entry needs a 'sheet' or a 'creature'"]
+        assert app.scenario_form.scenario_problems(scndoc(app, "Broken"))[0] == [
+            "fighters: an entry needs a 'sheet' or a 'creature'"
+        ]
         for name in ("Death Match", "Dogs in the Alley", "Wolves in the Park"):
             assert app.scenario_form.scenario_problems(scndoc(app, name)) == ([], [])
         await tree_to(app, pilot, node_id(app, scndoc(app, "Dogs in the Alley")))
@@ -1895,14 +2048,19 @@ def test_scenarios_in_the_tree(data):
         assert app.main.query_one("#scn-briefing", E.TextArea).text.startswith("Three guard dogs")
         ol = app.main.query_one("#entries", E.OptionList)
         assert [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)] == [
-            "Preset: Guard dog 1 (dogs, AI) 29,4", "Preset: Guard dog 2 (dogs, AI) 28,5",
-            "Preset: Guard dog 3 (dogs, AI) 29,6", "Slot S1: First in (players) zone 1,3–3,5",
-            "Slot S2: Second in (players) zone 1,3–3,5", "Object: iron pipe 6,6", "Object: brick 10,9",
+            "Preset: Guard dog 1 (dogs, AI) 29,4",
+            "Preset: Guard dog 2 (dogs, AI) 28,5",
+            "Preset: Guard dog 3 (dogs, AI) 29,6",
+            "Slot S1: First in (players) zone 1,3–3,5",
+            "Slot S2: Second in (players) zone 1,3–3,5",
+            "Object: iron pipe 6,6",
+            "Object: brick 10,9",
             'Objective 1: players: escape, 1 out  "one of them got away"',
             'Objective 2: players: defeat every enemy  "the dogs are done"',
             'Objective 3: dogs: last side standing  "the alley is theirs"',
             'Wave 1: round 4  "A fourth dog slips out of the back door."',
-            "Wave 1: Guard dog 4 (dogs, AI) 11,10"]
+            "Wave 1: Guard dog 4 (dogs, AI) 11,10",
+        ]
         p = app.scenario_form.placer()
         await until(pilot, lambda: "G1" in str(p.render()) and "G3" in str(p.render()))
         assert sorted(s["name"] for s in p.stubs) == ["Guard dog 1", "Guard dog 2", "Guard dog 3"]
@@ -1916,11 +2074,15 @@ def test_scenarios_in_the_tree(data):
         assert 'round 4: guard_dog  "A fourth dog slips out of the back door."' in summary
         await open_scenario(app, pilot, "Death Match")
         assert {s["name"]: R.st(s)["position"] for s in p.stubs} == {
-            "Blade trap 1": [12, 9], "Blade trap 2": [17, 10], "S1": [14, 1], "S2": [15, 18]}
+            "Blade trap 1": [12, 9],
+            "Blade trap 2": [17, 10],
+            "S1": [14, 1],
+            "S2": [15, 18],
+        }
         await open_scenario(app, pilot, "Broken")
         assert "an entry needs a 'sheet' or a 'creature'" in problems_text(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def entry_kind(doc, sel: tuple):
@@ -1932,10 +2094,10 @@ def entry_kind(doc, sel: tuple):
 
 # every scenario with --full: about 27 s on 16 local workers, 5x that
 @pytest.mark.timeout(180)
-@pytest.mark.tui_editor
 def test_browsing_every_scenario_changes_nothing(data, full):
     """Without --full, a sample per scenario: the first entry of each list (each objective type), and the first and
     the last."""
+
     async def test(app, pilot):
         for doc in app.scenarios:
             before = json.dumps(doc.data)
@@ -1947,10 +2109,9 @@ def test_browsing_every_scenario_changes_nothing(data, full):
             assert json.dumps(doc.data) == before, doc.name
         assert not any(d.source.dirty for d in app.scenarios)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_adding_a_preset_a_slot_and_an_object(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -1962,7 +2123,8 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         assert app.entry == ("fighters", 3) and doc.source.dirty
         p = app.scenario_form.placer()
         assert ("Guard dog 4", None, {"hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}) in [
-            (s["name"], s["side"], R.st(s)) for s in p.stubs]  # a stand-in's id: its place
+            (s["name"], s["side"], R.st(s)) for s in p.stubs
+        ]  # a stand-in's id: its place
         assert "G4" in str(p.render())
         await select_entry(app, pilot, "slots", 0)
         p.focus()
@@ -1988,10 +2150,9 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         assert app.scenario_form.entry_names(doc)[("fighters", 4)] == "Pete Rammer"
         await until(pilot, lambda: "no problems" in problems_text(app))
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_moving_entries_and_refusals(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -2021,14 +2182,13 @@ def test_moving_entries_and_refusals(data):
         await press(pilot, "enter")
         assert doc.data["slots"][1] == {"label": "Second in", "side": "players", "at": [6, 4]}
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def copy_of(d):
     return json.loads(json.dumps(d))
 
 
-@pytest.mark.tui_editor
 def test_zones_clear_delete_and_undo(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -2046,8 +2206,10 @@ def test_zones_clear_delete_and_undo(data):
         assert len(p.zone_preview()) == 16
         await press(pilot, "enter")
         assert not p.zoning
-        assert doc.data["slots"] == [{"label": "First in", "side": "players", "zone": [1, 3, 4, 6]},
-                                     {"label": "Second in", "side": "players", "zone": [1, 3, 4, 6]}]
+        assert doc.data["slots"] == [
+            {"label": "First in", "side": "players", "zone": [1, 3, 4, 6]},
+            {"label": "Second in", "side": "players", "zone": [1, 3, 4, 6]},
+        ]
         await press(pilot, "z")  # Esc cancels a zone
         await press(pilot, "escape")
         assert not p.zoning and doc.data["slots"][0]["zone"] == [1, 3, 4, 6]
@@ -2075,10 +2237,9 @@ def test_zones_clear_delete_and_undo(data):
         await press(pilot, "ctrl+y")
         assert [o["name"] for o in doc.data["objects"]] == ["iron pipe"]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_an_undone_edit_isnt_unsaved(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2093,10 +2254,9 @@ def test_an_undone_edit_isnt_unsaved(data):
         assert doc.data == before and not doc.source.dirty
         assert tree_label(app, node_id(app, doc)) == "Dogs in the Alley" and app.title == "Brawl editor"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_entry_fields(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2131,13 +2291,14 @@ def test_entry_fields(data):
         await until(pilot, lambda: "briefing" not in doc.data)
         app.main.query_one("#scn-map", Select).value = "pit_arena.json"
         await until(pilot, lambda: doc.data["map"] == "pit_arena.json")
-        await until(pilot, lambda: app.scenario_form.placer().grid is not None and app.scenario_form.placer().grid["w"] == 30)
+        await until(
+            pilot, lambda: app.scenario_form.placer().grid is not None and app.scenario_form.placer().grid["w"] == 30
+        )
         await until(pilot, lambda: "blocks" in problems_text(app))  # the dogs stand on the pit's walls now
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
     before = (data / "scenarios" / "dogs_in_the_alley.json").read_bytes()
     alley_before = (data / "maps" / "alley.json").read_bytes()
@@ -2157,7 +2318,7 @@ def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
         assert any("Dogs in the Alley: Guard dog 4: cell 22,4 blocks (the wall)" in m for m in seen)
         assert doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "scenarios" / "dogs_in_the_alley.json").read_bytes() == before
     assert (data / "maps" / "alley.json").read_bytes() == alley_before
 
@@ -2179,7 +2340,6 @@ def test_scenario_round_trip(data, newline):
     assert {f.name: f.read_bytes() for f in (data / "scenarios").glob("*.json")} == before
 
 
-@pytest.mark.tui_editor
 def test_new_and_copied_scenarios(data):
     """editor, "A new scenario": ctrl+s writes data/scenarios/<uuid4>.json; a copy gets its own uuid file."""
     made = []
@@ -2206,8 +2366,14 @@ def test_new_and_copied_scenarios(data):
         made.append(target)
         assert target.parent == data / "scenarios" and FN.is_uuid_name(target)
         assert doc.name == "Rooftop" and doc.new and doc.source.dirty and not target.exists()
-        assert doc.data == {"name": "Rooftop", "map": "bar.json", "tags": [], "fighters": [], "objects": [],
-                            "slots": []}
+        assert doc.data == {
+            "name": "Rooftop",
+            "map": "bar.json",
+            "tags": [],
+            "fighters": [],
+            "objects": [],
+            "slots": [],
+        }
         assert "* Rooftop" in tree_labels(app, "group:scenario")
         await until(pilot, lambda: B.TOO_FEW in problems_text(app))
         await press(pilot, "ctrl+s")  # nobody in it yet: refused
@@ -2232,17 +2398,22 @@ def test_new_and_copied_scenarios(data):
         assert app.scenario.name == "Dogs in the Alley copy 2"
         assert FN.is_uuid_name(app.scenario.source.path) and app.scenario.source.path not in made
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     target = made[0]
     saved = json.loads(target.read_text(encoding="utf-8"))
-    assert saved == {"name": "Rooftop", "map": "bar.json", "tags": [], "fighters": [], "objects": [],
-                     "slots": [{"label": "Slot 1", "at": [4, 8]}, {"label": "Slot 2", "at": [8, 8]}]}
+    assert saved == {
+        "name": "Rooftop",
+        "map": "bar.json",
+        "tags": [],
+        "fighters": [],
+        "objects": [],
+        "slots": [{"label": "Slot 1", "at": [4, 8]}, {"label": "Slot 2", "at": [8, 8]}],
+    }
     assert target.read_text(encoding="utf-8") == E.scenario_json_compact(saved) + "\n"
     assert B.lint_scenario(saved, target) == ([], [])
     assert not made[1].exists()  # quit without saving the copies
 
 
-@pytest.mark.tui_editor
 def test_scenario_json_tab_and_quit_prompt(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2253,30 +2424,39 @@ def test_scenario_json_tab_and_quit_prompt(data):
         app.apply_json()
         await settled(pilot)
         assert doc.data["objects"] == [] and doc.source.dirty
-        assert not app.main.query_one("#entries", E.OptionList).get_option_at_index(
-            app.main.query_one("#entries", E.OptionList).option_count - 1).id.startswith("objects")
+        assert (
+            not app.main.query_one("#entries", E.OptionList)
+            .get_option_at_index(app.main.query_one("#entries", E.OptionList).option_count - 1)
+            .id.startswith("objects")
+        )
         app.scenario_form.placer().focus()
         await settled(pilot)
         await press(pilot, "ctrl+z")  # one step
         assert len(doc.data["objects"]) == 2 and not doc.source.dirty
         await press(pilot, "ctrl+y")
         await press(pilot, "ctrl+q")
-        assert isinstance(app.screen, E.ConfirmScreen) and "dogs_in_the_alley.json" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "dogs_in_the_alley.json" in app.screen.question
         await click(pilot, "#yes")
 
     before = (data / "scenarios" / "dogs_in_the_alley.json").read_bytes()
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (data / "scenarios" / "dogs_in_the_alley.json").read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_renamed_sheets_and_gone_creatures(data):
     """Scenarios name sheets by file and creatures by id: a rename in the editor keeps them working; an id that's
     gone is a lint error."""
-    (data / "scenarios" / "pete.json").write_text(json.dumps({
-        "name": "Pete's Night", "map": "arena.json",
-        "fighters": [{"sheet": "fighters/pete_rammer.json", "at": [2, 2]}, {"creature": "wolf", "at": [6, 6]}],
-        "slots": [{"label": "You", "at": [4, 4]}]}), encoding="utf-8")
+    (data / "scenarios" / "pete.json").write_text(
+        json.dumps(
+            {
+                "name": "Pete's Night",
+                "map": "arena.json",
+                "fighters": [{"sheet": "fighters/pete_rammer.json", "at": [2, 2]}, {"creature": "wolf", "at": [6, 6]}],
+                "slots": [{"label": "You", "at": [4, 4]}],
+            }
+        ),
+        encoding="utf-8",
+    )
 
     async def test(app, pilot):
         doc = scndoc(app, "Pete's Night")
@@ -2293,7 +2473,7 @@ def test_renamed_sheets_and_gone_creatures(data):
         wolf.creature["id"] = "grey_wolf"
         assert "fighters: unknown creature 'wolf'" in app.scenario_form.scenario_problems(doc)[0]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_objective_and_wave_lines():
@@ -2301,18 +2481,36 @@ def test_objective_and_wave_lines():
     data = {"fighters": [{"side": "dogs"}], "slots": [{"side": "players"}, {}]}
     assert E.objective_lines(data) == ["none: last side standing wins (dogs, players)"]
     assert E.wave_lines(data) == ["none"]
-    data["objectives"] = [{"type": "survive", "side": "players", "rounds": 8},
-                          {"type": "protect", "side": "players", "who": ["witness"]},
-                          {"type": "defeat", "side": "players"}, {"type": "take", "side": "p", "object": "brick"},
-                          {"type": "reach", "side": "p", "zone": [1, 2, 3, 4]}, "junk"]
-    assert E.objective_lines(data) == ["players: survive 8 rounds", "players: protect witness (or lose)",
-                                       "players: defeat every enemy", "p: take the brick", "p: reach [1, 2, 3, 4]",
-                                       "'junk' (not an objective)"]
-    data["waves"] = [{"when": {"entered": [1, 1, 2, 2], "side": "players"}, "message": "Sirens.",
-                      "fighters": [{"creature": "wolf"}, {"sheet": "cop.json"}]},
-                     {"when": {"down": "dogs", "count": 2}, "message": "m", "fighters": []}, 3]
-    assert E.wave_lines(data) == ['players enter [1, 1, 2, 2]: wolf, cop.json  "Sirens."',
-                                  '2 of dogs down: nobody  "m"', "3 (not a wave)"]
+    data["objectives"] = [
+        {"type": "survive", "side": "players", "rounds": 8},
+        {"type": "protect", "side": "players", "who": ["witness"]},
+        {"type": "defeat", "side": "players"},
+        {"type": "take", "side": "p", "object": "brick"},
+        {"type": "reach", "side": "p", "zone": [1, 2, 3, 4]},
+        "junk",
+    ]
+    assert E.objective_lines(data) == [
+        "players: survive 8 rounds",
+        "players: protect witness (or lose)",
+        "players: defeat every enemy",
+        "p: take the brick",
+        "p: reach [1, 2, 3, 4]",
+        "'junk' (not an objective)",
+    ]
+    data["waves"] = [
+        {
+            "when": {"entered": [1, 1, 2, 2], "side": "players"},
+            "message": "Sirens.",
+            "fighters": [{"creature": "wolf"}, {"sheet": "cop.json"}],
+        },
+        {"when": {"down": "dogs", "count": 2}, "message": "m", "fighters": []},
+        3,
+    ]
+    assert E.wave_lines(data) == [
+        'players enter [1, 1, 2, 2]: wolf, cop.json  "Sirens."',
+        '2 of dogs down: nobody  "m"',
+        "3 (not a wave)",
+    ]
 
 
 # --------------------------------------------------------------------------- party-and-scenario-rating: the scenario
@@ -2341,7 +2539,6 @@ def panel(app) -> str:
     return str(app.main.query_one("#stats", Static).render())
 
 
-@pytest.mark.tui_editor
 def test_the_scenario_level_appears(data, scenario_rating, quick_ratings):
     async def test(app, pilot):
         app.scenario_form.select_scenario(scndoc(app, "Wolves in the Park"))  # no settled(): the worker runs
@@ -2349,18 +2546,18 @@ def test_the_scenario_level_appears(data, scenario_rating, quick_ratings):
         assert level["size"] == 3 and level["low"] <= level["level"] <= level["high"] and level["rungs"]
         assert "for 3" in panel(app) and "Difficulty" in panel(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_scenario_rated_for_a_party(data, scenario_rating, quick_ratings):
     all_fighters(data)
 
     async def test(app, pilot):
         app.scenario_form.select_scenario(scndoc(app, "Dogs in the Alley"))  # no settled(): the rating's worker runs
         app.main.query_one("#scn-ratefor", Input).value = "Aida Grassi, Zoie Ross"
-        d = await until(pilot, lambda: app.scenario_form.rating.shown.get("difficulty"), timeout=90,
-                        what="the difficulty")
+        d = await until(
+            pilot, lambda: app.scenario_form.rating.shown.get("difficulty"), timeout=90, what="the difficulty"
+        )
         assert d["runs"] == 2 and d["band"] in ("trivial", "easy", "hard", "deadly")  # the first batch
         names = [f["name"] for f in d["fighters"]]
         assert names[:2] == ["Aida Grassi", "Zoie Ross"] and {"Guard dog 1", "Guard dog 2", "Guard dog 3"} <= set(names)
@@ -2368,10 +2565,9 @@ def test_a_scenario_rated_for_a_party(data, scenario_rating, quick_ratings):
         assert "For Aida Grassi, Zoie Ross" in text and "Guard dog 1" in text and d["band"] in text
         assert "rate for" not in json.dumps(app.scenario.data).lower()  # not saved in the scenario
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_rated_for_nobody_by_that_name(data, scenario_rating, quick_ratings, monkeypatch):
     from fights.engine import difficulty as DF
 
@@ -2383,7 +2579,7 @@ def test_rated_for_nobody_by_that_name(data, scenario_rating, quick_ratings, mon
         await until(pilot, lambda: "Rate for: no fighter named Nobody Atall" in panel(app), timeout=30)
         assert app.scenario_form.rating.shown.get("difficulty") is None
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_creatures_pack(data, rating, quick_ratings):
