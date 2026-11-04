@@ -1,6 +1,6 @@
 // The map's cell grid: a whole map taken, patches applied cell by cell.
 import { describe, expect, it } from "vitest";
-import { BLOCKS, CellGrid, MapCanvas, SHADES, dotSize, shadeLit } from "../src/grid";
+import { BLOCKS, CellGrid, LINES, MapCanvas, SHADES, dotSize, lineWidth, shadeLit } from "../src/grid";
 import type { Cell } from "../src/protocol";
 
 const floor: Cell = ["· ", "#3e444a", "#1d1d1d", 0];
@@ -82,5 +82,46 @@ describe("shades dotted as Windows Terminal dots them", () => {
   it("a dot is a device pixel at the usual sizes, more on a big cell", () => {
     expect(dotSize(9.85, 19.7)).toBe(1);
     expect(dotSize(24.6, 49.2)).toBe(2);
+  });
+});
+
+describe("box-drawing lines as rectangles (walls, a joined counter)", () => {
+  function drawn(cells: [number, number, string][]) {
+    const fills: number[][] = [];
+    const ctx = {
+      fillStyle: "",
+      globalAlpha: 1,
+      fillRect(x: number, y: number, w: number, h: number) {
+        if (this.fillStyle === "#ffffff") fills.push([x, y, x + w, y + h]);
+      },
+      drawImage() {
+        throw new Error("a line is no font glyph");
+      },
+    };
+    const mc = new MapCanvas({ getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement);
+    mc.setup({ cw: 9.85, lh: 19.7, ascent: 15, dpr: 1.25, font: "Fira Code", fontSize: 16 }, 20, 4, [0, 0], "#000000", 2);
+    for (const [x, y, g] of cells) mc.drawCell(x, y, [g, "#ffffff", "#000000", 0]);
+    return fills;
+  }
+  it("every box character the tilesets use is drawn", () => {
+    for (const c of "─━│┃┌┏┐┓└┗┘┛├┣┤┫┬┳┴┻┼╋═║╔╗╚╝╠╣╤╦╩╫╬") expect(LINES[c], c).toBeDefined();
+  });
+  it("a wall's ══ over two cells: two unbroken lines, at the same height in each", () => {
+    const f = drawn([[1, 1, "══"], [2, 1, "══"]]);
+    expect(f.length).toBe(8); // two lines a character, four characters
+    const rows = [...new Set(f.map((r) => `${r[1]},${r[3]}`))];
+    expect(rows.length).toBe(2); // two heights only: the lines carry on
+    for (const row of rows) {
+      const segs = f.filter((r) => `${r[1]},${r[3]}` === row).sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < segs.length; i++) expect(segs[i][0]).toBe(segs[i - 1][2]); // each starts where the last ends
+    }
+  });
+  it("a heavy ┏: twice the light width, its corner closed", () => {
+    const light = lineWidth(9.85 * 1.25);
+    const [h, v] = drawn([[1, 1, "┏ "]]);
+    expect(h[3] - h[1]).toBe(2 * light);
+    expect(v[2] - v[0]).toBe(2 * light);
+    expect(h[0]).toBe(v[0]); // the horizontal starts at the vertical's outer edge
+    expect(v[1]).toBe(h[1]); // the vertical starts at the horizontal's top
   });
 });

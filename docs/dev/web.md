@@ -248,6 +248,10 @@ the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
   Terminal's renderer draws them (grid.ts's SHADES, shadeLit(), dotSize()): a pattern anchored at the canvas's
   corner, not the cell's, so rows carry on one diagonal lattice and cells meet with no seam (the font's dots lined
   up in columns and showed a seam; flat fills lost the dots).
+- The map's box-drawing lines (walls' `══`, a joined counter's heavy `┏━┳━┓`) are rectangles too (grid.ts's LINES,
+  lineWidth()), as Windows Terminal's builtin glyphs: a light line round(width / 6) device pixels, heavy twice that, a
+  double two light lines a light width either side of the centre, reaching the character's edges so neighbours join
+  (the font's lines left a mark where two characters met). A character not in LINES is the font's.
 - An option of two lines (Resume's runs) is a flex item of a scrolling column: unless it is `flex: 0 0 auto` the
   browser shrinks every option to its one line's minimum and the lines overlap.
 - A `play` lasts only while nothing redraws the map whole: the Map component draws again only when its cells, offset,
