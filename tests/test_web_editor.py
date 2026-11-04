@@ -274,10 +274,14 @@ def test_the_editors_rows(tmp_path):
     rows = {tuple(line.split()[:2]) for line in out.stdout.splitlines() if "median" in line}
     for step in ("startup", "tree_down", "typed", "section", "sheet", "tab"):
         assert ("editor_textual", step) in rows and ("editor_server", step) in rows, (step, out.stdout)
+    for step in ("open_alley", "painter_key", "stroke", "outline", "tile_key"):  # "The painter's rows"
+        assert ("maps_textual", step) in rows and ("maps_server", step) in rows, (step, out.stdout)
     if not any(side == "editor_browser" for side, _ in rows):
         pytest.skip("no Chromium: the browser's rows weren't measured")
     for step in ("startup", "tree_key", "typed", "section", "tab_key"):
         assert ("editor_browser", step) in rows, (step, out.stdout)
+    for step in ("painter_key", "stroke", "outline", "tile_key"):
+        assert ("maps_browser", step) in rows, (step, out.stdout)
 
 
 @pytest.mark.web

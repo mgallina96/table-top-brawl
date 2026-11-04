@@ -342,8 +342,15 @@ class Presenter:
         return bool(news)
 
     def size_ids(self) -> set[str]:
-        """The ids of the view's components that report their size (a host lays out for them only)."""
-        return {c.id for c in K.walk(self.view()) if c.id is not None and K.reports_size(c)}
+        """The ids of the view's components that report their size (a host lays out for them only; kept per view)."""
+        root = self.view()
+        kept = self.__dict__.get("_size_ids")
+        if kept is None or kept[0] is not root:
+            kept = self.__dict__["_size_ids"] = (
+                root,
+                {c.id for c in K.walk(root) if c.id is not None and K.reports_size(c)},
+            )
+        return kept[1]
 
     def scroll_to(self, cid: str, *, top: bool = False) -> None:
         """Scroll component `cid` into view in its scroll pane (`top`: at the pane's top), through the context."""

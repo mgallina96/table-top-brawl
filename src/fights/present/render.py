@@ -428,13 +428,35 @@ def css_named(style: Style) -> Style:
     return style + Style(color=fg, bgcolor=bg)
 
 
+TEXT_CELLS: dict[tuple, list[Cell]] = {}  # text_cells()'s answers (a frame draws the same lines again and again)
+TEXT_CELLS_SIZE = 4096
+
+
 def text_cells(
     text: Text, look: Look, width: int | None = None, align: str = "left", *, css_base: bool = False
 ) -> list[Cell]:
     """One line of Rich text as cells in `look` (padded with blanks in `look` to `width`, aligned).
 
-    `css_base`: the text's own style is read as a Static reads it (its colour names CSS's, css_named()).
+    `css_base`: the text's own style is read as a Static reads it (its colour names CSS's, css_named()). The answer
+    is kept by the text's plain, spans and style with the look and the width: a new list each time (callers write
+    into it).
     """
+    try:
+        key = (text.plain, tuple(text.spans), text.style, look, width, align, css_base)
+        hit = TEXT_CELLS.get(key)
+    except TypeError:  # a style that doesn't hash
+        return _text_cells(text, look, width, align, css_base=css_base)
+    if hit is None:
+        if len(TEXT_CELLS) >= TEXT_CELLS_SIZE:
+            TEXT_CELLS.clear()
+        hit = TEXT_CELLS[key] = _text_cells(text, look, width, align, css_base=css_base)
+    return list(hit)
+
+
+def _text_cells(
+    text: Text, look: Look, width: int | None = None, align: str = "left", *, css_base: bool = False
+) -> list[Cell]:
+    """text_cells() without the cache."""
     out: list[Cell] = []
     plain = text.plain
     styles: list[Style | None] = [None] * len(plain)

@@ -287,3 +287,8 @@ start menu against Textual's); `?cols=&rows=` in the address fixes the size in c
   skip when none starts.
 - Headless Textual timings from `pilot.press()` plus `settled()` include the polling's sleeps: the benchmark ends a
   sample at the screen's last write (App._display(), hooked).
+- The map side on the presenter (web-editor-maps): every frame drew the whole screen again, so the painter's cursor
+  spent most of its time turning the same Rich lines into cells; `render.text_cells()` keeps its answers (by the
+  text's plain, spans and style, the look and the width; a new list each time) and a presenter keeps its
+  size-reporting ids per view (`size_ids()`): the cursor's host share went from 26 / 40 ms (median / p95) to about
+  16 / 25.

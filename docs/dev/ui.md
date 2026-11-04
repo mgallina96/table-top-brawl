@@ -114,8 +114,10 @@ A **panel** is a focusable widget that is more than one control; the controls (`
 - **`EditorApp` is a shell over the editor presenter** (`web-editor-records`, part 5): a `PresenterApp` whose default
   screen is the editor presenter's (`get_default_screen()`, so `app.query()` and `screen_stack[0]` find it as they
   found the old screen). The record half (the tree, the action, sheet, creature and object forms, the JSON tab, the
-  checks, the figures, the folders' tools) is the presenter's, drawn by the adapter; the map-side forms (`MapForm`,
-  `ScenarioForm`, `TilesetForm`, `TournamentForm`, `CampaignForm`, `WorldForm`) are `Native` slots in `#forms`,
+  checks, the figures, the folders' tools) and the map and tileset forms (`web-editor-maps`: `MapArea` and
+  `TilesetArea` in `fights.present.editor`, the painter an area over `MapState`, their dialogs drawn from the
+  presenter by `app.dialog()`'s fallback) are the presenter's, drawn by the adapter; the native forms left for wave
+  7b (`ScenarioForm`, `TournamentForm`, `CampaignForm`, `WorldForm`) are `Native` slots in `#forms`,
   made in `get_default_screen()` and never remounted. The app is the presenter's `native` (EditorPresenter's
   docstring lists the calls: `open(kind, doc)`, `verb()`, `export()`, `dialog()`, `lint_hooks()`, ...) and the native
   forms reach the shared parts through hooks on the app: `show_form()` (instead of setting `#forms`),
@@ -126,8 +128,13 @@ A **panel** is a focusable widget that is more than one control; the controls (`
   presenter's. The old widget-side names the native forms and the map side's tests read stay as views over the
   adapter's widgets (`app.rows`, `app.char_rows`, `app.step_lists`, `app.groups`, `app.maps_node`, an owner's
   `nodes` and a doc's `node` synced after each redraw from the adapter's tree, `app.records` and `app.object_form`
-  as calls on the presenter and the model); `tests/editor_harness.py`'s `HarnessEditor` borrows the same views for
-  the record half's tests on the harness. The old record-half widgets (the record forms and their logic, the
+  as calls on the presenter and the model, `app.map_form` and `app.tileset_form` as `MapFormView` and
+  `TilesetFormView` over the areas: `painter()`, `panel()`, `level_bar()`, `select_map()`, `tile_list`); the drawing
+  tileset and the map and tileset lints are the model's (`drawing_tileset()`, `map_problems()`,
+  `tileset_problems()`: `blocking_errors()` needs no hook for them). `tests/editor_harness.py`'s `HarnessEditor`
+  borrows the same views for the record half's and the map side's tests on the harness. `ui/editor/maps.py` keeps
+  `FittedMap` (the native placers' widget) and two helpers, `legend.py`, `tiles.py` and `layers.py` only
+  re-export. The old record-half widgets (the record forms and their logic, the
   right column, the tree pane, the middle column, the object form) are gone; `ui/editor/records.py`, `objects.py` and `tree.py` keep only the
   re-exported names, the rating's resource tracker and the tree's tables, `ui/editor/panes.py` the panel keys. A new
   feature goes into the presenter, not these views.
@@ -148,7 +155,8 @@ A **panel** is a focusable widget that is more than one control; the controls (`
   setting is activated again so the engine's layers see it. Only the base setting (or a flat root) mirrors.
 - **Undo in the editor** is per document: maps keep snapshots of the editable keys, scenarios, tournaments and tilesets snapshot the whole record, and `saved` is the record as on disk, so undoing back to it clears the unsaved mark.
 - **New, Copy, Delete** go through one dispatch on the kind of the node last highlighted or the record last opened; names are unique in any case, files are new uuid4 names, and a delete asks first.
-- **The map painter** is a `MapView` subclass that never draws fighters; shapes use Bresenham lines, the first press sets an anchor. A levelled map is painted from the whole levelled grid, and the scenario placer converts cells with the engine's `to_cell` / `zone_to_cells`, so a level the map lacks is None, not an error.
+- **The map painter** is a `kit.Map` with its owner's keys (`MapArea.PAINTER_BINDINGS`) that never draws
+  fighters, its overlays `paint_text()` over `map_text()`; shapes use Bresenham lines, the first press sets an anchor. A levelled map is painted from the whole levelled grid, and the scenario placer converts cells with the engine's `to_cell` / `zone_to_cells`, so a level the map lacks is None, not an error.
 - **The world placer** (`WorldPlacer`, `ui/editor/world_placer.py`) follows the scenario placer's pattern: the form fills it and answers its keys (`placer_key()`, `placer_zone()`, `placer_select()`), the placer knows nothing of the world file, and zone marking (two Enters or a drag, Esc) lives in the placer. The picker and the placer number a map's things through the same `Mark` list (`marks_on()`, `mark_numbers()`), so a number on the map, a row of the list and a picker's label always agree. The selection is by ids (`("entry", id)`, `("road", id, end)`, ...), never list indices: an edit that removes or reorders a list can't leave the details on the wrong thing, a stale selection becomes none (`valid_selection()`), and a field that renames the selected thing must move the selection to the new id before its `edit()` runs (the change finds the record by the old id it captured). Delete takes an entry off the map but keeps its place or map, unplaced: places are what NPC homes, arcs and dialogue effects name, and deleting a way down must never delete a subtree of maps; `remove place` is the explicit removal. Making a thing (`p`, `m`, `r`, `g`) is a small state machine (`making`, then the pickers in turn) whose last step applies one `edit()`, so the undo history and the lint see one change.
 - **Workers.** Stats and rating run in workers; their results land back on the UI thread; a result for a record no longer selected must be dropped, not shown.
 
