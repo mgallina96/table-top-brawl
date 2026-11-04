@@ -134,7 +134,7 @@ def browser_shot(session, size: tuple[int, int], path: Path) -> None:
         )
         probe.close()
         page = browser.new_page(viewport={"width": round(size[0] * cw), "height": round(size[1] * lh)})
-        page.goto(url + f"?cols={size[0]}&rows={size[1]}")
+        page.goto(url + f"?cols={size[0]}&rows={size[1]}&contrast=0")
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
         page.wait_for_timeout(400)  # the sizes the page reports, and the answer to them
         page.screenshot(path=str(path))

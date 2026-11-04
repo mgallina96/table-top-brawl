@@ -1,7 +1,7 @@
 <script lang="ts">
   // The footer: each key in bold in the key colour then what it does (a click runs its binding), the command
   // palette's key on the right.
-  import { hex, over, parse } from "../colour";
+  import { hex, inkOn, over, parse } from "../colour";
   import { box as layoutBox, rulesOf } from "../style";
   import Frame from "./Frame.svelte";
   import type { KitProps } from "./props";
@@ -10,9 +10,9 @@
 
   const n = $derived(box.n);
   const b = $derived(layoutBox(rulesOf(n, { focus: false, within: false }), parent, ink, "footer"));
-  const keyColour = $derived(hex(over(b.ink.bg, parse("$footer-key-foreground")!)));
-  const descColour = $derived(hex(over(b.ink.bg, parse("$footer-description-foreground")!)));
-  const barColour = $derived(hex(over(b.ink.bg, parse("$foreground 20%")!)));
+  const keyColour = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse("$footer-key-foreground")!)));
+  const descColour = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse("$footer-description-foreground")!)));
+  const barColour = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse("$foreground 20%")!)));
   const keys = $derived((n.keys as [string, string, string][]) ?? []);
 </script>
 

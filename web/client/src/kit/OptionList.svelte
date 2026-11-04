@@ -2,7 +2,7 @@
   // An option or selection list: its options' lines (a selection list's ticked boxes before them), the highlighted
   // one in the block cursor's look (focused) or the blurred one, a disabled one muted, the hovered one by CSS; the
   // highlight kept in view when it moves (the wheel scrolls without moving it).
-  import { hex, over, parse, textStyle } from "../colour";
+  import { hex, inkOn, over, parse, textStyle } from "../colour";
   import type { OptionData } from "../protocol";
   import { reveal } from "../reveal";
   import { ui } from "../store.svelte";
@@ -63,7 +63,7 @@
       class:-off={!!disabled}
       data-opt={i}
       data-tip={tip ?? undefined}
-      style={on ? `background-color:${hex(lit.ink.bg)};color:${hex(lit.ink.fg)}` : disabled ? `color:${hex(muted.fg)}` : ""}
+      style={on ? `background-color:${hex(lit.ink.bg)};color:${inkOn(lit.ink.bg, lit.ink.fg)}` : disabled ? `color:${inkOn(muted.bg, muted.fg)}` : ""}
     >
       {#if selection}<span class="tick" style={ticked.has(oid) ? "font-weight:700" : "font-weight:400"}
           >{ticked.has(oid) ? "[x]" : "[ ]"}&nbsp;</span

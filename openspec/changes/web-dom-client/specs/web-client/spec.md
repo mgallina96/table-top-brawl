@@ -77,12 +77,21 @@ and its `parts` to its parts' elements.
 The client SHALL draw spans and components in the theme's colours (`theme.css`, Textual's `textual-dark`): a `dim`
 span blended 66% of the way from the background beneath it, a `reverse` span with its colours swapped, an `auto`
 colour as Textual's contrast rule picks it from the background, a tint mixed over the background, and a modal
-screen's backdrop `$background` at 60% over the screens beneath.
+screen's backdrop `$background` at 60% over the screens beneath. Every foreground it draws (text, a span, a
+border, a map's glyph) SHALL then be made legible on the opaque background beneath it as Windows Terminal's
+`adjustIndistinguishableColors: always` makes it (ColorFix::GetPerceivableColor(): a colour under an Oklab distance
+of 0.5 from its background moved by lightness to that distance); `?contrast=0` in the address draws Textual's own
+colours.
 
 #### Scenario: Dim on a panel
 
-- **WHEN** a dim span of `#e0e0e0` is drawn inside a pane whose background is `$panel`
+- **WHEN** a dim span of `#e0e0e0` is drawn inside a pane whose background is `$panel`, with `?contrast=0`
 - **THEN** its computed colour is `#e0e0e0` mixed 66% with `$panel`'s value
+
+#### Scenario: Legible as Windows Terminal draws it
+
+- **WHEN** the same span is drawn without `?contrast=0`
+- **THEN** its computed colour is that mix lifted to an Oklab distance of 0.5 from `$panel` (`#babec1`)
 
 ### Requirement: Focus mirrored, keys to the router
 

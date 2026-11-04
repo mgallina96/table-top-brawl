@@ -205,7 +205,7 @@ def chromium():
 def page_of(chromium, url: str, size: tuple[int, int] = SIZE, *, width: int = 1600, height: int = 900):
     """A page of the server at `size` in cells, once its first view is painted."""
     page = chromium.new_page(viewport={"width": width, "height": height})
-    page.goto(url + f"?cols={size[0]}&rows={size[1]}")
+    page.goto(url + f"?cols={size[0]}&rows={size[1]}&contrast=0")
     page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
     return page
 
@@ -284,6 +284,20 @@ def test_a_round_border_keeps_its_cells(chromium):
     assert float(got["radius"].removesuffix("px")) > 0
     assert got["title"] == " Title (k) " and abs(got["left"] - 2 * cw) < 1  # noqa: PLR2004  the corner, a line
     assert hex_of(got["dim"]) == "#a0a3a6"  # spans.blend("#242f38", "#e0e0e0", 0.66), as Textual's dim
+
+
+@pytest.mark.web
+def test_legible_as_windows_terminal_draws_it(chromium, tmp_path):
+    """Without `?contrast=0` a foreground too close to its background is moved as Windows Terminal's
+    adjustIndistinguishableColors moves it: the dim span on the panel lighter, the far-off white title as it is."""
+    from web_browser import serving
+
+    with serving(SV.Server(lambda: One(Boxed())).app()) as url:
+        page = chromium.new_page(viewport={"width": 800, "height": 400})
+        page.goto(url + "?cols=40&rows=10")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        dim = page.evaluate("getComputedStyle(document.querySelector('[data-id=dimtext] .ln span')).color")
+    assert hex_of(dim) == "#babec1"  # #a0a3a6 on #242f38, lifted to an Oklab distance of 0.5
 
 
 @pytest.mark.web

@@ -4,7 +4,7 @@
 // focus within, a button's variant): rulesOf(). box() turns them into the CSS of the component's element (its
 // size, margin, background, the border's cells as padding) and of its content element (its layout, alignment and
 // scrolling), with the colours composed as Textual composes them (colour.ts) over the background beneath (the ink).
-import { contrast, hex, over, parse, textStyle, type Colour, type TextStyle } from "./colour";
+import { contrast, hex, inkOn, over, parse, textStyle, type Colour, type TextStyle } from "./colour";
 
 export type Rules = Record<string, string>;
 
@@ -339,7 +339,7 @@ export function box(rules: Rules, parent: Parent, above: Ink, kind = "", grow = 
   const inner: string[] = [];
   const { ink, bg } = inkOf(rules, above);
   const own = edges(rules, ink.fg);
-  outer.push(`color:${hex(ink.fg)}`);
+  outer.push(`color:${inkOn(ink.bg, ink.fg)}`);
   const bgCss = kind === "modal" && bg ? hex(parse(rules.background)!) : bg; // a dialog's backdrop: over what is beneath
   // sizes: the main axis of the parent's layout shares fractions, the cross axis stretches a fraction or no size
   const horizontal = parent.layout === "horizontal" || parent.layout === "dock-left" || parent.layout === "dock-right";

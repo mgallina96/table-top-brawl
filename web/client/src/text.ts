@@ -1,7 +1,7 @@
 // Rich text in the DOM: a span's CSS from its own style and the ink it is drawn in (the element's colours and text
 // style), composed as Textual composes them: an unset colour is the element's, `dim` blends the foreground 66% of
 // the way from the background beneath, `reverse` (the span's or the element's) swaps the two.
-import { dim, hex, over, parse, type TextStyle } from "./colour";
+import { dim, hex, inkOn, over, parse, type TextStyle } from "./colour";
 import type { Line, SpanStyle } from "./protocol";
 import type { Ink } from "./style";
 
@@ -14,7 +14,7 @@ export function spanCss(st: SpanStyle, ink: Ink, look: TextStyle = {}): string {
   const reverse = !!st.r !== !!look.reverse;
   if (reverse) [fg, bg] = [bg, fg];
   const out: string[] = [];
-  if (fg !== ink.fg || reverse) out.push(`color:${hex(fg)}`);
+  if (fg !== ink.fg || reverse || st.bg) out.push(`color:${inkOn(bg, fg)}`);
   if (st.bg || reverse) out.push(`background-color:${hex(bg)}`);
   if (st.b || look.bold) out.push("font-weight:700");
   if (st.i || look.italic) out.push("font-style:italic");

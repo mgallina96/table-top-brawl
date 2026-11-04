@@ -3,7 +3,7 @@
   // server's; a soft-wrapped one wraps at the box's width less a cell.
   import { untrack } from "svelte";
   import { CodeRegion } from "../code";
-  import { hex, over, parse } from "../colour";
+  import { hex, inkOn, over, parse } from "../colour";
   import { send } from "../net";
   import { cellsOf } from "../sizes";
   import { ui } from "../store.svelte";
@@ -28,7 +28,7 @@
     version: (n.v as number) ?? 0,
     focus: (focus ? 1 : 0) as 0 | 1,
     keep: (n.keep as string[]) ?? ["escape"],
-    fg: hex(b.ink.fg),
+    fg: inkOn(b.ink.bg, b.ink.fg),
     bg: hex(b.ink.bg),
     line: hex(over(b.ink.bg, parse("$boost")!)),
     ...(n.wrap ? { wrap: Math.max(1, columns - 1) } : {}),

@@ -1,7 +1,7 @@
 <script lang="ts">
   // A tick box (the editor's Tick): `[x]` / `[ ]` in the button part's look, then ` label ` in the label's (the
   // block cursor's while focused); the parts' styles over them.
-  import { hex, over, parse, textStyle } from "../colour";
+  import { hex, inkOn, over, parse, textStyle } from "../colour";
   import { ui } from "../store.svelte";
   import { box as layoutBox, inkOf, rulesOf } from "../style";
   import { spanCss } from "../text";
@@ -39,7 +39,7 @@
 
 <Frame {b} id={n.id} kind="checkbox" cls={n.cls ?? ""} click tip={n.tip}>
   <div class="ln nw el">
-    <span style="color:{hex(button.fg)};background-color:{hex(button.bg)}">{on ? "[x]" : "[ ]"}</span><span
+    <span style="color:{inkOn(button.bg, button.fg)};background-color:{hex(button.bg)}">{on ? "[x]" : "[ ]"}</span><span
       style="{spanCss({}, label, labelLook)};background-color:{hex(label.bg)}">{` ${n.label} `}</span>
   </div>
 </Frame>

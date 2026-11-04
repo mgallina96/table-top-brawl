@@ -1,7 +1,7 @@
 <script lang="ts">
   // Tabbed content: the tab bar (each label padded a cell each side, the active one lit, the block cursor's look
   // while focused; a click on a tab moves there) with its underline, then the active pane's components.
-  import { hex, over, parse, textStyle } from "../colour";
+  import { hex, inkOn, over, parse, textStyle } from "../colour";
   import { ui } from "../store.svelte";
   import { box as layoutBox, collapses, DEFAULTS, grows, kindOf, rulesOf, type Parent, type Styled } from "../style";
   import { spanCss, width } from "../text";
@@ -32,8 +32,8 @@
     }
     return [0, 0];
   });
-  const dim = $derived(hex(over(b.ink.bg, parse(focus ? "$foreground 30%" : "$foreground 10%")!)));
-  const bar = $derived(hex(over(b.ink.bg, parse("$block-cursor-background")!)));
+  const dim = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse(focus ? "$foreground 30%" : "$foreground 10%")!)));
+  const bar = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse("$block-cursor-background")!)));
   const kp: Parent = { layout: "vertical", cross: "flex-start" };
   const margins = $derived(collapses(box.kids.map((c) => ({ ...DEFAULTS[kindOf(c.n)], ...(c.n.style ?? {}) })), "vertical"));
 </script>
@@ -46,7 +46,7 @@
           data-opt={pid}
           style={pid === active && focus
             ? spanCss({}, lit, look) + `;background-color:${hex(lit.bg)}`
-            : `color:${hex(over(b.ink.bg, parse(pid === active ? "$foreground" : "$foreground 50%")!))}`}>{` ${label} `}</span
+            : `color:${inkOn(b.ink.bg, over(b.ink.bg, parse(pid === active ? "$foreground" : "$foreground 50%")!))}`}>{` ${label} `}</span
         >{/each}
     </div>
     <div class="uline" style="--dim:{dim}"><span style="left:calc({span[0]} * var(--cell));width:calc({span[1]} * var(--cell));background:{bar}"></span></div>

@@ -5,7 +5,7 @@
 // each side (the widget's background stopping three quarters into the side cells), `thick` whole cells at the sides
 // and half lines at the top and bottom, `outer` half cells, `hkey` an eighth at the top and the bottom, `vkey` an
 // eighth at each side; `blank` takes its cells and draws nothing.
-import { hex, over, type Colour } from "./colour";
+import { hex, inkOn, over, type Colour } from "./colour";
 import type { Edge, Edges } from "./style";
 
 const LINE_KINDS: Record<string, [string, number]> = {
@@ -31,7 +31,7 @@ export interface Drawn {
 const half = (unit: string) => `calc(var(${unit}) / 2)`;
 
 function colourOf(e: Edge, bg: Colour): string {
-  return e ? hex(over(bg, e.colour)) : "transparent";
+  return e ? inkOn(bg, over(bg, e.colour)) : "transparent";
 }
 
 /** The pieces drawing `edges` on a box whose opaque background is `bg` (its CSS: `bgCss`). */

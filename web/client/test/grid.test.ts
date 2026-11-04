@@ -1,6 +1,6 @@
 // The map's cell grid: a whole map taken, patches applied cell by cell.
 import { describe, expect, it } from "vitest";
-import { CellGrid } from "../src/grid";
+import { BLOCKS, CellGrid, MapCanvas } from "../src/grid";
 import type { Cell } from "../src/protocol";
 
 const floor: Cell = ["· ", "#3e444a", "#1d1d1d", 0];
@@ -30,5 +30,40 @@ describe("the cell grid", () => {
     expect(changed).toEqual([[1, 0, "Ai", "#1d3a4f", "#56b4e9", 1]]);
     expect(grid.at(1, 0)).toEqual(["Ai", "#1d3a4f", "#56b4e9", 1]);
     expect(grid.at(1, 1)).toEqual(wall);
+  });
+});
+
+describe("block elements as rectangles (no seam between cells or rows)", () => {
+  it("the table: halves, eighths, shades, quadrants", () => {
+    expect(BLOCKS["▄"]).toEqual([[0, 0.5, 1, 1, 1]]);
+    expect(BLOCKS["▉"]).toEqual([[0, 0, 7 / 8, 1, 1]]);
+    expect(BLOCKS["▏"]).toEqual([[0, 0, 1 / 8, 1, 1]]);
+    expect(BLOCKS["▒"]![0][4]).toBe(0.5);
+    expect(BLOCKS["▟"]!.length).toBe(3);
+  });
+  it("a sofa's ▄▄ fills the lower half of the cell edge to edge, to the line's bottom", () => {
+    const fills: { style: string; rect: number[] }[] = [];
+    const ctx = {
+      fillStyle: "",
+      globalAlpha: 1,
+      fillRect(x: number, y: number, w: number, h: number) {
+        fills.push({ style: this.fillStyle, rect: [x, y, x + w, y + h] });
+      },
+      drawImage() {
+        throw new Error("a block is no font glyph");
+      },
+    };
+    const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
+    const mc = new MapCanvas(canvas);
+    const m = { cw: 9.85, lh: 19.7, ascent: 15, dpr: 1.25, font: "Fira Code", fontSize: 16 };
+    mc.setup(m, 10, 3, [0, 0], "#000000", 2);
+    mc.drawCell(1, 1, ["▄▄", "#ffffff", "#000000", 0]);
+    const ink = fills.filter((f) => f.style === "#ffffff").map((f) => f.rect);
+    const [cellBg] = fills.filter((f) => f.style === "#000000").map((f) => f.rect);
+    expect(ink.length).toBe(2);
+    expect(ink[0][0]).toBe(cellBg[0]); // from the cell's left edge
+    expect(ink[0][2]).toBe(ink[1][0]); // the two characters meet
+    expect(ink[1][2]).toBe(cellBg[2]); // to its right edge
+    expect(ink[0][3]).toBe(cellBg[3]); // down to the line's bottom
   });
 });

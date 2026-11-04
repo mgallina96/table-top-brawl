@@ -83,6 +83,21 @@
     drawAll();
   });
 
+  // a zoom changes the device pixels a cell takes (not always the cells): the canvas drawn again at the new ratio
+  $effect(() => {
+    let ratio = window.devicePixelRatio || 1;
+    const zoomed = () => {
+      const now = window.devicePixelRatio || 1;
+      if (now === ratio) return;
+      ratio = now;
+      metrics.dpr = now;
+      player?.finish();
+      drawAll();
+    };
+    window.addEventListener("resize", zoomed);
+    return () => window.removeEventListener("resize", zoomed);
+  });
+
   $effect(() => {
     if (!inner) return;
     const ro = new ResizeObserver(() => {

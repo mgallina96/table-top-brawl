@@ -1,7 +1,7 @@
 // The style subset as CSS (style.ts, design D3): one case per key of the kit's STYLE_KEYS, the colours composed as
 // Textual composes them (colour.ts), a dim span over a panel (text.ts), the patch applied to the store's tree.
-import { describe, expect, it } from "vitest";
-import { dim, hex, over, parse } from "../src/colour";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dim, hex, inkHex, inkOn, over, parse, perceivable, setContrast } from "../src/colour";
 import { box, childParent, collapses, edges, PANE_FOCUS_BORDER, PANE_STYLE, rulesOf, SCROLLBAR_SIZE, size } from "../src/style";
 import { spanCss, suggested, treeLines } from "../src/text";
 
@@ -125,6 +125,8 @@ describe("the pseudo-classes and the hosts' rules", () => {
 });
 
 describe("Dim on a panel (the web-client scenario)", () => {
+  beforeAll(() => setContrast(false)); // Textual's own colours
+  afterAll(() => setContrast(true));
   it("a dim span of #e0e0e0 on $panel is #e0e0e0 mixed 66% with the panel", () => {
     const ink = { fg: parse("#e0e0e0")!, bg: parse("$panel")! };
     const want = hex(dim(parse("$panel")!, parse("#e0e0e0")!));
@@ -148,5 +150,27 @@ describe("the editor's helpers", () => {
       ["b", "├── ", ""],
       ["c", "└── ", ""],
     ]);
+  });
+});
+
+describe("Legible as Windows Terminal draws it (adjustIndistinguishableColors: always)", () => {
+  const BG = parse("#121212")!;
+  it("a colour too close to the background is moved by lightness, as ColorFix::GetPerceivableColor()", () => {
+    expect(hex(perceivable(parse("#004578")!, BG))).toBe("#5f9ad4"); // $secondary: the panes' borders
+    expect(hex(perceivable(parse("#0178D4")!, BG))).toBe("#3193f1"); // $primary
+    expect(hex(perceivable(parse("#625e4c")!, BG))).toBe("#9d9986"); // MONOKAI's bright black
+  });
+  it("a colour far enough, or the background itself, stays", () => {
+    expect(hex(perceivable(parse("#e0e0e0")!, BG))).toBe("#e0e0e0");
+    expect(hex(perceivable(parse("#f4005f")!, BG))).toBe("#f4005f");
+    expect(hex(perceivable(BG, BG))).toBe("#121212");
+  });
+  it("inkOn() and inkHex() adjust unless switched off (?contrast=0)", () => {
+    expect(inkOn(BG, parse("#004578")!)).toBe("#5f9ad4");
+    expect(inkHex("#004578", "#121212")).toBe("#5f9ad4");
+    setContrast(false);
+    expect(inkOn(BG, parse("#004578")!)).toBe("#004578");
+    expect(inkHex("#004578", "#121212")).toBe("#004578");
+    setContrast(true);
   });
 });

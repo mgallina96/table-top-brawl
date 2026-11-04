@@ -2,7 +2,7 @@
   // A text field: a real <input> the browser edits (typing, the caret, selection, paste, undo), each change sent
   // as `input` with the version it edited; a value the presenter set (a new version) replaces it. A suggestion's
   // rest shows dim after the value while the caret is at its end; `right` there takes it (Textual's suggester).
-  import { hex, over, parse } from "../colour";
+  import { hex, inkOn, over, parse } from "../colour";
   import { send } from "../net";
   import { ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
@@ -16,8 +16,8 @@
   const focus = $derived(ui.focus === n.id);
   const rules = $derived(rulesOf(n, { focus, within: focus }));
   const b = $derived(layoutBox(rules, { ...parent, collapse }, ink, "input"));
-  const ph = $derived(hex(over(b.ink.bg, parse(n.parts?.placeholder?.color ?? "$text-disabled")!)));
-  const sugColour = $derived(hex(over(b.ink.bg, parse("$text-disabled")!)));
+  const ph = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse(n.parts?.placeholder?.color ?? "$text-disabled")!)));
+  const sugColour = $derived(inkOn(b.ink.bg, over(b.ink.bg, parse("$text-disabled")!)));
 
   let field: HTMLInputElement | undefined = $state();
   let version = -1;
@@ -83,7 +83,7 @@
       maxlength={(n.ml as number) || undefined}
       placeholder={(n.ph as string) ?? ""}
       data-field={n.id}
-      style="color:{hex(b.ink.fg)};--ph:{ph}"
+      style="color:{inkOn(b.ink.bg, b.ink.fg)};--ph:{ph}"
       oninput={edited}
       onkeydown={onKey}
       onkeyup={caret}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // A choice: its current value (the prompt muted while blank) with `▼`, and, open, its overlay list under it (the
   // prompt first, dim; the highlight the presenter holds), drawn over the screen as Textual's overlay is.
-  import { hex, over, parse } from "../colour";
+  import { hex, inkOn, over, parse } from "../colour";
   import { ui } from "../store.svelte";
   import { box as layoutBox, COMPACT_CURRENT, inkOf, PARTS, rulesOf, TINT, type Rules } from "../style";
   import { spanCss } from "../text";
@@ -53,7 +53,7 @@
 
 <Frame {b} id={n.id} kind="select" cls={n.cls ?? ""} tip={n.tip}>
   <Frame b={cur} id={n.id} kind="selcur" part click bind:el={current} innerExtra=";flex-direction:row">
-    <span class="sellabel ln nw el" style="color:{hex(labelInk.fg)}">{n.label}</span><span class="selarrow" style="color:{hex(arrowInk.fg)}"
+    <span class="sellabel ln nw el" style="color:{inkOn(labelInk.bg, labelInk.fg)}">{n.label}</span><span class="selarrow" style="color:{inkOn(arrowInk.bg, arrowInk.fg)}"
       >{open ? "▲" : "▼"}</span
     >
   </Frame>
@@ -61,7 +61,7 @@
     <Frame b={overlay} id={n.id} kind="selover" part click extra=";position:fixed;z-index:20;{place}">
       {#each items as [value, label, prompt], i (value + ":" + i)}
         {@const on = i === n.hl}
-        <div class="opt" class:-hl={on} data-opt={value} style={on ? `background-color:${hex(lit.bg)};color:${hex(lit.fg)};font-weight:700` : ""}>
+        <div class="opt" class:-hl={on} data-opt={value} style={on ? `background-color:${hex(lit.bg)};color:${inkOn(lit.bg, lit.fg)};font-weight:700` : ""}>
           <span style={prompt && !on ? spanCss({ d: 1 }, overlay.ink) : ""}>{label}</span>
         </div>
       {/each}

@@ -135,6 +135,7 @@ button.k {
 /* an option of a list: hovered as Textual's :hover draws it ($block-hover-background over the list) */
 .opt {
   display: flex;
+  flex: 0 0 auto; /* a list longer than its box scrolls: an option of two lines keeps both (no shrinking to one) */
   min-height: var(--line);
 }
 

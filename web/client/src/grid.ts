@@ -1,4 +1,5 @@
 // The map on a canvas, cell by cell: the grid of cells the server sent, patches applied cell by cell, a glyph cache.
+import { inkHex } from "./colour";
 import type { Cell, CellPatch } from "./protocol";
 
 export const CELL_CHARS = 2; // characters per map cell (map_text()); the overview's cells are one
@@ -6,6 +7,40 @@ const BOLD = 1;
 const ITALIC = 2;
 const UNDERLINE = 4;
 const STRIKE = 8;
+
+// The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
+// alpha), drawn exactly to the device pixels as Windows Terminal's builtin glyphs draw them: the font's own don't
+// fill the line (a line is taller than the font), so a sofa's `▄▄` showed a seam between cells and rows.
+type Rect = [number, number, number, number, number];
+const UL: Rect = [0, 0, 0.5, 0.5, 1];
+const UR: Rect = [0.5, 0, 1, 0.5, 1];
+const LL: Rect = [0, 0.5, 0.5, 1, 1];
+const LR: Rect = [0.5, 0.5, 1, 1, 1];
+export const BLOCKS: Record<string, Rect[]> = {
+  "▀": [[0, 0, 1, 0.5, 1]],
+  "█": [[0, 0, 1, 1, 1]],
+  "▐": [[0.5, 0, 1, 1, 1]],
+  "░": [[0, 0, 1, 1, 0.25]],
+  "▒": [[0, 0, 1, 1, 0.5]],
+  "▓": [[0, 0, 1, 1, 0.75]],
+  "▔": [[0, 0, 1, 1 / 8, 1]],
+  "▕": [[7 / 8, 0, 1, 1, 1]],
+  "▖": [LL],
+  "▗": [LR],
+  "▘": [UL],
+  "▙": [UL, LL, LR],
+  "▚": [UL, LR],
+  "▛": [UL, UR, LL],
+  "▜": [UL, UR, LR],
+  "▝": [UR],
+  "▞": [UR, LL],
+  "▟": [UR, LL, LR],
+};
+for (let i = 1; i <= 7; i++) {
+  BLOCKS[String.fromCodePoint(0x2580 + i)] = [[0, 1 - i / 8, 1, 1, 1]]; // ▁..▇: the lower eighths
+  BLOCKS[String.fromCodePoint(0x2588 + i)] = [[0, 0, 1 - i / 8, 1, 1]]; // ▉..▏: the left ones, 7/8 down to 1/8
+}
+const hasBlock = (glyph: string) => Array.from(glyph).some((c) => c in BLOCKS);
 
 /** The map's cells as the server last sent them (rows of cells), patched in place. */
 export class CellGrid {
@@ -102,9 +137,32 @@ export class MapCanvas {
     const y1 = Math.round((line + 1) * m.lh * m.dpr);
     this.ctx.fillStyle = bg;
     this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    if (glyph.trim() || flags & (UNDERLINE | STRIKE)) {
-      this.ctx.drawImage(this.glyph(glyph, fg, flags), x0, y0);
+    const ink = inkHex(fg, bg); // legible on its cell, as the terminal draws it
+    if (hasBlock(glyph)) {
+      Array.from(glyph).forEach((ch, i) => {
+        const cx0 = Math.round((col + i) * m.cw * m.dpr);
+        const cx1 = Math.round((col + i + 1) * m.cw * m.dpr);
+        const rects = BLOCKS[ch];
+        if (rects) this.block(rects, ink, cx0, y0, cx1, y1);
+        else if (ch.trim()) this.ctx.drawImage(this.glyph(ch, ink, flags & ~(UNDERLINE | STRIKE)), cx0, y0);
+      });
+      if (flags & (UNDERLINE | STRIKE)) this.ctx.drawImage(this.glyph(" ", ink, flags & (UNDERLINE | STRIKE)), x0, y0);
+    } else if (glyph.trim() || flags & (UNDERLINE | STRIKE)) {
+      this.ctx.drawImage(this.glyph(glyph, ink, flags), x0, y0);
     }
+  }
+
+  /** A block element's rectangles in `ink` over the character box from (x0, y0) to (x1, y1), in device pixels. */
+  private block(rects: Rect[], ink: string, x0: number, y0: number, x1: number, y1: number): void {
+    const at = (a: number, b: number, f: number) => Math.round(a + (b - a) * f);
+    this.ctx.fillStyle = ink;
+    for (const [l, t, r, b, alpha] of rects) {
+      this.ctx.globalAlpha = alpha;
+      const left = at(x0, x1, l);
+      const top = at(y0, y1, t);
+      this.ctx.fillRect(left, top, at(x0, x1, r) - left, at(y0, y1, b) - top);
+    }
+    this.ctx.globalAlpha = 1;
   }
 
   /** The pre-rendered bitmap of `glyph` in `fg` with `flags` (transparent around it), made once. */

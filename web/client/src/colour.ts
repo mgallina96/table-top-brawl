@@ -130,3 +130,87 @@ export function textStyle(text: string | undefined, depth = 0): TextStyle | null
   }
   return out;
 }
+
+// ------------------------------------------------------------------ Windows Terminal's legible colours
+// Windows Terminal with `adjustIndistinguishableColors: always` moves a foreground too close to its background (an
+// Oklab distance under 0.5) to that distance, by lightness (ColorFix::GetPerceivableColor()): the TUI the player
+// knows shows its text, borders and glyphs so. The client does the same to every foreground it draws (inkOn()),
+// unless the page asks for Textual's own colours (`?contrast=0`, setContrast(false)).
+
+export const MIN_DISTANCE = 0.5; // RenderSettings: GetPerceivableColor(fg, bg, 0.5f * 0.5f)
+
+let adjusting = true;
+const fixed = new Map<string, string>();
+
+/** Whether foregrounds are made legible on their backgrounds (Windows Terminal's "always"). */
+export function setContrast(on: boolean): void {
+  adjusting = on;
+}
+
+const linear = (c: number) => {
+  const v = c / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+};
+const gamma = (v: number) => {
+  const c = Math.max(0, Math.min(1, v));
+  return Math.round((c > 0.0031308 ? 1.055 * c ** (1 / 2.4) - 0.055 : 12.92 * c) * 255);
+};
+
+function oklab(c: Colour): [number, number, number] {
+  const [r, g, b] = [linear(c.r), linear(c.g), linear(c.b)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+function fromOklab([L, A, B]: [number, number, number]): Colour {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return {
+    r: gamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: gamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: gamma(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+    a: 1,
+  };
+}
+
+/** `fore` moved (by lightness, away from `back` the way it already lies) until it is MIN_DISTANCE from `back`. */
+export function perceivable(fore: Colour, back: Colour): Colour {
+  if (fore.r === back.r && fore.g === back.g && fore.b === back.b) return fore;
+  const ref = oklab(back);
+  const c = oklab(fore);
+  const da = (ref[1] - c[1]) ** 2;
+  const db = (ref[2] - c[2]) ** 2;
+  const min = MIN_DISTANCE * MIN_DISTANCE;
+  if ((ref[0] - c[0]) ** 2 + da + db >= min) return fore;
+  let dl = Math.sqrt(min - da - db);
+  if (c[0] < ref[0]) dl = -dl;
+  let l = ref[0] + dl;
+  if (l < 0 || l > 1) l = ref[0] - dl;
+  return fromOklab([l, c[1], c[2]]);
+}
+
+/** The CSS of foreground `fore` drawn on the opaque `back`: legible as Windows Terminal draws it (when adjusting). */
+export function inkOn(back: Colour, fore: Colour): string {
+  return adjusting ? hex(perceivable(fore, back)) : hex(fore);
+}
+
+/** inkOn() for two `#rrggbb` (the map's cells), remembered. */
+export function inkHex(fore: string, back: string): string {
+  if (!adjusting || fore === back) return fore;
+  const key = fore + back;
+  let got = fixed.get(key);
+  if (got === undefined) {
+    const f = parse(fore);
+    const b = parse(back);
+    got = f && b ? hex(perceivable(f, b)) : fore;
+    fixed.set(key, got);
+  }
+  return got;
+}
