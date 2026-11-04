@@ -183,8 +183,6 @@ class WorldScreen(PS.SaveKeys, Presenter):
     def view(self) -> K.Root:
         """The header, the map beside the info, party, entries and log, the message line, the footer."""
         chron = self.chron
-        if self.dm and self.overlay == "danger":
-            self.start_danger()
         shade = set(self.reach()) - {W.cell_of(chron.state["at"]["cell"])}
         world_map = TX.world_map_text(
             chron,
@@ -253,6 +251,21 @@ class WorldScreen(PS.SaveKeys, Presenter):
         )
         msg = K.Static(self.message, id="wmsg", style=MESSAGE)
         return K.Root(K.Header(title=self.title_now(), sub_title=self.sub_title), panes, msg, K.Footer())
+
+    def draw(self) -> None:
+        """What follows a change the screen didn't hear as an event (a test's old call): the danger worker's start."""
+        self.after_event()
+
+    def handle(self, event: EV.Event) -> bool:
+        """The base handling, then what follows any change (after_event())."""
+        taken = super().handle(event)
+        self.after_event()
+        return taken
+
+    def after_event(self) -> None:
+        """After every event: the danger overlay's ratings started anew when they are stale."""
+        if self.dm and self.overlay == "danger":
+            self.start_danger()
 
     # ------------------------------------------------------------------ the chronicle changed
     def on_files_changed(self, event: EV.FilesChanged) -> None:
@@ -702,6 +715,7 @@ class DMWorld(WorldScreen):
         if self.ctx is not None:
             self.ctx.set_timer(DM.BEAT, BEAT)
         super().mounted()
+        self.after_event()
 
     def on_timer(self, event: EV.Timer) -> None:
         """The heartbeat's timer: written again while attached."""
@@ -737,12 +751,12 @@ class DMWorld(WorldScreen):
         """The DM app's title."""
         return TX.DM_APP_TITLE
 
-    def view(self) -> K.Root:
-        """The world screen's, and the party's fight said."""
+    def after_event(self) -> None:
+        """The world screen's, and the party's fight said on the message line."""
+        super().after_event()
         cur = self.chron.state["current"]
         if cur is not None and not self.message:
             self.message = f"the party is in {cur['name']}"
-        return super().view()
 
     def poll(self) -> None:
         """The world screen's look (the DM app never ends for an encounter: it is the players')."""

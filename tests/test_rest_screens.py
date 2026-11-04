@@ -13,8 +13,9 @@ from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
 from fights.ui.fight import world as FW
-from test_campaign_screens import argv, scripted, text_of, win_step
-from tui import press, settled, until
+from loop_scripts import argv, text_of, win_step, world_scripted
+from fight_harness import press, settled, until
+from fights.present.world.screens import Tend
 
 AIDA = {"sheet": "fighters/aida_grassi.json"}
 DOCKS = {"d": {"name": "the docks", "encounters": [{"scenario": "Road Ambush"}]}}
@@ -50,7 +51,6 @@ def in_town(tmp_path) -> W.Chronicle:
 # =========================================================================== the world screen
 
 
-@pytest.mark.tui_fight
 def test_the_docks_glow(monkeypatch, tmp_path):
     chron = in_town(tmp_path)
     shown = {}
@@ -69,7 +69,7 @@ def test_the_docks_glow(monkeypatch, tmp_path):
         shown["player"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert any("on #7a4810" in str(s) for s in shown["dock"])
@@ -77,7 +77,6 @@ def test_the_docks_glow(monkeypatch, tmp_path):
     assert "the docks, 50%" in shown["info"] and "50%" not in shown["player"]
 
 
-@pytest.mark.tui_fight
 def test_waiting_and_an_ambush_from_the_world_screen(monkeypatch, tmp_path):
     """w waits (a short rest), s sleeps: the dice meet Road Ambush, its fight opens on the rolled cells, a win
     sleeps the night and the world screen tells it."""
@@ -111,7 +110,7 @@ def test_waiting_and_an_ambush_from_the_world_screen(monkeypatch, tmp_path):
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [rest, fight, back])
+    seen = world_scripted(monkeypatch, [rest, fight, back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp]
@@ -122,7 +121,6 @@ def test_waiting_and_an_ambush_from_the_world_screen(monkeypatch, tmp_path):
     assert again.fresh("aida_grassi")["hp"] == again.fresh("aida_grassi")["max_hp"] and again.state["clock"] == 2
 
 
-@pytest.mark.tui_fight
 def test_tending_from_the_world_screen(monkeypatch, tmp_path):
     chron = in_town(tmp_path)
     chron.write(
@@ -153,17 +151,17 @@ def test_tending_from_the_world_screen(monkeypatch, tmp_path):
     async def tend(app, pilot):
         app.query_one("#party").highlighted = 0
         await press(pilot, "t")
-        await until(pilot, lambda: isinstance(app.screen, FW.TendScreen))
+        await until(pilot, lambda: isinstance(app.screen, Tend))
         screen = app.screen
         shown["choices"] = [label for label, _ in screen.choices]
         k = next(i for i, (label, _) in enumerate(screen.choices) if "first aid kit" in label)
         screen.query_one("#tendlist").highlighted = k
         await settled(pilot)
         await press(pilot, "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FW.TendScreen))
+        await until(pilot, lambda: not isinstance(app.screen, Tend))
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [tend])
+    world_scripted(monkeypatch, [tend])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert all("jab" not in c for c in shown["choices"])

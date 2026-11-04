@@ -113,15 +113,18 @@ for _cls in (Presenter,):
         _cls.screen_stack = property(_stack)
 
 
-def world_scripted(monkeypatch, scripts: list, size=SIZE, *, textual: tuple = ()) -> list:
+def world_scripted(monkeypatch, scripts: list, size=SIZE, *, textual: tuple = (), menu: bool = False) -> list:
     """Every PresenterApp's run() (a world screen, a place, the party picker) runs on the harness, one per script.
 
     `App.run()` of a `PresenterApp` (WorldApp, DMApp, PartyApp, a FightApp: a place's or a peaceful place's fight)
     puts the app's program in a Harness of `size` and runs the next script `async (presenter, pilot)` with its
     first presenter and a `fight_harness.HarnessPilot`; then the screen runs by itself (workers, then the clock)
     until it exits, and run() returns its value. An app of a class in `textual` runs headless in Textual instead
-    (scripted()'s way). Returns the apps run, in order.
+    (scripted()'s way). With `menu`, the start menu's app runs its script `script(h)` on its Harness (as
+    test_start_menu's scripted() does). Returns the apps run, in order.
     """
+    from fights.ui.fight.start import StartApp  # noqa: PLC0415  the start menu's app, only when a test has one
+
     seen = []
     if textual:
         scripted(monkeypatch, scripts, seen=seen)  # App.run is now the Textual loop's, for the classes in `textual`
@@ -133,6 +136,11 @@ def world_scripted(monkeypatch, scripts: list, size=SIZE, *, textual: tuple = ()
         script = scripts.pop(0)
         seen.append(self)
         h = Harness(self.program, size)
+        if menu and isinstance(self, StartApp):
+            self.harness = h
+            script(h)
+            assert h.exited, "the start menu's script ended without the menu exiting"
+            return h.return_value
         presenter = h.presenter
         presenter.harness = h
         FH.CURRENT["harness"] = h

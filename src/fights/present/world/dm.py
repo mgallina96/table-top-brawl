@@ -223,8 +223,8 @@ class DMForm(Presenter):
         super().__init__()
         self.world = world
         self.label, self.op, self.fields = label, op, fields
-        self.picks: dict[str, list[object]] = {}  # a picked field's values, by id (the choice's values are indexes)
-        self.labels: dict[str, list[str]] = {}  # a picked field's labels, by id
+        self.picks: dict[str, dict[str, object]] = {}  # a picked field's values by their text (the choice's values)
+        self.labels: dict[str, list[tuple[str, str]]] = {}  # a picked field's (label, value text) rows, by id
         chron, cursor = world.chron, world.cursor
         for f in fields:
             wid = f"dm-{f.key}"
@@ -233,12 +233,11 @@ class DMForm(Presenter):
                 self.values[wid] = start.get(f.kind, "").rstrip(",")
                 continue
             opts = options(chron, f.kind)
-            self.picks[wid] = [v for _, v in opts]
-            self.labels[wid] = [lab for lab, _ in opts]
+            self.picks[wid] = {str(v): v for _, v in opts}
+            self.labels[wid] = [(lab, str(v)) for lab, v in opts]
             value = K.BLANK
             if not f.blank and opts:
-                first = chron.state["at"]["map"] if f.kind == "map" else opts[0][1]
-                value = str(self.picks[wid].index(first)) if first in self.picks[wid] else "0"
+                value = str(chron.state["at"]["map"] if f.kind == "map" else opts[0][1])
             self.values[wid] = value
         self.values[self.NOTE] = ""
         self.focused = f"dm-{fields[0].key}" if fields else None
@@ -246,7 +245,7 @@ class DMForm(Presenter):
 
     def view(self) -> K.Root:
         """A line per field, Hidden and Note, the message, the buttons, in a scroll box."""
-        lines: list[K.Component] = [self.line(f.label, self.control(f)) for f in self.fields]
+        lines: list[K.Component] = [self.line(f.key, f.label, self.control(f)) for f in self.fields]
         lines.append(
             K.Checkbox(
                 label="Hidden (a DM note: never told to the players)",
@@ -258,20 +257,20 @@ class DMForm(Presenter):
         note = K.Input(
             value=self.values.get(self.NOTE, ""), compact=True, id=self.NOTE, style=WIDE, tooltip=NOTE_TOOLTIP
         )
-        lines.append(self.line("note", note))
+        lines.append(self.line("note", "note", note))
         lines.append(K.Static(self.problem, id="dmmsg", style={"height": "auto", "color": "$warning"}))
         buttons = (
             K.Button(label="Do it", compact=True, id="dm-do"),
             K.Button(label="Back", compact=True, id="dm-back"),
         )
-        lines.append(K.Row(*buttons, classes="dmline", style=LINE))
+        lines.append(K.Row(*buttons, id="dmline-buttons", classes="dmline", style=LINE))
         box = K.Pane(title=f"DM: {self.label}", body=tuple(lines), id="dmform", scroll=True, classes="", style=FORM_BOX)
         return K.Root(box, style=DIALOG)
 
     @staticmethod
-    def line(label: str, control: K.Component) -> K.Row:
+    def line(key: str, label: str, control: K.Component) -> K.Row:
         """A labelled line of the form."""
-        return K.Row(K.Static(label, style=LABEL), control, classes="dmline", style=LINE)
+        return K.Row(K.Static(label, id=f"dmlabel-{key}", style=LABEL), control, id=f"dmline-{key}", classes="dmline", style=LINE)
 
     def control(self, f: Field) -> K.Component:
         """The control of field `f`: a choice for a picked kind, else a line of text."""
@@ -280,7 +279,7 @@ class DMForm(Presenter):
             return K.Input(value=self.values.get(wid, ""), compact=True, id=wid, style=WIDE)
         labels = self.labels.get(wid, [])
         return K.Select(
-            options=tuple((lab, str(i)) for i, lab in enumerate(labels)),
+            options=tuple(labels),
             value=self.values.get(wid, K.BLANK),
             allow_blank=f.blank or not labels,
             expanded=self.opened.get(wid, False),
@@ -294,7 +293,7 @@ class DMForm(Presenter):
         wid = f"dm-{f.key}"
         if wid in self.picks:
             got = self.values.get(wid, K.BLANK)
-            return None if got == K.BLANK else self.picks[wid][int(got)]
+            return None if got == K.BLANK else self.picks[wid].get(got, got)
         text = self.values.get(wid, "").strip()
         if f.kind in ("count", "number"):
             try:

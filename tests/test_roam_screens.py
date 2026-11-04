@@ -15,11 +15,10 @@ from fights.engine import campaign as C
 from fights.engine import paths
 from fights.engine import world as W
 from fights.ui.fight import world as FW
-from test_campaign_screens import argv, scripted, text_of, win_step
+from loop_scripts import argv, text_of, win_step, world_scripted
 from test_roam import ZOIE, county, fix, one, world_file
-from tui import press, settled
+from fight_harness import press, settled
 
-pytestmark = pytest.mark.tui_fight
 
 
 def chronicle(tmp_path, data: dict, cell, **tokens) -> W.Chronicle:
@@ -47,7 +46,7 @@ def test_out_there_in_the_dark(monkeypatch, tmp_path):
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     player_map, player_ways = shown["player"]
@@ -70,7 +69,7 @@ def test_a_group_seen_and_named_under_the_cursor(monkeypatch, tmp_path):
         shown["info"] = text_of(app, "#worldinfo")
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert shown["map"].split("\n")[2][20:22] == "WW"
@@ -100,7 +99,7 @@ def test_the_wolves_catch_up(monkeypatch, tmp_path):
         shown["log"] = text_of(app, "#logtext")
         await press(pilot, "ctrl+q")
 
-    seen = scripted(monkeypatch, [wait, fight, back])
+    seen = world_scripted(monkeypatch, [wait, fight, back])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp]

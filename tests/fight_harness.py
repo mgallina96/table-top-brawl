@@ -285,6 +285,8 @@ def query(owner, kind) -> list[View]:
 
     A `.name` selector: the components whose id starts with it (the keys screen's `.keygroup`).
     """
+    if isinstance(kind, str) and kind.startswith("#"):  # an id: its view, when it is drawn
+        return [View(owner, kind[1:])] if K.find(owner.view(), kind[1:]) is not None else []
     if isinstance(kind, str) and kind.startswith("."):
         return [View(owner, c.id) for c in K.walk(owner.view()) if c.id and c.id.startswith(kind[1:])]
     want = KINDS.get(getattr(kind, "__name__", str(kind)))
