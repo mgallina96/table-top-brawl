@@ -241,3 +241,107 @@ def test_the_scenario_beside_or_above(data, size):
         assert entries.y > placer.y and placer.height == grid["h"] + 2
     else:
         assert entries.x > placer.x and entries.y == placer.y
+
+
+def test_a_fresh_interpreter_places_a_slot(data):
+    """Scenario "A fresh interpreter places a slot": `s` on the placer of Dogs in the Alley, saved: three slots, and
+    no Textual module loaded."""
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    code = f"""
+import sys, json
+from pathlib import Path
+sys.path.insert(0, "tests")
+from fights.present.editor import presenter as EP, tree as TR
+from fights.present.editor.model import EditorModel
+from present import Harness
+d = Path({str(data)!r})
+m = EditorModel(d / "common_actions", d / "common_creatures", d / "fighters", d / "refs" / "common_actions", d / "maps",
+                scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs",
+                tournaments=d / "tournaments", campaigns=d / "campaigns", worlds=d / "worlds")
+h = Harness(EP.EditorProgram(m), (200, 50))
+doc = next(x for x in m.scenarios if x.name == "Dogs in the Alley")
+h.tree_to("tree", TR.doc_id("scenario", doc))
+h.presenter.focused = "placer"
+h.presenter.maps["placer"].cursor = (6, 4)
+h.press("s")
+h.press("ctrl+s")
+print(json.dumps([doc.source.path.read_text(encoding="utf-8"), [n for n in sys.modules if n.startswith("textual")]]))
+"""
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    text, mods = json.loads(out.stdout.strip().splitlines()[-1])
+    assert len(json.loads(text)["slots"]) == 3  # noqa: PLR2004  the two slots and the new one
+    assert mods == []
+
+
+@pytest.fixture
+def chromium():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    from web_browser import launch  # noqa: PLC0415
+
+    with sync_api.sync_playwright() as p:
+        browser, why = launch(p)
+        if browser is None:
+            pytest.skip(why)
+        yield browser
+        browser.close()
+
+
+@pytest.mark.web
+def test_the_placer_in_chromium(chromium, data):
+    """Scenario "The placer in Chromium": Dogs in the Alley opened, "First in" selected, `z` and a drag from (4, 1)
+    to (6, 3): the two slots' zone shaded on the placer and the scenario's node unsaved; then tags typed with a
+    comma (a punctuation key through the client) and ctrl+z kept in the page (`web`, Chromium)."""
+    from fights.web import server as SV  # noqa: PLC0415
+    from test_web_fight import poll  # noqa: PLC0415
+    from web_browser import serving  # noqa: PLC0415
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 2000, "height": 1100})
+        page.goto(url + "?cols=200&rows=50")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        p = session.presenter
+        doc = next(d for d in p.model.scenarios if d.name == "Dogs in the Alley")
+        p.handle(EP.EV.NodeToggled("tree", "group:scenario", expanded=True))
+        p.handle(EP.EV.NodeHighlighted("tree", f"scenario:{doc.source.path}"))
+        page.keyboard.press("e")
+        poll(page, lambda: p.focused == "entries")
+        for _ in range(3):  # three presets, then "First in"
+            page.keyboard.press("ArrowDown")
+        poll(page, lambda: p.model.entry == ("slots", slot_index(doc, "First in")))
+        page.keyboard.press("M")
+        poll(page, lambda: p.focused == "placer")
+        page.keyboard.press("z")
+        poll(page, lambda: p.scenario_area.zoning)
+        state = p.maps["placer"]
+        laid = session.layout().of("placer")
+        win = state.window
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+
+        def at(cell: tuple[int, int]) -> tuple[float, float]:
+            x, y = laid.content.x + (cell[0] - win.x0) * 2, laid.content.y + cell[1] - win.y0
+            return (x + 0.5) * cw, (y + 0.5) * lh
+
+        page.mouse.move(*at((4, 1)))
+        page.mouse.down()
+        page.mouse.move(*at((5, 2)))
+        page.mouse.move(*at((6, 3)))
+        page.mouse.up()
+        poll(page, lambda: all(s.get("zone") == [4, 1, 6, 3] for s in doc.data["slots"]))
+        assert doc.source.rel in p.model.unsaved() and not p.scenario_area.zoning
+        page.keyboard.press("Escape")
+        page.keyboard.press("F")
+        poll(page, lambda: p.focused == "scn-name")
+        page.keyboard.press("Tab")
+        poll(page, lambda: p.focused == "scn-tags")
+        page.keyboard.type("dark, wet")
+        poll(page, lambda: doc.data.get("tags") == ["dark", "wet"])
+        page.keyboard.press("Control+z")
+        poll(page, lambda: doc.data.get("tags") == ["dark", "we"])
+        assert page.url.startswith(url)
