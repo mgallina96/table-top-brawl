@@ -636,8 +636,11 @@ uv run fights-world data/logs/2026-11-02_201500_chronicle flag cellar_key --hidd
 ## The start menu in the browser
 
 `uv run fight --web` opens the start menu in the browser instead of the terminal: the same home, New and Resume lists,
-setting picker, Load box and keys screen (`?`), drawn cell for cell as the terminal draws them, with the same keys,
-and the mouse too (a click picks an option or presses a button, the wheel scrolls a list). New fight, New scenario
+setting picker, Load box and keys screen (`?`), built as a web page that looks like the terminal's screens (the
+same panes with their titles and panel keys, the same words, colours and font), with the same keys, and the mouse
+too (a click picks an option or presses a button, the wheel and the scrollbars scroll a list, hovering shows a
+tooltip). A text field is the browser's own: type, select, paste and undo in it as in any page; text in a log or a
+note can be selected and copied. New fight, New scenario
 and Resume of a fight open their screens in the same tab, as in the terminal (the fighter picker, then the map picker
 and placement; the scenario picker and its slots; the fight); quitting the fight (ctrl+q) brings the menu back, its
 Resume list read again, and a fight that can't start (a saved fight already over) says why on the menu's message
@@ -692,7 +695,8 @@ uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle
 ## The editor in the browser
 
 `uv run editor --web` opens the editor in the browser instead of the terminal: the same tree, tools, Form and JSON
-tabs, help line, checks and figures, drawn cell for cell as the terminal draws them. Actions, fighters, creatures
+tabs, help line, checks and figures, as a web page that looks like the terminal's editor (its fields are the
+browser's text fields, its lists, tree and tabs answer the mouse and the wheel). Actions, fighters, creatures
 and objects are edited there (Export of a fighter too), maps (the painter, the palette, the legend, the layers and
 levels), tilesets (their tiles, rules and colours), scenarios (the placer, the entries, the briefing, the
 difficulty), tournaments, campaigns and worlds (the world placer, the roads, the groups, the people, the stories, the
@@ -713,7 +717,7 @@ uv run editor --web --open world:Ashford/anchor
 
 ## The replay viewer in the browser
 
-`uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen draws it, one entry of
+`uv run fights-web --replay <fight folder>` shows a fight in the browser as the fight screen shows it, one entry of
 its log at a time: the roster, the map, the log of the narrator's lines, the header saying which entry is shown. It
 only reads the folder, never writes it. Nothing can be played in it yet, but its map answers the keys and the mouse.
 

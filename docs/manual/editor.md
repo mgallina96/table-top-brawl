@@ -485,7 +485,8 @@ An unknown world or id opens the editor as usual, with a warning naming it ("Har
 
 `uv run editor --web` serves the editor to a browser tab ([The editor in the browser](command-line.md#the-editor-in-the-browser)).
 The tree, the tools, the Form and JSON tabs, the help line, the checks and the figures look and answer as they do in
-the terminal: actions, fighters, creatures and objects are edited there, with their sections, step lists, condition
+the terminal, built as a web page (a field is the browser's text field: typing, selecting, pasting and undo are its
+own): actions, fighters, creatures and objects are edited there, with their sections, step lists, condition
 rows, matchup, figures and strength rating, New, Copy and Delete, Export of a fighter, the JSON tab (a text the
 browser edits, then Apply JSON), ctrl+s and ctrl+q. The tree's folder tools (Folder, Rename, Delete of a folder,
 marking with `m`, Esc, Move) work on every kind, maps and scenarios included, and saving moves the files and
