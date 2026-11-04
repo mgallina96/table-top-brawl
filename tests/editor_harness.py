@@ -644,27 +644,11 @@ class EView:
     def select_node(self, node: NodeView | None) -> None:
         self.move_cursor(node)
 
-    # ------------------------------------------------------------------ where the layout puts it
-    def _laid(self):
-        h = self.app.harness
-        if h is None:
-            return None
-        if h.presenter is not self.owner:
-            from fights.present import layout as L  # noqa: PLC0415
-
-            return L.lay_out(self.owner.view(), *h.size, modal=self.owner.MODAL).of(self.cid)
-        return h.layout().of(self.cid)
-
-    @property
-    def region(self):
-        lay = self._laid()
-        r = lay.region if lay is not None else K_EMPTY
-        return Region(r.x, r.y, r.width, r.height)  # Textual's (contains_region(), ...)
-
+    # ------------------------------------------------------------------ its size (none is laid out: what was reported)
     @property
     def size(self):
-        lay = self._laid()
-        return lay.content if lay is not None else K_EMPTY
+        got = getattr(self.owner, "laid_sizes", {}).get(self.cid)
+        return Region(0, 0, *got) if got is not None else K_EMPTY
 
     @property
     def border_title(self) -> str:
@@ -817,11 +801,9 @@ class HarnessEditor:
     def sync(self) -> None:
         """The records' tree nodes (`o.nodes`, `doc.node`) after the view changed, as EditorApp.sync_nodes().
 
-        The view laid out first, as Textual lays it out after a change: a size-reporting component's size (the
-        painter's) reaches the presenter (Sized).
+        Nothing is laid out on the harness: a size-reporting component's size (the painter's) is what a test
+        reported (`Harness.report()`).
         """
-        if self.harness is not None:
-            self.harness.settle()
         root = self.ed.view()
         if root is self._synced:
             return

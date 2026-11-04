@@ -17,12 +17,12 @@ from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import layout as L
+from fights.present import style as ST
 from fights.present.presenter import Presenter, Program
 from fights.ui import presenter_host as PH
 from fights.web import host as WH
-from parity import differences, drawn, report, textual_cells
 from present import Harness
+from web_tree import node, words
 from test_presenters import drive_textual
 from tui import press, settled, until
 
@@ -92,7 +92,7 @@ class PanelProgram(Program):
 class PanelApp(PH.PresenterApp):
     """The panel under the adapter, with the fight app's scrollbars (`* { scrollbar-size-vertical: 1; }`)."""
 
-    CSS = f"* {{ scrollbar-size-vertical: {L.SCROLLBAR_SIZE}; }}"
+    CSS = f"* {{ scrollbar-size-vertical: {ST.SCROLLBAR_SIZE}; }}"
 
 
 def run_textual(presenter: Panel, steps) -> list:
@@ -142,22 +142,21 @@ def test_picking_a_lethality():
 # ---------------------------------------------------------------------- the selector
 
 
-def halves(rect: L.Rect) -> tuple[tuple[int, int], tuple[int, int]]:
-    """A cell on the left half and one on the right half of a selector's content (padding 0 1)."""
-    y = rect.y
-    return (rect.x + 3, y), (rect.right - 3, y)
+def halves() -> tuple[tuple[int, int], tuple[int, int]]:
+    """A cell on the left half and one on the right half of the selector at the top of the panel (SIZE wide)."""
+    return (3, 0), (SIZE[0] - 3, 0)
 
 
 @pytest.mark.tui_fight
 def test_the_selectors_halves():
     h = Harness(PanelProgram(Panel()), SIZE)
-    left, right = halves(h.rect("targets"))
+    left, right = halves()
     kit = []
-    h.click_at(*right)
+    h.click("targets", K.RIGHT_HALF)  # the half the web client works out from the click's place
     kit.append(h.find("targets").index)
     h.press("right")
     kit.append(h.find("targets").index)
-    h.click_at(*left)
+    h.click("targets", K.LEFT_HALF)
     kit.append(h.find("targets").index)
 
     def read(app):
@@ -189,70 +188,16 @@ def test_a_selector_steps_round_and_reports_its_id():
 # ---------------------------------------------------------------------- the log
 
 
-@pytest.mark.tui_fight
-def test_a_log_scrolled_up_holds_its_place():
-    h = Harness(PanelProgram(Panel()), SIZE)
-    h.press("n")
-    bottom = h.log_scroll("log")
-    h.press(*["up"] * 5)
-    h.press("w")
-    kit = [h.log_scroll("log")]
-    h.press("end", "x")
-    kit.append(h.log_scroll("log"))
-    assert kit == [bottom - 5, bottom + 4]
-
-    def read(app):
-        return int(app.screen.query_one("#log").scroll_y)
-
-    async def scroll_up(pilot, _app):
-        await press(pilot, "n", *["up"] * 5, "w")
-
-    async def back_down(pilot, _app):
-        await press(pilot, "end", "x")
-
-    assert run_textual(Panel(), [(scroll_up, read), (back_down, read)]) == kit
-
-
-def test_the_log_follows_only_at_the_bottom_and_scrolls_on_its_keys():
-    h = Harness(PanelProgram(Panel()), SIZE)
-    assert h.log_scroll("log") == 30  # 40 lines, 10 rows: it starts at its end
-    h.press("x")
-    assert h.log_scroll("log") == 31
-    h.press("n", "home")
-    assert h.log_scroll("log") == 0
-    h.press("pagedown")
-    assert h.log_scroll("log") == 10
-    h.press("w")
-    assert h.log_scroll("log") == 10
-    h.wheel(*h.layout().of("log").content[:2], direction=1)
-    assert h.log_scroll("log") == 13
-    assert h.log_lines("log")[-1] == "new line 43"
-
-
-def test_a_log_wraps_as_richlog_and_keeps_its_wrapping():
-    buffer = K.LogBuffer()
-    buffer.write("word " * 40)
-    lines = L.log_lines(K.Log(buffer=buffer, wrap=True), 97)
-    assert [line.plain.rstrip() for line in lines] == [("word " * 19).rstrip(), ("word " * 19).rstrip(), "word word"]
-    assert L.log_lines(K.Log(buffer=buffer, wrap=True), 50)[0].cell_len <= 78  # never narrower than min_width
-    again = L.log_lines(K.Log(buffer=buffer, wrap=True), 97)
-    buffer.write("one more")
-    assert L.log_lines(K.Log(buffer=buffer, wrap=True), 97)[: len(again)] == again
-
-
 def test_the_logs_selection_copied():
+    """What the browser selected in the log (TextSelected) is what ctrl+c copies; a click clearing it, nothing."""
     h = Harness(PanelProgram(Panel(lines=5)), SIZE)
-    content = h.layout().of("log").content
-    h.mouse_down(content.x, content.y + 1)  # the first character of the second line
-    h.mouse_move(content.x + len("line 2") - 1, content.y + 2)  # the end of the third
-    h.mouse_up(content.x + len("line 2") - 1, content.y + 2)
+    h.presenter.handle(EV.TextSelected("log", "line 1\nline 2"))
     assert h.selection("log") == "line 1\nline 2"
     assert h.focused == "targets"  # selecting doesn't take the focus
     h.press("ctrl+c")
     assert h.clipboard == ["line 1\nline 2"]
     assert h.notifications[-1] == ("Copied", "information")
-    h.mouse_down(content.x, content.y)
-    h.mouse_up(content.x, content.y)  # a click clears it
+    h.presenter.handle(EV.TextSelected("log", ""))
     assert h.selection("log") == ""
 
 
@@ -270,52 +215,22 @@ def test_a_copy_reaches_the_client():
     session = WH.Session(PanelProgram(Panel()), SIZE)
     session.handle({"type": "key", "key": "s"})
     assert session.take_plays() == [{"type": "copy", "text": "Aida jabs Zoie."}]
-    assert tuple(map(int, session.view_message()["version"].split("."))) >= (1, 2)  # `copy` since 1.2
+    assert session.view_message()["version"] == WH.PROTOCOL
 
 
 def test_the_log_on_the_web_host():
     session = WH.Session(PanelProgram(Panel(lines=5)), SIZE)
-    regions = {r["id"]: r for r in session.view_message()["regions"]}
-    assert "log" in regions
-    assert "".join(s[0] for s in regions["log"]["lines"][0]).startswith("line 0")
-    lay = session.layout().of("log")
-    x, y = lay.content.x, lay.content.y
-    for action, cell in (("down", (x, y + 1)), ("move", (x + 5, y + 2)), ("up", (x + 5, y + 2))):
-        session.handle({"type": "mouse", "action": action, "cell": list(cell), "button": 1})
+    log = node(session.view_message(), "log")
+    assert log["k"] == "Log" and log["selectable"] == 1 and words(log).startswith("line 0")
+    session.handle({"type": "select", "id": "log", "text": "line 1\nline 2"})
     assert session.presenter.text_selected["log"] == "line 1\nline 2"
     session.handle({"type": "key", "key": "ctrl+c"})
     assert session.take_plays() == [{"type": "copy", "text": "line 1\nline 2"}]
-    targets = session.layout().of("targets").region
-    session.handle({"type": "mouse", "action": "down", "cell": [targets.right - 3, targets.y], "button": 1})
-    session.handle({"type": "mouse", "action": "up", "cell": [targets.right - 3, targets.y], "button": 1})
+    session.handle({"type": "click", "id": "targets", "option": K.RIGHT_HALF})
     assert session.presenter.values["targets"] == "t1"
 
 
 # ---------------------------------------------------------------------- drawn as Textual draws them
-
-
-@pytest.mark.tui_fight
-@pytest.mark.parametrize("focus", ["targets", "log"])
-def test_the_selector_and_the_log_drawn_as_textual_draws_them(focus):
-    def make() -> Panel:
-        p = Panel()
-        p.focused = focus
-        return p
-
-    h = Harness(PanelProgram(make()), SIZE)
-    h.layout()
-    grid, _ = drawn(h)
-    app = PanelApp(PanelProgram(make()))
-    out: dict = {}
-
-    async def go():
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            out["cells"] = textual_cells(app)
-
-    asyncio.run(go())
-    assert not differences(out["cells"], grid.cells), report(out["cells"], grid.cells)
 
 
 def test_a_focus_style_outside_the_subset_is_refused():
@@ -325,29 +240,3 @@ def test_a_focus_style_outside_the_subset_is_refused():
     assert "#x:focus { background: $boost; }" in css
 
 
-@pytest.mark.tui_fight
-def test_a_selection_drawn_as_textual_draws_it():
-    h = Harness(PanelProgram(Panel(lines=5)), SIZE)
-    content = h.layout().of("log").content
-    start, end = (content.x + 2, content.y + 1), (content.x + 4, content.y + 3)
-    h.mouse_down(*start)
-    h.mouse_move(*end)
-    h.mouse_up(*end)
-    grid, _ = drawn(h)
-    app = PanelApp(PanelProgram(Panel(lines=5)))
-    out: dict = {}
-
-    async def go():
-        async with app.run_test(size=SIZE) as pilot:
-            await until(pilot, lambda: app.ready)
-            await settled(pilot)
-            await pilot.mouse_down(offset=start)
-            await pilot.hover(offset=end)
-            await pilot.mouse_up(offset=end)
-            await settled(pilot)
-            out["cells"] = textual_cells(app)
-            out["selected"] = app.presenter.text_selected.get("log")
-
-    asyncio.run(go())
-    assert not differences(out["cells"], grid.cells), report(out["cells"], grid.cells)
-    assert out["selected"] == h.selection("log")

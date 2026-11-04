@@ -129,6 +129,50 @@ def spans(text: Text, fg: str | None = None, bg: str | None = None) -> list[list
     return out
 
 
+NEWLINE = chr(10)
+WIRE_FLAGS = (("b", "bold"), ("i", "italic"), ("u", "underline"), ("s", "strike"), ("d", "dim"), ("r", "reverse"))
+
+
+@cache
+def own(style: Style) -> dict:
+    """What a Rich style sets itself (protocol v2): `fg` and `bg` resolved through MONOKAI, the flags that are on.
+
+    The colours it doesn't set, and `dim` and `reverse` (which need the colours beneath), are the client's.
+    """
+    out: dict = {}
+    if (fore := colour(style.color, foreground=True)) is not None:
+        out["fg"] = fore
+    if (back := colour(style.bgcolor, foreground=False)) is not None:
+        out["bg"] = back
+    for key, name in WIRE_FLAGS:
+        if getattr(style, name):
+            out[key] = 1
+    return out
+
+
+def text_lines(text: Text) -> list[list[list]]:
+    """`text` as lines of spans `[text, style]` (own()'s styles; neighbours with the same one merged).
+
+    The text's own style is under every span's (Text.render() leaves it out: a Static's whole text in one style).
+    """
+    lines: list[list[list]] = [[]]
+    base = _style(text.style) if text.style else None
+    for chunk, piece in _chars(text):
+        style = piece if base is None else (base if piece is None else base + piece)
+        wire = own(style) if style is not None else {}
+        for i, part in enumerate(chunk.split(NEWLINE)):
+            if i:
+                lines.append([])
+            if not part:
+                continue
+            line = lines[-1]
+            if line and line[-1][1] == wire:
+                line[-1][0] += part
+            else:
+                line.append([part, wire])
+    return lines
+
+
 def flags_of(wire: dict) -> int:
     """The bit mask of a wire style's flags (FLAG_BITS)."""
     return sum(bit for key, bit in FLAG_BITS.items() if wire.get(key))

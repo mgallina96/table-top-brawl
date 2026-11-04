@@ -463,6 +463,8 @@ def test_night_alley_whole_at_200x50(data):
 
     async def test(app, pilot):
         await open_scenario(app, pilot, "Dogs in the Alley")
+        app.harness.report("scn-body", 116, 36)  # the browser's sizes at 200x50: the body, the placer beside the list
+        app.harness.report("placer", 64, 14)
         p = app.scenario_form.placer()
         await until(pilot, lambda: p.grid is not None and p.content_size.height > 0)
         await settled(pilot)
@@ -481,6 +483,8 @@ def test_the_warehouse_still_uses_a_window(data):
         doc = scndoc(app, "Dogs in the Alley")
         doc.data["map"] = "warehouse.json"
         await open_scenario(app, pilot, "Dogs in the Alley")
+        app.harness.report("scn-body", 116, 36)  # the browser's sizes at 200x50
+        app.harness.report("placer", 64, 14)
         p = app.scenario_form.placer()
         await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50 and p.content_size.width > 0)
         await settled(pilot)

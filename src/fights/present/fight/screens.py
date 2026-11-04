@@ -23,7 +23,6 @@ from fights.engine.state import copy_status
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import layout as L
 from fights.present.fight.setup import file_note, map_preview, sheet_files
 from fights.present.fight.text import obj_details, obj_label
 from fights.present.map.draw import Viewport, label_of, legend_text, map_text, offscreen, offscreen_text
@@ -541,6 +540,9 @@ def creature_summary(fight: FightLogic, tpl: dict) -> Text:
 
 # ---------------------------------------------------------------------------- the map picker
 
+PREVIEW = "pickpreview"  # the preview pane, which reports its size
+PREVIEW_COLS = 4 + 40 + 4  # the box's border and padding, the list, the pane's border and padding (preview_size())
+PREVIEW_ROWS = 2 + 1 + 1 + 2  # the box's border, the hint, the message line, the pane's border
 PICK_HINT = "Pick the room: Enter starts on the highlighted map, Esc on the default one"
 
 
@@ -554,6 +556,7 @@ class MapPick(FightDialog):
 
     HELP_GROUP = "Map pick"
     MODAL = True
+    SIZED = True  # the preview pane reports its size
     BINDINGS = (KY.Binding("escape", "default", "Take the default map"), KEYS)
     LIST = "picklist"
 
@@ -590,12 +593,15 @@ class MapPick(FightDialog):
         return self.catalog[i] if i is not None and 0 <= i < len(self.catalog) else None
 
     def preview_size(self) -> tuple[int, int]:
-        """The preview pane's size in characters (columns, rows), as the screen lays it out."""
+        """The preview pane's size in characters (columns, rows): as its host reported it (`Sized`), else a guess.
+
+        The guess (before a host measured it) is the box's arithmetic at the screen's size: 95% by 90% less its
+        border and padding, the list's 40 columns, the hint's and the message's lines and the pane's own border.
+        """
+        if (got := self.laid_sizes.get(PREVIEW)) is not None:
+            return max(1, got[0]), max(1, got[1])
         cols, rows = self.size or SCREEN
-        lay = L.lay_out(self.frame(Text("")), cols, rows, modal=True).of("pickpreview")
-        if lay is None:
-            return 1, 1
-        return max(1, lay.content.width), max(1, lay.content.height)
+        return max(1, cols * 95 // 100 - PREVIEW_COLS), max(1, rows * 90 // 100 - PREVIEW_ROWS)
 
     def preview(self) -> Text:
         """The highlighted map's preview at the pane's size (drawn again only when either changed)."""
@@ -636,8 +642,9 @@ class MapPick(FightDialog):
                     ),
                     K.Static(
                         preview,
-                        id="pickpreview",
+                        id=PREVIEW,
                         style={"width": "1fr", "height": "1fr", "border": "round $secondary", "padding": "0 1"},
+                        report_size=True,  # its size is the preview's (preview_size())
                     ),
                     id="pickpanes",
                     style={"height": "1fr"},

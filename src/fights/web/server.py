@@ -1,4 +1,4 @@
-"""The web server: a presenter program served to browser tabs over protocol v1 (`fights-web --replay`, `fight --web`).
+"""The web server: a presenter program served to browser tabs over protocol v2 (`fights-web --replay`, `fight --web`).
 
     uv run fights-web --replay data/logs/<fight folder>        # a free port on 127.0.0.1, opens the browser
     uv run fights-web --replay DIR --port 8765 --no-browser    # a fixed port, no browser
@@ -6,11 +6,12 @@
     uv run fight --web                                         # the start menu (fight's flags, and the three above)
 
 Starlette on uvicorn (with websockets): `GET /` serves the client page from src/fights/web/static/ (the committed
-bundle: running it never needs Node), `/ws` speaks protocol v1, one websocket per tab, each tab a `host.Session` of
+bundle: running it never needs Node), `/ws` speaks protocol v2, one websocket per tab, each tab a `host.Session` of
 the program. The first message of a tab is `hello` (its session id, from the tab's session storage, the token and its
 size in cells); a session the server still holds is resumed as it was, an unknown id starts one. With `--lan` a hello
-without the token is closed with code 4401 before any view is sent. Then the tab sends `key`, `text`, `mouse` and
-`resize`, and gets `view`, `patch`, `exit` and `error` back, plus the patches a timer, a worker or a toast going
+without the token is closed with code 4401 before any view is sent. Then the tab sends `key`, `text`, `click`,
+`input`, `map`, `sizes`, `resize` and a code editor's `edit` and `focus`, and gets `view`, `patch`, `exit` and
+`error` back (with `play`, `copy` and `scroll` before a frame), plus the patches a timer, a worker or a toast going
 makes on its own.
 """
 
@@ -104,7 +105,7 @@ class Server:
         return sid, session
 
     async def socket(self, ws: WebSocket) -> None:
-        """`/ws`: one tab's protocol v1."""
+        """`/ws`: one tab's protocol v2."""
         await ws.accept()
         try:
             hello = json.loads(await ws.receive_text())
@@ -120,7 +121,7 @@ class Server:
         out: asyncio.Queue[dict] = asyncio.Queue()
         session.send = out.put_nowait
         session.tab_attached(on=True)
-        first = session.exit_message() if session.exited else session.view_message()
+        first = session.exit_message() if session.exited else session.resend()
         await ws.send_text(json.dumps({**first, "session": sid}))
         sender = asyncio.create_task(self.forward(ws, out))
         try:

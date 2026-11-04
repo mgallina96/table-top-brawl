@@ -1,0 +1,518 @@
+"""Protocol v2's view: a presenter's component tree as JSON, the patch from one tree to the next, the footer's keys.
+
+`Serializer.screen(presenter)` turns a view into nodes: per component its kind (`k`, the kit class's name), its key
+(`id`: its own id, else its parent's key and its place, `parent/2`), its style (`style`), classes (`cls`), parts
+(`parts`), focus style (`fs`), tooltip (`tip`), whether it reports its size (`rs`) and takes the focus (`f`), its
+own fields, and its children (`c`; for a tab set, a switcher and a section only what is shown). Rich `Text` goes
+as lines of spans (`spans.text_lines()`): each span `[text, style]` with only what the text sets (`fg`, `bg`
+resolved through MONOKAI; `b`, `i`, `u`, `s`, `d` dim, `r` reverse), the rest the client's.
+
+`diff(old, new)` gives the ops from the tree a client holds to the next: `set` (a node's changed fields, `del` those
+gone), `replace` (a node whose children changed in number, kind or key, sent whole), `log` (a log's lines: how
+many dropped from the front, the lines written since), `cells` (a map's cells that changed, `[x, y, glyph, fg, bg,
+flags]`). An unchanged node sends nothing.
+
+The footer's keys are worked out here (`footer_bindings()`): the bindings Textual's Footer shows, in its order.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from fights.present import keys as KY
+from fights.present import kit as K
+from fights.present.style import as_text
+from fights.web import spans as SP
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from rich.text import Text
+
+    from fights.present.presenter import Presenter, Program
+
+# the keys a focused widget binds itself (Textual 8.2's merged BINDINGS, in order): they shadow the screen's in the
+# footer (a list's left and right are its ScrollView's: a round robin's matchdays don't show while it is focused)
+LIST_KEYS = (
+    "up",
+    "down",
+    "left",
+    "right",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "ctrl+pageup",
+    "ctrl+pagedown",
+    "enter",
+)
+WIDGET_KEYS = {
+    "options": LIST_KEYS,
+    "selection": (*LIST_KEYS, "space"),
+    "button": ("enter",),
+    "scroll": (
+        "up",
+        "down",
+        "left",
+        "right",
+        "home",
+        "end",
+        "pageup",
+        "pagedown",
+        "ctrl+home",
+        "ctrl+end",
+        "ctrl+pageup",
+        "ctrl+pagedown",
+    ),
+    "input": (
+        "left",
+        "shift+left",
+        "ctrl+left",
+        "ctrl+shift+left",
+        "right",
+        "shift+right",
+        "ctrl+right",
+        "ctrl+shift+right",
+        "backspace",
+        "home,ctrl+a",
+        "end,ctrl+e",
+        "shift+home",
+        "shift+end",
+        "delete,ctrl+d",
+        "enter",
+        "ctrl+w",
+        "ctrl+u",
+        "ctrl+f",
+        "ctrl+k",
+        "ctrl+x",
+        "ctrl+c",
+        "ctrl+v",
+    ),
+    "code": (  # TextArea.BINDINGS (8.2): ctrl+e there puts the app's Export first in the footer
+        "up",
+        "down",
+        "left",
+        "right",
+        "ctrl+left",
+        "ctrl+right",
+        "home,ctrl+a",
+        "end,ctrl+e",
+        "pageup",
+        "pagedown",
+        "ctrl+shift+left",
+        "ctrl+shift+right",
+        "shift+home",
+        "shift+end",
+        "shift+up",
+        "shift+down",
+        "shift+left",
+        "shift+right",
+        "f6",
+        "f7",
+        "backspace",
+        "ctrl+w,ctrl+backspace,alt+backspace",
+        "delete,ctrl+d",
+        "alt+delete",
+        "ctrl+x,super+x",
+        "ctrl+c,super+c",
+        "ctrl+v",
+        "ctrl+u,super+backspace",
+        "ctrl+k",
+        "ctrl+shift+k",
+        "ctrl+z,super+z",
+        "ctrl+y,super+y",
+    ),
+}
+APP_KEYS = (  # Textual's App bindings under every program's (none shown but the palette, which the client draws)
+    KY.Binding("ctrl+c", "help_quit", show=False),
+    KY.Binding("ctrl+p", "command_palette", "palette", show=False, priority=True),
+)
+MAP_KIND = "map"
+CODE_KEPT = ("escape",)  # the keys a code editor sends on (with the program's priority bindings), not its own
+TEXT_CACHE_SIZE = 8192  # wire texts kept (a view is built again after every event; its texts mostly aren't new)
+_TEXTS: dict[tuple, list] = {}
+
+
+FOCUS_KINDS: tuple[tuple[type, str], ...] = (  # a subclass before its class (a selection list is a list)
+    (K.SelectionList, "selection"),
+    (K.OptionList, "options"),
+    (K.Button, "button"),
+    (K.Input, "input"),
+    (K.CodeEditor, "code"),
+    (K.Map, MAP_KIND),
+)
+
+
+def focus_kind(c: K.Component | None) -> str | None:
+    """The widget kind of a focused component, as the footer's keys read it (`options`, `input`, `scroll` ...)."""
+    if isinstance(c, K.Pane):
+        return focus_kind(c.body[0]) if c.is_list else ("scroll" if c.scroll else None)
+    return next((kind for cls, kind in FOCUS_KINDS if isinstance(c, cls)), None)
+
+
+def footer_bindings(
+    presenter: Presenter, program_bindings: Iterable[KY.Binding], view: K.Component | None = None
+) -> list[KY.Binding]:
+    """The bindings Textual's Footer shows, in its order.
+
+    The focused widget's own keys first (they shadow the screen's, unless the screen's is a priority binding), then
+    the screen's, then the app's; the shown ones, one per action. `view`: the presenter's, when the caller has it.
+    """
+    comp = presenter.focused_component()
+    kind = focus_kind(comp)
+    chain: list[list[KY.Binding]] = []
+    open_choice = isinstance(comp, K.Select) and comp.expanded
+    if open_choice:  # the open overlay has the focus: SelectOverlay's keys
+        chain.append([*(KY.Binding(k, f"_widget_{k}", show=False) for k in LIST_KEYS),
+                      KY.Binding("escape", "dismiss", "Dismiss menu")])  # fmt: skip
+    elif kind in WIDGET_KEYS:
+        chain.append([KY.Binding(k, f"_widget_{k}", show=False) for k in WIDGET_KEYS[kind]])
+    if kind == MAP_KIND:  # MapView's own bindings (Go there, Stay, Recentre, Overview)
+        from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys
+
+        own = comp.bindings if isinstance(comp, K.Map) else ()
+        chain.append(KY.merged_bindings(MAP_BINDINGS, own))  # a map's owner's keys over MapView's
+    chain.extend(KY.scoped_chain(presenter, view))  # the panes holding the focus, innermost first
+    chain.append(list(presenter.BINDINGS))
+    chain.append([*program_bindings, *APP_KEYS])
+    if presenter.MODAL:
+        chain = chain[: 1 + (1 if open_choice or kind in WIDGET_KEYS else 0)]
+    active: dict[str, KY.Binding] = {}
+    for bindings in chain:
+        for b in bindings:
+            for key in b.keys:
+                if key in active:
+                    if b.priority and not active[key].priority:
+                        active[key] = b
+                else:
+                    active[key] = b
+    seen: dict[str, KY.Binding] = {}
+    for b in active.values():
+        if b.show and b.action not in seen:
+            seen[b.action] = b
+    return list(seen.values())
+
+
+def header_titles(view: K.Root, program: Program) -> tuple[str, str]:
+    """The header's title and sub-title: the program's, the view's header's when it gives them."""
+    header = next((c for c in K.walk(view) if isinstance(c, K.Header)), None)
+    sub = header.sub_title if header is not None and header.sub_title is not None else program.SUB_TITLE
+    title = header.title if header is not None and header.title is not None else program.TITLE
+    return title, sub
+
+
+def text(value: Text | str) -> list:
+    """A Rich text (a str read as markup) as lines of spans (spans.text_lines()), kept for the next view."""
+    t = as_text(value)
+    key = (t.plain, tuple(t.spans), str(t.style))
+    if (hit := _TEXTS.get(key)) is not None:
+        return hit
+    if len(_TEXTS) >= TEXT_CACHE_SIZE:
+        _TEXTS.clear()
+    _TEXTS[key] = out = SP.text_lines(t)
+    return out
+
+
+def text_flags(value: Text | str) -> dict:
+    """A Rich text's own drawing flags: `nw` (no wrap) and `el` (cut with an ellipsis)."""
+    if isinstance(value, str):
+        return {}
+    out = {}
+    if value.no_wrap:
+        out["nw"] = 1
+    if value.overflow == "ellipsis":
+        out["el"] = 1
+    return out
+
+
+class Serializer:
+    """A presenter's view as protocol v2's nodes (see the module's docstring).
+
+    `versions` and `held` are the session's: each field's version and the value the client holds, so a value the
+    presenter set raises its field's version (the client replaces what it shows) and an edit's value doesn't.
+    """
+
+    def __init__(self, program: Program, versions: dict[str, int], held: dict[str, str]) -> None:
+        """A serializer for `program`'s screens, with the session's field versions."""
+        self.program = program
+        self.versions = versions
+        self.held = held
+        self.logs: dict[int, tuple[K.LogBuffer, dict[int, list]]] = {}  # each buffer's lines on the wire, by index
+
+    def screen(self, presenter: Presenter, view: K.Root | None = None) -> dict:
+        """The tree of `presenter`'s view (`view`: when the caller has it)."""
+        self.presenter = presenter
+        self.view = presenter.view() if view is None else view
+        return self.node(self.view, "root")
+
+    def node(self, c: K.Component, key: str) -> dict:
+        """Component `c` (keyed `key` when it has no id) and what it shows."""
+        cid = c.id or key
+        out: dict = {"k": type(c).__name__, "id": cid}
+        if c.style:
+            out["style"] = c.style
+        if c.classes:
+            out["cls"] = c.classes
+        if c.parts:
+            out["parts"] = c.parts
+        if c.focus_style:
+            out["fs"] = c.focus_style
+        if c.tooltip:
+            out["tip"] = c.tooltip
+        if K.reports_size(c):
+            out["rs"] = 1
+        if c.focusable:
+            out["f"] = 1
+        self.fields(c, out)
+        kids = self.shown(c)
+        if kids:
+            out["c"] = [self.node(x, f"{cid}/{i}") for i, x in enumerate(kids)]
+        return out
+
+    def shown(self, c: K.Component) -> tuple[K.Component, ...]:
+        """The children sent: what a tab set, a switcher or a section shows; every child of the others."""
+        if isinstance(c, (K.Tabs, K.Switcher, K.Collapsible)):
+            return c.shown_children
+        return c.children
+
+    def fields(self, c: K.Component, out: dict) -> None:  # noqa: PLR0912  one case per kind
+        """The kind's own fields of `c` into `out`."""
+        p = self.presenter
+        match c:
+            case K.Pane():
+                out |= {"title": c.border_title, "sub": c.subtitle} | ({"scroll": 1} if c.scroll else {})
+                if c.is_list:
+                    out["list"] = 1
+            case K.Static():
+                out["text"] = text(c.text)
+                out |= text_flags(c.text)
+            case K.Log():
+                self.log(c, out)
+            case K.Button():
+                out |= {"label": c.label, "variant": c.variant} | ({"compact": 1} if c.compact else {})
+            case K.OptionList():
+                out["options"] = [option(o) for o in c.options]
+                out["hl"] = c.highlighted
+                if isinstance(c, K.SelectionList):
+                    out["sel"] = list(c.selected)
+            case K.Input():
+                self.field(c, out)
+            case K.Select():
+                out |= {
+                    "options": [list(o) for o in c.options],
+                    "value": c.value,
+                    "prompt": c.prompt,
+                    "blank": 1 if c.allow_blank else 0,
+                    "open": 1 if c.expanded else 0,
+                    "label": c.label,
+                    "hl": p.highlighted.get(c.id or ""),
+                } | ({"compact": 1} if c.compact else {})
+            case K.Checkbox():
+                out |= {"label": c.label, "value": 1 if c.value else 0} | ({"compact": 1} if c.compact else {})
+            case K.Tree():
+                out |= {"nodes": [tree_node(n) for n in c.nodes], "cursor": c.cursor}
+            case K.Tabs():
+                out |= {"panes": [[t.id, t.label] for t in c.panes], "active": c.active_id}
+            case K.Switcher():
+                out["current"] = c.current
+            case K.Collapsible():
+                out |= {"title": c.title, "collapsed": 1 if c.collapsed else 0}
+            case K.CodeEditor():
+                self.code(c, out)
+            case K.Header():
+                title, sub = header_titles(self.view, self.program)
+                out |= {"title": title, "sub": sub}
+            case K.Footer():
+                rows = footer_bindings(p, self.program.BINDINGS, self.view)
+                out["keys"] = [[KY.key_display(b), b.description, b.keys[0]] for b in rows]
+                out["palette"] = 1 if self.program.PALETTE else 0
+            case K.Map():
+                out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
+                if c.motion:
+                    out["motion"] = c.motion
+            case K.MapCells():
+                out |= {"cells": c.cells, "cw": SP.CELL, "offset": list(c.offset)}
+
+    def field(self, c: K.Input, out: dict) -> None:
+        """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""
+        cid = c.id or ""
+        p = self.presenter
+        if self.held.get(cid) != c.value:  # the presenter set it: the client's value is replaced
+            self.versions[cid] = self.versions.get(cid, 0) + 1
+            self.held[cid] = c.value
+        valid = c.valid if c.valid_range is not None or cid not in p.validated else c.checks_out
+        out |= {"value": c.value, "v": self.versions.get(cid, 0), "ph": c.placeholder, "type": c.type}
+        if c.compact:
+            out["compact"] = 1
+        if c.max_length:
+            out["ml"] = c.max_length
+        if c.suggestions:
+            out["sug"] = list(c.suggestions)
+        if not valid:
+            out["invalid"] = 1
+        if p.field_selected == cid and c.value:
+            out["selall"] = 1
+
+    def code(self, c: K.CodeEditor, out: dict) -> None:
+        """A code editor: its text (the presenter's latest) and version, the keys it sends on, its wrapping."""
+        value = self.presenter.values.get(c.id or "", c.text)
+        priority = [b.key for b in (*self.program.BINDINGS, *self.presenter.BINDINGS) if b.priority]
+        out |= {
+            "text": value if isinstance(value, str) else c.text,
+            "v": c.version,
+            "keep": sorted({*CODE_KEPT, *(k for b in priority for k in b.split(","))}),
+        }
+        if c.soft_wrap:
+            out["wrap"] = 1
+        if c.language:
+            out["lang"] = c.language
+
+    def log(self, c: K.Log, out: dict) -> None:
+        """A log: its lines (each text's lines; a text once turned into spans is kept by its index), how to follow."""
+        buf = c.buffer
+        kept = self.logs.get(id(buf))
+        if kept is None or kept[0] is not buf:
+            kept = self.logs[id(buf)] = (buf, {})
+        cache = kept[1]
+        base = buf.written - len(buf.lines)
+        lines: list = []
+        for i, t in enumerate(buf.lines):
+            if (wire := cache.get(base + i)) is None:
+                wire = cache[base + i] = text(t)
+            lines.extend(wire)
+        for gone in [i for i in cache if i < base]:
+            del cache[gone]
+        out |= {"lines": lines, "base": base, "n": buf.written, "follow": c.follow, "mw": c.min_width}
+        out["counts"] = [len(cache[base + i]) for i in range(len(buf.lines))]
+        if c.wrap:
+            out["wrap"] = 1
+        if c.selectable:
+            out["selectable"] = 1
+
+
+def option(o: K.Option) -> list:
+    """An option on the wire: `[id, lines, disabled, tooltip, flags]`."""
+    return [o.id, text(o.label), 1 if o.disabled else 0, o.tooltip, text_flags(o.label)]
+
+
+def tree_node(n: K.TreeNode) -> list:
+    """A tree node on the wire: `[id, lines, children, expanded, can expand]`."""
+    return [n.id, text(n.label), [tree_node(x) for x in n.children], 1 if n.expanded else 0, 1 if n.can_expand else 0]
+
+
+def map_cells(value: object, width: int) -> list:
+    """A map's drawn text as rows of `[glyph, fg, bg, flags]` (spans.cells())."""
+    return SP.cells(as_text(value), width=width)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------- the patch
+
+
+def diff(old: dict, new: dict, screen: int = 0) -> list[dict] | None:
+    """The ops from tree `old` to tree `new` (None: the roots differ, send the view whole)."""
+    if old["k"] != new["k"] or old["id"] != new["id"]:
+        return None
+    ops: list[dict] = []
+    _diff(old, new, ops, screen)
+    return ops
+
+
+def _diff(old: dict, new: dict, ops: list[dict], screen: int) -> None:
+    """The ops of one node and its children (`old` and `new` have the same kind and key)."""
+    oc, nc = old.get("c", ()), new.get("c", ())
+    if len(oc) != len(nc) or any(a["k"] != b["k"] or a["id"] != b["id"] for a, b in zip(oc, nc, strict=True)):
+        ops.append({"op": "replace", "s": screen, "id": new["id"], "node": new})
+        return
+    changed = {k: v for k, v in new.items() if k != "c" and old.get(k) != v}
+    gone = [k for k in old if k != "c" and k not in new]
+    if new["k"] == "Log" and "lines" in changed:
+        log_op(old, new, changed, ops, screen)
+    if new["k"] in {"Map", "MapCells"} and "cells" in changed and (cells := cell_diff(old["cells"], new["cells"])):
+        del changed["cells"]
+        ops.append({"op": "cells", "s": screen, "id": new["id"], "cells": cells})
+    if changed or gone:
+        op: dict = {"op": "set", "s": screen, "id": new["id"], "f": changed}
+        if gone:
+            op["del"] = gone
+        ops.append(op)
+    for a, b in zip(oc, nc, strict=True):
+        _diff(a, b, ops, screen)
+
+
+def log_op(old: dict, new: dict, changed: dict, ops: list[dict], screen: int) -> None:
+    """A log's new lines as a `log` op (the texts gone from its front dropped, those written since appended).
+
+    A log's texts never change once written (they are kept by their index), so the lines of the texts both trees
+    hold are the same: only the counts at the front and the end differ. A log cleared or cut shorter in another way
+    keeps the whole `lines` in the `set`.
+    """
+    drop_texts = new["base"] - old["base"]
+    keep_texts = old["n"] - new["base"]
+    if drop_texts < 0 or keep_texts < 0 or new["n"] < old["n"]:
+        return
+    drop = sum(old["counts"][:drop_texts])
+    kept = sum(new["counts"][:keep_texts])
+    ops.append({"op": "log", "s": screen, "id": new["id"], "drop": drop, "add": new["lines"][kept:]})
+    del changed["lines"]
+
+
+def cell_diff(a: list, b: list) -> list[list] | None:
+    """The cells of map grid `b` that differ from `a` as `[x, y, glyph, fg, bg, flags]` (None: another shape)."""
+    if len(a) != len(b) or any(len(ra) != len(rb) for ra, rb in zip(a, b, strict=True)):
+        return None
+    return [
+        [x, y, *cb]
+        for y, (ra, rb) in enumerate(zip(a, b, strict=True))
+        for x, (ca, cb) in enumerate(zip(ra, rb, strict=True))
+        if ca != cb
+    ]
+
+
+def grid_diff(a: list, b: list) -> list[list]:
+    """The cells of `b` that differ from `a` (the same shape, or `a` smaller), as `[x, y, glyph, fg, bg, flags]`."""
+    return [
+        [x, y, *cell]
+        for y, row in enumerate(b)
+        for x, cell in enumerate(row)
+        if y >= len(a) or x >= len(a[y]) or a[y][x] != cell
+    ]
+
+
+def apply(tree: dict, ops: list[dict]) -> dict:
+    """The tree a client holds after `ops` (what the client's store does; for tests). `tree` is changed in place."""
+    index = {n["id"]: n for n in walk(tree)}
+    for op in ops:
+        node = index.get(op["id"])
+        if node is None:
+            continue
+        if op["op"] == "replace":
+            node.clear()
+            node.update(op["node"])
+            index.update({n["id"]: n for n in walk(node)})
+        elif op["op"] == "set":
+            node.update(op["f"])
+            for k in op.get("del", ()):
+                node.pop(k, None)
+        elif op["op"] == "log":
+            node["lines"] = node["lines"][op["drop"] :] + op["add"]
+        elif op["op"] == "cells":
+            for x, y, *cell in op["cells"]:
+                node["cells"][y][x] = cell
+    return tree
+
+
+def walk(node: dict):  # noqa: ANN201  an iterator of nodes
+    """Every node of a wire tree, itself first."""
+    yield node
+    for child in node.get("c", ()):
+        yield from walk(child)
+
+
+def find(tree: dict, nid: str) -> dict | None:
+    """The node keyed `nid` in a wire tree, or None."""
+    return next((n for n in walk(tree) if n["id"] == nid), None)
+
+
+def plain(lines: list) -> str:
+    """Wire text lines as plain text (lines joined by newlines)."""
+    return "\n".join("".join(t for t, _ in line) for line in lines)

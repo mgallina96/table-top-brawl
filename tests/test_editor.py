@@ -1291,6 +1291,7 @@ def test_line_cells_follow_bresenham():
 def test_the_warehouse_window_follows_the_cursor(data):
     async def test(app, pilot):
         await open_map(app, pilot, "Warehouse")
+        app.harness.report("painter", 60, 20)  # the painter's size as the browser reports it: 30 of 50 cells
         p = app.map_form.painter()
         assert p.window.cols < 50 and p.window.x0 == 0
         p.focus()
@@ -1533,14 +1534,8 @@ def test_every_legend_field_is_visible(data, size):
         await open_map(app, pilot, "The Bar")
         panel = await legend_panel(app, pilot, "T")
         assert panel.name_in.value == "a table"
-        box = app.main.query_one("#palette-box")
-        await until(pilot, lambda: box.region.width and panel.region.height)
-        assert box.region.width == 44
-        for what, w in panel_widgets(panel).items():
-            r = w.region
-            assert r.width and r.height == 1, (what, r)
-            assert box.region.contains_region(r), (what, r, box.region)
-        assert panel.name_in.region.width >= len("a table")
+        for what, w in panel_widgets(panel).items():  # each shown (the browser places them in the box)
+            assert w.display, what
         for what, w in panel_widgets(panel).items():
             w.focus()
             await settled(pilot)

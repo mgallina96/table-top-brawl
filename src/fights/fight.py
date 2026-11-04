@@ -265,7 +265,7 @@ from fights.present import events as EV_P
 from fights.present.fight import screens as FD
 from fights.present.fight.screen import FightPresenter
 from fights.present import keys as KY
-from fights.present import layout as L
+from fights.present import style as ST
 from fights.present.presenter import KeysPresenter, Presenter, Program
 from fights.ui.presenter_host import (
     PresenterApp,
@@ -366,9 +366,9 @@ in_zone, zone_cells, nearest_zone_cell = PO.in_zone, PO.zone_cells, PO.nearest_z
 
 
 PANE_CSS = f"""
-.pane {{ border: {L.PANE_STYLE["border"]}; padding: {L.PANE_STYLE["padding"]}; }}
-.pane:focus, .pane:focus-within {{ border: {L.PANE_FOCUS_BORDER}; }}
-"""  # the layout engine's panes (fights.present.layout): a dialog's map pane lit while the map has the focus
+.pane {{ border: {ST.PANE_STYLE["border"]}; padding: {ST.PANE_STYLE["padding"]}; }}
+.pane:focus, .pane:focus-within {{ border: {ST.PANE_FOCUS_BORDER}; }}
+"""  # the hosts' panes (fights.present.style): a dialog's map pane lit while the map has the focus
 
 
 class FightDialog(PresenterModal):

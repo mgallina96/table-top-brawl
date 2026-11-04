@@ -15,6 +15,13 @@ What each test file covers is in its docstring.
   `uv run python tests/select.py --run` runs the core plus the UI groups the branch's changed paths can affect;
   `RULES` in `tests/select.py` is the one table (a `src/` path no rule matches adds both groups, anything else adds
   nothing; `tests/test_select.py` checks it). A new module under `src/` needs a rule if it should not trigger both.
+- **The web client** (web-dom-client): no cell parity. The presenters' behaviour is their harness tests; the
+  browser's structure and words are DOM tests in Chromium (`web` marker: `tests/test_web_client.py` per screen
+  group and spec scenario, and the `test_web_*.py` files), reading elements by `data-id` (a component's id), never
+  pixels; `web/client/test/` (Vitest) holds the style subset, the colours, the store's patching. Each Chromium test
+  file shares one browser (a module fixture) and waits on the page (Playwright's wait_for_function), never a bare pause; a
+  test that types waits for the field's `<input>` to hold the focus first (`field_focused()`). The look is the
+  side-by-side page (`docs/dev/web.md`, "How parity is judged").
 - **The budget** (the user, 2026-11-04): a change's selection finishes in five minutes of wall clock on the
   development machine (`BUDGET_S` in `tests/select.py`); the whole suite stays near ten minutes however big the
   project grows, since a slower loop costs more than the bugs it catches. A slow run is a failed run: `--run` passes
@@ -159,8 +166,8 @@ Part 2 put the fight's logic in `FightLogic` (`fights.present.fight.logic`), whi
 both are, so the 415 `tui_fight` tests above now run that logic in Textual as they are; none has moved to the
 harness yet. The presenter's own tests: `tests/test_web_fight.py` (the fight on the web host and in the harness:
 `fight --web`, a turn, the AI's worker and the delay on the harness's clock, copying, the not-here-yet screens; one
-`web` test in Chromium), `tests/test_fight_parity.py` (FightApp's screen and the web host's cell for cell, `tui_fight`:
-it starts FightApp). Two fight folders built alike are compared: build each with `FS.fight_setup()` from the same
+`web` test in Chromium) and the fight's cell-parity file (FightApp's screen and the web host's cell for cell,
+`tui_fight`; gone with the renderer in web-dom-client). Two fight folders built alike are compared: build each with `FS.fight_setup()` from the same
 command line (its own `--logs`), never one session shared by both. A motion on the web host waits for its timer,
 which a test runs by hand (`maps["map"].on_timer("motion")`, then `drain_maps()`).
 
@@ -209,7 +216,7 @@ in a Harness of its own with the next script (`fight_harness`' `press()`, `until
 the world's tests still import from `test_campaign_screens`. A test that patched `FT.COUNTDOWN` or `FT.match_app`
 patches `fights.present.tournament`'s `COUNTDOWN` and `match_fight` (the flow reads them). Beside them:
 `tests/test_web_campaign_tournament.py` (the runs on the web host and in the loop, a fresh interpreter, two
-Chromium tests) and `tests/test_campaign_tournament_parity.py` (12, `tui_fight`: cell parity against Textual).
+Chromium tests) and the runs' cell-parity file (12, `tui_fight`; gone with the renderer in web-dom-client).
 
 ### The world's tests, counted per screen (web-world)
 
@@ -236,7 +243,7 @@ presenter answers `screen` and `screen_stack` there (the harness's top and stack
 `fight_harness.ManualTimers` over the harness's clock, which looks at the watched files. The screens' ids moved in
 two places: `#worldinfo` and `#entries` are panes around `#worldinfotext` and `#entriestext` (a harness view of a
 pane holding one text renders that text). Beside them: `tests/test_web_world.py` (the web host, the play loop,
-table play, the DM's server, a fresh interpreter) and `tests/test_world_parity.py` (`tui_fight`: cells against
+table play, the DM's server, a fresh interpreter) and the world's cell-parity file (`tui_fight`, gone in web-dom-client: cells against
 Textual's; a step there is a key, a callable run on the presenters from outside an event (the app draws again after
 it) or a `Wait`, which Textual waits for and the web host must already hold: a worker's result, the rated danger
 overlay, is filled in by hand on the web side, whose session has no loop to run it).
@@ -316,7 +323,7 @@ save it byte for byte, and the scenario form's map list in "a map a scenario use
 wave 7b's). Kept in Textual: wave 7b's 119 (scenarios, tournaments, campaigns, worlds, the placers, the map
 picker), the adapter's smoke tests (`tests/test_editor_adapter.py`: four for the map side, the painter a `MapView`
 drawn from the presenter, a map edit marking the tree, the legend dialog, a tileset's widgets mounted from the view),
-the parity tests (`tests/test_editor_maps_parity.py`, the tileset's six new), the table seen whole and the tool
+the parity tests (the map side's cell-parity file, the tileset's six new; gone in web-dom-client), the table seen whole and the tool
 buttons' alignment, and `test_select.py`'s one (`web-editor-scenarios` part 1 adds the scenario form's thirteen
 parity cases to `test_editor_maps_parity.py`, against Textual's native form, and moves no test yet: its scenarios'
 tests are `tests/test_editor_scenarios_web.py` and `tests/test_kit_scenarios.py`). New beside them in the first part: `tests/test_kit_maps.py`,

@@ -17,7 +17,8 @@
 
 :root {
   /* a cell is twice as high as it is wide, as in Textual's SVG export (12.2 x 24.4 px): Fira Code's advance is
-     1200/1950 em, so a line is 2400/1950 em */
+     1200/1950 em, so a line is 2400/1950 em (App sets both in pixels once the font is measured) */
+  --cell: 0.6154em;
   --line: 1.2308em;
 }
 
@@ -38,50 +39,11 @@ main {
   font-family: "Fira Code", monospace;
   font-size: 16px;
   line-height: var(--line);
-  font-variant-ligatures: normal; /* ligatures on in the regions, as the terminal draws them */
+  font-variant-ligatures: normal; /* ligatures on, as the terminal draws them */
   -webkit-font-smoothing: antialiased;
   user-select: none;
   cursor: default;
-}
-
-.region {
-  position: absolute;
   overflow: hidden;
-  white-space: pre;
-}
-
-/* a cell-exact region (the roster and its bars, a map's frame): every glyph on its own cell, nothing joining two
-   cells (no ligature, contextual alternate or kerning), so "12/20" sits and weighs as the terminal draws it */
-.region.exact {
-  font-variant-ligatures: none;
-  font-feature-settings: "liga" 0, "calt" 0, "kern" 0;
-  font-kerning: none;
-}
-
-.region.exact .line {
-  position: relative;
-}
-
-.region.exact .cell {
-  position: absolute;
-  top: 0;
-  width: 1ch;
-  text-align: center;
-}
-
-/* a line is a hair taller than a cell and the next one paints over the extra: a line's top and bottom edges fall
-   between device pixels, and without the overlap a faint seam of the page's background shows between two lines */
-.line {
-  height: calc(var(--line) + 1px);
-  margin-bottom: -1px;
-  overflow: hidden;
-}
-
-
-
-.map {
-  position: absolute;
-  image-rendering: pixelated;
 }
 
 .measure {
@@ -90,19 +52,58 @@ main {
   white-space: pre;
 }
 
-.status {
+/* a screen: the top one over the ones beneath (a dialog's backdrop is its root's translucent background) */
+.screen {
   position: absolute;
-  right: 1ch;
-  bottom: calc(1 * var(--line));
-  padding: 0 1ch;
-  background: var(--warning);
-  color: var(--background);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-/* a code region's editor (CodeMirror), over the region's blanked text: a character per cell, a line per row */
-.code {
+.status {
   position: absolute;
-  overflow: hidden;
-  user-select: text;
-  cursor: text;
+  right: var(--cell);
+  bottom: var(--line);
+  padding: 0 var(--cell);
+  background: var(--warning);
+  color: var(--background);
+  z-index: 100;
+}
+
+/* the toast rack (Textual's ToastRack): bottom right above the footer's row, the newest lowest, a severity bar on the
+   left of each, on $panel-lighten-1 */
+.toasts {
+  position: absolute;
+  right: calc(2 * var(--cell));
+  bottom: var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--line);
+  z-index: 90;
+  pointer-events: none;
+}
+
+.toast {
+  box-sizing: border-box;
+  width: min(calc(60 * var(--cell)), 50vw);
+  padding: var(--line) var(--cell) var(--line) calc(1.5 * var(--cell));
+  border-left: calc(var(--cell) / 2) solid var(--sev);
+  background: var(--panel-lighten-1);
+  color: var(--foreground);
+}
+
+/* a tooltip (Textual's Tooltip): under the mouse, half its width to the left, at most 40 cells, on $panel */
+.tooltip {
+  position: fixed;
+  transform: translateX(-50%);
+  max-width: calc(40 * var(--cell));
+  box-sizing: border-box;
+  padding: var(--line) calc(2 * var(--cell));
+  background: var(--panel);
+  color: var(--foreground);
+  white-space: pre-wrap;
+  z-index: 95;
+  pointer-events: none;
 }

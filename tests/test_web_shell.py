@@ -1,5 +1,5 @@
-"""The web host (the web-shell spec): `fight --web`, sessions, the context, protocol v1, the mouse, the key audit,
-no Textual in the host's start menu; and the replay viewer on the host (web-replay, "Served by the web host").
+"""The web host (the web-shell spec): `fight --web`, sessions, the context, the key audit, no Textual in the host's
+start menu; clicks and typing on the host (protocol v2); and the replay viewer on the host (web-replay).
 
 Most tests drive a `host.Session` directly or the server through Starlette's test client: no app, no marker. The
 browser tests carry `web` and skip when no Chromium starts (tests/web_browser.py).
@@ -22,13 +22,14 @@ from fights.engine import resolve as R
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import render as RD
+from fights.present import style as ST
 from fights.present.presenter import Presenter, Program
 from fights.present.start import screens as PS
 from fights.web import host as H
 from fights.web import server as SV
-from parity import runs
+from menu_runs import runs
 from web_fight import ENTRIES, dogs_fight
+from web_tree import has, held, node, ops_of, words
 
 SIZE = (160, 45)
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,26 +47,8 @@ def menu(tmp_path, **kw) -> PS.StartMenu:
     )
 
 
-def regions(msg: dict) -> dict[str, dict]:
-    """A view's regions by id."""
-    return {r["id"]: r for r in msg["regions"]}
-
-
-def text_of(region: dict) -> str:
-    return "\n".join(H.region_text(region))
-
-
 def toasts(session: H.Session) -> list[str]:
     return [t.text for t in session.toasts]
-
-
-def cell_of(session: H.Session, cid: str, option: int) -> tuple[int, int]:
-    """A cell on option `option` of list `cid` (its first line, a few cells in)."""
-    _, layout = session.draw()
-    lay = layout.of(cid)
-    rows = RD.option_rows(lay.node, lay.content.width)
-    line = next(i for i, (index, _) in enumerate(rows) if index == option)
-    return lay.content.x + 2, lay.content.y + line - session.top.state.scroll.get(cid, 0)
 
 
 # =========================================================================== fight --web and the start menu
@@ -73,7 +56,7 @@ def cell_of(session: H.Session, cid: str, option: int) -> tuple[int, int]:
 
 def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
     """Scenario "The home in a tab": `fight --web --no-browser --port 8766` serves the start menu; a client at 160x45
-    is first shown the home: the title, New focused (its label reversed) and Resume beside it."""
+    is first shown the home: the title, New focused and Resume beside it."""
     served = []
     monkeypatch.setattr(SV.uvicorn.Server, "run", lambda self: served.append(self.config))
     monkeypatch.setattr(
@@ -86,13 +69,12 @@ def test_the_home_in_a_tab(tmp_path, monkeypatch, capsys):
         ws.send_json({"type": "hello", "session": "tab", "cols": 160, "rows": 45})
         view = ws.receive_json()
     assert view["type"] == "view" and view["version"] == H.PROTOCOL and view["size"] == [160, 45]
-    shown = regions(view)
-    assert "_____" in text_of(shown["hometitle"])
-    new, resume = shown["home-new"], shown["home-resume"]
-    assert "New" in text_of(new) and "Resume" in text_of(resume)
-    assert new["box"][1] == resume["box"][1] and new["box"][0] < resume["box"][0]
-    label = next(s for s in new["lines"][1] if "New" in s[0])
-    assert label[1]["b"] == 1 and label[1]["bg"] != RD.Colour.parse("$primary").hex  # focused: reversed
+    assert "_____" in words(node(view, "hometitle"))
+    new, resume = node(view, "home-new"), node(view, "home-resume")
+    assert (new["k"], new["label"], resume["label"]) == ("Button", "New", "Resume")
+    row = node(view, "homebuttons")
+    assert [c["id"] for c in row["c"]] == ["home-new", "home-resume"]  # side by side, New first
+    assert view["focus"] == "home-new"
 
 
 def test_web_plays_what_fight_plays(monkeypatch, capsys):
@@ -112,7 +94,7 @@ def test_not_here_yet(tmp_path):
     assert toasts(s) == ["New fight isn't in the web version yet: run `uv run fight` for it"]
     assert s.toasts[0].severity == "warning"
     assert isinstance(s.presenter, PS.Menu) and s.presenter.kind == PS.RN.NEW_MENU
-    assert patch["type"] == "patch" and any("web version yet" in "".join(t for t, _ in row[2]) for row in patch["rows"])
+    assert patch["type"] == "patch" and any("web version yet" in str(t) for t in patch["toasts"])
 
 
 def test_a_saved_run_isnt_here_either(tmp_path):
@@ -144,7 +126,7 @@ def test_a_toast_goes_after_its_time(tmp_path):
     s.handle({"type": "key", "key": "n"})
     s.handle({"type": "key", "key": "enter"})
     assert toasts(s)
-    now[0] = RD.TOAST_TIMEOUT + 0.1
+    now[0] = ST.TOAST_TIMEOUT + 0.1
     s.frame()
     assert toasts(s) == []
 
@@ -207,7 +189,7 @@ def test_a_workers_result():
     done = [e for e in p.events if isinstance(e, EV.WorkerDone)]
     assert done == [EV.WorkerDone("seven", 7, None)]
     assert sent and sent[-1]["type"] == "patch"
-    assert any("seen 1" in "".join(t for t, _ in row[2]) for row in sent[-1]["rows"])
+    assert [op["f"]["text"] for op in ops_of(sent[-1], "seen")] == [[[["seen 1", {}]]]]
 
 
 def test_a_timer_on_the_loop():
@@ -231,9 +213,10 @@ def test_push_pop_and_the_keys_screen(tmp_path):
     s = H.Session(menu(tmp_path), SIZE)
     s.frame()
     view = s.handle({"type": "key", "key": "question_mark"})
-    assert view["type"] == "view" and "Keys. Esc" in text_of(regions(view)["keysbox"])
+    assert view["type"] == "view" and "Keys. Esc" in words(node(view, "keysbox"))
+    assert len(view["screens"]) == 2 and view["screens"][-1]["modal"] == 1  # over the home
     back = s.handle({"type": "key", "key": "escape"})
-    assert back["type"] == "view" and "hometitle" in regions(back)
+    assert back["type"] == "view" and has(back, "hometitle") and len(back["screens"]) == 1
 
 
 def test_quit_ends_the_program(tmp_path):
@@ -242,7 +225,7 @@ def test_quit_ends_the_program(tmp_path):
     assert s.exited and s.handle({"type": "key", "key": "n"})["type"] == "exit"
 
 
-# =========================================================================== protocol v1
+# =========================================================================== the protocol
 
 
 def test_back_where_it_was(tmp_path):
@@ -261,74 +244,24 @@ def test_back_where_it_was(tmp_path):
             ws.send_json({"type": "hello", "session": "tab", "cols": 120, "rows": 40})
             again = ws.receive_json()
     assert again["type"] == "view" and again["session"] == "tab"
-    menu_region = regions(again)["menu"]
-    assert menu_region["box"][1] == 1 and "Resume (m)" in H.region_text(menu_region)[0]
-    highlight = RD.Colour.parse("$block-cursor-background").hex
-    lit = [y for y, line in enumerate(menu_region["lines"]) if any(st["bg"] == highlight for _, st in line)]
-    assert lit and lit[0] == 1 + 2  # the second run: its two lines after the first's two, under the border
-
-
-def test_only_the_rows_that_changed(tmp_path):
-    """Scenario "Only the rows that changed": `down` in the New list patches the list's rows of the old and the new
-    highlight and the details pane's rows, nothing else."""
-    s = H.Session(menu(tmp_path), SIZE)
-    s.handle({"type": "key", "key": "n"})
-    patch = s.handle({"type": "key", "key": "down"})
-    assert patch["type"] == "patch" and patch["regions"] == [] and patch["remove"] == []
-    touched = {rid for rid, _, _ in patch["rows"]}
-    assert touched == {"menu", "detail"}
-    rows = sorted(y for rid, y, _ in patch["rows"] if rid == "menu")
-    assert rows == [1, 2, 3, 4]  # New fight's two lines, New scenario's two (inside the border)
+    assert node(again, "menu")["hl"] == 1 and again["focus"] == "menu"
+    assert "Resume (m)" in words(again["screens"][-1]["root"])
 
 
 def test_a_click_on_an_option(tmp_path):
-    """Scenario "A click on an option": a press and release on New tournament's option highlights it and opens it as
-    Enter would (here: the not-here-yet warning, the list staying)."""
+    """Scenario "A click on an option": a click on New tournament's option highlights it and opens it as Enter would
+    (here: the not-here-yet warning, the list staying)."""
     s = H.Session(menu(tmp_path), SIZE)
     s.handle({"type": "key", "key": "n"})
-    x, y = cell_of(s, "menu", 2)
-    s.handle({"type": "mouse", "action": "down", "cell": [x, y], "button": 0})
-    s.handle({"type": "mouse", "action": "up", "cell": [x, y], "button": 0})
+    s.handle({"type": "click", "id": "menu", "option": 2})
     assert s.presenter.highlighted["menu"] == 2
     assert toasts(s) == ["New tournament isn't in the web version yet: run `uv run fight` for it"]
 
 
 def test_a_click_on_a_button(tmp_path):
     s = H.Session(menu(tmp_path), SIZE)
-    _, layout = s.draw()
-    r = layout.of("home-new").region
-    for action in ("down", "up"):
-        s.handle({"type": "mouse", "action": action, "cell": [r.x + 3, r.y + 1], "button": 0})
+    s.handle({"type": "click", "id": "home-new"})
     assert isinstance(s.presenter, PS.Menu)
-
-
-def test_hovering_an_option(tmp_path):
-    """Scenario "Hovering an option": the mouse onto New campaign's option: the next patch draws it in the hover
-    style, and no event reaches the presenter."""
-    s = H.Session(menu(tmp_path), SIZE)
-    s.handle({"type": "key", "key": "n"})
-    seen = []
-    p = s.presenter
-    real = p.handle
-    p.handle = lambda e: seen.append(e) or real(e)  # type: ignore[method-assign]
-    x, y = cell_of(s, "menu", 3)
-    patch = s.handle({"type": "mouse", "action": "move", "cell": [x, y]})
-    assert seen == []
-    hover = (
-        RD.Colour.parse("$surface").tint(RD.Colour.parse("$foreground 5%")) + RD.Colour.parse("$block-hover-background")
-    ).hex
-    rows = [(y, line) for rid, y, line in patch["rows"] if rid == "menu"]
-    assert rows and all(any(st["bg"] == hover for _, st in line) for _, line in rows)
-    assert s.handle({"type": "mouse", "action": "move", "cell": [x + 1, y]})["rows"] == []  # the same option
-
-
-def test_the_wheel_scrolls_without_moving_the_highlight(tmp_path):
-    runs(tmp_path / "logs", 30)
-    s = H.Session(menu(tmp_path), SIZE)
-    s.handle({"type": "key", "key": "r"})
-    x, y = cell_of(s, "menu", 0)
-    s.handle({"type": "mouse", "action": "wheel", "cell": [x, y], "dy": 1})
-    assert s.top.state.scroll["menu"] == H.WHEEL_LINES and s.presenter.highlighted["menu"] == 0
 
 
 def test_a_message_it_doesnt_know(tmp_path):
@@ -343,18 +276,18 @@ def test_a_message_it_doesnt_know(tmp_path):
 
 
 def test_a_patch_turns_the_view_into_the_next(tmp_path):
-    """The client's painting (host.apply()): the view held plus each patch is the view drawn fresh."""
+    """The client's store (host.apply()): the view held plus each patch is the view made fresh."""
     s = H.Session(menu(tmp_path), SIZE)
-    held = s.handle({"type": "key", "key": "n"})
+    view = s.handle({"type": "key", "key": "n"})
     for key in ("down", "down", "up", "tab"):
-        held = H.apply(held, s.handle({"type": "key", "key": key}))
-        fresh = s.view_message()
-        assert regions(held) == regions(fresh)
+        view = H.apply(view, s.handle({"type": "key", "key": key}))
+        fresh = s.resend()
+        assert view["screens"] == fresh["screens"] and view["focus"] == fresh["focus"]
 
 
 def test_typed_text_goes_to_a_field():
-    """`text` reaches a focused field at its cursor; the editing keys move it; outside a field a typed character is
-    its key."""
+    """`text` (no field holding the browser's focus) reaches the server's focused field; an `input` sets its value;
+    Backspace as a key takes the last character; outside a field a typed character is its key."""
 
     class Field(Presenter):
         BINDINGS = (KY.Binding("x", "mark", "Mark"),)
@@ -373,12 +306,13 @@ def test_typed_text_goes_to_a_field():
 
     p = Field()
     s = H.Session(One(p), (40, 10))
+    assert s.view_message()["type"] == "view"
     s.handle({"type": "text", "text": "ab"})
-    s.handle({"type": "key", "key": "left"})
-    s.handle({"type": "text", "text": "x"})
+    assert p.values["name"] == "ab"
+    s.handle({"type": "input", "id": "name", "v": node(held(s), "name")["v"], "value": "axb"})
     assert p.values["name"] == "axb" and p.marked == 0
     s.handle({"type": "key", "key": "backspace"})
-    assert p.values["name"] == "ab"
+    assert p.values["name"] == "ax"
     s.handle({"type": "key", "key": "tab"})
     s.handle({"type": "text", "text": "x"})
     assert p.marked == 1
@@ -535,9 +469,8 @@ def dogs(tmp_path) -> Path:
     return dogs_fight(tmp_path / "dogs")
 
 
-def header(msg_or_regions) -> str:
-    rs = msg_or_regions if isinstance(msg_or_regions, dict) and "header" in msg_or_regions else regions(msg_or_regions)
-    return text_of(rs["header"])
+def header(view: dict) -> str:
+    return words(next(n for n in view["screens"][-1]["root"]["c"] if n["k"] == "Header"))
 
 
 def test_the_same_steps_on_the_host(dogs):
@@ -554,8 +487,8 @@ def test_the_same_steps_on_the_host(dogs):
 
 
 def test_twelve_of_twenty():
-    """Scenario "Twelve of twenty": a fighter at 12 of 20 HP: the bar's cells hold "12/20" centred as meter() makes it,
-    each character in its own cell of a cell-exact region, bold on the filled part and regular on the rest."""
+    """The roster's bars on the host: a fighter at 12 of 20 HP: the bar's text is "12/20" centred as meter() makes it
+    in a component with the class `exact`, the filled part's spans bold and the rest regular."""
     from fights.ui.fight.roster import METER_W, meter
 
     bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
@@ -571,11 +504,10 @@ def test_twelve_of_twenty():
             return K.Root(pane)
 
     s = H.Session(One(Roster()), (40, 5))
-    region = regions(s.view_message())["roster"]
-    assert region["exact"] == 1
-    cells = [(ch, st) for text, st in region["lines"][1] for ch in text]
-    start = next(i for i in range(len(cells)) if "".join(c for c, _ in cells[i : i + 3]) == "HP ") + 3
-    shown = cells[start : start + METER_W]
+    text = node(s.view_message(), "rostertext")
+    assert text["cls"] == "exact"
+    chars = [(ch, st) for t, st in text["text"][0] for ch in t]
+    shown = chars[3 : 3 + METER_W]
     assert "".join(c for c, _ in shown) == "12/20".center(METER_W)
     filled = round(12 / 20 * METER_W)
     assert all(st.get("b") == 1 for _, st in shown[:filled])
@@ -600,7 +532,7 @@ def chromium():
 
 def wait_painted(page, count: int) -> None:
     page.wait_for_function(f"window.__fights.views + window.__fights.patches >= {count}", timeout=15000)
-    page.wait_for_timeout(100)  # the paint after the message (the timing hook's own frame)
+    page.wait_for_timeout(50)  # the paint after the message (the timing hook's own frame)
 
 
 @pytest.mark.web
@@ -613,13 +545,11 @@ def test_keys_and_a_click_in_chromium(chromium, tmp_path):
         page = chromium.new_page(viewport={"width": 1600, "height": 900})
         page.goto(url + "?cols=160&rows=45")
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-        assert "_____" in page.inner_text("[data-region=hometitle]")
+        assert "_____" in page.inner_text("[data-id=hometitle]")
         page.keyboard.press("n")
         wait_painted(page, 2)
-        assert "New (m)" in page.inner_text("[data-region=menu]")
-        box = page.locator("[data-region=menu]").bounding_box()
-        line = box["height"] / 42  # the list's rows (160x45: 42 lines from the header to the message line)
-        page.mouse.click(box["x"] + 30, box["y"] + line * (1 + 8) + line / 2)  # New world's first line
+        assert "New (m)" in page.inner_text("[data-id=menu]")
+        page.click("[data-id=menu] [data-opt='4']")  # New world's option
         page.wait_for_function('document.body.innerText.includes("isn\'t in the web version yet")', timeout=15000)
         assert "New world isn't in the web version yet" in page.inner_text("body")
 

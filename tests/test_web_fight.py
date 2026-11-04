@@ -18,6 +18,7 @@ from fights.present import events as EV
 from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightPresenter, FightProgram
 from fights.web import host as WH
+from fights.web.tree import walk
 from fights.web import server as WEB
 from present import Harness
 
@@ -85,8 +86,8 @@ def test_two_sheets_in_a_tab(monkeypatch, tmp_path, served):
     assert "Aida Grassi" in roster and "Zoie Ross" in roster
     assert fp.parts["map"].border_title.startswith("Night Alley")
     assert fp.focused == "actions"
-    regions = {r["id"] for r in session.view_message()["regions"]}
-    assert {"actions", "mappane", "logpane", "side"} <= regions, regions
+    shown = {n["id"] for n in walk(session.view_message()["screens"][-1]["root"])}
+    assert {"actions", "mappane", "logpane", "side"} <= shown, shown
 
 
 def test_a_scenarios_slots_first(monkeypatch, tmp_path, served):
@@ -129,6 +130,7 @@ from fights.engine import resolve as R
 from fights.present.fight import setup as FS
 from fights.present.fight.screen import FightProgram
 from fights.web import host as WH
+from fights.web.tree import walk
 import argparse
 args = argparse.Namespace(files=[], creature=[], resume=None, map={ALLEY!r}, maps=None, place=["Zoie Ross=2,5",
     "Aida Grassi=3,5"], zone=[], auto_place=False, logs={str(tmp_path / "logs")!r}, no_log=False, side=[],
@@ -166,17 +168,13 @@ def test_the_summary_in_the_browser(tmp_path):
 
 
 def test_the_logs_selection(tmp_path):
-    """web-fight, "The log's selection": the mouse over the log's second and third lines, ctrl+c copies them."""
+    """web-fight, "The log's selection": the log's second and third lines selected in the browser (the client tells
+    the server what is selected in a selectable log), then ctrl+c: the copied text is those two lines, and "Copied"."""
     session = WH.Session(FightProgram(setup_of(tmp_path)), SIZE)
     fp = session.presenter
     lines = fp.parts["log"].buffer.plain
-    session.draw()
-    lay = session.layout().of("log")
-    top = session.top.state.scroll.get("log", 0)
-    x, y = lay.content.x, lay.content.y + 1 - top
-    end = len(lines[2]) - 1
-    for action, cell in (("down", (x, y)), ("move", (x + end, y + 1)), ("up", (x + end, y + 1))):
-        session.handle({"type": "mouse", "action": action, "cell": list(cell), "button": 1})
+    session.view_message()
+    session.handle({"type": "select", "id": "log", "text": f"{lines[1]}\n{lines[2]}"})
     session.take_plays()
     key(session, "ctrl+c")
     assert session.take_plays() == [{"type": "copy", "text": f"{lines[1]}\n{lines[2]}"}]
@@ -361,8 +359,8 @@ def chromium():
 
 
 def region_text(page, rid: str) -> str:
-    """The text of the client's region `rid`."""
-    return page.evaluate(f"document.querySelector('[data-region={rid}]').textContent")
+    """The text of component `rid`'s element."""
+    return page.evaluate(f"document.querySelector('[data-id={rid}]').textContent")
 
 
 def poll(page, ok, tries: int = 200) -> None:
@@ -374,10 +372,15 @@ def poll(page, ok, tries: int = 200) -> None:
     raise AssertionError("not reached in the browser")
 
 
+def field_focused(page, fid: str) -> None:
+    """Until text field `fid`'s <input> holds the browser's focus (the caret a player sees before typing)."""
+    page.wait_for_function(f"document.activeElement?.dataset?.field === {fid!r}", timeout=15000)
+
+
 def wait_text(page, rid: str, text: str, count: int = 1) -> None:
-    """Until region `rid` holds `text` (`count` times)."""
+    """Until component `rid`'s element holds `text` (`count` times)."""
     page.wait_for_function(
-        f"document.querySelector('[data-region={rid}]').textContent.split({text!r}).length > {count}", timeout=15000
+        f"document.querySelector('[data-id={rid}]').textContent.split({text!r}).length > {count}", timeout=15000
     )
 
 
@@ -431,23 +434,34 @@ def test_a_turn_in_chromium(chromium, tmp_path):
         poll(page, lambda: fp.maps["map"].follow)
         m = fp.maps["map"]
         ax, ay = R.position(fp.actor)
-        lay = session.layout().of("map")
         wx, wy = m.window.from_cell((ax, ay + 1))
-        cw, lh = page.evaluate(
-            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-            " return [r.width / 200, r.height]; })()"
-        )
-        x, y = lay.content.x + m.pad[0] + 2 * wx, lay.content.y + m.pad[1] + wy
-        page.mouse.click((x + 1) * cw, (y + 0.5) * lh)
+        cw, lh = cell_size(page)
+        box = page.locator("canvas[data-map=map]").bounding_box()
+        x, y = m.pad[0] + m.ruler[0] + 2 * wx, m.pad[1] + m.ruler[1] + wy
+        page.mouse.click(box["x"] + (x + 1) * cw, box["y"] + (y + 0.5) * lh)
         poll(page, lambda: fp.dest is not None)
         assert fp.dest == (ax, ay + 1)
+        # the log's selection: the browser selects, the server copies what is selected in its log
+        page.keyboard.press("N")
+        poll(page, lambda: fp.focused == "log")
+        lines = page.locator("[data-id=log] .ln")
+        last = lines.count() - 1  # the log is at its end: its last two lines are in view
+        first, second = lines.nth(last - 1).bounding_box(), lines.nth(last).bounding_box()
+        both = lines.nth(last - 1).inner_text() + "\n" + lines.nth(last).inner_text()
+        page.mouse.move(first["x"] + 1, first["y"] + first["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(second["x"] + second["width"] - 1, second["y"] + second["height"] / 2)
+        page.mouse.up()
+        poll(page, lambda: fp.text_selected.get("log"))
+        page.keyboard.press("Control+c")
+        poll(page, lambda: session.toasts and session.toasts[-1].text == "Copied")
+        assert fp.text_selected["log"] == both
 
 
 def cell_size(page) -> tuple[float, float]:
-    """A character cell's width and height in the page (the client's `.measure` holds 200 characters)."""
+    """A character cell's width and height in the page (the client's `--cell` and `--line`)."""
     return page.evaluate(
-        "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-        " return [r.width / 200, r.height]; })()"
+        "['--cell', '--line'].map(v => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(v)))"
     )
 
 
@@ -479,11 +493,8 @@ def test_the_scenario_screens_then_the_fight_in_chromium(chromium, tmp_path, mon
         page.keyboard.press("Enter")  # New scenario
         poll(page, lambda: isinstance(session.presenter, ScenarioPick))
         picker = session.presenter
-        lay = session.layout().of("scnlist")
-        cw, lh = cell_size(page)
         first = picker.highlighted["scnlist"]
-        y = lay.content.y + 2 * first  # two lines a scenario
-        page.mouse.click((lay.content.x + 3) * cw, (y + 0.5) * lh)  # a click on it: on to its slots
+        page.click(f"[data-id=scnlist] [data-opt='{first}']")  # a click on it: on to its slots
         poll(page, lambda: isinstance(session.presenter, Slots))
         slots = session.presenter
         for i in range(len(slots.sc["slots"])):

@@ -52,7 +52,7 @@ from textual.worker import Worker, WorkerState
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import layout as L
+from fights.present import style as ST
 from fights.present.presenter import INFO, KeysPresenter, Presenter, Program, sizes_reported
 from fights.present.watch import REFRESH, Watches, call_worker
 from fights.ui.mapview import MapView
@@ -1281,7 +1281,7 @@ def padded(comp: K.Map) -> Text:
     """A Map's text as MapView shows it: its offset's blank lines and characters before it."""
     ox, oy = comp.offset
     out = Text("\n" * oy)
-    lines = L.as_text(comp.text).split("\n", allow_blank=True)
+    lines = ST.as_text(comp.text).split("\n", allow_blank=True)
     out.append_text(Text("\n").join(Text(" " * ox) + line for line in lines))
     return out
 

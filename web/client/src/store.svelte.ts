@@ -1,0 +1,89 @@
+// The tree the client holds: the screens the server sent, each node in a NodeBox keyed by its id, patched in place.
+//
+// A NodeBox keeps its node's fields as one raw value (`n`) and its children as boxes (`kids`): a `set` swaps `n`
+// for a copy with the new fields, so only the component of that node draws again; a `replace` builds its children
+// anew; a `log` drops and adds lines; a `cells` op writes the map's cells and tells its canvas (no redraw of the
+// component). The focus (`ui.focus`) and the ids of the nodes holding it (`ui.path`) are what the components read
+// for their focus looks.
+import type { CellPatch, Node, Op, Screen, ToastData } from "./protocol";
+
+export class NodeBox {
+  n = $state.raw<Node>({ k: "", id: "" });
+  kids = $state.raw<NodeBox[]>([]);
+  parent: NodeBox | null;
+  /** A map's canvas: told of the cells an op changed (set by the Map component). */
+  onCells: ((cells: CellPatch[]) => void) | null = null;
+
+  constructor(n: Node, parent: NodeBox | null, index: Map<string, NodeBox>) {
+    this.parent = parent;
+    this.load(n, index);
+  }
+
+  /** Take node `n` whole (its children built as boxes, each indexed). */
+  load(n: Node, index: Map<string, NodeBox>): void {
+    index.set(n.id, this);
+    this.n = n;
+    this.kids = (n.c ?? []).map((c) => new NodeBox(c, this, index));
+  }
+}
+
+export interface ScreenBox {
+  modal: boolean;
+  root: NodeBox;
+  index: Map<string, NodeBox>;
+}
+
+export const ui = $state({
+  screens: [] as ScreenBox[],
+  focus: null as string | null,
+  path: new Set<string>() as Set<string>,
+  toasts: [] as ToastData[],
+  generation: 0, // a new view (the components scroll their focus and highlights into view again)
+});
+
+/** A whole view: the screens built afresh. */
+export function setView(screens: Screen[], focus: string | null, toasts: ToastData[]): void {
+  ui.screens = screens.map((s) => {
+    const index = new Map<string, NodeBox>();
+    return { modal: !!s.modal, root: new NodeBox(s.root, null, index), index };
+  });
+  ui.toasts = toasts;
+  ui.generation++;
+  setFocus(focus);
+}
+
+/** The focus moved (or not): the ids holding it found again. */
+export function setFocus(focus: string | null): void {
+  ui.focus = focus;
+  const top = ui.screens[ui.screens.length - 1];
+  const path = new Set<string>();
+  let box = focus && top ? (top.index.get(focus) ?? null) : null;
+  while (box) {
+    path.add(box.n.id);
+    box = box.parent;
+  }
+  ui.path = path;
+}
+
+/** A patch's ops applied to the screens held. */
+export function applyOps(ops: Op[]): void {
+  for (const op of ops) {
+    const screen = ui.screens[op.s ?? 0];
+    const box = screen?.index.get(op.id);
+    if (!screen || !box) continue;
+    if (op.op === "set") {
+      const n = { ...box.n, ...op.f };
+      for (const k of op.del ?? []) delete n[k];
+      box.n = n;
+    } else if (op.op === "replace") {
+      box.load(op.node, screen.index);
+    } else if (op.op === "log") {
+      const lines = (box.n.lines as unknown[]) ?? [];
+      box.n = { ...box.n, lines: [...lines.slice(op.drop), ...op.add] };
+    } else if (op.op === "cells") {
+      const grid = box.n.cells as unknown[][];
+      for (const [x, y, ...cell] of op.cells) if (grid[y]) grid[y][x] = cell;
+      box.onCells?.(op.cells);
+    }
+  }
+}

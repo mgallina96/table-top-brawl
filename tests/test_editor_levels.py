@@ -94,7 +94,7 @@ def test_the_keys_follow_the_bar(data):
 
         def shown_x():
             (b,) = [b for b in bar.picks if b.has_class("-shown")]
-            return b.region.x
+            return bar.picks.index(b)  # its place in the bar, left to right
 
         x = shown_x()
         await press(pilot, "less_than_sign")
@@ -102,7 +102,6 @@ def test_the_keys_follow_the_bar(data):
         x = shown_x()
         await press(pilot, "greater_than_sign", "greater_than_sign")
         assert shown_x() > x and p.level == 2
-        assert [b.region.x for b in bar.picks] == sorted(b.region.x for b in bar.picks)  # the ground is leftmost
         assert all("on the left / right" in str(b.tooltip) for b in bar.picks)
         assert "on the left / right" in EM.PAINTER_HELP or "left / right" in EM.PAINTER_HELP
 

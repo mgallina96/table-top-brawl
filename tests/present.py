@@ -3,8 +3,9 @@
     h = Harness(StartMenu(...), size=(160, 45))   # or Harness(SomePresenter())
     h.press("n", "down", "enter")                  # keys go where Textual would send them (fights.present.keys.route)
     h.click("home-resume")                         # a click on a component (option=...: on one of its options)
-    h.click_at(70, 23)                             # a click at a cell, on what the layout engine puts there
-    h.rect("home-new")                             # a component's rectangle (fights.present.layout)
+    h.click_node("tree", "group:map")              # a click on a tree's node (h.click_tab: on a tab)
+    h.map_mouse("map", "down", 9, 3)               # the mouse on a map at a place on its text (characters, lines)
+    h.report("scn-body", 140, 30)                  # a component's size as a browser reports it (Sized, a page)
     h.find("menu").highlighted                     # the view, a component by id
     h.message, h.notifications, h.presenter        # the message line, the toasts, the presenter on top
     h.advance(1.5)                                 # the clock: timers fall due only here
@@ -19,8 +20,9 @@
 
 The screen stack is a list: a push attaches the new presenter and calls its `mounted()`, a pop hands its value to the
 callback the push gave. `quit` (ctrl+q) exits with None, `keys` (`?`) pushes a KeysPresenter whose `groups` a test
-reads. A test on the harness starts no app and carries no `tui_*` marker. A list's page (`pageup` / `pagedown`) is
-its laid-out height (the layout engine's content rectangle for it at the harness's size).
+reads. A test on the harness starts no app and carries no `tui_*` marker. Nothing is laid out: a component's size is
+what a test reports (`report()`, as a browser's would come), and a list's page (`pageup` / `pagedown`) its reported
+height, else BH.DEFAULT_PAGE.
 """
 
 from __future__ import annotations
@@ -31,9 +33,7 @@ from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import layout as L
-from fights.present import render as RD
-from fights.present.presenter import INFO, KeysPresenter, Presenter, Program, sizes_reported
+from fights.present.presenter import INFO, KeysPresenter, Presenter, Program
 from fights.present.watch import Watches, call_worker
 
 
@@ -141,12 +141,13 @@ class Harness:
     watch: object = None  # until()'s condition, tried after each progress a worker posts (what Textual would show)
     watched: object = None  # its first true value seen there
     return_value: object = None
-    draw_states: dict = field(default_factory=dict)  # each presenter's render.ScreenState, by id()
+    pages: dict = field(default_factory=dict)  # each component's reported height (a list's page), by id
     clipboard: list[str] = field(default_factory=list)  # every text copied (ctx.copy()), the latest last
     watches: dict = field(default_factory=dict)  # id(presenter) -> (presenter, Watches)
     worker_gens: dict = field(default_factory=dict)  # (id(presenter), name) -> the latest worker's generation
     launched: list[list[str]] = field(default_factory=list)  # each ctx.launch()'s argv
     launcher: object = lambda _argv: True  # what answers ctx.launch() (the screen waited: True)
+    scrolled: list = field(default_factory=list)  # each ctx.scroll_to() of the presenter on top: (id, top)
 
     def __post_init__(self) -> None:
         self.program = self.target if isinstance(self.target, Program) else _Single(self.target)
@@ -169,7 +170,6 @@ class Harness:
         presenter.handle(EV.Resized(*self.size))
         self.stack.append(_Frame(presenter, on_result, pusher))
         presenter.mounted()
-        self.settle()
 
     def pop(self, presenter: Presenter, value) -> None:
         if not self.stack or self.stack[-1].presenter is not presenter:
@@ -196,26 +196,19 @@ class Harness:
 
     # ------------------------------------------------------------------ input
 
-    def layout(self) -> L.Layout:
-        """The top presenter's view laid out at the harness's size (its logs following their new lines)."""
-        top = self.presenter
-        state = self.draw_state()
-        layout = L.lay_out(top.view(), *self.size, modal=top.MODAL, scroll=state.scroll)
-        RD.follow_logs(layout, state)
-        return layout
-
-    def rect(self, cid: str) -> L.Rect:
-        """Component `cid`'s rectangle on the screen."""
-        laid = self.layout().of(cid)
-        if laid is None:
-            raise AssertionError(f"no component {cid!r} laid out")
-        return laid.region
-
     def page(self) -> int:
-        """The focused list's page in lines: its laid-out height (BH.DEFAULT_PAGE when nothing is focused)."""
-        focused = self.presenter.focused
-        laid = self.layout().of(focused) if focused else None
-        return max(1, laid.content.height) if laid is not None else BH.DEFAULT_PAGE
+        """The focused list's page in lines: its reported height (BH.DEFAULT_PAGE when none was reported)."""
+        comp = self.presenter.focused_component()
+        cid = comp.body[0].id if isinstance(comp, K.Pane) and comp.is_list else (comp.id if comp else None)
+        return max(1, self.pages.get(cid or "", BH.DEFAULT_PAGE))
+
+    def report(self, cid: str, width: int, height: int) -> None:
+        """Component `cid`'s content size in cells as a browser reports it: Sized to the presenter (when it asks for
+        it), and the page of a list, tree or log."""
+        self.pages[cid] = height
+        if getattr(self.presenter, "SIZED", False):
+            self.presenter.report_sizes([(cid, width, height)])
+        self.look()
 
     def press(self, *keys: str) -> None:
         """Press `keys` one after the other (an exited app takes no more); a map's motion finishes first."""
@@ -225,35 +218,21 @@ class Harness:
             self.presenter.input_seen()
             if self.scroll_log(key):
                 continue
-            before = self.presenter.focused
             outcome = KY.route(self.presenter, self.program.BINDINGS, key, self.page())
             if outcome == "quit":
                 self.end(None)
             elif outcome == "keys":
                 if not isinstance(self.presenter, KeysPresenter):
                     self.show_keys()
-            if not self.exited and self.stack and self.presenter.focused != before and self.presenter.focused:
-                L.scroll_into_view(self.layout(), self.draw_state().scroll, self.presenter.focused, center=True)
             self.look()
 
-    def settle(self) -> None:
-        """After an event: each size-reporting component's new size to the presenter (Sized), two layouts at most."""
-        if self.exited or not self.stack:
-            return
-        for _ in range(2):
-            if not sizes_reported(self.presenter, lambda: L.content_sizes(self.layout())):
-                return
-
     def scroll_to(self, presenter: Presenter, cid: str, *, top: bool = False) -> None:
-        """ctx.scroll_to(): component `cid` scrolled into view in its pane (`top`: at the pane's top)."""
-        if presenter is not self.presenter:
-            return
-        self.settle()
-        L.scroll_into_view(self.layout(), self.draw_state().scroll, cid, top=top)
+        """ctx.scroll_to(): recorded (`scrolled`), as the web host sends it to its client."""
+        if presenter is self.presenter:
+            self.scrolled.append((cid, top))
 
     def look(self) -> list[str]:
         """The watched files looked at: a FilesChanged to each presenter on the stack whose files changed."""
-        self.settle()
         names = []
         on_stack = {id(f.presenter) for f in self.stack}
         for pid, (presenter, w) in list(self.watches.items()):
@@ -274,18 +253,9 @@ class Harness:
         self.presenter.handle(EV.Attached(on=True))
 
     def scroll_log(self, key: str) -> bool:
-        """A focused log's scroll key (RichLog's own bindings): its offset moved; whether `key` was one."""
+        """A focused log's scroll key (RichLog's own bindings): the client scrolls it; whether `key` was one."""
         focused = self.presenter.focused_component()
-        if not isinstance(focused, K.Log) or key not in BH.LOG_SCROLL_KEYS:
-            return False
-        lay = self.layout().of(focused.id or "")
-        if lay is None:
-            return False
-        scroll = self.draw_state().scroll
-        most = max(0, lay.virtual_height - lay.content.height)
-        new = BH.log_scroll(key, scroll.get(focused.id or "", 0), most, max(1, lay.content.height))
-        scroll[focused.id or ""] = new
-        return True
+        return isinstance(focused, K.Log) and key in BH.LOG_SCROLL_KEYS
 
     def click(self, target: str, option: str | None = None) -> None:
         """A click on component `target` (on its option `option`; a selector's: K.LEFT_HALF or K.RIGHT_HALF).
@@ -304,119 +274,60 @@ class Harness:
             self.presenter.handle(event)
         self.look()
 
+    def click_node(self, cid: str, node: str, *, arrow: bool = False) -> None:
+        """A click on tree `cid`'s node `node` (on its arrow: it opens or closes), as the web client sends it."""
+        self.click(cid, (">" if arrow else "") + node)
+
+    def click_tab(self, cid: str, tab: str) -> None:
+        """A click on tab `tab` of tab set `cid`."""
+        self.click(cid, tab)
+
     # ------------------------------------------------------------------ the mouse on a map
 
-    def draw_state(self) -> RD.ScreenState:
-        """The top presenter's drawing state (made on first use)."""
-        return self.draw_states.setdefault(id(self.presenter), RD.ScreenState())
-
-    def map_at(self, x: int, y: int) -> tuple[str, tuple[int, int]] | None:
-        """The map (its id) under screen cell (x, y), and the cell's place in its content; None: no map there."""
-        for lay in self.layout().at(x, y):
-            if isinstance(lay.node.comp, K.Map) and lay.node.name:
-                return lay.node.name, (x - lay.content.x, y - lay.content.y)
-        return None
-
-    def map_mouse(self, action: str, x: int, y: int, **kw) -> None:
-        """The mouse `action` at screen cell (x, y) on the map there: its state's answer handed to the presenter."""
-        hit = self.map_at(x, y)
-        if hit is None:
-            return
-        state = self.presenter.maps[hit[0]]
-        for event in BH.map_mouse(state, action, hit[1], **kw):
-            self.presenter.handle(event)
-
-    def mouse_down(self, x: int, y: int, *, shift: bool = False, ctrl: bool = False, alt: bool = False) -> None:
-        """The mouse goes down at (x, y): a motion finishes, the map there takes the focus, the press starts."""
-        del shift, ctrl, alt  # a press reads none of them yet
-        self.presenter.input_seen()
-        RD.select_down(self.layout(), self.draw_state(), x, y)
-        hit = self.map_at(x, y)
-        self.pressed = hit[0] if hit is not None else None
-        if hit is not None and self.find(hit[0]).focusable:
-            self.presenter.handle(EV.Focused(hit[0]))
-        self.map_mouse("down", x, y)
-
-    def mouse_up(self, x: int, y: int, *, shift: bool = False, ctrl: bool = False, alt: bool = False) -> None:
-        """The mouse goes up at (x, y): the release, then a click when it is on the map it went down on."""
-        del shift, ctrl, alt
-        for event in RD.select_up(self.layout(), self.draw_state(), x, y):
-            self.presenter.handle(event)
-        self.map_mouse("up", x, y)
-        hit = self.map_at(x, y)
-        if hit is not None and hit[0] == getattr(self, "pressed", None):
-            self.map_mouse("click", x, y)
-        self.pressed = None
-
-    def mouse_move(self, x: int, y: int, *, shift: bool = False, ctrl: bool = False, alt: bool = False) -> None:
-        """The mouse moves to (x, y): the map there hovers its cell; a map left loses its hovered cell."""
-        del shift, ctrl, alt
-        self.draw_state().mouse = (x, y)
-        RD.select_move(self.layout(), self.draw_state(), x, y)
-        hit = self.map_at(x, y)
-        for cid, state in self.presenter.maps.items():
-            if (hit is None or hit[0] != cid) and state.hover is not None:
-                for event in BH.map_mouse(state, "leave", None):
-                    self.presenter.handle(event)
-        self.map_mouse("move", x, y)
-
-    def wheel(
-        self, x: int, y: int, direction: int = 1, *, shift: bool = False, ctrl: bool = False, alt: bool = False
+    def map_mouse(  # noqa: PLR0913  the web client's map message
+        self, cid: str, action: str, x: int, y: int, *, direction: int = 1, shift: bool = False, **_mods: bool
     ) -> None:
-        """The wheel turns at (x, y) (1 down, -1 up; `shift`: sideways on a map)."""
-        del ctrl, alt
-        if self.map_at(x, y) is not None:
-            self.map_mouse("wheel", x, y, direction=direction, shift=shift)
-            return
-        for lay in self.layout().at(x, y):  # a list, a log or a scroll pane: three lines (the web host's wheel())
-            if lay.scrollbar is not None and lay.node.name is not None:
-                scroll = self.draw_state().scroll
-                most = max(0, lay.virtual_height - lay.content.height)
-                scroll[lay.node.name] = max(0, min(most, scroll.get(lay.node.name, 0) + direction * 3))
-                return
+        """The mouse on map `cid` at a place on its text (characters, lines), as the web host answers it.
 
-    def map_cell(self, cid: str, x: int, y: int) -> tuple[int, int]:
-        """The screen cell of character `x`, line `y` of map `cid`'s content."""
-        laid = self.layout().of(cid)
-        if laid is None:
-            raise AssertionError(f"no map {cid!r} laid out")
-        return laid.content.x + x, laid.content.y + y
+        `down` ends a running motion and focuses the map first; `up` on the map the press went down on is its click
+        too; `move` leaves every other map's hovered cell; `wheel` turns (`direction` 1 down, -1 up; `shift`:
+        sideways); `leave` clears the hovered cell.
+        """
+        state = self.presenter.maps[cid]
+        at = None if action == "leave" else (x, y)
+        events = []
+        if action == "down":
+            self.presenter.input_seen()
+            self.pressed = cid
+            comp = self.find(cid)
+            if comp is not None and comp.focusable:
+                self.presenter.handle(EV.Focused(cid))
+        if action in {"move", "leave"}:
+            for other, s in self.presenter.maps.items():
+                if (other != cid or action == "leave") and s.hover is not None:
+                    for event in BH.map_mouse(s, "leave", None):
+                        self.presenter.handle(event)
+        if action != "leave":
+            events = BH.map_mouse(state, action, at, direction=direction, shift=shift)
+        if action == "up":
+            if getattr(self, "pressed", None) == cid:
+                events += BH.map_mouse(state, "click", at)
+            self.pressed = None
+        for event in events:
+            self.presenter.handle(event)
+        self.look()
 
-    def click_at(self, x: int, y: int) -> None:
-        """A click at cell (x, y): on the topmost component there that takes clicks (a list's option under it)."""
-        if self.map_at(x, y) is not None:
-            self.mouse_down(x, y)
-            self.mouse_up(x, y)
-            return
-        layout = self.layout()
-        if (hit := RD.editor_hit(layout, self.draw_state().scroll, x, y)) is not None:
-            self.click(*hit)  # a tree's node or arrow, a tab, a section's title, a choice, a tick box
-            return
-        for lay in layout.at(x, y):
-            node = lay.node
-            if node.name is None or node.comp is None or node.kind in {"screen", "modal"}:
-                continue
-            if isinstance(node.comp, K.OptionList):
-                if not lay.content.contains(x, y):
-                    return
-                rows = RD.option_rows(node, lay.content.width)
-                scroll = self.draw_states.get(id(self.presenter), RD.ScreenState()).scroll.get(node.name, 0)
-                at = y - lay.content.y + scroll
-                self.click(node.name, node.comp.options[rows[at][0]].id if 0 <= at < len(rows) else None)
-                return
-            if isinstance(node.comp, K.Selector):
-                self.click(node.name, BH.selector_half(x - lay.content.x, lay.content.width))
-                return
-            if isinstance(node.comp, K.Log):
-                self.mouse_down(x, y)
-                self.mouse_up(x, y)
-                if not node.comp.selectable:
-                    self.presenter.handle(EV.Focused(node.name))
-                return
-            if node.comp.focusable or isinstance(node.comp, K.Button):
-                self.click(node.name)
-                return
-        raise AssertionError(f"nothing takes a click at {x},{y}")
+    def map_place(self, cid: str, cell: tuple[int, int]) -> tuple[int, int]:
+        """The place on map `cid`'s text (characters, lines) of map cell `cell` (its window, padding and rulers)."""
+        state = self.presenter.maps[cid]
+        x, y = state.window.from_cell(cell) if state.window is not None else cell
+        return state.pad[0] + state.ruler[0] + 2 * x, state.pad[1] + state.ruler[1] + y
+
+    def map_click(self, cid: str, cell: tuple[int, int], **mods: bool) -> None:
+        """A press and release on map `cid`'s cell `cell`."""
+        x, y = self.map_place(cid, cell)
+        self.map_mouse(cid, "down", x, y, **mods)
+        self.map_mouse(cid, "up", x, y, **mods)
 
     # ------------------------------------------------------------------ reading
 
@@ -508,11 +419,6 @@ class Harness:
         if not isinstance(comp, K.Log):
             raise AssertionError(f"{cid!r} is not a log")
         return comp.buffer.plain
-
-    def log_scroll(self, cid: str) -> int:
-        """Log `cid`'s first line in view (its lines followed first, as a draw would)."""
-        self.layout()
-        return self.draw_state().scroll.get(cid, 0)
 
     def selection(self, cid: str) -> str:
         """The text selected in log `cid` with the mouse, as its presenter heard it ("": none)."""

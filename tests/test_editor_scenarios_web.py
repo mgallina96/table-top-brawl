@@ -31,8 +31,16 @@ def open_scenario(h: Harness, name: str = "Dogs in the Alley"):
     m = h.presenter.model
     doc = next(d for d in m.scenarios if d.name == name)
     h.tree_to("tree", f"scenario:{doc.source.path}")
-    h.settle()  # laid out: the placer fitted, the body beside or above the list
+    report_body(h)
     return doc
+
+
+def report_body(h: Harness, width: int | None = None) -> None:
+    """The sizes a browser reports for the scenario's body and its placer (the form's width, a window of the map)."""
+    cols, rows = h.size
+    width = width if width is not None else cols - 84  # the tree's and the figures' columns taken off
+    h.report("scn-body", width, rows - 14)
+    h.report("placer", min(60, width // 2), rows // 2)
 
 
 def select(h: Harness, sel: tuple) -> None:
@@ -40,12 +48,11 @@ def select(h: Harness, sel: tuple) -> None:
 
 
 def cell_xy(h: Harness, cell: tuple[int, int]) -> tuple[int, int]:
-    """The screen cell of the placer's map cell `cell` (through its window)."""
+    """The place on the placer's text of its map cell `cell` (through its window)."""
+    x, y = h.map_place("placer", cell)
     s = h.presenter.maps["placer"]
-    w = s.window
-    x, y = (cell[0] - w.x0) * 2 + s.pad[0] + s.ruler[0], cell[1] - w.y0 + s.pad[1] + s.ruler[1]
-    assert w.to_cell(x // 2 - s.pad[0] // 2, y - s.pad[1]) == cell
-    return h.map_cell("placer", x, y)
+    assert s.cell_at(x, y) == cell
+    return x, y
 
 
 def tree_labels(h: Harness) -> str:
@@ -101,8 +108,8 @@ def test_a_zone_by_a_drag(data):
     select(h, ("slots", slot_index(doc, "First in")))
     h.presenter.focused = "placer"
     h.press("z")
-    h.mouse_down(*cell_xy(h, (4, 1)))
-    h.mouse_up(*cell_xy(h, (6, 3)))
+    h.map_mouse("placer", "down", *cell_xy(h, (4, 1)))
+    h.map_mouse("placer", "up", *cell_xy(h, (6, 3)))
     players = [s for s in doc.data["slots"] if s.get("side") == "players"]
     assert len(players) == 2  # noqa: PLR2004  the scenario's two slots
     assert all(s["zone"] == [4, 1, 6, 3] and "at" not in s for s in players)
@@ -229,18 +236,19 @@ def test_a_scenario_deleted(data):
     assert not (data / "scenarios" / "death_match.json").exists()
 
 
-@pytest.mark.parametrize("size", [(200, 50), (160, 50), (120, 40)])
-def test_the_scenario_beside_or_above(data, size):
+@pytest.mark.parametrize("width", [116, 76, 36])
+def test_the_scenario_beside_or_above(data, width):
     """The body: the placer above the entry list when the whole map fits that way but not beside it, else beside
-    (fit_scenario_body()'s rule, from the body's laid-out size; the parity test holds it to Textual's)."""
-    h = editor(data, size)
+    (fit_scenario_body()'s rule, from the body's size as the browser reports it)."""
+    h = editor(data)
     open_scenario(h)
-    placer, entries = h.rect("placer"), h.rect("entries")
+    report_body(h, width)
     grid = h.presenter.scenario_area.grid
-    if SC.stacked(h.presenter.laid_sizes["scn-body"], grid):
-        assert entries.y > placer.y and placer.height == grid["h"] + 2
-    else:
-        assert entries.x > placer.x and entries.y == placer.y
+    body = h.find("scn-body")
+    stacked = SC.stacked(h.presenter.laid_sizes["scn-body"], grid)
+    ids = [c.id for c in K.walk(body)]
+    assert ids.index("placer") < ids.index("entries")
+    assert (h.find("placer").style.get("height") == str(grid["h"] + 2)) == stacked or not stacked
 
 
 def test_a_fresh_interpreter_places_a_slot(data):
@@ -294,7 +302,7 @@ def test_the_placer_in_chromium(chromium, data):
     to (6, 3): the two slots' zone shaded on the placer and the scenario's node unsaved; then tags typed with a
     comma (a punctuation key through the client) and ctrl+z kept in the page (`web`, Chromium)."""
     from fights.web import server as SV  # noqa: PLC0415
-    from test_web_fight import poll  # noqa: PLC0415
+    from test_web_fight import cell_size, field_focused, poll  # noqa: PLC0415
     from web_browser import serving  # noqa: PLC0415
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -317,16 +325,14 @@ def test_the_placer_in_chromium(chromium, data):
         page.keyboard.press("z")
         poll(page, lambda: p.scenario_area.zoning)
         state = p.maps["placer"]
-        laid = session.layout().of("placer")
         win = state.window
-        cw, lh = page.evaluate(
-            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-            " return [r.width / 200, r.height]; })()"
-        )
+        cw, lh = cell_size(page)
+        box = page.locator("canvas[data-map=placer]").bounding_box()
 
         def at(cell: tuple[int, int]) -> tuple[float, float]:
-            x, y = laid.content.x + (cell[0] - win.x0) * 2, laid.content.y + cell[1] - win.y0
-            return (x + 0.5) * cw, (y + 0.5) * lh
+            x = state.pad[0] + state.ruler[0] + (cell[0] - win.x0) * 2
+            y = state.pad[1] + state.ruler[1] + cell[1] - win.y0
+            return box["x"] + (x + 0.5) * cw, box["y"] + (y + 0.5) * lh
 
         page.mouse.move(*at((4, 1)))
         page.mouse.down()
@@ -340,8 +346,11 @@ def test_the_placer_in_chromium(chromium, data):
         poll(page, lambda: p.focused == "scn-name")
         page.keyboard.press("Tab")
         poll(page, lambda: p.focused == "scn-tags")
+        field_focused(page, "scn-tags")  # the caret in the field: what the browser types is the field's
         page.keyboard.type("dark, wet")
         poll(page, lambda: doc.data.get("tags") == ["dark", "wet"])
-        page.keyboard.press("Control+z")
-        poll(page, lambda: doc.data.get("tags") == ["dark", "we"])
+        page.keyboard.press("Control+z")  # the field's own undo (the browser's, in the page): the tags follow it
+        poll(page, lambda: doc.data.get("tags") != ["dark", "wet"])
+        shown = page.input_value("[data-id=scn-tags] input")
+        poll(page, lambda: doc.data.get("tags", []) == [t.strip() for t in shown.split(",") if t.strip()])
         assert page.url.startswith(url)

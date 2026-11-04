@@ -22,7 +22,12 @@ UNMARKED = "not tui_editor and not tui_fight"
 
 
 def collected(marker: str, files: list[str]) -> dict[str, int]:
-    """How many tests `pytest --collect-only -m marker` finds in each of `files`."""
+    """How many tests `pytest --collect-only -m marker` finds in each of `files` (a file deleted since: none).
+
+    The parity files (`test_editor_parity.py`, `test_editor_maps_parity.py`) went with the renderer (web-dom-client):
+    the tables keep their history, the collection skips them.
+    """
+    files = [f for f in files if (paths.ROOT / "tests" / f).is_file()]
     out = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:randomly", "-m", marker,
          *(f"tests/{f}" for f in files)],
@@ -53,7 +58,7 @@ def check(rows: dict[str, list[int]], files: list[str]) -> None:
     unmarked, tui = collected(UNMARKED, files), collected("tui_editor", files)
     for name, (before, plain_before, moved, kept) in rows.items():
         assert moved + kept >= before, name
-        if name in files:
+        if name in files and (paths.ROOT / "tests" / name).is_file():
             assert unmarked.get(name, 0) - plain_before == moved, (name, unmarked.get(name, 0) - plain_before)
             assert tui.get(name, 0) == kept, (name, tui.get(name, 0))
 

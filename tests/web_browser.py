@@ -47,7 +47,8 @@ def serving(app: object):
     from fights.web import server as SV  # noqa: PLC0415
 
     port = SV.free_port()
-    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning", ws="websockets-sansio"))
+    config = uvicorn.Config(app, port=port, log_level="warning", ws="websockets-sansio", timeout_graceful_shutdown=1)
+    server = uvicorn.Server(config)  # a tab still open closes a second after the test: no wait for it
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10

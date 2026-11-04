@@ -291,13 +291,10 @@ def test_progress_before_the_result_in_textual():
 
 
 def test_no_native_slot():
-    """ui-presenters, "No native slot" (web-editor-scenarios): the kit has no Native component, the adapter fills no
-    slot with an app's widget, and the layout engine knows no native kind."""
-    from fights.present import layout as L  # noqa: PLC0415
-
+    """ui-presenters, "No native slot" (web-editor-scenarios): the kit has no Native component and the adapter fills
+    no slot with an app's widget."""
     assert not hasattr(K, "Native")
     assert not hasattr(PH.PresenterScreen, "native") and not hasattr(PH.PresenterScreen, "native_widgets")
-    assert "native" not in L.DEFAULTS and "native" not in set(L.EDITOR_KINDS.values())
 
 
 # ---------------------------------------------------------------------- the harness's helpers

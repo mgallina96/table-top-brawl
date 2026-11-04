@@ -241,3 +241,69 @@ side-by-side page in place of cell parity).
 
 None blocking. Left to the implementer, recorded in this file's "What changed in practice": the exact CSS for each
 border kind, the toast rack's geometry, and any presenter style that needs a CSS special case.
+
+## What changed in practice
+
+Decisions taken while implementing, each the option closest to the design above.
+
+- **Two PRs, not three (D12).** Parts 1 and 2 landed together: once the host sent trees, every test that read
+  regions failed, and the cell-parity files drove the renderer through the host, so a part 1 alone would have left
+  the tree red. The first PR holds protocol v2, the client, the harness without cells, the deletions and the
+  per-screen DOM tests (`tests/test_web_client.py`); the second the side-by-side page, the roadmap, `v3-cutover`'s
+  artifacts and the manual's lines. Each leaves `fight --web` and `editor --web` working.
+- **Colours are worked out in the client, as concrete colours (D4).** `colour.ts` composes over the opaque
+  background beneath every element (its ink) from the client's copy of the theme's variables (`theme.json`, written
+  by `fights.web.theme` beside `theme.css`), so a tint, an alpha, `auto` and a dim span come out as Textual's
+  arithmetic does, truncation included; CSS gets hex values, not `var()` and `color-mix()`. The one translucent
+  colour is a dialog's backdrop. `theme.css` now carries every colour variable, for `kit.css`'s hover rules.
+- **Textual's default CSS is a table in `style.ts`** (`DEFAULTS`, `PARTS`), the one the layout engine held, and the
+  pseudo-class rules are `rulesOf()` (the renderer's `effective_rules()`).
+- **The border kinds in CSS** (`border.ts`): `round`, `solid`, `heavy`, `double` a line through the middle of the edge
+  cells (rounded when all four are round); `tall` an eighth-line at the top and bottom, a quarter-cell bar on each
+  side with the widget's background stopping three quarters into the side cells; `thick`, `outer`, `hkey`, `vkey`
+  the part of the cell their block characters fill. A title starts two cells in (the corner, one line, then
+  " Title (k) "), as Textual's `render_row()` places it.
+- **The toast rack**: bottom right, two cells in (the rack's scrollbar) and a line up, 60 cells or half the window,
+  a half-cell severity bar, `$panel-lighten-1`, a line between toasts.
+- **Hover**: CSS for options and footer keys; a button's hover is its component's (mouse enter and leave), since its
+  edges' colours change and they are drawn by its border pieces.
+- **A tick box is `[x]` / `[ ]`** (the editor's `Tick`, as the renderer drew it), not Textual's `▐X▌` (D2 named the
+  latter; the app never shows it).
+- **Arrangement where CSS differs from Textual** (D3): an `auto` height holding a fraction fills what its parent
+  leaves (`grows()`); a fraction, or no size, across a flex parent stretches even in a centred container (Textual
+  centres the group, CSS each child: a stretched child keeps its width); touching margins collapse in both layouts.
+- **The log's selection** (D6): native, and a selection in a selectable log is reported to the server (`select`,
+  a TextSelected) so the fight's ctrl+c still copies it and says "Copied" (web-fight's "The log's selection"); any
+  other selection is the browser's to copy.
+- **Keys before the focus arrives**: keys typed between a server's focus move into a field and the patch that brings
+  it go as `text`; the server types them and raises the field's version (`field_edit()` without a version), so the
+  field shows them. Browser tests wait for the field's `<input>` to hold the focus before typing.
+- **Sizes are measured from the box's fractional size** less its scrollbar: `clientHeight` is whole pixels and a
+  twelve-line map pane came out eleven.
+- **A Rich text's own style** (a `Text(..., style=...)`) is put under each span (`spans.text_lines()`): Rich's
+  `Text.render()` leaves it out, and a dim or coloured Static lost its look.
+- **The footer's keys and the header's titles are worked out on the server** (`tree.footer_bindings()`,
+  `header_titles()`), as the renderer did; the client draws them.
+- **The pick preview** (D7) guesses its size before one is reported from the dialog's arithmetic (95% by 90% less
+  its border, the list and the pane), then takes the reported one (`MapPick.preview_size()`).
+- **The harness** (D10): `look()` stays (it is the watched files, not a drawing). The Textual-shaped test views
+  (`tests/fight_harness.py`) read a pane's size from its style's cells and the shares its siblings' cells leave
+  (`styled_size()`), never from a layout; a few harness tests that read Textual's regions (positions, a scroll
+  offset, a list filling its pane) were cut to what the presenter decides (the structure, the shown panes); the
+  log-scroll parity tests went with the client taking scrolling over.
+- **Scenario wording against the presenters** (the tests follow the presenters, the behaviour being theirs):
+  "A warning toast": Resume with nothing saved says so on the home's message line, not in a toast, so the toast
+  tested is New tournament's "not in the web version yet" warning. "One field changed": the New list's move also
+  changes the details' text the presenter writes for the option, so the patch is the list's `set` of `hl` and the
+  details' text, nothing else. "A page down": Textual's tree pages its height less one line (`behave`'s rule, held
+  to Textual by `tests/test_presenters.py`), so a 12-line tree moves 11 nodes. "A side suggested": the fixture
+  scenario's sides (`players`), not heroes and thugs. "A zone dragged on the placer": the existing Chromium test of
+  the placer drags (4, 1) to (6, 3).
+- **The side-by-side tool** is `tests/web_side_by_side.py` (tracked, a tool with no test), writing
+  `.scratch/web-dom-client/parity.html` and a PNG per recipe: it runs each recipe as the manual's tool does and, at
+  the shot, hands the presenters on the app's screens to a web `Session`, so both pictures are the same state.
+- **Removed beside the listed files**: `test_the_editors_rows` (a benchmark row), the layout cache's test
+  (`test_the_layout_is_kept_while_nothing_moves`), the renderer's tests in `test_kit_*.py`, `tests/test_map_parity.py` whole (its
+  Textual half was the parity's reference only). `tests/menu_runs.py` keeps the saved-runs helpers `parity.py` had.
+- In passing: `fights.editor` no longer re-exports `FittedMap` (nothing imports it from there); the class stays, the
+  specs and `docs/dev/scenarios.md` name it.

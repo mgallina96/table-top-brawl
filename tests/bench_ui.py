@@ -497,7 +497,7 @@ def bench_fight_textual(runs: int, work: Path) -> dict:
 
 def bench_fight_server(runs: int, work: Path) -> dict:
     """The web host's fight (FightPresenter in a Session at 160x45): start-up to the first view, then each key's
-    handle() (the presenter, the view, the layout, the drawing, the regions and the patch); an AI turn from the
+    handle() (the presenter, the view, its tree and the patch); an AI turn from the
     worker's result (WorkerDone) to its patch."""
     from fights.present.fight.screen import FightProgram  # noqa: PLC0415
     from fights.web.host import Session  # noqa: PLC0415

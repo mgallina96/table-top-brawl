@@ -21,7 +21,7 @@ from textual.actions import SkipAction
 
 from fights import fight as F
 from fights.engine import settings as SET
-from fights.present import layout as L
+from fights.present import style as ST
 from fights.present.loop import choice_args, errors_raised  # re-exported: FS.choice_args, FS.errors_raised
 from fights.present.start import screens as PS
 
@@ -85,10 +85,10 @@ class StartApp(PresenterApp):
     HELP_GROUP = PS.StartMenu.HELP_GROUP
     BINDINGS: ClassVar[list[BindingType]] = [textual_binding(b) for b in PS.StartMenu.BINDINGS]
     CSS = f"""
-    .pane {{ border: {L.PANE_STYLE["border"]}; padding: {L.PANE_STYLE["padding"]}; }}
-    .pane:focus, .pane:focus-within {{ border: {L.PANE_FOCUS_BORDER}; }}
-    * {{ scrollbar-size-vertical: {L.SCROLLBAR_SIZE}; }}
-    """  # the layout engine's host CSS (fights.present.layout), so the web host lays out and draws the same
+    .pane {{ border: {ST.PANE_STYLE["border"]}; padding: {ST.PANE_STYLE["padding"]}; }}
+    .pane:focus, .pane:focus-within {{ border: {ST.PANE_FOCUS_BORDER}; }}
+    * {{ scrollbar-size-vertical: {ST.SCROLLBAR_SIZE}; }}
+    """  # the hosts' shared CSS (fights.present.style), so the web client draws the same
 
     def __init__(
         self,

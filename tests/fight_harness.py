@@ -22,6 +22,7 @@ import time
 
 from rich.text import Text
 
+from fights.present import behave as BH
 from fights.present import events as EV
 from fights.present import kit as K
 from fights.present.fight.screen import FightPresenter
@@ -34,14 +35,101 @@ from present import Harness
 SIZE = (180, 60)  # the old tests' terminal
 
 
-CURRENT: dict = {}  # the harness of the fight being run (a view reads the layout through it)
+CURRENT: dict = {}  # the harness of the fight being run (a view reads its sizes through it)
 
 
 class _Size:
-    """A size with no layout (not drawn): 0 x 0."""
+    """A size: a reported one, or none (0 x 0)."""
 
     def __init__(self, width: int, height: int) -> None:
         self.width, self.height = width, height
+
+
+def box_style(owner, cid: str) -> dict:
+    """Component `cid`'s own box's style: its style over the panes' (`.pane`), a list pane's over its list's."""
+    from fights.present.style import PANE_STYLE  # noqa: PLC0415
+
+    view = owner.view()
+    comp = K.find(view, cid)
+    style = dict(getattr(comp, "style", {}) or {})
+    if isinstance(comp, K.Pane) and K.PANE_CLASS in comp.classes.split():
+        style = PANE_STYLE | style
+    for c in K.walk(view):
+        if isinstance(c, K.Pane) and c.is_list and c.body[0] is comp and K.PANE_CLASS in c.classes.split():
+            style = PANE_STYLE | style
+    return style
+
+
+def styled_size(owner, comp: K.Component) -> tuple[int, int] | None:
+    """The cells a component's own style gives it (the fight screen's panes carry screen_layout()'s sizes).
+
+    Not a layout, the arithmetic of explicit sizes only: a size in cells is taken as it is; a fraction (or none)
+    across a row or a column is the container's content; a fraction along a row or a column shares what the
+    siblings' sizes in cells leave (a docked header or footer a line each); the screen is the presenter's size;
+    anything else is unknown (None).
+    """
+    view = owner.view()
+    up = K.parents(view)
+    comp = K.find(view, comp.id) if comp.id else comp  # the component of this view (each view() is new)
+    if comp is None:
+        return None
+
+    def own(c: K.Component, name: str) -> str:
+        if isinstance(c, (K.Header, K.Footer)) and name == "height":
+            return "1"
+        return (box_style(owner, c.id) if c.id else c.style).get(name, "")
+
+    def axis(c: K.Component, name: str, depth: int = 0) -> int | None:  # noqa: PLR0911  one answer per case
+        if depth > 12:  # noqa: PLR2004  a deep enough tree
+            return None
+        value = own(c, name)
+        if value.isdigit():
+            return int(value)
+        parent = up.get(id(c))
+        if parent is None:
+            size = getattr(owner, "size", None)
+            return None if size is None or not isinstance(c, K.Root) else size[0 if name == "width" else 1]
+        if value and not value.endswith("fr"):
+            return None
+        whole = axis(parent, name, depth + 1)
+        if whole is None:
+            return None
+        el, et, er, eb = edges(owner, parent.id) if parent.id else (0, 0, 0, 0)
+        inner = whole - (et + eb if name == "height" else el + er)
+        along = (name == "width") == isinstance(parent, K.Row)
+        if not along:
+            return inner
+        shown = [s for s in parent.children if s.shown]
+        fixed = sum(int(own(s, name)) for s in shown if own(s, name).isdigit())
+        shares = [float(own(s, name)[:-2] or 1) if own(s, name).endswith("fr") or not own(s, name) else 0 for s in shown]
+        mine = float(value[:-2] or 1) if value else 1
+        return int((inner - fixed) * mine / (sum(shares) or 1))
+
+    w, h = axis(comp, "width"), axis(comp, "height")
+    return None if w is None or h is None else (w, h)
+
+
+def gutter(owner, cid: str) -> tuple[int, int]:
+    """The cells before component `cid`'s content (its border and its padding, left and top), from its style alone.
+
+    No layout: one box's own style (box_style()), what a test's offset from the component's corner needs.
+    """
+    left, top, _, _ = edges(owner, cid)
+    return left, top
+
+
+def edges(owner, cid: str) -> tuple[int, int, int, int]:
+    """The cells a component's border and padding take on its left, top, right and bottom, from its style alone."""
+    style = box_style(owner, cid)
+    on = {e: False for e in ("top", "right", "bottom", "left")}
+    for key, value in style.items():
+        if key == "border" or key.removeprefix("border-") in on:
+            kind = value.split()[0] if value.split() else "none"
+            for e in on if key == "border" else (key.removeprefix("border-"),):
+                on[e] = kind not in {"none", "hidden"}
+    pad = [int(v) for v in style.get("padding", "0").split()]
+    t, r, b, l = (pad * 4)[:4] if len(pad) == 1 else (pad * 2 if len(pad) == 2 else pad)[:4]  # noqa: E741, PLR2004
+    return l + on["left"], t + on["top"], r + on["right"], b + on["bottom"]
 
 
 class Opt:
@@ -177,54 +265,46 @@ class View:
         # always reported: Textual's list reports the highlight its rebuild set, which the presenter takes as the user's
         self._owner.handle(EV.Highlighted(self._cid, opts[index].id, index))
 
-    # ------------------------------------------------------------------ where the layout puts it
-    def _laid(self):
-        h = CURRENT.get("harness")
-        if h is None:
+    # ------------------------------------------------------------------ its size (none is laid out: what was reported)
+    def _reported(self):
+        size = getattr(self._owner, "laid_sizes", {}).get(self._cid)
+        return _Size(*size) if size is not None else None
+
+    def _styled(self):
+        """The size its style gives it in cells (the presenters give their panes screen_layout()'s), or None."""
+        comp = self._comp()
+        if comp is None:
             return None
-        if h.presenter is not self._owner:  # under a dialog: its own layout at the harness's size
-            from fights.present import layout as L  # noqa: PLC0415
-
-            return L.lay_out(self._owner.view(), *h.size, modal=self._owner.MODAL).of(self._cid)
-        return h.layout().of(self._cid)
-
-    @property
-    def region(self):
-        lay = self._laid()
-        return lay.region if lay is not None else None
-
-    @property
-    def content_region(self):
-        lay = self._laid()
-        return lay.content if lay is not None else None
+        got = styled_size(self._owner, comp)
+        return _Size(*got) if got is not None else None
 
     @property
     def outer_size(self):
-        lay = self._laid()
-        return lay.region if lay is not None else _Size(0, 0)
+        return self._styled() or self._reported() or _Size(0, 0)
 
     @property
     def size(self):
-        lay = self._laid()
-        return lay.content if lay is not None else _Size(0, 0)
+        got = self._reported()
+        if got is not None:
+            return got
+        styled = self._styled()
+        if styled is None or not self.display:
+            return _Size(0, 0)
+        el, et, er, eb = edges(self._owner, self._cid)
+        return _Size(max(0, styled.width - el - er), max(0, styled.height - et - eb))
 
     @property
     def display(self) -> bool:
         part = self._part()
         if part is not None and not getattr(part, "display", True):
             return False
-        comp = self._comp()
-        return comp is not None and comp.shown and self._laid() is not None
+        return any(c.id == self._cid for c in K.shown_walk(self._owner.view()))
 
     @property
     def scroll_y(self) -> int:
-        h = CURRENT.get("harness")
-        return h.draw_state().scroll.get(self._cid, 0) if h is not None else 0
+        return 0  # the client's: nothing scrolls on the harness
 
-    @property
-    def max_scroll_y(self) -> int:
-        lay = self._laid()
-        return max(0, lay.virtual_height - lay.content.height) if lay is not None else 0
+    max_scroll_y = scroll_y
 
     # ------------------------------------------------------------------ anything else: the part's (or component's)
     def __getattr__(self, name: str):
@@ -381,32 +461,29 @@ class HarnessPilot:
     async def press(self, *keys: str) -> None:
         self.harness.press(*(key_name(k) for k in keys))
 
-    def at(self, widget=None, offset=(0, 0)) -> tuple[int, int]:
-        """The screen cell `offset` from `widget`'s top-left corner (a View, or '#id'; None: the screen's)."""
-        if widget is None:
-            return offset
+    def _map_of(self, widget) -> str:
         if isinstance(widget, str):
-            widget = query_one(self.harness.presenter, widget)
-        region = widget.region
-        return region.x + offset[0], region.y + offset[1]
+            return widget.removeprefix("#")
+        return widget.id
 
     async def mouse_down(self, widget=None, offset=(0, 0), **kw) -> bool:
-        self.harness.mouse_down(*self.at(widget, offset), **kw)
-        return True
+        return self._map_mouse("down", widget, offset, **kw)
 
     async def mouse_up(self, widget=None, offset=(0, 0), **kw) -> bool:
-        self.harness.mouse_up(*self.at(widget, offset), **kw)
-        return True
+        return self._map_mouse("up", widget, offset, **kw)
 
     async def hover(self, widget=None, offset=(0, 0)) -> bool:
-        self.harness.mouse_move(*self.at(widget, offset))
+        return self._map_mouse("move", widget, offset)
+
+    def _map_mouse(self, action: str, widget, offset, **kw) -> bool:
+        """The mouse on a map at `offset` from its corner (its border's): the place on its text, to the harness."""
+        cid = self._map_of(widget)
+        gx, gy = gutter(self.harness.presenter, cid)
+        self.harness.map_mouse(cid, action, offset[0] - gx, offset[1] - gy, **kw)
         return True
 
     async def click(self, widget=None, offset=(0, 0), **_kw) -> bool:
-        if isinstance(widget, str):
-            return await click(self, widget, offset)
-        self.harness.click_at(*self.at(widget, offset))
-        return True
+        return await click(self, widget if isinstance(widget, str) else f"#{widget.id}", offset)
 
     async def pause(self, *_args) -> None:
         self.harness.run_workers()
@@ -522,22 +599,40 @@ async def until(pilot, cond, timeout: float = 5.0, what: str | None = None, trie
 async def click(pilot, selector: str, offset: tuple[int, int] = (0, 0)) -> bool:
     """A click on `#id` at `offset` from its top-left corner (its border's), then settled().
 
-    A map's cell, a selector's half, a list's option go where the layout puts them (Harness.click_at()); a text
-    (the roster, the reset line) hears a Click with the cell clicked in its content.
+    On the harness nothing is laid out: the offset less the component's border and padding (gutter()) is the place
+    in its content. A map's place is its text's (the cell under it clicked); a list's line picks its option; a
+    selector's half is the side of its reported width the place is on; a text (the roster, the reset line) hears a
+    Click with the place; any other component is clicked.
     """
     if not isinstance(pilot, (HarnessPilot, Harness)):
         return await TUI.click(pilot, selector, offset=offset)
     h = _harness(pilot)
     cid = selector.removeprefix("#") if isinstance(selector, str) else selector.id  # a selector, or a component's view
-    lay = h.layout().of(cid)
-    assert lay is not None, f"no {selector} laid out"
-    x, y = lay.region.x + offset[0], lay.region.y + offset[1]
     comp = h.find(cid)
-    if isinstance(comp, K.Static) and not isinstance(comp, K.Selector):
+    assert comp is not None, f"no {selector} in the view"
+    gx, gy = gutter(h.presenter, cid)
+    x, y = offset[0] - gx, offset[1] - gy
+    if isinstance(comp, K.Pane) and not comp.is_list:  # a click inside a pane: on the map (or the one thing) in it
+        inner = next((c for c in comp.body if isinstance(c, K.Map)), comp.body[0] if len(comp.body) == 1 else None)
+        if inner is not None and inner.id:
+            cid, comp = inner.id, inner
+            ix, iy = gutter(h.presenter, cid)
+            x, y = x - ix, y - iy
+    if isinstance(comp, K.Map):
+        h.map_mouse(cid, "down", x, y)
+        h.map_mouse(cid, "up", x, y)
+    elif isinstance(comp, K.Selector):
+        styled = styled_size(h.presenter, comp)
+        width = h.presenter.laid_sizes.get(cid, (0, 0))[0] or (styled[0] - 2 * gx if styled else 2 * max(1, x + 1))
+        h.click(cid, BH.selector_half(x, width))
+    elif isinstance(comp, K.OptionList):
+        lines = [o.id for o in comp.options for _ in range(o.lines)]
+        h.click(cid, lines[y] if 0 <= y < len(lines) else None)
+    elif isinstance(comp, K.Static):
         h.presenter.input_seen()
-        h.presenter.handle(EV.Click(cid, None, (x - lay.content.x, y - lay.content.y)))
+        h.presenter.handle(EV.Click(cid, None, (x, y)))
     else:
-        h.click_at(x, y)
+        h.click(cid)
     await settled(pilot)
     return True
 

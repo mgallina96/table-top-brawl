@@ -80,7 +80,7 @@ from fights.engine import settings as SET
 from fights.ui import mapview as MV
 from fights.ui.panels import panel_bindings
 from fights.engine import tilesets as T
-from fights.ui.editor.maps import (  # re-exported: editor.FittedMap, editor.rect_cells, ...
+from fights.ui.editor.maps import (  # re-exported: editor.rect_cells, editor.paint_grid, ...
     FIGHT_SETTINGS,
     MAX_SIDE,
     MIN_WALLED,
@@ -99,7 +99,6 @@ from fights.ui.editor.maps import (  # re-exported: editor.FittedMap, editor.rec
     resize_rows,
     map_size,
     paint_grid,
-    FittedMap,
     SIGHT_CHOICES,
     SIGHT_OF,
     COVER_CHOICES,

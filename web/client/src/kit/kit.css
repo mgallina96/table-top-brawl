@@ -1,0 +1,312 @@
+/* The kit's components (design D2): what every element is, and what CSS does better than a style computed in
+   style.ts: hover (Textual's :hover looks), scrollbars in cells, the text's lines. A component's own look (sizes,
+   colours, borders, focus) is its inline style, from style.ts. */
+
+/* a component's element: its border's cells and its padding are its padding, its content fills what is left */
+.k {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  padding: 0;
+}
+
+button.k {
+  cursor: default;
+  outline: none;
+}
+
+.k > .in {
+  position: relative;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* a leaf's content aligned in its box (content-align's vertical half) */
+.k-static > .in,
+.k-button > .in {
+  justify-content: var(--valign, flex-start);
+}
+
+.k-button > .in {
+  justify-content: var(--valign, center);
+}
+
+/* a border's pieces and a pane's title in its edges (border.ts) */
+.bd {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.k > .bd:first-child {
+  z-index: 0;
+}
+
+.k > .in,
+.k > .bt {
+  z-index: 1;
+}
+
+.bt {
+  position: absolute;
+  height: var(--line);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* scrollbars in cells, Textual's colours */
+.in::-webkit-scrollbar {
+  width: calc(var(--sb, 1) * var(--cell));
+  height: 0;
+}
+
+.in::-webkit-scrollbar-track {
+  background: var(--scrollbar-background);
+}
+
+.in::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+}
+
+.in::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+}
+
+.in::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-active);
+}
+
+.in::-webkit-scrollbar-corner {
+  background: var(--scrollbar-corner-color);
+}
+
+/* a line of text: one line high, wrapped at word boundaries (a long word folded), or cut */
+.ln {
+  min-height: var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ln.nw {
+  white-space: pre;
+  overflow: hidden;
+}
+
+.ln.el {
+  text-overflow: ellipsis;
+}
+
+/* text a player may select and copy with the browser */
+.k-static,
+.k-log.-selectable {
+  user-select: text;
+}
+
+/* the roster's bars: every glyph its own, nothing joining two (no ligature, contextual alternate or kerning), so
+   "12/20" sits and weighs as the terminal draws it */
+.exact {
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0,
+    "kern" 0;
+  font-kerning: none;
+}
+
+/* a button's label */
+.lbl {
+  white-space: pre;
+  overflow: hidden;
+}
+
+/* an option of a list: hovered as Textual's :hover draws it ($block-hover-background over the list) */
+.opt {
+  display: flex;
+  min-height: var(--line);
+}
+
+.opt:not(.-hl):not(.-off):hover {
+  background-color: var(--block-hover-background);
+}
+
+.optl {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tick {
+  flex: 0 0 auto;
+  white-space: pre;
+}
+
+/* a text field: the browser's <input>, one line, in the field's colours; a suggestion's rest after the value */
+.field {
+  position: relative;
+  height: var(--line);
+  overflow: hidden;
+}
+
+.field input {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--line);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  line-height: var(--line);
+  user-select: text;
+  font-variant-ligatures: none;
+}
+
+.field input::placeholder {
+  color: var(--ph);
+  opacity: 1;
+}
+
+.sug {
+  position: absolute;
+  top: 0;
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* the header: the icon, the title centred in what the icon and the clock leave */
+.hd {
+  display: flex;
+  height: var(--line);
+  white-space: pre;
+}
+
+.hicon {
+  flex: 0 0 calc(8 * var(--cell));
+  padding-left: var(--cell);
+  box-sizing: border-box;
+}
+
+.htitle {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: calc(10 * var(--cell));
+}
+
+/* the footer: its keys, the palette's key on the right */
+.k-footer > .in {
+  flex-direction: row;
+}
+
+.fkeys {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.fkey {
+  white-space: pre;
+}
+
+.fkey:hover {
+  background-color: var(--block-hover-background);
+}
+
+.fpal {
+  flex: 0 0 auto;
+}
+
+/* a tree's lines: guides, the arrow, the label */
+.tl {
+  white-space: pre;
+  min-height: var(--line);
+  display: flex;
+}
+
+.tlab {
+  display: inline-block;
+}
+
+.tlab .ln {
+  min-height: 0;
+}
+
+/* a tab bar: the labels, then the underline (dim across, the active tab's part lit) */
+.tabbar {
+  flex: 0 0 auto;
+  height: calc(2 * var(--line));
+}
+
+.uline {
+  position: relative;
+  height: var(--line);
+}
+
+.uline::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--line) / 2 - 1px);
+  height: 2px;
+  background: var(--dim);
+}
+
+.uline > span {
+  position: absolute;
+  top: calc(var(--line) / 2 - 1px);
+  height: 2px;
+}
+
+/* a choice: its value and arrow on one line */
+.sellabel {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.selarrow {
+  flex: 0 0 auto;
+  padding-left: var(--cell);
+  white-space: pre;
+}
+
+/* a log's lines: never narrower than its min_width */
+.logc {
+  box-sizing: border-box;
+}
+
+/* a map's canvas, placed in its box by the DOM */
+.map {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* a code editor (CodeMirror) fills its box */
+.code {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: text;
+  cursor: text;
+}
+
+.ctitle {
+  cursor: default;
+}

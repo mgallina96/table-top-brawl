@@ -1,4 +1,4 @@
-"""The JSON tab's code region (`web-editor-records`, 6.2-6.4): its text, version and kept keys out, `edit` in.
+"""The JSON tab's code editor (`web-editor-records`, 6.2-6.4): its text, version and kept keys out, `edit` in.
 
 Driven through `host.Session` (no app, no marker); the browser test carries `web` and skips when no Chromium starts.
 """
@@ -12,7 +12,8 @@ from fights.web import host as H
 from fights.web import server as SV
 from test_editor import data  # noqa: F401  the fixture
 from test_editor_presenter import make_model
-from test_web_editor import chromium, regions, session  # noqa: F401  the fixture
+from test_web_editor import chromium, session  # noqa: F401  the fixture
+from web_tree import held, node
 
 
 def json_session(d) -> H.Session:
@@ -24,14 +25,14 @@ def json_session(d) -> H.Session:
 
 
 def test_the_json_is_a_code_region(data):
-    """The JSON tab's text goes as a code region: its text, version, focus and kept keys; its cells blanked."""
+    """The JSON tab's text goes as a CodeEditor component: its text, version, the focus and the kept keys."""
     s = json_session(data)
     view = s.view_message()
-    code = regions(view)["json"]["code"]
+    code = node(view, "json")
     p = s.presenter
-    assert code["text"] == p.json_text and code["version"] == p.json_version and code["focus"] == 1
+    assert code["k"] == "CodeEditor" and view["focus"] == "json"
+    assert code["text"] == p.json_text and code["v"] == p.json_version
     assert {"escape", "ctrl+s", "ctrl+q", "ctrl+n", "alt+n", "ctrl+e"} <= set(code["keep"])
-    assert '"id"' not in "".join(H.region_text(regions(view)["json"]))  # the client draws the text
 
 
 def test_an_edit_reaches_the_presenter(data):
@@ -63,15 +64,16 @@ def test_a_stale_edit_is_dropped(data):
 
 
 def test_a_new_record_sends_a_new_version(data):
-    """Opening another record sends the code region's new text and version in the patch."""
+    """Opening another record sends the code editor's new text and version in the patch."""
     s = json_session(data)
     p = s.presenter
+    view = s.view_message()
     v = p.json_version
     o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "haymaker")
     p.handle(H.EV.NodeHighlighted("tree", f"action:{o.key}:haymaker"))
-    patch = s.frame()
-    code = patch.get("code", {}).get("json") or regions(patch).get("json", {}).get("code")
-    assert code is not None and code["version"] > v and '"haymaker"' in code["text"]
+    view = H.apply(view, s.frame())
+    code = node(view, "json")
+    assert code["v"] > v and '"haymaker"' in code["text"] and code == node(held(s), "json")
 
 
 def test_focus_from_the_client(data):
@@ -87,8 +89,8 @@ def test_focus_from_the_client(data):
 @pytest.mark.web
 def test_the_json_tab_in_chromium(chromium, data):  # noqa: F811  the fixture
     """CodeMirror in the JSON tab (6.3): `n` opens it focused, a typed punctuation key is an `edit` the presenter
-    holds, each line's characters sit on the region's cells, Esc leaves the text (`web`, Chromium)."""
-    from test_web_fight import poll
+    holds, a line per line high and a character per cell in the editor's box, Esc leaves the text (`web`, Chromium)."""
+    from test_web_fight import cell_size, poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -105,19 +107,16 @@ def test_the_json_tab_in_chromium(chromium, data):  # noqa: F811  the fixture
         page.keyboard.press("End")
         page.keyboard.type("{")
         poll(page, lambda: p.json_text.split("\n")[0] == "{{")
-        lay = session_.layout().of("json")
-        cw, lh = page.evaluate(
-            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-            " return [r.width / 200, r.height]; })()"
-        )
+        cw, lh = cell_size(page)
+        inner = page.locator("[data-id=json] > .in").bounding_box()
         spots = page.evaluate(
             "[...document.querySelectorAll('.code .cm-line')].slice(0, 3)"
             ".map((l) => { const r = l.getBoundingClientRect(); return [r.left, r.top]; })"
         )
         assert len(spots) == 3  # noqa: PLR2004  the first three lines
         for i, (left, top) in enumerate(spots):
-            assert abs(left - lay.content.x * cw) < 1.5, (i, left, lay.content.x * cw)  # noqa: PLR2004  px
-            assert abs(top - (lay.content.y + i) * lh) < 1.5, (i, top, (lay.content.y + i) * lh)  # noqa: PLR2004
+            assert abs(left - inner["x"]) < 1.5, (i, left, inner["x"])  # noqa: PLR2004  px
+            assert abs(top - (inner["y"] + i * lh)) < 1.5, (i, top, inner["y"] + i * lh)  # noqa: PLR2004
         width = page.evaluate(
             "(() => { const r = document.createRange(); const t = document.querySelector('.code .cm-line');"
             " r.selectNodeContents(t); return r.getBoundingClientRect().width; })()"
