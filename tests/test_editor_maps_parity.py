@@ -137,8 +137,7 @@ def test_the_tileset_at_three_sizes(data, size):
 
 TILESET_CASES = {
     "wood_table selected": WOOD_TABLE,
-    "the default rules open": [*WOOD_TABLE, "R", "tab", "tab", "tab", "tab", "tab", "tab", "tab", "tab", "tab",
-                               "enter"],
+    "the default rules open": [*WOOD_TABLE, "R", *["tab"] * 10, "enter"],  # past the nine tile fields to the section
     "the rename dialog": [*WOOD_TABLE, "tab", "tab", "tab", "enter"],
 }  # fmt: skip
 
