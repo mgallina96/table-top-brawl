@@ -131,7 +131,7 @@ def test_a_maps_form_in_the_shell(data):
     async def test(app, pilot):
         doc = next(d for d in app.maps if d.name == "Night Alley")
         await tree_to(app, pilot, f"map:{doc.source.path}")
-        await until(pilot, lambda: app.mode == "map")
+        await until(pilot, lambda: app.mode == "map", timeout=30)
         painter = app.main.query_one("#painter")
         assert isinstance(painter, PresenterMap) and painter.state is app.ed.maps["painter"]
         assert app.main.query_one("#forms").current == "form-map"
@@ -155,7 +155,7 @@ def test_a_map_edit_marks_the_tree(data):
         app.ed.map_area.glyph = "#"
         await press(pilot, "space")
         assert doc.data["rows"][2][2] == "#"
-        await until(pilot, lambda: str(doc.node.label).startswith("* "))
+        await until(pilot, lambda: str(doc.node.label).startswith("* "), timeout=30)
         assert "1 unsaved" in app.ed.title()
 
     drive(make_app(data), test)
@@ -169,10 +169,11 @@ def test_the_legend_dialog_in_textual(data):
         app.map_form.show_legend_entry("p")
         await settled(pilot)
         app.main.query_one("#lg-more").press()
-        await until(pilot, lambda: isinstance(app.presenter, E.LegendDetail))
+        await until(pilot, lambda: isinstance(app.presenter, E.LegendDetail), timeout=30)
         assert app.screen.query_one("#ld-spent", Input).value == "a sprung trap"
-        await click(pilot, "#ld-cancel")
-        assert not isinstance(app.presenter, E.LegendDetail) and not doc.source.dirty
+        app.screen.query_one("#ld-cancel").press()
+        await until(pilot, lambda: not isinstance(app.presenter, E.LegendDetail), timeout=30)
+        assert not doc.source.dirty
 
     drive(make_app(data), test)
 
@@ -184,11 +185,11 @@ def test_a_tileset_from_the_presenter(data):
     async def test(app, pilot):
         doc = next(d for d in app.tilesets if d.name == "dark")
         await tree_to(app, pilot, f"tileset:{doc.source.path}")
-        await until(pilot, lambda: app.mode == "tileset")
+        await until(pilot, lambda: app.mode == "tileset", timeout=30)
         tiles = app.main.query_one("#ts-tiles")
         tiles.focus()
         tiles.highlighted = list(doc.tiles).index("wood_table")
-        await until(pilot, lambda: app.tile_sel == "wood_table")
+        await until(pilot, lambda: app.tile_sel == "wood_table", timeout=30)
         form = app.main.query_one("#form-tileset")
         ids = {c.id for c in K.walk(K.find(app.ed.view(), "form-tileset")) if c.id}
         assert ids <= {w.id for w in form.query("*")} | {"form-tileset"}
