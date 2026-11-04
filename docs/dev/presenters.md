@@ -81,8 +81,8 @@ widget and `behave` with the same keys and compare after each one. A new behavio
   them), workers are thread workers of the screen.
 - `PresenterApp` runs a `Program`; `StartApp` keeps its constructor, `run()` returning a `Choice`, `app.ready`,
   `app.message`, and the fight screen's `KeysScreen` (`keys_screen()`). A native app pushes `screen_for(presenter)`
-  with a callback like any screen. `FightApp` is one too, over `FightPresenter`, with the compatibility layer its
-  subclass apps need (forwarded state, hooks: [ui.md](ui.md)).
+  with a callback like any screen. `FightApp` is one too, over `FightPresenter` (`app.fight`; no forwarded state, no
+  hooks: [ui.md](ui.md)).
 
 ## The harness
 
@@ -132,7 +132,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   FightApp's widgets, its view lays them out with `screen_layout()`'s sizes and FightApp.CSS as styles (the ids kept:
   `side`, `status`, `mappane` around the `map`, `strippane`, `work`, `turn`, `actions`, `detailbox`, `logpane` around
   the `log`), the AI's pick is the worker `ai` and the delay the timer `auto`. Part 3: FightApp is a `PresenterApp`
-  over FightPresenter (the adapter draws it; the subclass apps run through forwarded state and hooks, see
+  over FightPresenter (the adapter draws it; the subclass apps' overrides are their presenters', see
   [ui.md](ui.md)), and the parity tests compare the adapter's cells with the renderer's. The dialogs
   (`fights.present.fight.screens`): `TargetPick`, `SceneTags` and `Spawn` are drawn by the adapter in FightApp
   (`F.TargetScreen`, `F.EnvScreen`, `F.SpawnScreen` are their screens) and pushed by the fight presenter on the web;

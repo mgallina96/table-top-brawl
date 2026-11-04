@@ -307,23 +307,29 @@ budget by the client's two frames (keydown to the frame after the patch), as for
 ## Wave 5b: the numbers (web-world, 2026-11-04)
 
 `PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers uv run python tests/bench_ui.py -n 10 --world` on this VM (4 CPUs),
-160x45, a chronicle of Ashford (Aida Grassi, Pete Rammer), median / p95 in ms:
+160x45, a chronicle of Ashford (Aida Grassi, Pete Rammer), median / p95 in ms; the second pass's run, the first's in
+brackets:
 
 | Row | Textual (headless, to the last write) | web host (Session) | Chromium (to the paint) |
 | --- | --- | --- | --- |
-| the world screen's start-up | 273 / 514 | 13.2 / 21.0 | 122 / 220 |
-| a cursor move (`right`) | 10.7 / 15.7 | 19.0 / 26.2 | 29.8 / 42.7 |
-| a move (Enter) | 49.6 / 56.1 | 13.0 / 21.2 | 31.1 / 31.8 |
-| the trade panel (`r`) | 188 / 259 | 47.1 / 69.3 | 71.6 / 78.9 (to the view's paint) |
-| `D` (the DM view) | 98.0 / 180 | 17.1 / 27.3 | 35.0 / 50.4 |
-| a peaceful place's start-up | 366 / 577 | 29.8 / 43.9 | not measured |
-| a step in peace (`Y`) | 97.7 / 106 | 21.1 / 29.3 | not measured |
+| the world screen's start-up | 362 / 789 (273 / 514) | 12.5 / 20.7 (13.2 / 21.0) | 211 / 289 (122 / 220) |
+| a cursor move (`right`) | 10.8 / 14.5 (10.7 / 15.7) | 6.4 / 10.0 (19.0 / 26.2) | 21.1 / 27.9 (29.8 / 42.7) |
+| a move (Enter) | 66.1 / 79.7 (49.6 / 56.1) | 13.2 / 20.7 (13.0 / 21.2) | 30.2 / 34.9 (31.1 / 31.8) |
+| the trade panel (`r`) | 228 / 307 (188 / 259) | 16.2 / 25.9 (47.1 / 69.3) | 55.5 / 76.1 (71.6 / 78.9; to the view's paint) |
+| `D` (the DM view) | 132 / 348 (98.0 / 180) | 10.8 / 17.3 (17.1 / 27.3) | 33.2 / 40.4 (35.0 / 50.4) |
+| a peaceful place's start-up | 439 / 775 (366 / 577) | 40.6 / 47.5 (29.8 / 43.9) | not measured |
+| a step in peace (`Y`) | 106 / 427 (97.7 / 106) | 27.1 / 38.6 (21.1 / 29.3) | not measured |
 
-The start-ups, the move, `D` and the trade panel are faster than Textual's. The host's share of a key stays under
-the 30 ms the fight's map takes at p95 but for the trade panel (a new view: 69 ms, the layout of a dialog over the
-whole world screen). The cursor move is the one row over one frame in Chromium (42.7 ms at p95, Textual 15.7): the
-world map is one `Static` whose whole text is drawn again per move (the patch carries two rows, the drawing doesn't
-skip the rest); a cached map text per cursor is the fix to try. No test asserts these.
+The second pass's fixes: the world screen's view (asked for four times a key) keeps its texts while the chronicle
+holds, and draws its map once, the cursor put on it per move (`text.with_cursor()`); a dialog's backdrop blends each
+colour once. The host's share of a cursor move fell from 19.0 / 26.2 to 6.4 / 10.0 and of the trade panel from
+47.1 / 69.3 to 16.2 / 25.9, under 30 ms at p95. In Chromium the cursor move is 21.1 / 27.9 (a longer run of 55
+moves on one page: 17.4 / 31.8 to the paint, 15.7 / 29.4 to the start of that frame): faster than before, but not
+under Textual's 14.5 at p95 on this VM. What is left is the wait for the display's frame (a key's answer lands on the
+next one: up to 16.7 ms on top of the host's) and the renderer drawing the whole screen again (3 ms of the host's 6);
+Textual's number has no frame in it. Only the host's share can still shrink (drawing only the regions that changed);
+to measure again on the machine of wave 0. The Textual rows are a busier run of this VM (the same code drew them).
+No test asserts these.
 
 ## Wave 6: part 5 (web-editor-records, 2026-11-04)
 

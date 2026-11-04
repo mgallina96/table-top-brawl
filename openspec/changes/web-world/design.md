@@ -260,13 +260,16 @@ None for data: chronicles, saves, place folders and the heartbeat open in either
 
 ## What changed in practice
 
-- **`HOOKS` and `FIGHT_STATE` are not deleted** (task 3.3 left open). The world's apps no longer define any
-  FightLogic override (`PlaceApp` and `PeaceApp` are `StepApp`s over `PlaceFight` and `PeaceFight`, whose overrides
-  are the presenters' own), so the hooks a Textual app hands its presenter are FightApp's dialogs alone. Removing
-  the layer whole means FightApp opening its dialogs through `ctx.push()` and every adapter test reading the fight
-  off the presenter instead of the app: a change of the fight screen's adapter, not of the world, left for a
-  follow-up (`test_every_hook_has_an_override` and `test_a_place_still_records_through_its_override` now check the
-  place's override is `PlaceFight`'s).
+- **`HOOKS` and `FIGHT_STATE` are deleted** in a second pass (task 3.3). The world's apps define no FightLogic
+  override (`PlaceApp` and `PeaceApp` are `StepApp`s over `PlaceFight` and `PeaceFight`), so the hooks left were
+  FightApp's dialogs: the presenter now pushes them through its context as on the web host, and
+  `FightApp.screen_of()` draws each with its screen class (`F.DIALOGS`). `FightApp` has no `__getattr__` /
+  `__setattr__`, no forwarders, no `open_*()`; each of its fight bindings (`KEY_GROUPS`) is a generated action that
+  runs the presenter's (`F.FIGHT_ACTIONS`, a presenter's `KY.Skip` as Textual's `SkipAction`). `StepFight.HOOKS`,
+  the presenters' `hooks` / `owner_data` arguments and `owner_data()` went with them. Every adapter test, the
+  screenshots' recipes and the benchmark read the fight as `app.fight`; a test that changes the presenter from
+  outside an event calls `app.redrawn()` (a test helper shared with the harness takes `fight_of(app)`). The two new
+  delta specs (`fight-screen`, `web-campaign-tournament`) say so.
 - **The world map's pane** is a `Pane` (scroll, class `mappane`, the campaign's `.mappane` as its style: 1fr) around
   a focusable `Static` (`can_focus`, `bindings`: the four arrows); `#worldinfo` and `#entries` are panes around
   `#worldinfotext` and `#entriestext` (the layout engine draws a border for panes only). `ctrl+q` moved first in the
@@ -299,6 +302,14 @@ None for data: chronicles, saves, place folders and the heartbeat open in either
 - **"Into the bar and back"** uses `tests/tavern.py`'s party (Aida Grassi, Zoie Ross), not Pete Rammer.
 - **Parity**: the world screen at three sizes, the DM view, the overlay off, the journal, the DM menu, the DM form
   and its select open, the save-as name, the Load screen and its question, the DM app with the party in a place, the
-  tend screen and a peaceful place in peace are cell for cell (`tests/test_world_parity.py`, 15). Not compared cell
-  for cell: the danger overlay rated, the trade panel with its count, the partner list, the talk screen and the
-  brawl (their pictures are on the side-by-side page, and the trade picture equals its shot).
+  tend screen and a peaceful place in peace are cell for cell (`tests/test_world_parity.py`), and in the second pass
+  the danger overlay rated (the fake rater; the web side's results filled in by hand, its session having no loop for
+  the worker), the trade panel's count screen, the partner list (a party of three), the talk screen with a greyed
+  choice and the brawl. The talk screen's list had no focus style of its own: Textual drew FightApp's
+  `OptionList:focus` border there, so `Talk` now names it (`FD.LIST_FOCUS`), as the fight's dialogs do.
+- **Speed (second pass)**: the world screen's view is asked for four times a key, and each drew the whole map:
+  `WorldScreen.memo()` keeps its texts while the chronicle's state, world and last entry hold (the party lines also
+  while the sheets' mtimes hold), and the map is drawn without its cursor once, the cursor put on it per move
+  (`text.with_cursor()`, checked cell for cell against `world_map_text(cursor=)`). A dialog's backdrop blends each
+  colour once (`render.draw_backdrop()`), which was most of the trade panel's host time. Numbers in the roadmap's
+  "Wave 5b: the numbers".

@@ -226,7 +226,9 @@ presenter answers `screen` and `screen_stack` there (the harness's top and stack
 two places: `#worldinfo` and `#entries` are panes around `#worldinfotext` and `#entriestext` (a harness view of a
 pane holding one text renders that text). Beside them: `tests/test_web_world.py` (the web host, the play loop,
 table play, the DM's server, a fresh interpreter) and `tests/test_world_parity.py` (`tui_fight`: cells against
-Textual's).
+Textual's; a step there is a key, a callable run on the presenters from outside an event (the app draws again after
+it) or a `Wait`, which Textual waits for and the web host must already hold: a worker's result, the rated danger
+overlay, is filled in by hand on the web side, whose session has no loop to run it).
 
 ## Benchmarks
 

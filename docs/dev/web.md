@@ -112,6 +112,13 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   pane of its own (the save-as name, the count, the DM form) goes back with Esc in Textual: their presenters'
   `leave_field()` runs their Esc action. A styled `Row`, `Column` or `Static` needs an id for the adapter's
   stylesheet (the DM form's lines, the trade panel's columns).
+- **The world screen's view is asked for four times a key** (the router's focus twice, the action, the drawing), so
+  it keeps its texts (`WorldScreen.memo()`) while what they read holds: the chronicle's state, world and last entry
+  (each replaced on a change, never changed in place, so a key of them compares by identity first), the party's
+  sheets' mtimes for the party lines. The map is drawn without its cursor once per chronicle and overlay, and the
+  cursor put on it per move (`text.with_cursor()`: the world map has no fighters, so the cursor only changes its
+  cell's background; a fogged cell stays blank). A cursor move costs the host a third of what it did; the rest of
+  Chromium's key to paint is the whole screen drawn again (the renderer) and the wait for the display's frame.
 
 ## The map (web-mapview)
 

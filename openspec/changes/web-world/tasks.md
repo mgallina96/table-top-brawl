@@ -59,7 +59,7 @@
 - [x] 3.2 `PeaceFight` and `Talk` (`fights.present.world.peace`): `PeaceApp`'s methods as overrides; `enter_peace()`
   through `acting_allowed` and the focus; peace's keys through `binding_live()`; the save keys' mixin writing to the
   fight's `Log`
-- [ ] 3.3 `PlaceApp` and `PeaceApp` as presenter apps (constructors and attributes kept; `place_app()`,
+- [x] 3.3 `PlaceApp` and `PeaceApp` as presenter apps (constructors and attributes kept; `place_app()`,
   `resumed_place_app()`, `encounter_app()` build them as before); the `HOOKS` and `FIGHT_STATE` entries only they and
   `FightSaves` used removed, and the shared ones with them: `HOOKS`, `FIGHT_STATE`, the forwarding and the
   unlisted-write check deleted (`web-campaign-tournament` landed first), and a test that `FightPresenter` has no
