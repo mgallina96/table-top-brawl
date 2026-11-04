@@ -10,9 +10,10 @@ import pytest
 from textual.widgets import Input, Select, Static
 
 from test_editor import common_file, data, drive, fewer_sims, make_app, pick  # noqa: F401  (fixtures)
-from tui import press, settled
+from fight_harness import press, settled
+import editor_harness as EH
+from editor_harness import editor_app
 
-pytestmark = pytest.mark.tui_editor
 
 
 def problems_text(app) -> str:
@@ -32,7 +33,7 @@ def test_a_new_sweep(data):
         await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty, (problems_text(app), app.screen, [n.message for n in app._notifications])
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     jab = next(a for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"] if a["id"] == "jab")
     assert jab["target"] == "area" and jab["area"] == {"shape": "around", "size": 1} and "range" not in jab
 
@@ -49,7 +50,7 @@ def test_a_burst_gets_its_aim_range(data):
         await settled(pilot)
         assert "area" not in a and a["range"] == ["striking", "clinch"]  # the range comes back
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_a_grab_in_an_area(data):
@@ -62,4 +63,4 @@ def test_a_grab_in_an_area(data):
         await press(pilot, "ctrl+s")
         assert app.owner.source.dirty  # refused
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)

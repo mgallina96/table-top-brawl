@@ -198,8 +198,21 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   colours); an equal key, size and scroll reuse the layout with its nodes pointed at the new components (the two
   views list their components place for place). A new layout measures each box model once (`_MEMO`), the style
   texts are parsed once (`functools.cache`), and a drawing computes the focus path and each node's rules once.
-  The editor at 200x50 on this VM: a typed character about 13-17 ms, a tab switch 10-16, the tree's cursor onto
-  another action 25-34 (a new form: laid out anew), a section opened 45-56 (laid out anew).
+  A layout that does start anew keeps what didn't change from the ones before (the sixth pass): a container's
+  content height (`_HEIGHTS`) and its whole placement (`_PLACED`, relative to its region, its `Laid` made anew for
+  the new nodes by their walk order) are cached across layouts by its kind, part, `layout_key()`, size, clip and
+  scrolls, so a new action or an opened section measures and places only the sections that changed. The keys are
+  made once per layout (`_KEYS`, seeded by `LayoutCache`'s own key), a tree is keyed by its shown lines' widths
+  (not the nodes it holds), a Rich `Text` by its plain text, a dataclass (an option, a tree node) by its fields.
+  The module's measures are global: `_LAYING` (an RLock) keeps one layout at a time, since a server's threads and a
+  test's may lay out together. The drawing composes each node's colours once over its parent's and skips a node
+  wholly outside the screen or its clip. The editor at 200x50 on this VM, the host's share of a key (median / p95):
+  the tree's cursor 21 / 35 ms, a typed character 21 / 28, a section 19 / 336 (its tail: the first opening in a
+  fresh session, nothing cached), the largest sheet 21 / 32, a tab 21 / 45 (`bench_ui.py -n 30 --editor`).
+- **A pitfall the cache relies on.** `layout_key()` must hold everything a node's size depends on: a component field
+  that changes a size but is listed in `VOLATILE` (or a `Text` whose styles change its width) would reuse a stale
+  height or placement. A new component kind's fields are keyed by its instance's attributes, so a new field counts unless it is
+  skipped on purpose.
 
 ## The parity tests
 

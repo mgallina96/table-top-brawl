@@ -10,13 +10,14 @@ import pytest
 from textual.widgets import Select
 
 from test_editor import common_file, data, drive, fewer_sims, make_app, owner, pick
-from tui import press, settled
+from fight_harness import press, settled
+import editor_harness as EH
+from editor_harness import editor_app
 
 
 # =========================================================================== the editor
 
 
-@pytest.mark.tui_editor
 def test_making_a_giant(data):
     def creature_file():
         return data / "common_creatures" / "creatures.json"
@@ -43,11 +44,10 @@ def test_making_a_giant(data):
         assert "size" not in o.creature
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert json.loads(creature_file().read_text(encoding="utf-8")) == before
 
 
-@pytest.mark.tui_editor
 def test_a_stomp_for_the_big(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -62,6 +62,6 @@ def test_a_stomp_for_the_big(data):
         await settled(pilot)
         assert "self_size" not in a["requires"]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = next(a for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"] if a["id"] == "cross")
     assert saved["requires"]["self_size"] == {"min": "large"} and saved["requires"]["target_vs_self"] == "smaller"

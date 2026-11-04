@@ -51,7 +51,7 @@ from fights.ui.editor import world_placer as editor_world_placer
 from fights.ui.editor import scenarios as editor_scenarios
 from fights.ui.editor import tiles as editor_tiles
 from fights.ui.editor import tournaments as editor_tournaments
-from fights.ui.editor import tree as editor_tree
+from fights.present.editor import presenter as editor_presenter
 from fights.engine import events as EV
 from fights.engine import schema as S
 from fights.engine import settings as SET
@@ -210,11 +210,11 @@ EDITOR_MODULES = (
     editor_dialogs,
     editor_legend,
     editor_tournaments,
-    editor_tree,
+    editor_presenter,
 )
 EDITOR_SCREENS = [
-    ("Everywhere", ["EditorApp"]),
-    ("The tree", ["TreePane"]),
+    ("Everywhere", ["EditorPresenter"]),
+    ("The tree", ["EditorPresenter.TREE_BINDINGS"]),
     ("The map painter", ["MapPainter"]),
     ("The map form", ["MapForm"]),
     ("The scenario placer", ["ScenarioPlacer"]),
@@ -243,33 +243,46 @@ def other_screens() -> list[type]:
     return [found[n] for n in FIGHT_OTHER if n in found]
 
 
+# classes whose keys are another's (the key reference shows them once): EditorApp holds the editor presenter's as
+# the app's; the presenter's dialogs are drawn in Textual as the editor's own dialogs of the same spec
+SAME_KEYS = {
+    "EditorApp": "EditorPresenter",
+    "EditorProgram": None,  # the program's own keys: none (ctrl+q is the editor presenter's)
+    "ConfirmPresenter": "ConfirmScreen",
+    "AskPresenter": None,  # AskScreen's Esc, and Enter in a field creates (Input.Submitted in Textual)
+    "FolderPickPresenter": None,  # Move's picker: Esc cancels, as FolderPickScreen (no table of its own)
+}
+
+
+def editor_bindings(name: str) -> list:
+    """The bindings an EDITOR_SCREENS name stands for: a class's BINDINGS, or `Class.ATTR` (a pane's scoped keys)."""
+    cls_name, _, attr = name.partition(".")
+    cls = next(getattr(m, cls_name) for m in EDITOR_MODULES if hasattr(m, cls_name))
+    if attr:
+        return list(getattr(cls, attr))
+    if name in ("MapPainter", "ScenarioPlacer", "WorldPlacer"):
+        return bindings_of(cls)
+    return list(cls.__dict__["BINDINGS"])
+
+
+def same_keys(a: list, b: list) -> bool:
+    """Whether two binding lists bind the same keys to the same actions."""
+    return sorted((x.key, x.action) for x in a) == sorted((x.key, x.action) for x in b)
+
+
 def editor_tables() -> list[tuple[str, list]]:
     """The editor's tables: (title, bindings), in EDITOR_SCREENS' order (a class with keys missing there stops it)."""
-    named = {n for _, cs in EDITOR_SCREENS for n in cs}
-    missing = [
-        c.__name__
-        for m in EDITOR_MODULES
-        for c in defined(m, lambda c: "BINDINGS" in c.__dict__)
-        if c.__name__ not in named
-    ]
+    named = {n.partition(".")[0] for _, cs in EDITOR_SCREENS for n in cs}
+    found = [c for m in EDITOR_MODULES for c in defined(m, lambda c: "BINDINGS" in c.__dict__)]
+    missing = [c.__name__ for c in found if c.__name__ not in named and c.__name__ not in SAME_KEYS]
+    for c in found:
+        other = SAME_KEYS.get(c.__name__)
+        if other is not None and not same_keys(list(c.__dict__["BINDINGS"]), editor_bindings(other)):
+            missing.append(f"{c.__name__} (its keys differ from {other}'s)")
     if missing:
         msg = f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}"
         raise SystemExit(msg)
-    return [
-        (
-            title,
-            [
-                b
-                for n in names
-                for b in (
-                    bindings_of(getattr(E, n))
-                    if n in ("MapPainter", "ScenarioPlacer", "WorldPlacer")
-                    else getattr(E, n).__dict__["BINDINGS"]
-                )
-            ],
-        )
-        for title, names in EDITOR_SCREENS
-    ]
+    return [(title, [b for n in names for b in editor_bindings(n)]) for title, names in EDITOR_SCREENS]
 
 
 def binding_tables() -> list[tuple[str, str, list]]:

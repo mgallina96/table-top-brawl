@@ -1,5 +1,8 @@
-"""editor.py: the action editor driven headless with App.run_test() on copies of the data in tmp_path.
+"""editor.py: the editor on copies of the data in tmp_path, the record half on the presenter harness.
 
+The actions', sheets', creatures' and the JSON's tests drive the editor presenter on `tests/present.py`'s harness
+(`editor_app()`, tests/editor_harness.py: no app, no marker); the map side's (maps, scenarios, the painter, the
+placer) drive the Textual EditorApp headless with App.run_test() (`make_app()`, `tui_editor`). `drive()` takes either.
 Nothing here writes to the real common folders or sheets: every path the app saves to is under tmp_path.
 """
 
@@ -28,7 +31,11 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from conftest import sample
-from tui import node_id, tree_label, tree_labels, tree_to, click, press, settled, start, until
+from tui import node_id, tree_label, tree_labels, tree_to
+from tui import start as tui_start
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 ROOT = paths.ROOT
 COMPUTE_RATING = EPR.EditorPresenter.compute_rating
@@ -94,9 +101,13 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
 
 
 def drive(app: E.EditorApp, test, size=(200, 60)):
+    """Run `await test(app, pilot)`: on the harness for editor_app()'s editor, else in Textual (make_app()'s)."""
+    if EH.is_harness(app):
+        return EH.drive(app, test, size)
+
     async def go():
         async with app.run_test(size=size) as pilot:
-            await start(app, pilot)  # the start-up cursor move (deferred until the tree is laid out) has landed
+            await tui_start(app, pilot)  # the start-up cursor move (deferred until the tree is laid out) has landed
             await test(app, pilot)
 
     asyncio.run(go())
@@ -166,7 +177,6 @@ def test_set_path_prunes():
 
 # every action with --full: about 80 s on 16 local workers, 5x that
 @pytest.mark.timeout(420)
-@pytest.mark.tui_editor
 def test_browsing_every_action_changes_nothing(data, full):
     """Loading an action into the form writes nothing back: every shape in the shipped data reads back as is.
     Without --full, a sample: per owner, the first action of each category, and the first and the last."""
@@ -180,7 +190,7 @@ def test_browsing_every_action_changes_nothing(data, full):
                 assert json.dumps(a) == before, f"{o.label}.{a['id']}"
         assert not any(o.source.dirty for o in app.owners)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_source_round_trip(tmp_path):
@@ -196,7 +206,6 @@ def test_source_round_trip(tmp_path):
 # --------------------------------------------------------------------------- editing
 
 
-@pytest.mark.tui_editor
 def test_edit_fields_and_save(data):
     # the working tree's newlines depend on git autocrlf (LF on CI): force CRLF so the save has something to keep
     raw = common_file(data).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -226,7 +235,7 @@ def test_edit_fields_and_save(data):
         await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     after = json.loads(common_file(data).read_text(encoding="utf-8"))
     cross = next(a for a in after["actions"] if a["id"] == "cross")
     old = next(a for a in before["actions"] if a["id"] == "cross")
@@ -244,7 +253,6 @@ def test_edit_fields_and_save(data):
     assert b"\r\n" in common_file(data).read_bytes()
 
 
-@pytest.mark.tui_editor
 def test_adding_a_push_to_the_jab_and_saving(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
@@ -254,13 +262,12 @@ def test_adding_a_push_to_the_jab_and_saving(data):
         await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(common_file(data).read_text(encoding="utf-8"))
     jab = next(a for a in saved["actions"] if a["id"] == "jab")
     assert {"step": "push", "cells": 1} in jab["on_hit"]
 
 
-@pytest.mark.tui_editor
 def test_an_old_format_sheet_opens_converted_and_unsaved(data):
     path = data / "fighters" / "pete_rammer.json"
     old = json.loads(path.read_text(encoding="utf-8"))
@@ -281,12 +288,11 @@ def test_an_old_format_sheet_opens_converted_and_unsaved(data):
         assert [s["step"] for s in a["on_hit"]] == ["damage", "condition"]
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["schema_version"] == 2 and saved["actions"][0]["on_miss"][0]["cond"] == "off_balance"
 
 
-@pytest.mark.tui_editor
 def test_condition_rows(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -311,10 +317,9 @@ def test_condition_rows(data):
         await settled(pilot)
         assert a["on_hit"] == [{"step": "condition", "cond": "dazed", "turns": 4, "min_margin": 3}]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_sections_toggle(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -343,10 +348,9 @@ def test_sections_toggle(data):
         await settled(pilot)
         assert Q.compel(a)["turns"] == 3
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_json_tab(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
@@ -356,13 +360,12 @@ def test_json_tab(data):
         assert a["cost"] == 4 and app.rows["cost"].query_one(Input).value == "4"
         assert any("unknown fields" in e for e in app.records.problems(app.owner, a)[0])
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- new, copy, delete, save guard
 
 
-@pytest.mark.tui_editor
 def test_new_copy_delete(data):
     async def test(app, pilot):
         o, jab = find(app, "jab")
@@ -379,12 +382,11 @@ def test_new_copy_delete(data):
         assert len(o.actions) == n - 1 and all(a.get("id") != "new_action" for a in o.actions)
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     ids = [a["id"] for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"]]
     assert ids.count("jab_copy") == 1 and "new_action" not in ids
 
 
-@pytest.mark.tui_editor
 def test_new_creature_action(data):
     """A new move on a creature needs a description before it can be saved; then the template is valid."""
     from test_data import check_action
@@ -401,7 +403,7 @@ def test_new_creature_action(data):
         await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     files = R.load_entries(data / "common_creatures", "creatures", lambda t: t.get("id"))
     wolf = next(t for _, t in files if t["id"] == "wolf")
     assert R.check_creature(wolf) is None
@@ -409,7 +411,6 @@ def test_new_creature_action(data):
     check_action(dict(new, source="character"))
 
 
-@pytest.mark.tui_editor
 def test_tree_groups_by_category(data):
     """Under each owner: one node per category, alphabetical, its actions sorted by id; editing the category or
     the id moves the action. The file keeps its own order."""
@@ -439,12 +440,11 @@ def test_tree_groups_by_category(data):
         await press(pilot, "down")
         assert app.action is app.ed.refs[tree.cursor_node.data][2] is not a
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     ids = [a["id"] for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"]]
     assert ids[:3] == ["close_in", "back_off", "flee"]  # not saved, and saving wouldn't reorder anyway
 
 
-@pytest.mark.tui_editor
 def test_save_refused_on_errors(data):
     raw = common_file(data).read_bytes()
 
@@ -456,11 +456,10 @@ def test_save_refused_on_errors(data):
         await press(pilot, "ctrl+s")
         assert app.owner.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert common_file(data).read_bytes() == raw
 
 
-@pytest.mark.tui_editor
 def test_sheet_save_writes_what_it_holds(data):
     """A sheet is a definition: saving writes what the editor holds, and no current_status."""
     sheet = fresh_sheet(data)
@@ -473,28 +472,26 @@ def test_sheet_save_writes_what_it_holds(data):
         await settled(pilot)
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     d = json.loads(sheet.read_text(encoding="utf-8"))
     assert "current_status" not in d and d["actions"][0]["cost"] == 5
     assert not list(mirror(data).iterdir())  # sheets aren't mirrored
     assert not (data / "fight").exists()  # the editor never opens a fight
 
 
-@pytest.mark.tui_editor
 def test_quit_with_unsaved_asks(data):
     async def test(app, pilot):
         await pick(app, pilot, "jab")
         app.rows["cost"].query_one(Input).value = "2"
         await settled(pilot)
         await press(pilot, "ctrl+q")
-        assert isinstance(app.screen, E.ConfirmScreen)
+        assert isinstance(app.screen, EH.ConfirmScreen)
         await click(pilot, "#no")
         assert app.is_running
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_stats_while_a_dialog_is_open(data):
     """The debounced stats can land while a confirm dialog is up: they still go to the editor's screen."""
 
@@ -505,15 +502,14 @@ def test_stats_while_a_dialog_is_open(data):
         app.gen += 1
         app.records.compute_stats()
         s = await stats(app, pilot)
-        assert s["report"]["hit"] == 0.55 and isinstance(app.screen, E.ConfirmScreen)
+        assert s["report"]["hit"] == 0.55 and isinstance(app.screen, EH.ConfirmScreen)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- stats panel
 
 
-@pytest.mark.tui_editor
 def test_stats_panel(data):
     async def test(app, pilot):
         await pick(app, pilot, "cross")
@@ -530,7 +526,7 @@ def test_stats_panel(data):
         s = await stats(app, pilot)
         assert s["report"]["hit"] < 0.45
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 def test_main_parses_paths(monkeypatch, data):
@@ -596,7 +592,6 @@ def test_form_covers_every_object_field():
     assert all(f.help for f in E.OBJECT_FIELDS)
 
 
-@pytest.mark.tui_editor
 def test_browsing_every_character_changes_nothing(data, full):
     """Without --full, a sample: the first character of each kind in each file, and the first and the last."""
     async def test(app, pilot):
@@ -609,10 +604,9 @@ def test_browsing_every_character_changes_nothing(data, full):
             assert app.main.query_one("#forms").current == f"form-{o.scope}"
         assert not any(o.source.dirty for o in app.owners)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_sheet_edit_and_save_when_fresh(data):
     path = fresh_sheet(data)
 
@@ -635,7 +629,7 @@ def test_sheet_edit_and_save_when_fresh(data):
         await press(pilot, "ctrl+s")
         await until(pilot, lambda: not o.source.dirty)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
     assert d["name"] == "Peter Rammer" and d["stats"]["END"] == 7 and d["willing_to_yield"] is False
     assert d["starting_status"]["holding"]["name"] == "baseball bat"
@@ -643,7 +637,6 @@ def test_sheet_edit_and_save_when_fresh(data):
     R.load(str(path))
 
 
-@pytest.mark.tui_editor
 def test_a_leftover_current_status_survives_a_save(data):
     path = with_leftover(data, hp=3)
     leftover = json.loads(path.read_text(encoding="utf-8"))["current_status"]
@@ -661,12 +654,11 @@ def test_a_leftover_current_status_survives_a_save(data):
         await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
     assert d["stats"]["STR"] == 8 and d["current_status"] == leftover
 
 
-@pytest.mark.tui_editor
 def test_creature_edit_and_save(data):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
@@ -687,13 +679,12 @@ def test_creature_edit_and_save(data):
         await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     tpl = next(t for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t.get("id"))
                if t["id"] == "dire_wolf")
     assert tpl["stats"]["AGI"] == 9 and tpl["hp"] == 30 and R.check_creature(tpl) is None
 
 
-@pytest.mark.tui_editor
 def test_character_json_tab(data):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
@@ -706,10 +697,9 @@ def test_character_json_tab(data):
         await settled(pilot)
         assert o.creature["name"] == "Grey Wolf" and o.creature["actions"] is o.actions and o.label == "Grey Wolf"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_strength_panel(data, monkeypatch, rating):
     monkeypatch.setattr(ER, "RATING_JOBS", 2)  # the duels in worker processes, as in the editor
 
@@ -726,7 +716,7 @@ def test_strength_panel(data, monkeypatch, rating):
         await pick(app, pilot, "jab")
         assert app.main.query_one(".matchup").display
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 @pytest.mark.parametrize("platform, calls", [("posix", 1), ("nt", 0)])
@@ -744,7 +734,6 @@ def test_resource_tracker_only_on_posix(data, monkeypatch, platform, calls):
     assert isinstance(app, E.EditorApp) and len(started) == calls
 
 
-@pytest.mark.tui_editor
 def test_strength_panel_for_a_fixed_creature(data, rating):
     """A trap isn't rated: the panel says why, at once (no duels)."""
 
@@ -756,10 +745,9 @@ def test_strength_panel_for_a_fixed_creature(data, rating):
         text = str(app.main.query_one("#stats", Static).render())
         assert "fixed creatures aren't rated: they don't duel" in text and "failed" not in text
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_highlighting_a_category_keeps_the_form(data, rating):
     """Highlighting a category or a common file only says where New goes: the open creature (its pending
     rating) and the open action (its lint and tree place) stay on their own owner."""
@@ -787,10 +775,9 @@ def test_highlighting_a_category_keeps_the_form(data, rating):
         await press(pilot, "ctrl+n")
         assert app.action in common.actions  # New goes where the highlight was
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_tags_in_the_editor(data):
     """A fighter's tags are edited as a comma list; an action asking for a tag nobody carries gets a warning
     until someone does (unsaved edits count)."""
@@ -817,12 +804,11 @@ def test_tags_in_the_editor(data):
         await settled(pilot)
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert json.loads(path.read_text(encoding="utf-8"))["tags"] == ["zz_welder", "zz_large"]
     assert R.tags(R.load(str(path))) == {"zz_welder", "zz_large"}
 
 
-@pytest.mark.tui_editor
 def test_a_long_narrator_text_warns_and_still_saves(data):
     """A description over 100 characters (no narration) is a warning: it shows, and the action saves."""
     long = "throws a quick, light punch with the lead hand, snapping it back before the other fighter can " \
@@ -840,13 +826,12 @@ def test_a_long_narrator_text_warns_and_still_saves(data):
         await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads((data / "common_actions" / "actions.json").read_text(encoding="utf-8"))
     actions = saved if isinstance(saved, list) else saved["actions"]
     assert next(a for a in actions if a["id"] == "jab")["description"] == long
 
 
-@pytest.mark.tui_editor
 def test_positional_fields_in_the_editor(data):
     """self_near / target_near are comma lists of map feature tags (warned when no map has one), charge a bool of the
     roll and drag a step with cells; emptying them removes the key."""
@@ -877,13 +862,12 @@ def test_positional_fields_in_the_editor(data):
         await settled(pilot)
         assert Q.drag(a) is None
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- polish
 
 
-@pytest.mark.tui_editor
 def test_margin_only_where_a_roll_decides(data):
     """min_margin means nothing without a roll or against clinchers: no box there; a step in on_hit or on_crit of an
     action that rolls has one (a box already filled in stays, so it can be cleared); on_miss, before and always have
@@ -903,10 +887,9 @@ def test_margin_only_where_a_roll_decides(data):
         await settled(pilot)
         assert app.step_lists["on_crit"].blocks[0].rows["min_margin"].display
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_new_takes_the_highlighted_category(data):
     from textual.widgets import Tree
 
@@ -924,10 +907,9 @@ def test_new_takes_the_highlighted_category(data):
         await settled(pilot)
         assert app.action["category"] == "defense"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_rename_updates_the_matchup_lists(data):
     fresh_sheet(data)
 
@@ -945,10 +927,9 @@ def test_rename_updates_the_matchup_lists(data):
         assert "fighter: Pete the Ram" in labels and "fighter: Pete Rammer" not in labels
         assert defender.value == key  # still the same fighter
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_sheet_json_has_no_status(data):
     from textual.widgets import TextArea
 
@@ -968,13 +949,12 @@ def test_sheet_json_has_no_status(data):
         assert o.record()["current_status"]["hp"] == 3  # kept
         assert o.record()["actions"] is o.actions
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- grid fields
 
 
-@pytest.mark.tui_editor
 def test_move_and_push_fields(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -997,10 +977,9 @@ def test_move_and_push_fields(data):
         await settled(pilot)
         await until(pilot, lambda: Q.push(a) is None)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_speed_left_to_the_formula(data):
     path = fresh_sheet(data)
 
@@ -1017,7 +996,7 @@ def test_speed_left_to_the_formula(data):
         await until(pilot, lambda: "speed" not in o.record() and "speed 4 (formula)" in info())
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
     assert d["stats"]["AGI"] == 7 and "speed" not in d
 
@@ -2216,7 +2195,6 @@ def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
-@pytest.mark.tui_editor
 def test_scenario_round_trip(data, newline):
     for f in (data / "scenarios").glob("*.json"):
         f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", newline.encode()))
@@ -2229,7 +2207,7 @@ def test_scenario_round_trip(data, newline):
         await press(pilot, "ctrl+s")
         assert not any(d.source.dirty for d in app.scenarios)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert {f.name: f.read_bytes() for f in (data / "scenarios").glob("*.json")} == before
 
 
@@ -2440,17 +2418,15 @@ def test_rated_for_nobody_by_that_name(data, scenario_rating, quick_ratings, mon
     drive(make_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_creatures_pack(data, rating, quick_ratings):
     async def test(app, pilot):
         app.select_char(owner(app, "creature", "Rat"))
         await until(pilot, lambda: (app.last_rating or {}).get("pack"), timeout=90, what="the pack figure")
         assert "Pack" in panel(app) and "level-5 person" in panel(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_sheets_roster_line(data, rating, quick_ratings):
     all_fighters(data)
     others = len(list((data / "fighters").glob("*.json"))) - 1
@@ -2461,4 +2437,4 @@ def test_a_sheets_roster_line(data, rating, quick_ratings):
         assert ro["of"] == others and 0 <= ro["beats"] <= others
         assert f"of {others}" in panel(app) and "Roster" in panel(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)

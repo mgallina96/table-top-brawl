@@ -57,7 +57,7 @@ STYLE_KEYS = frozenset(
 # the parts of a widget a component may style (its Textual component classes and children): the parts by kind
 PART_KEYS = {
     "Input": frozenset({"placeholder"}),  # Input > .input--placeholder
-    "Select": frozenset({"label", "label-value", "arrow"}),  # SelectCurrent Static#label (picked), its .arrow
+    "Select": frozenset({"label", "label-value", "arrow", "overlay"}),  # SelectCurrent Static#label, .arrow; its list
     "Checkbox": frozenset({"button", "label", "button-on", "label-on"}),  # > .toggle--button / --label, and on
     "Collapsible": frozenset({"contents"}),  # Collapsible > Contents
 }

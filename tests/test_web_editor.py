@@ -174,3 +174,64 @@ def test_the_editor_in_chromium(chromium, data):
         page.keyboard.press("Escape")
         poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))
         assert p.model.action.get("id") == "my-move"
+
+
+@pytest.mark.web
+def test_keys_a_click_and_export_in_chromium(chromium, data):
+    """web-editor, "Keys and a click in Chromium": `down` opens the next action, a click on the Roll section's
+    title closes it, `t` focuses the tree; "Export stays in the page": ctrl+e on a fighter opens the Export dialog,
+    the page keeping the focus (`web`, Chromium)."""
+    from test_web_fight import poll
+    from web_browser import serving
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 2000, "height": 1100})
+        page.goto(url + "?cols=200&rows=50")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        p = session.presenter
+        first = p.model.action
+        page.keyboard.press("ArrowDown")
+        poll(page, lambda: p.model.action is not first)
+        cw, lh = page.evaluate(
+            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
+            " return [r.width / 200, r.height]; })()"
+        )
+        x, y = session.layout().of("sec-roll").region[:2]
+        page.mouse.click((x + 3) * cw, (y + 0.5) * lh)
+        poll(page, lambda: p.opened.get("sec-roll") is False)
+        page.keyboard.press("t")
+        poll(page, lambda: p.focused == "tree")
+        pete = next(o for o in p.model.owners if o.scope == "sheet")
+        p.handle(EP.EV.NodeToggled("tree", "group:sheet", expanded=True))
+        p.handle(EP.EV.NodeHighlighted("tree", f"owner:{pete.key}"))
+        assert p.model.mode == "sheet" and p.model.target_kind() == "fighter"
+        page.keyboard.press("Control+e")
+        poll(page, lambda: isinstance(session.presenter, EP.AskPresenter))
+        assert page.evaluate("document.hasFocus()")
+        page.keyboard.press("Escape")
+        poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))
+
+
+@pytest.mark.web
+def test_the_editors_rows(tmp_path):
+    """web-editor, "The editor's rows": `bench_ui.py --editor` (one run) prints the start-up, the tree's cursor, a
+    typed character, a section, the largest sheet and the tab switch for Textual and the web (no timing asserted)."""
+    import subprocess
+    import sys
+
+    from fights.engine import paths
+
+    pytest.importorskip("playwright.sync_api")
+    out = subprocess.run(
+        [sys.executable, "tests/bench_ui.py", "--editor", "-n", "1", "--out", str(tmp_path / "bench.json")],
+        capture_output=True, text=True, cwd=paths.ROOT, check=True, timeout=600,
+    )  # fmt: skip
+    rows = {tuple(line.split()[:2]) for line in out.stdout.splitlines() if "median" in line}
+    for step in ("startup", "tree_down", "typed", "section", "sheet", "tab"):
+        assert ("editor_textual", step) in rows and ("editor_server", step) in rows, (step, out.stdout)
+    if not any(side == "editor_browser" for side, _ in rows):
+        pytest.skip("no Chromium: the browser's rows weren't measured")
+    for step in ("startup", "tree_key", "typed", "section", "tab_key"):
+        assert ("editor_browser", step) in rows, (step, out.stdout)

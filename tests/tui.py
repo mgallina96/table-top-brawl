@@ -210,7 +210,9 @@ def node_id(app, rec, kind: str | None = None) -> str:
 
 
 def tree_node(app, nid: str):
-    """The Textual node of kit node `nid` in the editor's tree (None when it isn't drawn)."""
+    """The Textual node of kit node `nid` in the editor's tree (None when it isn't drawn); on the harness its view."""
+    if hasattr(app, "kit_node"):  # tests/editor_harness.py's HarnessEditor
+        return app.tree_node(nid)
     return app.main.tree_nodes.get("tree", {}).get(nid)
 
 
@@ -234,8 +236,13 @@ def tree_label(app, nid: str) -> str:
 
 async def tree_to(app, pilot, nid: str):
     """The tree focused and its cursor on node `nid` (its parents opened first): what the user does with the
-    arrows. `nid` may be a record (node_id())."""
+    arrows. `nid` may be a record (node_id()). On the harness: tests/editor_harness.py's tree_to()."""
     from textual.widgets import Tree
+
+    if hasattr(app, "kit_node"):
+        import editor_harness as EH
+
+        return await EH.tree_to(app, pilot, nid)
 
     from fights.present import events as EV
     from present import tree_path

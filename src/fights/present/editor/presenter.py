@@ -1574,6 +1574,7 @@ class EditorPresenter(Presenter):
                     options=opts,
                     prompt="+ step",
                     compact=True,
+                    parts={"overlay": FM.CHOICE["overlay"]},
                     classes="stepadd",
                     tooltip="add a step",
                 )
@@ -1604,6 +1605,7 @@ class EditorPresenter(Presenter):
                         value=value,
                         allow_blank=False,
                         compact=True,
+                        parts={"overlay": FM.CHOICE["overlay"]},
                         style={"width": "1fr"},
                         tooltip="who uses the action in the figures below" if attacker else "who it is used on",
                     ),
@@ -1623,7 +1625,7 @@ class EditorPresenter(Presenter):
             scroll=True,
             classes="",
             style=RIGHT,
-            focus_style=RIGHT_FOCUS,
+            focus_style=RIGHT_FOCUS if self.focused == "right" else {},  # `#right:focus`, not within
         )
 
 
@@ -1635,6 +1637,8 @@ class RefBuilder(TR.TreeBuilder):
         super().__init__(*args, **kw)  # type: ignore[arg-type]
         self.refs: dict[str, tuple] = {}
         self.pending: tuple | None = None
+        self.owners: dict[str, Owner] | None = None  # the owners by key, made on first use
+        self.actions: dict[int, dict[str, dict]] = {}  # each owner's actions by id (the first of an id), likewise
 
     def node(self, nid: str, label: str, children: object = (), *, leaf: bool = False) -> K.TreeNode:
         """A node, its record remembered from its id's kind."""
@@ -1663,8 +1667,13 @@ class RefBuilder(TR.TreeBuilder):
             o = self.owner_by_key(key)
             if kind == "category":
                 return ("category", o, tail)
-            a = next((x for x in o.actions if str(x.get("id") or "?") == tail), None) if o is not None else None
-            return ("action", o, a)
+            if o is None:
+                return ("action", None, None)
+            if (by_id := self.actions.get(id(o))) is None:
+                by_id = self.actions[id(o)] = {}
+                for x in o.actions:
+                    by_id.setdefault(str(x.get("id") or "?"), x)
+            return ("action", o, by_id.get(tail))
         if kind == "noactions":
             return ("noactions", self.owner_by_key(rest))
         if kind == "object":
@@ -1677,8 +1686,12 @@ class RefBuilder(TR.TreeBuilder):
         return (kind, None)
 
     def owner_by_key(self, key: str) -> Owner | None:
-        """The owner whose key is `key`."""
-        return next((o for o in self.model.owners if o.key == key), None)
+        """The owner whose key is `key` (the first of a key)."""
+        if self.owners is None:
+            self.owners = {}
+            for o in self.model.owners:
+                self.owners.setdefault(o.key, o)
+        return self.owners.get(key)
 
 
 # ---------------------------------------------------------------------- the dialogs
@@ -1694,6 +1707,7 @@ ASKERROR = {"color": "$error", "height": "auto"}
 ASKCHOICE = {
     "label": FM.CHOICE["label"] | {"padding": "1 0 0 0"},
     "label-value": FM.CHOICE["label-value"],
+    "overlay": FM.CHOICE["overlay"],
     "arrow": {"width": "16", "padding": "1 0 0 0", "color": "$text-muted"},
 }  # with the editor's own looks (EditorApp.CSS reaches the dialogs too)
 CONFIRMBOX = {"width": "64", "height": "auto", "border": "thick $warning", "background": "$surface", "padding": "1 2"}
@@ -1889,6 +1903,10 @@ class AskPresenter(Presenter):
         """Esc: popped with None."""
         if self.ctx is not None:
             self.ctx.pop(None)
+
+    def leave_field(self) -> None:
+        """Esc in one of its fields: cancelled, as AskScreen's Esc (its Input binds no Esc of its own)."""
+        self.action_cancel()
 
     def action_submit(self) -> None:
         """Enter in a field: Create."""

@@ -110,10 +110,10 @@ A TUI test never asserts after a bare `pilot.pause()`: it waits through `tests/t
   `EditorPresenter.compute_rating` a no-op.
 - The editor's tree is the presenter's: `tests/tui.py`'s `tree_to(app, pilot, node_id)` (a record or a kit node id:
   `group:sheet`, `folder:map:city`, `owner:<key>`, `action:<key>:<id>`, `map:<path>`), `node_id()`, `tree_label()`
-  and `tree_labels()` find nodes by id; `app.groups[...]`, `app.maps_node` and a record's `nodes` / `node` are the
-  adapter's Textual nodes (their `data` is the kit id). The record half's `tui_editor` tests run on the adapter
-  (`app.rows[path]` is the row's widget), so they prove the adapter draws the presenter; its harness tests are in
-  `tests/test_editor_presenter*.py`. `pending()` counts a presenter screen whose new widgets are still mounting.
+  and `tree_labels()` find nodes by id (on either app); `app.groups[...]`, `app.maps_node` and a record's `nodes` /
+  `node` are the adapter's Textual nodes in Textual, `tests/editor_harness.py`'s `NodeView`s on the harness (their
+  `data` is the kit id either way). The record half's tests run on the harness (below); `pending()` counts a
+  presenter screen whose new widgets are still mounting.
   The scenario form's difficulty panel likewise rates only with the `scenario_rating` fixture (conftest switches
   `ScenarioRating.auto` off otherwise: its playouts would load every test that opens a scenario); a test of it never
   calls `settled()` once the scenario is open (the worker runs for a while) and waits with `until()`.
@@ -229,6 +229,45 @@ table play, the DM's server, a fresh interpreter) and `tests/test_world_parity.p
 Textual's; a step there is a key, a callable run on the presenters from outside an event (the app draws again after
 it) or a `Wait`, which Textual waits for and the web host must already hold: a worker's result, the rated danger
 overlay, is filled in by hand on the web side, whose session has no loop to run it).
+
+### The editor's record half, counted per file (web-editor-records)
+
+The record half's `tui_editor` tests (actions, sheets, creatures, objects, the JSON, saving, the tree's operations)
+moved to the harness one for one (counted with `uv run pytest --collect-only -q -m tui_editor`, and with `-m "not
+tui_editor and not tui_fight"` for the unmarked ones, on 2026-11-04 before (origin/main at b3d886b) and after;
+`tests/test_editor_counts.py` holds the rows to the collection):
+
+| File | `tui_editor` before | unmarked before | moved to the harness | `tui_editor` after |
+| --- | --- | --- | --- | --- |
+| `test_editor.py` | 84 | 11 | 36 | 48 |
+| `test_editor_records.py` | 36 | 1 | 29 | 7 |
+| `test_editor_folders.py` | 19 | 0 | 12 | 7 |
+| `test_panel_keys_editor.py` | 17 | 0 | 10 | 7 |
+| `test_editor_settings.py` | 11 | 0 | 9 | 2 |
+| `test_editor_area.py` | 3 | 0 | 3 | 0 |
+| `test_editor_attitudes.py` | 2 | 0 | 1 | 1 |
+| `test_editor_money.py` | 1 | 0 | 1 | 0 |
+| `test_editor_size.py` | 2 | 0 | 2 | 0 |
+| `test_editor_trade.py` | 2 | 0 | 2 | 0 |
+| `test_editor_adapter.py` | 0 | 0 | 0 | 5 |
+
+The 105 moved run on `tests/editor_harness.py`, which gives them the old shape as `fight_harness.py` does the
+fight's: `editor_app(d)` is `HarnessEditor` (EditorApp's arguments, the editor presenter on the same model, no
+native forms) and `drive()` (test_editor's, which takes either app) puts it in a Harness at 200x60. The app keeps
+EditorApp's names (the model's attributes, `ed`, `rows`, `char_rows`, `step_lists`, `records`, `object_form`,
+`groups`, a record's `nodes`); a widget is the component drawn under its id (`EView`: `query_one(Input)` inside a
+row, `.value = "3"` its Changed, `.press()`, `.focus()` as Textual's, `load_text()`, a row's `f`, `read()` and
+`write()`), a tree node a `NodeView` (one per id, so `node.parent is app.groups["sheet"]` holds), `app.screen` the
+presenter on top, and `ConfirmScreen`, `AskScreen`, `NewFighterScreen`, `NewCreatureScreen` and `FolderPickScreen`
+there answer isinstance() for its presenters. A test's `app.notify = ...` catches the presenter's notifications.
+`fight_harness`' `press()`, `settled()`, `until()` and `click()` take either pilot. What changed in the bodies:
+`make_app(` to `editor_app(` and the screens' classes to the stand-ins (`.scratch/web-editor-records/port.py` did
+it), two `isinstance(app.focused, ...)` checks to the component's kind, and `test_panel_keys_editor.py`'s table
+check on the harness (`editor_harness.problems()`, `shown_rows()`, `title_of()`: the presenter's view). The 72 kept
+in Textual are the map side's (their check needs a native form: a map's or a scenario's, a tournament's, the
+painter, the placer, the map-side panel keys) and what only Textual shows: the table seen whole, the tool buttons'
+alignment, and `tests/test_editor_adapter.py` (a form of each record kind in Textual's widgets, the Tree's cursor,
+an open Select and the TextArea applied, a dialog as the editor's own screen, a native form mounted once).
 
 ## Benchmarks
 

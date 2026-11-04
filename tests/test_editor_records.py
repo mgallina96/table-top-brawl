@@ -17,12 +17,16 @@ from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights import editor as E
 from test_editor import data, drive, fewer_sims, fresh_sheet, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
-from tui import click, press, settled, until
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 
 async def tree_to(app, pilot, node):
     """The tree focused and its cursor on `node` (its parents expanded, laid out first): what the user does with
-    the arrows."""
+    the arrows (on the harness: tests/editor_harness.py's tree_to())."""
+    if EH.is_harness(app):
+        return await EH.tree_to(app, pilot, node)
     tree = app.main.query_one(Tree)
     parent = node.parent
     while parent is not None:
@@ -41,7 +45,6 @@ def problems_text(app) -> str:
 # --------------------------------------------------------------------------- the dispatch
 
 
-@pytest.mark.tui_editor
 def test_new_copy_delete_follow_the_highlight(data):
     """target_kind(): the node last highlighted (a group too), else the open form."""
 
@@ -58,10 +61,9 @@ def test_new_copy_delete_follow_the_highlight(data):
         await settled(pilot)
         assert app.target_kind() == "fighter"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_an_owner_without_actions_has_a_place_for_new(data):
     """A character with no own actions still shows a node New can add an action from."""
 
@@ -77,13 +79,12 @@ def test_an_owner_without_actions_has_a_place_for_new(data):
         await press(pilot, "ctrl+n")
         assert app.action in wolf.actions and app.action["id"] == "new_action"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- matchup keys
 
 
-@pytest.mark.tui_editor
 def test_matchup_keys_are_stable(data):
     async def test(app, pilot):
         wolf = owner(app, "creature", "Wolf")
@@ -100,7 +101,7 @@ def test_matchup_keys_are_stable(data):
         assert defender.value == f"creature:{wolf.source.path}#grey_wolf"  # still the same creature
         assert app.records.fighter_for(defender.value)["name"] == "Wolf"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- characters
@@ -119,7 +120,6 @@ def ask_error(app) -> str:
     return str(app.screen.query_one("#ask-error", Static).render())
 
 
-@pytest.mark.tui_editor
 def test_new_fighter_saved(data):
     """editor, "New fighter saved": a data/fighters/<uuid4>.json."""
     made = []
@@ -128,7 +128,7 @@ def test_new_fighter_saved(data):
         await tree_to(app, pilot, app.groups["sheet"])
         await until(pilot, lambda: app.target_kind() == "fighter")
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewFighterScreen)  # "New with the Fighters group highlighted"
+        assert isinstance(app.screen, EH.NewFighterScreen)  # "New with the Fighters group highlighted"
         await ask(app, pilot, name="pete rammer")
         assert "Pete Rammer already has that name." in ask_error(app)  # "Taken name"
         await ask(app, pilot, name="Dock Worker", tier="fit", style="brawler")
@@ -142,7 +142,7 @@ def test_new_fighter_saved(data):
         await press(pilot, "ctrl+s")
         assert not o.source.dirty and not o.new
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     target = made[0]
     assert not (data / "fighters" / "dock_worker.json").exists()
     sheet = R.load(str(target))
@@ -162,21 +162,19 @@ def test_new_fighter_without_the_skill(monkeypatch):
     assert B.lint_sheet(without)[0] == []
 
 
-@pytest.mark.tui_editor
 def test_a_new_fighter_not_saved_is_not_written(data):
     async def test(app, pilot):
         app.records.new_fighter()
         await settled(pilot)
         await ask(app, pilot, name="Dock Worker")
         await press(pilot, "ctrl+q")
-        assert isinstance(app.screen, E.ConfirmScreen) and app.owner.source.path.name in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and app.owner.source.path.name in app.screen.question
         await click(pilot, "#yes")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert [f.name for f in (data / "fighters").glob("*.json")] == ["pete_rammer.json"]
 
 
-@pytest.mark.tui_editor
 def test_copy_a_fighter(data):
     async def test(app, pilot):
         pete = owner(app, "sheet", "Pete Rammer")
@@ -196,18 +194,17 @@ def test_copy_a_fighter(data):
         await press(pilot, "ctrl+s")
 
     made = []
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert R.load(str(made[0]))["name"] == "Pete Rammer copy"
     assert not list((data / "fighters").glob("pete_rammer_copy*.json"))
 
 
-@pytest.mark.tui_editor
 def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
     async def test(app, pilot):
         await tree_to(app, pilot, app.groups["creature"])
         await until(pilot, lambda: app.target_kind() == "creature")
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewCreatureScreen)
+        assert isinstance(app.screen, EH.NewCreatureScreen)
         await ask(app, pilot, id="wolf", name="Rat king")
         assert "Another creature has the id 'wolf'." in ask_error(app)  # "Taken id"
         await ask(app, pilot, id="Rat King")
@@ -218,7 +215,7 @@ def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
         assert not (data / "common_creatures" / "vermin.json").exists()
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads((data / "common_creatures" / "vermin.json").read_text(encoding="utf-8"))
     tpl = {"id": "rat_king", "name": "Rat king", "creature_type": "beast", "stats": {s: 5 for s in R.STATS},
            "actions": []}
@@ -229,7 +226,6 @@ def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
     assert made["name"] == "Rat king 1"
 
 
-@pytest.mark.tui_editor
 def test_duplicate_a_creature(data):
     """Copy on a creature copies the creature (not one of its actions), next to it in its file."""
     path = data / "common_creatures" / "creatures.json"
@@ -246,7 +242,7 @@ def test_duplicate_a_creature(data):
         assert app.owners.index(cp) == app.owners.index(wolf) + 1
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     tpls = json.loads(path.read_text(encoding="utf-8"))["creatures"]
     assert [t["id"] for t in tpls][:3] == ["wolf", "wolf_copy", "wolf_alpha"]
     assert tpls[1]["stats"] == tpls[0]["stats"] and tpls[1]["actions"] == tpls[0]["actions"]
@@ -280,7 +276,6 @@ def test_a_sheet_deleted_on_save(data):
     drive(make_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_cancelled_delete(data):
     path = data / "common_creatures" / "creatures.json"
     before = path.read_bytes()
@@ -296,11 +291,10 @@ def test_cancelled_delete(data):
         assert wolf in app.owners and wolf.nodes["owner"].tree is not None and not wolf.source.dirty
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert path.read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_the_last_creature_of_a_file(data):
     path = data / "common_creatures" / "machines.json"
 
@@ -316,11 +310,10 @@ def test_the_last_creature_of_a_file(data):
         assert "machines.json" in app.unsaved()
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert json.loads(path.read_text(encoding="utf-8"))["creatures"] == []
 
 
-@pytest.mark.tui_editor
 def test_deleting_keeps_the_matchup_selection(data):
     """Delete keeps the other selection, and a deleted selection falls back to every stat 5."""
     import shutil
@@ -345,7 +338,7 @@ def test_deleting_keeps_the_matchup_selection(data):
         await click(pilot, "#yes")
         assert defender.value == "base:5"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # --------------------------------------------------------------------------- objects
@@ -370,7 +363,6 @@ def obj_row(app, path):
     return app.char_rows["object"][path]
 
 
-@pytest.mark.tui_editor
 def test_objects_in_the_tree(data):
     async def test(app, pilot):
         group = app.groups["object"]
@@ -383,7 +375,7 @@ def test_objects_in_the_tree(data):
         assert "no problems" in problems_text(app)
         assert "Dogs in the Alley" in str(app.stats_box().render())  # who names it
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 @pytest.mark.tui_editor
@@ -416,7 +408,6 @@ def test_a_new_throwable(data, monkeypatch):
     assert any(o["name"] == "glass ashtray" for o in R.common_objects())
 
 
-@pytest.mark.tui_editor
 def test_a_torch_inflicts_burning(data, monkeypatch):
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
     R.reload_library()
@@ -438,7 +429,7 @@ def test_a_torch_inflicts_burning(data, monkeypatch):
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
     assert saved[-1]["inflicts"] == [{"cond": "burning", "min_margin": 2}] and saved[-1]["name"] == "lantern"
 
@@ -455,7 +446,6 @@ async def new_object(app, pilot, name, tags):
     return doc
 
 
-@pytest.mark.tui_editor
 def test_a_first_aid_kit(data, monkeypatch):
     """editor, "A first-aid kit": uses and the use rows write `uses` and `use`, only what was touched."""
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
@@ -476,7 +466,7 @@ def test_a_first_aid_kit(data, monkeypatch):
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
     assert saved[-1] == {
         "name": "first-aid kit",
@@ -486,7 +476,6 @@ def test_a_first_aid_kit(data, monkeypatch):
     }
 
 
-@pytest.mark.tui_editor
 def test_a_downside_with_a_check(data, monkeypatch):
     """editor, "A downside with a check": a gives row with a stat and a dc writes {cond, check}."""
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
@@ -512,12 +501,11 @@ def test_a_downside_with_a_check(data, monkeypatch):
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
     assert saved[-1]["use"] == {"stamina": 6, "gives": [{"cond": "poisoned", "check": {"stat": "END", "dc": 9}}]}
 
 
-@pytest.mark.tui_editor
 def test_a_use_without_the_tag(data, monkeypatch):
     """editor, "A use without the tag": the lint says so and ctrl+s refuses."""
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
@@ -535,11 +523,10 @@ def test_a_use_without_the_tag(data, monkeypatch):
         obj_row(app, "use.stamina").query_one(Input).value = ""
         await until(pilot, lambda: "use" not in doc.obj)  # all rows empty: no use left behind
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert objects_file(data).read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_objects_round_trip(data):
     """Every object opened in turn without edits: nothing unsaved; saved anyway, the file is byte for byte."""
     before = objects_file(data).read_bytes()
@@ -553,7 +540,7 @@ def test_objects_round_trip(data):
             d.source.dirty = True
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert objects_file(data).read_bytes() == before
 
 
@@ -571,7 +558,6 @@ def test_renaming_an_object_a_scenario_uses(data):
     drive(make_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_taken_object_name_refused(data):
     before = objects_file(data).read_bytes()
 
@@ -583,11 +569,10 @@ def test_a_taken_object_name_refused(data):
         await press(pilot, "ctrl+s")
         assert any("two objects are named 'Brick'" in m for m in seen) and doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert objects_file(data).read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_duplicate_and_delete_objects(data):
     extra = data / "objects" / "extra.json"
     extra.write_text(json.dumps({"objects": [{"name": "rubber duck", "tags": ["light", "throwable"]}]}),
@@ -605,13 +590,13 @@ def test_duplicate_and_delete_objects(data):
         assert lst[lst.index(brick.obj) + 1] is cp.obj
         duck = await open_object(app, pilot, "rubber duck")
         await click(pilot, "#delete")
-        assert isinstance(app.screen, E.ConfirmScreen) and "rubber duck" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "rubber duck" in app.screen.question
         await click(pilot, "#yes")
         assert duck not in app.objects and app.mode != "object"
         assert extra.exists() and "extra.json" in app.unsaved()
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert json.loads(extra.read_text(encoding="utf-8")) == {"objects": []}  # the file stays, emptied
     names = [o["name"] for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]]
     assert names[names.index("brick") + 1] == "brick copy"
@@ -694,7 +679,6 @@ def test_quitting_without_saving_keeps_deleted_files(data):
     assert (data / "maps" / "arena.json").exists() and (data / "scenarios" / "death_match.json").exists()
 
 
-@pytest.mark.tui_editor
 def test_export_a_fighter(data, monkeypatch):
     """editor, "Export a fighter" (default folder, the sheet's JSON) and "Taken export name" (`_2`)."""
     monkeypatch.setattr(E.paths, "EXPORTS", data / "exports")
@@ -706,18 +690,18 @@ def test_export_a_fighter(data, monkeypatch):
         app.select_char(pete)
         await settled(pilot)
         await press(pilot, "ctrl+e")
-        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         assert app.screen.query_one("#ask-folder", Input).value == str(out)
         app.screen.query_one("#ask-create").press()
         await until(pilot, lambda: (out / "pete_rammer.json").exists())
         assert any(str(out / "pete_rammer.json") in m for m in seen)
         pete.source.data["initiative"] += 1  # an unsaved edit goes with the export
         await click(pilot, "#export")
-        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         app.screen.query_one("#ask-create").press()
         await until(pilot, lambda: (out / "pete_rammer_2.json").exists())
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     sheet = data / "fighters" / "pete_rammer.json"
     assert json.loads((out / "pete_rammer.json").read_text(encoding="utf-8")) == json.loads(
         sheet.read_text(encoding="utf-8"))
@@ -748,7 +732,6 @@ def test_export_to_another_folder_and_cancel(data, tmp_path):
     assert (out / "the_bar.json").read_bytes() == (data / "maps" / "bar.json").read_bytes()
 
 
-@pytest.mark.tui_editor
 def test_a_creature_does_not_export(data, monkeypatch):
     """editor, "A creature does not export"."""
     monkeypatch.setattr(E.paths, "EXPORTS", data / "exports")
@@ -759,17 +742,16 @@ def test_a_creature_does_not_export(data, monkeypatch):
         await settled(pilot)
         await press(pilot, "ctrl+e")
         await settled(pilot)
-        assert not isinstance(app.screen, E.AskScreen)
+        assert not isinstance(app.screen, EH.AskScreen)
         assert any("Only fighters, maps, scenarios, tournaments, campaigns, worlds and tilesets export" in m for m in seen)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert not (data / "exports").exists()
 
 
 # --------------------------------------------------------------------------- the pack and weight (character-inventory)
 
 
-@pytest.mark.tui_editor
 def test_packing_a_sheet(data):
     """editor, "Packing a sheet": the pack row writes the common records into the starting status, nothing else."""
     path = fresh_sheet(data)
@@ -788,7 +770,7 @@ def test_packing_a_sheet(data):
         await press(pilot, "ctrl+s")
         await until(pilot, lambda: not o.source.dirty)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     after = json.loads(path.read_text(encoding="utf-8"))
     common = {o["name"]: o for o in R.common_objects()}
     assert after["starting_status"]["pack"] == [common["bandage"], common["pocket knife"]]
@@ -796,7 +778,6 @@ def test_packing_a_sheet(data):
     assert after == before
 
 
-@pytest.mark.tui_editor
 def test_a_weight_of_its_own(data):
     """editor, "A weight of its own": the weight row writes `weight`; emptied, it is gone and the hint is derived."""
 
@@ -815,12 +796,11 @@ def test_a_weight_of_its_own(data):
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     pipe = next(o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "iron pipe")
     assert "weight" not in pipe
 
 
-@pytest.mark.tui_editor
 def test_too_much_to_carry(data):
     """editor, "Too much to carry": a pack past 2 x STR + 2 is a lint error and ctrl+s refuses."""
     path = fresh_sheet(data)
@@ -837,11 +817,10 @@ def test_too_much_to_carry(data):
         await press(pilot, "ctrl+s")
         assert o.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert path.read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_a_personal_pack_object_round_trips(data):
     """A pack with a personal object: opened and saved without edits, the sheet is the same."""
     path = fresh_sheet(data)
@@ -860,14 +839,13 @@ def test_a_personal_pack_object_round_trips(data):
         o.source.dirty = True
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert path.read_bytes() == before
 
 
 # --------------------------------------------------------------------------- equipment (worn-equipment)
 
 
-@pytest.mark.tui_editor
 def test_a_new_vest(data, monkeypatch):
     """editor, "A new vest": the Wear rows write `wear`, only what was touched; an empty slot removes it."""
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
@@ -891,7 +869,7 @@ def test_a_new_vest(data, monkeypatch):
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
     assert saved[-1] == {
         "name": "riot vest",
@@ -900,7 +878,6 @@ def test_a_new_vest(data, monkeypatch):
     }
 
 
-@pytest.mark.tui_editor
 def test_no_slot_no_wear(data, monkeypatch):
     """Emptying the slot removes the whole `wear` (and the lint says the tag needs one)."""
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
@@ -917,10 +894,9 @@ def test_no_slot_no_wear(data, monkeypatch):
         assert obj_row(app, "wear.immune").read() is None
         assert "the tag equipment needs a wear" in problems_text(app)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_two_hats_on_a_sheet(data):
     """editor, "Two hats on a sheet": a helmet and a gas mask in the starting `worn` is a lint error; ctrl+s refuses."""
     from test_editor import fresh_sheet  # noqa: PLC0415
@@ -940,11 +916,10 @@ def test_two_hats_on_a_sheet(data):
         await press(pilot, "ctrl+s")
         assert o.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert path.read_bytes() == before
 
 
-@pytest.mark.tui_editor
 def test_the_common_gear_round_trips(data):
     """The fixtures' equipment opened in the object form and saved without edits: the file is the same."""
     before = objects_file(data).read_bytes()
@@ -955,5 +930,5 @@ def test_the_common_gear_round_trips(data):
             assert not doc.source.dirty, name
         assert not app.unsaved()
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert objects_file(data).read_bytes() == before

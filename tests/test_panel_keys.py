@@ -23,7 +23,7 @@ from fights import fight as F
 from fights.ui import mapview as MV
 from fights.ui.editor import maps as EM
 from fights.ui.editor import scenarios as ES
-from fights.ui.editor import tree as ET
+from fights.present.editor import presenter as EPR
 from fights.ui.editor import world_placer as EW
 from fights.ui.fight import actions as FA
 from fights.present import keys as KY
@@ -179,10 +179,16 @@ TABLES = {
 }
 TABLES["EditorPresenter"] = TABLES["EditorApp"]  # the editor presenter: the same panels and keys
 
+class TreeKeys:
+    """The editor tree's pane's keys (the presenter's `m` and Esc, scoped to #left), as a widget's BINDINGS."""
+
+    BINDINGS = EPR.EditorPresenter.TREE_BINDINGS
+
+
 # the widget classes whose bindings are active when a table's panels have the focus
 WIDGETS = {
     "FightApp": [MV.MapView, FA.Selector, OptionList, RichLog],
-    "EditorApp": [ET.TreePane, EM.MapPainter, ES.ScenarioPlacer, EW.WorldPlacer, Tree, OptionList, TextArea],
+    "EditorApp": [TreeKeys, EM.MapPainter, ES.ScenarioPlacer, EW.WorldPlacer, Tree, OptionList, TextArea],
 }
 DEFAULT_WIDGETS = [OptionList]
 # the painter's eyedropper `e` and the scenario's Entries `e`: the painter and the entries are never shown together

@@ -261,8 +261,8 @@ JSON tab. No test SHALL assert the timings.
 
 ### Requirement: No Textual in the web editor
 
-Importing the web host and `fights.present.editor`, loading the fixture data's records and running an editor session
-SHALL load no `textual` module.
+The web editor SHALL load no `textual` module: importing the web host and `fights.present.editor`, loading the
+fixture data's records and running an editor session leave `sys.modules` without one.
 
 #### Scenario: A fresh interpreter edits a record
 

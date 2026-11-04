@@ -501,15 +501,22 @@ class DrawState:
 class Styled:
     """A laid-out node's colours: its own background and colour composed over its ancestors' (DOMNode.rich_style)."""
 
-    def __init__(self, chain: list[L.Node], state: DrawState) -> None:
-        """The styles of the last node of `chain` (the app's root first), with the focus and hover of `state`."""
+    def __init__(self, chain: list[L.Node], state: DrawState, above: Styled | None = None) -> None:
+        """The styles of the last node of `chain` (the app's root first), with the focus and hover of `state`.
+
+        `above`: the Styled of the chain but its last node, when the caller has it (only the last is composed then).
+        """
         self.node = chain[-1]
-        background = TRANSPARENT
-        colour = Colour(255, 255, 255, 0.0)
-        flags, reverse = 0, False
-        app_bg, app_fg = Colour.parse("$background"), Colour.parse("$foreground")
-        background += app_bg
-        colour = app_fg
+        if above is not None:
+            background, colour, flags, reverse = above.background, above.colour, above.flags, above.reverse
+            chain = chain[-1:]
+        else:
+            background = TRANSPARENT
+            colour = Colour(255, 255, 255, 0.0)
+            flags, reverse = 0, False
+            app_bg, app_fg = Colour.parse("$background"), Colour.parse("$foreground")
+            background += app_bg
+            colour = app_fg
         parent_bg = background
         for node in chain:
             rules = effective_rules(node, state)
@@ -702,11 +709,22 @@ def draw(layout: L.Layout, state: DrawState, program: Program | None = None) -> 
     for n in layout.root.walk():
         for c in n.children:
             parents[id(c)] = n
+    styled: dict[int, Styled] = {}  # each node's colours, composed once over its parent's
+
+    def styled_of(node: L.Node) -> Styled:
+        if (got := styled.get(id(node))) is None:
+            up = parents.get(id(node))
+            got = styled[id(node)] = Styled([node], state, None if up is None else styled_of(up))
+        return got
+
+    screen = L.Rect(0, 0, cols, rows)
     for lay in layout.laid:
-        chain = [lay.node] if lay.over is None else [lay.over, lay.node]
-        while id(chain[0]) in parents:
-            chain.insert(0, parents[id(chain[0])])
-        draw_node(grid, lay, Styled(chain, state), state)
+        seen = lay.region.intersection(screen if lay.clip is None else lay.clip.intersection(screen))
+        if not (seen.width and seen.height) and lay.node.kind not in {"screen", "modal"}:
+            continue  # scrolled out of its pane or off the screen: nothing of it shows (every draw is clipped)
+        # an overlay is composed over the choice it opens from
+        st = styled_of(lay.node) if lay.over is None else Styled([lay.node], state, styled_of(lay.over))
+        draw_node(grid, lay, st, state)
     draw_toasts(grid, state)
     draw_tooltip(grid, layout, state)
     return grid
@@ -1548,7 +1566,12 @@ def footer_bindings(
     the screen's, then the app's; the shown ones, one per action.
     """
     chain: list[list[KY.Binding]] = []
-    if focused_kind in WIDGET_KEYS:
+    comp = presenter.focused_component()
+    open_choice = isinstance(comp, K.Select) and comp.expanded
+    if open_choice:  # the open overlay has the focus: SelectOverlay's keys
+        chain.append([*(KY.Binding(k, f"_widget_{k}", show=False) for k in LIST_KEYS),
+                      KY.Binding("escape", "dismiss", "Dismiss menu")])  # fmt: skip
+    elif focused_kind in WIDGET_KEYS:
         chain.append([KY.Binding(k, f"_widget_{k}", show=False) for k in WIDGET_KEYS[focused_kind]])
     if focused_kind == MAP_KIND:  # MapView's own bindings (Go there, Stay, Recentre, Overview)
         from fights.present.map.state import MAP_BINDINGS  # noqa: PLC0415  map.state imports keys, which imports this
@@ -1558,7 +1581,7 @@ def footer_bindings(
     chain.append(list(presenter.BINDINGS))
     chain.append([*program_bindings, *APP_KEYS])
     if presenter.MODAL:
-        chain = chain[: 1 + (1 if focused_kind in WIDGET_KEYS else 0)]
+        chain = chain[: 1 + (1 if open_choice or focused_kind in WIDGET_KEYS else 0)]
     active: dict[str, KY.Binding] = {}
     for bindings in chain:
         for b in bindings:

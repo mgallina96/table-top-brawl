@@ -10,10 +10,11 @@ from textual.widgets import Input, Select
 from test_editor import data, make_app  # noqa: F401  (fixtures)
 from test_editor import drive as drive_editor
 from test_editor_records import obj_row, objects_file, open_object, problems_text
-from tui import press, settled, until
+from fight_harness import press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 
-@pytest.mark.tui_editor
 def test_a_container_in_the_object_form(data):  # noqa: F811  the fixture
     async def test(app, pilot):
         doc = await open_object(app, pilot, "till")
@@ -31,7 +32,7 @@ def test_a_container_in_the_object_form(data):  # noqa: F811  the fixture
         await press(pilot, "ctrl+s")
         await settled(pilot)
 
-    drive_editor(make_app(data), test)
+    drive_editor(editor_app(data), test)
     saved = next(
         o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "till"
     )
