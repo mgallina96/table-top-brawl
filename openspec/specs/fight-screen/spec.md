@@ -1275,7 +1275,10 @@ mover stepping along the recorded path (at most `MOVE_MAX` in total), a thrown o
 line, a flash on the target's cell for a hit or a crit (none for a miss: red for a hit, brighter for a crit, shown at
 full colour for `HIT_FLASH`, then fading back to the cell's own background over the `HIT_FADE` frames), a pushed or
 thrown defender sliding to their
-end cell, and a flash on each cell whose terrain effect applied; the final frame SHALL be the real state. Dry runs
+end cell, a move after the action, and a flash on each cell whose terrain effect applied; the final frame SHALL be the
+real state. Before a move after the action the action's moment SHALL hold `ACT_BEAT` with the fighters in place, its
+effects (the flight, the flash) over, so it reads before the actor moves on; a move before an action with no frame of
+its own (a miss) SHALL get that beat too, a pure move never. Dry runs
 SHALL NOT be animated.
 
 #### Scenario: Watching an AI turn
@@ -1366,8 +1369,9 @@ it), show for each resolved turn a short label next to the actor naming the acti
 pure move or a wait) and a label over the target with the first that applies of "dead", "down!", "out cold", the one
 condition the turn gave them, "crit!", "hit", "miss", plus "trap!" on each cell whose trap sprang; labels SHALL never
 cover the actor's or the target's own cell, SHALL show while the turn animates and `CALLOUT_HOLD` after (or until the
-next turn or a key), and SHALL carry no numbers. While the turn animates, the actor's and the target's labels SHALL
-follow them where each frame draws them (a move before or after the action), ending where they ended. Dry runs SHALL
+next turn or a key), and SHALL carry no numbers. While the turn animates, the actor's label SHALL show from the action
+(not while they walk into position) and the target's from the hit (a miss or a condition from the action's moment,
+once a thrown object has landed); both SHALL follow the fighters where each frame draws them, ending where they ended. Dry runs SHALL
 show none.
 
 #### Scenario: A jab that lands
@@ -1378,7 +1382,14 @@ show none.
 #### Scenario: The labels follow the fighters
 
 - **WHEN** Aida steps three cells and then jabs
-- **THEN** "jab" is next to Aida on every frame of her steps, not waiting at the cell she ends on
+- **THEN** no label shows while she steps into position, then "jab" and "hit" from the hit, not at the cell she ends
+  on from the start
+
+#### Scenario: Act, then move
+
+- **WHEN** Aida jabs (a hit or a miss) and then steps away
+- **THEN** the hit's flash and fade (or the miss) and both labels show with her in place, held `ACT_BEAT`, then she
+  steps, her label going with her
 
 #### Scenario: A miss
 

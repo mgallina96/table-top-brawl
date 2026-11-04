@@ -1275,6 +1275,8 @@ CRIT_BG = "#ff7b54"  # ... a crit's, brighter
 TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
 FALL_BG = "#c0603a"  # where a faller lands (a level below the open air they went over)
 SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
+ACT_BEAT = 0.3  # seconds the action's moment holds before the move after it (its effects and callouts read first)
+MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before the action, the action, what follows
 FRAME_MIN = 0.001  # Textual timers can't take 0
 
 
@@ -1291,6 +1293,7 @@ class Frame(NamedTuple):
     glyphs: dict = {}  # noqa: RUF012  a NamedTuple field (ClassVar would drop it from the fields)
     flash: dict = {}  # noqa: RUF012  a NamedTuple field (ClassVar would drop it from the fields)
     calls: tuple = ()  # the callouts shown in this frame (callout_specs() entries, callout_frames())
+    phase: str = ""  # MOVE (the move before the action), ACT (the action and its effects) or AFTER (what follows)
 
 
 class Animation(list):
@@ -1326,18 +1329,23 @@ def build_animation(
     miss), a pushed or thrown defender sliding to their end cell, a fall (`Fell`: the faller on the open-air cell, then
     on the cell they landed on, a level or more below, with a FALL_BG flash there), the actor stepping along the move
     after the action, then a flash on every cell whose effect applied (`TerrainEffect.at`). A move a cell stopped ends
-    on that cell (the path ends there). Only the outcome and the two states are read, never the live scene beyond
-    `after`; an empty Animation when nothing shows.
+    on that cell (the path ends there). The action's moment holds ACT_BEAT before a move after it (its effects and
+    callouts read first, the fighter in position), and marks the action after a move before it that has no frame of
+    its own (a miss). Each frame carries its phase (MOVE, ACT, AFTER). Only the outcome and the two states are read,
+    never the live scene beyond `after`; an empty Animation when nothing shows.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
     cur = {n: start[n] for n in (actor, target) if n in start}
     frames = Animation()
+    phase = [MOVE]
 
     def add(duration: float, **kw: dict) -> None:
-        frames.append(Frame(duration, dict(cur), **kw))
+        frames.append(Frame(duration, dict(cur), phase=phase[0], **kw))
 
     _walk(ev, cur, actor, add)
+    phase[0] = ACT
+    walked = bool(frames)
     if flew := ev.first(EV.Flew):
         glyph = _flight_glyph(ev, tileset, objects)
         for cell in flew.cells:
@@ -1354,6 +1362,11 @@ def build_animation(
                 cur[target] = cell
                 add(MOVE_STEP)
     _fall(ev, cur, add)
+    then = ev.first(EV.Moved, phase="after")
+    acted = any(f.phase == ACT for f in frames)
+    if ev.action and not pure_move(ev) and ((then and then.path and actor in cur) or (walked and not acted)):
+        add(ACT_BEAT)  # in position, the action done: its moment before moving on (or after the move, a miss's)
+    phase[0] = AFTER
     _walk_after(ev, cur, actor, add)
     hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
@@ -1604,14 +1617,20 @@ def callout_frames(
     the hit's flash (a miss: the last frame), a fall's from the landing's flash, the traps' from their flash (the last
     frame); each frame gets the specs it shows as `calls`. The actor's and the target's (their ids `actor`, `target`)
     follow them through the frames: anchored where the frame draws them, not where they end the turn (a move after
-    the action would show the actor's name at its end before they walk there).
+    the action would show the actor's name at its end before they walk there). With phases (build_animation()), the
+    actor's starts with the action (not while walking into position), and a target's with no hit (a miss, a
+    condition) once the action has landed (after a throw's flight), not at the end of a move after it.
     """
     if not anim:
         return
     last = len(anim) - 1
-    hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), last)
+    acts = [i for i, f in enumerate(anim) if f.phase == ACT]
+    landed = [i for i in acts if not anim[i].glyphs]  # the action's frames once nothing flies
+    hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), None)
+    if hit is None:
+        hit = landed[0] if landed else acts[-1] if acts else last
     fall = next((i for i, f in enumerate(anim) if FALL_BG in f.flash.values()), last)
-    start = {"actor": 0, "target": hit, "fall": fall, "trap": last}
+    start = {"actor": acts[0] if acts else 0, "target": hit, "fall": fall, "trap": last}
     who = {"actor": actor, "target": target}
     for i, f in enumerate(anim):
 

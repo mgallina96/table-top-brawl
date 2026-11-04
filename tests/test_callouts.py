@@ -305,24 +305,53 @@ class TestDrawing:
         assert M.map_text(g, [a, b], callouts=[]) == M.map_text(g, [a, b])
 
     def test_the_callouts_follow_the_fighters(self, make_char, ground):
-        """The actor's callout is anchored where each frame draws the actor (a step before the jab: not at the cell
-        they end on from the first frame); the held ones (no frame) where they ended."""
-        a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
+        """A jab, then a step: the hit, its callouts read for ACT_BEAT in position, then the step, the actor's callout
+        going with them (anchored where each frame draws them, not where they end the turn from the start)."""
+        a, b = put([make_char("Aida"), make_char("Dario")], [(3, 2), (4, 2)])
         before = R.copy_fighters([a, b])
         ev = rec(
             a.session.resolve(
-                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)),
-                ScriptedDice({"attack": 6, "defense": 4, "damage": 1}),
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(4, 1)),
+                ScriptedDice({"attack": 9, "defense": 2, "damage": 3}),
             )
         )
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         specs = specs_of(ev, [a, b])
         M.callout_frames(anim, specs, ev.out.actor, ev.out.target)
         actor = R.fid(a)
+        assert [f.phase for f in anim] == [M.ACT] * (len(anim) - 1) + [M.AFTER]
+        beat = anim[-2]
+        assert beat.duration == M.ACT_BEAT and beat.fighters[actor] == (3, 2) and not beat.flash  # in position, read
+        assert [s[0] for s in beat.calls] == ["actor", "target"]
         anchors = [next(s[1] for s in f.calls if s[0] == "actor") for f in anim]
         assert anchors == [tuple(f.fighters[actor]) for f in anim]
-        assert anchors[0] != (5, 4)  # not at the cell they end on from the first frame
-        assert anchors[-1] == (5, 4) == next(s[1] for s in specs if s[0] == "actor")
+        assert anchors[0] == (3, 2) and anchors[-1] == (4, 1) == next(s[1] for s in specs if s[0] == "actor")
+
+    def test_a_miss_is_called_before_the_move_after_it(self, make_char, ground):
+        """A jab that misses, then a step: no flash, so the beat is the action's moment: "miss" shows from it, in
+        position, not once the actor has walked away."""
+        a, b = put([make_char("Aida"), make_char("Dario")], [(3, 2), (4, 2)])
+        before = R.copy_fighters([a, b])
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(4, 1)),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
+        assert ev["result"] == "miss" and ev["moved_after"]["path"] == [[4, 1]]
+        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        M.callout_frames(anim, specs_of(ev, [a, b]), ev.out.actor, ev.out.target)
+        assert [(f.phase, f.duration) for f in anim] == [(M.ACT, M.ACT_BEAT), (M.AFTER, M.MOVE_STEP)]
+        assert texts(anim[0].calls) == {"actor": "jab", "target": "miss"}  # at the action, before the step
+        assert anim[0].fighters[R.fid(a)] == (3, 2) and anim[1].fighters[R.fid(a)] == (4, 1)
+
+    def test_a_dash_gets_no_beat(self, make_char, ground):
+        """A pure move has no action's moment to hold: its steps only."""
+        a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (8, 4)])
+        before = R.copy_fighters([a, b])
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b]), ScriptedDice({})))
+        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        assert anim and all(f.phase == M.MOVE and f.duration != M.ACT_BEAT for f in anim)
 
     def test_timed_with_the_frames(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
@@ -338,8 +367,8 @@ class TestDrawing:
         M.callout_frames(anim, specs)
         kinds = [[s[0] for s in f.calls] for f in anim]
         hit = len(anim) - 1 - len(M.HIT_FADE)  # the hit's flash, then its fading frames
-        assert kinds[0] == ["actor"] and all(k == ["actor", "target"] for k in kinds[hit:])  # the target's from the hit
-        assert all(k == ["actor"] for k in kinds[:hit])
+        assert all(f.phase == M.MOVE for f in anim[:hit]) and all(k == [] for k in kinds[:hit])  # walking: none yet
+        assert all(k == ["actor", "target"] for k in kinds[hit:])  # the action: the actor's, the target's from the hit
         ev = rec(
             b.session.resolve(
                 R.Command(actor=b, action=common("jab"), target=a, others=[a, b]),
@@ -561,8 +590,8 @@ class TestScreen:
             await settled(pilot)
             app.action_act()
             view = app.part("map")
-            assert view.playing and [s[0] for s in view.frame_now.calls] == ["actor"]  # stepping: the actor's only
-            assert "jab" in shown(app) and "hit" not in shown(app)
+            assert view.playing and view.frame_now.calls == ()  # stepping into position: no callout yet
+            assert "jab" not in shown(app) and "hit" not in shown(app)
             view.finish_motion()  # as the end of the animation: then the hold
             await settled(pilot)
             assert not view.playing and texts(view.held) == {"actor": "jab", "target": "hit"}

@@ -155,7 +155,9 @@ drawn; they change no rule.
 ## Motion and callouts
 
 With motion on (the default), each turn is animated on the map before the next one: the mover walks their path, a
-thrown bottle flies, a hit flashes red (brighter for a critical) and fades back, a pushed fighter slides. Any key or click finishes the animation at once and then
+thrown bottle flies, a hit flashes red (brighter for a critical) and fades back, a pushed fighter slides. A turn plays
+in order: the move before the action, the action and its effects (with a short pause to read them), then a move after
+it. Any key or click finishes the animation at once and then
 does what it does. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
 
 Callouts are short labels after each turn: the action's name next to the actor, and what happened over the target
