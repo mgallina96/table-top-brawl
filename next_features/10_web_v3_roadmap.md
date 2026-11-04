@@ -28,6 +28,17 @@ parity. Images, layers and the rest come in v3.x, on top of a front end already 
 - **No terminal emulation.** No xterm.js and no textual-serve: the client is HTML and CSS for the panels and a canvas
   for the map.
 
+**The course correction (2026-11-04).** Waves 2 to 7 broke the rule above: the server lays each screen out in cells
+(`fights.present.layout`, a port of Textual's compositor), draws it into a character grid (`fights.present.render`)
+and the client paints rows of cells, so the browser never gets a component. That is a terminal emulator. The
+presenters and their component trees are right and stay. The change `web-dom-client` (after `web-editor-scenarios`,
+before `v3-cutover`) sends the tree to the browser, which builds real web components from it (buttons, inputs, lists,
+trees, tabs, bordered panes, the map on a canvas), styled by CSS made from the kit's style subset in cell units, in
+the same theme and font, so each screen still looks and behaves like its Textual twin. It deletes the layout engine,
+the renderer and the cell-parity tests. Parity is now judged by DOM tests in Chromium, the presenters' tests and a
+side-by-side page signed off by eye; benchmarks are on hold until it is in. Where the sections below speak of cells
+equal to Textual's, they describe the replaced client.
+
 ## The shape
 
 ```

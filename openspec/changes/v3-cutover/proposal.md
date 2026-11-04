@@ -1,3 +1,7 @@
+> **To rework after `web-dom-client` (2026-11-04).** That change replaces the cell renderer and layout engine with a
+> DOM client and removes the cell-parity requirements this change freezes and modifies; its task 6.5 rewrites these
+> artifacts (no freezing of the renderer, the gate from the new parity table, the screenshots from the DOM client).
+
 ## Why
 
 Wave 8, the last, of `next_features/10_web_v3_roadmap.md`. Waves 2 to 7 (`web-shell`, `web-mapview`, `web-fight`,
