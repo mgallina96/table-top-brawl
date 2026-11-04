@@ -35,8 +35,9 @@ class StripLog(RichLog):
     def watch_scroll_y(self, old_value: float, new_value: float) -> None:
         """The strip was scrolled: the app is told (it follows the newest line only at the bottom)."""
         super().watch_scroll_y(old_value, new_value)
-        if self.is_mounted and hasattr(self.app, "log_strip"):
-            self.app.log_strip.strip_scrolled()
+        fight = getattr(self.app, "fight", None)
+        if self.is_mounted and hasattr(fight, "log_strip"):
+            fight.log_strip.strip_scrolled()  # type: ignore[union-attr]
 
     def set_rows(self, rows: int) -> None:
         """The strip's height, in rows (its border's included)."""
@@ -52,7 +53,8 @@ class StripLog(RichLog):
             return
         event.stop()
         event.prevent_default()
-        if hasattr(self.app, "board") and (view := self.app.board.map_view()) is not None and view.display:
+        fight = getattr(self.app, "fight", None)
+        if hasattr(fight, "board") and (view := fight.board.map_view()) is not None and view.display:  # type: ignore[union-attr]
             self.call_after_refresh(view.focus)  # after this key: the map's own Esc would leave the big map
 
 

@@ -146,10 +146,8 @@ class StepFight(FightPresenter):
     The sub-title starts with the campaign and the step; the outcome is recorded in the campaign at once (the
     party's statuses, the presets' fates); Enter goes back to the campaign screen and K is refused; a recorded step
     can't be undone. A fight that stops with no outcome and nobody of the party able to act again is a loss. Who
-    plays a party fighter is saved at once; their sides are locked.
-
-    `HOOKS`: the step's own methods a Textual app over it may override (the world's place: `record_step()`), called
-    through FightApp's hooks as FightLogic's are.
+    plays a party fighter is saved at once; their sides are locked. A world's place overrides its `record_step()`,
+    `party_fighter()` and `note_control()` (`fights.present.world.place.PlaceFight`).
     """
 
     BINDINGS: ClassVar[list[KY.Binding]] = [
@@ -157,20 +155,11 @@ class StepFight(FightPresenter):
         KY.Binding("enter", "campaign", "Back to the campaign", show=False, priority=True),
     ]
     OUTCOME_HINT = "Enter: back to the campaign."
-    HOOKS = ("record_step", "party_fighter", "note_control")
 
-    def __init__(
-        self,
-        setup: FS.FightSetup,
-        size: tuple[int, int] = SIZE,
-        *,
-        step: StepRun,
-        hooks: dict[str, Callable[..., object]] | None = None,
-        owner_data: dict[str, object] | None = None,
-    ) -> None:
+    def __init__(self, setup: FS.FightSetup, size: tuple[int, int] = SIZE, *, step: StepRun) -> None:
         """The fight of `setup` as the campaign step (or the world's place) `step`."""
         self.step = step
-        super().__init__(setup, size, hooks=hooks, owner_data=owner_data)
+        super().__init__(setup, size)
 
     def undo_refusal(self) -> str | None:
         """A recorded step can't be taken back (the campaign has moved on)."""

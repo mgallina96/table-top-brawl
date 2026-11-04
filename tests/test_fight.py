@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 from rich.text import Text
+from textual.app import App
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
@@ -38,17 +39,32 @@ from fight_harness import RecordingFight, click, footer_keys as harness_footer_k
 RecordingApp = RecordingFight  # FightPresenter keeping what it logged and notified (tests/fight_harness.py)
 
 
-class TextualApp(F.FightApp):
-    """FightApp keeping what it logged and notified: the adapter's tests (tui_fight), what only Textual draws."""
+class LoggingFight(F.FightPresenter):
+    """FightPresenter keeping what it logged (`logged`): the presenter of the adapter's tests' TextualApp."""
 
     def __init__(self, *args, **kw):
         self.logged: list[str] = []
-        self.notes: list[tuple[str, str]] = []
         super().__init__(*args, **kw)
 
     def log_line(self, text, style=""):
         self.logged.append(text)
         super().log_line(text, style)
+
+
+class TextualApp(F.FightApp):
+    """FightApp keeping what it logged (its presenter's `logged`) and notified (`notes`): the adapter's tests
+    (tui_fight), what only Textual draws. The fight is the presenter's: `app.fight.order`, `app.fight.dice = ...`."""
+
+    PRESENTER = LoggingFight
+
+    def __init__(self, *args, **kw):
+        self.notes: list[tuple[str, str]] = []
+        super().__init__(*args, **kw)
+
+    @property
+    def logged(self) -> list[str]:
+        """What the fight logged."""
+        return self.fight.logged
 
     def notify(self, message, *, severity="information", **kw):
         self.notes.append((message, severity))
@@ -73,13 +89,13 @@ def textual_drive(chars, test, *, init=(), env="", rng=None, size=(180, 60)):
     from tui import start as tstart  # noqa: PLC0415  the adapter's tests only
 
     app = TextualApp(chars, env, None)
-    app.dice = initiative(chars, init)
+    app.fight.dice = initiative(chars, init)
 
     async def go():
         async with app.run_test(size=size) as pilot:
             await tstart(app, pilot)
             if rng is not None:
-                app.dice = rng
+                app.fight.dice = rng
             await test(app, pilot)
 
     asyncio.run(go())
@@ -113,26 +129,37 @@ def roster_of(app) -> dict:
     return out
 
 
+def fight_of(app):
+    """The fight presenter of `app`: a Textual app's (`app.fight`), or the harness's presenter itself."""
+    return app.fight if isinstance(app, App) else app  # App, not F.FightApp: the `ran` fixture patches it
+
+
 async def show_action(app, pilot, action):
     """The action listed, even a blocked one (they are folded until h shows them)."""
     ol = app.query_one("#actions", OptionList)
     if action not in [ol.get_option_at_index(i).id for i in range(ol.option_count)]:
-        app.show_blocked = True
-        app.actions.rebuild_actions()
+        fight = fight_of(app)
+        fight.show_blocked = True
+        fight.actions.rebuild_actions()
+        if fight is not app:
+            app.redrawn()
         await settled(pilot)
     return ol
 
 
 async def choose(app, pilot, action=None, target=None):
+    fight = fight_of(app)
     if target is not None:
-        app.actions.set_target(target)
+        fight.actions.set_target(target)
+        if fight is not app:
+            app.redrawn()
         await settled(pilot)
     if action is not None:
         ol = await show_action(app, pilot, action)
         ol.highlighted = ol.get_option_index(action)
         await settled(pilot)
-    assert target is None or app.target_id == target
-    assert action is None or app.action_id == action
+    assert target is None or fight.target_id == target
+    assert action is None or fight.action_id == action
 
 
 def on_disk(c):
@@ -391,7 +418,7 @@ class TestAct:
             await choose(app, pilot, "jab", "B")
             await press(pilot, "x")
             assert "   attack 15 (d10 9 + TEC 5 + 1 to hit) vs defense 10 (d10 5 + AGI 5)" in app.logged
-            assert app.actor["name"] == "B" and app.turn == 1
+            assert app.fight.actor["name"] == "B" and app.fight.turn == 1
             log = (fight.folder / "fight.commands").read_text(encoding="utf-8").splitlines()
             act = next(e for e in map(json.loads, reversed(log)) if e.get("op") == "act")
             assert (act["command"]["actor"], act["command"]["action"], act["command"]["target"]) == ("A", "jab", "B")
@@ -3966,7 +3993,7 @@ async def wait_turn(app, pilot):
 
 def mapv(app):
     """The map's part (FightPresenter's MapView stand-in: its state, title, display and text, as Board draws them)."""
-    return app.part("map")
+    return fight_of(app).part("map")
 
 
 def centred(win, cell) -> bool:
@@ -5587,12 +5614,13 @@ class TestTiles:
         chars = on_map((make_char("A", initiative=5, side="red"), 2, 2), (make_char("B", initiative=1), 7, 7))
 
         async def t(app, pilot):
-            assert app.tileset["name"] == "light"
-            assert app.side_colors["red"] == F.load_tileset("light")["sides"][0]
+            fight = app.fight
+            assert fight.tileset["name"] == "light"
+            assert fight.side_colors["red"] == F.load_tileset("light")["sides"][0]
             assert "╔═" in str(mapv(app).render())
             app.theme = "textual-dark"  # the theme changes: so do the tiles, and the sides' colors
             await settled(pilot)
-            assert app.tileset["name"] == "dark" and app.side_colors["red"] == F.SIDE_COLORS[0]
+            assert fight.tileset["name"] == "dark" and fight.side_colors["red"] == F.SIDE_COLORS[0]
 
         app = TextualApp(chars, "", None)
         app.theme = "textual-light"
@@ -5766,12 +5794,14 @@ def strip(app):
 async def played(app, pilot, n: int) -> list[str]:
     """n turns of doing nothing, played as an auto turn plays them (do_action(): x would leave the big map);
     their narrator lines."""
-    said = []
+    said, fight = [], fight_of(app)
     for _ in range(n):
         await choose(app, pilot, "wait")
-        app.do_action(dry=False)
+        fight.do_action(dry=False)
+        if fight is not app:
+            app.redrawn()
         await settled(pilot)
-        said.append(app.summaries[0])
+        said.append(fight.summaries[0])
     return said
 
 
@@ -5875,15 +5905,15 @@ class TestStrip:
             log = app.query_one("#strip")  # the log in the strip's pane
             await until(pilot, lambda: log.max_scroll_y > 0 and log.scroll_y >= log.max_scroll_y, what="a strip to scroll")
             log.scroll_to(y=0, animate=False)
-            await until(pilot, lambda: not app.strip_following, what="the strip to hold")
+            await until(pilot, lambda: not app.fight.strip_following, what="the strip to hold")
             await played(app, pilot, 2)
             note = app.query_one("#stripnote", Static)
             assert note.display and str(note.render()) == "↓ 2 new"
             assert log.scroll_y == 0  # it kept its place
             assert log.size.height == F.STRIP_ROWS - 1  # the note's row comes out of the strip's own
             log.scroll_end(animate=False)
-            await until(pilot, lambda: app.strip_following and not note.display, what="following again")
-            assert app.strip_new == 0
+            await until(pilot, lambda: app.fight.strip_following and not note.display, what="following again")
+            assert app.fight.strip_new == 0
 
         textual_drive(duo, t, init=(1, 1))
 

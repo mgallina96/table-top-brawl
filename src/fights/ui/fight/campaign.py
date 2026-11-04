@@ -5,8 +5,8 @@ plain Python in `fights.present.campaign` (re-exported here: `FC.fighter_line`, 
 `fight.py --campaign NAME|PATH` (and the start menu's New campaign) calls `run_campaign()`, `--resume` on a campaign's
 folder `resume_campaign()`: `CampaignFlow` runs through `presenter_host.run_flow()`, one app per screen (the party in
 a `PartyApp`, the campaign screen in a `CampaignApp`, a step in a `StepApp` over its `StepFight`). `StepApp` stays the
-base of the world's place and peaceful place (`PlaceApp`, `PeaceApp`), whose overrides the step's presenter calls
-through FightApp's hooks; `fight_app()` and `resumed_app()` build one of those from a setup.
+base of the world's place and peaceful place (`PlaceApp`, `PeaceApp`, over their presenters `PlaceFight` and
+`PeaceFight`, which hold the overrides); `fight_app()` and `resumed_app()` build one of those from a setup.
 """
 
 from __future__ import annotations
@@ -40,8 +40,8 @@ if TYPE_CHECKING:
 class StepApp(F.FightApp):
     """The fight screen's app for one step of a campaign (or a world's place): a `StepFight` drawn in Textual.
 
-    `StepApp(*FightApp's arguments, step=)` builds the step's presenter (of `PRESENTER`, with the app's overrides as
-    hooks: a place's `record_step()`); `StepApp(presenter=...)` draws one the flow built. Enter after the outcome
+    `StepApp(*FightApp's arguments, step=)` builds the step's presenter (of `PRESENTER`: a place's `PlaceFight`);
+    `StepApp(presenter=...)` draws one the flow built. Enter after the outcome
     goes back to the campaign screen; before it, or with a dialog up, Enter is the fight's.
     """
 
@@ -60,12 +60,9 @@ class StepApp(F.FightApp):
 
     def action_campaign(self) -> None:
         """Enter after the step's outcome: back to the campaign screen (before it, Enter does what it does)."""
-        if not self.ended() or self.dialog_open():  # a dialog's own Enter
+        if not self.fight.ended() or self.dialog_open():  # a dialog's own Enter
             raise SkipAction
         type(self.fight).action_campaign(self.fight)
-
-
-F.forward_hooks(StepApp)  # record_step(), party_fighter(), note_control(): a place's override's super() lands
 
 
 class PartyScreen(PH.PresenterScreen):

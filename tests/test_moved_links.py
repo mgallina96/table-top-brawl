@@ -153,7 +153,7 @@ def test_a_saved_fight_after_a_move(uuid_data, monkeypatch):
     new_aida = move(aida, data / "fighters" / "act_one")
     new_bar = move(bar, data / "maps" / "city")
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
     monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log", "--fighters",
                                       str(data / "fighters"), "--maps", str(data / "maps")])
     assert F.main() == 0

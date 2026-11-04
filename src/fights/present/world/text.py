@@ -19,7 +19,7 @@ from fights.engine import rest as RS
 from fights.engine import trade as TR
 from fights.engine import world as W
 from fights.present.campaign import fighter_line
-from fights.present.map.draw import heat_overlay, map_text
+from fights.present.map.draw import CURSOR_BG, heat_overlay, map_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,6 +71,26 @@ def world_map_text(
             out.append("\n")
         for x in range(grid["w"]):
             out.append_text(line[2 * x : 2 * x + 2] if (x, y) in seen else Text("  "))
+    return out
+
+
+def with_cursor(chron: W.Chronicle, drawn: Text, cursor: tuple[int, int] | None, *, dm: bool = False) -> Text:
+    """world_map_text() drawn with no cursor, the `cursor` put on it: what world_map_text(cursor=) draws, cheaper.
+
+    The world map has no fighters and no ghost, so the cursor only changes its cell's background (map_text()'s
+    selection wins over the shade and the overlay); a cell the fog hides stays blank in the player view, as there.
+    `drawn` is not changed (the world screen keeps it for the next move).
+    """
+    grid = W.grid_of(chron.world, chron.state["at"]["map"])
+    if cursor is None or tuple(cursor) not in grid["cells"]:
+        return drawn
+    marks = {**story_marks(chron, dm=dm), **group_marks(chron, dm=dm), W.cell_of(chron.state["at"]["cell"]): TOKEN}
+    if not dm and tuple(cursor) not in W.seen_of(chron.state, chron.state["at"]["map"]) | set(marks):
+        return drawn
+    x, y = cursor
+    at = y * (2 * grid["w"] + 1) + 2 * x  # two characters a cell, a newline a row
+    out = drawn.copy()
+    out.stylize(CURSOR_BG, at, at + 2)
     return out
 
 

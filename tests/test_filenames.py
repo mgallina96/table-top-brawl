@@ -151,7 +151,7 @@ class TestFightByName:
     @pytest.fixture
     def ran(self, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
         return apps
 
     def argv(self, monkeypatch, *args):
@@ -261,7 +261,7 @@ def test_resuming_a_migrated_fight(data, monkeypatch):
     raw = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
     assert raw["elsewhere"] == os.path.abspath(data.parent / "fighters" / "aida_grassi.json")  # outside data: as is
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
     monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
     assert F.main() == 0
     assert [c["name"] for c in apps[0].chars] == ["Aida Grassi", "Zoya Mitchell"]

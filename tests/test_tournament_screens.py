@@ -106,9 +106,14 @@ async def resume_auto(app, pilot):
     await press(pilot, "p")
 
 
+def fight_of(app):
+    """A match's presenter: a Textual app's (`app.fight`), or the harness's presenter itself."""
+    return app.fight if isinstance(app, F.FightApp) else app
+
+
 def down(app, who: str) -> None:
     """`who` (a name or an id) goes down (0 HP, down): the other participant's objective is met at the next check."""
-    c = next(c for c in app.chars if who in (c["name"], R.fid(c)))
+    c = next(c for c in fight_of(app).chars if who in (c["name"], R.fid(c)))
     R.st(c)["hp"] = 0
     R.st(c)["conditions"]["down"] = 1
     c.session.save()
@@ -117,10 +122,13 @@ def down(app, who: str) -> None:
 def win_match(winner_index: int = 0):
     """A match script: the participant in slot `winner_index` wins (the other goes down), then Enter."""
     async def script(app, pilot):
-        loser = app.match.names[1 - winner_index]
+        fight = fight_of(app)
+        loser = fight.match.names[1 - winner_index]
         down(app, loser)
-        app.scenario_tick()
-        await until(pilot, lambda: app.over and app.sc.outcome)
+        fight.scenario_tick()
+        if fight is not app:
+            app.redrawn()
+        await until(pilot, lambda: fight.over and fight.sc.outcome)
         await press(pilot, "enter")
 
     return script
@@ -331,7 +339,7 @@ def test_the_countdown(tmp_path, monkeypatch):
         await tui_until(pilot, lambda: exited(app), what="the match starting at 5 s")
 
     async def match(app, pilot):
-        seen["match"] = app.match.names
+        seen["match"] = app.fight.match.names
         await tui_press(pilot, "ctrl+q")
 
     apps = tui_scripted(monkeypatch, [look, match])
@@ -578,12 +586,12 @@ def test_quit_mid_match_and_resume(tmp_path, monkeypatch):
     seen = {}
 
     async def first(app, pilot):
-        seen["names"] = list(app.match.names)
+        seen["names"] = list(app.fight.match.names)
         await tui_press(pilot, "ctrl+q")
 
     async def resumed(app, pilot):
         seen["resumed"] = type(app).__name__
-        seen["chars"] = sorted(R.fid(c) for c in app.chars)
+        seen["chars"] = sorted(R.fid(c) for c in app.fight.chars)
         await win_match(0)(app, pilot)
 
     async def tui_quit(app, pilot):
@@ -1337,7 +1345,7 @@ def test_undo_restores_the_extra_round(tmp_path, monkeypatch):
     assert state.winner == seen["red"]
 
 
-# =========================================================================== the compatibility layer
+# =========================================================================== the apps as shells (no compatibility layer)
 
 
 def fight_app_classes() -> list[type]:
@@ -1359,14 +1367,49 @@ def fight_app_classes() -> list[type]:
     return out
 
 
+def fight_logic_methods() -> set[str]:
+    """The names of FightLogic's and FightPresenter's methods (what an app over the presenter once overrode)."""
+    from fights.present.fight.logic import FightLogic  # noqa: PLC0415
+
+    return {
+        n for cls in (FightLogic, F.FightPresenter) for n, v in vars(cls).items()
+        if callable(v) and not n.startswith("__")
+    }
+
+
 def test_a_match_is_its_own_presenter(tmp_path):
-    """fight-screen's "A match is its own presenter": MatchApp draws a MatchFight and defines no hook of its own."""
+    """fight-screen's "A match is its own presenter": MatchApp draws a MatchFight and defines none of its methods."""
     state = new_state(tmp_path, FOUR[:2])
     app = FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args_for(tmp_path)))
     assert type(app.fight) is PT.MatchFight
-    own = {n for n in vars(FT.MatchApp) if n in F.HOOKABLE}
-    assert own == set()
-    assert set(F.fight_hooks(app)) <= {n for n in F.HOOKABLE if n in vars(F.FightApp)}  # FightApp's dialogs only
+    own = {n for n in vars(FT.MatchApp) if n in fight_logic_methods()}
+    assert own <= {"action_keys", "check_action"}  # Textual's own names, not the fight's
+    app.fight.close()
+
+
+def test_the_compatibility_layer_is_gone(tmp_path):
+    """web-world (task 3.3): no `HOOKS` on the fight presenters, no forwarding on FightApp: the fight is `app.fight`.
+
+    FightApp's dialogs go through the presenter's context (`ctx.push()`), drawn by screen_of() with their classes.
+    """
+    from fights.present.campaign import StepFight  # noqa: PLC0415
+    from fights.present.fight import screens as FD  # noqa: PLC0415
+
+    for cls in (F.FightPresenter, PT.MatchFight, StepFight):
+        assert not hasattr(cls, "HOOKS"), cls
+    for name in ("HOOKS", "FIGHT_STATE", "HOOKABLE", "fight_hooks", "forward_hooks", "FORWARDERS", "owner_data"):
+        assert not hasattr(F, name), name
+    for cls in fight_app_classes() + [F.FightApp]:
+        assert "__getattr__" not in vars(cls) and "__setattr__" not in vars(cls), cls
+        assert not {n for n in vars(cls) if n.startswith("open_")}, cls  # the dialogs are the presenter's
+    state = new_state(tmp_path, FOUR[:2])
+    app = FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args_for(tmp_path)))
+    with pytest.raises(AttributeError):
+        app.board  # noqa: B018  the fight's state is the presenter's only
+    app.over = True
+    assert app.fight.over is not True  # a name set on the app stays the app's
+    sides = FD.Sides(app.fight)
+    assert isinstance(app.screen_of(sides), F.SidesScreen)
     app.fight.close()
 
 
@@ -1379,8 +1422,8 @@ def test_every_hook_has_an_override():
     assert {"MatchApp", "StepApp", "PlaceApp", "PeaceApp"} <= {c.__name__ for c in classes}
     from fights.present.world.place import PlaceFight  # noqa: PLC0415
 
-    own = {n for cls in classes if cls.__name__ != "StepApp" for n in vars(cls)}
+    own = {n for cls in classes for n in vars(cls)}
     assert "record_step" not in own and "record_step" in vars(PlaceFight)  # web-world: the place's presenter's
-    assert set(StepFight.HOOKS) >= {"record_step"}
+    assert "record_step" in vars(StepFight)
     for name in ("action_keep_going", "action_pause_auto", "action_sides", "finish", "finish_scenario"):
         assert not any(name in vars(cls) for cls in classes), name

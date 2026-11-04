@@ -52,7 +52,8 @@ def textual_fight(tmp_path, size, keys, *, jabbed: bool, extra=PLACES, alley=Tru
             await start(app, pilot, screen=F.PresenterModal)  # a fight on its map picker or placement starts there
             hold_callouts(app)
             if jabbed:
-                jab(app)
+                jab(app.fight)
+                app.redrawn()
                 await press(pilot, "x")
             for k in keys:
                 await press(pilot, k)

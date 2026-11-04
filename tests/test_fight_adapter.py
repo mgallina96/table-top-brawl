@@ -39,14 +39,14 @@ def run(app, test, size=(180, 60)):
 def test_placement_by_cursor_and_undo(make_char):
     chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
     app = TextualApp(chars, "", None, placement=True)
-    app.dice = ScriptedDice({"initiative": always(5)})
+    app.fight.dice = ScriptedDice({"initiative": always(5)})
 
     async def t(app, pilot):
         screen = app.screen
         assert isinstance(screen, F.PlacementScreen) and screen.current is chars[0]
         view = screen.query_one("#placemap", F.MapView)
         first = view.cursor
-        assert app.focused is view and first == app.suggest_cell(chars[0])
+        assert app.focused is view and first == app.fight.suggest_cell(chars[0])
         await press(pilot, "enter")
         assert R.position(chars[0]) == first and screen.current is chars[1]
         assert "A" in str(app.query_one("#map", F.MapView).render())  # the fight below shows them at once
@@ -61,7 +61,7 @@ def test_placement_by_cursor_and_undo(make_char):
 
 def test_the_map_pickers_preview_fits_its_pane(duo):
     app = TextualApp(duo, "", None, maps=R.map_catalog(R.MAPS_PATH), maps_folder=R.MAPS_PATH)
-    app.dice = ScriptedDice({"initiative": always(1)})
+    app.fight.dice = ScriptedDice({"initiative": always(1)})
 
     async def t(app, pilot):
         screen = app.screen
@@ -71,14 +71,14 @@ def test_the_map_pickers_preview_fits_its_pane(duo):
         assert (cols, rows) == (pane.content_region.width, pane.content_region.height)
         assert F.text_lines(screen.shown.plain, cols) <= rows
         await press(pilot, "escape")
-        assert app.grid["name"] == "Arena" and not isinstance(app.screen, F.MapPickScreen)
+        assert app.fight.grid["name"] == "Arena" and not isinstance(app.screen, F.MapPickScreen)
 
     run(app, t, size=(100, 30))
 
 
 def test_the_sides_screens_selects_and_box(duo):
     app = TextualApp(duo, "", None)
-    app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
+    app.fight.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
     async def t(app, pilot):
         await press(pilot, "g")
@@ -88,9 +88,9 @@ def test_the_sides_screens_selects_and_box(duo):
         next(s for s in screen.query(Select) if s.name == "A").value = "dead"
         box = next(b for b in screen.query(F.Tick) if b.name == "B")
         assert str(box.render()).startswith("[ ]") and box.compact  # drawn as Tick draws it
-        await until(pilot, lambda: app.sides.get("B") == "cops" and app.lethal.get("A") == "dead")
+        await until(pilot, lambda: app.fight.sides.get("B") == "cops" and app.fight.lethal.get("A") == "dead")
         await press(pilot, "escape")
-        assert app.sides["B"] == "cops" and app.lethal["A"] == "dead"
+        assert app.fight.sides["B"] == "cops" and app.fight.lethal["A"] == "dead"
         assert any(line.startswith("Sides:") and "B cops" in line for line in app.logged)
 
     run(app, t)
@@ -100,11 +100,11 @@ def test_a_click_on_the_roster_targets(make_char):
     chars = on_map((make_char("A", initiative=9), 2, 2), (make_char("B", initiative=5), 7, 7),
                    (make_char("C", initiative=1), 4, 2))
     app = TextualApp(chars, "", None)
-    app.dice = ScriptedDice({"initiative": always(1)})
+    app.fight.dice = ScriptedDice({"initiative": always(1)})
 
     async def t(app, pilot):
-        await click(pilot, "#status", offset=(6, app.roster_lines.index("B")))
-        assert app.target_id == "B"
+        await click(pilot, "#status", offset=(6, app.fight.roster_lines.index("B")))
+        assert app.fight.target_id == "B"
 
     run(app, t)
 
@@ -112,7 +112,7 @@ def test_a_click_on_the_roster_targets(make_char):
 def test_the_keys_screen_and_a_resize(duo):
     chars = on_map((duo[0], 2, 4), (duo[1], 5, 4))
     app = TextualApp(chars, "", None)
-    app.dice = ScriptedDice({"initiative": always(1)})
+    app.fight.dice = ScriptedDice({"initiative": always(1)})
 
     async def t(app, pilot):
         await press(pilot, "question_mark")
@@ -122,7 +122,7 @@ def test_the_keys_screen_and_a_resize(duo):
         await press(pilot, "q")
         assert not isinstance(app.screen, F.KeysScreen)
         await pilot.resize_terminal(100, 28)
-        await until(pilot, lambda: not app.part("map").display, what="the map hidden at 100x28")
+        await until(pilot, lambda: not app.fight.part("map").display, what="the map hidden at 100x28")
 
     run(app, t, size=(160, 45))
 

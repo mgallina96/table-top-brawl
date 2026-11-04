@@ -27,7 +27,7 @@ class Roster(Static):
         """A click on a fighter's line makes them the target."""
         off = ev.get_content_offset(self)
         if off is not None:
-            self.app.roster.roster_click(off.y)
+            self.app.fight.roster.roster_click(off.y)  # type: ignore[attr-defined]  FightApp's presenter
 
 
 class RosterPane(VerticalScroll):

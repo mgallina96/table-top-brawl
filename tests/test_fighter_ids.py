@@ -355,7 +355,7 @@ class TestMigration:
                                                      "lethal": {}, "env": "", "auto": ["Aida Grassi"]}),
                                          encoding="utf-8")
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
         assert F.main() == 0
         app = apps[0]
@@ -481,7 +481,7 @@ def test_a_renamed_sheet_resumes(tmp_path, monkeypatch, capsys, fight):
     data = json.loads(luz.read_text(encoding="utf-8"))
     luz.write_text(json.dumps(data | {"name": "Luz Avalos"}), encoding="utf-8")
     apps = []
-    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+    monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
     monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
     assert F.main() == 0
     c = apps[0].by_id("luz")

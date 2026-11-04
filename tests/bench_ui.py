@@ -146,9 +146,9 @@ def bench_textual(folder: Path, runs: int, work: Path) -> dict:
             out["cursor"].append(await timed(pilot, "right", writes))
             await pilot.press("escape")
             await settled(pilot, timeout=30)
-            before = len(app.session.entries)
+            before = len(app.fight.session.entries)
             out["undo"].append(await timed(pilot, "u", writes))
-            assert len(app.session.entries) < before, "the undo took nothing back"
+            assert len(app.fight.session.entries) < before, "the undo took nothing back"
 
     for i in range(runs):
         copy = work / f"textual-{i}"
@@ -437,12 +437,14 @@ def bench_fight_textual(runs: int, work: Path) -> dict:
         async with app.run_test(size=SIZE) as pilot:
             await until(pilot, lambda: app.ready, timeout=60, what="ready")
             await settled(pilot, timeout=30)
-            jab_first(app)
+            jab_first(app.fight)
+            app.redrawn()
             await settled(pilot, timeout=30)
             for _ in range(runs):
                 for k in FIGHT_KEYS:
                     if k == "x":
-                        jab_first(app)
+                        jab_first(app.fight)
+                        app.redrawn()
                         await settled(pilot, timeout=30)
                     writes.clear()
                     t0 = time.perf_counter()
@@ -464,24 +466,24 @@ def bench_fight_textual(runs: int, work: Path) -> dict:
         writes: list[float] = []
         hook(app, writes)
         landed: list[float] = []
-        thought = app.autoplay.thought
+        thought = app.fight.autoplay.thought
 
         def timed(*a: object) -> None:
             landed.append(time.perf_counter())
             writes.clear()
             thought(*a)
 
-        app.autoplay.thought = timed
+        app.fight.autoplay.thought = timed
         async with app.run_test(size=SIZE) as pilot:
             await until(pilot, lambda: app.ready, timeout=60, what="ready")
             for _ in range(runs):
                 landed.clear()
-                app.autoplay.think(then="schedule")
+                app.fight.autoplay.think(then="schedule")
                 await until(pilot, lambda: bool(landed) and not app.thinking, timeout=60, what="the pick")
                 await settled(pilot, timeout=30)
                 if writes:
                     out["ai_turn"].append(1000 * (writes[-1] - landed[0]))
-                app.autoplay.cancel_auto()
+                app.fight.autoplay.cancel_auto()
 
     for i in range(max(3, runs // 5)):
         asyncio.run(startup(F.FightApp(**fight_setup(work, 100 + i))))

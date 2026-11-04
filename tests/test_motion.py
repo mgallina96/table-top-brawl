@@ -548,7 +548,7 @@ class TestScreen:
 
     def test_main_passes_motion(self, scene, monkeypatch, tmp_path):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
         for argv, want in (([], True), (["--motion", "off"], False), (["--motion", "on"], True)):
             monkeypatch.setattr("sys.argv", ["fight.py", *[c["_path"] for c in scene], "--no-log", "--auto-place",
                                              "--map", str(R.default_map_path()), *argv])

@@ -81,8 +81,8 @@ widget and `behave` with the same keys and compare after each one. A new behavio
   them), workers are thread workers of the screen.
 - `PresenterApp` runs a `Program`; `StartApp` keeps its constructor, `run()` returning a `Choice`, `app.ready`,
   `app.message`, and the fight screen's `KeysScreen` (`keys_screen()`). A native app pushes `screen_for(presenter)`
-  with a callback like any screen. `FightApp` is one too, over `FightPresenter`, with the compatibility layer its
-  subclass apps need (forwarded state, hooks: [ui.md](ui.md)).
+  with a callback like any screen. `FightApp` is one too, over `FightPresenter` (`app.fight`; no forwarded state, no
+  hooks: [ui.md](ui.md)).
 
 ## The harness
 
@@ -132,13 +132,13 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   FightApp's widgets, its view lays them out with `screen_layout()`'s sizes and FightApp.CSS as styles (the ids kept:
   `side`, `status`, `mappane` around the `map`, `strippane`, `work`, `turn`, `actions`, `detailbox`, `logpane` around
   the `log`), the AI's pick is the worker `ai` and the delay the timer `auto`. Part 3: FightApp is a `PresenterApp`
-  over FightPresenter (the adapter draws it; the subclass apps run through forwarded state and hooks, see
+  over FightPresenter (the adapter draws it; the subclass apps' overrides are their presenters', see
   [ui.md](ui.md)), and the parity tests compare the adapter's cells with the renderer's. The dialogs
   (`fights.present.fight.screens`): `TargetPick`, `SceneTags` and `Spawn` are drawn by the adapter in FightApp
   (`F.TargetScreen`, `F.EnvScreen`, `F.SpawnScreen` are their screens) and pushed by the fight presenter on the web;
   `RosterDialog` only on the web and in the harness in part 3. Part 4: every dialog is a presenter, `MapPick`,
   `Placement` (a `kit.Map` over its own MapState; `MapState.on_z` makes `z` its zone) and `Sides` too, drawn in
-  FightApp by `push_dialog()` (a screen class per dialog shown: the sides screen's ids follow the fight); a dialog
+  FightApp by `screen_of()` (`F.DIALOGS`; a screen class per dialog shown: the sides screen's ids follow the fight); a dialog
   over the fight answers `?` itself (`FightDialog.action_keys()`: its keys, then the fight's); `F.KeysScreen` is
   `KeysPresenter` drawn; the scenario picker and the slot screen are `ScenarioPick` and `Slots`
   (`fights.present.scenario`, their program `ScenarioProgram`), which `ScenarioApp` draws (`PresenterApp.screen_of()`:
@@ -275,5 +275,6 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   by the apps' `screen_of()`), built from a presenter or its arguments as the native screens were. `PeaceApp` keeps
   Textual wrappers for its peace keys and the save keys (`FSV.FightSaves`) that step aside while a dialog is up: an
   app-level Textual binding fires under a modal screen, which no presenter host does. The world's apps define no
-  FightLogic override any more, so the hooks left are FightApp's dialogs; `HOOKS` and `FIGHT_STATE` themselves stay
-  (see the change's design notes).
+  FightLogic override any more, and FightApp's dialogs are pushed by the presenter through its context (`ctx.push()`,
+  drawn by `FightApp.screen_of()` from `F.DIALOGS`), so the compatibility layer is gone: no hooks, no forwarded
+  state; the fight is `app.fight`, and a `FightApp` binding runs the presenter's action (`F.FIGHT_ACTIONS`).

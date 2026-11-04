@@ -29,6 +29,7 @@ from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import saves as PS
 from fights.present.campaign import CAMPAIGN
+from fights.present.fight import screens as FD
 from fights.present.fight.screen import FightPresenter
 from fights.present.fight.text import is_self
 from fights.present.presenter import WARNING, Presenter
@@ -114,6 +115,7 @@ class Talk(Presenter):
                     options=tuple(options),
                     highlighted=self.highlighted.get(self.LIST),
                     style={"height": "auto", "max-height": "12"},
+                    focus_style=FD.LIST_FOCUS,
                 ),
             ),
             id="talkbox",

@@ -112,4 +112,4 @@ def test_a_setup_is_what_the_fight_screen_takes(make_char, tmp_path):
     assert setup.delay is None and setup.creature_dir.parent == tmp_path / "logs"
     assert dict(**setup)["chars"] is setup.chars  # a mapping: FightApp(**setup)
     app = F.FightApp(**setup)
-    assert app.delay == F.DELAY and app.chars == setup.chars
+    assert app.fight.delay == F.DELAY and app.fight.chars == setup.chars

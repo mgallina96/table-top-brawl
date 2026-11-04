@@ -425,4 +425,4 @@ def test_a_place_still_records_through_its_override():
 
     assert PlaceFight.record_step is not PC.StepFight.record_step
     assert FW.PlaceApp.PRESENTER is PlaceFight
-    assert "record_step" not in F.fight_hooks(object.__new__(FW.PlaceApp))
+    assert not any("record_step" in vars(cls) for cls in FW.PlaceApp.__mro__ if issubclass(cls, F.FightApp))

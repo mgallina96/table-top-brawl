@@ -136,6 +136,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
         self.reads = 0  # how many times the chronicle's log was read again (tests: nothing changed, nothing read)
         self.highlighted[PARTY] = 0 if chron.state["party"] else None
         self.focused = MAP
+        self.drawn: dict[str, tuple[tuple, object]] = {}  # the view's texts by name, with what they were drawn from
 
     # ------------------------------------------------------------------ the host's side
     def mounted(self) -> None:
@@ -180,18 +181,63 @@ class WorldScreen(PS.SaveKeys, Presenter):
             return {}
         return W.reachable(W.grid_of(self.chron.world, s["at"]["map"]), s["at"]["cell"], self.chron.pace())
 
+    def chron_key(self) -> tuple:
+        """What the chronicle's texts are drawn from: its state, its world, its log (each replaced, not changed)."""
+        chron = self.chron
+        return (
+            chron.state,
+            chron.world,
+            self.world_stamp,
+            len(chron.entries),
+            chron.entries[-1] if chron.entries else None,
+        )
+
+    def memo(self, name: str, key: tuple, make: Callable[[], object]) -> object:
+        """`make()`, or what it gave last for `name` when `key` is the same (the view is asked for several times a key).
+
+        A key's parts are compared as tuples are: the same object first, so a state or a world not replaced costs
+        nothing to compare.
+        """
+        got = self.drawn.get(name)
+        if got is not None and got[0] == key:
+            return got[1]
+        out = make()
+        self.drawn[name] = (key, out)
+        return out
+
+    def sheets_stamp(self, fids: list[str]) -> tuple:
+        """When the party's own sheets were last written (their lines read the sheets: an editor may change one)."""
+        out = []
+        for fid in fids:
+            sheet = self.chron.fighter(fid).get("sheet")
+            try:
+                out.append(Path(sheet).stat().st_mtime_ns if sheet else None)
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    def danger_bands(self) -> tuple:
+        """The danger overlay's rated bands (what its tint draws), in the DM view's danger overlay only."""
+        if not (self.dm and self.overlay == "danger"):
+            return ()
+        results = self.danger.get("results") or {}
+        return (self.danger.get("key"), tuple(sorted((k, r.get("band")) for k, r in results.items())))
+
+    def map_now(self) -> object:
+        """The party's map as the view draws it, but its cursor (world_map_text(), the reach shaded, the overlay)."""
+        chron = self.chron
+        shade = set(self.reach()) - {W.cell_of(chron.state["at"]["cell"])}
+        return TX.world_map_text(
+            chron, dm=self.dm, shade=shade, tileset=self.tileset, overlay=self.overlay, tint=self.danger_tint()
+        )
+
     def view(self) -> K.Root:
         """The header, the map beside the info, party, entries and log, the message line, the footer."""
         chron = self.chron
-        shade = set(self.reach()) - {W.cell_of(chron.state["at"]["cell"])}
-        world_map = TX.world_map_text(
-            chron,
-            dm=self.dm,
-            cursor=self.cursor,
-            shade=shade,
-            tileset=self.tileset,
-            overlay=self.overlay,
-            tint=self.danger_tint(),
+        here = self.chron_key()
+        base = self.memo("map", (*here, self.dm, self.overlay, self.danger_bands()), self.map_now)
+        world_map = self.memo(
+            "cursor", (base, self.cursor), lambda: TX.with_cursor(chron, base, self.cursor, dm=self.dm)
         )
         party = chron.state["party"]
         high = self.highlighted.get(PARTY)
@@ -203,7 +249,12 @@ class WorldScreen(PS.SaveKeys, Presenter):
                 title=chron.world["name"],
                 body=(
                     K.Static(
-                        TX.info_text(chron, dm=self.dm, cursor=self.cursor, look=self.cursor_look()), id="worldinfotext"
+                        self.memo(
+                            "info",
+                            (*here, self.dm, self.cursor, look := self.cursor_look()),
+                            lambda: TX.info_text(chron, dm=self.dm, cursor=self.cursor, look=look),
+                        ),
+                        id="worldinfotext",
                     ),
                 ),
                 id="worldinfo",
@@ -215,7 +266,11 @@ class WorldScreen(PS.SaveKeys, Presenter):
                 body=(
                     K.OptionList(
                         id=PARTY,
-                        options=tuple(K.Option(n, TX.party_line(chron, n)) for n in party),
+                        options=self.memo(
+                            "party",
+                            (*here, self.sheets_stamp(party)),
+                            lambda: tuple(K.Option(n, TX.party_line(chron, n)) for n in party),
+                        ),
                         highlighted=high,
                         style={"height": "auto", "max-height": "12"},
                     ),
@@ -223,14 +278,21 @@ class WorldScreen(PS.SaveKeys, Presenter):
             ),
             K.Pane(
                 title="Ways in",
-                body=(K.Static(TX.entries_text(chron, dm=self.dm), id="entriestext"),),
+                body=(
+                    K.Static(
+                        self.memo("entries", (*here, self.dm), lambda: TX.entries_text(chron, dm=self.dm)),
+                        id="entriestext",
+                    ),
+                ),
                 id="entries",
                 style={"height": "auto", "max-height": "10"},
             ),
             K.Pane(
                 title=lp.title,
                 key=lp.key,
-                body=(K.Static(TX.log_text(chron, dm=self.dm), id="logtext"),),
+                body=(
+                    K.Static(self.memo("log", (*here, self.dm), lambda: TX.log_text(chron, dm=self.dm)), id="logtext"),
+                ),
                 id=LOG,
                 scroll=True,
                 style={"height": "1fr"},

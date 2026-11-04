@@ -86,25 +86,9 @@ class FightPresenter(FightLogic, Presenter):
     PANELS = FK.FIGHT_PANELS
     HELP_GROUP = None
 
-    def __init__(
-        self,
-        setup: FightSetup,
-        size: tuple[int, int] = SIZE,
-        *,
-        hooks: dict[str, Callable[..., object]] | None = None,
-        owner_data: dict[str, object] | None = None,
-    ) -> None:
-        """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise.
-
-        `hooks`: the methods of an owner app that overrides FightLogic's (FightApp's dialogs, a tournament match's
-        finish()...), called instead of the presenter's own from the start; `owner_data`: its class data
-        (`OUTCOME_HINT`).
-        """
+    def __init__(self, setup: FightSetup, size: tuple[int, int] = SIZE) -> None:
+        """The fight of `setup` (FightSetup), laid out for `size` until the host says otherwise."""
         Presenter.__init__(self)
-        for name, fn in (hooks or {}).items():
-            setattr(self, name, fn)
-        for name, value in (owner_data or {}).items():
-            setattr(self, name, value)
         args = dict(**setup)
         if args["delay"] is None:
             args["delay"] = DELAY
