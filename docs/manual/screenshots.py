@@ -967,7 +967,7 @@ RECIPES += [
             Do(open_node(map_node("The Bar"))),
             Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "The Bar", "the bar's map"),
             Do(legend_more("p")),
-            Wait(lambda app: isinstance(app.screen, E.LegendDetailScreen), "the legend dialog"),
+            Wait(lambda app: isinstance(getattr(app.screen, "presenter", None), E.LegendDetail), "the legend dialog"),
         ],
     ),
     Recipe(

@@ -156,6 +156,8 @@ def set_key(d: dict, key: str, new: object) -> bool:
 class TilesetArea:
     """The tileset form of the editor presenter (see the module's docstring)."""
 
+    FORM_BINDINGS = FORM_BINDINGS  # ctrl+z and ctrl+y anywhere in the form (the manual's key reference reads them)
+
     def __init__(self, ed: EditorPresenter) -> None:
         """The area of `ed`."""
         self.ed = ed

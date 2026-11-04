@@ -135,20 +135,43 @@ def stylesheet(root: K.Root, screen_name: str, *, inline: bool = False) -> str:
 ROW_LAYOUT = {K.Row: "horizontal", K.Column: "vertical"}  # a row turned column (or back) keeps its widget
 
 
-def restyle(w: Widget, old: K.Component, new: K.Component, variables: dict[str, str] | None = None) -> None:
+def restyle(
+    w: Widget, old: K.Component, new: K.Component, variables: dict[str, str] | None = None, *, focus: bool = False
+) -> None:
     """The style keys that changed since the last view, inline on `w` (a key dropped: `initial`).
 
     The stylesheet is the first view's; a view whose sizes or display change with the state (the fight's columns
     for the terminal, its big map) gets the difference as inline styles, the widget left as it is otherwise. A row
-    that became a column (or back) changes its layout.
+    that became a column (or back) changes its layout. With `focus`, a component's focus style is part of its style
+    (an inline component's: the view gives its focus style only while it has the focus).
     """
     if type(old) is not type(new) and type(new) in ROW_LAYOUT:
         w.styles.layout = ROW_LAYOUT[type(new)]  # type: ignore[index]
-    if old.style == new.style:
+    was, now = (old.style | old.focus_style, new.style | new.focus_style) if focus else (old.style, new.style)
+    if was == now:
         return
-    changed = {k: v for k, v in new.style.items() if old.style.get(k) != v}
-    changed |= dict.fromkeys(old.style.keys() - new.style.keys(), "initial")
-    w.set_styles(inline_css(changed, variables or {}))
+    changed = {k: v for k, v in now.items() if was.get(k) != v}
+    changed |= dict.fromkeys(was.keys() - now.keys(), "initial")
+    set_inline(w, changed, variables or {})
+
+
+def set_inline(w: Widget, style: dict[str, str], variables: dict[str, str]) -> None:
+    """`style` as `w`'s inline styles (`text-style` through its property: Textual 8.2 keeps an inline one a str)."""
+    rest = dict(style)
+    if (text := rest.pop("text-style", None)) is not None:
+        if text == "initial":
+            w.styles.clear_rule("text_style")
+        else:
+            w.styles.text_style = text  # type: ignore[assignment]
+    if rest:
+        w.set_styles(inline_css(rest, variables))
+
+
+def same_text(a: Text | str, b: Text | str) -> bool:
+    """Whether two texts draw alike (Rich's Text == leaves the base style out: a swatch's `on #rrggbb`)."""
+    if isinstance(a, Text) and isinstance(b, Text):
+        return a == b and a.style == b.style
+    return a == b
 
 
 def inline_css(style: dict[str, str], variables: dict[str, str]) -> str:
@@ -458,13 +481,18 @@ class PresenterHost:
         """A component the screen's stylesheet doesn't style (no id, or not in the first view): its inline styles.
 
         Only a presenter with `INLINE_STYLES` (the editor's forms change with the record) has such components; their
-        focus styles and parts are the app's stylesheet's.
+        parts are the app's stylesheet's, their focus style is inline while the view gives it (it does only while
+        the component has the focus: an inline style beats the stylesheet's `:focus`).
         """
-        if not c.style or not getattr(self.presenter, "INLINE_STYLES", False):
+        if not self.inlined(c):
             return
-        if c.id is not None and c.id in getattr(self, "STYLED", frozenset()):
-            return
-        w.set_styles(inline_css(c.style, self.variables()))
+        set_inline(w, c.style | c.focus_style, self.variables())
+
+    def inlined(self, c: K.Component) -> bool:
+        """Whether component `c`'s styles are inline (see inline())."""
+        if not (c.style or c.focus_style) or not getattr(self.presenter, "INLINE_STYLES", False):
+            return False
+        return c.id is None or c.id not in getattr(self, "STYLED", frozenset())
 
     def variables(self) -> dict[str, str]:
         """The app's CSS variables (an inline style's `$name` written out), read once."""
@@ -1001,11 +1029,11 @@ class PresenterHost:
         if old is not None and old.shown != new.shown:
             w.display = new.shown
         if old is not None:
-            restyle(w, old, new, self.variables())
+            restyle(w, old, new, self.variables(), focus=self.inlined(new))
         if isinstance(w, (PresenterSelector, PresenterLog)):
             w.bring(new)  # type: ignore[arg-type]  # each widget's own component
         elif isinstance(new, K.Static) and isinstance(w, Static):
-            if old is None or not isinstance(old, K.Static) or old.text != new.text:
+            if old is None or not isinstance(old, K.Static) or not same_text(old.text, new.text):
                 w.update(new.text)
         elif isinstance(new, K.Button) and isinstance(w, Button):
             if str(w.label) != new.label:
@@ -1309,7 +1337,7 @@ class PresenterMap(MapView):
     def show(self, old: K.Map | None, new: K.Map) -> None:
         """Draw `new` (only what changed from `old`)."""
         self.shown = new
-        if old is None or old.text != new.text or old.offset != new.offset:
+        if old is None or not same_text(old.text, new.text) or old.offset != new.offset:
             self.update(padded(new))
         if old is None or old.tooltip != new.tooltip:
             self.tooltip = new.tooltip

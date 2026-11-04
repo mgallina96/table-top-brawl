@@ -2,7 +2,8 @@
 
 The record half's tests run on the presenter harness (tests/editor_harness.py); these few prove what only Textual
 shows: its own widgets under the presenter's ids (an Input, a Select, a Tick, the TextArea, the Tree), a dialog as
-the editor's own screen, a native map form mounted once in the Form tab's switcher. They start EditorApp, so they
+the editor's own screen, a native scenario form mounted once in the Form tab's switcher, and the map side drawn
+from the presenter (the painter a MapView, the legend dialog, the tileset form). They start EditorApp, so they
 carry `tui_editor`.
 """
 
@@ -13,7 +14,9 @@ from textual.widgets import Checkbox, Input, Select, TextArea, Tree
 
 from fights import editor as E
 from fights.engine.steps import query as Q
-from test_editor import data, drive, fewer_sims, make_app, open_map, owner, pick  # noqa: F401  (fixtures)
+from fights.present import kit as K
+from fights.ui.presenter_host import PresenterMap
+from test_editor import data, drive, fewer_sims, make_app, open_map, open_scenario, owner, pick  # noqa: F401  (fixtures)
 from test_editor_records import obj_row, open_object
 from tui import click, press, settled, tree_to, until
 
@@ -103,15 +106,94 @@ def test_a_dialog_is_the_editors_own_screen(data):
 
 
 def test_a_native_form_is_mounted_once(data):
-    """A map opens in its native MapForm inside the presenter's switcher; back on an action and again, the same one."""
+    """A scenario opens in its native ScenarioForm inside the presenter's switcher; back on an action and again, the
+    same one (the map and tileset forms are the presenter's now)."""
 
     async def test(app, pilot):
-        await open_map(app, pilot, "Arena")
-        form = app.main.query_one("#form-map")
-        assert isinstance(form, E.MapForm) and app.main.query_one("#forms").current == "form-map"
+        await open_scenario(app, pilot, "Dogs in the Alley")
+        form = app.main.query_one("#form-scenario")
+        assert isinstance(form, E.ScenarioForm) and app.main.query_one("#forms").current == "form-scenario"
         await pick(app, pilot, "jab")
         assert app.main.query_one("#forms").current == "form"
-        await open_map(app, pilot, "Arena")
-        assert app.main.query_one("#form-map") is form
+        await open_scenario(app, pilot, "Dogs in the Alley")
+        assert app.main.query_one("#form-scenario") is form
+
+    drive(make_app(data), test)
+
+
+# ---------------------------------------------------------------------------- the map side (web-editor-maps)
+
+
+def test_a_maps_form_in_the_shell(data):
+    """editor, "A map's form in the shell": Night Alley from the tree, its painter a MapView drawn from the presenter's
+    view, the checks and the summary on the right, the tree's cursor on it."""
+
+    async def test(app, pilot):
+        doc = next(d for d in app.maps if d.name == "Night Alley")
+        await tree_to(app, pilot, f"map:{doc.source.path}")
+        await until(pilot, lambda: app.mode == "map")
+        painter = app.main.query_one("#painter")
+        assert isinstance(painter, PresenterMap) and painter.state is app.ed.maps["painter"]
+        assert app.main.query_one("#forms").current == "form-map"
+        assert app.main.query_one("#map-name", Input).value == "Night Alley"
+        assert "Size 32x12" in str(app.main.query_one("#stats").render())
+        assert app.ed.cursors["tree"] == f"map:{doc.source.path}"
+        assert app.main.query_one("#tree", Tree).cursor_node.data == f"map:{doc.source.path}"
+
+    drive(make_app(data), test)
+
+
+def test_a_map_edit_marks_the_tree(data):
+    """editor, "A map edit marks the tree": a cell painted with space in Textual, Night Alley's node shows `*` and
+    the title counts one unsaved file."""
+
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Night Alley")
+        app.main.query_one("#painter").focus()
+        await settled(pilot)
+        app.ed.maps["painter"].cursor = (2, 2)
+        app.ed.map_area.glyph = "#"
+        await press(pilot, "space")
+        assert doc.data["rows"][2][2] == "#"
+        await until(pilot, lambda: str(doc.node.label).startswith("* "))
+        assert "1 unsaved" in app.ed.title()
+
+    drive(make_app(data), test)
+
+
+def test_the_legend_dialog_in_textual(data):
+    """The legend dialog of The Bar's pressure plate is the presenter's, drawn by the adapter; Cancel changes nothing."""
+
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "The Bar")
+        app.map_form.show_legend_entry("p")
+        await settled(pilot)
+        app.main.query_one("#lg-more").press()
+        await until(pilot, lambda: isinstance(app.presenter, E.LegendDetail))
+        assert app.screen.query_one("#ld-spent", Input).value == "a sprung trap"
+        await click(pilot, "#ld-cancel")
+        assert not isinstance(app.presenter, E.LegendDetail) and not doc.source.dirty
+
+    drive(make_app(data), test)
+
+
+def test_a_tileset_from_the_presenter(data):
+    """editor, "A tileset from the presenter": `dark` with `wood_table` selected, every widget of its form mounted
+    by the adapter from the presenter's view; the scenario form opened next is still the native one."""
+
+    async def test(app, pilot):
+        doc = next(d for d in app.tilesets if d.name == "dark")
+        await tree_to(app, pilot, f"tileset:{doc.source.path}")
+        await until(pilot, lambda: app.mode == "tileset")
+        tiles = app.main.query_one("#ts-tiles")
+        tiles.focus()
+        tiles.highlighted = list(doc.tiles).index("wood_table")
+        await until(pilot, lambda: app.tile_sel == "wood_table")
+        form = app.main.query_one("#form-tileset")
+        ids = {c.id for c in K.walk(K.find(app.ed.view(), "form-tileset")) if c.id}
+        assert ids <= {w.id for w in form.query("*")} | {"form-tileset"}
+        assert app.main.query_one("#tile-glyph", Input).value == doc.tiles["wood_table"]["glyph"]
+        await open_scenario(app, pilot, "Dogs in the Alley")
+        assert isinstance(app.main.query_one("#form-scenario"), E.ScenarioForm)
 
     drive(make_app(data), test)

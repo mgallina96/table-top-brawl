@@ -1,8 +1,9 @@
 """The editor's panel keys in Textual (editor.py): the panels' table, their titles, Esc out of a native form's field.
 
-The columns themselves (the tree, the Form and JSON tabs, the help line, the right column) are the editor
-presenter's, drawn by the adapter; the map-side kinds' native forms (maps, scenarios, tilesets, tournaments,
-campaigns, worlds) sit in its Form tab's switcher, and their panels' keys are these.
+The columns themselves (the tree, the Form and JSON tabs, the help line, the right column) and the map and tileset
+forms are the editor presenter's, drawn by the adapter, their panels the presenter's `EDITOR_PANELS` (the app binds
+that table); the native forms (scenarios, tournaments, campaigns, worlds) sit in its Form tab's switcher, and the
+rows here are the panels they hold (with the record half's four, whose titles and Esc the native forms share).
 """
 
 from __future__ import annotations
@@ -18,8 +19,8 @@ if TYPE_CHECKING:
 
     from fights.editor import EditorApp
 
-# The editor's panel keys (ui/panels.py). Plain letters, active whenever no text field has the focus; `F` and `n`
-# open their tab first, `M` serves the painter, the scenario placer or the world placer (only one is ever shown).
+# The native forms' panel keys (ui/panels.py). Plain letters, active whenever no text field has the focus; `F` and
+# `n` open their tab first, `M` serves the scenario placer or the world placer here (the painter: the presenter's).
 # The key is on the border, or on the tab's label for the form and the JSON. The letters avoid the tree's `m`, the
 # painter's `r o e -`, the scenario placer's `f s o w z c v x` and the map's `h j k l H J K L c z`; the world
 # placer's `p` and `g` are the People and Glyphs keys, panels never shown with it.
@@ -33,15 +34,12 @@ EDITOR_PANELS = (
     FORM,
     JSON,
     Panel("right", "Figures", "i"),
-    Panel("painter|placer|wd-placer", "Map", "M"),
-    Panel("palette", "Glyphs", "g"),
+    Panel("placer|wd-placer", "Map", "M"),
     Panel("entries", "Entries", "e"),
     Panel("entry-fields", "Entry", "d"),
     Panel("scn-briefing", "Briefing", "b"),
     Panel("tn-people", "People", "p"),
-    Panel("ts-tiles", "Tiles", "T"),
-    Panel("ts-right", "Rules", "R"),
-)
+)  # the presenter's EDITOR_PANELS has these and the map and tileset forms' (`painter`, `palette`, `ts-tiles`, ...)
 TABBED = (FORM, JSON)  # the panels whose key is on a tab's label
 NO_PANEL = "No {} for this record"  # what a key says when its panel isn't there
 

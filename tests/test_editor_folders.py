@@ -125,7 +125,7 @@ def test_new_in_a_folder(data):
         await tree_to(app, pilot, folder_node(app, "map", "harbour"))
         await until(pilot, lambda: app.target_kind() == "map")
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewMapScreen)
+        assert isinstance(app.presenter, E.NewMapPresenter)  # New map, drawn from the presenter
         app.screen.query_one("#newmap-name").value = "Quay"
         await settled(pilot)
         await click(pilot, "#newmap-create")

@@ -126,11 +126,12 @@ TILESET_IDS = ("form-tileset", "ts-name", "ts-floor", "ts-sample", "ts-braille",
 @pytest.mark.tui_editor
 @pytest.mark.parametrize("size", SIZES)
 def test_the_tileset_at_three_sizes(data, size):
-    """Scenario "The tileset at three sizes": `dark` with `wood_table` selected, every rectangle as Textual's."""
+    """Scenario "The tileset at three sizes": `dark` with `wood_table` selected, every rectangle as Textual's (a
+    region Textual gives no width is left out, as the Textual side leaves it out)."""
     want = textual_side(data, "tileset:dark", WOOD_TABLE, size)["regions"]
     h = kit_side(data, "tileset:dark", WOOD_TABLE, size)
     assert h.presenter.model.tile_sel == "wood_table"
-    got = {cid: tuple(h.rect(cid)) for cid in TILESET_IDS if h.layout().of(cid) is not None}
+    got = {cid: tuple(h.rect(cid)) for cid in TILESET_IDS if h.layout().of(cid) is not None and h.rect(cid).width}
     assert {cid: got.get(cid) for cid in TILESET_IDS} == {cid: want.get(cid) for cid in TILESET_IDS}
 
 

@@ -44,14 +44,15 @@ from fights import editor as E
 from fights import fight as F
 from fights.ui.editor import dialogs as editor_dialogs
 from fights.ui.editor import docs as editor_docs
-from fights.ui.editor import legend as editor_legend
-from fights.ui.editor import maps as editor_maps
 from fights.ui.editor import mappick as editor_mappick
 from fights.ui.editor import world_placer as editor_world_placer
 from fights.ui.editor import scenarios as editor_scenarios
-from fights.ui.editor import tiles as editor_tiles
 from fights.ui.editor import tournaments as editor_tournaments
+from fights.present.editor import legend as editor_legend
+from fights.present.editor import mapform as editor_mapform
 from fights.present.editor import presenter as editor_presenter
+from fights.present.editor import tileform as editor_tileform
+from fights.present.map.state import MAP_BINDINGS
 from fights.engine import events as EV
 from fights.engine import schema as S
 from fights.engine import settings as SET
@@ -202,11 +203,11 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
 EDITOR_MODULES = (
     E,
     editor_docs,
-    editor_maps,
+    editor_mapform,
     editor_mappick,
     editor_world_placer,
     editor_scenarios,
-    editor_tiles,
+    editor_tileform,
     editor_dialogs,
     editor_legend,
     editor_tournaments,
@@ -215,18 +216,16 @@ EDITOR_MODULES = (
 EDITOR_SCREENS = [
     ("Everywhere", ["EditorPresenter"]),
     ("The tree", ["EditorPresenter.TREE_BINDINGS"]),
-    ("The map painter", ["MapPainter"]),
-    ("The map form", ["MapForm"]),
+    ("The map painter", ["MapArea.PAINTER_BINDINGS"]),
+    ("The map form", ["MapArea.FORM_BINDINGS"]),
     ("The scenario placer", ["ScenarioPlacer"]),
     ("The world placer", ["WorldPlacer"]),
     ("The map picker (the world form's pick buttons)", ["PickMap"]),
     ("The scenario form", ["ScenarioForm"]),
-    ("The tileset form", ["TilesetForm"]),
-    (
-        "Dialogs",
-        ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen", "LegendDetailScreen"],
-    ),
+    ("The tileset form", ["TilesetArea.FORM_BINDINGS"]),
+    ("Dialogs", ["ConfirmScreen", "NewMapPresenter", "PickScreen", "NewScenarioScreen", "AskScreen", "LegendDetail"]),
 ]
+SHOWN_ONLY = {"NewMapPresenter"}  # a dialog presenter's hidden keys (Enter in a field creates) aren't listed
 
 
 def other_screens() -> list[type]:
@@ -258,10 +257,15 @@ def editor_bindings(name: str) -> list:
     """The bindings an EDITOR_SCREENS name stands for: a class's BINDINGS, or `Class.ATTR` (a pane's scoped keys)."""
     cls_name, _, attr = name.partition(".")
     cls = next(getattr(m, cls_name) for m in EDITOR_MODULES if hasattr(m, cls_name))
+    if name == "MapArea.PAINTER_BINDINGS":  # the painter's own keys, then the map's it doesn't rebind
+        own = list(cls.PAINTER_BINDINGS)
+        return own + [b for b in MAP_BINDINGS if b.key not in {x.key for x in own}]
     if attr:
         return list(getattr(cls, attr))
-    if name in ("MapPainter", "ScenarioPlacer", "WorldPlacer"):
+    if name in ("ScenarioPlacer", "WorldPlacer"):
         return bindings_of(cls)
+    if name in SHOWN_ONLY:
+        return [b for b in cls.__dict__["BINDINGS"] if b.show]
     return list(cls.__dict__["BINDINGS"])
 
 

@@ -71,7 +71,8 @@ LAYER_BUTTON = {"min-width": "8", "margin": "0 1 0 0"}
 LAYER_LABEL = {"width": "auto", "color": "$text-muted"}
 LEVEL_BAR = {"height": "1"}
 LEVEL_BUTTON = {"min-width": "3", "margin": "0 1 0 0"}
-LEVEL_SHOWN = {"text-style": "bold reverse"}
+LEVEL_SHOWN = {"text-style": "bold reverse"}  # LevelBar Button.-shown
+LEVEL_HIDDEN = {"text-style": "bold"}  # a button's own (said, so an inline style switches between the two)
 PAINTER_STYLE = {"width": "1fr", "height": "1fr", "border": "round $primary"}
 PAINTER_FOCUS = {"border": "round $accent"}
 PALETTE_BOX = {"width": "44"}
@@ -146,6 +147,9 @@ def drawing_tileset(model: object) -> dict:
 
 class MapArea:
     """The map form of the editor presenter (see the module's docstring)."""
+
+    PAINTER_BINDINGS = PAINTER_BINDINGS  # the painter's keys and the form's (the manual's key reference reads them)
+    FORM_BINDINGS = FORM_BINDINGS
 
     def __init__(self, ed: EditorPresenter) -> None:
         """The area of `ed`: the floor glyph painted, the cells layer, the painter's state on the presenter."""
@@ -362,15 +366,24 @@ class MapArea:
                 label=names[z] if len(names[z]) <= MP.LEVEL_LABEL else names[z][: MP.LEVEL_LABEL - 1] + "…",
                 compact=True,
                 classes="lvpick",
-                style=LEVEL_BUTTON | (LEVEL_SHOWN if z == shown else {}),
+                style=LEVEL_BUTTON | (LEVEL_SHOWN if z == shown else LEVEL_HIDDEN),
                 tooltip=f"paint {names[z]} (< / > on the map: the level on the left / right)",
             )
             for z in PM.level_order({"levels": len(names)})
         ]
         return K.Row(
             *picks,
-            K.Button(id="lv-add", label="+", compact=True, style=LEVEL_BUTTON, tooltip=FIELD_TIPS["lv-add"]),
-            K.Button(id="lv-edit", label="level…", compact=True, style=LEVEL_BUTTON, tooltip=FIELD_TIPS["lv-edit"]),
+            K.Button(
+                id="lv-add", label="+", compact=True, classes="lvadd", style=LEVEL_BUTTON, tooltip=FIELD_TIPS["lv-add"]
+            ),
+            K.Button(
+                id="lv-edit",
+                label="level…",
+                compact=True,
+                classes="lvedit",
+                style=LEVEL_BUTTON,
+                tooltip=FIELD_TIPS["lv-edit"],
+            ),
             id="level-bar",
             style=LEVEL_BAR,
         )
@@ -564,12 +577,20 @@ class MapArea:
             lline(
                 K.Button(
                     id="lg-more",
+                    classes="lmore",
                     label=MP.more_label(e),
                     compact=True,
                     style=LBUTTON | MORE_WIDTH,
                     tooltip=MP.more_tooltip(e),
                 ),
-                K.Button(id="lg-remove", label="remove", compact=True, style=LBUTTON, tooltip=LEGEND_TIPS["lg-remove"]),
+                K.Button(
+                    id="lg-remove",
+                    label="remove",
+                    compact=True,
+                    classes="ldel",
+                    style=LBUTTON,
+                    tooltip=LEGEND_TIPS["lg-remove"],
+                ),
                 choice("lg-between", MP.BETWEEN_CHOICES, MP.between_of(e), "levels: none"),
             ),
             id="legend-fields",
