@@ -5,7 +5,8 @@
 (the forms generated from the field specs, `fights.present.editor.forms`), the help line, and on the right the
 matchup, the checks and the figures. What an edit does to a record is `fights.present.editor.records`'; the figures
 and the rating run as workers posting their progress, a stale result dropped by the model's `gen`. The kinds not
-moved yet (objects, maps, scenarios, tilesets, tournaments, campaigns, worlds) open nothing here: the form says so.
+moved yet (scenarios, tournaments, campaigns, worlds) open nothing here: the form says so. Maps and tilesets are its
+areas (`MapArea`, `TilesetArea`), drawn by every host.
 The web host serves it for `uv run editor --web`; the Textual editor is still `fights.editor.EditorApp`.
 """
 
@@ -34,6 +35,7 @@ from fights.present.editor import moves as MV
 from fights.present.editor import objects as PO
 from fights.present.editor import records as PR
 from fights.present.editor import steps as PS
+from fights.present.editor import tileform as TF
 from fights.present.editor import tree as TR
 from fights.present.editor.dialogs import Ask
 from fights.present.editor.docs import get_path, sorted_actions
@@ -55,17 +57,15 @@ HELP_START = "Hover or focus a field to see what it does."
 NOT_HERE = "{} aren't in the web version yet: run `uv run editor` for them"
 NOT_HERE_DO = "{} isn't in the web version yet: run `uv run editor` for it"
 KIND_WORDS = {
-    "map": ("Maps", "map"),
     "scenario": ("Scenarios", "scenario"),
     "tournament": ("Tournaments", "tournament"),
     "campaign": ("Campaigns", "campaign"),
     "world": ("Worlds", "world"),
-    "tileset": ("Tilesets", "tileset"),
-    "tile": ("Tiles", "tile"),
 }  # a kind not moved yet: its plural (the form's line), its word (an operation's)
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
-NATIVE_FORMS = ("map", "tileset", "scenario", "tournament", "campaign", "world")  # the forms a host may draw natively
-NATIVE_ATTR = {"tileset": "tileset_doc"}  # a native kind -> the model's attribute of its open record (else its name)
+NATIVE_FORMS = ("scenario", "tournament", "campaign", "world")  # the forms a host may draw natively (until wave 7b)
+NATIVE_ATTR: dict[str, str] = {}  # a native kind -> the model's attribute of its open record (else its name)
+AREA_KINDS = ("map", "tileset", "tile")  # what the presenter's own areas make, copy and delete
 GROUP_KIND = {
     "common": "action",
     "creature": "creature",
@@ -252,7 +252,8 @@ class EditorPresenter(Presenter):
         self.not_here: str | None = None  # the open kind isn't here yet: the form's line
         self.sub_title = ""
         self.values["attacker"], self.values["defender"] = "owner", "base:5"
-        self.map_area = MF.MapArea(self) if native is None else None  # the map form (a host's own one: none here)
+        self.map_area = MF.MapArea(self)  # the map form
+        self.tileset_area = TF.TilesetArea(self)  # the tileset form
 
     # ------------------------------------------------------------------ the model's parts
 
@@ -427,7 +428,7 @@ class EditorPresenter(Presenter):
         if self.focused not in {c.id for c in K.shown_walk(self.view())}:
             self.focused = "tabs"
 
-    def on_node_highlighted(self, event: EV.NodeHighlighted) -> None:  # noqa: PLR0912  one case per kind of node
+    def on_node_highlighted(self, event: EV.NodeHighlighted) -> None:  # noqa: PLR0912, PLR0915  one case per kind of node
         """The tree's cursor moved: New acts on that kind, a record opens in the form."""
         if event.target != "tree":
             return
@@ -474,10 +475,14 @@ class EditorPresenter(Presenter):
             m.new_kind, m.new_owner = "action", ref[1]
             cat = ref[2] if kind == "category" else None
             m.new_category = cat if cat in R.CATEGORIES else None
-        elif kind == "map" and self.map_area is not None:
+        elif kind == "map":
             if ref[1] is not None and (m.map is not ref[1] or m.mode != "map"):
                 self.map_area.open(ref[1])
             m.new_kind = "map"
+        elif kind == "tileset":
+            if ref[1] is not None and (m.tileset_doc is not ref[1] or m.mode != "tileset"):
+                self.tileset_area.open(ref[1])
+            m.new_kind = "tileset"
         elif kind in KIND_WORDS and self.native is not None and ref[1] is not None:
             if getattr(m, NATIVE_ATTR.get(kind, kind), None) is not ref[1] or m.mode != kind:
                 self.native.open(kind, ref[1])  # type: ignore[attr-defined]
@@ -656,10 +661,11 @@ class EditorPresenter(Presenter):
             return
         self.component_changed(event.target, event.on)
 
-    def area_of(self, cid: str) -> MF.MapArea | None:
-        """The map form when it is up and component `cid` is its, else None."""
-        area = self.map_area
-        return area if area is not None and self.model.mode == "map" and area.owns(cid) else None
+    def area_of(self, cid: str) -> MF.MapArea | TF.TilesetArea | None:
+        """The map or tileset form when it is up and component `cid` is its, else None."""
+        mode = self.model.mode
+        area = self.map_area if mode == "map" else self.tileset_area if mode == "tileset" else None
+        return area if area is not None and area.owns(cid) else None
 
     def on_submitted(self, event: EV.Submitted) -> None:
         """Enter in a field: the map form's size or table, else the presenter's Enter binding."""
@@ -675,33 +681,39 @@ class EditorPresenter(Presenter):
     # the painter's and the map form's own keys (MapArea's)
     def action_map_paint(self) -> None:
         """Space on the painter."""
-        if self.map_area is not None:
-            self.map_area.action_paint()
+        self.map_area.action_paint()
 
     def action_map_tool(self, kind: str) -> None:
         """r, o, - on the painter."""
-        if self.map_area is not None:
-            self.map_area.action_tool(kind)
+        self.map_area.action_tool(kind)
 
     def action_map_eyedrop(self) -> None:
         """The painter's `e`."""
-        if self.map_area is not None:
-            self.map_area.action_eyedrop()
+        self.map_area.action_eyedrop()
 
     def action_map_digit(self, d: int) -> None:
         """A digit on the painter's risk layer."""
-        if self.map_area is not None:
-            self.map_area.action_digit(d)
+        self.map_area.action_digit(d)
 
     def action_map_undo(self) -> None:
         """ctrl+z on a map."""
-        if self.map_area is not None and self.model.mode == "map":
+        if self.model.mode == "map":
             self.map_area.action_undo()
 
     def action_map_redo(self) -> None:
         """ctrl+y on a map."""
-        if self.map_area is not None and self.model.mode == "map":
+        if self.model.mode == "map":
             self.map_area.action_redo()
+
+    def action_tileset_undo(self) -> None:
+        """ctrl+z on a tileset."""
+        if self.model.mode == "tileset":
+            self.tileset_area.action_undo()
+
+    def action_tileset_redo(self) -> None:
+        """ctrl+y on a tileset."""
+        if self.model.mode == "tileset":
+            self.tileset_area.action_redo()
 
     def confirm_presenter(self, text: str, yes: str) -> Presenter:
         """A yes / cancel question (its answer True or False)."""
@@ -1050,10 +1062,11 @@ class EditorPresenter(Presenter):
     def kind_not_here(self, verb: str) -> bool:
         """New, Copy, Delete or Export on a kind not moved yet: the native form's (True), or said, else False."""
         kind = self.target_kind()
-        if kind == "map" and self.map_area is not None:
+        if kind in AREA_KINDS:
             if verb == "Export":
                 return False
-            {"New": self.map_area.new_map, "Copy": self.map_area.copy_map, "Delete": self.map_area.delete_map}[verb]()
+            area = self.map_area if kind == "map" else self.tileset_area
+            getattr(area, f"{verb.lower()}_{kind}")()
             return True
         if kind in KIND_WORDS and self.native is not None:
             if verb == "Export":
@@ -1282,10 +1295,10 @@ class EditorPresenter(Presenter):
         self.touch()
 
     def action_export(self) -> None:
-        """Export (ctrl+e): a readable copy of the open fighter (the map-side kinds aren't here yet)."""
+        """Export (ctrl+e): a readable copy of the open fighter, map or tileset (the other kinds: the native's)."""
         if self.kind_not_here("Export"):
             return
-        found = PX.export_source(self.model)
+        found = PX.export_source(self.model) if self.target_kind() != "tile" else None
         if found is None:
             self.notify(PX.ONLY_FILES, WARNING)
             return
@@ -1319,8 +1332,11 @@ class EditorPresenter(Presenter):
             return
         if self.not_here is not None:
             return
-        if m.mode == "map" and self.map_area is not None:
+        if m.mode == "map":
             self.map_area.apply_json()
+            return
+        if m.mode == "tileset":
+            self.tileset_area.apply_json()
             return
         if m.mode == "action" and m.action is not None and m.owner is not None:
             if (new := self.json_object("an action")) is None:
@@ -1357,16 +1373,11 @@ class EditorPresenter(Presenter):
         m = self.model
         if self.native is not None:
             m.lint_hooks.update(self.native.lint_hooks())  # type: ignore[attr-defined]
-        elif self.map_area is not None:
-            m.lint_hooks["maps"] = self.map_area.problems
         if errs := m.blocking_errors():
             more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
             self.notify("Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, ERROR, 8)
             return
-        forget = self.native.forget_map if self.native is not None else None  # type: ignore[attr-defined]
-        if self.map_area is not None:
-            forget = self.map_area.forget
-        m.saving = SaveHooks(self.inherit, self.folders, forget)
+        m.saving = SaveHooks(self.inherit, self.folders, self.map_area.forget)
         saved = m.save()
         for text in self.folders.kept:
             self.notify(text, WARNING, 8)
@@ -1377,9 +1388,10 @@ class EditorPresenter(Presenter):
         for d in m.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         m.peer_cache.clear()
-        if self.map_area is not None:
-            self.map_area.saved_now()
-            self.map_area.changed()
+        self.map_area.saved_now()
+        m.refresh_tileset()  # the drawing tileset as saved
+        self.map_area.changed()
+        self.tileset_area.changed()
         if self.native is not None:
             self.native.saved()  # type: ignore[attr-defined]
         self.notify("Saved " + ", ".join(saved))
@@ -1503,7 +1515,8 @@ class EditorPresenter(Presenter):
         center = K.Column(self.tabs(), K.Static(self.help, id="help", style=HELP), id="center", style=CENTER)
         main = K.Row(left, center, self.right(), id="main", style=MAIN)
         focused = self.focused
-        map_help = self.map_area.help_of(focused) if focused and self.area_of(focused) is not None else None  # type: ignore[union-attr]
+        area = self.area_of(focused) if focused else None
+        map_help = area.help_of(focused) if area is not None else None  # type: ignore[arg-type]
         if map_help is not None:
             self.help = map_help
             center = K.Column(self.tabs_cached, K.Static(self.help, id="help", style=HELP), id="center", style=CENTER)
@@ -1559,8 +1572,7 @@ class EditorPresenter(Presenter):
 
     def target_kind(self) -> str:
         """What New, Copy and Delete act on (the model's; a tile while the native tileset form's list is focused)."""
-        tiles = self.native is not None and self.model.mode == "tileset" and self.native.tile_focus()  # type: ignore[attr-defined]
-        return self.model.target_kind(tile_focus=bool(tiles))
+        return self.model.target_kind(tile_focus=self.tileset_area.tile_focus())
 
     def form_id(self) -> str:
         """The id of the form the switcher shows."""
@@ -1568,12 +1580,12 @@ class EditorPresenter(Presenter):
             return f"form-{self.model.mode}"
         if self.not_here is not None:
             return "form-notyet"
-        if self.model.mode == "map" and self.map_area is not None:
-            return "form-map"
+        if self.model.mode in ("map", "tileset"):
+            return f"form-{self.model.mode}"
         modes = {"action": "form", "sheet": "form-sheet", "creature": "form-creature", "object": "form-object"}
         return modes.get(self.model.mode, "form")
 
-    def form(self) -> K.Component:
+    def form(self) -> K.Component:  # noqa: PLR0911  one return per kind of record
         """The open record's form."""
         if self.not_here is not None:
             return K.Native(id="form-notyet", name="not-here", text=self.not_here)
@@ -1592,8 +1604,10 @@ class EditorPresenter(Presenter):
             return K.Pane(id=f"form-{m.mode}", body=tuple(body), scroll=True, classes="", style=FORM_STYLE)
         if m.mode == "object" and m.object is not None:
             return self.object_form(m.object)
-        if m.mode == "map" and m.map is not None and self.map_area is not None:
+        if m.mode == "map" and m.map is not None:
             return self.map_area.view()
+        if m.mode == "tileset" and m.tileset_doc is not None:
+            return self.tileset_area.view()
         return K.Pane(id="form", body=(), scroll=True, classes="", style=FORM_STYLE)
 
     def object_form(self, doc: ObjectDoc) -> K.Pane:

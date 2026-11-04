@@ -140,10 +140,8 @@ FIELD_TIPS = {
 
 
 def drawing_tileset(model: object) -> dict:
-    """The tileset the map side draws with: the editor's own record of `dark` when it is valid, else its file."""
-    doc = next((d for d in getattr(model, "tilesets", []) if TILESET in (d.name, d.source.path.stem)), None)
-    ts = MP.live(doc.data) if doc is not None else None
-    return ts if ts is not None else T.load_tileset(TILESET)
+    """The tileset the map side draws with (the model's: --tiles or the theme's, its unsaved edits shown)."""
+    return model.drawing_tileset()  # type: ignore[attr-defined]
 
 
 class MapArea:
@@ -164,7 +162,11 @@ class MapArea:
         state.fitted = True
         state.redraw = ed.touch  # a key the map answers itself changes the view (the cursor, the window, a level)
         self.rows: list = []
-        self.tileset = drawing_tileset(ed.model)
+
+    @property
+    def tileset(self) -> dict:
+        """The tileset the painter, the palette and the summary draw with (the model's drawing tileset)."""
+        return drawing_tileset(self.model)
 
     # ------------------------------------------------------------------ the parts
 
@@ -212,7 +214,6 @@ class MapArea:
         self.ed.fields, self.ed.steps = {}, {}
         if id(doc) not in self.saved and not doc.source.dirty:
             self.saved[id(doc)] = copy.deepcopy(doc.data)
-        self.tileset = drawing_tileset(m)
         if self.glyph not in ([".", *self.legend()]):
             self.glyph = "."
         self.painter.anchor = self.tool = None
@@ -613,10 +614,8 @@ class MapArea:
         return t
 
     def problems(self, doc: MapDoc) -> tuple[list, list]:
-        """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
-        m = self.model
-        others = [d.data.get("name") for d in m.maps if d is not doc]  # type: ignore[attr-defined]
-        return B.lint_map(doc.data, others, [a for o in m.owners for a in o.actions], tileset=self.tileset)  # type: ignore[attr-defined]
+        """The map's lint (the model's: balance.lint_map() with the other maps and every action the editor holds)."""
+        return self.model.map_problems(doc)  # type: ignore[attr-defined]
 
     def changed(self) -> None:
         """The map's checks and its summary in the right column, its unsaved mark from what it holds."""

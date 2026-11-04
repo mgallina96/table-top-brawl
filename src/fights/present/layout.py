@@ -412,6 +412,8 @@ def _wrap(text: Text, width: int, *, wraps: bool) -> list[Text]:
             out.append(line)
             continue
         wrapped = line.wrap(WRAP_CONSOLE, width, overflow="fold", no_wrap=False)
+        for folded in wrapped[:-1]:  # Textual's Content.wrap() strips a folded line's end (a styled space too)
+            folded.rstrip()
         out.extend(wrapped or [Text("")])
     return out
 
