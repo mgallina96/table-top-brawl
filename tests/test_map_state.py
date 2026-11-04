@@ -191,10 +191,12 @@ def test_a_click_two_characters_a_cell(alley):
     s.pad = (4, 1)
     s.window.x0, s.window.y0 = 10, 0
     assert s.cell_at(9, 3) == (12, 2)
-    h.click_at(*h.map_cell("map", 9, 3))
+    for action in ("down", "up"):  # a click at that place on the map's text
+        h.map_mouse("map", action, 9, 3)
     assert events_of(p, EV.FighterClicked) == [EV.FighterClicked("map", (12, 2))]
     s.shade = {(12, 2)}
-    h.click_at(*h.map_cell("map", 9, 3))
+    for action in ("down", "up"):
+        h.map_mouse("map", action, 9, 3)
     assert events_of(p, EV.MapPicked) == [EV.MapPicked("map", (12, 2))] and s.cursor == (12, 2)
 
 
@@ -204,10 +206,9 @@ def test_the_wheel_with_shift(alley):
     h, p = harness(grid, window=(10, 6))
     s = p.state
     s.window.x0 = 0
-    x, y = h.map_cell("map", 2, 2)
-    h.wheel(x, y, 1, shift=True)
+    h.map_mouse("map", "wheel", 2, 2, direction=1, shift=True)
     assert s.window.x0 == MD.WHEEL and s.follow is False
-    h.wheel(x, y, 1)
+    h.map_mouse("map", "wheel", 2, 2, direction=1)
     assert s.window.y0 == MD.WHEEL
 
 
@@ -218,18 +219,18 @@ def test_hovering_a_cell(alley):
     s = p.state
     x0 = 2 * (7 - s.window.x0) + s.pad[0]
     y0 = 3 - s.window.y0 + s.pad[1]
-    h.mouse_move(*h.map_cell("map", x0, y0))
-    h.mouse_move(*h.map_cell("map", x0 + 1, y0))
-    h.mouse_move(*h.map_cell("map", x0 + 2, y0))
+    h.map_mouse("map", "move", x0, y0)
+    h.map_mouse("map", "move", x0 + 1, y0)
+    h.map_mouse("map", "move", x0 + 2, y0)
     assert events_of(p, EV.CellHovered) == [EV.CellHovered("map", (7, 3)), EV.CellHovered("map", (8, 3))]
     assert h.find("map").tooltip is not None
-    h.mouse_move(0, 0)  # off the map: the hovered cell and its tooltip go
+    h.map_mouse("map", "leave", 0, 0)  # off the map: the hovered cell and its tooltip go
     assert events_of(p, EV.CellHovered)[-1] == EV.CellHovered("map", None) and h.find("map").tooltip is None
 
 
 def screen_of(h: Harness, p: MapFixture, cell: tuple[int, int]) -> tuple[int, int]:
-    s = p.state
-    return h.map_cell("map", 2 * (cell[0] - s.window.x0) + s.pad[0], cell[1] - s.window.y0 + s.pad[1])
+    """The place on the map's text of map cell `cell`."""
+    return h.map_place("map", cell)
 
 
 def test_from_one_corner_to_the_other(alley):
@@ -238,8 +239,8 @@ def test_from_one_corner_to_the_other(alley):
     h, p = harness(grid)
     p.state.drags = True
     p.state.shade = {(2, 2), (5, 4)}
-    h.mouse_down(*screen_of(h, p, (2, 2)))
-    h.mouse_up(*screen_of(h, p, (5, 4)))
+    h.map_mouse("map", "down", *screen_of(h, p, (2, 2)))
+    h.map_mouse("map", "up", *screen_of(h, p, (5, 4)))
     assert events_of(p, EV.ZoneMarked) == [EV.ZoneMarked("map", (2, 2), (5, 4))]
     assert events_of(p, EV.MapPicked) == []
 
@@ -251,8 +252,8 @@ def test_a_press_and_release_in_place(alley):
     p.state.drags = True
     p.state.shade = {(3, 3)}
     at = screen_of(h, p, (3, 3))
-    h.mouse_down(*at)
-    h.mouse_up(*at)
+    h.map_mouse("map", "down", *at)
+    h.map_mouse("map", "up", *at)
     assert events_of(p, EV.MapPicked) == [EV.MapPicked("map", (3, 3))]
     assert events_of(p, EV.ZoneMarked) == []
 

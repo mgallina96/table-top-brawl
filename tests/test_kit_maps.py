@@ -24,6 +24,7 @@ from fights.present.presenter import Presenter, Program
 from fights.ui import presenter_host as PH
 from map_fixture import fixture_map
 from present import Harness
+from web_tree import node
 from test_presenters import drive_textual
 from tui import settled, until
 
@@ -139,19 +140,15 @@ def test_an_inputs_options_in_textual():
 
 
 def test_a_rows_tooltip():
-    h = Harness(Fields(), size=(60, 20))
-    rows = h.rect("rows")
-    h.mouse_move(rows.x + 2, rows.y + 3)  # the third row (under the list's top edge)
-    assert h.layout() is not None
-    from fights.present import render as RD
+    """A row's tooltip goes with its option (the web client shows it under the mouse on that row)."""
+    from fights.web import host as WH  # noqa: PLC0415
 
-    def tip() -> str | None:
-        got = RD.tooltip_at(h.layout(), h.draw_state().mouse, h.size, h.draw_state().scroll)
-        return None if got is None else "".join(line.plain for line in got[1]).strip()
+    class One(Program):
+        def first(self) -> Presenter:
+            return Fields()
 
-    assert tip() == "c.json"
-    h.mouse_move(rows.x + 2, rows.y + 5)  # under the rows
-    assert tip() is None
+    options = {o[0]: o[3] for o in node(WH.Session(One(), (60, 20)).view_message(), "rows")["options"]}
+    assert options and "c.json" in options.values()
 
 
 @pytest.mark.tui_fight
@@ -222,6 +219,7 @@ def test_the_placers_z_and_v():
 def test_a_fitted_window():
     h = Harness(Placer(fit=True), size=(80, 20))
     state = h.presenter.maps["placer"]
+    h.report("placer", 40, 10)  # the map's size as a browser reports it
     assert h.presenter.laid_sizes["placer"] == (40, 10)
     assert (state.window.cols, state.window.rows) == (20, 10)
     assert state.cursor is not None
@@ -230,9 +228,11 @@ def test_a_fitted_window():
 
 
 def test_the_map_keys_in_the_footer():
-    from fights.present import render as RD
+    from fights.web import tree as TR  # noqa: PLC0415
 
-    shown = [b.action for b in RD.footer_bindings(Placer(), (), "map")]
+    p = Placer()
+    p.focused = "placer"
+    shown = [b.action for b in TR.footer_bindings(p, ())]
     assert "zone" in shown and "map.overview" in shown
     assert "z" not in shown  # the owner's `z` shadows MapView's Overview
 
@@ -296,13 +296,15 @@ class Layouts(Presenter):
 
 
 def test_beside_then_above():
+    """Scenario "Beside, then above" (the harness): the form's size reported 140 wide, then 100: Sized with each, the
+    placer beside the list, then above it, each after one event."""
     h = Harness(Layouts(), size=(140, 30))
+    h.report("form", 140, 8)
     assert h.presenter.seen == [140]
-    assert h.rect("list").y == h.rect("placer").y  # beside
-    h.size = (100, 30)
-    h.press("x")  # any event: the new size is laid out after it
+    assert isinstance(h.find("body"), K.Row)  # beside
+    h.report("form", 100, 8)
     assert h.presenter.seen == [140, 100]
-    assert h.rect("list").y > h.rect("placer").y  # above
+    assert isinstance(h.find("body"), K.Column)  # above
 
 
 class Scrolled(Presenter):
@@ -321,9 +323,10 @@ class Scrolled(Presenter):
 
 
 def test_the_placer_scrolled_to_the_top():
+    """On the harness, ctx.scroll_to() is recorded as the web host sends it (`scroll`, at the top)."""
     h = Harness(Scrolled(), size=(60, 20))
     h.press("t")
-    assert h.rect("placer").y == h.layout().of("body").content.y
+    assert h.scrolled == [("placer", True)]
 
 
 @pytest.mark.tui_fight

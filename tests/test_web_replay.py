@@ -1,4 +1,4 @@
-"""The web replay viewer (web-replay spec): the replay program on the web host, the server and protocol v1, the client.
+"""The web replay viewer (web-replay spec): the replay program on the web host, the server and protocol v2, the client.
 
 Every test plays on the fixture fight of tests/web_fight.py (Dogs in the Alley, four entries) in tmp_path. The browser
 test carries `web` and is skipped when no Chromium starts (tests/web_browser.py).
@@ -29,6 +29,7 @@ from fights.web import server as SV
 from fights.web import spans as SP
 from tui import start
 from web_fight import ENTRIES, dogs_fight
+from web_tree import node, ops_of, words
 
 SIZE = (160, 45)
 
@@ -51,12 +52,12 @@ def session(data: RP.ReplayData, entry: int | None = None, size: tuple[int, int]
     return s
 
 
-def regions(msg: dict) -> dict[str, dict]:
-    return {r["id"]: r for r in msg["regions"]}
+def header(msg: dict) -> dict:
+    return next(n for n in msg["screens"][-1]["root"]["c"] if n["k"] == "Header")
 
 
 def header_text(msg: dict) -> str:
-    return "".join(H.region_text(regions(msg)["header"]))
+    return words(header(msg))
 
 
 def viewer(data: RP.ReplayData, token: str | None = None) -> SV.Server:
@@ -101,8 +102,8 @@ def test_the_same_roster_as_the_fight_screen(folder, tmp_path, monkeypatch):
     roster = K.find(s.presenter.view(), "sidetext")
     assert SP.spans(roster.text) == SP.spans(shown)
     assert "▶" in shown.plain  # someone's turn: the actor's mark is part of what matched
-    lines = H.region_text(regions(s.view_message())["side"])
-    assert shown.plain.split("\n")[0].rstrip() in lines[1]
+    sent = words(node(s.view_message(), "sidetext")).split("\n")
+    assert shown.plain.split("\n")[0].rstrip() in sent[0]
 
 
 def test_the_map_cell_by_cell(data):
@@ -128,11 +129,11 @@ def test_the_map_cell_by_cell(data):
             window=win,
             tileset="dark",
         )
-    region = regions(view)["map"]
-    assert region["map"]["cells"] == SP.cells(text)
-    assert region["map"]["frame"][1] == sizes["window"][1]
-    assert len(region["map"]["cells"]) == win.rows and all(len(row) == win.cols for row in region["map"]["cells"])
-    assert region["box"][3] == sizes["map"] and region["exact"] == 1
+    cells = node(view, "mapcells")
+    assert cells["cells"] == SP.cells(text)
+    assert cells["style"]["height"] == str(sizes["window"][1])
+    assert len(cells["cells"]) == win.rows and all(len(row) == win.cols for row in cells["cells"])
+    assert node(view, "map")["style"]["height"] == str(sizes["map"])
 
 
 def test_back_and_forth(data):
@@ -146,37 +147,30 @@ def test_back_and_forth(data):
         fresh = session(data, entry).view_message()
         assert f"entry {entry} of {ENTRIES}" in header_text(fresh)
         held = H.apply(held, patch)
-        assert regions(held) == regions(fresh)
+        assert held["screens"] == fresh["screens"]
 
 
 def test_stepping_stops_at_the_ends(data):
     s = session(data)
     s.view_message()
-    assert s.handle({"type": "key", "key": "right"}) == {
-        "type": "patch",
-        "rows": [],
-        "regions": [],
-        "remove": [],
-        "cells": {"map": []},
-    }
+    assert s.handle({"type": "key", "key": "right"})["ops"] == []
     s.handle({"type": "key", "key": "home"})
-    patch = s.handle({"type": "key", "key": "left"})
-    assert patch["rows"] == [] and patch["regions"] == []
+    assert s.handle({"type": "key", "key": "left"})["ops"] == []
 
 
 def test_only_what_changed(data):
     """Scenario "Only what changed": ← takes back Aida's one-cell move; the patch's map part is the cells that changed
     (her two cells and the shading round them), not the whole map."""
     s = session(data)
-    before = regions(s.view_message())["map"]["map"]["cells"]
+    before = node(s.view_message(), "mapcells")["cells"]
     aida_now = next(R.position(c) for c in data.states[-1].scene() if c["name"] == "Aida Grassi")
     aida_then = next(R.position(c) for c in data.states[-2].scene() if c["name"] == "Aida Grassi")
     assert abs(aida_now[0] - aida_then[0]) + abs(aida_now[1] - aida_then[1]) == 1
     patch = s.handle({"type": "key", "key": "left"})
-    after = regions(s.view_message())["map"]["map"]["cells"]
-    assert "map" not in {r["id"] for r in patch["regions"]}
+    after = node(s.resend(), "mapcells")["cells"]
+    assert [op["op"] for op in ops_of(patch, "mapcells")] == ["cells"]
     differ = {(x, y) for y, row in enumerate(after) for x, cell in enumerate(row) if before[y][x] != cell}
-    assert {(x, y) for x, y, *_ in patch["cells"]["map"]} == differ
+    assert {(x, y) for x, y, *_ in ops_of(patch, "mapcells")[0]["cells"]} == differ
     win = s.presenter.window(s.presenter.actor(data.states[-2].scene()))
     assert {win.from_cell(aida_now), win.from_cell(aida_then)} <= differ
     total = sum(len(row) for row in after)
@@ -202,7 +196,7 @@ def test_read_only(folder, data):
     assert files_of(folder) == before
 
 
-# =========================================================================== the server and protocol v1
+# =========================================================================== the server and protocol v2
 
 
 def test_serving_a_fight(folder, monkeypatch, capsys):
@@ -256,21 +250,21 @@ def test_lan_binds_everywhere_with_a_token(folder, monkeypatch, capsys):
 
 
 def test_laid_out_for_the_window(data):
-    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose regions are screen_layout()'s."""
+    """Scenario "Laid out for the window": a resize to 160x45 gets a whole view whose panes have screen_layout()'s
+    sizes."""
     with TestClient(viewer(data).app()) as client, client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello", "cols": 120, "rows": 40})
         assert ws.receive_json()["version"] == H.PROTOCOL
         ws.send_json({"type": "resize", "cols": 160, "rows": 45})
         view = ws.receive_json()
     sizes = screen_layout(160, 45, pane=True, grid_h=data.states[-1].defs.grid["h"], rulers=False)
-    shown = regions(view)
     assert view["type"] == "view" and view["size"] == [160, 45]
-    assert shown["side"]["box"] == [0, 1, sizes["side"], sizes["main"]]
-    assert shown["map"]["box"] == [sizes["side"], 1, 160 - sizes["side"], sizes["map"]]
-    assert shown["map"]["map"]["frame"][1] == sizes["window"][1]
-    assert shown["log"]["box"] == [0, 1 + sizes["main"], 160, sizes["log"]]
-    assert shown["turn"]["box"][2] == sizes["turn"]
-    assert shown["header"]["box"] == [0, 0, 160, 1] and shown["footer"]["box"] == [0, 44, 160, 1]
+    assert node(view, "side")["style"]["width"] == str(sizes["side"])
+    assert node(view, "side")["style"]["height"] == str(sizes["main"])
+    assert node(view, "map")["style"]["height"] == str(sizes["map"])
+    assert node(view, "mapcells")["style"]["height"] == str(sizes["window"][1])
+    assert node(view, "log")["style"]["height"] == str(sizes["log"])
+    assert node(view, "turn")["style"]["width"] == str(sizes["turn"])
 
 
 def test_a_message_it_doesnt_know(data):
@@ -361,7 +355,8 @@ def test_the_theme_is_textuals():
     written = json.loads(TH.JSON_PATH.read_text(encoding="utf-8"))
     assert written["tokens"] == TH.tokens()
     assert written["variables"] == TH.all_variables()  # what the renderer draws the widgets with
-    assert TH.CSS_PATH.read_text(encoding="utf-8") == TH.css(TH.tokens())
+    assert TH.CSS_PATH.read_text(encoding="utf-8") == TH.css(TH.all_variables())
+    assert TH.CLIENT_JSON.read_text(encoding="utf-8") == TH.client_json(TH.all_variables())  # style.ts composes with it
 
 
 def sources_hash(src: Path) -> str:
@@ -403,15 +398,58 @@ def chromium():
 
 @pytest.mark.web
 def test_a_key_in_the_browser(chromium, data):
-    """Scenario "A key in the browser": ArrowLeft in Chromium, and the next paint's header reads "entry 3 of 4"."""
+    """Scenario "A key in the browser": ArrowLeft in Chromium, and the header's element reads "entry 3 of 4"."""
     from web_browser import serving
 
     with serving(viewer(data).app()) as url:
         page = chromium.new_page(viewport={"width": 1600, "height": 900})
         page.goto(url)
         page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
-        assert f"entry {ENTRIES} of {ENTRIES}" in page.inner_text("[data-region=header]")
-        assert page.locator("canvas[data-map=map]").count() == 1
+        assert f"entry {ENTRIES} of {ENTRIES}" in page.inner_text(".k-header")
+        assert page.locator("[data-id=map] canvas[data-map=mapcells]").count() == 1
         page.keyboard.press("ArrowLeft")
-        page.wait_for_function("window.__fights.keys.length >= 1", timeout=15000)
-        assert f"entry {ENTRIES - 1} of {ENTRIES}" in page.inner_text("[data-region=header]")
+        page.wait_for_function(f"document.querySelector('.k-header').innerText.includes('entry {ENTRIES - 1} of')")
+        assert f"entry {ENTRIES - 1} of {ENTRIES}" in page.inner_text(".k-header")
+
+
+@pytest.mark.web
+def test_twelve_of_twenty_in_the_browser(chromium, data):
+    """Scenario "Twelve of twenty": a fighter at 12 of 20 HP in the viewer's roster: the bar's element reads "12/20"
+    centred as meter() makes it, the filled part's span bold, with `font-variant-ligatures: none`."""
+    from rich.text import Text
+
+    from fights.present.presenter import Presenter, Program
+    from fights.ui.fight.roster import METER_W, meter
+    from web_browser import serving
+
+    bar = meter(12, 20, ["#d84a4a", "#d8a84a", "#4ad86a"])
+
+    class Roster(Presenter):
+        def view(self) -> K.Root:
+            pane = K.Pane(
+                title="Fighters",
+                body=(K.Static(Text("HP ").append_text(bar), id="rostertext", classes="exact"),),
+                id="roster",
+                style={"width": "30", "height": "3"},
+            )
+            return K.Root(pane)
+
+    class One(Program):
+        def first(self) -> Presenter:
+            return Roster()
+
+    with serving(SV.Server(One).app()) as url:
+        page = chromium.new_page(viewport={"width": 800, "height": 300})
+        page.goto(url)
+        page.wait_for_selector("[data-id=rostertext] .ln")
+        got = page.evaluate("""() => {
+            const el = document.querySelector('[data-id=rostertext]');
+            const spans = [...el.querySelectorAll('.ln span')];
+            return {text: el.innerText, liga: getComputedStyle(el).fontVariantLigatures,
+                    spans: spans.map(s => [s.textContent, getComputedStyle(s).fontWeight])};
+        }""")
+    assert got["text"].startswith("HP " + "12/20".center(METER_W).rstrip())
+    assert got["liga"] == "none"
+    filled = round(12 / 20 * METER_W)
+    chars = [(ch, w) for text, w in got["spans"] for ch in text][3 : 3 + METER_W]
+    assert all(w == "700" for _, w in chars[:filled]) and all(w == "400" for _, w in chars[filled:])

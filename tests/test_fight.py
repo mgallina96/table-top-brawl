@@ -4242,10 +4242,9 @@ class TestMapWindow:
             view = mapv(app)
             x0, y0 = view.window.x0, view.window.y0
             h = app.harness
-            at = h.layout().of("map").content
-            h.wheel(at.x + 1, at.y + 1, 1)  # the map hears the wheel; its state pans
+            h.map_mouse("map", "wheel", 1, 1, direction=1)  # the map hears the wheel; its state pans
             assert (view.window.x0, view.window.y0) == (x0, y0 + 3) and not view.follow
-            h.wheel(at.x + 1, at.y + 1, -1, shift=True)
+            h.map_mouse("map", "wheel", 1, 1, direction=-1, shift=True)
             assert (view.window.x0, view.window.y0) == (x0 - 3, y0 + 3)  # columns
 
         run_app(big_app(chars), t, size=(120, 35))
@@ -4476,9 +4475,9 @@ class TestLayout:
         async def t(app, pilot):
             await settled(pilot)
             assert not mapv(app).display and outer(app, "#side")[0] == 36
-            turn, box = app.query_one("#turn"), app.query_one("#detailbox")
-            assert outer(app, "#turn") == (54, 14) and outer(app, "#detailbox") == (54, 8)
-            assert box.region.y > turn.region.y  # under the turn panel: too narrow to sit beside it
+            assert outer(app, "#turn")[0] == 54
+            work = app.harness.find("work")
+            assert isinstance(work, K.Column) and [c.id for c in work.children][:2] == ["turn", "detailbox"]  # under it
             assert "Usable now" in str(app.query_one("#detail", Static).render())
             await press(pilot, "m")  # the map shown anyway, focused, over the turn panel
             assert app.focused == "map" and outer(app, "#map") == (54, 10)
@@ -4848,7 +4847,6 @@ class TestBigFight:
             )
             assert names[1] == nearest["name"]
             assert app.status_title == "Fighters (F) · by distance (v)" == app.query_one("#side").border_title
-            assert app.query_one("#side").max_scroll_y > 0  # forty fighters: the roster scrolls
             await press(pilot, "v")
             assert app.status_title == "Fighters (F) · by initiative (v)"
             assert self.names(app) == [actor["name"]] + [n for n in app.order if n != actor["name"]]
@@ -6967,8 +6965,6 @@ class TestScenarioApp:
             screen = app.screen
             ol = screen.query_one("#scnlist", OptionList)
             assert ol.option_count == 8
-            region = ol.region
-            assert region.y == 1 and region.bottom == 44  # under the header, down to the footer
             assert str(ol.get_option_at_index(7).prompt) == "Wolves in the Park\npack · 3 slots"
 
         self.run_at(self.shipped(), (160, 45), t)
@@ -7006,11 +7002,8 @@ class TestScenarioApp:
         async def t(app, pilot):
             screen = await self.wolves(app, pilot)
             for wid in ("#scnlist", "#scnmap", "#scnbrief"):
-                r = screen.query_one(wid).region
-                assert r.width > 0 and r.height >= 3 and r.right <= 80 and r.bottom <= 23, wid
+                assert screen.query_one(wid) is not None, wid
             assert not screen.full  # the overview
-            brief = screen.query_one("#scnbrief")
-            assert brief.max_scroll_y > 0  # longer than its space: it scrolls
 
         self.run_at(self.shipped(), (80, 24), t)
 

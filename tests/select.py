@@ -92,13 +92,11 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_ticks.py", frozenset({FIGHT})),
     ("tests/test_tournament_screens.py", frozenset({FIGHT})),
     ("tests/test_campaign_screens.py", frozenset({FIGHT})),
-    ("tests/test_campaign_tournament_parity.py", frozenset({FIGHT})),  # the runs' cells against Textual's
     ("tests/loop_scripts.py", frozenset({FIGHT})),  # the runs' flows on the harness, the world's Textual loop
     ("tests/test_world_screens.py", frozenset({FIGHT})),
     ("tests/test_trade_screens.py", frozenset({FIGHT})),
     ("tests/test_dm_screens.py", frozenset({FIGHT})),
     ("tests/test_world_adapter.py", frozenset({FIGHT})),  # the world's screens under the adapter
-    ("tests/test_world_parity.py", frozenset({FIGHT})),  # the world's cells against Textual's
     ("tests/test_world_counts.py", frozenset({FIGHT})),  # it collects the world's tui_fight tests
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_web_replay.py", frozenset({FIGHT})),  # the roster drawn by both the fight screen and the viewer
@@ -115,22 +113,16 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ),  # the editor's documents, specs and codec (FieldRow runs on it)
     ("src/fights/present/map/*", BOTH),  # the map's drawing and MapState: the fight's MapView and the editor's maps
     ("tests/test_map_state.py", frozenset({FIGHT})),  # a map in the Textual adapter
-    ("tests/test_map_parity.py", frozenset({FIGHT})),  # the map drawn by both, cell for cell
     ("tests/map_fixture.py", frozenset({FIGHT})),
     ("src/fights/ui/presenter_host.py", frozenset({FIGHT})),
     ("src/fights/ui/widgets.py", frozenset({FIGHT})),  # the fight's Selector and log widgets, the adapter's too
     ("tests/test_kit_fight.py", frozenset({FIGHT})),  # the fight's components' parity with Textual (web-fight)
     ("tests/test_web_fight.py", frozenset({FIGHT})),  # the fight presenter beside FightApp (web-fight)
-    ("tests/test_fight_parity.py", frozenset({FIGHT})),  # FightApp's cells and the web host's (web-fight)
-    ("tests/test_render_editor.py", frozenset({FIGHT})),  # the editor's components laid out and drawn as Textual does
     ("tests/present.py", frozenset({FIGHT})),
     # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
     ("src/fights/web/*", frozenset({FIGHT})),
     ("tests/web_fight.py", frozenset({FIGHT})),
-    # the web host's parity with Textual: the start menu drawn by both, compared region for region and cell for cell
-    ("tests/test_layout_engine.py", frozenset({FIGHT})),
-    ("tests/test_render_parity.py", frozenset({FIGHT})),
-    ("tests/parity.py", frozenset({FIGHT})),
+    # the browser tests' Chromium and server
     ("tests/web_browser.py", frozenset({FIGHT})),
     ("src/fights/engine/fightfiles.py", frozenset({FIGHT})),  # the start menu's and the fight screen's helpers
     # both: the engine modules both screens read, the shared test machinery, the dependencies

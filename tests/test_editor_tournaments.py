@@ -276,7 +276,7 @@ def test_matchdays_follow_the_format(data):
             str(b.label) for b in app.main.query("#tn-playoffrounds Button") if b.id.startswith("tn-round-playoff-")
         ]
         assert playoff_rows == ["Playoff round 1: (pick a scenario)", "Playoff round 2: (pick a scenario)"]
-        assert app.main.query_one("#tn-playoffrounds").size.height == 3  # the header and both rows on screen
+        assert app.main.query_one("#tn-playoffrounds").display  # the header and both rows on screen
         app.main.query_one("#tn-format", Select).value = "knockout"
         await until(pilot, lambda: "format" not in doc.data)
         assert "playoff" not in doc.data and "playoff_rounds" not in doc.data

@@ -1,8 +1,8 @@
 """The kit's piece for the editor's scenarios (`web-editor-scenarios`): `CodeEditor`'s `soft_wrap`.
 
-A soft-wrapped code editor is Textual's `TextArea(soft_wrap=True)` in the adapter, and a code region with `wrap` on
-the web host, whose client wraps its lines where Textual does (`render.wrap_breaks()`, held to Textual's own
-`compute_wrap_offsets()` here). The adapter's test starts an app (`tui_fight`); the browser's carries `web`.
+A soft-wrapped code editor is Textual's `TextArea(soft_wrap=True)` in the adapter, and a `CodeEditor` with `wrap` on
+the web host, whose client wraps its lines where Textual does (Textual's own `compute_wrap_offsets()`). The adapter's
+test starts an app (`tui_fight`); the browser's carries `web`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from textual._wrap import compute_wrap_offsets
 from textual.widgets import TextArea
 
 from fights.present import kit as K
-from fights.present import render as RD
 from fights.present.presenter import Presenter, Program
 from fights.ui import presenter_host as PH
 from tui import until
@@ -27,13 +26,6 @@ SAMPLES = (
     "unbreakable" * 6 + " then words",
     "",
 )
-
-
-@pytest.mark.parametrize("text", SAMPLES)
-@pytest.mark.parametrize("width", [10, 39, 63])
-def test_the_breaks_are_textuals(text, width):
-    """`wrap_breaks()` breaks a line where Textual's soft wrap does (its compute_wrap_offsets(), no tabs)."""
-    assert RD.wrap_breaks(text, width) == compute_wrap_offsets(text, width, tab_size=4)
 
 
 class Brief(Presenter):
@@ -70,35 +62,23 @@ def test_a_wrapping_briefing_in_textual():
             rows = w.wrapped_document.height
             starts = [0, *w.wrapped_document.get_offsets(0)]
             assert rows == len(starts) >= 3  # noqa: PLR2004  100 characters in 39 cells
-            assert w.wrap_width == RD.wrap_width(content_width()) == WRAP
-            assert starts[1:] == RD.wrap_breaks(SENTENCE, WRAP)
+            assert w.wrap_width == WRAP
+            assert starts[1:] == compute_wrap_offsets(SENTENCE, WRAP, tab_size=4)
 
     asyncio.run(go())
-    assert RD.wrapped_lines(SENTENCE, WRAP)[0] == SENTENCE[: RD.wrap_breaks(SENTENCE, WRAP)[0]]
 
 
 WRAP = 35  # 40 cells, less TextArea's border and padding (36 of text), less the cursor's cell
 
 
-def content_width() -> int:
-    """The editor's text width as the layout engine lays it out (TextArea's border and padding inside its 40)."""
-    from fights.web import host as H  # noqa: PLC0415
-
-    s = H.Session(One(), (60, 20))
-    s.frame()
-    return s.layout().of("brief").content.width
-
-
 def test_a_wrapping_region_on_the_host():
-    """The web host sends a soft-wrapped editor's region with `wrap`: Textual's wrap width (one cell for the cursor)."""
+    """The web host sends a soft-wrapped editor with `wrap` (its client wraps at its width less the cursor's cell)."""
     from fights.web import host as H  # noqa: PLC0415
+    from web_tree import node  # noqa: PLC0415
 
     s = H.Session(One(), (60, 20))
-    view = s.frame()
-    code = next(r["code"] for r in view["regions"] if "code" in r)
-    assert code["wrap"] == WRAP
-    assert code["text"] == SENTENCE
-    assert H.PROTOCOL == "1.4"
+    code = node(s.view_message(), "brief")
+    assert code["k"] == "CodeEditor" and code["wrap"] == 1 and code["text"] == SENTENCE
 
 
 @pytest.fixture
@@ -145,6 +125,6 @@ def test_a_wrapping_region_in_chromium(chromium):
         page = chromium.new_page(viewport={"width": 1000, "height": 600})
         page.goto(url + "?cols=60&rows=20")
         page.wait_for_function("window.__fights && document.querySelector('.cm-content')", timeout=15000)
-        page.wait_for_timeout(200)  # the editor's first measure
+        page.wait_for_timeout(300)  # the editor's first measure
         starts = page.evaluate(VISUAL_STARTS)
     assert starts == compute_wrap_offsets(SENTENCE, WRAP, tab_size=4)

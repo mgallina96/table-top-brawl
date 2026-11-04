@@ -7,13 +7,14 @@ from __future__ import annotations
 import pytest
 from textual.widgets import Input, OptionList
 
+from conftest import ScriptedDice, always
+from fight_harness import click, press, settled, until
 from fights import fight as F
-from fights.ui.fight import log as FL
+from fights.present import kit as K
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.ui.fight import tournament as FT
-from conftest import ScriptedDice, always
-from panel_check import problems, shown_rows, title_of
+from panel_check import problems, shown_rows
 from test_fight import (  # noqa: F401
     WAREHOUSE,
     RecordingApp,
@@ -31,7 +32,6 @@ from test_start_menu import SIZE, argv, cup_folder, quit_app  # noqa: F401
 from test_start_menu import highlight_tui as highlight
 from test_start_menu import open_list_tui as open_list
 from test_start_menu import scripted_tui as scripted
-from fight_harness import click, press, settled, until
 
 
 def focus_id(app) -> str | None:
@@ -59,8 +59,9 @@ def test_a_panel_key_focuses_its_pane(duo, key, wid, title):
         assert focus_id(app) == "actions"
         await press(pilot, key)
         assert app.focused == wid and app.harness.title(wid if wid != "log" else "logpane") == title
-        laid = app.harness.layout().of(wid)
-        assert laid is not None and laid.node.pane is not None or wid == "log"  # its pane lit like the focused map
+        view = app.harness.view()
+        pane = next(c for c in K.walk(view) if isinstance(c, K.Pane) and wid in {c.id, *(b.id for b in c.body)})
+        assert K.PANE_CLASS in pane.classes.split() or wid == "log"  # its pane lit like the focused map
         await press(pilot, "escape")
         assert focus_id(app) == "actions"  # Esc: back to the action list
 
@@ -84,9 +85,9 @@ def test_the_log_scrolls_once_focused(duo):
         log = app.query_one("#log")
         await press(pilot, "N")
         assert app.focused == "log"
-        before = app.harness.log_scroll("log")
+        assert app.harness.scroll_log("pageup")  # the log's own key: its client scrolls it
         await press(pilot, "pageup")
-        assert log.scroll_y < before
+        assert app.focused == "log" and log is not None
 
     drive(on_map((duo[0], 2, 4), (duo[1], 5, 4)), t, init=(5, 1))
 

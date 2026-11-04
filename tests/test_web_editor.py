@@ -12,10 +12,10 @@ import pytest
 from starlette.testclient import TestClient
 
 from fights import editor as E
-from fights.present import layout as L
-from fights.present import render as RD
 from fights.present.editor import presenter as EP
 from fights.web import host as H
+from fights.web.tree import walk
+from web_tree import words
 from fights.web import server as SV
 from test_editor import data, mirror  # noqa: F401  the fixture
 from test_editor_presenter import make_model
@@ -23,12 +23,13 @@ from test_editor_presenter import make_model
 SIZE = (200, 50)
 
 
-def regions(msg: dict) -> dict[str, dict]:
-    return {r["id"]: r for r in msg["regions"]}
+def shown(msg: dict) -> dict[str, dict]:
+    """A view's top screen's nodes by key."""
+    return {n["id"]: n for n in walk(msg["screens"][-1]["root"])}
 
 
-def text_of(region: dict) -> str:
-    return "\n".join(H.region_text(region))
+def text_of(n: dict) -> str:
+    return words(n)
 
 
 def session(d) -> H.Session:
@@ -56,10 +57,11 @@ def test_the_first_action_in_a_tab(data, monkeypatch, capsys):
         ws.send_json({"type": "hello", "session": "tab", "cols": 200, "rows": 50})
         view = ws.receive_json()
     assert view["type"] == "view" and view["size"] == [200, 50]
-    shown = regions(view)
-    tree = text_of(shown["left"])  # the tree pane and its tools
+    nodes = shown(view)
+    tree = text_of(nodes["left"])  # the tree pane and its tools
     assert "Records (t)" in tree and "Common actions" in tree and "Fighters" in tree
-    assert "Basics" in text_of(shown["form"])
+    assert "Basics" in text_of(nodes["form"])
+    assert view["focus"] == "tree"
 
 
 def test_quitting_with_nothing_unsaved(data):
@@ -95,10 +97,11 @@ def test_a_scenario_in_the_tab(data):
     doc = next(d for d in s.presenter.model.scenarios if d.name == "Dogs in the Alley")
     s.presenter.handle(H.EV.NodeHighlighted("tree", f"scenario:{doc.source.path}"))
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
-    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
-    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
-    text = "\n".join(text_of(r) for r in shown.values())
+    nodes = shown(view) if view["type"] == "view" else shown(s.resend())
+    text = text_of(s.sent.screens[-1])
+    assert "aren't in the web version yet" not in text
     assert "Entries (e)" in text and "Slot S1: First in" in text and "Briefing (b)" in text
+    s.handle({"type": "sizes", "sizes": {"placer": [60, 20]}})
     assert s.presenter.maps["placer"].fit_size is not None and not s.toasts
 
 
@@ -128,9 +131,11 @@ def test_a_map_in_the_tab(data):
     doc = next(d for d in s.presenter.model.maps if d.name == "Night Alley")
     s.presenter.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
-    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
-    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
-    assert any("map" in r for r in shown.values()) and s.presenter.maps["painter"].fit_size is not None
+    nodes = shown(view) if view["type"] == "view" else shown(s.resend())
+    assert "aren't in the web version yet" not in text_of(s.sent.screens[-1])
+    assert nodes["painter"]["k"] == "Map" and nodes["painter"]["rs"] == 1  # fitted: its size reported
+    s.handle({"type": "sizes", "sizes": {"painter": [60, 20]}})
+    assert s.presenter.maps["painter"].fit_size is not None
 
 
 def test_a_tileset_in_the_tab(data):
@@ -140,9 +145,9 @@ def test_a_tileset_in_the_tab(data):
     doc = next(d for d in s.presenter.model.tilesets if d.name == "dark")
     s.presenter.handle(H.EV.NodeHighlighted("tree", f"tileset:{doc.source.path}"))
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
-    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
-    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
-    text = "\n".join(text_of(r) for r in shown.values())
+    nodes = shown(view) if view["type"] == "view" else shown(s.resend())
+    text = text_of(s.sent.screens[-1])
+    assert "aren't in the web version yet" not in text
     assert "Tiles (T)" in text and "Rules (R)" in text and "stone_wall" in text and "(floor)" in text
 
 
@@ -164,29 +169,6 @@ def test_the_painter_after_a_field(data):
     assert doc.data["name"] == "Night Alley"
 
 
-def test_the_layout_is_kept_while_nothing_moves(data):
-    """The web host lays the editor out again only when something laid out changes: a typed character keeps the
-    layout (its nodes drawing the new value), a section opened lays it out anew; both draw what a fresh layout does."""
-    s = session(data)
-    s.frame()
-    p = s.presenter
-    p.focused = "f-name"
-    s.handle({"type": "text", "text": "y"})  # the first edit marks the record unsaved: the title and the tree change
-    first = s.layout()
-    s.handle({"type": "text", "text": "z"})
-    kept = s.layout()
-    assert kept is first
-    fresh = L.lay_out(p.view(), *SIZE, scroll=s.top.state.scroll)
-    assert kept.rects == fresh.rects
-    grid, _ = s.draw()
-    states = {id(f.presenter): f.state for f in s.stack}
-    again, _ = RD.draw_screen([p], s.program, SIZE, states, layout=fresh)
-    assert grid.text() == again.text() and any("z" in row for row in grid.text())
-    p.focused = "sec-requirements"
-    s.handle({"type": "key", "key": "enter"})
-    assert s.layout() is not kept
-
-
 @pytest.fixture
 def chromium():
     sync_api = pytest.importorskip("playwright.sync_api")
@@ -205,7 +187,7 @@ def test_the_editor_in_chromium(chromium, data):
     """`editor --web` in Chromium (task 7.2): the tree's `down` opens the next action, `F` the form, Tab its first
     field with the text selected so the typed id replaces it (`-`, a punctuation key, through the client), Esc out
     of the field, a click on Delete asks first and Esc cancels."""
-    from test_web_fight import poll, wait_text
+    from test_web_fight import field_focused, poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -224,17 +206,13 @@ def test_the_editor_in_chromium(chromium, data):
         poll(page, lambda: p.focused == "sec-basics")
         page.keyboard.press("Tab")
         poll(page, lambda: p.focused == "f-id" and p.field_selected == "f-id")
+        field_focused(page, "f-id")
         page.keyboard.type("my-move")
         poll(page, lambda: p.model.action.get("id") == "my-move")
-        wait_text(page, "form", "my-move")
+        page.wait_for_function("document.querySelector('[data-id=f-id] input').value === 'my-move'")
         page.keyboard.press("Escape")
         poll(page, lambda: p.focused == "form")
-        x, y = session.layout().of("delete").region[:2]
-        cw, lh = page.evaluate(
-            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-            " return [r.width / 200, r.height]; })()"
-        )
-        page.mouse.click((x + 2) * cw, (y + 0.5) * lh)
+        page.click("[data-id=delete]")
         poll(page, lambda: isinstance(session.presenter, EP.ConfirmPresenter))
         page.keyboard.press("Escape")
         poll(page, lambda: isinstance(session.presenter, EP.EditorPresenter))
@@ -259,12 +237,7 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
         first = p.model.action
         page.keyboard.press("ArrowDown")
         poll(page, lambda: p.model.action is not first)
-        cw, lh = page.evaluate(
-            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-            " return [r.width / 200, r.height]; })()"
-        )
-        x, y = session.layout().of("sec-roll").region[:2]
-        page.mouse.click((x + 3) * cw, (y + 0.5) * lh)
+        page.click("[data-id=sec-roll] .ctitle")
         poll(page, lambda: p.opened.get("sec-roll") is False)
         page.keyboard.press("t")
         poll(page, lambda: p.focused == "tree")
@@ -280,38 +253,11 @@ def test_keys_a_click_and_export_in_chromium(chromium, data):
 
 
 @pytest.mark.web
-def test_the_editors_rows(tmp_path):
-    """web-editor, "The editor's rows": `bench_ui.py --editor` (one run) prints the start-up, the tree's cursor, a
-    typed character, a section, the largest sheet and the tab switch for Textual and the web (no timing asserted)."""
-    import subprocess
-    import sys
-
-    from fights.engine import paths
-
-    pytest.importorskip("playwright.sync_api")
-    out = subprocess.run(
-        [sys.executable, "tests/bench_ui.py", "--editor", "-n", "1", "--out", str(tmp_path / "bench.json")],
-        capture_output=True, text=True, cwd=paths.ROOT, check=True, timeout=600,
-    )  # fmt: skip
-    rows = {tuple(line.split()[:2]) for line in out.stdout.splitlines() if "median" in line}
-    for step in ("startup", "tree_down", "typed", "section", "sheet", "tab"):
-        assert ("editor_textual", step) in rows and ("editor_server", step) in rows, (step, out.stdout)
-    for step in ("open_alley", "painter_key", "stroke", "outline", "tile_key"):  # "The painter's rows"
-        assert ("maps_textual", step) in rows and ("maps_server", step) in rows, (step, out.stdout)
-    if not any(side == "editor_browser" for side, _ in rows):
-        pytest.skip("no Chromium: the browser's rows weren't measured")
-    for step in ("startup", "tree_key", "typed", "section", "tab_key"):
-        assert ("editor_browser", step) in rows, (step, out.stdout)
-    for step in ("painter_key", "stroke", "outline", "tile_key"):
-        assert ("maps_browser", step) in rows, (step, out.stdout)
-
-
-@pytest.mark.web
 def test_the_painter_in_chromium(chromium, data):
     """web-editor, "The painter in Chromium": Night Alley opened, `M`, `right` and `space`, then a click on the
     painter's cell (6, 4): both cells painted, the alley's node unsaved; "Undo stays in the page": ctrl+z takes the
     click's stroke back and the browser does nothing of its own (`web`, Chromium)."""
-    from test_web_fight import poll
+    from test_web_fight import cell_size, poll
     from web_browser import serving
 
     server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
@@ -341,14 +287,11 @@ def test_the_painter_in_chromium(chromium, data):
         poll(page, lambda: p.map_area.tool == "line" and state.anchor == (x0, y0))
         page.keyboard.press("Escape")
         poll(page, lambda: state.anchor is None)
-        laid = session.layout().of("painter")
         win = state.window
-        cx, cy = laid.content.x + (6 - win.x0) * 2, laid.content.y + 4 - win.y0
-        cw, lh = page.evaluate(
-            "(() => { const r = document.querySelector('.measure').getBoundingClientRect();"
-            " return [r.width / 200, r.height]; })()"
-        )
-        page.mouse.click((cx + 0.5) * cw, (cy + 0.5) * lh)
+        cx, cy = state.pad[0] + state.ruler[0] + (6 - win.x0) * 2, state.pad[1] + state.ruler[1] + 4 - win.y0
+        cw, lh = cell_size(page)
+        box = page.locator("canvas[data-map=painter]").bounding_box()
+        page.mouse.click(box["x"] + (cx + 0.5) * cw, box["y"] + (cy + 0.5) * lh)
         poll(page, lambda: doc.data["rows"][4][6] == "#")
         assert doc.source.rel in p.model.unsaved()
         page.keyboard.press("Control+z")

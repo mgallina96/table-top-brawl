@@ -24,7 +24,6 @@ from fights.engine import world as W
 from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
-from fights.present import render as RD
 from fights.present.campaign import Party
 from fights.present.presenter import Presenter
 from fights.present.saves import NameSave
@@ -35,6 +34,8 @@ from fights.present.world.peace import PeaceFight
 from fights.present.world.screen import DMProgram, DMWorld, WorldProgram, WorldScreen
 from fights.present.world.trade import Count
 from fights.web import host as WH
+from fights.web import tree as TR
+from fights.web.tree import walk
 from fights.web import server as WEB
 from fights.web.watch import ChronicleWatch
 from present import Harness
@@ -101,8 +102,8 @@ def test_ashford_in_a_tab(monkeypatch, tmp_path, served):
     assert screen.chron.state["at"] == {"map": "region", "cell": [4, 6]} and screen.focused == "worldmap"
     rows = TX.world_map_text(chron, cursor=(4, 6)).plain.split("\n")
     assert rows[6][8:10] == "@@" and rows[6][12:14].strip()  # 4,6 and 6,6 drawn
-    regions = {r["id"] for r in session.view_message()["regions"]}
-    assert {"worldmapbox", "worldinfo", "worldlog"} <= regions, regions
+    shown = {n["id"] for n in walk(session.view_message()["screens"][-1]["root"])}
+    assert {"worldmapbox", "worldinfo", "worldlog"} <= shown, shown
 
 
 def test_into_the_bar_and_back_in_one_tab(tmp_path):
@@ -243,7 +244,7 @@ def test_a_tab_gone_and_back(tmp_path):
     session.tab_attached(on=False)
     session.tab_attached(on=True)
     assert heard == [True, False, True]
-    assert session.view_message()["regions"] == before["regions"]
+    assert session.resend()["screens"] == before["screens"]
 
 
 # =========================================================================== table play over the server
@@ -336,6 +337,8 @@ def test_a_move_in_a_fresh_interpreter(tmp_path):
     code = f"""
 import sys
 from fights.web import host as WH
+from fights.web import tree as TR
+from fights.web.tree import walk
 import fights.present.world
 from fights.engine import world as W
 from fights.present.world.screen import WorldProgram, WorldScreen
@@ -549,7 +552,7 @@ def test_the_dm_views_keys_only_in_the_dm_view(tmp_path):
     h = Harness(WorldProgram(WorldScreen(chron)), SIZE)
     h.press("M")
     assert len(h.screens) == 1
-    footer = {b.key for b in RD.footer_bindings(h.presenter, h.program.BINDINGS, None)}
+    footer = {b.key for b in TR.footer_bindings(h.presenter, h.program.BINDINGS)}
     assert "M" not in footer
     h.press("D", "M")
     assert len(h.screens) == 2 and type(h.presenter).__name__ == "DMMenu"

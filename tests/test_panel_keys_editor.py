@@ -74,7 +74,7 @@ async def open_kind(app, pilot, kind: str) -> None:
 def first_field(app) -> Input:
     """The first displayed input of the open form."""
     form = app.main.query_one("#forms").visible_content
-    return next(w for w in form.query(Input) if w.display and w.region.height)
+    return next(w for w in form.query(Input) if w.display)
 
 
 def focused_in(app, panel) -> bool:

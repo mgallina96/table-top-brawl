@@ -14,7 +14,7 @@ from rich.text import Text
 from fights.engine import resolve as R
 from fights.present import events as EV
 from fights.present import kit as K
-from fights.present import layout as L
+from fights.present import style as ST
 from fights.present.map import MapState, Viewport, describe_cell, map_text, overview_text, place_callouts
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
@@ -138,8 +138,8 @@ class MapApp(PresenterApp):
     """The fixture under the Textual adapter, with the start app's pane CSS."""
 
     CSS = f"""
-    .pane {{ border: {L.PANE_STYLE["border"]}; padding: {L.PANE_STYLE["padding"]}; }}
-    .pane:focus, .pane:focus-within {{ border: {L.PANE_FOCUS_BORDER}; }}
+    .pane {{ border: {ST.PANE_STYLE["border"]}; padding: {ST.PANE_STYLE["padding"]}; }}
+    .pane:focus, .pane:focus-within {{ border: {ST.PANE_FOCUS_BORDER}; }}
     """
 
     def __init__(self, presenter: MapFixture) -> None:

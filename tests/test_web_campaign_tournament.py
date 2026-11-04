@@ -26,6 +26,7 @@ from fights.present.scenario import Slots
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
 from fights.web import host as WH
+from fights.web.tree import walk
 from fights.web import server as WEB
 from present import Harness
 from test_campaign_screens import NIGHT, new_state
@@ -96,9 +97,10 @@ def test_a_cup_in_a_tab(monkeypatch, tmp_path, served):
     session = WH.Session(served[0](), SIZE)
     bracket = session.presenter
     assert isinstance(bracket, PT.Bracket)
-    regions = {r["id"]: r for r in session.view_message()["regions"]}
-    assert {"stages", "people", "brmsg"} <= set(regions)
-    assert session.layout().of("stages").node.comp.border_title == "Back Alley Cup (b)"
+    shown = {n["id"]: n for n in walk(session.view_message()["screens"][-1]["root"])}
+    assert {"stages", "people", "brmsg"} <= set(shown)
+    pane = next(n for n in shown.values() if n["k"] == "Pane" and "stages" in {n["id"], *(c["id"] for c in n.get("c", ()))})
+    assert pane["title"] == "Back Alley Cup (b)"
     first = bracket.state.match(0, 0)["slots"]
     text = PT.bracket_text(bracket.state, 0)
     assert [text.plain[s.start : s.end] for s in text.spans if "reverse" in str(s.style)] == ["  " + n for n in first]
@@ -265,6 +267,7 @@ from fights.engine import resolve as R
 from fights.engine import tournament as T
 from fights.present import tournament as PT
 from fights.web import host as WH
+from fights.web.tree import walk
 args = argparse.Namespace(tournament="Back Alley Cup", tournaments=R.TOURNAMENTS_PATH, scenarios=R.SCENARIOS_PATH,
     auto=[], seed=7, logs={str(tmp_path / "logs")!r}, env="", no_log=False, delay=None, auto_place=True, tiles=None,
     motion="off", callouts="off", resume=None)
@@ -343,7 +346,7 @@ def test_a_cup_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811  the 
         first = state.fighters_in()[0]
         page.keyboard.press("a")
         poll(page, lambda: state.control.get(first) == T.AI)
-        page.wait_for_function("document.querySelector('[data-region=people]').textContent.includes('AI')")
+        page.wait_for_function("document.querySelector('[data-id=people]').textContent.includes('AI')")
         page.keyboard.press("ArrowDown")
         poll(page, lambda: bracket.highlighted["people"] == 1)
         page.keyboard.press("?")
@@ -352,7 +355,7 @@ def test_a_cup_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811  the 
         poll(page, lambda: session.presenter is bracket)
         page.keyboard.press("Enter")
         poll(page, lambda: isinstance(session.presenter, PT.MatchFight))
-        page.wait_for_function("document.querySelector('[data-region=logpane]') !== null", timeout=15000)
+        page.wait_for_function("document.querySelector('[data-id=logpane]') !== null", timeout=15000)
         assert (session.presenter.match.stage, session.presenter.match.index) == (0, 0)
 
 
@@ -394,7 +397,7 @@ def test_a_campaign_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811 
 
         def crew(text: str) -> None:
             page.wait_for_function(
-                f"document.querySelector('[data-region=crew]').textContent.includes({text!r})", timeout=15000
+                f"document.querySelector('[data-id=crew]').textContent.includes({text!r})", timeout=15000
             )
 
         page.keyboard.press("Space")

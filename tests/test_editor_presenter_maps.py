@@ -127,11 +127,9 @@ def test_a_click_paints(data):
     doc = open_map(h, "Night Alley")
     pick_glyph(h, "#")
     h.presenter.focused = "painter"
-    h.layout()
+    h.report("painter", 60, 20)  # the painter's size, as the browser reports it
     state = h.presenter.maps["painter"]
-    win = state.window
-    x, y = h.map_cell("painter", (6 - win.x0) * 2, 4 - win.y0)
-    h.click_at(x, y)
+    h.map_click("painter", (6, 4))
     assert doc.data["rows"][4][6] == "#"
     assert state.cursor == (6, 4)
 
