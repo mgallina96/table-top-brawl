@@ -12,12 +12,20 @@ from textual.widgets import Input, Select, SelectionList, Static
 from fights import editor as E
 from fights.engine import resolve as R
 from test_editor import (  # noqa: F401  (fixtures)
-    data, drive, fewer_sims, make_app, notes, open_scenario, pick_option, placer_at, scndoc, select_entry,
+    data,
+    drive,
+    fewer_sims,
+    make_app,
+    notes,
+    open_scenario,
+    pick_option,
+    placer_at,
+    scndoc,
+    select_entry,
 )
 from fight_harness import click, press, settled, until
 import editor_harness as EH
 from editor_harness import editor_app
-
 
 
 def problems_text(app) -> str:
@@ -41,7 +49,7 @@ def test_survive_eight_rounds(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
         await select_entry(app, pilot, "objectives", 0)
-        assert field(app, "ob-type", ).value == "survive" and field(app, "ob-rounds").value == "8"
+        assert field(app, "ob-type").value == "survive" and field(app, "ob-rounds").value == "8"
         assert field(app, "ob-rounds-line").display and not field(app, "ob-who-line").display
         field(app, "ob-rounds").value = "10"
         await until(pilot, lambda: doc.data["objectives"][0].get("rounds") == 10)
@@ -52,7 +60,11 @@ def test_survive_eight_rounds(data):
     changed = [(a, b) for a, b in zip(before, after) if a != b]
     assert len(before) == len(after) and len(changed) == 1
     assert json.loads(changed[0][1].strip().rstrip(",")) == {
-        "type": "survive", "side": "players", "rounds": 10, "text": "they held out until the wardens came"}
+        "type": "survive",
+        "side": "players",
+        "rounds": 10,
+        "text": "they held out until the wardens came",
+    }
 
 
 def test_type_change_drops_a_field(data):
@@ -61,8 +73,11 @@ def test_type_change_drops_a_field(data):
         await select_entry(app, pilot, "objectives", 0)
         field(app, "ob-type").value = "defeat"
         await until(pilot, lambda: doc.data["objectives"][0]["type"] == "defeat")
-        assert doc.data["objectives"][0] == {"type": "defeat", "side": "players",
-                                             "text": "they held out until the wardens came"}
+        assert doc.data["objectives"][0] == {
+            "type": "defeat",
+            "side": "players",
+            "text": "they held out until the wardens came",
+        }
         await until(pilot, lambda: field(app, "ob-who-line").display and not field(app, "ob-rounds-line").display)
         app.scenario_form.placer().focus()
         await settled(pilot)
@@ -249,8 +264,10 @@ def test_a_new_wave_and_its_message(data):
         await select_entry(app, pilot, "waves", 1)
         field(app, "wv-message").value = "2 more dogs"  # "A digit in the message"
         await until(pilot, lambda: doc.data["waves"][1]["message"] == "2 more dogs")
-        await until(pilot, lambda: "wave 2: the message has a digit (the narrator's words have no numbers)"
-                    in problems_text(app))
+        await until(
+            pilot,
+            lambda: "wave 2: the message has a digit (the narrator's words have no numbers)" in problems_text(app),
+        )
         field(app, "wv-message").value = "More dogs."
         await until(pilot, lambda: doc.data["waves"][1]["message"] == "More dogs.")
         await select_entry(app, pilot, "wave_fighters", 1, 0)
@@ -271,8 +288,11 @@ def test_a_new_wave_and_its_message(data):
 
     drive(editor_app(data), test)
     saved = json.loads((data / "scenarios" / "dogs_in_the_alley.json").read_text(encoding="utf-8"))
-    assert saved["waves"][1] == {"when": {"down": "dogs", "count": 2}, "message": "More dogs.",
-                                 "fighters": [{"creature": "guard_dog"}]}
+    assert saved["waves"][1] == {
+        "when": {"down": "dogs", "count": 2},
+        "message": "More dogs.",
+        "fighters": [{"creature": "guard_dog"}],
+    }
     raw = (data / "scenarios" / "dogs_in_the_alley.json").read_text(encoding="utf-8")
     assert raw == E.scenario_json_compact(saved) + "\n"  # one wave per line, as the shipped ones
 
@@ -364,11 +384,15 @@ def test_broken_glass(data):
         await until(pilot, lambda: dialog_errors(app) == "")
         await press_button(app, pilot, "ld-apply")
         assert not isinstance(app.screen, EH.LegendDetailScreen)
-        assert doc.data["legend"]["C"] == {"name": "broken glass", "tags": [], "effects": [
-            {"when": "enter", "damage": "1d4", "text": "steps on broken glass"}]}
+        assert doc.data["legend"]["C"] == {
+            "name": "broken glass",
+            "tags": [],
+            "effects": [{"when": "enter", "damage": "1d4", "text": "steps on broken glass"}],
+        }
         assert str((await legend_panel(app, pilot, "C")).more.label) == "effects (1)"
-        await until(pilot, lambda: "broken glass: enter: 1d4 damage (steps on broken glass)"
-                    in str(app.stats_box().render()))
+        await until(
+            pilot, lambda: "broken glass: enter: 1d4 damage (steps on broken glass)" in str(app.stats_box().render())
+        )
         (await legend_panel(app, pilot, "C")).name_in.focus()
         await press(pilot, "ctrl+z")  # one undo step
         assert "effects" not in doc.data["legend"]["C"]

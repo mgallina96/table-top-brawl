@@ -47,8 +47,9 @@ def texts(specs) -> dict:
 
 def specs_of(ev, chars, action=None):
     by = {c["name"]: c for c in chars}
-    cell = (lambda n: R.position(by[n]) or (tuple(R.st(by[n])["died_at"]) if R.st(by[n]).get("died_at") else None)
-            if n else None)
+    cell = lambda n: (
+        R.position(by[n]) or (tuple(R.st(by[n])["died_at"]) if R.st(by[n]).get("died_at") else None) if n else None
+    )
     return M.callout_specs(ev.out, cell(ev["actor"]), cell(ev.get("target")), "#e69f00", action)
 
 
@@ -62,7 +63,12 @@ def row_text(text, y: int) -> str:
 class TestLabels:
     def test_a_jab_that_lands(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 4, "damage": 1}),
+            )
+        )
         assert ev["result"] == "hit"
         specs = specs_of(ev, [a, b])
         assert texts(specs) == {"actor": "jab", "target": "hit"}
@@ -71,31 +77,62 @@ class TestLabels:
 
     def test_a_miss(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
         assert ev["result"] == "miss"
         specs = specs_of(ev, [a, b])
         assert texts(specs) == {"actor": "jab", "target": "miss"} and specs[1][3] == M.CALLOUT_MISS
 
     def test_a_crit(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 1, "damage": 2})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 9, "defense": 1, "damage": 2}),
+            )
+        )
         assert ev["result"] == "crit" and texts(specs_of(ev, [a, b]))["target"] == "crit!"
 
     def test_down_and_dead(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario", current={"hp": 1})], [(3, 4), (4, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 4})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 4, "damage": 4}),
+            )
+        )
         assert "Dario:down" in ev["flags"]
         assert texts(specs_of(ev, [a, b]))["target"] == "down!"
         a, b = put([make_char("Aida"), make_char("Bo", current={"hp": -9})], [(3, 4), (4, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 1, "damage": 4})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 9, "defense": 1, "damage": 4}),
+            )
+        )
         R.cleanup_scene([a, b])
         assert "Bo:dead" in ev["flags"] and R.position(b) is None
         specs = specs_of(ev, [a, b])
         assert texts(specs)["target"] == "dead" and specs[1][1] == (4, 4)  # over the body, where it fell
 
     def test_out_cold_and_one_condition(self):
-        ev = migrate_action({"actor": "A", "action": "x", "action_name": "x", "category": "strike", "target": "B",
-              "result": "hit", "damage": 2, "target_conditions": ["unconscious"], "flags": ["B:unconscious"]})
+        ev = migrate_action(
+            {
+                "actor": "A",
+                "action": "x",
+                "action_name": "x",
+                "category": "strike",
+                "target": "B",
+                "result": "hit",
+                "damage": 2,
+                "target_conditions": ["unconscious"],
+                "flags": ["B:unconscious"],
+            }
+        )
         assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "out cold"
         ev |= {"target_conditions": ["prone"], "flags": []}
         assert texts(M.callout_specs(made(**ev), (1, 1), (2, 1)))["target"] == "prone"
@@ -106,7 +143,12 @@ class TestLabels:
 
     def test_a_tackle_puts_them_down(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (5, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=[a, b]), ScriptedDice({"attack": 7, "defense": 2, "damage": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("tackle"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 7, "defense": 2, "damage": 1}),
+            )
+        )
         assert "prone" in ev["target_conditions"]
         assert texts(specs_of(ev, [a, b])) == {"actor": "tackle", "target": "prone"}
 
@@ -126,7 +168,11 @@ class TestLabels:
     def test_a_shove_that_misses_says_miss(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
         shove = common("shove")
-        ev = rec(a.session.resolve(R.Command(actor=a, action=shove, target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=shove, target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})
+            )
+        )
         assert texts(specs_of(ev, [a, b], shove)) == {"actor": "shove", "target": "miss"}
 
     def test_a_skipped_turn_says_nothing(self):
@@ -135,21 +181,39 @@ class TestLabels:
     def test_the_twelve_character_cut(self):
         assert M.cut("close the distance") == "close the d…" and len(M.cut("close the distance")) == 12
         assert M.cut("haymaker") == "haymaker"
-        ev = {"actor": "A", "action": "x", "action_name": "a very long signature move", "category": "strike",
-              "target": None, "result": "auto", "flags": []}
+        ev = {
+            "actor": "A",
+            "action": "x",
+            "action_name": "a very long signature move",
+            "category": "strike",
+            "target": None,
+            "result": "auto",
+            "flags": [],
+        }
         (spec,) = M.callout_specs(made(**ev), (1, 1), None)
         assert spec[2] == "a very long…"
 
     def test_no_numbers(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(3, 4), (4, 4)])
         for rolls in ((6, 4, 1), (1, 10), (9, 1, 2)):
-            ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice(dict(zip(("attack", "defense", "damage"), rolls)))))
+            ev = rec(
+                a.session.resolve(
+                    R.Command(actor=a, action=common("jab"), target=b, others=[a, b]),
+                    ScriptedDice(dict(zip(("attack", "defense", "damage"), rolls))),
+                )
+            )
             assert not any(ch.isdigit() for _, _, text, _ in specs_of(ev, [a, b]) for ch in text)
 
     def test_trap_only_when_sprung(self):
-        ev = {"actor": "A", "action": "wait", "flags": [], "terrain": [
-            {"name": "A", "feature": "plate", "when": "enter", "at": [5, 5], "sprung": True},
-            {"name": "A", "feature": "plate", "when": "enter", "at": [6, 5]}]}
+        ev = {
+            "actor": "A",
+            "action": "wait",
+            "flags": [],
+            "terrain": [
+                {"name": "A", "feature": "plate", "when": "enter", "at": [5, 5], "sprung": True},
+                {"name": "A", "feature": "plate", "when": "enter", "at": [6, 5]},
+            ],
+        }
         assert M.callout_specs(made(**ev), (5, 5), None) == [("trap", (5, 5), "trap!", M.CALLOUT_TRAP)]
 
 
@@ -206,8 +270,9 @@ class TestPlacement:
                 for tx, ty in ((ax + 1, ay), (ax, ay - 1), (ax - 1, ay + 1)):
                     if not win.contains((tx, ty)):
                         continue
-                    calls = M.place_callouts([("actor", (ax, ay), "a long name…", "s"),
-                                              ("target", (tx, ty), "crit!", "s")], grid(), win)
+                    calls = M.place_callouts(
+                        [("actor", (ax, ay), "a long name…", "s"), ("target", (tx, ty), "crit!", "s")], grid(), win
+                    )
                     seen = set()
                     for c in calls:
                         for cell in cells(c):
@@ -242,14 +307,24 @@ class TestDrawing:
     def test_timed_with_the_frames(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)), ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)),
+                ScriptedDice({"attack": 6, "defense": 4, "damage": 1}),
+            )
+        )
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
         specs = specs_of(ev, [a, b])
         M.callout_frames(anim, specs)
         kinds = [[s[0] for s in f.calls] for f in anim]
         assert kinds[0] == ["actor"] and kinds[-1] == ["actor", "target"]  # the target's with the hit's flash
         assert all(k == ["actor"] for k in kinds[:-1])
-        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=a, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))  # a miss, no frame of its own
+        ev = rec(
+            b.session.resolve(
+                R.Command(actor=b, action=common("jab"), target=a, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )  # a miss, no frame of its own
         anim = M.Animation([M.Frame(0.1, {"Dario": (6, 4)}), M.Frame(0.1, {"Dario": (6, 4)})])
         M.callout_frames(anim, specs_of(ev, [a, b]))
         assert [[s[0] for s in f.calls] for f in anim] == [["actor"], ["actor", "target"]]  # the last frame
@@ -273,7 +348,12 @@ class TestHiddenPlate:
         for g in (bar, plain):
             aida, bo = put([make_char("Aida"), make_char("Bo")], [(21, 2), (20, 2)], g)
             use_grid(aida.session, g)
-            ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo]), ScriptedDice({"attack": 6, "defense": 4, "damage": 2})))
+            ev = rec(
+                aida.session.resolve(
+                    R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo]),
+                    ScriptedDice({"attack": 6, "defense": 4, "damage": 2}),
+                )
+            )
             assert "terrain" not in ev
             calls = M.place_callouts(specs_of(ev, [aida, bo]), g)
             assert not any(PLATE_CELL in cells(c) for c in calls) and not any(c.kind == "trap" for c in calls)
@@ -286,7 +366,12 @@ class TestHiddenPlate:
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(20, 2)], g)[0]
         use_grid(aida.session, g)
-        ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("guard"), others=[aida], to=PLATE_CELL), ScriptedDice({"cell_check": 6})))
+        ev = rec(
+            aida.session.resolve(
+                R.Command(actor=aida, action=common("guard"), others=[aida], to=PLATE_CELL),
+                ScriptedDice({"cell_check": 6}),
+            )
+        )
         assert not R.unrevealed(g, PLATE_CELL)
         assert ("trap", PLATE_CELL, "trap!", M.CALLOUT_TRAP) in specs_of(ev, [aida])
 
@@ -294,7 +379,11 @@ class TestHiddenPlate:
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
         use_grid(aida.session, g)
-        _, ev = R.resolve(aida.session.state.ai_view(), R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
+        _, ev = R.resolve(
+            aida.session.state.ai_view(),
+            R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL),
+            ScriptedDice(),
+        )
         ev = rec(ev)
         assert M.callout_specs(ev.out, PLATE_CELL, None) == []
 
@@ -322,6 +411,7 @@ def scene(make_char, ground):
 def hold(monkeypatch):
     def set_hold(seconds):
         monkeypatch.setattr(MD, "CALLOUT_HOLD", seconds)
+
     return set_hold
 
 
@@ -481,10 +571,22 @@ class TestScreen:
 
     def test_main_passes_callouts(self, scene, monkeypatch):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+        monkeypatch.setattr(
+            F.FightApp, "run", lambda self: apps.append(self.fight)
+        )  # the presenter: the fight it built
         for argv, want in (([], True), (["--callouts", "off"], False), (["--callouts", "on"], True)):
-            monkeypatch.setattr("sys.argv", ["fight.py", *[c["_path"] for c in scene], "--no-log", "--auto-place",
-                                             "--map", str(R.default_map_path()), *argv])
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "fight.py",
+                    *[c["_path"] for c in scene],
+                    "--no-log",
+                    "--auto-place",
+                    "--map",
+                    str(R.default_map_path()),
+                    *argv,
+                ],
+            )
             assert F.main() == 0
             assert apps[-1].callouts is want
 

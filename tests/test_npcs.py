@@ -49,11 +49,14 @@ def visit(chron: W.Chronicle):
 def leave(chron: W.Chronicle, session, refs, fled=()) -> None:
     """The party leaves, the place's and the people's facts written as the screen writes them."""
     here = chron.npcs_here(refs)
-    statuses = {n: dict(session.state.fighters[n]) if n in session.state.fighters else chron.fresh(n)
-                for n in chron.state["current"]["fighters"]}
+    statuses = {
+        n: dict(session.state.fighters[n]) if n in session.state.fighters else chron.fresh(n)
+        for n in chron.state["current"]["fighters"]
+    }
     facts = PC.facts(session.state, NP.without(refs, here), fled, chron.living(), chron.place_facts("tavern"))
-    chron.peace_do(W.LEAVE_PLACE, statuses=statuses, facts=facts,
-                   npcs=chron.npc_facts(session.state, refs, fled, chron.living()))
+    chron.peace_do(
+        W.LEAVE_PLACE, statuses=statuses, facts=facts, npcs=chron.npc_facts(session.state, refs, fled, chron.living())
+    )
 
 
 def talk(chron, session, refs, who=AIDA, nid="vince", **kw) -> DL.Talk:
@@ -126,9 +129,12 @@ def test_a_flag_nobody_sets(tmp_path):
 
 
 def test_the_other_npc_checks(tmp_path):
-    bad = [vince(), copy.deepcopy(DEZ) | {"home": {"place": "tavern", "preset": "barman"}},
-           vince(id="ghost", sheet="fighters/nobody.json", home={"place": "tavern", "preset": "cook"}),
-           vince(id="squatter", home={"place": "tavern", "at": [0, 0], "side": "tavern"})]
+    bad = [
+        vince(),
+        copy.deepcopy(DEZ) | {"home": {"place": "tavern", "preset": "barman"}},
+        vince(id="ghost", sheet="fighters/nobody.json", home={"place": "tavern", "preset": "cook"}),
+        vince(id="squatter", home={"place": "tavern", "at": [0, 0], "side": "tavern"}),
+    ]
     errors, warnings = lint(tmp_path, bad)
     assert "npcs: dez: home: vince stands in for preset 'barman' already" in errors
     assert "npcs: ghost: sheet 'fighters/nobody.json' not found" in errors
@@ -155,8 +161,14 @@ def test_vince_behind_the_bar(tmp_path):
     m = chron.open_place()
     entry = next(f for f in m["scenario"]["fighters"] if f["id"] == "vince")
     assert entry["side"] == "tavern" and entry["attitude"] == "passive"
-    assert sorted(carried(vince_fighter)) == [("hip flask", 1), ("hip flask", 1), ("hip flask", 1), ("money", 40),
-                                              ("painkillers", 1), ("painkillers", 1)]
+    assert sorted(carried(vince_fighter)) == [
+        ("hip flask", 1),
+        ("hip flask", 1),
+        ("hip flask", 1),
+        ("money", 40),
+        ("painkillers", 1),
+        ("painkillers", 1),
+    ]
 
 
 def test_the_scenario_on_its_own(tmp_path):
@@ -232,7 +244,9 @@ def test_an_old_chronicle_has_no_flags_or_npcs(tmp_path):
     state.pop("flags")
     state.pop("npcs")
     assert W.reconcile(state, chron.world)[1] == []
-    assert W.apply(state, chron.world, {"op": W.TALK, "effects": [{"effect": "set_flag", "flag": "x"}]})["flags"] == ["x"]
+    assert W.apply(state, chron.world, {"op": W.TALK, "effects": [{"effect": "set_flag", "flag": "x"}]})["flags"] == [
+        "x"
+    ]
 
 
 # =========================================================================== dialogue
@@ -287,8 +301,10 @@ def test_he_has_none_left(tmp_path):
     session, refs = visit(chron)
     session.edit(refs["vince"])["pack"] = [money(40)]
     t = talk(chron, session, refs)
-    t.reply = {"line": "On the house?", "choices": [{"text": "A flask.", "effects": [{"effect": "give",
-                                                                                    "object": "hip flask"}]}]}
+    t.reply = {
+        "line": "On the house?",
+        "choices": [{"text": "A flask.", "effects": [{"effect": "give", "object": "hip flask"}]}],
+    }
     assert t.choices()[0][1] == "he doesn't have it"
     assert t.take(0)[1] == "he doesn't have it"
 
@@ -298,16 +314,21 @@ def test_a_gift_and_a_payment_change_hands(tmp_path):
     session, refs = visit(chron)
     session.edit(AIDA)["pack"] = [money(10)]
     t = talk(chron, session, refs)
-    c = {"text": "A flask for five.", "effects": [{"effect": "take", "money": 5},
-                                                   {"effect": "give", "object": "hip flask"}]}
+    c = {
+        "text": "A flask for five.",
+        "effects": [{"effect": "take", "money": 5}, {"effect": "give", "object": "hip flask"}],
+    }
     played = DL.play(c, t.sides())
     assert ("hip flask", 1) in carried(played.fighter) and R.money_carried(played.fighter) == 5
     assert R.money_carried(played.npc) == 45 and played.moved
-    words = W._told_talk({"op": W.TALK, "who": "Aida Grassi", "whom": "Vince", "npc": "vince",
-                          "effects": played.results})
+    words = W._told_talk(
+        {"op": W.TALK, "who": "Aida Grassi", "whom": "Vince", "npc": "vince", "effects": played.results}
+    )
     assert words[1:] == ["Aida Grassi gives Vince a few coins.", "Vince gives Aida Grassi a hip flask."]
-    broke = {"text": "All of it.", "effects": [{"effect": "give", "object": "hip flask"},
-                                               {"effect": "take", "money": 50}]}
+    broke = {
+        "text": "All of it.",
+        "effects": [{"effect": "give", "object": "hip flask"}, {"effect": "take", "money": 50}],
+    }
     assert DL.play(broke, t.sides()) == DL.NO_MONEY  # all or nothing: the flask stays with him
 
 
@@ -321,8 +342,10 @@ def test_lets_see(tmp_path):
 
 class Liar:
     def reply(self, ctx):
-        return {"line": "Take this.", "choices": [{"text": "Thanks.", "effects": [{"effect": "give",
-                                                                                   "object": "katana"}]}]}
+        return {
+            "line": "Take this.",
+            "choices": [{"text": "Thanks.", "effects": [{"effect": "give", "object": "katana"}]}],
+        }
 
 
 def test_a_provider_that_lies(tmp_path):
@@ -525,8 +548,14 @@ def test_a_new_day(tmp_path):
 
 def test_restocked_never_takes_away():
     shop = {"money": 10, "stock": [{"object": "hip flask", "count": 1, "daily": True}]}
-    carry = {"holding": None, "pack": [{"name": "hip flask", "tags": []}, {"name": "hip flask", "tags": []},
-                                       {"name": "beer bottle", "tags": []}]}
+    carry = {
+        "holding": None,
+        "pack": [
+            {"name": "hip flask", "tags": []},
+            {"name": "hip flask", "tags": []},
+            {"name": "beer bottle", "tags": []},
+        ],
+    }
     out = NP.restocked(carry, shop)
     assert [o["name"] for o in out["pack"]] == ["hip flask", "hip flask", "beer bottle", "money"]
 

@@ -113,24 +113,32 @@ def test_a_link_to_nowhere(tmp_path):
 
 def test_two_ways_into_the_town(tmp_path):
     data = ashford()
-    data["maps"][0]["entries"].append({"id": "east_road", "name": "East road", "zone": [13, 7, 13, 7],
-                                       "to": {"map": "town"}})
+    data["maps"][0]["entries"].append(
+        {"id": "east_road", "name": "East road", "zone": [13, 7, 13, 7], "to": {"map": "town"}}
+    )
     errors, _ = lint(tmp_path, data)
     assert "maps: town: reached by two entries (to_town, east_road)" in errors
 
 
 def test_a_loop_back_up(tmp_path):
     data = ashford()
-    data["maps"][1]["entries"].append({"id": "back_out", "name": "Back out", "zone": [5, 5, 5, 5],
-                                       "to": {"map": "region"}})
+    data["maps"][1]["entries"].append(
+        {"id": "back_out", "name": "Back out", "zone": [5, 5, 5, 5], "to": {"map": "region"}}
+    )
     errors, _ = lint(tmp_path, data)
     assert "maps: town: entry back_out leads to region, which is above it" in errors
 
 
 def test_a_loop_below_the_start(tmp_path):
     data = ashford()
-    data["maps"].append({"id": "cellar", "map": "Ashford Town", "turn": 1,
-                         "entries": [{"id": "up_again", "name": "Up", "zone": [5, 5, 5, 5], "to": {"map": "town"}}]})
+    data["maps"].append(
+        {
+            "id": "cellar",
+            "map": "Ashford Town",
+            "turn": 1,
+            "entries": [{"id": "up_again", "name": "Up", "zone": [5, 5, 5, 5], "to": {"map": "town"}}],
+        }
+    )
     data["maps"][1]["entries"].append({"id": "down", "name": "Down", "zone": [5, 6, 5, 6], "to": {"map": "cellar"}})
     errors, _ = lint(tmp_path, data)
     assert "maps: town: reached by two entries (to_town, up_again)" in errors
@@ -184,8 +192,9 @@ def test_ids_are_unique_and_turns_whole(tmp_path):
 def test_a_river_is_slow(tmp_path):
     region = region_map()
     region["legend"]["r"] = {"name": "the river", "tags": [], "cost": 3}
-    region["rows"] = [row[:5] + ("r" if 0 < y < len(region["rows"]) - 1 else "#") + row[6:]
-                      for y, row in enumerate(region["rows"])]
+    region["rows"] = [
+        row[:5] + ("r" if 0 < y < len(region["rows"]) - 1 else "#") + row[6:] for y, row in enumerate(region["rows"])
+    ]
     path = write(tmp_path / "region.json", region)
     grid = R.load_map(path)
     state = {"over": False, "current": None, "at": {"map": "region", "cell": [4, 6]}}
@@ -207,17 +216,39 @@ def test_a_fresh_chronicle(tmp_path):
     assert state["seq"] == 0 and state["at"] == {"map": "region", "cell": [4, 6]} and state["clock"] == 0
     assert not {"maps", "entries", "start", "briefing", "turn", "zone"} & set(state)
     assert state["places"] == {}  # the peaceful places' facts (peace-mode), not the world's places
-    assert set(state) == {"version", "seq", "world", "setting", "fighters", "party", "status", "dead", "at", "clock",
-                          "seen", "done", "history", "current", "over", "control", "short_rest", "pending", "places", "flags", "npcs",
-                          "arcs"}
+    assert set(state) == {
+        "version",
+        "seq",
+        "world",
+        "setting",
+        "fighters",
+        "party",
+        "status",
+        "dead",
+        "at",
+        "clock",
+        "seen",
+        "done",
+        "history",
+        "current",
+        "over",
+        "control",
+        "short_rest",
+        "pending",
+        "places",
+        "flags",
+        "npcs",
+        "arcs",
+    }
 
 
 def test_the_world_is_read_fresh(tmp_path):
     data = ashford()
     chron = start(tmp_path, world=data)
     data["places"].append({"id": "cellar", "name": "The cellar", "scenario": "Bar Brawl"})
-    data["maps"][1]["entries"].append({"id": "cellar_door", "name": "The cellar door", "zone": [3, 3, 3, 3],
-                                       "to": {"place": "cellar"}})
+    data["maps"][1]["entries"].append(
+        {"id": "cellar_door", "name": "The cellar door", "zone": [3, 3, 3, 3], "to": {"place": "cellar"}}
+    )
     wfile(tmp_path, data)
     again = W.Chronicle.load(chron.folder)
     assert [e["id"] for e in again.world["maps"]["town"]["entries"]] == ["bar_door", "cellar_door"]
@@ -240,7 +271,9 @@ def test_a_move_is_logged(tmp_path):
     assert chron.do({"op": W.ENTER, "entry": "to_town"}) is None
     assert chron.do({"op": W.MOVE, "to": [2, 7]}) is None
     # the town's move crosses into the night (night-that-matters: the entry says so for its words)
-    assert log_lines(chron)[-1] == '{"seq": 5, "op": "move", "by": "player", "to": [2, 7], "half": "night", "rolls": []}'
+    assert (
+        log_lines(chron)[-1] == '{"seq": 5, "op": "move", "by": "player", "to": [2, 7], "half": "night", "rolls": []}'
+    )
 
 
 def test_too_far(tmp_path):
@@ -332,8 +365,9 @@ def test_a_stale_lock_is_broken(tmp_path):
 def docks_world() -> dict:
     data = ashford()
     data["maps"].append({"id": "docks", "map": "Ashford Town", "turn": 1})
-    data["maps"][1]["entries"].append({"id": "to_docks", "name": "The docks", "zone": [9, 7, 9, 7],
-                                       "to": {"map": "docks"}})
+    data["maps"][1]["entries"].append(
+        {"id": "to_docks", "name": "The docks", "zone": [9, 7, 9, 7], "to": {"map": "docks"}}
+    )
     return data
 
 
@@ -501,8 +535,12 @@ def test_no_free_healing(tmp_path):
     enter_bar(chron)
     bandage = {"name": "bandage", "tags": ["consumable"], "uses": 1}
     end = chron.fresh("aida_grassi") | {
-        "hp": 6, "knockdowns": 1, "stamina": 1, "pack": [bandage],
-        "conditions": {"wounded": 1, "dazed": 1}, "position": [3, 4],
+        "hp": 6,
+        "knockdowns": 1,
+        "stamina": 1,
+        "pack": [bandage],
+        "conditions": {"wounded": 1, "dazed": 1},
+        "position": [3, 4],
     }
     chron.record_place(WIN, {"aida_grassi": end}, {})
     s = W.Chronicle.load(chron.folder).state["status"]["aida_grassi"]
@@ -531,8 +569,12 @@ def test_resumed_in_its_setting(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "DATA", root)
     monkeypatch.delenv(SET.ENV, raising=False)
     known = SET.read_settings()
-    world = {"name": "Base Lands", "party": {"size": 1}, "start": {"map": "lands", "at": [2, 2]},
-             "maps": [{"id": "lands", "map": "1b7c5a2e-3f4d-4e6a-9b8c-0d1e2f3a4b5c.json", "turn": 2}]}
+    world = {
+        "name": "Base Lands",
+        "party": {"size": 1},
+        "start": {"map": "lands", "at": [2, 2]},
+        "maps": [{"id": "lands", "map": "1b7c5a2e-3f4d-4e6a-9b8c-0d1e2f3a4b5c.json", "turn": 2}],
+    }
     write(root / "settings" / "base" / "worlds" / "5e1f9e6c-7d8b-4cae-9f20-4b5c6d7e8f90.json", world)
     SET.activate(known["base"], known)
     rec = W.load_world(W.find_world("Base Lands", R.WORLDS_PATH))

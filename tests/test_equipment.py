@@ -44,7 +44,9 @@ VEST = dict(gear("kevlar vest", "body", 5, stats={"AGI": -1}, soak={"shot": 3, "
 KNUCKLES = gear("brass knuckles", "hands", mods={"attack": {"strike": 1}})
 GLOVES = gear("work gloves", "hands", mods={"attack": {"grapple": 1}})
 BOOTS = dict(
-    gear("steel-toe boots", "feet", 3, soak={"fall": 2}, resist=[{"cond": "slowed", "check": {"stat": "STR", "dc": 7}}]),
+    gear(
+        "steel-toe boots", "feet", 3, soak={"fall": 2}, resist=[{"cond": "slowed", "check": {"stat": "STR", "dc": 7}}]
+    ),
     tags=["equipment"],
 )
 CHARM = gear("lucky charm", "accessory", stats={"NRV": 1})
@@ -88,7 +90,11 @@ class TestTheRecord:
             "name": "motorcycle helmet",
             "tags": ["light", "equipment"],
             "weight": 2,
-            "wear": {"slot": "head", "soak": {"blunt": 2}, "resist": [{"cond": "dazed", "check": {"stat": "END", "dc": 8}}]},
+            "wear": {
+                "slot": "head",
+                "soak": {"blunt": 2},
+                "resist": [{"cond": "dazed", "check": {"stat": "END", "dc": 8}}],
+            },
         }
         assert S.check_object(helmet) is None
 
@@ -105,7 +111,12 @@ class TestTheRecord:
         assert err and "down is a condition gear can't stop" in err
 
     def test_worn_and_used_never(self):
-        o = {"name": "x", "tags": ["equipment", "consumable"], "use": {"stamina": 1}, "wear": {"slot": "head", "soak": {"blunt": 1}}}
+        o = {
+            "name": "x",
+            "tags": ["equipment", "consumable"],
+            "use": {"stamina": 1},
+            "wear": {"slot": "head", "soak": {"blunt": 1}},
+        }
         assert "not both" in S.check_object(o)
 
     def test_at_least_one_effect_and_the_ranges(self):
@@ -130,7 +141,12 @@ class TestWornGear:
     def test_the_jacket_weighs_too(self, make_char):
         """inventory, "The jacket weighs too": the worn gear counts in the load a stow is checked against."""
         a = make_char("A", stats={"STR": 4})
-        put(a, worn=items(["leather jacket"]), pack=[{"name": "big bag", "tags": [], "weight": 6}], holding=obj("kitchen knife"))
+        put(
+            a,
+            worn=items(["leather jacket"]),
+            pack=[{"name": "big bag", "tags": [], "weight": 6}],
+            holding=obj("kitchen knife"),
+        )
         assert refused(a, "stow") == "no room for kitchen knife (2): pack 9/10"
 
     def test_two_helmets(self):
@@ -160,7 +176,9 @@ class TestStats:
     def test_a_heavy_vest(self, pair):
         a, b = pair
         put(a, worn=[copy.deepcopy(VEST)])
-        out = b.session.resolve(R.Command(actor=b, action=common("jab"), target=a, others=()), ScriptedDice({"attack": 1, "defense": 9}))
+        out = b.session.resolve(
+            R.Command(actor=b, action=common("jab"), target=a, others=()), ScriptedDice({"attack": 1, "defense": 9})
+        )
         assert ["AGI", 4] in parts(out.first(EV.Attacked).defense)
         assert R.base_stats(a)["AGI"] == 5 and a["stats"]["AGI"] == 4
 
@@ -226,7 +244,9 @@ class TestSoak:
             ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 5}),
         )
         assert out.has(EV.Fell, who="B")
-        assert R.st(b)["hp"] == 20 - 3 and out.has(EV.Soaked, who="B", item="steel-toe boots", amount=2, damage_kind="fall")
+        assert R.st(b)["hp"] == 20 - 3 and out.has(
+            EV.Soaked, who="B", item="steel-toe boots", amount=2, damage_kind="fall"
+        )
 
 
 class TestRollParts:
@@ -280,7 +300,9 @@ class TestImmuneAndResistant:
     def test_gas_on_the_cell(self, make_char, tmp_path):
         gas = {"name": "the gas", "tags": [], "effects": [{"when": "stay", "conditions": ["poisoned"]}]}
         path = tmp_path / "room.json"
-        path.write_text(json.dumps({"name": "Room", "rows": ["#####", "#.g.#", "#####"], "legend": {"#": WALL, "g": gas}}))
+        path.write_text(
+            json.dumps({"name": "Room", "rows": ["#####", "#.g.#", "#####"], "legend": {"#": WALL, "g": gas}})
+        )
         g = R.load_map(str(path))
         b = make_char("B")
         R.place_scene(b, (1, 1), [], g)
@@ -297,10 +319,13 @@ class TestImmuneAndResistant:
 
     def test_every_rule_passes_its_dice_to_apply(self):
         """The rule modules call apply() and apply_all() with `dice=`, so a resistance is always rolled."""
+
         def gives(f: ast.expr) -> bool:  # apply(...) / apply_all(...) in resolve.py, R.apply(...) in the steps
             if isinstance(f, ast.Name):
                 return f.id in ("apply", "apply_all")
-            return isinstance(f, ast.Attribute) and f.attr in ("apply", "apply_all") and getattr(f.value, "id", "") == "R"
+            return (
+                isinstance(f, ast.Attribute) and f.attr in ("apply", "apply_all") and getattr(f.value, "id", "") == "R"
+            )
 
         engine = paths.ROOT / "src" / "fights" / "engine"
         missing, seen = [], 0
@@ -355,7 +380,9 @@ class TestWearAndTakeOff:
     def test_disarmed_but_dressed(self, pair):
         a, b = pair
         put(a, worn=[copy.deepcopy(KNUCKLES)], holding=obj("baseball bat"))
-        b.session.resolve(R.Command(actor=b, action=common("disarm"), target=a, others=()), ScriptedDice(HIT, otherwise=1, spare=True))
+        b.session.resolve(
+            R.Command(actor=b, action=common("disarm"), target=a, others=()), ScriptedDice(HIT, otherwise=1, spare=True)
+        )
         assert R.st(a)["holding"] is None and "baseball bat" in names(b.session.state.ground)
         assert names(R.worn_of(a)) == ["brass knuckles"]
 

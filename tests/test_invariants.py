@@ -57,7 +57,9 @@ def test_killed(pair):
     a, b = pair
     cell = R.position(b)
     R.st(b)["hp"] = 1
-    ev = rec(a.session.resolve(R.Command(actor=a, action=act(damage="5d10"), target=b, others=[a, b]), faces(HIT, rest=10)))
+    ev = rec(
+        a.session.resolve(R.Command(actor=a, action=act(damage="5d10"), target=b, others=[a, b]), faces(HIT, rest=10))
+    )
     R.cleanup_scene([a, b])
     assert R.dead(b) and R.position(b) is None
     assert R.st(b)["died_at"] == list(cell) and not R.blocking(R.default_grid(), cell)
@@ -71,7 +73,9 @@ def test_the_holder_goes_down(make_char):
     put(b, pinned_by="A", submission_progress=1, submission_hold={"by": "A"})
     R.st(b)["conditions"].update(prone=None)
     R.st(a)["hp"] = 1
-    ev = rec(c.session.resolve(R.Command(actor=c, action=act(damage="1d4"), target=a, others=[a, b, c]), faces(HIT, rest=4)))
+    ev = rec(
+        c.session.resolve(R.Command(actor=c, action=act(damage="1d4"), target=a, others=[a, b, c]), faces(HIT, rest=4))
+    )
     R.cleanup_scene([a, b, c])
     assert not R.can_act(a)
     assert R.pinned_by(b) != "A" and not R.has(b, "pinned")
@@ -82,7 +86,9 @@ def test_the_holder_goes_down(make_char):
 def test_knocked_to_zero(pair):
     a, b = pair
     R.st(b)["hp"] = 1
-    ev = rec(a.session.resolve(R.Command(actor=a, action=act(damage="1d4"), target=b, others=[a, b]), faces(HIT, rest=1)))
+    ev = rec(
+        a.session.resolve(R.Command(actor=a, action=act(damage="1d4"), target=b, others=[a, b]), faces(HIT, rest=1))
+    )
     R.cleanup_scene([a, b])
     assert R.st(b)["hp"] <= 0 and not R.dead(b)
     assert "down" in R.st(b)["conditions"] and not R.can_act(b)
@@ -92,7 +98,11 @@ def test_knocked_to_zero(pair):
 def test_two_bleeding_wounds(pair):
     a, b = pair
     for _ in range(2):
-        ev = rec(a.session.resolve(R.Command(actor=a, action=act(on_hit=["bleeding"]), target=b, others=[a, b]), faces(HIT, rest=1)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=act(on_hit=["bleeding"]), target=b, others=[a, b]), faces(HIT, rest=1)
+            )
+        )
         R.cleanup_scene([a, b])
         check_chars([a, b], ev)
     bleeding = R.st(b)["conditions"]["bleeding"]
@@ -117,7 +127,12 @@ def test_a_flanked_attack(make_char):
     R.place_scene(d, (3, 3), [a])
     R.place_scene(f, (4, 3), [a, d])
     a.session.set_sides({"A": "us", "F": "us", "D": "them"})
-    ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=d, others=[a, d, f]), faces({"attack": 5, "defense": 5}, rest=1)))
+    ev = rec(
+        a.session.resolve(
+            R.Command(actor=a, action=common("jab"), target=d, others=[a, d, f]),
+            faces({"attack": 5, "defense": 5}, rest=1),
+        )
+    )
     parts = ev["attack_parts"]
     assert ev["flanked_by"] == "F"
     assert parts[0][0] == "d10" and any("flank" in name for name, _ in parts)
@@ -135,7 +150,11 @@ def test_a_plate_goes_off_once(make_char, fight):
         for cell in (plate, (20, 2), plate):
             before = fight.state.traps
             use_grid(a.session, bar)
-            ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a], to=cell), faces({"cell_check": always(6)})))
+            ev = rec(
+                a.session.resolve(
+                    R.Command(actor=a, action=common("guard"), others=[a], to=cell), faces({"cell_check": always(6)})
+                )
+            )
             check_traps(before, ev, fight.state.traps, bar)
             sprung += sum(1 for r in ev.get("terrain", []) if r.get("sprung"))
             if cell == plate and sprung == 1:
@@ -152,8 +171,13 @@ def test_shoved_at_a_blade_trap(make_char):
     R.place_scene(a, (4, 5), [a, trap])
     fixtures = {R.fid(trap): (4, 4)}
     for aid in ("shove", "grab", "tackle", "pin"):
-        if R.why_not(a.session.state, R.Command(actor=a, action=common(aid), target=trap, others=[a, trap], env=set())) is None:
-            ev = rec(a.session.resolve(R.Command(actor=a, action=common(aid), target=trap, others=[a, trap]), faces(HIT)))
+        if (
+            R.why_not(a.session.state, R.Command(actor=a, action=common(aid), target=trap, others=[a, trap], env=set()))
+            is None
+        ):
+            ev = rec(
+                a.session.resolve(R.Command(actor=a, action=common(aid), target=trap, others=[a, trap]), faces(HIT))
+            )
             a.session.cleanup()
             check_chars([a, trap], ev)
         check_fixtures([a, trap], fixtures)
@@ -168,8 +192,18 @@ def test_move_strike_step_away(make_char):
     jab, start = common("jab"), R.position(a)
     then = (4, 5)  # a step round B (stepping out of reach takes a disengage)
     assert then in R.then_reach(jab, a, b, (4, 4), [a, b], sides=None)
-    assert R.why_not(a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 4), then=then, env=set())) is None
-    ev = rec(a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 4), then=then), faces({"attack": 5, "defense": 5}, rest=1)))
+    assert (
+        R.why_not(
+            a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 4), then=then, env=set())
+        )
+        is None
+    )
+    ev = rec(
+        a.session.resolve(
+            R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 4), then=then),
+            faces({"attack": 5, "defense": 5}, rest=1),
+        )
+    )
     assert ev["moved"]["from"] == list(start)
     assert ev["moved_after"]["from"] == ev["moved"]["to"] == [4, 4]
     assert ev["moved_after"]["to"] == list(R.position(a)) == list(then)
@@ -186,7 +220,11 @@ def test_a_whole_fight_changes_only_the_status(make_char):
 
 def test_a_hit_with_damage_says_no_number(pair):
     a, b = pair
-    ev = rec(a.session.resolve(R.Command(actor=a, action=act(damage="1d4", on_hit=["dazed"]), target=b, others=[a, b]), faces(HIT, rest=3)))
+    ev = rec(
+        a.session.resolve(
+            R.Command(actor=a, action=act(damage="1d4", on_hit=["dazed"]), target=b, others=[a, b]), faces(HIT, rest=3)
+        )
+    )
     R.cleanup_scene([a, b])
     assert ev["summary"].endswith(".") and not re.search(r"\d", narrator_text(ev, [a, b]))
     check_chars([a, b], ev)

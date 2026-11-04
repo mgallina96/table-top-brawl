@@ -32,8 +32,35 @@ from fights.present.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine.steps.migrate import migrate_action
-from conftest import Dice, ScriptedDice, action, always, initiative, saved_grapples, saved_status, sheet, spring_trap, state_of, trap_dict, use_library, Events, made, clinch, arrange
-from fight_harness import RecordingFight, click, footer_keys as harness_footer_keys, scenario_app, fight_app, press, settled, start, until
+from conftest import (
+    Dice,
+    ScriptedDice,
+    action,
+    always,
+    initiative,
+    saved_grapples,
+    saved_status,
+    sheet,
+    spring_trap,
+    state_of,
+    trap_dict,
+    use_library,
+    Events,
+    made,
+    clinch,
+    arrange,
+)
+from fight_harness import (
+    RecordingFight,
+    click,
+    footer_keys as harness_footer_keys,
+    scenario_app,
+    fight_app,
+    press,
+    settled,
+    start,
+    until,
+)
 
 
 RecordingApp = RecordingFight  # FightPresenter keeping what it logged and notified (tests/fight_harness.py)
@@ -171,8 +198,7 @@ def resumable_here(*chars, **settings) -> Path:
     fight.settings listing these sheets."""
     folder = R.CLI_FIGHT
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"sheets": [os.path.abspath(c["_path"]) for c in chars], "sides": {}, "lethal": {}, "env": "",
-            **settings}
+    data = {"sheets": [os.path.abspath(c["_path"]) for c in chars], "sides": {}, "lethal": {}, "env": "", **settings}
     (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
     return folder
 
@@ -236,14 +262,9 @@ class TestMount:
             assert sorted(ids) == sorted(a["id"] for a in R.all_actions(app.actor))
             acts = {a["id"]: a for a in R.all_actions(app.actor)}
             blocked = [app.actions.check(acts[i], real=False) is not None for i in ids]
-            assert blocked == sorted(
-                blocked
-            )  # all usable (False) before all blocked (True)
+            assert blocked == sorted(blocked)  # all usable (False) before all blocked (True)
             # within a usable/blocked group: category, then name
-            keys = [
-                (b, acts[i].get("category", ""), acts[i]["name"].lower())
-                for b, i in zip(blocked, ids)
-            ]
+            keys = [(b, acts[i].get("category", ""), acts[i]["name"].lower()) for b, i in zip(blocked, ids)]
             assert keys == sorted(keys)
             assert app.action_id == ids[0]
 
@@ -336,8 +357,14 @@ class TestMount:
             app.last_target["A"] = "C"
             R.st(app.by_name("A"))["conditions"]["compelled"] = 2
             R.st(app.by_name("A"))["compelled"] = {
-                "by": "B", "action": "x", "name": "x", "category": ["strike"], "actions": [],
-                "target": "B", "fallback": "free", "resist": {"stat": "NRV", "dc": 8},
+                "by": "B",
+                "action": "x",
+                "name": "x",
+                "category": ["strike"],
+                "actions": [],
+                "target": "B",
+                "fallback": "free",
+                "resist": {"stat": "NRV", "dc": 8},
                 "broken_by_damage": None,
             }
             app.begin_turn()
@@ -360,9 +387,7 @@ class TestMount:
 
     def test_starts_on_first_standing_fighter(self, make_char):
         chars = [
-            make_char(
-                "A", initiative=9, current={"hp": 0, "conditions": {"down": None}}
-            ),
+            make_char("A", initiative=9, current={"hp": 0, "conditions": {"down": None}}),
             make_char("B", initiative=5),
             make_char("C", initiative=1),
         ]
@@ -375,10 +400,7 @@ class TestMount:
         drive(chars, t, init=(1, 1, 1))
 
     def test_down_opponent_selected_when_no_one_else(self, make_char):
-        chars = [
-            make_char("A", initiative=9),
-            make_char("B", current={"hp": -3, "conditions": {"down": None}}),
-        ]
+        chars = [make_char("A", initiative=9), make_char("B", current={"hp": -3, "conditions": {"down": None}})]
 
         async def t(app, pilot):
             assert app.target_id == "B"
@@ -400,8 +422,7 @@ class TestAct:
             assert "range" not in on_disk(duo[0]) and on_disk(duo[0])["stamina"] == 9
             assert app.actor["name"] == "B" and app.turn == 1
             assert any(
-                line.startswith("[ACT] A moves") and "A tries: close the distance on B" in line
-                for line in app.logged
+                line.startswith("[ACT] A moves") and "A tries: close the distance on B" in line for line in app.logged
             )
             assert "--- Turn 2: B's turn ---" in app.logged
 
@@ -496,7 +517,9 @@ class TestAct:
             app.action_act()
             await settled(pilot)
             added = log.read_text(encoding="utf-8").splitlines()[n:]
-            assert [json.loads(line)["op"] for line in added][0] == "act"  # then its narrator line, the next turn's begin
+            assert [json.loads(line)["op"] for line in added][
+                0
+            ] == "act"  # then its narrator line, the next turn's begin
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": [9, 9], "defense": [5, 5], "damage": [3, 3]}))
 
@@ -527,10 +550,7 @@ class TestAct:
             app.action_act()
             await settled(pilot)
             assert app.turn == 0
-            assert app.notes[-1] == (
-                "jab: wrong range (apart; needs striking/clinch)",
-                "error",
-            )
+            assert app.notes[-1] == ("jab: wrong range (apart; needs striking/clinch)", "error")
             d = app.query_one("#detail", Static)
             assert "Blocked: wrong range" in str(d.content)
 
@@ -540,10 +560,7 @@ class TestAct:
     def test_opponent_action_with_self_target_is_blocked(self, duo):
         async def t(app, pilot):
             await choose(app, pilot, "close_in", F.SELF)
-            assert (
-                app.actions.check(app.selected_action(), real=False)
-                == "needs a defender: select a target"
-            )
+            assert app.actions.check(app.selected_action(), real=False) == "needs a defender: select a target"
             app.action_act()
             await settled(pilot)
             assert app.turn == 0
@@ -556,9 +573,7 @@ class TestAct:
             app.action_act()
             await settled(pilot)
             assert on_disk(duo[0])["conditions"] == {"guarding": None}
-            assert (
-                app.target_id == "A"
-            )  # SELF isn't an opponent of B, so B's turn re-picks a target
+            assert app.target_id == "A"  # SELF isn't an opponent of B, so B's turn re-picks a target
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
@@ -567,9 +582,7 @@ class TestAct:
             await choose(app, pilot, "guard")
             app.query_one("#actions", OptionList).focus()
             await press(pilot, "d")
-            assert app.turn == 0 and any(
-                line.startswith("[DRY RUN") for line in app.logged
-            )
+            assert app.turn == 0 and any(line.startswith("[DRY RUN") for line in app.logged)
             await press(pilot, "x")
             assert app.turn == 1
 
@@ -610,10 +623,7 @@ class TestControls:
             await choose(app, pilot, "pick_up")
             app.action_act()
             await settled(pilot)
-            assert on_disk(duo[0])["holding"] == {
-                "name": "chair",
-                "tags": ["heavy", "swingable"],
-            }
+            assert on_disk(duo[0])["holding"] == {"name": "chair", "tags": ["heavy", "swingable"]}
             assert list(fight.state.ground) == []
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
@@ -772,17 +782,19 @@ class TestDetail:
         drive(duo, t, init=(5, 5))
 
     def test_personal_action_marked(self, make_char):
-        sig = migrate_action({
-            "id": "sig",
-            "name": "signature",
-            "category": "strike",
-            "target": "opponent",
-            "range": ["apart"],
-            "cost": 1,
-            "attack": "STR",
-            "defense": "AGI",
-            "description": "a very personal move",
-        })
+        sig = migrate_action(
+            {
+                "id": "sig",
+                "name": "signature",
+                "category": "strike",
+                "target": "opponent",
+                "range": ["apart"],
+                "cost": 1,
+                "attack": "STR",
+                "defense": "AGI",
+                "description": "a very personal move",
+            }
+        )
         chars = [make_char("A", initiative=9, actions=[sig]), make_char("B")]
 
         async def t(app, pilot):
@@ -802,9 +814,7 @@ class TestFlow:
     def test_down_fighter_skipped(self, make_char):
         chars = [
             make_char("A", initiative=9),
-            make_char(
-                "C", initiative=5, current={"hp": 0, "conditions": {"down": None}}
-            ),
+            make_char("C", initiative=5, current={"hp": 0, "conditions": {"down": None}}),
             make_char("B", initiative=1),
         ]
 
@@ -819,25 +829,20 @@ class TestFlow:
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice())
 
     def test_last_one_alive(self, make_char):
-        finisher = migrate_action({
-            "id": "finisher",
-            "name": "finisher",
-            "category": "strike",
-            "target": "opponent",
-            "cost": 0,
-            "auto": True,
-            "damage": "1d6",
-        })
+        finisher = migrate_action(
+            {
+                "id": "finisher",
+                "name": "finisher",
+                "category": "strike",
+                "target": "opponent",
+                "cost": 0,
+                "auto": True,
+                "damage": "1d6",
+            }
+        )
         chars = [
             make_char("A", initiative=9, actions=[finisher]),
-            make_char(
-                "B",
-                current={
-                    "hp": -9,
-                    "knockdowns": 1,
-                    "conditions": {"down": None, "wounded": None},
-                },
-            ),
+            make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
         ]
 
         async def t(app, pilot):
@@ -845,11 +850,10 @@ class TestFlow:
             app.action_act()
             await settled(pilot)
             assert app.over
-            assert app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
             assert (
-                app.query_one("#act", Button).disabled
-                and app.query_one("#dry", Button).disabled
+                app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
             )
+            assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
             assert on_disk(chars[1])["hp"] == -15
             n = len(app.logged)
             app.action_act()  # nothing happens once the fight is over
@@ -861,17 +865,8 @@ class TestFlow:
 
     def test_nobody_standing(self, make_char):
         chars = [
-            make_char(
-                "A", initiative=9, current={"hp": 1, "conditions": {"bleeding": 3}}
-            ),
-            make_char(
-                "B",
-                current={
-                    "hp": 0,
-                    "knockdowns": 1,
-                    "conditions": {"down": None, "wounded": None},
-                },
-            ),
+            make_char("A", initiative=9, current={"hp": 1, "conditions": {"bleeding": 3}}),
+            make_char("B", current={"hp": 0, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
         ]
 
         async def t(app, pilot):
@@ -899,14 +894,13 @@ class TestFlow:
         drive(duo, t, init=(5, 5))
 
     def test_already_over_on_mount(self, make_char):
-        chars = [
-            make_char("A", initiative=9),
-            make_char("B", current={"hp": -30, "conditions": {"down": None}}),
-        ]
+        chars = [make_char("A", initiative=9), make_char("B", current={"hp": -30, "conditions": {"down": None}})]
 
         async def t(app, pilot):
             assert app.over
-            assert app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
+            assert (
+                app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
+            )
 
         drive(chars, t, init=(1, 1))
 
@@ -937,8 +931,18 @@ def fixture_sheet(fight, cid, folder):
 class TestFixedInTheApp:
     def test_the_last_one_standing(self, make_char, tmp_path, fight):
         """A trap still standing doesn't keep the fight going."""
-        finisher = migrate_action({"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
-                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"})
+        finisher = migrate_action(
+            {
+                "id": "finisher",
+                "name": "finisher",
+                "category": "strike",
+                "target": "opponent",
+                "range": ["apart", "striking", "clinch"],
+                "cost": 0,
+                "auto": True,
+                "damage": "1d6",
+            }
+        )
         trap = fixture_sheet(fight, "blade_trap", tmp_path / "den")
         chars = [
             make_char("Marco", initiative=9, actions=[finisher]),
@@ -1027,15 +1031,7 @@ class TestMain:
         monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
 
     def test_runs(self, monkeypatch, ran, duo):
-        self.argv(
-            monkeypatch,
-            duo[0]["_path"],
-            duo[1]["_path"],
-            "--env",
-            "wall",
-            "--seed",
-            "3",
-        )
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--env", "wall", "--seed", "3")
         assert F.main() == 0
         app = ran[0]
         assert [c["name"] for c in app.chars] == ["A", "B"]
@@ -1061,10 +1057,7 @@ class TestMain:
         self.argv(monkeypatch, duo[0]["_path"])
         with pytest.raises(SystemExit) as e:
             F.main()
-        assert (
-            e.value.code == 2
-            and "need at least two characters" in capsys.readouterr().err
-        )
+        assert e.value.code == 2 and "need at least two characters" in capsys.readouterr().err
         assert ran == []
 
     def test_a_trap_is_not_a_second_fighter(self, monkeypatch, ran, duo, capsys, tmp_path):
@@ -1115,10 +1108,7 @@ class TestMain:
 
     def test_reset(self, monkeypatch, ran, make_char, fight):
         a = make_char("A")
-        b = make_char(
-            "B",
-            current={"hp": -30, "conditions": {"down": None}, "range": {"A": "clinch"}},
-        )
+        b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "range": {"A": "clinch"}})
         fight.set_ground([*fight.state.ground, {"name": "beer bottle", "tags": ["light"], "at": [4, 4]}])
         spring_trap(fight, spent=(2, 2, 0))  # a trap sprung in that fight: live and unseen again
         spring_trap(fight, revealed=(2, 2))
@@ -1198,13 +1188,8 @@ class TestSubmissionsInTheApp:
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice())
 
-    def test_fight_goes_on_while_the_last_other_fighter_is_only_unconscious(
-        self, make_char
-    ):
-        chars = [
-            make_char("A", initiative=9),
-            make_char("B", current={"conditions": {"unconscious": 3}}),
-        ]
+    def test_fight_goes_on_while_the_last_other_fighter_is_only_unconscious(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("B", current={"conditions": {"unconscious": 3}})]
 
         async def t(app, pilot):
             assert not app.over
@@ -1246,9 +1231,7 @@ class TestSubmissionsInTheApp:
 
     def test_pull_off_needs_a_hold_on_the_target(self, make_char):
         chars = holding_scene(make_char)
-        R.set_range_scene(
-            chars[0], chars[2], "striking"
-        )  # B is in reach, but isn't holding anyone
+        R.set_range_scene(chars[0], chars[2], "striking")  # B is in reach, but isn't holding anyone
 
         async def t(app, pilot):
             await choose(app, pilot, None, "B")
@@ -1258,18 +1241,20 @@ class TestSubmissionsInTheApp:
         drive(chars, t, init=(1, 1, 1))
 
     def test_a_downed_holder_lets_go_in_the_files(self, make_char):
-        smash = migrate_action({
-            "id": "smash",
-            "name": "smash",
-            "category": "strike",
-            "target": "opponent",
-            "range": ["striking"],
-            "cost": 0,
-            "attack": "STR",
-            "defense": "AGI",
-            "to_hit": 20,
-            "damage": "1d6",
-        })
+        smash = migrate_action(
+            {
+                "id": "smash",
+                "name": "smash",
+                "category": "strike",
+                "target": "opponent",
+                "range": ["striking"],
+                "cost": 0,
+                "attack": "STR",
+                "defense": "AGI",
+                "to_hit": 20,
+                "damage": "1d6",
+            }
+        )
         chars = holding_scene(make_char)
         chars[0]["actions"].append(smash)
         R.st(chars[1])["hp"] = 1
@@ -1279,7 +1264,9 @@ class TestSubmissionsInTheApp:
             await choose(app, pilot, "smash", "A")
             app.action_act()
             await settled(pilot)
-            assert saved_grapples() == [] and R.band_between(app.by_name("A"), b) == "striking"  # the clinch ends with them
+            assert (
+                saved_grapples() == [] and R.band_between(app.by_name("A"), b) == "striking"
+            )  # the clinch ends with them
             assert "A can't hold B any more" in app.logged
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 5, "defense": 5, "damage": 6}))
@@ -1294,18 +1281,26 @@ class TestSubmissionsInTheApp:
             assert "escaping a lock: -3 to hit" in text
             assert "out cold for 3 turns" in text
             await choose(app, pilot, "pull_off")
-            assert "Breaks the defender's hold" in str(
-                app.query_one("#detail", Static).render()
-            )
+            assert "Breaks the defender's hold" in str(app.query_one("#detail", Static).render())
 
         drive(chars, t, init=(1, 1))
 
     def test_hold_conditions_with_entries(self, make_char):
         """A hold's conditions may be {cond, turns} entries (the editor writes them): the detail lists them (it
         used to crash), without a margin, which a hold never rolls for."""
-        lock = action(id="lock", name="lock", category="grapple", range=["striking", "clinch"],
-                      submission={"lock_at": 1, "hold": {"stamina": 1, "conditions": [
-                          "winded", {"cond": "dazed", "min_margin": 2}, {"cond": "rattled", "turns": 3}]}})
+        lock = action(
+            id="lock",
+            name="lock",
+            category="grapple",
+            range=["striking", "clinch"],
+            submission={
+                "lock_at": 1,
+                "hold": {
+                    "stamina": 1,
+                    "conditions": ["winded", {"cond": "dazed", "min_margin": 2}, {"cond": "rattled", "turns": 3}],
+                },
+            },
+        )
         lock.pop("source")
         chars = [make_char("A", initiative=9, actions=[lock]), make_char("B")]
 
@@ -1324,11 +1319,7 @@ class TestRoster:
     @pytest.fixture
     def trio(self, make_char):
         # order with equal d10s: A (10), B (6), C (2); A acts first
-        return [
-            make_char("A", initiative=9),
-            make_char("B", initiative=5),
-            make_char("C", initiative=1),
-        ]
+        return [make_char("A", initiative=9), make_char("B", initiative=5), make_char("C", initiative=1)]
 
     def test_leave_blockers(self, make_char):
         chars = [
@@ -1405,7 +1396,9 @@ class TestRoster:
             assert app.actor["name"] == "A"
             assert "D" in [o["name"] for o in app.opponents()]
             assert R.band_between(app.by_name("A"), app.by_name("D")) == "apart"
-            assert "range" not in on_disk(app.by_name("D")) and app.by_name("D")["_id"] not in R.reach_of(app.by_name("A"))
+            assert "range" not in on_disk(app.by_name("D")) and app.by_name("D")["_id"] not in R.reach_of(
+                app.by_name("A")
+            )
             assert any("D joins the fight: 12 (d10 5 + 7)" in line for line in app.logged)
 
         drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 5}))
@@ -1445,12 +1438,7 @@ class TestRoster:
         drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     @pytest.mark.parametrize(
-        "current",
-        [
-            {"hp": 0, "conditions": {"down": None}},
-            {"conditions": {"unconscious": 2}},
-            {"hp": -30},
-        ],
+        "current", [{"hp": 0, "conditions": {"down": None}}, {"conditions": {"unconscious": 2}}, {"hp": -30}]
     )
     def test_cannot_join_down_unconscious_or_dead(self, duo, make_char, current):
         newcomer = make_char("D", current=current)
@@ -1551,10 +1539,17 @@ class TestRoster:
         drive(duo, t, init=(1, 1), rng=ScriptedDice())
 
     def test_join_restarts_a_finished_fight(self, make_char):
-        finisher = migrate_action({
-            "id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
-            "cost": 0, "auto": True, "damage": "1d6",
-        })
+        finisher = migrate_action(
+            {
+                "id": "finisher",
+                "name": "finisher",
+                "category": "strike",
+                "target": "opponent",
+                "cost": 0,
+                "auto": True,
+                "damage": "1d6",
+            }
+        )
         chars = [
             make_char("A", initiative=9, actions=[finisher]),
             make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
@@ -1669,8 +1664,21 @@ class TestAI:
         apps = []
         monkeypatch.setattr(F, "FightApp", RecordingApp)  # main() builds the fight on the harness's presenter
         monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
-        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--side", "A=bar",
-                                          "--side", "B=bar", "--lethality", "A=unconscious"])
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "fight.py",
+                duo[0]["_path"],
+                duo[1]["_path"],
+                "--side",
+                "A=bar",
+                "--side",
+                "B=bar",
+                "--lethality",
+                "A=unconscious",
+            ],
+        )
         assert F.main() == 0
         assert apps[0].sides == {"A": "bar", "B": "bar"} and apps[0].lethal == {"A": "unconscious"}
         for bad in (["--lethality", "A=maim"], ["--side", "Nobody=bar"], ["--side", "A"]):
@@ -1680,13 +1688,22 @@ class TestAI:
 
 
 def test_requires_in_words():
-    req = {"min_stat": {"TEC": 5}, "target_has_any": [["prone", "dazed"], "unconscious"], "target_pinned_by_self": True,
-           "self_tags": ["cop"], "target_tags_not": ["undead"], "env_tag": "wall", "holding_tag": "swingable",
-           "self_type": ["humanoid"], "not_holding": False}
+    req = {
+        "min_stat": {"TEC": 5},
+        "target_has_any": [["prone", "dazed"], "unconscious"],
+        "target_pinned_by_self": True,
+        "self_tags": ["cop"],
+        "target_tags_not": ["undead"],
+        "env_tag": "wall",
+        "holding_tag": "swingable",
+        "self_type": ["humanoid"],
+        "not_holding": False,
+    }
     assert F.requires_text(req) == (
         "TEC 5+; defender: prone+dazed or unconscious; you pin the defender; you tagged cop; "
-        "defender not tagged undead; scene: wall; holding something swingable; you: humanoid")
-    assert F.requires_text({"new_key": [1]}) == 'new_key [1]'  # a key added later still shows
+        "defender not tagged undead; scene: wall; holding something swingable; you: humanoid"
+    )
+    assert F.requires_text({"new_key": [1]}) == "new_key [1]"  # a key added later still shows
 
 
 # =========================================================================== saved settings (fight.settings)
@@ -1704,10 +1721,21 @@ class TestSettings:
                 saved = F.load_settings(folder)
                 assert saved["sides"] == {} and saved["env"] == ""  # the fight state's now, read back as before
                 saved = {k: v for k, v in saved.items() if k not in ("sides", "env")}
-                assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "lethal": {},
-                                 "attitude": {}, "auto": [], "delay": F.DELAY, "map": None, "zones": {},
-                                 "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
-                                 "scenario_state": None, "round": 1}
+                assert saved == {
+                    "sheets": [os.path.abspath(c["_path"]) for c in duo],
+                    "lethal": {},
+                    "attitude": {},
+                    "auto": [],
+                    "delay": F.DELAY,
+                    "map": None,
+                    "zones": {},
+                    "scenario": None,
+                    "scenario_name": None,
+                    "objectives": None,
+                    "waves": [],
+                    "scenario_state": None,
+                    "round": 1,
+                }
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await settled(pilot)
@@ -1773,8 +1801,9 @@ class TestSettings:
     def test_a_settings_file_without_attitude(self, duo, tmp_path):
         folder = tmp_path / "old"
         folder.mkdir()
-        (folder / F.SETTINGS).write_text(json.dumps({"version": 2, "sheets": [c["_path"] for c in duo]}),
-                                         encoding="utf-8")
+        (folder / F.SETTINGS).write_text(
+            json.dumps({"version": 2, "sheets": [c["_path"] for c in duo]}), encoding="utf-8"
+        )
         assert F.load_settings(folder)["attitude"] == {}
 
     def test_no_folder_no_file(self, duo):
@@ -1792,8 +1821,13 @@ class TestSettings:
     def resumable(self, duo, tmp_path, **settings) -> Path:
         folder = tmp_path / "logs" / "2026-10-15_120000"
         (wolf,) = R.spawn_creature("wolf", folder)
-        data = {"sheets": [c["_path"] for c in duo] + [wolf["_path"]], "sides": {"A": "bar", "B": "bar"},
-                "lethal": {"Wolf 1": "dead"}, "env": "open", **settings}
+        data = {
+            "sheets": [c["_path"] for c in duo] + [wolf["_path"]],
+            "sides": {"A": "bar", "B": "bar"},
+            "lethal": {"Wolf 1": "dead"},
+            "env": "open",
+            **settings,
+        }
         (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         return folder
 
@@ -1858,8 +1892,9 @@ class TestSettings:
     def test_resume_flags_win_and_files_join(self, monkeypatch, ran, duo, tmp_path, make_char):
         folder = self.resumable(duo, tmp_path)
         c = make_char("C")
-        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), c["_path"], "--side", "A=cops",
-                                          "--env", "wall"])
+        monkeypatch.setattr(
+            sys, "argv", ["fight.py", "--resume", str(folder), c["_path"], "--side", "A=cops", "--env", "wall"]
+        )
         assert F.main() == 0
         app = ran[0]
         assert [x["name"] for x in app.chars] == ["A", "B", "Wolf 1", "C"]
@@ -1954,7 +1989,7 @@ class TestNarrationLog:
         out = []
         for line in app.logged:
             if line.startswith(f"[{name} ") and f". {name}: do nothing" in line:
-                out.append(line[1:line.index(f" {name}: do nothing")])
+                out.append(line[1 : line.index(f" {name}: do nothing")])
         return out
 
     def test_rounds_waits_and_skips(self, make_char, tmp_path, fight):
@@ -1981,11 +2016,22 @@ class TestNarrationLog:
         assert (tmp_path / "bout" / F.LOG_FILE).exists() and len(self.moved(app, "A")) == 2
 
     def test_a_finished_fight_writes_its_round(self, make_char, tmp_path):
-        finisher = migrate_action({"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
-                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"})
-        chars = [make_char("Marco", initiative=9, actions=[finisher]),
-                 make_char("Dario", current={"hp": -9, "knockdowns": 1,
-                                             "conditions": {"down": None, "wounded": None}})]
+        finisher = migrate_action(
+            {
+                "id": "finisher",
+                "name": "finisher",
+                "category": "strike",
+                "target": "opponent",
+                "range": ["apart", "striking", "clinch"],
+                "cost": 0,
+                "auto": True,
+                "damage": "1d6",
+            }
+        )
+        chars = [
+            make_char("Marco", initiative=9, actions=[finisher]),
+            make_char("Dario", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
+        ]
         path = tmp_path / "bout" / F.NARRATION_FILE
 
         async def t(app, pilot):
@@ -2060,8 +2106,14 @@ class TestNarrationLog:
 
 def entry(app, action_id, score, tied=False, simulated=True):
     """A suggest() entry for a test: only what rank_with_repeats() reads."""
-    r = {"action": {"id": action_id, "name": action_id}, "target": None, "score": score, "parts": [],
-         "simulated": simulated, "heuristic": score}
+    r = {
+        "action": {"id": action_id, "name": action_id},
+        "target": None,
+        "score": score,
+        "parts": [],
+        "simulated": simulated,
+        "heuristic": score,
+    }
     if tied:
         r["tied"] = True
     return r
@@ -2075,8 +2127,12 @@ class TestRepeats:
 
     def test_no_history_keeps_suggests_order(self, duo):
         async def t(app, pilot):
-            ranked = [entry(app, "x", 3.0), entry(app, "y", 2.0, tied=True), entry(app, "z", 1.0),
-                      entry(app, "rest", 0.5, simulated=False)]
+            ranked = [
+                entry(app, "x", 3.0),
+                entry(app, "y", 2.0, tied=True),
+                entry(app, "z", 1.0),
+                entry(app, "rest", 0.5, simulated=False),
+            ]
             assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y", "z", "rest"]
             assert not any("repeat" in r for r in ranked)
 
@@ -2106,8 +2162,13 @@ class TestRepeats:
     def test_tied_moves_count_as_the_best_and_keep_their_order(self, duo):
         async def t(app, pilot):
             app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 1
-            ranked = [entry(app, "x", 4.0), entry(app, "y", 3.9, tied=True), entry(app, "z", 3.8, tied=True),
-                      entry(app, "w", 1.0), entry(app, "rest", 9.0, simulated=False)]
+            ranked = [
+                entry(app, "x", 4.0),
+                entry(app, "y", 3.9, tied=True),
+                entry(app, "z", 3.8, tied=True),
+                entry(app, "w", 1.0),
+                entry(app, "rest", 9.0, simulated=False),
+            ]
             # x pays 0.5, so the tied y and z (at the best's 4.0) pass it, in suggest()'s order; the unplayed
             # moves stay behind the played-out block whatever their heuristic
             assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["y", "z", "x", "w", "rest"]
@@ -2167,6 +2228,7 @@ class TestRepeats:
 
     def test_history_is_not_saved(self, duo, tmp_path):
         """A fight starts with no history and the settings file carries none, so a resume starts clean."""
+
         async def t(app, pilot):
             assert app.history == {}
             app.history[("A", "guard", app.autoplay.fingerprint())] = 3
@@ -2228,7 +2290,8 @@ class TestStall:
             assert said == ["The fight has stalled (2 rounds): idle moves cost more"]
             await self.cover(app, pilot, 1)  # one more step: said again
             assert [line for line in app.logged if "has stalled" in line][-1] == (
-                "The fight has stalled (3 rounds): idle moves cost more")
+                "The fight has stalled (3 rounds): idle moves cost more"
+            )
 
         drive(duo, t, init=(1, 1))
 
@@ -2344,8 +2407,9 @@ class TestAutoplay:
     def test_an_auto_turn_walks_up_and_acts(self, make_char):
         """The AI's pick includes its destination: the auto turn moves (saved, logged) and then acts. B hits harder
         than A (an even pair may as well taunt from afar and step back)."""
-        chars = on_map((make_char("A", initiative=5), 2, 4),
-                       (make_char("B", stats={"STR": 8, "TEC": 8}, initiative=1), 6, 4))
+        chars = on_map(
+            (make_char("A", initiative=5), 2, 4), (make_char("B", stats={"STR": 8, "TEC": 8}, initiative=1), 6, 4)
+        )
 
         async def t(app, pilot):
             await choose(app, pilot, "wait")
@@ -2449,7 +2513,9 @@ class TestAutoplay:
 
     def test_two_auto_enemies_fight_to_the_end(self, duo):
         async def t(app, pilot):
-            await until(pilot, lambda: app.over or app.auto_paused, timeout=90)  # a whole AI fight: slow when the machine runs the full selection
+            await until(
+                pilot, lambda: app.over or app.auto_paused, timeout=90
+            )  # a whole AI fight: slow when the machine runs the full selection
             assert not all(F.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
             assert app.over or any("nobody left to fight" in line for line in app.logged)
             assert app.auto_streak < F.AUTO_ROUNDS * len(app.order)
@@ -2460,8 +2526,11 @@ class TestAutoplay:
         self.run(duo, t, auto={"A", "B"}, seed=3, still=False)
 
     def test_only_allies_left_pauses(self, make_char):
-        chars = [make_char("A", initiative=5, side="bar"), make_char("B", side="bar"),
-                 make_char("C", current={"hp": 0, "conditions": {"down": None}})]
+        chars = [
+            make_char("A", initiative=5, side="bar"),
+            make_char("B", side="bar"),
+            make_char("C", current={"hp": 0, "conditions": {"down": None}}),
+        ]
 
         async def t(app, pilot):
             assert app.auto_paused and self.acts(app) == []
@@ -2487,8 +2556,9 @@ class TestAutoplay:
     @pytest.mark.parametrize("chair_first", [False, True])  # the object it wants isn't just the one highlighted
     def test_auto_pick_up_takes_the_chosen_object(self, duo, monkeypatch, tmp_path, chair_first, fight):
         pool = tmp_path / "pool.json"
-        pool.write_text(json.dumps({"actions": [a for a in R.common_actions()
-                                                if a["id"] in ("pick_up", "swing_object", "wait")]}))
+        pool.write_text(
+            json.dumps({"actions": [a for a in R.common_actions() if a["id"] in ("pick_up", "swing_object", "wait")]})
+        )
         monkeypatch.setattr(R, "COMMON_PATH", pool)
         R.reload_library()
         use_library(fight)
@@ -2527,7 +2597,6 @@ class TestAutoplay:
             assert any(line.startswith("Sides:") and "B on their own (down) [AI]" in line for line in app.logged)
 
         self.run(duo, t, creature_dir=folder)
-
 
     # ------------------------------------------------------------------ the AI's pick is computed off the screen's thread
 
@@ -2727,8 +2796,12 @@ class TestVariety:
             rng = Dice(7, record=True)
 
             async def t(app, pilot):
-                await until(pilot, lambda: any(line.startswith("[ACT]") for line in app.logged), timeout=30,
-                            what="A's first turn")
+                await until(
+                    pilot,
+                    lambda: any(line.startswith("[ACT]") for line in app.logged),
+                    timeout=30,
+                    what="A's first turn",
+                )
                 drawn[variety] = [x.value for x in rng.asked]
 
             duo = [make_char("A", initiative=5), make_char("B", initiative=1)]
@@ -2801,7 +2874,9 @@ class TestVariety:
             assert "[picked among 2 close calls]" in app.autoplay.explain_pick(pick)
             x = next(r for r in out if r["action"]["id"] == "x")
             assert "used last turn -0.75" in app.autoplay.explain_pick(x)
-            again = app.autoplay.vary_pick([entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)])
+            again = app.autoplay.vary_pick(
+                [entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)]
+            )
             assert again[0]["action"]["id"] == pick["action"]["id"]  # the same turn, the same ranking: one draw
 
         self.play(duo, t)
@@ -2848,7 +2923,10 @@ class TestAutoplayDelay:
             await press(pilot, "minus")
             assert app.delay == 1.5
             assert [x for x in app.logged if x.startswith("Auto-play delay")] == [
-                "Auto-play delay: 0.4 s", "Auto-play delay: 0.8 s", "Auto-play delay: 1.5 s"]
+                "Auto-play delay: 0.4 s",
+                "Auto-play delay: 0.8 s",
+                "Auto-play delay: 1.5 s",
+            ]
             await press(pilot, "equals_sign")  # the same as plus
             assert app.delay == 0.8
 
@@ -2996,8 +3074,11 @@ class TestDelayOption:
 
 class TestGridInTheApp:
     def test_unplaced_fighters_go_to_opposite_halves(self, make_char):
-        chars = [make_char("A", initiative=9, side="bar"), make_char("B", initiative=5),
-                 make_char("C", initiative=1, side="bar")]
+        chars = [
+            make_char("A", initiative=9, side="bar"),
+            make_char("B", initiative=5),
+            make_char("C", initiative=1, side="bar"),
+        ]
 
         async def t(app, pilot):
             west = {c["name"] for c in chars if R.position(c)[0] < 5}
@@ -3043,8 +3124,15 @@ class TestGridInTheApp:
 
     def test_the_map_is_saved_in_the_settings(self, duo, tmp_path):
         room = tmp_path / "room.json"
-        room.write_text(json.dumps({"name": "Bar", "rows": ["#####", "#...#", "#...#", "#####"],
-                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        room.write_text(
+            json.dumps(
+                {
+                    "name": "Bar",
+                    "rows": ["#####", "#...#", "#...#", "#####"],
+                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}},
+                }
+            )
+        )
         folder = tmp_path / "fight"
         app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room))
         app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
@@ -3091,7 +3179,7 @@ def cell_style(text, grid, x, y) -> str:
 
 def cell_text(text, grid, x, y) -> str:
     i = y * (2 * grid["w"] + 1) + 2 * x
-    return text.plain[i:i + 2]
+    return text.plain[i : i + 2]
 
 
 def run_app(app, test, size=(180, 60)):
@@ -3113,14 +3201,18 @@ def test_label_of():
 
 class TestMapPane:
     def test_fighters_features_and_sides(self, make_char):
-        m, d = on_map((make_char("Marco", initiative=5, side="bar"), 2, 3),
-                      (make_char("Dario", initiative=1, side="street"), 5, 3))
+        m, d = on_map(
+            (make_char("Marco", initiative=5, side="bar"), 2, 3),
+            (make_char("Dario", initiative=1, side="street"), 5, 3),
+        )
 
         async def t(app, pilot):
             view = mapv(app)
             assert view.display  # wide terminal: shown
             assert "the wall" not in str(view.render())  # no legend in the pane: hovering a cell says what it is
-            assert app.board.describe_cell((0, 0)) == "the wall (blocks)" and app.board.describe_cell((4, 9)) == "the door"
+            assert (
+                app.board.describe_cell((0, 0)) == "the wall (blocks)" and app.board.describe_cell((4, 9)) == "the door"
+            )
             assert app.board.describe_cell((2, 3)).endswith("Marco (bar)")
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, actor=app.actor)
             assert cell_text(text, app.grid, 2, 3) == "Ma" and cell_text(text, app.grid, 5, 3) == "Da"
@@ -3377,7 +3469,9 @@ class TestThenMove:
             await press(pilot, "W")
             view = mapv(app)
             assert app.then_mode and app.focused == "map" and view.cursor == (3, 2)
-            assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, sides=app.sides, grid=app.grid)
+            assert view.shade == R.then_reach(
+                app.selected_action(), a, b, None, app.chars, sides=app.sides, grid=app.grid
+            )
             view.cursor = (4, 1)
             await press(pilot, "enter")
             assert app.then == (4, 1) and not app.then_mode and app.dest is None
@@ -3426,8 +3520,10 @@ class TestThenMove:
             await press(pilot, "enter")
             assert app.then == (4, 4)
             await until(pilot, lambda: "Then moves to 4,4" in self.detail(app))
-            assert "only if the action clears the way (now: can't reach 4,4 after the action: taken by B)" \
+            assert (
+                "only if the action clears the way (now: can't reach 4,4 after the action: taken by B)"
                 in self.detail(app)
+            )
             assert app.actions.check(app.selected_action(), real=True) is None  # legal: it is judged after the shove
 
         drive([a, b], t, init=(5, 5))
@@ -3448,12 +3544,23 @@ class TestThenMove:
         drive([a, b], t, init=(5, 5))
 
     def test_the_ai_pick_sets_it(self, make_char):
-        a, b = on_map((make_char("A", initiative=5, current={"holding": {"name": "beer bottle", "tags": [
-            "light", "throwable"]}}), 2, 4), (make_char("B", initiative=1, speed=4), 7, 4))
+        a, b = on_map(
+            (
+                make_char(
+                    "A", initiative=5, current={"holding": {"name": "beer bottle", "tags": ["light", "throwable"]}}
+                ),
+                2,
+                4,
+            ),
+            (make_char("B", initiative=1, speed=4), 7, 4),
+        )
 
         async def t(app, pilot):
-            pick = next(r for r in F.AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid,
-                                                deep=False) if r.get("then"))
+            pick = next(
+                r
+                for r in F.AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid, deep=False)
+                if r.get("then")
+            )
             app.autoplay.select_pick(pick)
             await settled(pilot)
             assert app.then == tuple(pick["then"])
@@ -3536,9 +3643,11 @@ class TestPlacement:
 
     def with_a_body(self, make_char):
         """Marco and Lucia unplaced, Dario dead (no cell) where he fell, 5,5."""
-        return [make_char("Marco", initiative=5), make_char("Lucia", initiative=1),
-                make_char("Dario", initiative=3, current={"hp": -30, "conditions": {"down": None},
-                                                          "died_at": [5, 5]})]
+        return [
+            make_char("Marco", initiative=5),
+            make_char("Lucia", initiative=1),
+            make_char("Dario", initiative=3, current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]}),
+        ]
 
     def check_the_body(self, app, dario):
         assert R.position(dario) is None and R.st(dario)["died_at"] == [5, 5] and "position" not in on_disk(dario)
@@ -3670,8 +3779,15 @@ class TestMapMain:
 
     def test_auto_place_with_the_dead(self, monkeypatch, ran, duo, make_char):
         dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
-        self.argv(monkeypatch, "--resume", resumable_here(*duo, dario), "--auto-place", "--no-log",
-                  "--map", R.default_map_path())
+        self.argv(
+            monkeypatch,
+            "--resume",
+            resumable_here(*duo, dario),
+            "--auto-place",
+            "--no-log",
+            "--map",
+            R.default_map_path(),
+        )
         assert F.main() == 0
         app = ran[0]
         app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5, "initiative:Dario": 5})
@@ -3691,15 +3807,30 @@ class TestMapMain:
         folder = tmp_path / "fight"
         folder.mkdir(parents=True, exist_ok=True)
         on_map((duo[0], 1, 1), (duo[1], 3, 2))
-        (folder / F.SETTINGS).write_text(json.dumps({
-            "sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {}, "env": "",
-            "map": str(map_path)}))
+        (folder / F.SETTINGS).write_text(
+            json.dumps(
+                {
+                    "sheets": [os.path.abspath(c["_path"]) for c in duo],
+                    "sides": {},
+                    "lethal": {},
+                    "env": "",
+                    "map": str(map_path),
+                }
+            )
+        )
         return folder
 
     def room(self, tmp_path, name="room.json"):
         path = tmp_path / name
-        path.write_text(json.dumps({"name": "Bar", "rows": ["#####", "#...#", "#...#", "#####"],
-                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        path.write_text(
+            json.dumps(
+                {
+                    "name": "Bar",
+                    "rows": ["#####", "#...#", "#...#", "#####"],
+                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}},
+                }
+            )
+        )
         return path
 
     def test_resume_keeps_positions_and_the_map(self, monkeypatch, ran, duo, tmp_path):
@@ -3746,9 +3877,11 @@ class TestTheDeadOnTheMap:
     KILL = action(id="kill", name="kill", damage="1d6", source="character")
 
     def test_a_kill_through_act_leaves_a_body(self, make_char):
-        a, b, c = on_map((make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
-                         (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
-                         (make_char("C", initiative=1), 7, 7))
+        a, b, c = on_map(
+            (make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
+            (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
+            (make_char("C", initiative=1), 7, 7),
+        )
 
         async def t(app, pilot):
             await choose(app, pilot, "kill", "B")
@@ -3759,7 +3892,7 @@ class TestTheDeadOnTheMap:
             view = mapv(app)
             plain = str(view.render())
             px, py = view.pad  # the arena centred in the pane's frame
-            assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
+            assert plain.splitlines()[4 + py][px + 8 : px + 10] == "B "
             assert app.board.describe_cell((4, 4)).endswith("B's body")
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
             assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == F.DEAD_STYLE
@@ -3767,9 +3900,11 @@ class TestTheDeadOnTheMap:
         drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedDice({"attack": 9, "defense": 1, "damage": 6}))
 
     def test_a_dry_run_kill_shows_the_body_on_the_copies(self, make_char):
-        a, b, c = on_map((make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
-                         (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
-                         (make_char("C", initiative=1), 7, 7))
+        a, b, c = on_map(
+            (make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
+            (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
+            (make_char("C", initiative=1), 7, 7),
+        )
 
         async def t(app, pilot):
             await choose(app, pilot, "kill", "B")
@@ -3779,7 +3914,7 @@ class TestTheDeadOnTheMap:
             view = mapv(app)
             plain = str(view.render())
             px, py = view.pad
-            assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
+            assert plain.splitlines()[4 + py][px + 8 : px + 10] == "B "
 
         drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedDice({"attack": 9, "defense": 1, "damage": 6}))
 
@@ -3849,7 +3984,9 @@ class TestFeaturesInTheApp:
 
     def test_the_picker_lists_what_is_in_reach_of_the_destination(self, make_char, fight):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 8, 1))
-        fight.set_ground([*fight.state.ground, dict(self.BOTTLE, at=[3, 4]), dict(self.BOTTLE, name="brick", at=[6, 4])])
+        fight.set_ground(
+            [*fight.state.ground, dict(self.BOTTLE, at=[3, 4]), dict(self.BOTTLE, name="brick", at=[6, 4])]
+        )
         near, far = fight.state.ground[-2:]
 
         async def t(app, pilot):
@@ -3900,7 +4037,9 @@ class TestFeaturesInTheApp:
             assert fight.state.ground[-1]["at"] == [6, 6]
             screen.query_one("#spawncell", Input).value = "0,0"  # a wall
             await press(pilot, "enter")
-            assert len(fight.state.ground) == 1 and "isn't a floor cell" in str(screen.query_one("#spawnmsg", Static).render())
+            assert len(fight.state.ground) == 1 and "isn't a floor cell" in str(
+                screen.query_one("#spawnmsg", Static).render()
+            )
             screen.query_one("#spawncell", Input).value = ""  # blank: the default
             await press(pilot, "enter")
             assert len(fight.state.ground) == 2 and fight.state.ground[-1]["at"] == [2, 3]
@@ -3909,7 +4048,9 @@ class TestFeaturesInTheApp:
 
     def test_an_object_on_a_wall_of_this_map_is_moved_when_the_app_starts(self, make_char, fight):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
-        fight.set_ground([*fight.state.ground, dict(self.BOTTLE)])  # no cell: in reach wherever they stand (library use)
+        fight.set_ground(
+            [*fight.state.ground, dict(self.BOTTLE)]
+        )  # no cell: in reach wherever they stand (library use)
         fight.set_ground([*fight.state.ground, dict(self.BOTTLE, at=[0, 0])])  # on a wall of this map
 
         async def t(app, pilot):
@@ -4029,7 +4170,7 @@ class TestMapWindow:
             win = view.window
             assert (win.cols, win.rows) == (39, 11) and not win.is_whole
             lines = str(view.render()).split("\n")
-            assert {len(line) for line in lines[:win.rows]} == {78}
+            assert {len(line) for line in lines[: win.rows]} == {78}
             assert len(lines) == win.rows + 1  # the window and the off-screen line
             assert centred(win, (5, 5))  # A's turn
             await wait_turn(app, pilot)
@@ -4061,7 +4202,9 @@ class TestMapWindow:
             view.window.clamp()
             assert (view.window.x0, view.window.y0) == (10, 10)
             app.board.refresh_map()
-            await click(pilot, "#mappane", offset=(2 + 2, 1 + 5))  # border + padding, then the content's column 2, row 5
+            await click(
+                pilot, "#mappane", offset=(2 + 2, 1 + 5)
+            )  # border + padding, then the content's column 2, row 5
             assert app.dest == (11, 15)
 
         run_app(big_app(chars), t, size=(120, 35))
@@ -4108,8 +4251,12 @@ class TestMapWindow:
         run_app(big_app(chars), t, size=(120, 35))
 
     def test_follow_across_user_and_ai_turns(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 5, 5), (make_char("B", initiative=3), 45, 45),
-                          (make_char("C", initiative=1), 5, 45))
+        chars = on_map_in(
+            WAREHOUSE,
+            (make_char("A", initiative=5), 5, 5),
+            (make_char("B", initiative=3), 45, 45),
+            (make_char("C", initiative=1), 5, 45),
+        )
         app = big_app(chars, auto={"B", "C"})
         app.auto_paused = True  # their turns are played by hand here: only who plays them matters
 
@@ -4132,9 +4279,12 @@ class TestMapWindow:
         run_app(app, t, size=(200, 55))
 
     def test_offscreen_counts(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5, side="blue"), 40, 25),
-                          (make_char("R1", initiative=1, side="red"), 1, 24),
-                          (make_char("R2", initiative=1, side="red"), 1, 26))
+        chars = on_map_in(
+            WAREHOUSE,
+            (make_char("A", initiative=5, side="blue"), 40, 25),
+            (make_char("R1", initiative=1, side="red"), 1, 24),
+            (make_char("R2", initiative=1, side="red"), 1, 26),
+        )
 
         async def t(app, pilot):
             view = mapv(app)
@@ -4144,7 +4294,7 @@ class TestMapWindow:
             text = view.render()
             red = text.plain.rindex("■")
             col = app.side_colors["red"]
-            rgb = "rgb({},{},{})".format(*(int(col[i:i + 2], 16) for i in (1, 3, 5)))
+            rgb = "rgb({},{},{})".format(*(int(col[i : i + 2], 16) for i in (1, 3, 5)))
             # the red square, in the side's colour (the part's Rich text names it in hex, Textual's Content in rgb)
             assert any(s.start <= red < s.end and (rgb in str(s.style) or col in str(s.style)) for s in text.spans)
 
@@ -4161,7 +4311,9 @@ class TestMapWindow:
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
-            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - 1) and app.query_one("#mappane").size.width > 100
+            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - 1) and app.query_one(
+                "#mappane"
+            ).size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
             assert app.query_one("#work").size.height > 0
@@ -4273,14 +4425,31 @@ class TestLayout:
 
     def warehouse(self, make_char, sides=()):
         sides = list(sides) or [None, None]
-        return on_map_in(WAREHOUSE, *[(make_char(f"F{i}", initiative=6 - i, **({"side": s} if s else {})),
-                                       25 + i, 25) for i, s in enumerate(sides)])
+        return on_map_in(
+            WAREHOUSE,
+            *[
+                (make_char(f"F{i}", initiative=6 - i, **({"side": s} if s else {})), 25 + i, 25)
+                for i, s in enumerate(sides)
+            ],
+        )
 
-    @pytest.mark.parametrize("size, side, map_h, work, turn, details, log, window", [
-        ((200, 55), 56, 24, 18, 60, 84, 11, (50, 21)),  # the sidebar at its cap; the warehouse's 50 columns all show
-        ((160, 45), 51, 20, 14, 55, 54, 9, (50, 17)),
-        ((120, 35), 38, 14, 12, 41, 41, 7, (39, 11)),
-    ])
+    @pytest.mark.parametrize(
+        "size, side, map_h, work, turn, details, log, window",
+        [
+            (
+                (200, 55),
+                56,
+                24,
+                18,
+                60,
+                84,
+                11,
+                (50, 21),
+            ),  # the sidebar at its cap; the warehouse's 50 columns all show
+            ((160, 45), 51, 20, 14, 55, 54, 9, (50, 17)),
+            ((120, 35), 38, 14, 12, 41, 41, 7, (39, 11)),
+        ],
+    )
     def test_the_warehouse(self, make_char, size, side, map_h, work, turn, details, log, window):
         async def t(app, pilot):
             await settled(pilot)
@@ -4348,8 +4517,9 @@ class TestLayout:
             await pilot.resize_terminal(90, 30)
             await until(pilot, lambda: not view.display, what="the map hidden at 90x30")
             await pilot.resize_terminal(200, 55)
-            await until(pilot, lambda: view.display and (view.window.cols, view.window.rows) == (50, 21),
-                        what="back at 200x55")
+            await until(
+                pilot, lambda: view.display and (view.window.cols, view.window.rows) == (50, 21), what="back at 200x55"
+            )
             assert len(str(view.render()).split("\n")) == 21 + 1  # the window and the off-screen line
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
@@ -4362,7 +4532,7 @@ class TestLayout:
             await until(pilot, lambda: view.pad == (60, 0), what="the arena centred in the 70-cell frame")
             lines = str(view.render()).split("\n")
             assert len(lines) == 10 + 1 and lines[0] == " " * 60 + "##" * 10
-            assert lines[2][60 + 4:60 + 6] == "A "  # A at 2,2
+            assert lines[2][60 + 4 : 60 + 6] == "A "  # A at 2,2
             await click(pilot, "#mappane", offset=(2 + 60 + 2, 1 + 1))  # border + padding, then the cell 1,1
             assert app.dest == (1, 1)
             await click(pilot, "#mappane", offset=(2 + 3, 1 + 1))  # left of the arena: nothing
@@ -4373,8 +4543,11 @@ class TestLayout:
         run_app(app, t, size=(200, 55))
 
     def test_constant_height(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5, side="blue"), 40, 25),
-                          (make_char("B", initiative=1, side="red"), 41, 25))
+        chars = on_map_in(
+            WAREHOUSE,
+            (make_char("A", initiative=5, side="blue"), 40, 25),
+            (make_char("B", initiative=1, side="red"), 41, 25),
+        )
 
         async def t(app, pilot):
             view = mapv(app)
@@ -4437,8 +4610,9 @@ class TestLayout:
         framed = F.framed(Text("ab\ncd"), 3, 1, 5).plain.split("\n")
         assert framed == ["", "   ab", "   cd", "", ""]
 
-    @pytest.mark.parametrize("size, log", [((200, 55), 11), ((160, 45), 9), ((120, 35), 7), ((90, 30), 6),
-                                            ((300, 90), 14)])
+    @pytest.mark.parametrize(
+        "size, log", [((200, 55), 11), ((160, 45), 9), ((120, 35), 7), ((90, 30), 6), ((300, 90), 14)]
+    )
     def test_the_log_is_a_share_of_the_height(self, make_char, size, log):
         async def t(app, pilot):
             await settled(pilot)
@@ -4452,8 +4626,11 @@ class TestTurnPanel:
     tags' dialog, and the roster they light up."""
 
     def trio(self, make_char):
-        return on_map((make_char("A", initiative=9), 2, 2), (make_char("B", initiative=5), 7, 7),
-                      (make_char("C", initiative=1), 4, 2))
+        return on_map(
+            (make_char("A", initiative=9), 2, 2),
+            (make_char("B", initiative=5), 7, 7),
+            (make_char("C", initiative=1), 4, 2),
+        )
 
     def test_targets_nearest_first_and_t_cycles(self, make_char):
         async def t(app, pilot):
@@ -4513,7 +4690,7 @@ class TestTurnPanel:
 
             def bg_of(name):  # the styles under the first character of the fighter's first line
                 lines = app.roster_text.plain.split("\n")
-                at = sum(len(line) + 1 for line in lines[:app.roster_lines.index(name)])
+                at = sum(len(line) + 1 for line in lines[: app.roster_lines.index(name)])
                 return " ".join(str(sp.style) for sp in app.roster_text.spans if sp.start <= at < sp.end)
 
             assert mine in bg_of("A") and aimed in bg_of("C") and aimed not in bg_of("B")
@@ -4579,7 +4756,8 @@ class TestTurnPanel:
             await press(pilot, "e")
             screen = app.screen
             assert isinstance(screen, FD.SceneTags) and "The map's own: none" in str(
-                screen.query_one("#envmap", Static).render())
+                screen.query_one("#envmap", Static).render()
+            )
             screen.query_one("#envinput", Input).value = "blinding"
             await press(pilot, "escape")  # cancelled: nothing
             assert app.env == set()
@@ -4592,8 +4770,15 @@ class TestTurnPanel:
 
     def test_the_object_selector_and_o(self, make_char, fight):
         chars = self.trio(make_char)
-        fight.set_ground([*fight.state.ground, *[{"name": "brick", "tags": ["throwable"], "at": [2, 3]},
-                       {"name": "beer bottle", "tags": ["throwable", "breakable"], "at": [3, 3]}]])
+        fight.set_ground(
+            [
+                *fight.state.ground,
+                *[
+                    {"name": "brick", "tags": ["throwable"], "at": [2, 3]},
+                    {"name": "beer bottle", "tags": ["throwable", "breakable"], "at": [3, 3]},
+                ],
+            ]
+        )
 
         async def t(app, pilot):
             sel = app.query_one("#pool", F.Selector)
@@ -4610,7 +4795,9 @@ class TestTurnPanel:
         a, b = on_map_in(BAR, (make_char("A", initiative=5), 18, 2), (make_char("B", initiative=1), 3, 12))
 
         async def t(app, pilot):
-            assert app.board.describe_cell((20, 1)) == app.board.describe_cell((19, 1)) == "the floor"  # the plate looks so
+            assert (
+                app.board.describe_cell((20, 1)) == app.board.describe_cell((19, 1)) == "the floor"
+            )  # the plate looks so
             assert app.board.describe_cell((0, 9)) == "the fireplace (blocks) — shoved: 1d6 damage"
 
         app = RecordingApp([a, b], "", None, map_path=BAR)
@@ -4655,8 +4842,10 @@ class TestBigFight:
             names = self.names(app)
             assert len(names) == 40 and names[0] == actor["name"]
             here = R.position(actor)
-            nearest = min((c for c in app.chars if c is not actor),
-                          key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])))
+            nearest = min(
+                (c for c in app.chars if c is not actor),
+                key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])),
+            )
             assert names[1] == nearest["name"]
             assert app.status_title == "Fighters (F) · by distance (v)" == app.query_one("#side").border_title
             assert app.query_one("#side").max_scroll_y > 0  # forty fighters: the roster scrolls
@@ -4706,8 +4895,11 @@ class TestZones:
         monkeypatch.setattr(sys, "argv", ["fight.py", *files, "--zone", "red=3,3,1,1"])
         assert F.main() == 0
         assert ran[0].zones == {"red": (1, 1, 3, 3)}
-        for bad, why in (("red=2,2,3,3", "the zone holds 4 cells for 6 fighters"), ("red=2,2,12,3", "outside the map"),
-                         ("red=1,2", "expected SIDE=X1,Y1,X2,Y2")):
+        for bad, why in (
+            ("red=2,2,3,3", "the zone holds 4 cells for 6 fighters"),
+            ("red=2,2,12,3", "outside the map"),
+            ("red=1,2", "expected SIDE=X1,Y1,X2,Y2"),
+        ):
             monkeypatch.setattr(sys, "argv", ["fight.py", *files, "--zone", bad])
             with pytest.raises(SystemExit):
                 F.main()
@@ -4830,6 +5022,7 @@ def keyed_classes():
 
 def footer_keys(app) -> set[str]:
     from textual.widgets._footer import FooterKey
+
     return {k.key for k in app.screen.query(FooterKey) if "-command-palette" not in k.classes}
 
 
@@ -4851,8 +5044,7 @@ class TestKeys:
                 continue
             assert getattr(cls, "HELP_GROUP", None), f"{cls.__name__} declares BINDINGS but no HELP_GROUP"
         assert F.MapView.HELP_GROUP == "Map"
-        assert [s.HELP_GROUP for s in MODAL_SCREENS] == ["Placing", "Roster", "Sides", "Add object",
-                                                               "Map pick"]
+        assert [s.HELP_GROUP for s in MODAL_SCREENS] == ["Placing", "Roster", "Sides", "Add object", "Map pick"]
 
     def test_a_stray_binding_fails_the_check(self, monkeypatch):
         """What the grouping test catches: a key appended to BINDINGS outside KEY_GROUPS."""
@@ -4868,13 +5060,13 @@ class TestKeys:
         shown_map = {b.key for b in F.MapView.BINDINGS if b.show}
         assert shown_map == {"enter", "escape", "c", "z"}
 
-    @pytest.mark.parametrize("cls", [F.FightApp, F.MapView, *MODAL_SCREENS, F.KeysScreen],
-                             ids=lambda c: c.__name__)
+    @pytest.mark.parametrize("cls", [F.FightApp, F.MapView, *MODAL_SCREENS, F.KeysScreen], ids=lambda c: c.__name__)
     def test_every_binding_has_its_action(self, cls):
         for b in cls.BINDINGS:
             name = b.action.split("(")[0]
-            assert name in ("dismiss", "quit") or callable(getattr(cls, f"action_{name}", None)), \
+            assert name in ("dismiss", "quit") or callable(getattr(cls, f"action_{name}", None)), (
                 f"{cls.__name__}: {b.key!r} -> {b.action} has no method"
+            )
 
     @pytest.mark.tui_fight
     def test_footer_headless(self, duo):
@@ -4885,6 +5077,7 @@ class TestKeys:
             assert app.focused.id == "actions"
             assert footer_keys(app) == FOOTER_KEYS
             from textual.widgets._footer import FooterKey
+
             assert app.screen.query(FooterKey).filter(".-command-palette")  # Textual's palette entry stays
             await press(pilot, "m")
             assert app.focused.id == "map"
@@ -4924,7 +5117,11 @@ class TestKeys:
         groups = F.key_rows(app, F.RosterScreen.__new__(F.RosterScreen))  # its class's HELP_GROUP and BINDINGS
         assert groups[0][0] == "Roster" and groups[1][0] == "General"
         assert [desc for _, desc in groups[0][1]] == [
-            "Leave the path field; then close", "Toggle reset", "Focus Roster", "Focus Summary"]
+            "Leave the path field; then close",
+            "Toggle reset",
+            "Focus Roster",
+            "Focus Summary",
+        ]
         assert groups[0][1][1][0] == " ".join(app.get_key_display(b) for b in F.RosterScreen.BINDINGS[1:3])
         assert [k for k, _ in groups[0][1][2:]] == ["l", "d"]
 
@@ -5148,8 +5345,12 @@ class TestMapPicker:
     def test_objects_fit_the_picked_map(self, duo, monkeypatch, fight):
         arena, ware = R.load_map(ARENA), R.load_map(WAREHOUSE)
         on_ware = a_floor_cell(ware, arena)  # warehouse floor, off the arena
-        fight.set_ground([{"name": "chair", "tags": ["heavy"], "at": [0, 0]},
-                          {"name": "bottle", "tags": ["light"], "at": list(on_ware)}])
+        fight.set_ground(
+            [
+                {"name": "chair", "tags": ["heavy"], "at": [0, 0]},
+                {"name": "bottle", "tags": ["light"], "at": list(on_ware)},
+            ]
+        )
         app = picker_app(duo)
         assert fight.state.ground[1]["at"] == list(on_ware)  # the arena didn't move it before the pick
 
@@ -5239,8 +5440,15 @@ class TestMapPickMain:
     def room(self, folder, name="room.json"):
         folder.mkdir(exist_ok=True)
         path = folder / name
-        path.write_text(json.dumps({"name": "Bar", "rows": ["#####", "#...#", "#...#", "#####"],
-                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        path.write_text(
+            json.dumps(
+                {
+                    "name": "Bar",
+                    "rows": ["#####", "#...#", "#...#", "#####"],
+                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}},
+                }
+            )
+        )
         return path
 
     def test_fresh_fight_gets_the_catalog(self, monkeypatch, ran, duo):
@@ -5249,8 +5457,9 @@ class TestMapPickMain:
         names = {m["grid"]["name"] for m in ran[0].map_catalog if m["grid"]}
         assert {"Arena", "Warehouse"} <= names and ran[0].map_path is None
 
-    @pytest.mark.parametrize("extra", [["--map", "data/maps/warehouse.json"], ["--place", "A=2,2"],
-                                       ["--zone", "red=1,1,3,3"]])
+    @pytest.mark.parametrize(
+        "extra", [["--map", "data/maps/warehouse.json"], ["--place", "A=2,2"], ["--zone", "red=1,1,3,3"]]
+    )
     def test_no_picker_with_a_map_or_cells(self, monkeypatch, ran, duo, extra):
         if extra[0] == "--map":
             extra = ["--map", WAREHOUSE]
@@ -5261,9 +5470,17 @@ class TestMapPickMain:
     def test_no_picker_on_resume(self, monkeypatch, ran, duo, tmp_path):
         folder = tmp_path / "fight"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / F.SETTINGS).write_text(json.dumps({
-            "sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {}, "env": "",
-            "map": WAREHOUSE}))
+        (folder / F.SETTINGS).write_text(
+            json.dumps(
+                {
+                    "sheets": [os.path.abspath(c["_path"]) for c in duo],
+                    "sides": {},
+                    "lethal": {},
+                    "env": "",
+                    "map": WAREHOUSE,
+                }
+            )
+        )
         self.argv(monkeypatch, "--resume", folder, "--no-log")
         F.main()
         assert ran[0].map_catalog is None and ran[0].map_path == WAREHOUSE
@@ -5331,8 +5548,10 @@ class TestPositionsCopy:
             line = app.summaries[-1]
             await press(pilot, "s")  # off: the narrator lines only, as before
             await press(pilot, "P", "s")
-            assert copied == [line, "Marco is by the loading door, close to Dario; Dario is by the loading door, "
-                                    "close to Marco.\n" + line]
+            assert copied == [
+                line,
+                "Marco is by the loading door, close to Dario; Dario is by the loading door, close to Marco.\n" + line,
+            ]
 
         run_app(big_app(by_the_door), t)
 
@@ -5364,7 +5583,9 @@ class TestFightState:
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
         assert [open(c["_path"], "rb").read() for c in duo] == before
         state = state_of(fight.folder)
-        assert "range" not in state["fighters"]["A"] and state["fighters"]["A"]["stamina"] == 9 and state["grapples"] == []
+        assert (
+            "range" not in state["fighters"]["A"] and state["fighters"]["A"]["stamina"] == 9 and state["grapples"] == []
+        )
         assert state["ground"] == []
 
     def test_resume_brings_back_hp_positions_and_the_ground(self, monkeypatch, ran, make_char, fight):
@@ -5462,17 +5683,36 @@ class TestTerrainPane:
     def test_the_bar_legend_marks_slow_and_crossable_features(self):
         grid = R.load_map(str(paths.MAPS / "bar.json"))
         plain = F.legend_text(grid, [], {}, {}, 300).plain
-        assert "a crowd (slow 2)" in plain and "the bar (climb 3, high cover)" in plain and "the chairs (slow 2)" in plain
+        assert (
+            "a crowd (slow 2)" in plain and "the bar (climb 3, high cover)" in plain and "the chairs (slow 2)" in plain
+        )
         assert "a table (climb 2, low cover)" in plain
         assert "broken glass" in plain and "broken glass (" not in plain
 
     def test_a_risky_path_in_the_details(self, make_char, tmp_path):
         room = tmp_path / "chairs.json"
-        room.write_text(json.dumps({"name": "Chairs", "rows": ["#######", "#.h.g.#", "#######"], "legend": {
-            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
-            "h": {"name": "the chairs", "tags": [], "cost": 2, "effects": [
-                {"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"]}]},
-            "g": {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": ["bleeding"]}]}}}))
+        room.write_text(
+            json.dumps(
+                {
+                    "name": "Chairs",
+                    "rows": ["#######", "#.h.g.#", "#######"],
+                    "legend": {
+                        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+                        "h": {
+                            "name": "the chairs",
+                            "tags": [],
+                            "cost": 2,
+                            "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"]}],
+                        },
+                        "g": {
+                            "name": "broken glass",
+                            "tags": [],
+                            "effects": [{"when": "enter", "conditions": ["bleeding"]}],
+                        },
+                    },
+                }
+            )
+        )
         a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
         on_map_in(str(room), (a, 1, 1), (b, 5, 1))
         app = RecordingApp([a, b], "", None, map_path=str(room))
@@ -5498,9 +5738,16 @@ class TestTerrainPane:
         asyncio.run(go())
 
     def test_terrain_risks(self, make_char, tmp_path):
-        grid = R.grid_of({"name": "R", "rows": ["#####", "#.e.#", "#####"], "legend": {
-            "#": {"name": "w", "blocks": True}, "e": {"name": "the embers", "tags": [], "effects": [
-                {"when": "stay", "damage": "1d4"}]}}})
+        grid = R.grid_of(
+            {
+                "name": "R",
+                "rows": ["#####", "#.e.#", "#####"],
+                "legend": {
+                    "#": {"name": "w", "blocks": True},
+                    "e": {"name": "the embers", "tags": [], "effects": [{"when": "stay", "damage": "1d4"}]},
+                },
+            }
+        )
         a = make_char("A")
         R.place_scene(a, (1, 1), [], grid)
         wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
@@ -5515,9 +5762,11 @@ class TestTerrainPane:
         R.place_scene(z, (6, 8), [p], bar)
         jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
         assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9)) == [
-            "on the chairs: AGI 6 or prone, ending the turn there"]
+            "on the chairs: AGI 6 or prone, ending the turn there"
+        ]
         assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9), after=True, budget=3) == [
-            "on the chairs: AGI 6 or prone, ending the move there"]
+            "on the chairs: AGI 6 or prone, ending the move there"
+        ]
 
 
 # =========================================================================== traps on the fight screen
@@ -5583,8 +5832,11 @@ class TestTiles:
     name; the overview of a big map is braille."""
 
     def warehouse(self, make_char):
-        return on_map_in(WAREHOUSE, (make_char("F0", initiative=6, side="red"), 25, 25),
-                         (make_char("F1", initiative=5, side="blue"), 26, 25))
+        return on_map_in(
+            WAREHOUSE,
+            (make_char("F0", initiative=6, side="red"), 25, 25),
+            (make_char("F1", initiative=5, side="blue"), 26, 25),
+        )
 
     def test_the_frame_is_named_and_the_overview_is_braille(self, make_char):
         async def t(app, pilot):
@@ -5729,7 +5981,7 @@ class TestOverlaysInTheApp:
             marks = app.board.map_marks()
             assert marks[(7, 4)][0] == "→ "  # from 5,4 B goes east
             px, py = mapv(app).pad
-            assert map_lines(app)[py + 4][px + 2 * 7:px + 2 * 7 + 2] == "→ "
+            assert map_lines(app)[py + 4][px + 2 * 7 : px + 2 * 7 + 2] == "→ "
 
         drive([a, b], t, init=(5, 5), tiles="ascii")
 
@@ -5756,14 +6008,19 @@ class TestOverlaysInTheApp:
             assert view.ruler == (0, 0)
             plain = (view.window.cols, view.window.rows)
             await press(pilot, "R")  # the rulers take a cell column and a line
-            assert app.rulers and view.ruler == (2, 1) and (view.window.cols, view.window.rows) == (
-                plain[0] - 1, plain[1] - 1)
+            assert (
+                app.rulers
+                and view.ruler == (2, 1)
+                and (view.window.cols, view.window.rows) == (plain[0] - 1, plain[1] - 1)
+            )
             view.window.x0, view.window.y0 = 10, 20
             app.board.refresh_map()
             await settled(pilot)
             lines = map_lines(app)
             assert lines[0].startswith("  0 1 2 3 4 5") and lines[1].startswith("20") and lines[2].startswith("21")
-            await click(pilot, "#mappane", offset=(2 + view.pad[0] + 2 + 2 * (12 - 10), 1 + view.pad[1] + 1 + (21 - 20)))
+            await click(
+                pilot, "#mappane", offset=(2 + view.pad[0] + 2 + 2 * (12 - 10), 1 + view.pad[1] + 1 + (21 - 20))
+            )
             assert app.dest == (12, 21)
             await press(pilot, "R")
             assert view.ruler == (0, 0) and (view.window.cols, view.window.rows) == plain
@@ -5830,7 +6087,9 @@ class TestStrip:
             assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + 1
             await press(pilot, "b")
             assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
-            assert app.query_one("#mappane").size.height + strip(app).size.height <= app.size[1] - 2  # header and footer
+            assert (
+                app.query_one("#mappane").size.height + strip(app).size.height <= app.size[1] - 2
+            )  # header and footer
 
         run_app(big_app(chars), t, size=(200, 55))
 
@@ -5857,9 +6116,12 @@ class TestStrip:
                 await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
                 app.autoplay.pause_auto("test over")
                 await until(pilot, lambda: not app.thinking, what="the AI done")
-                narrator = [line for line in app.logged if line.startswith("[") and not line.startswith("[ACT]")
-                            and not line.startswith("[DRY")]
-                assert app.expanded and app.strip_texts == narrator[-len(app.strip_texts):]
+                narrator = [
+                    line
+                    for line in app.logged
+                    if line.startswith("[") and not line.startswith("[ACT]") and not line.startswith("[DRY")
+                ]
+                assert app.expanded and app.strip_texts == narrator[-len(app.strip_texts) :]
                 assert strip(app).display
 
         asyncio.run(go())
@@ -5899,11 +6161,14 @@ class TestStrip:
     @pytest.mark.tui_fight
     def test_holding_and_resuming(self, duo):
         """The strip holds its place when scrolled up, Textual's scrolling (the adapter's test)."""
+
         async def t(app, pilot):
             await press(pilot, "M")
             await played(app, pilot, 8)
             log = app.query_one("#strip")  # the log in the strip's pane
-            await until(pilot, lambda: log.max_scroll_y > 0 and log.scroll_y >= log.max_scroll_y, what="a strip to scroll")
+            await until(
+                pilot, lambda: log.max_scroll_y > 0 and log.scroll_y >= log.max_scroll_y, what="a strip to scroll"
+            )
             log.scroll_to(y=0, animate=False)
             await until(pilot, lambda: not app.fight.strip_following, what="the strip to hold")
             await played(app, pilot, 2)
@@ -5948,10 +6213,21 @@ class TestToasts:
         drive(duo, t, init=(1, 1))
 
     def test_the_end(self, make_char):
-        finisher = migrate_action({"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent", "cost": 0,
-                    "auto": True, "damage": "1d6"})
-        chars = [make_char("Zoie Ross", initiative=9, actions=[finisher]),
-                 make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}})]
+        finisher = migrate_action(
+            {
+                "id": "finisher",
+                "name": "finisher",
+                "category": "strike",
+                "target": "opponent",
+                "cost": 0,
+                "auto": True,
+                "damage": "1d6",
+            }
+        )
+        chars = [
+            make_char("Zoie Ross", initiative=9, actions=[finisher]),
+            make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
+        ]
 
         async def t(app, pilot):
             await choose(app, pilot, "finisher", "B")
@@ -6040,8 +6316,15 @@ class TestScenarioMain:
         monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
 
     def test_dogs_in_the_alley(self, monkeypatch, ran, duo, tmp_path):
-        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], duo[1]["_path"],
-                  "--logs", tmp_path / "logs")
+        self.argv(
+            monkeypatch,
+            "--scenario",
+            "dogs_in_the_alley",
+            duo[0]["_path"],
+            duo[1]["_path"],
+            "--logs",
+            tmp_path / "logs",
+        )
         assert F.main() == 0
         app = ran[0]
         names = [c["name"] for c in app.chars]
@@ -6053,7 +6336,9 @@ class TestScenarioMain:
         assert app.auto == set(dogs)
         assert app.grid["name"] == "Night Alley" and app.zones == {"players": (1, 3, 3, 5)}
         assert sorted((o["name"], tuple(o["at"])) for o in app.session.state.ground) == [
-            ("brick", (10, 9)), ("iron pipe", (6, 6))]
+            ("brick", (10, 9)),
+            ("iron pipe", (6, 6)),
+        ]
         assert app.intro[0] == "Scenario: Dogs in the Alley"
         assert app.scenario == str(SCENARIO_DIR / "dogs_in_the_alley.json")
         assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / f"{dogs[2]}.json").exists()
@@ -6063,9 +6348,23 @@ class TestScenarioMain:
         assert app.sc.refs == {} and app.round_no == 1
 
     def test_overrides_win(self, monkeypatch, ran, duo, tmp_path):
-        self.argv(monkeypatch, "--scenario", "Dogs in the Alley", duo[0]["_path"], duo[1]["_path"],
-                  "--logs", tmp_path / "logs", "--side", "A=dogs", "--auto", "B", "--lethality", "Guard dog 1=dead",
-                  "--env", "blinding")
+        self.argv(
+            monkeypatch,
+            "--scenario",
+            "Dogs in the Alley",
+            duo[0]["_path"],
+            duo[1]["_path"],
+            "--logs",
+            tmp_path / "logs",
+            "--side",
+            "A=dogs",
+            "--auto",
+            "B",
+            "--lethality",
+            "Guard dog 1=dead",
+            "--env",
+            "blinding",
+        )
         assert F.main() == 0
         app = ran[0]
         dog = R.fid(app.by_name("Guard dog 1"))
@@ -6074,15 +6373,31 @@ class TestScenarioMain:
 
     def test_too_many_sheets(self, monkeypatch, ran, make_char, duo, tmp_path, capsys):
         c = make_char("C")
-        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], duo[1]["_path"], c["_path"],
-                  "--logs", tmp_path / "logs")
+        self.argv(
+            monkeypatch,
+            "--scenario",
+            "dogs_in_the_alley",
+            duo[0]["_path"],
+            duo[1]["_path"],
+            c["_path"],
+            "--logs",
+            tmp_path / "logs",
+        )
         with pytest.raises(SystemExit):
             F.main()
         assert "the scenario has 2 slots" in capsys.readouterr().err
         assert ran == [] and not (tmp_path / "logs").exists()
 
-    @pytest.mark.parametrize("extra", [("--map", "data/maps/bar.json"), ("--place", "A=3,4"), ("--zone", "p=1,1,2,2"),
-                                       ("--creature", "wolf"), ("--resume", "data/logs/x")])
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            ("--map", "data/maps/bar.json"),
+            ("--place", "A=3,4"),
+            ("--zone", "p=1,1,2,2"),
+            ("--creature", "wolf"),
+            ("--resume", "data/logs/x"),
+        ],
+    )
     def test_refused_with(self, monkeypatch, ran, duo, capsys, extra):
         self.argv(monkeypatch, "--scenario", "death_match", duo[0]["_path"], *extra)
         with pytest.raises(SystemExit):
@@ -6104,8 +6419,10 @@ class TestScenarioMain:
         assert "no such file, nor a scenario of that name" in capsys.readouterr().err
 
     def test_a_given_name_a_preset_brings(self, monkeypatch, ran, duo, tmp_path, capsys):
-        path = scenario_file(tmp_path / "sc", fighters=[{"sheet": duo[0]["_path"], "at": [29, 4]},
-                                                        {"creature": "guard_dog", "at": [28, 5]}])
+        path = scenario_file(
+            tmp_path / "sc",
+            fighters=[{"sheet": duo[0]["_path"], "at": [29, 4]}, {"creature": "guard_dog", "at": [28, 5]}],
+        )
         self.argv(monkeypatch, "--scenario", path, duo[0]["_path"], "--logs", tmp_path / "logs")
         with pytest.raises(SystemExit):
             F.main()
@@ -6114,8 +6431,16 @@ class TestScenarioMain:
     def test_fewer_sheets_ask_on_the_slot_screen(self, monkeypatch, ran, slots_app, duo, tmp_path):
         path = str(SCENARIO_DIR / "dogs_in_the_alley.json")
         slots_app.answers.append((path, [duo[0]["_path"], duo[1]["_path"]]))
-        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], "--logs", tmp_path / "logs",
-                  "--fighters", Path(duo[0]["_path"]).parent)
+        self.argv(
+            monkeypatch,
+            "--scenario",
+            "dogs_in_the_alley",
+            duo[0]["_path"],
+            "--logs",
+            tmp_path / "logs",
+            "--fighters",
+            Path(duo[0]["_path"]).parent,
+        )
         assert F.main() == 0
         asked = slots_app.seen[0]
         assert asked.scenario["name"] == "Dogs in the Alley" and asked.given == [duo[0]["_path"]]
@@ -6148,9 +6473,16 @@ class TestScenarioMain:
         assert menu == []  # the menu came back after the fight, then quit
         picker = slots_app.seen[0]
         assert picker.scenario is None
-        assert [e["scenario"]["name"] for e in picker.entries] == ["Bar Brawl", "Death Match", "Dogs in the Alley",
-                                                                    "Loft Brawl", "Road Ambush", "Tournament Duel",
-                                                                    "Tournament Teams", "Wolves in the Park"]
+        assert [e["scenario"]["name"] for e in picker.entries] == [
+            "Bar Brawl",
+            "Death Match",
+            "Dogs in the Alley",
+            "Loft Brawl",
+            "Road Ambush",
+            "Tournament Duel",
+            "Tournament Teams",
+            "Wolves in the Park",
+        ]
         app = ran[0]
         assert app.grid["name"] == "City Park"
         assert [c["name"] for c in app.chars] == ["Wolf Alpha 1", "Wolf 1", "Wolf 2", "Wolf 3", "A", "B", "C"]
@@ -6170,14 +6502,24 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         app.auto = set()  # nobody plays themselves while the test looks
-        app.dice = ScriptedDice({"initiative:Guard dog 1": 1, "initiative:Guard dog 2": 1, "initiative:Guard dog 3": 1, "initiative:A": 1, "initiative:B": 1})
+        app.dice = ScriptedDice(
+            {
+                "initiative:Guard dog 1": 1,
+                "initiative:Guard dog 2": 1,
+                "initiative:Guard dog 3": 1,
+                "initiative:A": 1,
+                "initiative:B": 1,
+            }
+        )
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
-                assert app.logged[:3] == ["Scenario: Dogs in the Alley",
-                                          "Three guard dogs, off the chain, between you and the avenue.",
-                                          "Rolling initiative..."]
+                assert app.logged[:3] == [
+                    "Scenario: Dogs in the Alley",
+                    "Three guard dogs, off the chain, between you and the avenue.",
+                    "Rolling initiative...",
+                ]
                 assert not isinstance(app.screen, FD.Placement) and not app.placing
                 assert "Scenario: Dogs in the Alley" in app.sub_title
                 saved = F.load_settings(app.creature_dir)
@@ -6205,7 +6547,15 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         app.auto = set()
-        app.dice = ScriptedDice({"initiative:Guard dog 1": 1, "initiative:Guard dog 2": 1, "initiative:Guard dog 3": 1, "initiative:A": 1, "initiative:B": 1})
+        app.dice = ScriptedDice(
+            {
+                "initiative:Guard dog 1": 1,
+                "initiative:Guard dog 2": 1,
+                "initiative:Guard dog 3": 1,
+                "initiative:A": 1,
+                "initiative:B": 1,
+            }
+        )
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -6235,8 +6585,16 @@ class TestScenarioObjectives:
     SIDES = {"A": "players", "B": "dogs", "C": "players"}
 
     def app(self, chars, tmp_path, objectives, waves=(), state=None, init=(1, 1)):
-        app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight", sides=dict(self.SIDES),
-                           objectives=objectives, waves=list(waves), scenario_state=state)
+        app = RecordingApp(
+            chars,
+            "",
+            None,
+            creature_dir=tmp_path / "fight",
+            sides=dict(self.SIDES),
+            objectives=objectives,
+            waves=list(waves),
+            scenario_state=state,
+        )
         app.dice = initiative(chars, init)
         return app
 
@@ -6291,8 +6649,13 @@ class TestScenarioObjectives:
         b = make_char("B", initiative=3)
         c = make_char("C", initiative=1, current={"hp": 0})
         chars = on_map((a, 2, 4), (b, 7, 4), (c, 2, 6))
-        app = self.app(chars, tmp_path, [{"type": "protect", "side": "players", "who": ["witness"]}],
-                       state={"refs": {"witness": "C"}}, init=(1, 1, 1))
+        app = self.app(
+            chars,
+            tmp_path,
+            [{"type": "protect", "side": "players", "who": ["witness"]}],
+            state={"refs": {"witness": "C"}},
+            init=(1, 1, 1),
+        )
 
         async def t(app, pilot):
             await self.wait(app, pilot)
@@ -6303,8 +6666,11 @@ class TestScenarioObjectives:
         run_app(app, t)
 
     def test_leaving_counts_as_an_escape(self, make_char, tmp_path):
-        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=3), 7, 4),
-                       (make_char("C", initiative=1), 2, 6))
+        chars = on_map(
+            (make_char("A", initiative=5), 2, 4),
+            (make_char("B", initiative=3), 7, 4),
+            (make_char("C", initiative=1), 2, 6),
+        )
         objs = [{"type": "escape", "side": "players", "count": 1, "text": "one of them got away"}]
         app = self.app(chars, tmp_path, objs, init=(1, 1, 1))
 
@@ -6319,12 +6685,17 @@ class TestScenarioObjectives:
 
     def test_a_round_wave_arrives_placed_with_its_message(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
-        waves = [{"when": {"round": 2}, "message": "A guard dog slips in at the door.",
-                  "fighters": [{"creature": "guard_dog", "at": [4, 8], "side": "dogs"},
-                               {"creature": "guard_dog", "at": [4, 8], "side": "dogs", "auto": False,
-                                "lethality": "dead"}]}]
-        app = self.app(chars, tmp_path, [{"type": "survive", "side": "players", "rounds": 8}], waves,
-                       init=(1, 1, 1, 1))
+        waves = [
+            {
+                "when": {"round": 2},
+                "message": "A guard dog slips in at the door.",
+                "fighters": [
+                    {"creature": "guard_dog", "at": [4, 8], "side": "dogs"},
+                    {"creature": "guard_dog", "at": [4, 8], "side": "dogs", "auto": False, "lethality": "dead"},
+                ],
+            }
+        ]
+        app = self.app(chars, tmp_path, [{"type": "survive", "side": "players", "rounds": 8}], waves, init=(1, 1, 1, 1))
 
         async def t(app, pilot):
             assert "Round 1 · survive to round 8" in app.sub_title
@@ -6353,10 +6724,16 @@ class TestScenarioObjectives:
 
     def test_a_repeating_wave_comes_again(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
-        waves = [{"when": {"round": 2}, "message": "A thug walks in.", "times": 2, "every": 1,
-                  "fighters": [{"creature": "guard_dog", "at": [4, 8], "side": "dogs", "auto": False}]}]
-        app = self.app(chars, tmp_path, [{"type": "survive", "side": "players", "rounds": 8}], waves,
-                       init=(1, 1, 1, 1))
+        waves = [
+            {
+                "when": {"round": 2},
+                "message": "A thug walks in.",
+                "times": 2,
+                "every": 1,
+                "fighters": [{"creature": "guard_dog", "at": [4, 8], "side": "dogs", "auto": False}],
+            }
+        ]
+        app = self.app(chars, tmp_path, [{"type": "survive", "side": "players", "rounds": 8}], waves, init=(1, 1, 1, 1))
 
         async def t(app, pilot):
             for _ in range(2):  # round 1: A, B
@@ -6374,8 +6751,13 @@ class TestScenarioObjectives:
 
     def test_an_entered_wave_arrives_once(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 7))
-        waves = [{"when": {"entered": [3, 1, 5, 3], "side": "players"}, "message": "Two dogs hear the noise.",
-                  "fighters": [{"creature": "guard_dog", "zone": [6, 1, 8, 2], "side": "dogs", "auto": False}]}]
+        waves = [
+            {
+                "when": {"entered": [3, 1, 5, 3], "side": "players"},
+                "message": "Two dogs hear the noise.",
+                "fighters": [{"creature": "guard_dog", "zone": [6, 1, 8, 2], "side": "dogs", "auto": False}],
+            }
+        ]
         app = self.app(chars, tmp_path, [{"type": "last_side", "side": "players"}], waves, init=(1, 1, 1))
 
         async def t(app, pilot):
@@ -6477,8 +6859,10 @@ class TestScenarioApp:
             await press(pilot, "enter")
 
         result = self.run(app, t)
-        assert result == (str((tmp_path / "sc" / "a_dogs.json").resolve()),
-                          [str((roster / f"{n}.json").resolve()) for n in ("ann", "bob")])
+        assert result == (
+            str((tmp_path / "sc" / "a_dogs.json").resolve()),
+            [str((roster / f"{n}.json").resolve()) for n in ("ann", "bob")],
+        )
 
     def test_esc_goes_back_to_the_picker(self, tmp_path, roster):
         app = scenario_entries_app(tmp_path)
@@ -6493,8 +6877,12 @@ class TestScenarioApp:
         assert self.run(app, t) is None
 
     def test_a_name_a_preset_brings(self, tmp_path, roster):
-        sc = R.load_scenario(scenario_file(tmp_path / "sc", fighters=[
-            {"sheet": str(roster / "ann.json"), "at": [29, 4]}, {"creature": "guard_dog", "at": [28, 5]}]))
+        sc = R.load_scenario(
+            scenario_file(
+                tmp_path / "sc",
+                fighters=[{"sheet": str(roster / "ann.json"), "at": [29, 4]}, {"creature": "guard_dog", "at": [28, 5]}],
+            )
+        )
         app = scenario_app(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
 
         async def t(app, pilot):
@@ -6525,8 +6913,9 @@ class TestScenarioApp:
 
     def shipped(self, **kw):
         """The picker on the shipped scenarios, the shipped sheets in its slots' lists."""
-        return scenario_app(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH),
-                             folder=R.SCENARIOS_PATH, **kw)
+        return scenario_app(
+            F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH), folder=R.SCENARIOS_PATH, **kw
+        )
 
     def run_at(self, app, size, test):
         async def go():
@@ -6541,8 +6930,9 @@ class TestScenarioApp:
         """Highlight Wolves in the Park in the picker; its panes drawn."""
         screen = app.screen
         ol = screen.query_one("#scnlist", OptionList)
-        ol.highlighted = next(i for i in range(ol.option_count)
-                              if str(ol.get_option_at_index(i).prompt).startswith("Wolves in the Park"))
+        ol.highlighted = next(
+            i for i in range(ol.option_count) if str(ol.get_option_at_index(i).prompt).startswith("Wolves in the Park")
+        )
         await until(pilot, lambda: screen.query_one("#scnmap").border_title == "City Park  40×24")
         await settled(pilot)
         return screen
@@ -6590,9 +6980,17 @@ class TestScenarioApp:
             assert not isinstance(screen.query_one("#scnmap")._comp(), K.Map)  # a text: it can't take the focus
             assert app.focused == "scnlist"
             text = screen.shown.plain
-            for words in ("A pack came down from the hills", "Goals", "players  survive 8 rounds",
-                          "pack     be the last side standing", "when players enter 2,14 to 15,22: Wolf ×2 (pack)",
-                          "pack  Wolf Alpha 1, Wolf 1, Wolf 2, Wolf 3  AI", "Lead", "Second", "Third"):
+            for words in (
+                "A pack came down from the hills",
+                "Goals",
+                "players  survive 8 rounds",
+                "pack     be the last side standing",
+                "when players enter 2,14 to 15,22: Wolf ×2 (pack)",
+                "pack  Wolf Alpha 1, Wolf 1, Wolf 2, Wolf 3  AI",
+                "Lead",
+                "Second",
+                "Third",
+            ):
                 assert words in text
             brief = screen.query_one("#scnbrieftext", F.Static)
             assert brief.content is screen.shown
@@ -6654,9 +7052,15 @@ class TestScenarioApp:
         self.run(scenario_entries_app(tmp_path), t)
 
     def test_chosen_sheets_on_the_map(self, tmp_path, roster):
-        sc = R.load_scenario(scenario_file(tmp_path / "sc", slots=[
-            {"label": "First in", "side": "players", "at": [2, 4]}, {"label": "Second in", "side": "players",
-                                                                      "at": [2, 5]}]))
+        sc = R.load_scenario(
+            scenario_file(
+                tmp_path / "sc",
+                slots=[
+                    {"label": "First in", "side": "players", "at": [2, 4]},
+                    {"label": "Second in", "side": "players", "at": [2, 5]},
+                ],
+            )
+        )
         app = scenario_app(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
 
         async def t(app, pilot):

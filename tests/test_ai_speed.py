@@ -78,7 +78,9 @@ def test_at_puts_everything_back(seed):
 def test_a_pool_is_computed_once_per_sheet_per_library():
     chars = crowd(1, 4)
     first = [R.all_actions(c) for c in chars]
-    assert [[a["id"] for a in p] for p in first] == [[a["id"] for a in R.build_pool(c, R.common_actions())] for c in chars]
+    assert [[a["id"] for a in p] for p in first] == [
+        [a["id"] for a in R.build_pool(c, R.common_actions())] for c in chars
+    ]
     assert all(R.all_actions(c) is p for c, p in zip(chars, first, strict=True))
     other = R.library(R.COMMON_PATH, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
     assert other is R.library()  # one library per set of folders

@@ -116,6 +116,7 @@ def test_esc_then_every_key(data, kind):
 def test_every_row_was_seen(data):
     """Across every kind, no row of the editor's table is stale (it was shown in some run): the presenter's PANELS,
     every form's panels in it (web-editor-scenarios: none left in Textual)."""
+
     async def t(app, pilot):
         for kind in KINDS:
             await open_kind(app, pilot, kind)

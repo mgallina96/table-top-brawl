@@ -338,7 +338,7 @@ def cell_look(text, window, cell):
     col, row = cell[0] - window.x0, cell[1] - window.y0
     lines = text.plain.split("\n")
     offset = sum(len(x) + 1 for x in lines[:row]) + 2 * col
-    return lines[row][2 * col: 2 * col + 2], text.get_style_at_offset(Console(), offset)
+    return lines[row][2 * col : 2 * col + 2], text.get_style_at_offset(Console(), offset)
 
 
 def test_onion_skin(data):

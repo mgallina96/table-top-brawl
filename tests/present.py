@@ -360,8 +360,9 @@ class Harness:
                     self.presenter.handle(event)
         self.map_mouse("move", x, y)
 
-    def wheel(self, x: int, y: int, direction: int = 1, *, shift: bool = False, ctrl: bool = False,
-              alt: bool = False) -> None:
+    def wheel(
+        self, x: int, y: int, direction: int = 1, *, shift: bool = False, ctrl: bool = False, alt: bool = False
+    ) -> None:
         """The wheel turns at (x, y) (1 down, -1 up; `shift`: sideways on a map)."""
         del ctrl, alt
         if self.map_at(x, y) is not None:

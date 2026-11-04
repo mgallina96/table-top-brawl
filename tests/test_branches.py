@@ -36,7 +36,11 @@ class TestBranchDice:
     def test_scripted_rolls_answer_by_name_fighter_and_count(self):
         a, b = {"_id": "a", "name": "A"}, {"_id": "b", "name": "B"}
         dice = D.BranchDice({("damage", "b", 0): 5, ("damage", "b", 1): 2, ("damage", "a", 0): 7})
-        assert [dice.roll("damage", b, "1d8"), dice.roll("damage", a, "1d8"), dice.roll("damage", b, "1d8")] == [5, 7, 2]
+        assert [dice.roll("damage", b, "1d8"), dice.roll("damage", a, "1d8"), dice.roll("damage", b, "1d8")] == [
+            5,
+            7,
+            2,
+        ]
 
     def test_an_unscripted_roll_stops_the_resolution(self):
         dice = D.BranchDice({})
@@ -96,10 +100,7 @@ class TestAgreement:
         assert exp.chance(crit=True) == pytest.approx(crit, abs=1e-9)
         target = None if sc["target"] is None else R.fid(sc["target"])
         if target is not None:
-            seen = sum(
-                w * sum(e.amount for e in out.of(EV.Damaged, cause="hit", who=target))
-                for w, (_, out) in leaves
-            )
+            seen = sum(w * sum(e.amount for e in out.of(EV.Damaged, cause="hit", who=target)) for w, (_, out) in leaves)
             said = sum(
                 c.weight * e.p * sum(v * q for v, q in e.dist)
                 for c in exp.cases
@@ -165,12 +166,16 @@ class TestExactPlayouts:
         now = branches_of(leaves_of(a, b, jab))
         merged = AI._merge(now)  # noqa: SLF001
         assert len(merged) < len(now) and sum(x.weight for x in merged) == pytest.approx(1.0)
-        assert sum(x.weight for x in merged if x.state.fighters[R.fid(b)]["hp"] == 20) == pytest.approx(0.55)  # one miss
+        assert sum(x.weight for x in merged if x.state.fighters[R.fid(b)]["hp"] == 20) == pytest.approx(
+            0.55
+        )  # one miss
 
     def test_a_d10_check_folds_to_pass_and_fail(self, make_char):
         a, b = make_char("A"), make_char("B", current={"hp": 7})  # a blow of 1 leaves 6 of 20: under 30%
         put([a, b], (3, 4), (4, 4))
-        blow = action(roll={"attack": "STR", "defense": "AGI", "to_hit": 20}, on_hit=[{"step": "damage", "dice": "1d1"}])
+        blow = action(
+            roll={"attack": "STR", "defense": "AGI", "to_hit": 20}, on_hit=[{"step": "damage", "dice": "1d1"}]
+        )
         leaves = leaves_of(a, b, blow)
         assert len(leaves) == 10  # a sure hit, then the nerve check's ten values
         merged = AI._merge(branches_of(leaves))  # noqa: SLF001
@@ -180,7 +185,9 @@ class TestExactPlayouts:
     def test_the_down_branches_survive_coarsening(self, make_char):
         a, b = make_char("A"), make_char("B", current={"hp": 5})
         put([a, b], (3, 4), (4, 4))
-        blow = action(roll={"attack": "STR", "defense": "AGI", "to_hit": 20}, on_hit=[{"step": "damage", "dice": "2d6"}])
+        blow = action(
+            roll={"attack": "STR", "defense": "AGI", "to_hit": 20}, on_hit=[{"step": "damage", "dice": "2d6"}]
+        )
         leaves = leaves_of(a, b, blow)
         now = branches_of(leaves)
         signs = {R.fid(a): 1, R.fid(b): -1}

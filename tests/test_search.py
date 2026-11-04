@@ -68,7 +68,11 @@ def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
     sx, sy = R.start_cell(grid)
     west, east = (x, y) if seed % 2 == 0 else (y, x)
     state = R.place(R.place(state, R.fid(west), (sx, sy)), R.fid(east), (sx + RT.DUEL_GAP, sy))
-    order = sorted([x, y], key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
+    order = sorted(
+        [x, y],
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     work = state.thaw()
     x, y = work.fighters
     order = [work.by_id[R.fid(c)] for c in order]
@@ -85,8 +89,22 @@ def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
             else:
                 m = picker(actor, foe, acts[actor["name"]], scene, grid, rng)
                 hp = R.st(foe)["hp"]
-                ev = rec(R.resolve_scene(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to,
-                                     away=m.away, sides=RT.DUEL_SIDES, grid=grid, land=m.land))
+                ev = rec(
+                    R.resolve_scene(
+                        actor,
+                        m.action,
+                        m.target,
+                        m.object,
+                        rng,
+                        scene,
+                        m.compel_target,
+                        to=m.to,
+                        away=m.away,
+                        sides=RT.DUEL_SIDES,
+                        grid=grid,
+                        land=m.land,
+                    )
+                )
                 R.cleanup_scene(scene)
                 if actor is x:
                     res["used"][m.action["id"]] += 1
@@ -159,8 +177,16 @@ def one_move(r, actor, scene, runs, env):
         me = work.by_id[R.fid(actor)]
         tgt = None if r["target"] is None else work.by_id[R.fid(r["target"])]
         with R.seen_traps(work.traps):
-            R.resolve_scene(me, r["action"], tgt, r["object"], D.Dice(AI.SIM_SEED + i), work.fighters, to=r.get("to"),
-                            grid=R.default_grid())
+            R.resolve_scene(
+                me,
+                r["action"],
+                tgt,
+                r["object"],
+                D.Dice(AI.SIM_SEED + i),
+                work.fighters,
+                to=r.get("to"),
+                grid=R.default_grid(),
+            )
             R.cleanup_scene(work.fighters)
             out.append(AI.evaluate(me, work.fighters, env=env, cache={}) - before)
     return out
@@ -172,7 +198,8 @@ class TestRollouts:
         scene = [a, b]
         best = AI.suggest(a, scene, ENV, deep=False)[0]
         assert AI.lookahead(best, a, scene, runs=30, env=ENV, depth=0) == pytest.approx(
-            one_move(best, a, scene, 30, ENV))
+            one_move(best, a, scene, 30, ENV)
+        )
 
     def test_depth_zero_budget_is_the_one_move_playout(self, fight):
         a, b = duo(fight, a_hp=8)
@@ -181,7 +208,8 @@ class TestRollouts:
         today = AI.suggest(a, scene, ENV, budget=one)
         zero = AI.suggest(a, scene, ENV, budget=one._replace(later=False, weight=None))
         assert [(r["action"]["id"], r["to"], r["score"]) for r in today] == [
-            (r["action"]["id"], r["to"], r["score"]) for r in zero]
+            (r["action"]["id"], r["to"], r["score"]) for r in zero
+        ]
 
     def test_the_counter_is_seen_at_depth_two(self, fight):
         """At 4 HP, hitting B means standing next to them: one move ahead it is the better move; with B's reply
@@ -191,7 +219,10 @@ class TestRollouts:
         hit = AI.suggest(a, scene, ENV, deep=False)[0]
         assert hit["target"] is b and R.cell_dist(hit["to"], R.position(b)) == 1
         far = entry(act(a, "wait"), to=(1, 8))  # 4 cells from B, who moves 1
-        assert R.why_not(a.session.state, R.Command(actor=a, action=far["action"], others=scene, to=far["to"], env=ENV)) is None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=far["action"], others=scene, to=far["to"], env=ENV))
+            is None
+        )
 
         def score(r, depth):
             return mean(AI.lookahead(r, a, scene, runs=50, env=ENV, depth=depth))
@@ -207,14 +238,25 @@ class TestRollouts:
         monkeypatch.setattr(AI, "play_turn_scene", lambda c, *x, **k: who.append(c["name"]) or real(c, *x, **k))
         best = AI.suggest(a, scene, ENV, deep=False)[0]
         AI.lookahead(best, a, scene, runs=1, env=ENV, depth=3)
-        assert who[:3] == ["B", "A", "B"][:len(who)] and who
+        assert who[:3] == ["B", "A", "B"][: len(who)] and who
 
     def test_a_decided_run_plays_no_more_turns(self, monkeypatch, fight):
         a, b = duo(fight)
         scene = [a, b]
         R.st(b)["hp"] = 1
-        blow = migrate_action({"id": "finish", "name": "finish", "category": "strike", "target": "opponent",
-                "range": ["striking", "clinch"], "cost": 0, "auto": True, "damage": "3d6", "source": "common"})
+        blow = migrate_action(
+            {
+                "id": "finish",
+                "name": "finish",
+                "category": "strike",
+                "target": "opponent",
+                "range": ["striking", "clinch"],
+                "cost": 0,
+                "auto": True,
+                "damage": "3d6",
+                "source": "common",
+            }
+        )
         put([a], (3, 4))
         calls = []
         monkeypatch.setattr(AI, "play_turn_scene", lambda *x, **k: calls.append(1))
@@ -231,7 +273,8 @@ class TestRollouts:
         one = AI.suggest(a, scene, ENV, budget=budget)
         two = AI.suggest(a, scene, ENV, budget=budget)
         assert [(r["action"]["id"], r["to"], r["score"]) for r in one] == [
-            (r["action"]["id"], r["to"], r["score"]) for r in two]
+            (r["action"]["id"], r["to"], r["score"]) for r in two
+        ]
 
     def test_scene_and_pool_untouched(self, ground, fight):
         a, b = duo(fight, a_hp=10)
@@ -302,7 +345,19 @@ class TestEvaluation:
         got = {}
         for later, depth in ((True, 2), (False, 1), (False, 2)):
             rk = [dict(x, parts=list(x["parts"])) for x in ranked]
-            AI.play_out(rk, a, scene, ENV, None, lethal=None, grid=None, top_n=1, runs_n=4, race=False,
-                        budget=AI.DUEL._replace(later=later), depth=depth)
+            AI.play_out(
+                rk,
+                a,
+                scene,
+                ENV,
+                None,
+                lethal=None,
+                grid=None,
+                top_n=1,
+                runs_n=4,
+                race=False,
+                budget=AI.DUEL._replace(later=later),
+                depth=depth,
+            )
             got[(later, depth)] = rk[0]["score"]
         assert got[(True, 2)] > 50 and got[(False, 1)] > 50 and got[(False, 2)] < 50

@@ -116,9 +116,18 @@ def test_the_map_cell_by_cell(data):
     actor = next(c for c in chars if R.fid(c) == state.turns.order[state.turns.at])
     win = Viewport.whole(grid).fit(grid, *sizes["window"]).centre_on(R.position(actor))
     with R.seen_traps({"spent": state.traps.spent, "revealed": state.traps.revealed}):
-        text = map_text(grid, chars, sides=state.sides, colors=dict(s.presenter.colors), actor=actor, auto=data.auto,
-                        shade=R.reachable(actor, chars, grid, state.sides), objects=state.ground, window=win,
-                        tileset="dark")
+        text = map_text(
+            grid,
+            chars,
+            sides=state.sides,
+            colors=dict(s.presenter.colors),
+            actor=actor,
+            auto=data.auto,
+            shade=R.reachable(actor, chars, grid, state.sides),
+            objects=state.ground,
+            window=win,
+            tileset="dark",
+        )
     region = regions(view)["map"]
     assert region["map"]["cells"] == SP.cells(text)
     assert region["map"]["frame"][1] == sizes["window"][1]
@@ -143,8 +152,13 @@ def test_back_and_forth(data):
 def test_stepping_stops_at_the_ends(data):
     s = session(data)
     s.view_message()
-    assert s.handle({"type": "key", "key": "right"}) == {"type": "patch", "rows": [], "regions": [], "remove": [],
-                                                         "cells": {"map": []}}
+    assert s.handle({"type": "key", "key": "right"}) == {
+        "type": "patch",
+        "rows": [],
+        "regions": [],
+        "remove": [],
+        "cells": {"map": []},
+    }
     s.handle({"type": "key", "key": "home"})
     patch = s.handle({"type": "key", "key": "left"})
     assert patch["rows"] == [] and patch["regions"] == []
@@ -364,8 +378,9 @@ def test_the_committed_bundle_is_built_from_the_sources():
     """The served page is the committed bundle: its build.json records the client's sources it was built from."""
     static = SV.STATIC
     built = json.loads((static / "build.json").read_text(encoding="utf-8"))
-    assert built["sources"] == sources_hash(paths.ROOT / "web" / "client" / "src"), \
+    assert built["sources"] == sources_hash(paths.ROOT / "web" / "client" / "src"), (
         "the bundle is stale: npm run build in web/client/ and commit src/fights/web/static/"
+    )
     assert (static / "index.html").is_file() and (static / "assets" / "index.js").is_file()
     assert (static / "fonts" / "FiraCode-Regular.woff2").is_file() and (static / "fonts" / "OFL.txt").is_file()
 

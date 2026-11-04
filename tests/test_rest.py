@@ -234,8 +234,10 @@ def test_a_kit_by_the_fire(tmp_path):
     hurt(chron, "aida_grassi", knockdowns=1, conditions={"wounded": None})
     hurt(chron, "zoie_ross", pack=[copy.deepcopy(KIT)])
     clock = chron.state["clock"]
-    assert do(chron, {"op": W.USE, "actor": "zoie_ross", "action": "use_packed_on", "target": "aida_grassi",
-                      "item": 0}) is None
+    assert (
+        do(chron, {"op": W.USE, "actor": "zoie_ross", "action": "use_packed_on", "target": "aida_grassi", "item": 0})
+        is None
+    )
     assert st(chron)["knockdowns"] == 0 and "wounded" not in st(chron)["conditions"]
     assert st(chron, "zoie_ross")["pack"][0]["uses"] == 2 and chron.state["clock"] == clock
     assert chron.entries[-1]["op"] == W.USE
@@ -299,7 +301,10 @@ def test_a_wrong_character():
 
 def test_the_docks_table():
     grid = {
-        "areas": {"rows": ["..dd", "...."], "legend": {"d": {"name": "the docks", "encounters": [{"scenario": "Dock Gang"}]}}},
+        "areas": {
+            "rows": ["..dd", "...."],
+            "legend": {"d": {"name": "the docks", "encounters": [{"scenario": "Dock Gang"}]}},
+        },
         "encounters": [{"scenario": "Street Thugs"}],
     }
     assert RS.table_at(grid, (2, 0)) == ("the docks", [{"scenario": "Dock Gang"}])
@@ -425,13 +430,18 @@ def test_risk_with_nothing_to_meet(tmp_path):
 def test_a_zone_too_small(tmp_path):
     sc = read("scenarios/road_ambush.json")
     sc["party_zone"] = [2, 2, 3, 3]
-    write(tmp_path / "worlds" / "small.json", sc | {"name": "Small Ambush", "map": str(paths.DATA / "maps" / "arena.json")})
+    write(
+        tmp_path / "worlds" / "small.json",
+        sc | {"name": "Small Ambush", "map": str(paths.DATA / "maps" / "arena.json")},
+    )
     errors, _ = lint_world(tmp_path, town("3", encounters=[{"scenario": "small.json"}]))
     assert "maps: town: encounters: small.json: party_zone has 4 free cells, a party can be six" in errors
 
 
 def test_entry_checks_and_area_warnings(tmp_path):
-    data = town("3", encounters=[{"scenario": "Bar Brawl"}, {"scenario": "Nowhere"}, {"scenario": AMBUSH, "when": "day"}])
+    data = town(
+        "3", encounters=[{"scenario": "Bar Brawl"}, {"scenario": "Nowhere"}, {"scenario": AMBUSH, "when": "day"}]
+    )
     data["areas"] = {"rows": ["q" + "." * 11] + ["." * 12] * 9, "legend": {"d": {"name": "the docks"}}}
     errors, warnings = lint_world(tmp_path, data)
     assert "maps: town: encounters: Bar Brawl has no party_zone (where an encounter places the party)" in errors

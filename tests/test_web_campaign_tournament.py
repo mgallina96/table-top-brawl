@@ -54,8 +54,23 @@ def down_foes(fight, keep: list[str]) -> None:
 def play_loop(monkeypatch, tmp_path, *extra: str) -> Harness:
     """`fight --web`'s play loop on the harness, its logs in tmp_path."""
     monkeypatch.setattr(PT, "COUNTDOWN", 0)
-    monkeypatch.setattr(sys, "argv", ["fight", "--logs", str(tmp_path / "logs"), "--auto-place", "--delay", "0",
-                                      "--motion", "off", "--callouts", "off", *extra])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fight",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--auto-place",
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            *extra,
+        ],
+    )
     p = F.parser()
     args = p.parse_args(sys.argv[1:])
     F.apply_setting(p, args)
@@ -76,7 +91,7 @@ def pick_in(h: Harness, item: str, listing: str, name: str) -> None:
 
 
 def test_a_cup_in_a_tab(monkeypatch, tmp_path, served):
-    """"A cup in a tab": the bracket first, its pane titled with the cup, the first semifinal next, paused."""
+    """ "A cup in a tab": the bracket first, its pane titled with the cup, the first semifinal next, paused."""
     assert web_main(monkeypatch, tmp_path, "--tournament", "Back Alley Cup", "--auto-place", "--delay", "0") == 0
     session = WH.Session(served[0](), SIZE)
     bracket = session.presenter
@@ -86,14 +101,28 @@ def test_a_cup_in_a_tab(monkeypatch, tmp_path, served):
     assert session.layout().of("stages").node.comp.border_title == "Back Alley Cup (b)"
     first = bracket.state.match(0, 0)["slots"]
     text = PT.bracket_text(bracket.state, 0)
-    assert [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)] == ["  " + n for n in first]
+    assert [text.plain[s.start : s.end] for s in text.spans if "reverse" in str(s.style)] == ["  " + n for n in first]
     assert bracket.message == "Auto-play paused: Enter plays the next match, p resumes"
 
 
 def test_from_the_bracket_to_a_match_and_back(monkeypatch, tmp_path, served):
-    """"From the bracket to a match and back": the match's sub-title, then the bracket with its winner marked."""
-    assert web_main(monkeypatch, tmp_path, "--tournament", "Back Alley Cup", "--auto-place", "--delay", "0",
-                    "--motion", "off", "--callouts", "off") == 0
+    """ "From the bracket to a match and back": the match's sub-title, then the bracket with its winner marked."""
+    assert (
+        web_main(
+            monkeypatch,
+            tmp_path,
+            "--tournament",
+            "Back Alley Cup",
+            "--auto-place",
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+        )
+        == 0
+    )
     session = WH.Session(served[0](), SIZE)
     state = session.presenter.state
     key(session, "enter")
@@ -109,11 +138,11 @@ def test_from_the_bracket_to_a_match_and_back(monkeypatch, tmp_path, served):
     text = PT.bracket_text(state, 0)
     assert "✓ " + winner in text.plain
     second = state.match(0, 1)["slots"]
-    assert [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)] == ["  " + n for n in second]
+    assert [text.plain[s.start : s.end] for s in text.spans if "reverse" in str(s.style)] == ["  " + n for n in second]
 
 
 def test_a_campaign_in_a_tab(monkeypatch, tmp_path, served):
-    """"A campaign in a tab": the party picker, Aida Grassi and Wolf added, then the campaign screen."""
+    """ "A campaign in a tab": the party picker, Aida Grassi and Wolf added, then the campaign screen."""
     assert web_main(monkeypatch, tmp_path, "--campaign", "Fixture Night") == 0
     session = WH.Session(served[0](), SIZE)
     party = session.presenter
@@ -146,7 +175,7 @@ def test_an_unknown_cup_is_the_command_lines_error(monkeypatch, tmp_path, served
 
 
 def test_a_cup_from_the_menu(monkeypatch, tmp_path):
-    """"A cup from the menu" and ui-presenters' "From the menu to a cup and back": the bracket, the first semifinal's
+    """ "A cup from the menu" and ui-presenters' "From the menu to a cup and back": the bracket, the first semifinal's
     MatchFight, the bracket again, then the home with the cup at the top of its Resume list."""
     h = play_loop(monkeypatch, tmp_path)
     pick_in(h, "new_tournament", "tourlist", "Back Alley Cup")
@@ -165,12 +194,13 @@ def test_a_cup_from_the_menu(monkeypatch, tmp_path):
 
 
 def test_a_campaign_to_resume(monkeypatch, tmp_path):
-    """"A campaign to resume": a folder whose second step is in progress reopens that step's fight; after its
+    """ "A campaign to resume": a folder whose second step is in progress reopens that step's fight; after its
     outcome, Enter shows the campaign screen with both steps in the story."""
     state = new_state(tmp_path)
     state.open_step(state.living())
-    state.record_step({"side": "players", "result": "win", "text": "done"},
-                      {n: state.fresh(n) for n in state.current["fighters"]}, {})
+    state.record_step(
+        {"side": "players", "result": "win", "text": "done"}, {n: state.fresh(n) for n in state.current["fighters"]}, {}
+    )
     args = F.parser().parse_args(["--auto-place", "--delay", "0", "--motion", "off", "--logs", str(tmp_path / "logs")])
     saved = PC.step_fight(state, state.living()[:2], args)  # the second step begun, its fight saved
     Harness(saved, SIZE)
@@ -193,7 +223,7 @@ def test_a_campaign_to_resume(monkeypatch, tmp_path):
 
 
 def test_esc_on_the_party_picker(monkeypatch, tmp_path):
-    """"Esc on the party picker": the start menu is back and no campaign folder was written."""
+    """ "Esc on the party picker": the start menu is back and no campaign folder was written."""
     h = play_loop(monkeypatch, tmp_path)
     pick_in(h, "new_campaign", "tourlist", "Fixture Night")
     assert isinstance(h.presenter, PC.Party)
@@ -227,7 +257,7 @@ def test_the_party_pickers_keys(monkeypatch, tmp_path):
 
 
 def test_a_match_in_a_fresh_interpreter(tmp_path):
-    """"A match in a fresh interpreter": the Back Alley Cup to its first match in a web session, a jab with `x`, and
+    """ "A match in a fresh interpreter": the Back Alley Cup to its first match in a web session, a jab with `x`, and
     no textual module loaded."""
     code = f"""
 import sys, argparse
@@ -274,15 +304,30 @@ def test_the_flows_live_in_the_presenters():
 
 @pytest.mark.web
 def test_a_cup_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811  the fixture
-    """"A cup in Chromium": `a` hands the first fighter to the AI, `down` moves the highlight, `?` (a punctuation key
+    """ "A cup in Chromium": `a` hands the first fighter to the AI, `down` moves the highlight, `?` (a punctuation key
     through the client) opens the keys screen and Esc closes it, Enter opens the first semifinal's fight screen."""
     from fights.web import server as SV  # noqa: PLC0415
     from web_browser import serving  # noqa: PLC0415
 
     monkeypatch.setattr(PT, "COUNTDOWN", 0)
     p = F.parser()
-    args = p.parse_args(["--tournament", "Back Alley Cup", "--logs", str(tmp_path / "logs"), "--auto-place",
-                         "--delay", "0", "--motion", "off", "--callouts", "off", "--seed", "7"])
+    args = p.parse_args(
+        [
+            "--tournament",
+            "Back Alley Cup",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--auto-place",
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            "--seed",
+            "7",
+        ]
+    )
     F.apply_setting(p, args)
     F._apply_paths(p, args)
     state = PT.start_tournament(p, args)
@@ -313,15 +358,28 @@ def test_a_cup_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811  the 
 
 @pytest.mark.web
 def test_a_campaign_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811  the fixture
-    """"A campaign in Chromium": `space`, `down`, `space` fill the party ("1 of 2", then "2 of 2"), `-` takes the last
+    """ "A campaign in Chromium": `space`, `down`, `space` fill the party ("1 of 2", then "2 of 2"), `-` takes the last
     one off and `space` adds it again (a punctuation key), Enter the campaign screen, Enter the slot screen, Enter its
     fight."""
     from fights.web import server as SV  # noqa: PLC0415
     from web_browser import serving  # noqa: PLC0415
 
     p = F.parser()
-    args = p.parse_args(["--campaign", "Fixture Night", "--logs", str(tmp_path / "logs"), "--auto-place",
-                         "--delay", "0", "--motion", "off", "--callouts", "off"])
+    args = p.parse_args(
+        [
+            "--campaign",
+            "Fixture Night",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--auto-place",
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+        ]
+    )
     F.apply_setting(p, args)
     F._apply_paths(p, args)
     record = PC.campaign_record(p, args)
@@ -352,8 +410,7 @@ def test_a_campaign_in_chromium(chromium, tmp_path, monkeypatch):  # noqa: F811 
         poll(page, lambda: isinstance(session.presenter, PC.Campaign))
         page.keyboard.press("Enter")
         poll(page, lambda: isinstance(session.presenter, Slots))
-        page.wait_for_function("document.body.textContent.includes('Dogs in the Alley: fill the slots')",
-                               timeout=15000)
+        page.wait_for_function("document.body.textContent.includes('Dogs in the Alley: fill the slots')", timeout=15000)
         page.keyboard.press("Enter")
         poll(page, lambda: isinstance(session.presenter, PC.StepFight))
         assert C.CampaignState.load(session.presenter.step.state.folder).current["step"] == "alley"

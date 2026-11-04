@@ -291,8 +291,18 @@ def test_the_spread_roll_is_recorded_as_spread_check():
 def test_the_new_conditions_read_as_words():
     assert R.BEAT_COND["burning"] == "is on fire" and R.BEAT_COND["wet"] == "is soaked"
     assert R.BEAT_COND["poisoned"] == "is poisoned"
-    assert "B is on fire" in N.summary(made(actor="A", target="B", action="jab", action_name="jab", category="strike",
-                                            result="hit", target_conditions=["burning"], names={"A": "A", "B": "B"}))
+    assert "B is on fire" in N.summary(
+        made(
+            actor="A",
+            target="B",
+            action="jab",
+            action_name="jab",
+            category="strike",
+            result="hit",
+            target_conditions=["burning"],
+            names={"A": "A", "B": "B"},
+        )
+    )
 
 
 def test_someone_who_went_down_still_burns():

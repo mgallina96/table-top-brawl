@@ -129,7 +129,12 @@ print(sorted(n for n in sys.modules if n == "textual" or n.startswith("textual."
 def test_a_fresh_interpreter_edits_a_record(data):
     """web-editor, "A fresh interpreter edits a record": the haymaker's cost saved as 4, no textual module loaded."""
     out = subprocess.run(
-        [sys.executable, "-c", FRESH, str(data)], capture_output=True, text=True, cwd=paths.ROOT, check=True, timeout=120
+        [sys.executable, "-c", FRESH, str(data)],
+        capture_output=True,
+        text=True,
+        cwd=paths.ROOT,
+        check=True,
+        timeout=120,
     )
     cost, mods = out.stdout.strip().splitlines()[-2:]
     assert cost == "4" and mods == "[]", out.stdout

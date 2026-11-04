@@ -50,11 +50,7 @@ NIGHT_SHIFT = {
             "briefing": "Across the park to the north gate, before the wolves have their fill.",
             "win_text": "The wardens came in time.",
             "deadline": 2,
-            "next": [
-                {"result": "win", "go": "mezzanine"},
-                {"result": "late", "go": "too_late_park"},
-                {"go": "mauled"},
-            ],
+            "next": [{"result": "win", "go": "mezzanine"}, {"result": "late", "go": "too_late_park"}, {"go": "mauled"}],
         },
         {
             "id": "mezzanine",

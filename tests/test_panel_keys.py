@@ -183,6 +183,7 @@ TABLES = {
 }
 TABLES["EditorPresenter"] = TABLES["EditorApp"]  # the editor presenter: the same panels and keys
 
+
 class TreeKeys:
     """The editor tree's pane's keys (the presenter's `m` and Esc, scoped to #left), as a widget's BINDINGS."""
 
@@ -197,14 +198,23 @@ class PainterKeys:
 
 def owner_map(own: tuple) -> type:
     """A presenter map's keys (its owner's, then the map's it doesn't rebind), as a widget's BINDINGS."""
-    return type("OwnerMapKeys", (), {"BINDINGS": (*own, *(b for b in MAP_BINDINGS if b.key not in {x.key for x in own}))})
+    return type(
+        "OwnerMapKeys", (), {"BINDINGS": (*own, *(b for b in MAP_BINDINGS if b.key not in {x.key for x in own}))}
+    )
 
 
 # the widget classes whose bindings are active when a table's panels have the focus
 WIDGETS = {
     "FightApp": [MV.MapView, FA.Selector, OptionList, RichLog],
-    "EditorApp": [TreeKeys, PainterKeys, owner_map(ESF.PLACER_BINDINGS), owner_map(EW.PLACER_BINDINGS), Tree,
-                  OptionList, TextArea],
+    "EditorApp": [
+        TreeKeys,
+        PainterKeys,
+        owner_map(ESF.PLACER_BINDINGS),
+        owner_map(EW.PLACER_BINDINGS),
+        Tree,
+        OptionList,
+        TextArea,
+    ],
 }
 DEFAULT_WIDGETS = [OptionList]
 # the painter's eyedropper `e` and the scenario's Entries `e`: the painter and the entries are never shown together
@@ -272,8 +282,16 @@ def test_a_table_is_well_formed(cls):
 
 def test_the_panel_bindings_are_the_tables():
     """Each table row has its binding on the class (or, for the fight, in KEY_GROUPS)."""
-    for cls in (F.RosterScreen, F.ScenarioPickScreen, PS.FighterPick, PS.Menu, PS.TournamentPick, PS.SettingPick,
-                FT.BracketScreen, E.EditorApp):
+    for cls in (
+        F.RosterScreen,
+        F.ScenarioPickScreen,
+        PS.FighterPick,
+        PS.Menu,
+        PS.TournamentPick,
+        PS.SettingPick,
+        FT.BracketScreen,
+        E.EditorApp,
+    ):
         panel_keys = {b.key for b in cls.BINDINGS if isinstance(b, BINDINGS) and "focus_panel" in b.action}
         assert panel_keys == {p.key for p in table(cls)}, cls.__name__
     fight_keys = {b.key for b in F.FightApp.BINDINGS if "focus_pane" in b.action}
@@ -295,8 +313,9 @@ def test_no_screen_binds_a_plain_q_to_quit():
                 assert not (b.key == "q" and quits(b.action)), f"{c.__name__} binds q to {b.action}"
 
 
-@pytest.mark.parametrize("cls", [F.FightApp, FT.MatchApp, FS.StartApp, F.ScenarioApp, PT.Bracket, E.EditorApp],
-                         ids=lambda c: c.__name__)
+@pytest.mark.parametrize(
+    "cls", [F.FightApp, FT.MatchApp, FS.StartApp, F.ScenarioApp, PT.Bracket, E.EditorApp], ids=lambda c: c.__name__
+)
 def test_ctrl_q_quits_every_top_level_app(cls):
     """The bracket's ctrl+q is its presenter's (its app is a frame); the others' their app's."""
     found = [b for b in cls.BINDINGS if isinstance(b, BINDINGS) and b.key == "ctrl+q"]

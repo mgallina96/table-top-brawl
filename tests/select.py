@@ -109,7 +109,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_shipped_data.py", frozenset({FIGHT})),  # the start menu's shots drawn again (test_the_same_pictures)
     # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
     ("src/fights/present/*", frozenset({FIGHT})),
-    ("src/fights/present/editor/*", frozenset({EDITOR})),  # the editor's documents, specs and codec (FieldRow runs on it)
+    (
+        "src/fights/present/editor/*",
+        frozenset({EDITOR}),
+    ),  # the editor's documents, specs and codec (FieldRow runs on it)
     ("src/fights/present/map/*", BOTH),  # the map's drawing and MapState: the fight's MapView and the editor's maps
     ("tests/test_map_state.py", frozenset({FIGHT})),  # a map in the Textual adapter
     ("tests/test_map_parity.py", frozenset({FIGHT})),  # the map drawn by both, cell for cell
@@ -143,7 +146,10 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/world.py", BOTH),
     ("src/fights/engine/roam.py", frozenset({FIGHT})),  # the world screen's roaming groups (pure: no editor form)
     ("src/fights/engine/saves.py", frozenset({FIGHT})),  # a chronicle's saves: the world screen, places, the start menu
-    ("src/fights/engine/rest.py", BOTH),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
+    (
+        "src/fights/engine/rest.py",
+        BOTH,
+    ),  # the world screen's rest and encounters, the editor's world lint  # the world screen and the editor's world form
     ("src/fights/engine/peace.py", BOTH),  # a peaceful place's rules: the fight screen, the editor's lint
     ("src/fights/engine/trade.py", frozenset({FIGHT})),  # the trade panel's rules: the peaceful place, the world screen
     ("tests/tavern.py", BOTH),  # the peaceful tavern of the peace screens' tests (its people: the editor's too)

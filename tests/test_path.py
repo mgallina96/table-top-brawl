@@ -15,9 +15,18 @@ N = 50
 
 def make_map(tmp_path, rows, name="m"):
     p = tmp_path / f"{name}.json"
-    p.write_text(json.dumps({"name": name, "rows": rows, "legend": {
-        "#": {"name": "wall", "tags": ["wall"], "blocks": True},
-        "D": {"name": "door", "tags": ["exit"]}}}))
+    p.write_text(
+        json.dumps(
+            {
+                "name": name,
+                "rows": rows,
+                "legend": {
+                    "#": {"name": "wall", "tags": ["wall"], "blocks": True},
+                    "D": {"name": "door", "tags": ["exit"]},
+                },
+            }
+        )
+    )
     return R.load_map(str(p))
 
 

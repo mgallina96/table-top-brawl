@@ -31,9 +31,16 @@ def person(stem: str) -> dict:
 
 def rat_hunt() -> dict:
     """A quick scenario on the arena: one slot against a rat (fights that end in a few turns)."""
-    return {"name": "Rat Hunt", "map_path": None, "tags": [], "objects": [], "objectives": [], "waves": [],
-            "fighters": [{"creature": "rat", "at": [6, 4], "side": "rats", "auto": True}],
-            "slots": [{"label": "Hunter", "side": "players", "at": [3, 4], "auto": False}]}
+    return {
+        "name": "Rat Hunt",
+        "map_path": None,
+        "tags": [],
+        "objects": [],
+        "objectives": [],
+        "waves": [],
+        "fighters": [{"creature": "rat", "at": [6, 4], "side": "rats", "auto": True}],
+        "slots": [{"label": "Hunter", "side": "players", "at": [3, 4], "auto": False}],
+    }
 
 
 # =========================================================================== difficulty
@@ -93,12 +100,31 @@ class TestBands:
 
 def run(result: str, fighters: dict, rounds: int = 3) -> dict:
     """A playout's result made by hand."""
+
     def rec(name, side, party, **kw):
-        base = {"name": name, "side": side, "party": party, "down": False, "dead": False, "out_cold": False,
-                "fled": False, "hp": 10, "max_hp": 20, "knockdowns": 0, "dealt": 0, "taken": 0, "used": Counter()}
+        base = {
+            "name": name,
+            "side": side,
+            "party": party,
+            "down": False,
+            "dead": False,
+            "out_cold": False,
+            "fled": False,
+            "hp": 10,
+            "max_hp": 20,
+            "knockdowns": 0,
+            "dealt": 0,
+            "taken": 0,
+            "used": Counter(),
+        }
         return base | kw
-    return {"result": result, "outcome": None, "rounds": rounds,
-            "fighters": {f: rec(*args, **kw) for f, (args, kw) in fighters.items()}}
+
+    return {
+        "result": result,
+        "outcome": None,
+        "rounds": rounds,
+        "fighters": {f: rec(*args, **kw) for f, (args, kw) in fighters.items()},
+    }
 
 
 class TestBreakdown:
@@ -128,10 +154,13 @@ class TestBreakdown:
     def test_the_summary_counts_the_party(self):
         pl = PO.setup(rat_hunt(), [B.baseline(4, "Hunter")])
         hunter = pl.party[0]
-        runs = [run("win", {hunter: (("Hunter", "players", True), {})}),
-                run("lose", {hunter: (("Hunter", "players", True), {"down": True, "dead": True, "hp": 0,
-                                                                     "knockdowns": 1})}),
-                run("draw", {hunter: (("Hunter", "players", True), {})})]
+        runs = [
+            run("win", {hunter: (("Hunter", "players", True), {})}),
+            run(
+                "lose", {hunter: (("Hunter", "players", True), {"down": True, "dead": True, "hp": 0, "knockdowns": 1})}
+            ),
+            run("draw", {hunter: (("Hunter", "players", True), {})}),
+        ]
         s = DF.summary(runs, pl)
         assert s["score"] == pytest.approx(0.5) and s["deaths"] == pytest.approx(1 / 3)
         assert s["down_share"] == pytest.approx(1 / 3) and s["knockdowns"] == pytest.approx(1 / 3)

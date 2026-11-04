@@ -592,7 +592,11 @@ class TestAI:
         for c in (friend, foe):
             conds(c)["burning"] = [4, 4]
         smother = common("smother")
-        assert AI.value(smother, a, friend, None, scene, sides=sides) > 0 > AI.value(smother, a, foe, None, scene, sides=sides)
+        assert (
+            AI.value(smother, a, friend, None, scene, sides=sides)
+            > 0
+            > AI.value(smother, a, foe, None, scene, sides=sides)
+        )
 
     def test_a_torch_on_a_wet_enemy(self, pair):
         a, b = pair

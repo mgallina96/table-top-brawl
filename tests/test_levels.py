@@ -78,14 +78,12 @@ def three_levels(tmp_path) -> dict:
     data = loft_data()
     mezz = data["levels"][0]["rows"]
     data["levels"][0]["rows"] = [*mezz[:4], "#S.......#", mezz[5]]  # a second flight up, at 1,4,1
-    data["levels"].append({"name": "the gallery", "rows": [
-        "##########",
-        "#........#",
-        "#....oo..#",
-        "#........#",
-        "#........#",
-        "##########",
-    ]})
+    data["levels"].append(
+        {
+            "name": "the gallery",
+            "rows": ["##########", "#........#", "#....oo..#", "#........#", "#........#", "##########"],
+        }
+    )
     return write_map(tmp_path, data, "three_levels")
 
 
@@ -136,8 +134,10 @@ class TestMapFile:
 
     def test_drawn_one_level_at_a_time(self, g):
         """A window shows one level (map-levels-screen); without a window the levels are drawn one under the other."""
-        c = R.Fighter.stub({"_id": "A", "name": "A"}, {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5,
-                                                       "conditions": {}, "range": {}})
+        c = R.Fighter.stub(
+            {"_id": "A", "name": "A"},
+            {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5, "conditions": {}, "range": {}},
+        )
         win = MV.Viewport.whole(g)
         ground = MV.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
         assert len(ground) == g["h"] and "A " not in "".join(ground)
@@ -183,7 +183,12 @@ class TestPositions:
         assert R.to_cell([3, 2, 1], g) == (3, 9) and R.from_cell((3, 9), g) == [3, 2, 1]
         assert R.to_cell([3, 2, 0], g) == (3, 2) and R.from_cell((3, 2), g) == [3, 2]
         assert R.zone_to_cells([1, 1, 3, 3, 1], g) == (1, 8, 3, 10) and R.zone_from_cells((1, 8, 3, 10), g) == [
-            1, 1, 3, 3, 1]
+            1,
+            1,
+            3,
+            3,
+            1,
+        ]
         with pytest.raises(ValueError, match="no level 2"):
             R.to_cell([3, 2, 2], g)
         assert R.fmt_cell((3, 9), g) == "3,2,1" and R.fmt_cell((3, 2), g) == "3,2"
@@ -247,9 +252,7 @@ class TestPositions:
         a = session.join(R.load(path))
         session.place(a, up(g, 2, 2))
         session.spawn_object("brick", at=up(g, 8, 4))
-        session.state = session.state.replace(
-            traps=R.Traps(frozenset({(*up(g, 3, 3), 0)}), frozenset({up(g, 3, 3)}))
-        )
+        session.state = session.state.replace(traps=R.Traps(frozenset({(*up(g, 3, 3), 0)}), frozenset({up(g, 3, 3)})))
         session.save()
         data = state_of(folder)
         assert data["fighters"]["A"]["position"] == [2, 2, 1] and data["ground"][-1]["at"] == [8, 4, 1]
@@ -325,7 +328,10 @@ class TestSameLevel:
         scene = put(g, (a, up(g, 3, 4)), (b, (3, 4)))
         assert R.band_between(a, b) == "apart" and R.dist(a, b) > 1
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=scene, env=set())) is not None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=scene, env=set()))
+            is not None
+        )
         # sight across levels goes through open air only: the mezzanine's solid floor hides what is right below it
         assert not R.sees((3, 4), up(g, 3, 4), g) and not R.sees((3, 5), up(g, 3, 0), g)
         assert R.sees(up(g, 3, 2), (6, 2), g)  # down through the open edge
@@ -358,7 +364,12 @@ class TestSameLevel:
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, up(g, 1, 4)), (b, up(g, 2, 4)))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5}),
+            )
+        )
         assert R.position(b) == up(g, 3, 4) and "fell" not in ev
 
 
@@ -380,11 +391,22 @@ class TestStairFights:
         assert R.band_between(a, b) == "striking" and R.dist(a, b, g) == 1
         assert R.sees(up(g, *STAIRS), STAIRS, g) and R.sees(STAIRS, up(g, *STAIRS), g)
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=scene, env=set())) is None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=scene, env=set()))
+            is None
+        )
         use_grid(b.session, g)
-        assert R.why_not(b.session.state, R.Command(actor=b, action=common("jab"), target=a, others=scene, env=set())) is None
+        assert (
+            R.why_not(b.session.state, R.Command(actor=b, action=common("jab"), target=a, others=scene, env=set()))
+            is None
+        )
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5}, otherwise=1)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5}, otherwise=1),
+            )
+        )
         assert "high_ground" not in ev and not [p for p in ev["attack_parts"] if p[0].startswith("from ")]
         assert "against B on the stairs" in ev["summary"] and not re.search(r"\d", ev["summary"])
 
@@ -399,7 +421,10 @@ class TestStairFights:
     def test_a_clinch_on_the_stairs(self, g, make_char):
         a, b, scene = on_the_stairs(g, make_char)
         use_grid(a.session, g)
-        a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1))
+        a.session.resolve(
+            R.Command(actor=a, action=common("grab"), target=b, others=scene),
+            ScriptedDice({"attack": 10, "defense": 1}, otherwise=1),
+        )
         assert R.band_between(a, b) == "clinch"
         a.session.cleanup()
         assert R.band_between(a, b) == "clinch"  # still on the two ends of the stair: the clinch holds
@@ -415,7 +440,12 @@ class TestStairFights:
         a, b, scene = on_the_stairs(g, make_char)
         assert R.push_way(up(g, *STAIRS), b, 1, scene, g).cells == []
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 10, "defense": 1}),
+            )
+        )
         assert ev["result"] in ("hit", "crit") and R.position(b) == STAIRS and "fell" not in ev
         assert R.has(b, "off_balance") and "pushed_to" not in ev
 
@@ -424,13 +454,24 @@ class TestStairFights:
         use_grid(a.session, g)
         clinch(a, b)
         assert R.drag_paths(a, b, scene, g, 2) == {} and R.land_cells(a, b, scene, g) == []
-        assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=scene, env=set())) is None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=scene, env=set()))
+            is None
+        )
         use_grid(a.session, g)
-        a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1))
+        a.session.resolve(
+            R.Command(actor=a, action=common("drag"), target=b, others=scene),
+            ScriptedDice({"attack": 10, "defense": 1}, otherwise=1),
+        )
         assert (R.position(a), R.position(b)) == (up(g, *STAIRS), STAIRS)
         throw = next(x for x in R.common_actions() if Q.landing(x))
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=throw, target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=throw, target=b, others=scene),
+                ScriptedDice({"attack": 10, "defense": 1}, otherwise=1),
+            )
+        )
         assert R.position(b) == STAIRS and R.has(b, "prone") and "landed" not in ev
 
     def test_no_deadlock(self, g, make_char):
@@ -445,7 +486,23 @@ class TestStairFights:
                     continue
                 best = AI.suggest(actor, scene, set(), deep=False, grid=g)[0]
                 use_grid(actor.session, g)
-                ev = rec(actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=best["object"], others=scene, compel_target=best["compel_target"], to=best.get("to"), then=best.get("then"), away=best.get("away"), land=best.get("land")), rng))
+                ev = rec(
+                    actor.session.resolve(
+                        R.Command(
+                            actor=actor,
+                            action=best["action"],
+                            target=best["target"],
+                            object=best["object"],
+                            others=scene,
+                            compel_target=best["compel_target"],
+                            to=best.get("to"),
+                            then=best.get("then"),
+                            away=best.get("away"),
+                            land=best.get("land"),
+                        ),
+                        rng,
+                    )
+                )
                 R.cleanup_scene(scene)
                 hits += ev.get("result") in ("hit", "crit") and best["target"] is not None
             if not (R.can_act(a) and R.can_act(b)):
@@ -469,7 +526,9 @@ def shoved_off(g, make_char, rng, *, b_stats=None, under=None):
 
 class TestFalls:
     def test_shoved_off_the_mezzanine(self, g, make_char):
-        rng = ScriptedDice({"attack": 6, "defense": 5, "fall_check": 2, "fall_damage": 4})  # the shove's attack and defense, the fall's AGI d10 (2 + 5 < 8), its 1d6
+        rng = ScriptedDice(
+            {"attack": 6, "defense": 5, "fall_check": 2, "fall_damage": 4}
+        )  # the shove's attack and defense, the fall's AGI d10 (2 + 5 < 8), its 1d6
         _, b, ev = shoved_off(g, make_char, rng)
         assert R.position(b) == (4, 2)  # the bar floor, at the same x, y as the open air
         f = ev["fell"]
@@ -481,7 +540,9 @@ class TestFalls:
         assert "Bo falls 1 level to 4,2 (4 damage" in ev["beat"]
 
     def test_on_their_feet(self, g, make_char):
-        rng = ScriptedDice({"attack": 6, "defense": 5, "fall_check": 3, "fall_damage": 1})  # 3 + AGI 5 = 8: kept their feet; 1 damage
+        rng = ScriptedDice(
+            {"attack": 6, "defense": 5, "fall_check": 3, "fall_damage": 1}
+        )  # 3 + AGI 5 = 8: kept their feet; 1 damage
         _, b, ev = shoved_off(g, make_char, rng)
         assert not R.has(b, "prone") and ev["fell"]["damage"] == 1
         assert "landing on their feet" in ev["summary"]
@@ -490,7 +551,9 @@ class TestFalls:
         g3 = three_levels(tmp_path)
         a, b = make_char("A"), make_char("Bo")
         scene = put(g3, (a, R.to_cell([3, 2, 2], g3)), (b, R.to_cell([4, 2, 2], g3)))
-        rng = ScriptedDice({"attack": 6, "defense": 5, "fall_check": 5, "fall_damage": 7})  # 5 + 5 = 10 meets 8 + 2; then 2d6
+        rng = ScriptedDice(
+            {"attack": 6, "defense": 5, "fall_check": 5, "fall_damage": 7}
+        )  # 5 + 5 = 10 meets 8 + 2; then 2d6
         use_grid(a.session, g3)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), rng))
         assert R.position(b) == (5, 2)  # through the mezzanine's open air to the bar floor
@@ -513,7 +576,12 @@ class TestFalls:
         a, b = make_char("A"), make_char("Bo")
         scene = put(soft, (a, R.to_cell([2, 2, 1], soft)), (b, R.to_cell([3, 2, 1], soft)))
         use_grid(a.session, soft)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 5}),
+            )
+        )
         assert ev["fell"]["damage"] == 3 and ev["fell"]["cushioned"] == "a pile of sacks"
 
     def test_a_fall_can_kill(self, g, make_char):
@@ -521,7 +589,12 @@ class TestFalls:
         scene = put(g, (a, up(g, 2, 2)), (b, up(g, 3, 2)))
         R.st(b)["conditions"]["down"] = None
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "fall_check": 1, "fall_damage": 6})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5, "fall_check": 1, "fall_damage": 6}),
+            )
+        )
         assert ev["fell"]["damage"] == 6 and R.dead(b)
 
     def test_thrown_over_the_edge(self, g, make_char):
@@ -553,12 +626,20 @@ class TestFallLandings:
     def test_onto_the_counter(self, tmp_path, make_char):
         data = loft_data()
         data["rows"][2] = "#...c...b#"  # a counter under the open air at 4,2
-        data["legend"]["c"] = {"name": "the counter", "tags": [], "blocks": True, "cost": 3, "opaque": False,
-                               "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}]}
+        data["legend"]["c"] = {
+            "name": "the counter",
+            "tags": [],
+            "blocks": True,
+            "cost": 3,
+            "opaque": False,
+            "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}],
+        }
         bar = write_map(tmp_path, data, "counter_loft")
         a, b = make_char("A"), make_char("Bo")
         scene = put(bar, (a, R.to_cell([2, 2, 1], bar)), (b, R.to_cell([3, 2, 1], bar)))
-        rng = ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 2, "cell_damage": 3})  # the shove, the fall's AGI (kept their feet) and 1d6, the counter's 1d4
+        rng = ScriptedDice(
+            {"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 2, "cell_damage": 3}
+        )  # the shove, the fall's AGI (kept their feet) and 1d6, the counter's 1d4
         use_grid(a.session, bar)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), rng))
         f = ev["fell"]
@@ -572,10 +653,16 @@ class TestFallLandings:
         data = loft_data()
         plain = write_map(tmp_path, data, "plain_loft")
         data["rows"][2] = "#...c...b#"
-        data["legend"]["c"] = {"name": "the counter", "tags": [], "blocks": True, "opaque": False,
-                               "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}]}
+        data["legend"]["c"] = {
+            "name": "the counter",
+            "tags": [],
+            "blocks": True,
+            "opaque": False,
+            "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}],
+        }
         bar = write_map(tmp_path, data, "counter_loft")
         b = make_char("Bo")
+
         def cost(grid):
             return sum(AI.trouble_of(e, b) for e in X.fall_events(b, R.to_cell([4, 2, 1], grid), grid))
 
@@ -586,21 +673,35 @@ class TestFallLandings:
         data["rows"] = ["##########", "#........#", "##########", "##########", "#S.......D", "##########"]
         rooms = write_map(tmp_path, data, "two_rooms")
         a, b, c, d, e = (make_char(n) for n in ("A", "Bo", "Cy", "Di", "Ed"))
-        scene = put(rooms, (a, R.to_cell([2, 3, 1], rooms)), (b, R.to_cell([3, 3, 1], rooms)),
-                    (c, (3, 4)), (d, (4, 4)), (e, (5, 4)))  # beside the wall under the edge: taken
+        scene = put(
+            rooms,
+            (a, R.to_cell([2, 3, 1], rooms)),
+            (b, R.to_cell([3, 3, 1], rooms)),
+            (c, (3, 4)),
+            (d, (4, 4)),
+            (e, (5, 4)),
+        )  # beside the wall under the edge: taken
         use_grid(a.session, rooms)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 2})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5, "fall_check": 9, "fall_damage": 2}),
+            )
+        )
         assert ev["fell"]["onto"] == "the wall"
         assert R.position(b) == (2, 4)  # the room below, two steps from the wall: never the room beyond it (2,1)
         assert R.cell_dist((2, 1), (4, 3)) == R.cell_dist((2, 4), (4, 3))
 
     def test_stopped_on_the_middle_level(self, tmp_path, make_char):
         data = loft_data()
-        data["levels"][0]["rows"] = ["##########", "#...oo...#", "#...ot...#", "#...oo...#", "#S.......#",
-                                     "##########"]
+        data["levels"][0]["rows"] = ["##########", "#...oo...#", "#...ot...#", "#...oo...#", "#S.......#", "##########"]
         data["legend"]["t"] = {"name": "a table", "tags": [], "blocks": True, "cost": 2, "opaque": False}
-        data["levels"].append({"name": "the gallery", "rows": [
-            "##########", "#........#", "#....oo..#", "#........#", "#........#", "##########"]})
+        data["levels"].append(
+            {
+                "name": "the gallery",
+                "rows": ["##########", "#........#", "#....oo..#", "#........#", "#........#", "##########"],
+            }
+        )
         g3 = write_map(tmp_path, data, "table_gallery")
         a, b = make_char("A"), make_char("Bo")
         scene = put(g3, (a, R.to_cell([3, 2, 2], g3)), (b, R.to_cell([4, 2, 2], g3)))
@@ -648,7 +749,10 @@ class TestSightAcross:
         a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
         scene = put(g, (a, up(g, 3, 2)), (b, (6, 2)))
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=throw_of(a), target=b, others=scene, env=set())) is None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=throw_of(a), target=b, others=scene, env=set()))
+            is None
+        )
         assert R.shot_dist(up(g, 3, 2), (6, 2), g) == 4 and R.cell_dist(up(g, 3, 2), (6, 2)) == 7
         line = R.flight_line(up(g, 3, 2), (6, 2), g)
         assert line and {R.level_of(c, g) for c in line} == {0, 1}  # it flies down through the open air
@@ -658,14 +762,20 @@ class TestSightAcross:
         scene = put(g, (a, up(g, 3, 2)), (b, (2, 1)))
         assert not R.sees(up(g, 3, 2), (2, 1), g)
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=throw_of(a), target=b, others=scene, env=set())) == "can't see B"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=throw_of(a), target=b, others=scene, env=set()))
+            == "can't see B"
+        )
 
     def test_too_far(self, g, make_char):
         a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
         scene = put(g, (a, up(g, 1, 1)), (b, (7, 1)))
         assert R.sees(up(g, 1, 1), (7, 1), g) and R.shot_dist(up(g, 1, 1), (7, 1), g) == 7
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=throw_of(a), target=b, others=scene, env=set())) == "too far to throw"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=throw_of(a), target=b, others=scene, env=set()))
+            == "too far to throw"
+        )
 
     def test_one_level_is_cell_dist(self, g):
         assert R.shot_dist((2, 2), (6, 4), g) == R.cell_dist((2, 2), (6, 4)) == 4
@@ -676,7 +786,11 @@ def thrown(g, make_char, a_at, b_at, rng=None):
     a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
     scene = put(g, (a, a_at), (b, b_at))
     use_grid(a.session, g)
-    return rec(a.session.resolve(R.Command(actor=a, action=throw_of(a), target=b, others=scene), rng or ScriptedDice({}, otherwise=5)))
+    return rec(
+        a.session.resolve(
+            R.Command(actor=a, action=throw_of(a), target=b, others=scene), rng or ScriptedDice({}, otherwise=5)
+        )
+    )
 
 
 class TestHighGround:
@@ -722,8 +836,11 @@ class TestAIAcross:
         scene = put(g, (a, (2, 4)), (z, (6, 1)))
         assert R.sees(up(g, 3, 1), (6, 1), g)
         ranked = AI.suggest(a, scene, set(), deep=False, grid=g)
-        ups = [r for r in ranked if r["action"]["id"] == "throw_object" and r["to"] is not None
-               and R.level_of(r["to"], g) == 1]
+        ups = [
+            r
+            for r in ranked
+            if r["action"]["id"] == "throw_object" and r["to"] is not None and R.level_of(r["to"], g) == 1
+        ]
         assert ups and all(r["target"] is z for r in ups)
         with AI.placed(a, tuple(ups[0]["to"])):
             above = AI.hit_chance(throw_of(a), a, z, scene, g)
@@ -918,8 +1035,9 @@ class TestScenario:
         assert R.from_cell(cell, g)[2:] == [1] and R.from_cell(cell, g)[0] in (1, 2)
 
     def test_deploy_zones_keep_their_level(self, g, tmp_path):
-        (tmp_path / F.SETTINGS).write_text(json.dumps({"zones": {"blue": [3, 3, 1, 1, 1], "red": [1, 1, 2, 2]}}),
-                                           encoding="utf-8")
+        (tmp_path / F.SETTINGS).write_text(
+            json.dumps({"zones": {"blue": [3, 3, 1, 1, 1], "red": [1, 1, 2, 2]}}), encoding="utf-8"
+        )
         saved = F.load_settings(tmp_path)
         assert saved["zones"] == {"blue": (1, 1, 3, 3, 1), "red": (1, 1, 2, 2)}
         assert F.zone_on(saved["zones"]["blue"], g) == (1, 8, 3, 10)
@@ -933,8 +1051,9 @@ class TestScenario:
 
 def char_at(name, cell):
     """A bare fighter on an engine cell, for the drawing (no sheet)."""
-    return R.Fighter.stub({"_id": name, "name": name}, {"position": list(cell), "hp": 5, "max_hp": 5, "conditions": {},
-                                                        "range": {}})
+    return R.Fighter.stub(
+        {"_id": name, "name": name}, {"position": list(cell), "hp": 5, "max_hp": 5, "conditions": {}, "range": {}}
+    )
 
 
 def drawn(g, chars, level, **kw):
@@ -1029,7 +1148,12 @@ class TestFallOnScreen:
         scene = put(g, (a, up(g, 2, 2)), (b, up(g, 3, 2)))
         before = R.copy_fighters(scene)
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "fall_check": 2, "fall_damage": 4})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5, "fall_check": 2, "fall_damage": 4}),
+            )
+        )
         anim = MV.build_animation(ev.out, before, scene, g)
         on_air = [i for i, f in enumerate(anim) if f.fighters.get("Bo") == up(g, 4, 2)]
         landed = next(i for i, f in enumerate(anim) if MV.FALL_BG in f.flash.values())
@@ -1054,7 +1178,12 @@ class TestFallOnScreen:
         scene = put(g, (a, up(g, 1, 4)), (b, up(g, 2, 4)))
         before = R.copy_fighters(scene)
         use_grid(a.session, g)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=scene),
+                ScriptedDice({"attack": 6, "defense": 5}),
+            )
+        )
         anim = MV.build_animation(ev.out, before, scene, g)
         assert not any(MV.FALL_BG in f.flash.values() for f in anim)
         assert not any(sp[0] == "fall" for sp in MV.callout_specs(ev.out, R.position(a), R.position(b)))
@@ -1174,8 +1303,11 @@ class TestFightScreen:
             assert view.level == 0 and not view.follow and "the bar floor" in str(view.border_title)
             assert (2, 3) in view.shade
             col, row = view.window.from_cell((2, 3))
-            await click(pilot, "#mappane", offset=(2 + view.pad[0] + view.ruler[0] + 2 * col,
-                                               1 + view.pad[1] + view.ruler[1] + row))
+            await click(
+                pilot,
+                "#mappane",
+                offset=(2 + view.pad[0] + view.ruler[0] + 2 * col, 1 + view.pad[1] + view.ruler[1] + row),
+            )
             assert app.dest == (2, 3)
             view.focus()
             await press(pilot, "greater_than_sign")

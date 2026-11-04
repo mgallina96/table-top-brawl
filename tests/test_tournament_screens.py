@@ -33,8 +33,15 @@ FOUR = [
 ]
 SIZE = (160, 48)
 # the fixtures' fighter ids (their sheets' stems; a creature's or a numbered copy's: the slug of its name)
-ID = {"Aida Grassi": "aida_grassi", "Zoie Ross": "zoie_ross", "Pete Rammer": "pete_rammer",
-      "Lola Corredor": "lola_corredor", "Luz Avalos": "luz_avalos", "Wolf": "wolf", "Wolf 2": "wolf_2"}
+ID = {
+    "Aida Grassi": "aida_grassi",
+    "Zoie Ross": "zoie_ross",
+    "Pete Rammer": "pete_rammer",
+    "Lola Corredor": "lola_corredor",
+    "Luz Avalos": "luz_avalos",
+    "Wolf": "wolf",
+    "Wolf 2": "wolf_2",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -79,8 +86,20 @@ def columns(app) -> list[str]:
 
 
 def args_for(tmp_path, *extra: str):
-    return F.parser().parse_args(["--logs", str(tmp_path / "logs"), "--delay", "0", "--motion", "off",
-                                  "--callouts", "off", "--auto-place", *extra])
+    return F.parser().parse_args(
+        [
+            "--logs",
+            str(tmp_path / "logs"),
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            "--auto-place",
+            *extra,
+        ]
+    )
 
 
 def new_state(tmp_path, participants, *, auto=(), round_limit=None, seed=7) -> T.TournamentState:
@@ -121,6 +140,7 @@ def down(app, who: str) -> None:
 
 def win_match(winner_index: int = 0):
     """A match script: the participant in slot `winner_index` wins (the other goes down), then Enter."""
+
     async def script(app, pilot):
         fight = fight_of(app)
         loser = fight.match.names[1 - winner_index]
@@ -144,8 +164,9 @@ def test_start(monkeypatch, tmp_path):
         texts = columns(app)
         shown["stages"] = texts
         shown["sub"] = app.sub_title
-        shown["people"] = [app.query_one("#people").get_option_at_index(i).id
-                           for i in range(app.query_one("#people").option_count)]
+        shown["people"] = [
+            app.query_one("#people").get_option_at_index(i).id for i in range(app.query_one("#people").option_count)
+        ]
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
@@ -167,7 +188,7 @@ def test_the_next_match_is_highlighted(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         text = FT.bracket_text(app.state, 0)
-        styles["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
+        styles["reverse"] = [text.plain[s.start : s.end] for s in text.spans if "reverse" in str(s.style)]
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
@@ -185,7 +206,7 @@ def test_after_a_match(tmp_path, monkeypatch):
     async def look(app, pilot):
         text = FT.bracket_text(app.state, 0)
         after["text"] = text.plain
-        after["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
+        after["reverse"] = [text.plain[s.start : s.end] for s in text.spans if "reverse" in str(s.style)]
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [play_it, win_match(0), look])
@@ -603,8 +624,23 @@ def test_quit_mid_match_and_resume(tmp_path, monkeypatch):
     tui_scripted(monkeypatch, [tui_enter, first, resumed, tui_quit])
     FT.play(state, args_for(tmp_path))
     assert T.TournamentState.load(state.folder).current == [0, 0]
-    monkeypatch.setattr(sys, "argv", ["fight", "--resume", str(state.folder), "--logs", str(tmp_path / "logs"),
-                                      "--delay", "0", "--motion", "off", "--callouts", "off"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fight",
+            "--resume",
+            str(state.folder),
+            "--logs",
+            str(tmp_path / "logs"),
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+        ],
+    )
     assert F.main() == 0
     back = T.TournamentState.load(state.folder)
     assert seen["resumed"] == "MatchApp" and seen["chars"] == sorted(seen["names"])
@@ -632,8 +668,9 @@ def test_resumed_with_the_latest_control(tmp_path, monkeypatch):
 
 
 def test_unknown_auto_name(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(sys, "argv", ["fight", "--tournament", "back_alley_cup", "--auto", "Nobody",
-                                      "--logs", str(tmp_path / "logs")])
+    monkeypatch.setattr(
+        sys, "argv", ["fight", "--tournament", "back_alley_cup", "--auto", "Nobody", "--logs", str(tmp_path / "logs")]
+    )
     with pytest.raises(SystemExit):
         F.main()
     assert "--auto 'Nobody': not the name of a participant" in capsys.readouterr().err
@@ -674,7 +711,7 @@ def test_a_round_robins_table(tmp_path, monkeypatch):
         seen["table"] = table_rows(app)
         seen["shown"] = app.query_one("#table").display
         text = FT.bracket_text(app.state, 0)
-        seen["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
+        seen["reverse"] = [text.plain[s.start : s.end] for s in text.spans if "reverse" in str(s.style)]
         seen["columns"] = [c.split("\n")[0] for c in columns(app)]
         seen["sub"] = app.sub_title
         await press(pilot, "ctrl+q")
@@ -707,8 +744,15 @@ def test_browsing_matchdays(tmp_path, monkeypatch):
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), win_match(0), look])
     FT.play(state, args_for(tmp_path))
     heads = [c.split("\n")[0] for c in seen]
-    assert heads == ["Matchday 2 of 3", "Matchday 3 of 3", "Matchday 3 of 3", "Matchday 2 of 3",
-                     "Matchday 1 of 3", "Matchday 1 of 3", "Matchday 1 of 3"]
+    assert heads == [
+        "Matchday 2 of 3",
+        "Matchday 3 of 3",
+        "Matchday 3 of 3",
+        "Matchday 2 of 3",
+        "Matchday 1 of 3",
+        "Matchday 1 of 3",
+        "Matchday 1 of 3",
+    ]
     first = state.match(0, 0)
     assert "✓ " + first["winner"] in seen[4]  # a past matchday: its results
     a, b = state.schedule[1]["pairs"][0]
@@ -751,8 +795,9 @@ def test_the_playoff_line_and_columns(tmp_path, monkeypatch):
 
 
 def test_teams_in_the_list(tmp_path, monkeypatch):
-    state = tournament(tmp_path, {"format": "round_robin", "teams": CREWS, "rounds": [TEAMS] * 3},
-                       auto=["Wolf", "Wolf 2"])
+    state = tournament(
+        tmp_path, {"format": "round_robin", "teams": CREWS, "rounds": [TEAMS] * 3}, auto=["Wolf", "Wolf 2"]
+    )
     seen = {}
 
     async def look(app, pilot):
@@ -821,8 +866,12 @@ def test_quit_mid_round_robin_and_resume(tmp_path, monkeypatch):
     seen = {}
 
     async def look(app, pilot, key):
-        seen[key] = (table_rows(app), app.state.schedule, [s.get("bye") for s in app.state.stages],
-                     app.state.next_match())
+        seen[key] = (
+            table_rows(app),
+            app.state.schedule,
+            [s.get("bye") for s in app.state.stages],
+            app.state.next_match(),
+        )
         await press(pilot, "ctrl+q")
 
     async def before(app, pilot):
@@ -850,8 +899,11 @@ def risky_duel(tmp_path, *, auto=(), round_limit=None, extra=None, **over) -> T.
 
     `extra`: its extra turns per fighter (None: the old `true`, read as one).
     """
-    data = {"participants": FOUR[:2], "rounds": [RISKY if extra is None else {"scenario": DUEL, "high_risk": extra}],
-            **over}
+    data = {
+        "participants": FOUR[:2],
+        "rounds": [RISKY if extra is None else {"scenario": DUEL, "high_risk": extra}],
+        **over,
+    }
     if round_limit:
         data["round_limit"] = round_limit
     return tournament(tmp_path, data, auto=auto)
@@ -1132,8 +1184,9 @@ def test_a_normal_round_has_no_extra_round(tmp_path, monkeypatch):
 
 async def next_turn_of(app, pilot, name: str, after: int) -> None:
     """Wait for `name`'s next turn, at least two turns after turn `after` (the other fighter's skip between)."""
-    await until(pilot, lambda: app.over or (app.turn_no >= after + 2 and app.actor["name"] == name),
-                what=f"{name}'s next turn")
+    await until(
+        pilot, lambda: app.over or (app.turn_no >= after + 2 and app.actor["name"] == name), what=f"{name}'s next turn"
+    )
 
 
 def test_the_number_in_words():
@@ -1155,8 +1208,12 @@ def test_two_extra_rounds(tmp_path, monkeypatch):
         t = app.turn_no
         await pass_turn(app, pilot)
         await next_turn_of(app, pilot, red, t)
-        seen["second"] = (app.over, app.match.state.match(0, 0)["winner"], list(app.sc.aftermath),
-                          app.sc.aftermath_left)
+        seen["second"] = (
+            app.over,
+            app.match.state.match(0, 0)["winner"],
+            list(app.sc.aftermath),
+            app.sc.aftermath_left,
+        )
         await pass_turn(app, pilot)
         await until(pilot, lambda: app.over)
         seen["after"] = app.match.state.match(0, 0)["winner"]
@@ -1372,7 +1429,9 @@ def fight_logic_methods() -> set[str]:
     from fights.present.fight.logic import FightLogic  # noqa: PLC0415
 
     return {
-        n for cls in (FightLogic, F.FightPresenter) for n, v in vars(cls).items()
+        n
+        for cls in (FightLogic, F.FightPresenter)
+        for n, v in vars(cls).items()
         if callable(v) and not n.startswith("__")
     }
 

@@ -19,9 +19,7 @@ from fights.present.presenter import Presenter, Program
 from fights.ui import presenter_host as PH
 from tui import until
 
-SENTENCE = (
-    "The alley behind the bar is dark, and the dogs are hungry tonight: hold the door until the rest come back."
-)
+SENTENCE = "The alley behind the bar is dark, and the dogs are hungry tonight: hold the door until the rest come back."
 SAMPLES = (
     SENTENCE,
     "aaaa bbbbb cc",

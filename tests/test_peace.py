@@ -234,8 +234,10 @@ def test_the_tavern_was_deleted(tmp_path):
 
 def test_a_preset_gone_from_the_scenario_and_a_floor_on_another_map(tmp_path):
     chron = at_the_tavern(tmp_path)
-    visit_and_leave(chron, {"dead": ["cook"], "gone": [], "hostile": ["bouncer"], "ground": [],
-                            "map": str(tmp_path / "elsewhere.json")})
+    visit_and_leave(
+        chron,
+        {"dead": ["cook"], "gone": [], "hostile": ["bouncer"], "ground": [], "map": str(tmp_path / "elsewhere.json")},
+    )
     again = W.Chronicle.load(chron.folder)
     assert "tavern: no preset 'cook' in its scenario any more: forgotten" in again.warnings
     assert "tavern: its scenario is on another map now: the floor it remembered is dropped" in again.warnings
@@ -255,8 +257,14 @@ def test_an_old_chronicle_has_no_places(tmp_path):
 
 def test_an_ambush_with_a_greeting(tmp_path):
     chron = at_the_tavern(tmp_path)
-    enc = {"scenario": str(tmp_path / "worlds" / "tavern.json"), "scenario_name": "Tavern", "area": None,
-           "when": "night", "side": "players", "cells": {"aida_grassi": [2, 7], "zoie_ross": [3, 7]}}
+    enc = {
+        "scenario": str(tmp_path / "worlds" / "tavern.json"),
+        "scenario_name": "Tavern",
+        "area": None,
+        "when": "night",
+        "side": "players",
+        "cells": {"aida_grassi": [2, 7], "zoie_ross": [3, 7]},
+    }
     state = W.apply(chron.state, chron.world, {"op": W.SLEEP, "encounter": enc})
     assert state["current"]["kind"] == W.ENCOUNTER and "peace" not in state["current"]
 
@@ -265,11 +273,16 @@ def test_an_ambush_with_a_greeting(tmp_path):
 
 
 def test_not_through_a_wall():
-    grid = R.grid_of({
-        "name": "Closet",
-        "rows": ["#######", "#..#..#", "#..#..#", "#######"],
-        "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}, ".": {"name": "the floor", "tags": []}},
-    })
+    grid = R.grid_of(
+        {
+            "name": "Closet",
+            "rows": ["#######", "#..#..#", "#..#..#", "#######"],
+            "legend": {
+                "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+                ".": {"name": "the floor", "tags": []},
+            },
+        }
+    )
     sheet = {"_id": "a", "name": "A", "stats": dict.fromkeys(R.STATS, 3)}
     a = R.Fighter.stub(sheet, {"hp": 10, "max_hp": 10, "stamina": 5, "conditions": {}, "position": [1, 1]})
     assert PC.move_problem(a, (4, 1), [a], grid) == PC.NO_WAY
@@ -278,7 +291,9 @@ def test_not_through_a_wall():
 
 def test_the_endings():
     def who(i: str, side: str, att: str | None = None, hp: int = 10) -> dict:
-        sheet = {"_id": i, "name": i, "side": side, "stats": dict.fromkeys(R.STATS, 3)} | ({"attitude": att} if att else {})
+        sheet = {"_id": i, "name": i, "side": side, "stats": dict.fromkeys(R.STATS, 3)} | (
+            {"attitude": att} if att else {}
+        )
         return R.Fighter.stub(sheet, {"hp": hp, "max_hp": 10, "stamina": 5, "conditions": {}, "position": [1, 1]})
 
     aida, barman, bouncer = who("aida", "players"), who("barman", "tavern"), who("bouncer", "tavern")

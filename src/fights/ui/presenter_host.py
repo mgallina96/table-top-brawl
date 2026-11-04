@@ -390,9 +390,7 @@ class PresenterHost:
         self.tree_nodes: dict[str, dict[str, TextualTreeNode]] = {}  # each tree's Textual nodes by kit node id
         self.versions: dict[str, int] = {}  # each code editor's text version the TextArea shows
         self.scrolls: list[tuple[str, bool]] = []  # ctx.scroll_to()'s asks, done after the next redraw is laid out
-        self.tree_pending: dict[
-            str, str
-        ] = {}  # a tree the view moved: the node its cursor goes to (move_tree_cursor())
+        self.tree_seen: dict[str, str] = {}  # each tree's last highlight taken (a late repeat of it is dropped)
         self.ctx = TextualContext(self)
         presenter.attach(self.ctx)
 
@@ -584,27 +582,16 @@ class PresenterHost:
 
         add(w.root, c.nodes)
 
-    def move_tree_cursor(self, w: Tree, nid: str, *, rebuilt: bool = False) -> None:
-        """Put tree `w`'s cursor on node `nid` once its lines are laid out (a new node's line isn't known before).
-
-        `rebuilt`: its nodes were just made again, so until the cursor is there a line's own highlight (the
-        rebuild's, on whatever node now holds the old cursor line) isn't the user's and is dropped.
-        """
+    def move_tree_cursor(self, w: Tree, nid: str) -> None:
+        """Put tree `w`'s cursor on node `nid` once its lines are laid out (a new node's line isn't known before)."""
         tid = w.id or ""
-        if rebuilt:
-            self.tree_pending[tid] = nid
 
         def move() -> None:
             last = K.find(self.last, tid) if self.last is not None else None
             want = last.cursor if isinstance(last, K.Tree) and last.cursor is not None else nid  # the latest one
             node = self.tree_nodes.get(tid, {}).get(want)
-            if tid in self.tree_pending:
-                self.tree_pending[tid] = want
             if node is not None and (w.cursor_node is None or w.cursor_node.data != want):
                 w.move_cursor(node)
-                w.call_after_refresh(lambda: self.tree_pending.pop(tid, None))  # its highlight came, or none will
-            else:
-                self.tree_pending.pop(tid, None)
 
         w.call_after_refresh(move)
 
@@ -723,13 +710,12 @@ class PresenterHost:
         """A tree's cursor moved: NodeHighlighted (unless it is the cursor the view put there)."""
         if (hit := self.tree_event(ev.control, ev.node)) is not None:
             ev.stop()
-            pending = self.tree_pending.get(hit[0])
-            if pending is not None:  # the view is moving the cursor: the lines' highlights on the way are its
-                if hit[1] == pending:
-                    self.tree_pending.pop(hit[0], None)
-                return
             comp = self.shown_now(hit[0])
-            self.deliver_new(EV.NodeHighlighted(*hit), isinstance(comp, K.Tree) and comp.cursor == hit[1])
+            here = isinstance(comp, K.Tree) and comp.cursor == hit[1]
+            if not here and self.tree_seen.get(hit[0]) == hit[1]:  # the same node again, late, the view gone on
+                return
+            self.tree_seen[hit[0]] = hit[1]
+            self.deliver_new(EV.NodeHighlighted(*hit), here)
 
     def on_tree_node_selected(self, ev: Tree.NodeSelected) -> None:
         """A tree's node selected (enter, a click on its label)."""
@@ -1138,8 +1124,7 @@ class PresenterHost:
         Its nodes open and close as the view says; the cursor moves when the view moved it.
         """
         index = self.tree_nodes.setdefault(new.id or "", {})
-        rebuilt = old is None or tree_shape(old.nodes) != tree_shape(new.nodes)
-        if rebuilt:
+        if old is None or tree_shape(old.nodes) != tree_shape(new.nodes):
             self.fill_tree(w, new)
         else:
             for n, _ in walk_tree(new.nodes):
@@ -1153,7 +1138,7 @@ class PresenterHost:
                     with w.prevent(Tree.NodeExpanded, Tree.NodeCollapsed):
                         (tn.expand if n.expanded else tn.collapse)()
         if new.cursor is not None and (w.cursor_node is None or w.cursor_node.data != new.cursor):
-            self.move_tree_cursor(w, new.cursor, rebuilt=rebuilt)
+            self.move_tree_cursor(w, new.cursor)
 
     def update_list(self, w: OptionList, old: K.OptionList | None, new: K.OptionList) -> None:  # noqa: PLR0912  one case per change
         """An option list (or selection list) brought to `new`: its options, its ticks, its highlight."""

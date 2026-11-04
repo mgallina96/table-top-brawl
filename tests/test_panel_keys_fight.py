@@ -52,8 +52,7 @@ def test_the_fight_screen_has_no_problem(duo):
 
 
 @pytest.mark.parametrize(
-    ("key", "wid", "title"),
-    [("F", "side", "Fighters (F)"), ("D", "detailbox", "Details (D)"), ("N", "log", "Log (N)")],
+    ("key", "wid", "title"), [("F", "side", "Fighters (F)"), ("D", "detailbox", "Details (D)"), ("N", "log", "Log (N)")]
 )
 def test_a_panel_key_focuses_its_pane(duo, key, wid, title):
     async def t(app, pilot):

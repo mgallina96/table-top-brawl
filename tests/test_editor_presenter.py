@@ -93,7 +93,9 @@ def test_a_renamed_action_stays_under_the_cursor(data):
     h.set_field("f-id", "haymaker_two")
     assert h.find("tree").cursor == action_node(h, "haymaker_two")
     assert h.presenter.model.action["id"] == "haymaker_two"
-    h.set_field("f-category", "grapple") if isinstance(h.find("f-category"), K.Input) else h.pick("f-category", "grapple")
+    h.set_field("f-category", "grapple") if isinstance(h.find("f-category"), K.Input) else h.pick(
+        "f-category", "grapple"
+    )
     assert h.find("tree").cursor == action_node(h, "haymaker_two")
     assert f"category:{h.presenter.model.owner.key}:grapple" in h.presenter.expanded["tree"]
 

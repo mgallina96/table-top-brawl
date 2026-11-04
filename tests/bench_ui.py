@@ -665,7 +665,9 @@ def bench_runs_textual(runs: int, work: Path) -> dict:
         state, _ = cup_state(work, next(count))
         asyncio.run(started(FT.TournamentApp(state, countdown=3600), "bracket_startup", (("a", "bracket_a"),)))
         robin, _ = cup_state(work, next(count), "Round Robin Cup")
-        asyncio.run(started(FT.TournamentApp(robin, countdown=3600), "bracket_startup_rr", (("right", "bracket_right"),)))
+        asyncio.run(
+            started(FT.TournamentApp(robin, countdown=3600), "bracket_startup_rr", (("right", "bracket_right"),))
+        )
         state, args = cup_state(work, next(count))
         asyncio.run(started(FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args, paused=True)), "match_start"))
         camp, args = night_state(work, next(count))
@@ -999,8 +1001,10 @@ def bench_start(runs: int, work: Path) -> dict:
         t0 = time.perf_counter()
         session.handle({"type": "key", "key": "down" if i % 2 == 0 else "up"})
         server["key"].append(1000 * (time.perf_counter() - t0))
-    out = {"textual": {k: summary(v) for k, v in textual.items()}, "web_server": {k: summary(v) for k, v in
-                                                                                   server.items()}}
+    out = {
+        "textual": {k: summary(v) for k, v in textual.items()},
+        "web_server": {k: summary(v) for k, v in server.items()},
+    }
     browser = bench_start_browser(runs, kw)
     if browser is not None:
         out["web_browser"] = browser
@@ -1418,7 +1422,9 @@ def bench_maps_browser(runs: int, d: Path) -> dict | None:
             return None
         for kind, name, focus, rows in cases:
             with Served(None, opened_on(args, kw, kind, name, focus)) as served:
-                url = served.url.replace(f"cols={SIZE[0]}&rows={SIZE[1]}", f"cols={EDITOR_SIZE[0]}&rows={EDITOR_SIZE[1]}")
+                url = served.url.replace(
+                    f"cols={SIZE[0]}&rows={SIZE[1]}", f"cols={EDITOR_SIZE[0]}&rows={EDITOR_SIZE[1]}"
+                )
                 page = browser.new_page(viewport=viewport)
                 page.goto(url)
                 page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)

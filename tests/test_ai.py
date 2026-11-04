@@ -134,16 +134,30 @@ def test_suggest_explains_itself(three):
     assert all(r.get("simulated") for r in played) and not any(r.get("simulated") for r in rest)
     # the moves tied with the best lead, by heuristic; the others follow by their played-out score
     lead = [r for r in played if r is played[0] or r.get("tied")]
-    assert played[:len(lead)] == lead
+    assert played[: len(lead)] == lead
     assert [r["heuristic"] for r in lead] == sorted((r["heuristic"] for r in lead), reverse=True)
-    others = played[len(lead):]
+    others = played[len(lead) :]
     assert [r["score"] for r in others] == sorted((r["score"] for r in others), reverse=True)
     assert [r["score"] for r in rest] == sorted((r["score"] for r in rest), reverse=True)
     assert min(r["heuristic"] for r in played) >= max((r["score"] for r in rest), default=-1e9)
     line = AI.explain(ranked[0])
     assert line.startswith(ranked[0]["action"]["name"]) and "(" in line
     for r in ranked:  # every suggestion is legal
-        assert R.why_not(a.session.state, R.Command(actor=a, action=r["action"], target=r["target"], object=r["object"], others=[a, b, c], compel_target=r["compel_target"], env=set())) is None
+        assert (
+            R.why_not(
+                a.session.state,
+                R.Command(
+                    actor=a,
+                    action=r["action"],
+                    target=r["target"],
+                    object=r["object"],
+                    others=[a, b, c],
+                    compel_target=r["compel_target"],
+                    env=set(),
+                ),
+            )
+            is None
+        )
 
 
 class TestFields:
@@ -204,15 +218,28 @@ def test_picks_the_best_object_it_can_lift(make_char, ground, strength, pick):
 def test_a_gun_beats_a_stone(make_char, ground):
     a, b = make_char("A"), make_char("B")
     pistol = next(o for o in R.common_objects() if "ranged" in o.get("tags", []))
-    ground[:] = [copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "small stone")), copy.deepcopy(pistol)]
+    ground[:] = [
+        copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "small stone")),
+        copy.deepcopy(pistol),
+    ]
     stone, gun = (AI.weapon_worth(a, o) for o in ground)
     assert gun > stone > 0
     assert AI.weapon_worth(make_char("W", creature_type="beast"), ground[0]) == 0  # nothing to use it with
 
 
-SIC = migrate_action({"id": "sic_them", "name": "sic them", "category": "dirty", "target": "opponent", "range": ["striking"],
-       "cost": 1, "attack": "WIT", "defense": "NRV",
-       "compel": {"category": "strike", "target": "choose", "turns": 2, "resist": {"stat": "NRV", "dc": 8}}})
+SIC = migrate_action(
+    {
+        "id": "sic_them",
+        "name": "sic them",
+        "category": "dirty",
+        "target": "opponent",
+        "range": ["striking"],
+        "cost": 1,
+        "attack": "WIT",
+        "defense": "NRV",
+        "compel": {"category": "strike", "target": "choose", "turns": 2, "resist": {"stat": "NRV", "dc": 8}},
+    }
+)
 
 
 def test_choose_sends_them_after_their_own(make_char):
@@ -224,7 +251,11 @@ def test_choose_sends_them_after_their_own(make_char):
     for deep in (False, True):
         sics = [r for r in AI.suggest(a, [a, c, d], set(), deep=deep) if r["action"]["id"] == "sic_them"]
         assert {(r["target"]["name"], r["compel_target"]["name"]) for r in sics} == {
-            ("C", "A"), ("C", "D"), ("D", "A"), ("D", "C")}
+            ("C", "A"),
+            ("C", "D"),
+            ("D", "A"),
+            ("D", "C"),
+        }
         assert sics[0]["compel_target"]["name"] in ("C", "D") and sics[0]["compel_target"] is not sics[0]["target"]
 
 
@@ -235,7 +266,9 @@ def test_compelling_the_compelled_is_worth_little(make_char):
     R.set_range_scene(a, b, "striking")
     fear = next(x for x in R.all_actions(a) if x["id"] == "fear")
     fresh = AI.value(fear, a, b, None, [a, b])
-    a.session.resolve(R.Command(actor=a, action=fear, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1}))
+    a.session.resolve(
+        R.Command(actor=a, action=fear, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1})
+    )
     assert R.compulsion(b)
     assert AI.value(fear, a, b, None, [a, b]) < fresh / 3
 
@@ -273,9 +306,21 @@ def bear_hugged(fight, stamina: int):
     luz = fight.join(luz)
     cy = fight.join(R.creature_sheet(R.creature_template("cyclops"), "Cyclops"))  # its id: "cyclops"
     luz.session.set_range(luz, cy, "clinch")
-    put(luz, hp=26, stamina=stamina, pinned_by="cyclops", submission_progress=1, submission_by="cyclops",
-        submission_hold={"by": "cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
-                         "hold": {"stamina": 2, "damage": "1d6", "conditions": ["winded"]}})
+    put(
+        luz,
+        hp=26,
+        stamina=stamina,
+        pinned_by="cyclops",
+        submission_progress=1,
+        submission_by="cyclops",
+        submission_hold={
+            "by": "cyclops",
+            "action": "bear_hug",
+            "name": "bear hug",
+            "escape_penalty": 3,
+            "hold": {"stamina": 2, "damage": "1d6", "conditions": ["winded"]},
+        },
+    )
     R.st(luz)["conditions"].update(prone=None)
     R.st(cy).update(hp=44, stamina=2)
     return luz, cy
@@ -362,7 +407,9 @@ def test_position_term_signs(mismatch, ground):
     with_pos = AI.evaluate(strong, scene, env={"open"})
     p_strong, p_weak = AI.potential(strong, scene, {"open"}), AI.potential(weak, scene, {"open"})
     assert with_pos == pytest.approx(plain + AI.POSITION_WEIGHT * (p_strong - p_weak))
-    assert AI.evaluate(weak, scene, env={"open"}) == pytest.approx(AI.evaluate(weak, scene) - AI.POSITION_WEIGHT * (p_strong - p_weak))
+    assert AI.evaluate(weak, scene, env={"open"}) == pytest.approx(
+        AI.evaluate(weak, scene) - AI.POSITION_WEIGHT * (p_strong - p_weak)
+    )
 
 
 def test_choose_does_not_use_the_position_term(mismatch, ground, monkeypatch):
@@ -370,6 +417,7 @@ def test_choose_does_not_use_the_position_term(mismatch, ground, monkeypatch):
     monkeypatch.setattr(AI, "potential", lambda *a, **k: pytest.fail("duels must not compute potential"))
     opts = AI.options(strong, weak, R.all_actions(strong), {"open"}, [strong, weak])
     import random
+
     AI.choose(opts, strong, random.Random(1), [strong, weak])
 
 
@@ -387,7 +435,17 @@ def play(attacker, defender, turns, seed=3):
             R.cleanup_scene(scene)
             continue
         r = AI.suggest(me, scene, {"open"})[0]
-        me.session.resolve(R.Command(actor=me, action=r["action"], target=r["target"], object=r["object"], others=scene, compel_target=r["compel_target"]), rng)
+        me.session.resolve(
+            R.Command(
+                actor=me,
+                action=r["action"],
+                target=r["target"],
+                object=r["object"],
+                others=scene,
+                compel_target=r["compel_target"],
+            ),
+            rng,
+        )
         R.cleanup_scene(scene)
         if r["action"]["id"] == "flee":
             break
@@ -454,8 +512,9 @@ def test_choose_never_returns_a_second_best(make_char):
     a, b = make_char("A"), make_char("B")
     R.set_range_scene(a, b, "striking")
     opts = AI.options(a, [b], R.all_actions(a), set(), [a, b])
-    scored = sorted(((AI.value(o[0], a, o[1], o[2], [a, b], ct=o[3]), i) for i, o in enumerate(opts)),
-                    key=lambda x: (-x[0], x[1]))
+    scored = sorted(
+        ((AI.value(o[0], a, o[1], o[2], [a, b], ct=o[3]), i) for i, o in enumerate(opts)), key=lambda x: (-x[0], x[1])
+    )
     want = opts[scored[0][1]][0]["id"]
     for rng in (LuckyRng(), random.Random(1), random.Random(2)):
         assert AI.choose(opts, a, rng, [a, b]).action["id"] == want
@@ -529,10 +588,10 @@ def test_neutral_is_exactly_the_unstyled_score(ground, fight):
         assert AI.style_of(plain) == AI.NEUTRAL
         checked = 0
         for m in AI.moves(c, [o], R.all_actions(c), set(), [c, o]):
-            n = AI.value(m.action, c, m.target, m.object, [c, o], ct=m.compel_target, to=m.to, extra=m.extra,
-                         style=AI.NEUTRAL)
-            p = AI.value(m.action, plain, m.target, m.object, [plain, o], ct=m.compel_target, to=m.to,
-                         extra=m.extra)
+            n = AI.value(
+                m.action, c, m.target, m.object, [c, o], ct=m.compel_target, to=m.to, extra=m.extra, style=AI.NEUTRAL
+            )
+            p = AI.value(m.action, plain, m.target, m.object, [plain, o], ct=m.compel_target, to=m.to, extra=m.extra)
             assert n == p, m.action["id"]
             checked += 1
         assert checked > 5

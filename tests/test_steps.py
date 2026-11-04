@@ -23,7 +23,8 @@ def play(a, act, target, script, *, others=None, **kw):
     """One command through the session; the outcome."""
     others = others if others is not None else [a, target] if target else [a]
     return a.session.resolve(
-        R.Command(actor=a, action=act, target=target, others=others, **kw), ScriptedDice(script, otherwise=1, spare=True)
+        R.Command(actor=a, action=act, target=target, others=others, **kw),
+        ScriptedDice(script, otherwise=1, spare=True),
     )
 
 
@@ -35,7 +36,9 @@ class TestRegistry:
         assert set(ST.STEPS) == set(S.STEP_MODELS) == set(S.STEP_KINDS)
         assert len(ST.STEPS) == 32
         for kind, step in ST.STEPS.items():
-            assert step.kind == kind and step.slot({"on": "target"}, "on_hit") > 0 and set(step.lists) <= set(S.STEP_LISTS), kind
+            assert (
+                step.kind == kind and step.slot({"on": "target"}, "on_hit") > 0 and set(step.lists) <= set(S.STEP_LISTS)
+            ), kind
 
     def test_every_field_has_help(self):
         models = [*S.STEP_MODELS.values(), S.Hold, S.PassOut, S.Resist, S.RollParams]
@@ -242,7 +245,10 @@ class TestChecks:
         for x, y in ((a, b), (a, c), (b, c)):
             fight.set_range(x, y, "striking")
         act = action(compel={"category": ["strike"], "target": "choose", "resist": {"stat": "NRV", "dc": 8}})
-        assert self.wn(a, act, b, compel_target=b, others=[a, b, c]) == "the defender can't be compelled to go after themselves"
+        assert (
+            self.wn(a, act, b, compel_target=b, others=[a, b, c])
+            == "the defender can't be compelled to go after themselves"
+        )
         assert self.wn(a, act, b, compel_target=c, others=[a, b, c]) is None
 
     def test_a_fixed_defender_refuses_being_moved_grappled_and_compelled(self):
@@ -277,7 +283,9 @@ def test_the_context_is_a_plain_value():
 def test_every_class_arranges_or_says_why_not():
     arranged = {c for items in ST.ARRANGE.values() for c in items}
     for cls in (*ST.STEP_CLASSES, *ST.PREDICATE_CLASSES):
-        assert cls in arranged or cls.arranged is False, f"{cls.__name__} has no arrange() and is not `arranged = False`"
+        assert cls in arranged or cls.arranged is False, (
+            f"{cls.__name__} has no arrange() and is not `arranged = False`"
+        )
     for cls in arranged:
         assert cls.arranged is not False and "arrange" in vars(cls), cls.__name__
 

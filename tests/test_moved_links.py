@@ -147,15 +147,33 @@ def test_a_saved_fight_after_a_move(uuid_data, monkeypatch):
     bar = renamed(renames, data / "maps" / "bar.json")
     folder = data / "logs" / "2026-10-01_120000"
     folder.mkdir(parents=True)
-    body = {"sheets": [os.path.abspath(aida), os.path.abspath(zoya)], "sides": {}, "lethal": {}, "env": "",
-            "auto": [], "map": os.path.abspath(bar)}
+    body = {
+        "sheets": [os.path.abspath(aida), os.path.abspath(zoya)],
+        "sides": {},
+        "lethal": {},
+        "env": "",
+        "auto": [],
+        "map": os.path.abspath(bar),
+    }
     (folder / F.SETTINGS).write_text(json.dumps(body, indent=2), encoding="utf-8")
     new_aida = move(aida, data / "fighters" / "act_one")
     new_bar = move(bar, data / "maps" / "city")
     apps = []
     monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
-    monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log", "--fighters",
-                                      str(data / "fighters"), "--maps", str(data / "maps")])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fight.py",
+            "--resume",
+            str(folder),
+            "--no-log",
+            "--fighters",
+            str(data / "fighters"),
+            "--maps",
+            str(data / "maps"),
+        ],
+    )
     assert F.main() == 0
     app = apps[0]
     assert [c["name"] for c in app.chars] == ["Aida Grassi", "Zoya Mitchell"]

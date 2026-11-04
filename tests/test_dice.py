@@ -58,9 +58,31 @@ class TestSeededDice:
 
     def test_the_eighteen_names(self):
         assert set(D.ROLLS) == {
-            "attack", "defense", "damage", "heal", "nerve", "pass_out", "yield", "hold_damage", "resist",
-            "cell_check", "cell_damage", "fall_check", "fall_damage", "initiative", "spread", "use", "use_check",
-            "gear_check", "mend_check", "encounter", "encounter_pick", "camp_cell", "lock_check", "roam", "roam_spawn",
+            "attack",
+            "defense",
+            "damage",
+            "heal",
+            "nerve",
+            "pass_out",
+            "yield",
+            "hold_damage",
+            "resist",
+            "cell_check",
+            "cell_damage",
+            "fall_check",
+            "fall_damage",
+            "initiative",
+            "spread",
+            "use",
+            "use_check",
+            "gear_check",
+            "mend_check",
+            "encounter",
+            "encounter_pick",
+            "camp_cell",
+            "lock_check",
+            "roam",
+            "roam_spawn",
             "haggle",
         }
 
@@ -236,12 +258,14 @@ class TestLeftovers:
         d.roll("nerve", None)
 
     def test_always_otherwise_and_spare_never_count(self):
-        D.check_leftovers([
-            ScriptedDice({"attack": always(10)}),
-            ScriptedDice({}, otherwise=Dice(1)),
-            ScriptedDice({}, otherwise=1),
-            ScriptedDice({"defense:C": 6, "nerve": 2}, spare=True),
-        ])
+        D.check_leftovers(
+            [
+                ScriptedDice({"attack": always(10)}),
+                ScriptedDice({}, otherwise=Dice(1)),
+                ScriptedDice({}, otherwise=1),
+                ScriptedDice({"defense:C": 6, "nerve": 2}, spare=True),
+            ]
+        )
 
     def test_the_message_names_each_value(self):
         with pytest.raises(D.LeftoverRolls, match="never rolled: defense:C 6, nerve 2"):

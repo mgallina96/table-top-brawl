@@ -59,7 +59,12 @@ def trio(make_char):
 
 def legal(c, aid, t, scene, env=()):
     a = next(x for x in R.all_actions(c) if x["id"] == aid)
-    return R.why_not(c.session.state, R.Command(actor=c, action=a, target=t if a.get("target", "opponent") != "self" else None, others=scene, env=set(env)))
+    return R.why_not(
+        c.session.state,
+        R.Command(
+            actor=c, action=a, target=t if a.get("target", "opponent") != "self" else None, others=scene, env=set(env)
+        ),
+    )
 
 
 # =========================================================================== landing it
@@ -68,7 +73,11 @@ def legal(c, aid, t, scene, env=()):
 class TestLanding:
     def test_hit_compels(self, trio):
         a, b, c = trio
-        ev = rec(a.session.resolve(R.Command(actor=a, action=compel_action(turns=2), target=b, others=trio), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=compel_action(turns=2), target=b, others=trio), ScriptedDice(HIT)
+            )
+        )
         assert "B:compelled" in ev["flags"]
         assert ev["compelled"] == {"what": "a strike action", "target": None, "turns": 2}
         assert R.st(b)["conditions"]["compelled"] == 2
@@ -79,15 +88,23 @@ class TestLanding:
 
     def test_miss_does_nothing(self, trio):
         a, b, c = trio
-        ev = rec(a.session.resolve(R.Command(actor=a, action=compel_action(), target=b, others=trio), ScriptedDice(MISS)))
+        ev = rec(
+            a.session.resolve(R.Command(actor=a, action=compel_action(), target=b, others=trio), ScriptedDice(MISS))
+        )
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "compelled" not in ev
 
     def test_min_margin(self, trio):
         a, b, c = trio
-        a.session.resolve(R.Command(actor=a, action=compel_action(min_margin=3), target=b, others=trio), ScriptedDice({"attack": 7, "defense": 5}))
+        a.session.resolve(
+            R.Command(actor=a, action=compel_action(min_margin=3), target=b, others=trio),
+            ScriptedDice({"attack": 7, "defense": 5}),
+        )
         assert comp(b) is None
-        a.session.resolve(R.Command(actor=a, action=compel_action(min_margin=3), target=b, others=trio), ScriptedDice({"attack": 8, "defense": 5}))
+        a.session.resolve(
+            R.Command(actor=a, action=compel_action(min_margin=3), target=b, others=trio),
+            ScriptedDice({"attack": 8, "defense": 5}),
+        )
         assert comp(b)
 
     def test_new_compulsion_replaces_the_old(self, trio):
@@ -121,7 +138,9 @@ class TestObeying:
 
     def test_target_actor(self, trio):
         a, b, c = trio
-        a.session.resolve(R.Command(actor=a, action=compel_action(target="actor"), target=b, others=trio), ScriptedDice(HIT))
+        a.session.resolve(
+            R.Command(actor=a, action=compel_action(target="actor"), target=b, others=trio), ScriptedDice(HIT)
+        )
         assert legal(b, "jab", a, trio) is None
         assert legal(b, "jab", c, trio) == "compelled by A: may only use a strike action against A"
 
@@ -138,11 +157,25 @@ class TestObeying:
     def test_choose_validation(self, trio):
         a, b, c = trio
         act = compel_action(target="choose")
-        assert R.why_not(a.session.state, R.Command(actor=a, action=act, target=b, others=trio, env=set())) is None  # listing: no pick needed
-        assert "themselves" in R.why_not(a.session.state, R.Command(actor=a, action=act, target=b, others=trio, compel_target=b, env=set()))
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=act, target=b, others=trio, env=set())) is None
+        )  # listing: no pick needed
+        assert "themselves" in R.why_not(
+            a.session.state, R.Command(actor=a, action=act, target=b, others=trio, compel_target=b, env=set())
+        )
         R.st(c)["hp"] = -50
-        assert R.why_not(a.session.state, R.Command(actor=a, action=act, target=b, others=trio, compel_target=c, env=set())) == "C is dead"
-        assert R.why_not(a.session.state, R.Command(actor=a, action=act, target=b, others=trio, compel_target=a, env=set())) is None  # back on the compeller
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=act, target=b, others=trio, compel_target=c, env=set())
+            )
+            == "C is dead"
+        )
+        assert (
+            R.why_not(
+                a.session.state, R.Command(actor=a, action=act, target=b, others=trio, compel_target=a, env=set())
+            )
+            is None
+        )  # back on the compeller
 
     def test_self_actions_ignore_the_forced_target(self, trio):
         a, b, c = trio
@@ -157,7 +190,10 @@ class TestObeying:
 class TestFallback:
     def test_free_lifts_it_when_nothing_matches(self, trio):
         a, b, c = trio
-        a.session.resolve(R.Command(actor=a, action=compel_action(category="grapple", target="actor"), target=b, others=trio), ScriptedDice(HIT))
+        a.session.resolve(
+            R.Command(actor=a, action=compel_action(category="grapple", target="actor"), target=b, others=trio),
+            ScriptedDice(HIT),
+        )
         assert legal(b, "guard", None, trio).startswith("compelled")  # grab is legal at striking
         R.set_range_scene(a, b, "apart")  # nothing in grapple works from apart (tackle needs STR 5: it does)
         R.st(b)["stamina"] = 1  # ... but not with 1 stamina
@@ -184,7 +220,9 @@ class TestFallback:
 
     def test_dead_forced_target_falls_back(self, trio):
         a, b, c = trio
-        a.session.resolve(R.Command(actor=a, action=compel_action(target="actor"), target=b, others=trio), ScriptedDice(HIT))
+        a.session.resolve(
+            R.Command(actor=a, action=compel_action(target="actor"), target=b, others=trio), ScriptedDice(HIT)
+        )
         R.st(a)["hp"] = -50
         assert legal(b, "guard", None, trio) is None
 
@@ -211,7 +249,9 @@ class TestEnding:
     def test_timer_counts_the_victims_turns(self, trio):
         a, b, c = trio
         a.session.resolve(R.Command(actor=a, action=compel_action(turns=2), target=b, others=trio), ScriptedDice(HIT))
-        b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice(MISS | {"resist": HOLDS}))
+        b.session.resolve(
+            R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice(MISS | {"resist": HOLDS})
+        )
         assert R.st(b)["conditions"]["compelled"] == 1
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice(MISS)))
         assert comp(b) is None and "compelled" not in R.st(b)
@@ -224,10 +264,14 @@ class TestEnding:
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice(HIT))
         rng = ScriptedDice({"attack": 1, "defense": 10, "resist": 6})  # 6 + NRV 5 = 11 < 12
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), rng))
-        assert ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False,
-                                                          "parts": [["d10", 6], ["NRV", 5]]}
+        assert ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False, "parts": [["d10", 6], ["NRV", 5]]}
         assert comp(b)
-        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice({"attack": 1, "defense": 10, "resist": 7})))
+        ev = rec(
+            b.session.resolve(
+                R.Command(actor=b, action=common("jab"), target=c, others=trio),
+                ScriptedDice({"attack": 1, "defense": 10, "resist": 7}),
+            )
+        )
         assert ev["resist_check"]["passed"] and "B:shook_off" in ev["flags"]
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "B shakes off the compulsion" in ev["beat"]
@@ -259,17 +303,31 @@ class TestEnding:
 
     def test_broken_by_damage(self, trio):
         a, b, c = trio
-        a.session.resolve(R.Command(actor=a, action=compel_action(turns=3, broken_by_damage=4), target=b, others=trio), ScriptedDice(HIT))
-        c.session.resolve(R.Command(actor=c, action=common("jab"), target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 3}))  # 3 damage
+        a.session.resolve(
+            R.Command(actor=a, action=compel_action(turns=3, broken_by_damage=4), target=b, others=trio),
+            ScriptedDice(HIT),
+        )
+        c.session.resolve(
+            R.Command(actor=c, action=common("jab"), target=b, others=trio),
+            ScriptedDice({"attack": 6, "defense": 5, "damage": 3}),
+        )  # 3 damage
         assert comp(b)
-        ev = rec(c.session.resolve(R.Command(actor=c, action=common("jab"), target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 4})))
+        ev = rec(
+            c.session.resolve(
+                R.Command(actor=c, action=common("jab"), target=b, others=trio),
+                ScriptedDice({"attack": 6, "defense": 5, "damage": 4}),
+            )
+        )
         assert comp(b) is None and "B:shook_off" in ev["flags"]
 
     def test_damage_of_the_compel_hit_itself_doesnt_break_it(self, trio):
         a, b, c = trio
         act = compel_action(broken_by_damage=1, turns=2)
         act = tweak(act, "damage", dice="1d4")
-        a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 4}))
+        a.session.resolve(
+            R.Command(actor=a, action=act, target=b, others=trio),
+            ScriptedDice({"attack": 6, "defense": 5, "damage": 4}),
+        )
         assert comp(b)
 
     def test_remove_target_conditions_snaps_them_out(self, trio):
@@ -309,17 +367,27 @@ class TestCompelDuel:
         duel = common("compel_duel")
         need = duel["requires"]["min_stat"]["WIT"]
         a["stats"]["WIT"] = need
-        assert R.why_not(a.session.state, R.Command(actor=a, action=duel, target=b, others=trio, env=set())) == "wrong range (striking; needs apart)"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=duel, target=b, others=trio, env=set()))
+            == "wrong range (striking; needs apart)"
+        )
         R.set_range_scene(a, b, "apart")
         assert R.why_not(a.session.state, R.Command(actor=a, action=duel, target=b, others=trio, env=set())) is None
         a["stats"]["WIT"] = need - 1
-        assert R.why_not(a.session.state, R.Command(actor=a, action=duel, target=b, others=trio, env=set())) == f"needs WIT {need} (has {need - 1})"
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=duel, target=b, others=trio, env=set()))
+            == f"needs WIT {need} (has {need - 1})"
+        )
 
     def test_they_must_come_to_the_caller(self, trio):
         a, b, c = trio
         R.set_range_scene(a, b, "apart")
         R.set_range_scene(b, c, "apart")
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=b, others=trio), ScriptedDice(HIT)))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("compel_duel"), target=b, others=trio), ScriptedDice(HIT)
+            )
+        )
         assert ev["compelled"] == {"what": "close_in", "target": "A", "turns": 1}
         assert legal(b, "close_in", a, trio) is None
         assert legal(b, "close_in", c, trio).endswith("against A")
@@ -335,8 +403,6 @@ class TestCompelDuel:
         a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=b, others=trio), ScriptedDice(HIT))
         R.st(b)["stamina"] = 0  # close_in costs 1
         assert legal(b, "wait", None, trio) is None  # compelled to close in, can't pay: anything free goes
-
-
 
 
 @pytest.fixture
@@ -371,7 +437,9 @@ class TestCLI:
     def test_compel_target_is_saved(self, capsys, cli):
         a, b, c = cli
         for seed in range(50):  # find a seed that hits
-            code, out = run(capsys, "act", a, "goad", b, "--with", c, "--compel-target", "C", "--seed", seed, "--dry-run")
+            code, out = run(
+                capsys, "act", a, "goad", b, "--with", c, "--compel-target", "C", "--seed", seed, "--dry-run"
+            )
             if out["result"] != "miss":
                 break
         code, out = run(capsys, "act", a, "goad", b, "--with", c, "--compel-target", "C", "--seed", seed)
@@ -407,7 +475,11 @@ def drive(chars, test, init=()):
 
 class TestTUI:
     def test_choose_picker_and_forced_target(self, make_char):
-        a = make_char("A", initiative=9, actions=[{k: v for k, v in compel_action(target="choose", turns=2).items() if k != "source"}])
+        a = make_char(
+            "A",
+            initiative=9,
+            actions=[{k: v for k, v in compel_action(target="choose", turns=2).items() if k != "source"}],
+        )
         b, c = make_char("B", initiative=5), make_char("C", initiative=1)
         for x, y in ((a, b), (a, c), (b, c)):
             R.set_range_scene(x, y, "striking")
@@ -439,8 +511,15 @@ class TestTUI:
         R.set_range_scene(b, c, "striking")
         R.st(b)["conditions"]["compelled"] = 2
         R.st(b)["compelled"] = {
-            "by": "A", "action": "x", "name": "x", "category": ["strike"], "actions": [],
-            "target": "C", "fallback": "skip", "resist": UNSHAKEABLE, "broken_by_damage": None,
+            "by": "A",
+            "action": "x",
+            "name": "x",
+            "category": ["strike"],
+            "actions": [],
+            "target": "C",
+            "fallback": "skip",
+            "resist": UNSHAKEABLE,
+            "broken_by_damage": None,
         }
         for x in (a, b, c, d):
             x.session.save()
@@ -458,15 +537,24 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
         R.st(b)["conditions"]["compelled"] = 2
         R.st(b)["compelled"] = {
-            "by": "A", "action": "x", "name": "x", "category": ["strike"], "actions": [],
-            "target": "A", "fallback": "skip", "resist": None, "broken_by_damage": None,
+            "by": "A",
+            "action": "x",
+            "name": "x",
+            "category": ["strike"],
+            "actions": [],
+            "target": "A",
+            "fallback": "skip",
+            "resist": None,
+            "broken_by_damage": None,
         }
         for x in (a, b):
             x.session.save()  # apart: no strike reaches A
 
         async def t(app, pilot):
             app.dice = ScriptedDice()
-            app.query_one("#actions", OptionList).highlighted = app.query_one("#actions", OptionList).get_option_index("wait")
+            app.query_one("#actions", OptionList).highlighted = app.query_one("#actions", OptionList).get_option_index(
+                "wait"
+            )
             await settled(pilot)
             app.action_act()
             await settled(pilot)

@@ -68,7 +68,18 @@ def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
         real(trail, c, cells)
 
     monkeypatch.setattr(R, "shoved_onto", spy)
-    ev = rec(R.resolve_scene(by[actor["name"]], a, by[target["name"]], None, ScriptedDice({"attack": always(10)}, otherwise=1), copies, grid=grid, **kw))
+    ev = rec(
+        R.resolve_scene(
+            by[actor["name"]],
+            a,
+            by[target["name"]],
+            None,
+            ScriptedDice({"attack": always(10)}, otherwise=1),
+            copies,
+            grid=grid,
+            **kw,
+        )
+    )
     monkeypatch.setattr(R, "shoved_onto", real)
     return seen, R.position(by[target["name"]]), ev
 
@@ -249,7 +260,10 @@ class TestLandAndDrag:
         assert m.to is not None
         assert any(g["cells"][c]["name"] == "the open stairwell" for c in foreseen(a, drag, b, scene, g, to=m.to))
         use_grid(a.session, g)
-        assert R.why_not(a.session.state, R.Command(actor=a, action=drag, target=b, others=scene, to=m.to, env=ENV)) is None
+        assert (
+            R.why_not(a.session.state, R.Command(actor=a, action=drag, target=b, others=scene, to=m.to, env=ENV))
+            is None
+        )
 
 
 # =========================================================================== exposure

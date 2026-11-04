@@ -15,7 +15,6 @@ import editor_harness as EH
 from editor_harness import editor_app
 
 
-
 def problems_text(app) -> str:
     return str(app.main.query_one("#problems", Static).render())
 

@@ -174,8 +174,9 @@ def scripted(monkeypatch, scripts: list, *, seen: list | None = None) -> list:
 
         async def go():
             async with self.run_test(size=SIZE) as pilot:
-                await TUI.until(pilot, lambda: getattr(self, "ready", False) or exited(self),
-                                what=f"{type(self).__name__} to start")
+                await TUI.until(
+                    pilot, lambda: getattr(self, "ready", False) or exited(self), what=f"{type(self).__name__} to start"
+                )
                 await script(self, pilot)
                 await TUI.until(pilot, lambda: exited(self), timeout=30, what=f"{type(self).__name__} to exit")
 
@@ -188,8 +189,23 @@ def scripted(monkeypatch, scripts: list, *, seen: list | None = None) -> list:
 
 def argv(monkeypatch, tmp_path, *extra) -> None:
     """fight.py with the logs in tmp_path, no placement screen, no animation."""
-    monkeypatch.setattr(sys, "argv", ["fight.py", "--logs", str(tmp_path / "logs"), "--auto-place", "--delay", "0",
-                                      "--motion", "off", "--callouts", "off", *map(str, extra)])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "fight.py",
+            "--logs",
+            str(tmp_path / "logs"),
+            "--auto-place",
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            *map(str, extra),
+        ],
+    )
 
 
 def new_state(tmp_path, picks=(AIDA, WOLF), path=NIGHT) -> C.CampaignState:

@@ -208,8 +208,14 @@ def test_bad_folder_names(data):
         await tree_to(app, pilot, app.maps_node)
         await until(pilot, lambda: app.target_kind() == "map")
         await click(pilot, "#folder")
-        for name, why in (("../up", "separator"), ("", "needs a name"), (".hidden", "dot"), ("a\\b", "separator"),
-                          ("City", "already"), ("notes.txt", "already")):
+        for name, why in (
+            ("../up", "separator"),
+            ("", "needs a name"),
+            (".hidden", "dot"),
+            ("a\\b", "separator"),
+            ("City", "already"),
+            ("notes.txt", "already"),
+        ):
             await ask(app, pilot, name=name)
             assert isinstance(app.screen, EH.AskScreen) and why in ask_error(app), name
         await click(pilot, "#ask-cancel")
@@ -383,7 +389,11 @@ def test_moving_several_sheets(fdata):
     assert dogs["fighters"][-1]["sheet"] == "fighters/act_one/aida_grassi.json"
     cup = json.loads((data / "tournaments" / "back_alley_cup.json").read_text(encoding="utf-8"))
     assert [p.get("sheet") for p in cup["participants"]] == [
-        "fighters/act_one/aida_grassi.json", "fighters/act_one/zoie_ross.json", None, "fighters/act_one/pete_rammer.json"]
+        "fighters/act_one/aida_grassi.json",
+        "fighters/act_one/zoie_ross.json",
+        None,
+        "fighters/act_one/pete_rammer.json",
+    ]
     crew = json.loads((data / "tournaments" / "crew_cup.json").read_text(encoding="utf-8"))
     assert crew["teams"][0]["members"][0]["sheet"] == "fighters/act_one/aida_grassi.json"
     assert crew["teams"][2]["members"][1]["sheet"] == "fighters/luz_avalos.json"  # not moved: untouched

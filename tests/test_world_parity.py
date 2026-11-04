@@ -119,7 +119,7 @@ def moved(tmp_path) -> W.Chronicle:
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_the_world_screen_at_three_sizes(tmp_path, size):
-    """"The world screen at three sizes": Ashford after three moves."""
+    """ "The world screen at three sizes": Ashford after three moves."""
     want = textual(FW.WorldApp(moved(tmp_path / "a")), size)
     got = web(WorldProgram(WorldScreen(moved(tmp_path / "b"))), size)
     same_screen(want, got)
@@ -127,10 +127,28 @@ def test_the_world_screen_at_three_sizes(tmp_path, size):
 
 @pytest.mark.parametrize(
     "keys",
-    [("D",), ("j",), ("D", "M"), ("D", "M", "enter"), ("D", "M", "enter", "enter"), ("ctrl+s",), ("ctrl+l",),
-     ("ctrl+l", "enter"), ("D", "R", "R")],
-    ids=["dm-view", "journal", "dm-menu", "dm-form", "dm-form-select-open", "save-as", "load", "load-question",
-         "overlay-none"],
+    [
+        ("D",),
+        ("j",),
+        ("D", "M"),
+        ("D", "M", "enter"),
+        ("D", "M", "enter", "enter"),
+        ("ctrl+s",),
+        ("ctrl+l",),
+        ("ctrl+l", "enter"),
+        ("D", "R", "R"),
+    ],
+    ids=[
+        "dm-view",
+        "journal",
+        "dm-menu",
+        "dm-form",
+        "dm-form-select-open",
+        "save-as",
+        "load",
+        "load-question",
+        "overlay-none",
+    ],
 )
 def test_the_world_screens_dialogs(tmp_path, keys):
     """The DM view with the risk heat, the journal, the DM menu, the save-as name, the Load screen, at 160x45."""
@@ -144,6 +162,7 @@ def test_the_world_screens_dialogs(tmp_path, keys):
 
 def test_the_dm_app_with_the_party_in_a_place(tmp_path):
     """The DM app with "the party is in" a place."""
+
     def chron_in(folder):
         chron = start(folder)
         from fights.engine import dm as DM  # noqa: PLC0415
@@ -159,6 +178,7 @@ def test_the_dm_app_with_the_party_in_a_place(tmp_path):
 
 def test_the_tend_screen(tmp_path):
     """The tend screen over the world screen."""
+
     def chron(folder):
         c = start(folder)
         to_town(c)
@@ -177,8 +197,21 @@ def peaceful(tmp_path, folder_name: str, door=None):
     door = door or (lambda tmp, folder: at_the_tavern(tmp, folder=folder))
     chron = door(tmp_path / folder_name, tmp_path / folder_name / "logs" / "2026-11-02_201500_chronicle")
     p = F.parser()
-    args = p.parse_args(["--logs", str(tmp_path / folder_name / "logs"), "--auto-place", "--delay", "0",
-                         "--motion", "off", "--callouts", "off", "--tiles", "dark"])
+    args = p.parse_args(
+        [
+            "--logs",
+            str(tmp_path / folder_name / "logs"),
+            "--auto-place",
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            "--tiles",
+            "dark",
+        ]
+    )
     here = W.entry_at(chron.state, chron.world)
     assert chron.do(WL.enter_command(chron, here["id"], ("peace",))) is None
     return chron, args
@@ -246,6 +279,7 @@ def test_the_trade_panels_count_screen(tmp_path):
 
 def test_the_partner_list(tmp_path):
     """The partner list on the world screen: a party of three, `r` with whom to trade."""
+
     def chron(folder):
         return chronicle(folder, picks=(*PARTY, {"sheet": "fighters/pete_rammer.json"}))
 
@@ -256,6 +290,7 @@ def test_the_partner_list(tmp_path):
 
 def walked(fight, fid: str, to: tuple, *, dice=None):
     """A step: `fid` highlighted and walked to `to` in peace (through the board), the dice set first."""
+
     def go():
         fight.auto = set()
         fight.dice = dice if dice is not None else D.Scripted({})
@@ -266,7 +301,7 @@ def walked(fight, fid: str, to: tuple, *, dice=None):
 
 
 def test_the_talk_screen_with_a_greyed_choice(tmp_path):
-    """"A greyed choice": Vince's talk screen with a round for the house Aida can't pay for."""
+    """ "A greyed choice": Vince's talk screen with a round for the house Aida can't pay for."""
     vince = copy.deepcopy(VINCE)
     vince["dialogue"]["nodes"][0]["choices"].append({"text": "A round for the house.", "needs": {"money": 10}})
 

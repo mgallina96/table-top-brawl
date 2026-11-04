@@ -78,8 +78,11 @@ class TestVersion4:
 
     def test_the_first_save_writes_the_new_shape(self, tmp_path):
         folder = tmp_path / "old"
-        write_v4(folder, entry(AIDA, position=[3, 4], range={ZOIE: "clinch"}),
-                 entry(ZOIE, position=[4, 4], range={AIDA: "clinch"}, pinned_by=AIDA))
+        write_v4(
+            folder,
+            entry(AIDA, position=[3, 4], range={ZOIE: "clinch"}),
+            entry(ZOIE, position=[4, 4], range={AIDA: "clinch"}, pinned_by=AIDA),
+        )
         session = reopen(folder)
         session.save()
         data = state_of(folder)
@@ -89,8 +92,11 @@ class TestVersion4:
 
     def test_a_clinch_the_cells_deny(self, tmp_path):
         folder = tmp_path / "old"
-        write_v4(folder, entry(AIDA, position=[3, 4], range={ZOIE: "clinch"}),
-                 entry(ZOIE, position=[7, 4], range={AIDA: "clinch"}, pinned_by=AIDA))
+        write_v4(
+            folder,
+            entry(AIDA, position=[3, 4], range={ZOIE: "clinch"}),
+            entry(ZOIE, position=[7, 4], range={AIDA: "clinch"}, pinned_by=AIDA),
+        )
         session = reopen(folder)
         assert session.state.grapples == ()
         assert R.band_between(session.fighter(AIDA), session.fighter(ZOIE)) == "apart"
@@ -98,17 +104,22 @@ class TestVersion4:
 
     def test_a_recorded_striking_is_just_the_cells(self, tmp_path):
         folder = tmp_path / "old"
-        write_v4(folder, entry(AIDA, position=[3, 4], range={ZOIE: "striking"}),
-                 entry(ZOIE, position=[4, 4], range={AIDA: "striking"}))
+        write_v4(
+            folder,
+            entry(AIDA, position=[3, 4], range={ZOIE: "striking"}),
+            entry(ZOIE, position=[4, 4], range={AIDA: "striking"}),
+        )
         session = reopen(folder)
         assert session.state.grapples == ()
         assert R.band_between(session.fighter(AIDA), session.fighter(ZOIE)) == "striking"
 
     def test_a_pin_outside_a_clinch_is_dropped(self, tmp_path):
         folder = tmp_path / "old"
-        write_v4(folder, entry(AIDA, position=[3, 4], range={ZOIE: "striking"}),
-                 entry(ZOIE, position=[4, 4], range={AIDA: "striking"}, pinned_by=AIDA,
-                       conditions={"pinned": None}))
+        write_v4(
+            folder,
+            entry(AIDA, position=[3, 4], range={ZOIE: "striking"}),
+            entry(ZOIE, position=[4, 4], range={AIDA: "striking"}, pinned_by=AIDA, conditions={"pinned": None}),
+        )
         session = reopen(folder)
         assert session.state.grapples == () and not R.has(session.fighter(ZOIE), "pinned")
 

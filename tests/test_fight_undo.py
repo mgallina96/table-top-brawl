@@ -247,16 +247,18 @@ class TestRoundsAndWaves:
         run(app, t)
 
     def test_a_finished_fight_is_open_again(self, make_char, tmp_path):
-        finisher = migrate_action({
-            "id": "finisher",
-            "name": "finisher",
-            "category": "strike",
-            "target": "opponent",
-            "range": ["apart", "striking", "clinch"],
-            "cost": 0,
-            "auto": True,
-            "damage": "1d6",
-        })
+        finisher = migrate_action(
+            {
+                "id": "finisher",
+                "name": "finisher",
+                "category": "strike",
+                "target": "opponent",
+                "range": ["apart", "striking", "clinch"],
+                "cost": 0,
+                "auto": True,
+                "damage": "1d6",
+            }
+        )
         marco = make_char("Marco", initiative=9, actions=[finisher])
         dario = make_char("Dario", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}})
         chars = place((marco, 2, 4), (dario, 3, 4))

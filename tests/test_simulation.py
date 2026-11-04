@@ -69,9 +69,19 @@ def test_pit_brawls_reach_the_spikes(make_char):
 def test_feature_names_are_removed_before_the_check(make_char, tmp_path):
     """A map may name a feature with "turn" in it: the check removes the map's names first."""
     path = tmp_path / "gate.json"
-    path.write_text(json.dumps({"name": "Gate", "rows": ["#######", "#.....#", "#.....#", "###T###"], "legend": {
-        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
-        "T": {"name": "the turn", "tags": ["exit"]}}}), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "name": "Gate",
+                "rows": ["#######", "#.....#", "#.....#", "###T###"],
+                "legend": {
+                    "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+                    "T": {"name": "the turn", "tags": ["exit"]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     grid = R.load_map(path)
     a, b = make_char("Marco"), make_char("Dario")
     R.place_scene(a, (1, 1), [], grid)
@@ -89,9 +99,7 @@ def test_fights_tend_to_finish(make_char):
     for seed in range(10):
         chars = [make_char(f"A{seed}"), make_char(f"B{seed}")]
         fight(chars, seed)
-        if sum(not R.dead(c) for c in chars) <= 1 or not any(
-            R.st(c)["hp"] > 0 for c in chars
-        ):
+        if sum(not R.dead(c) for c in chars) <= 1 or not any(R.st(c)["hp"] > 0 for c in chars):
             finished += 1
     assert finished >= 5
 
@@ -103,24 +111,14 @@ def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
     unconscious means HP above 0) see real use."""
     seen: Counter = Counter()
     for seed in range(40):
-        a, b, c, d = (
-            make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3})
-            for n in "ABCD"
-        )
+        a, b, c, d = (make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3}) for n in "ABCD")
         only(a, b, c, d)
         a.session.set_range(a, b, "clinch")
         R.set_range_scene(c, a, "striking", [b, d])  # B is already on a cell: C goes elsewhere
         put(b, pinned_by=a["name"])
         R.st(b)["conditions"].update(prone=None)
         fight([a, b, c, d], seed, prefer=GRAPPLE, seen=seen)
-    for key in (
-        "unconscious",
-        "woke_up",
-        "released",
-        "submission_locked",
-        "used choke",
-        "used scramble_up",
-    ):
+    for key in ("unconscious", "woke_up", "released", "submission_locked", "used choke", "used scramble_up"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
 
 
@@ -130,10 +128,7 @@ def test_compel_heavy_brawls_reach_the_compulsion_rules(make_char):
     resist checks, damage breaking it) are exercised against the invariants."""
     seen: Counter = Counter()
     for seed in range(30):
-        chars = [
-            make_char(f"{n}{seed}", stats={"WIT": 8, "STR": 6}, actions=COMPELS)
-            for n in "ABC"
-        ]
+        chars = [make_char(f"{n}{seed}", stats={"WIT": 8, "STR": 6}, actions=COMPELS) for n in "ABC"]
         R.set_range_scene(chars[0], chars[1], "striking")
         fight(chars, seed, prefer=COMPEL_FIRST, seen=seen)
     for key in ("compelled", "shook_off", "used goad", "used turn_them", "used freeze"):

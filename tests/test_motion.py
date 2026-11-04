@@ -46,8 +46,11 @@ def put(chars, cells, grid=None):
 def without_cells(out: EV.Outcome) -> EV.Outcome:
     """The outcome without the cells only the map's animation reads (the paths, the effects' cells)."""
     events = tuple(
-        dataclasses.replace(e, path=()) if isinstance(e, EV.Moved) else
-        dataclasses.replace(e, at=None) if isinstance(e, EV.TerrainEffect) else e
+        dataclasses.replace(e, path=())
+        if isinstance(e, EV.Moved)
+        else dataclasses.replace(e, at=None)
+        if isinstance(e, EV.TerrainEffect)
+        else e
         for e in out.events
     )
     return dataclasses.replace(out, events=events)
@@ -83,7 +86,11 @@ class TestRecord:
     def test_a_dash_records_its_path(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (7, 4)])
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], to=(6, 4)), ScriptedDice()))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], to=(6, 4)), ScriptedDice()
+            )
+        )
         path = walked(ev, (2, 4), (6, 4), 4)  # the start left out, the end last
         assert path == R.move_path(before[0], (6, 4), before, budget=6)  # the engine's own way there
         same_summary(ev)
@@ -98,7 +105,11 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(4, 8), (11, 8)], bar)
         before = R.copy_fighters([a, b])
         use_grid(a.session, bar)
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], to=(10, 8)), ScriptedDice()))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], to=(10, 8)), ScriptedDice()
+            )
+        )
         row = [(x, 8) for x in range(5, 11)]
         assert walked(ev, (4, 8), (10, 8), 6) == row
         anim = M.build_animation(ev.out, before, [a, b], bar)
@@ -107,7 +118,12 @@ class TestRecord:
     def test_a_free_move_then_a_jab(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)), ScriptedDice({"attack": 9, "defense": 1, "damage": 2})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)),
+                ScriptedDice({"attack": 9, "defense": 1, "damage": 2}),
+            )
+        )
         path = walked(ev, (2, 4), (5, 4), 3)
         assert ev["result"] == "crit"
         same_summary(ev)
@@ -119,7 +135,12 @@ class TestRecord:
         """The hit's flash first, then the step along `moved_after.path`."""
         a, b = put([make_char("A"), make_char("B")], [(3, 2), (4, 2)])
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(4, 1)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(4, 1)),
+                ScriptedDice({"attack": 9, "defense": 2, "damage": 3}),
+            )
+        )
         assert ev["result"] in ("hit", "crit") and ev["moved_after"]["path"] == [[4, 1]] and "moved" not in ev
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
@@ -129,7 +150,12 @@ class TestRecord:
 
     def test_a_closing_step_is_one_cell(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (4, 4)])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))  # misses: stays next to B
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("tackle"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )  # misses: stays next to B
         assert ev["result"] == "miss" and ev["moved"]["path"] == [[3, 4]]
         same_summary(ev)
 
@@ -137,7 +163,12 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         R.st(a)["holding"] = bottle()
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 2})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 4, "damage": 2}),
+            )
+        )
         assert ev["result"] == "hit" and ev["line"] == [[3, 4], [4, 4], [5, 4]]
         assert "moved" not in ev
         same_summary(ev)
@@ -153,7 +184,12 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         R.st(a)["holding"] = bottle()
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
         assert ev["result"] == "miss" and len(ev["line"]) == 3
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid(), tileset=None, objects=fight.state.ground)
         assert len(anim) == 3 and not any(f.flash for f in anim)
@@ -162,7 +198,12 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (5, 4)])
         R.st(a)["holding"] = {"name": "sling", "tags": ["ranged"], "damage": "1d6"}
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shoot"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shoot"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
         assert ev["line"] == [[3, 4], [4, 4]]
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
@@ -171,13 +212,23 @@ class TestRecord:
     def test_no_line_next_to_them(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
         R.st(a)["holding"] = bottle()
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 1, "defense": 10}),
+            )
+        )
         assert "line" not in ev
 
     def test_a_push_slides(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(3, 4), (4, 4)])
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 4}),
+            )
+        )
         assert (ev["pushed_from"], ev["pushed_to"]) == ([4, 4], [5, 4])
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
@@ -186,7 +237,12 @@ class TestRecord:
 
     def test_a_push_into_the_wall_records_no_slide(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(7, 4), (8, 4)])  # x 9 is the wall
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("shove"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 4}),
+            )
+        )
         assert ev["push_blocked"] == 1 and "pushed_from" not in ev
         same_summary(ev)
 
@@ -194,7 +250,12 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
         a.session.set_range(a, b, "clinch")
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 3, "damage": 3})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("throw"), target=b, others=[a, b]),
+                ScriptedDice({"attack": 6, "defense": 3, "damage": 3}),
+            )
+        )
         assert ev["landed_from"] == [5, 4] and ev["landed"] == [3, 4]  # behind the thrower
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
@@ -205,7 +266,12 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
         a.session.set_range(a, b, "clinch")
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(2, 4)), ScriptedDice({"attack": 8, "defense": 2})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(2, 4)),
+                ScriptedDice({"attack": 8, "defense": 2}),
+            )
+        )
         assert ev["moved"]["path"] == [[3, 4], [2, 4]] and R.position(b) == (3, 4)
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
@@ -214,7 +280,12 @@ class TestRecord:
     def test_fleeing_records_the_way_out(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(4, 7), (7, 2)])  # the door is 4,9
         before = R.copy_fighters([a, b])
-        ev = rec(a.session.resolve(R.Command(actor=a, action=common("flee"), target=b, others=[a, b], to=(4, 8)), ScriptedDice({"attack": 9, "defense": 1})))
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("flee"), target=b, others=[a, b], to=(4, 8)),
+                ScriptedDice({"attack": 9, "defense": 1}),
+            )
+        )
         assert ev.get("fled") and R.position(a) is None
         assert ev["fled_path"] == [[4, 8]] and "moved" not in ev
         same_summary(ev)
@@ -226,7 +297,12 @@ class TestRecord:
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
         before = R.copy_fighters([aida])
         use_grid(aida.session, g)
-        ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[aida], to=PLATE_CELL), ScriptedDice({"cell_check": 1, "cell_damage": 2})))
+        ev = rec(
+            aida.session.resolve(
+                R.Command(actor=aida, action=common("wait"), others=[aida], to=PLATE_CELL),
+                ScriptedDice({"cell_check": 1, "cell_damage": 2}),
+            )
+        )
         assert ev["terrain"][0]["at"] == list(PLATE_CELL) and ev["moved"]["path"][-1] == list(PLATE_CELL)
         same_summary(ev)
         anim = M.build_animation(ev.out, before, [aida], g)
@@ -239,8 +315,12 @@ class TestRecord:
         assert M.build_animation(ev.out, before, [a, b], R.default_grid()) == []
 
     def test_move_max_caps_a_long_path(self):
-        ev = {"actor": "A", "target": None, "result": "auto",
-              "moved": {"from": [0, 1], "to": [24, 1], "path": [[x, 1] for x in range(1, 25)]}}
+        ev = {
+            "actor": "A",
+            "target": None,
+            "result": "auto",
+            "moved": {"from": [0, 1], "to": [24, 1], "path": [[x, 1] for x in range(1, 25)]},
+        }
         anim = M.build_animation(made(**ev), {"A": (0, 1)}, [], R.default_grid())
         assert len(anim) == 24 and anim.duration == pytest.approx(M.MOVE_MAX)
         assert anim[0].duration == pytest.approx(M.MOVE_MAX / 24) and anim[0].duration < M.MOVE_STEP
@@ -307,7 +387,12 @@ class TestHiddenTraps:
             aida, bo = put([make_char("Aida"), make_char("Bo")], [(22, 2), (18, 2)], g)
             before = R.copy_fighters([aida, bo])
             use_grid(aida.session, g)
-            ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo], to=(19, 2)), ScriptedDice({"attack": 6, "defense": 4, "damage": 2})))
+            ev = rec(
+                aida.session.resolve(
+                    R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo], to=(19, 2)),
+                    ScriptedDice({"attack": 6, "defense": 4, "damage": 2}),
+                )
+            )
             assert "terrain" not in ev and list(PLATE_CELL) not in ev["moved"]["path"]
             anim = M.build_animation(ev.out, before, [aida, bo], g, tileset="dark")
             assert not any(M.TRAP_BG in f.flash.values() for f in anim)
@@ -321,7 +406,11 @@ class TestHiddenTraps:
         assert R.unrevealed(g, PLATE_CELL)
         before = R.copy_fighters([aida])
         use_grid(aida.session, g)
-        ev = rec(aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[aida], to=(20, 0)), ScriptedDice({"cell_check": 6})))
+        ev = rec(
+            aida.session.resolve(
+                R.Command(actor=aida, action=common("wait"), others=[aida], to=(20, 0)), ScriptedDice({"cell_check": 6})
+            )
+        )
         assert ev["moved"]["path"] == [list(PLATE_CELL), [20, 0]]  # over the plate to the back door
         assert not R.unrevealed(g, PLATE_CELL)  # sprung (jumped clear): revealed
         anim = M.build_animation(ev.out, before, [aida], g)
@@ -331,7 +420,11 @@ class TestHiddenTraps:
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
         use_grid(aida.session, g)
-        _, ev = R.resolve(aida.session.state.ai_view(), R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
+        _, ev = R.resolve(
+            aida.session.state.ai_view(),
+            R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL),
+            ScriptedDice(),
+        )
         ev = rec(ev)
         assert "terrain" not in ev and R.unrevealed(g, PLATE_CELL)
 
@@ -438,7 +531,7 @@ class TestScreen:
             view = app.part("map")
             await until(pilot, lambda: not view.playing and app.ended)
             await settled(pilot)
-            (_, anim), = app.played
+            ((_, anim),) = app.played
             path = [f.fighters["A"] for f in anim]
             assert len(path) == 4 and path[-1] == (6, 4)
             assert [f.fighters["A"] for f in seen if f is not None] == path
@@ -548,9 +641,21 @@ class TestScreen:
 
     def test_main_passes_motion(self, scene, monkeypatch, tmp_path):
         apps = []
-        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self.fight))  # the presenter: the fight it built
+        monkeypatch.setattr(
+            F.FightApp, "run", lambda self: apps.append(self.fight)
+        )  # the presenter: the fight it built
         for argv, want in (([], True), (["--motion", "off"], False), (["--motion", "on"], True)):
-            monkeypatch.setattr("sys.argv", ["fight.py", *[c["_path"] for c in scene], "--no-log", "--auto-place",
-                                             "--map", str(R.default_map_path()), *argv])
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "fight.py",
+                    *[c["_path"] for c in scene],
+                    "--no-log",
+                    "--auto-place",
+                    "--map",
+                    str(R.default_map_path()),
+                    *argv,
+                ],
+            )
             assert F.main() == 0
             assert apps[-1].motion is want

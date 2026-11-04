@@ -40,8 +40,13 @@ SIZE = (160, 45)
 
 def start_menu(tmp_path, **kw) -> PS.StartMenu:
     """The start menu's program over the fixtures, its logs in tmp_path."""
-    return PS.StartMenu(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
-                        tournaments=R.TOURNAMENTS_PATH, **kw)
+    return PS.StartMenu(
+        logs=tmp_path / "logs",
+        fighters=F.FIGHTERS_PATH,
+        scenarios=R.SCENARIOS_PATH,
+        tournaments=R.TOURNAMENTS_PATH,
+        **kw,
+    )
 
 
 # =========================================================================== the kit
@@ -56,7 +61,12 @@ def test_a_panes_title(tmp_path):
     (ol,) = pane.body
     assert isinstance(ol, K.OptionList) and ol.id == "menu"
     assert [o.label.plain.split("\n")[0] for o in ol.options] == [
-        "New fight", "New scenario", "New tournament", "New campaign", "New world"]
+        "New fight",
+        "New scenario",
+        "New tournament",
+        "New campaign",
+        "New world",
+    ]
 
 
 def test_a_style_outside_the_subset_is_refused():
@@ -66,8 +76,10 @@ def test_a_style_outside_the_subset_is_refused():
 
 
 def test_the_adapters_stylesheet_is_keyed_by_id():
-    root = K.Root(K.Column(K.Static("a", id="b", style={"height": "1"}), id="c", style={"width": "auto"}),
-                  style={"align": "center middle"})
+    root = K.Root(
+        K.Column(K.Static("a", id="b", style={"height": "1"}), id="c", style={"width": "auto"}),
+        style={"align": "center middle"},
+    )
     css = PH.stylesheet(root, "HomeScreen")
     assert css.splitlines() == ["HomeScreen { align: center middle; }", "#c { width: auto; }", "#b { height: 1; }"]
 
@@ -133,8 +145,9 @@ def test_thirty_options_one_disabled():
     widget = OptionList(*(Option(t, id=f"o{i}", disabled=i == 2) for i, t in enumerate(labels)), id="probe")
     textual = drive_textual(widget, keys, lambda w: w.highlighted)
     options = tuple(K.Option(f"o{i}", t, disabled=i == 2) for i, t in enumerate(labels))
-    kit = drive_kit(K.OptionList(id="probe", options=options, highlighted=BH.first_enabled(options)),
-                    keys, lambda c: c.highlighted)
+    kit = drive_kit(
+        K.OptionList(id="probe", options=options, highlighted=BH.first_enabled(options)), keys, lambda c: c.highlighted
+    )
     assert kit == textual
     assert 2 not in kit
     assert kit == [1, 3, 13, 29, 28, 0]
@@ -146,9 +159,11 @@ def test_ticking_a_fighter():
     names = ["Aida Grassi", "Zoie Ross", "Pete Rammer"]
     widget = TickList(*(Selection(n, f"f{i}") for i, n in enumerate(names)), id="probe")  # built on the first
     textual = drive_textual(widget, keys, lambda w: sorted(w.selected))
-    kit = drive_kit(K.SelectionList(id="probe", options=tuple(K.Option(f"f{i}", n) for i, n in enumerate(names)),
-                                    highlighted=0),
-                    keys, lambda c: sorted(c.selected))
+    kit = drive_kit(
+        K.SelectionList(id="probe", options=tuple(K.Option(f"f{i}", n) for i, n in enumerate(names)), highlighted=0),
+        keys,
+        lambda c: sorted(c.selected),
+    )
     assert kit == textual
     assert kit[-1] == ["f2"]
 
@@ -166,8 +181,26 @@ def test_multi_line_options_page_alike():
 
 @pytest.mark.tui_fight
 def test_the_keys_are_shown_as_textual_shows_them():
-    keys = ["ctrl+q", "question_mark", "escape", "enter", "plus", "minus", "space", "left", "f5", "ctrl+l", "n",
-            "pagedown", "slash", "underscore", "full_stop", "less_than_sign", "shift+tab", "ctrl+shift+z"]
+    keys = [
+        "ctrl+q",
+        "question_mark",
+        "escape",
+        "enter",
+        "plus",
+        "minus",
+        "space",
+        "left",
+        "f5",
+        "ctrl+l",
+        "n",
+        "pagedown",
+        "slash",
+        "underscore",
+        "full_stop",
+        "less_than_sign",
+        "shift+tab",
+        "ctrl+shift+z",
+    ]
     app = App()
     for key in keys:
         assert KY.key_display(KY.Binding(key, "x")) == app.get_key_display(PH.textual_binding(KY.Binding(key, "x")))
@@ -244,8 +277,10 @@ class HiddenPresenter(Presenter):
     BINDINGS = tuple(KY.panel_bindings(PANELS))
 
     def view(self) -> K.Root:
-        return K.Root(K.Pane(title="Shown", key="s", body=(K.OptionList(id="shown"),)),
-                      K.Pane(title="Gone", key="g", body=(K.OptionList(id="gone", style={"display": "none"}),)))
+        return K.Root(
+            K.Pane(title="Shown", key="s", body=(K.OptionList(id="shown"),)),
+            K.Pane(title="Gone", key="g", body=(K.OptionList(id="gone", style={"display": "none"}),)),
+        )
 
 
 def test_a_panel_that_isnt_shown():
@@ -321,8 +356,13 @@ def test_a_click_presses_a_button(tmp_path):
 
 def run_start(tmp_path, script, **kw):
     """The start menu's app headless, driven by `async script(app, pilot)`."""
-    app = FS.StartApp(logs=tmp_path / "logs", fighters=F.FIGHTERS_PATH, scenarios=R.SCENARIOS_PATH,
-                      tournaments=R.TOURNAMENTS_PATH, **kw)
+    app = FS.StartApp(
+        logs=tmp_path / "logs",
+        fighters=F.FIGHTERS_PATH,
+        scenarios=R.SCENARIOS_PATH,
+        tournaments=R.TOURNAMENTS_PATH,
+        **kw,
+    )
 
     async def go():
         async with app.run_test(size=SIZE) as pilot:

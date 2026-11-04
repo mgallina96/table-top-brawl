@@ -326,4 +326,3 @@ def test_a_rewound_log_reopens_from_the_state_file(tmp_path):
     SV.load(other.folder, SV.QUICK_ID)
     chron.refresh()
     assert chron.state == W.Chronicle.load(chron.folder, chron.world).state
-

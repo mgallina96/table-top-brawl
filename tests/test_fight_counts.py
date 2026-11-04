@@ -14,17 +14,40 @@ import sys
 
 from fights.engine import paths
 
-FILES = ["test_fight.py", "test_fight_undo.py", "test_panel_keys_fight.py", "test_motion.py", "test_callouts.py",
-         "test_levels.py", "test_summary.py", "test_yield.py", "test_creatures.py", "test_fight_area.py",
-         "test_compel.py", "test_size_screens.py", "test_scramble.py", "test_start_menu.py", "test_fight_adapter.py"]
+FILES = [
+    "test_fight.py",
+    "test_fight_undo.py",
+    "test_panel_keys_fight.py",
+    "test_motion.py",
+    "test_callouts.py",
+    "test_levels.py",
+    "test_summary.py",
+    "test_yield.py",
+    "test_creatures.py",
+    "test_fight_area.py",
+    "test_compel.py",
+    "test_size_screens.py",
+    "test_scramble.py",
+    "test_start_menu.py",
+    "test_fight_adapter.py",
+]
 SCREENS = {  # a test's screen by its name (the rest of the files' screen tests: the fight screen and its dialogs)
     "the map picker": ("TestMapPicker", "test_the_map_pickers_preview"),
     "placement": ("TestPlacement::", "TestPlacementOnLevels", "test_placing_the_cyclops", "test_placement_by_cursor"),
-    "the scenario picker and the slot screen": ("TestScenarioApp", "test_the_scenario_picker",
-                                                "test_picking_and_filling_a_scenario", "test_the_command_line_skips_it",
-                                                "test_the_slot_screens_open_list"),
-    "the free fight from the menu": ("test_going_on_with_a_fight", "test_two_sheets_and_a_wolf",
-                                     "test_a_fight_then_the_menu", "test_two_fights_in_a_row", "test_the_cup_still_waits"),
+    "the scenario picker and the slot screen": (
+        "TestScenarioApp",
+        "test_the_scenario_picker",
+        "test_picking_and_filling_a_scenario",
+        "test_the_command_line_skips_it",
+        "test_the_slot_screens_open_list",
+    ),
+    "the free fight from the menu": (
+        "test_going_on_with_a_fight",
+        "test_two_sheets_and_a_wolf",
+        "test_a_fight_then_the_menu",
+        "test_two_fights_in_a_row",
+        "test_the_cup_still_waits",
+    ),
 }
 FIGHT = "the fight screen and its dialogs"
 NOT_THIS_WAVE = ("start_menu_screens", "q_does_not_quit", "test_the_bracket")  # the menu's and the bracket's own
@@ -33,9 +56,23 @@ NOT_THIS_WAVE = ("start_menu_screens", "q_does_not_quit", "test_the_bracket")  #
 def collected(marker: str) -> list[str]:
     """The node ids `pytest --collect-only -m marker` finds in FILES."""
     out = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:randomly", "-m", marker,
-         *(f"tests/{f}" for f in FILES)],
-        capture_output=True, text=True, cwd=paths.ROOT, check=False, timeout=300,
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "-p",
+            "no:randomly",
+            "-m",
+            marker,
+            *(f"tests/{f}" for f in FILES),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=paths.ROOT,
+        check=False,
+        timeout=300,
     )
     return [line for line in out.stdout.splitlines() if "::" in line]
 

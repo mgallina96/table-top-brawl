@@ -49,33 +49,57 @@ def test_a_docs_only_change_runs_the_core():
     assert S.select(["docs/manual/playing.md"]) == set()
 
 
-@pytest.mark.parametrize("path", ["data/maps/bar.json", "docs/dev/testing.md", "openspec/specs/test-suite/spec.md",
-                                  ".claude/agents/change-implementer.md", "tests/test_resolve.py",
-                                  "tests/select.py", "tests/test_select.py", "CLAUDE.md"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "data/maps/bar.json",
+        "docs/dev/testing.md",
+        "openspec/specs/test-suite/spec.md",
+        ".claude/agents/change-implementer.md",
+        "tests/test_resolve.py",
+        "tests/select.py",
+        "tests/test_select.py",
+        "CLAUDE.md",
+    ],
+)
 def test_paths_outside_the_ui_add_nothing(path):
     assert S.select([path]) == set()
 
 
-@pytest.mark.parametrize("path", ["pyproject.toml", "uv.lock", "tests/conftest.py", "tests/tui.py",
-                                  "tests/fixtures/data/maps/arena.json", "src/fights/engine/schema.py",
-                                  "src/fights/engine/vocab.py", "src/fights/engine/tilesets.py",
-                                  "src/fights/engine/paths.py", "src/fights/engine/rating.py",
-                                  "src/fights/__init__.py"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "pyproject.toml",
+        "uv.lock",
+        "tests/conftest.py",
+        "tests/tui.py",
+        "tests/fixtures/data/maps/arena.json",
+        "src/fights/engine/schema.py",
+        "src/fights/engine/vocab.py",
+        "src/fights/engine/tilesets.py",
+        "src/fights/engine/paths.py",
+        "src/fights/engine/rating.py",
+        "src/fights/__init__.py",
+    ],
+)
 def test_shared_paths_add_both_groups(path):
     assert S.select([path]) == {"tui_editor", "tui_fight"}
 
 
-@pytest.mark.parametrize(("path", "groups"), [
-    ("src/fights/editor.py", {"tui_editor"}),
-    ("src/fights/engine/balance.py", {"tui_editor"}),
-    ("tests/test_editor_records.py", {"tui_editor"}),
-    ("src/fights/fight.py", {"tui_fight"}),
-    ("src/fights/ui/mapview.py", {"tui_fight"}),
-    ("src/fights/ui/fight/roster.py", {"tui_fight"}),
-    ("src/fights/engine/ai.py", {"tui_fight"}),
-    ("src/fights/engine/objectives.py", {"tui_fight"}),
-    ("tests/test_fight.py", {"tui_fight"}),
-])
+@pytest.mark.parametrize(
+    ("path", "groups"),
+    [
+        ("src/fights/editor.py", {"tui_editor"}),
+        ("src/fights/engine/balance.py", {"tui_editor"}),
+        ("tests/test_editor_records.py", {"tui_editor"}),
+        ("src/fights/fight.py", {"tui_fight"}),
+        ("src/fights/ui/mapview.py", {"tui_fight"}),
+        ("src/fights/ui/fight/roster.py", {"tui_fight"}),
+        ("src/fights/engine/ai.py", {"tui_fight"}),
+        ("src/fights/engine/objectives.py", {"tui_fight"}),
+        ("tests/test_fight.py", {"tui_fight"}),
+    ],
+)
 def test_the_rules(path, groups):
     assert S.select([path]) == groups
 
@@ -96,8 +120,14 @@ def test_the_expression_never_includes_slow():
         assert expr.startswith(f"({CORE}) or (") or expr == CORE
         assert "and not slow" in expr
     assert S.expression({"tui_fight", "tui_editor"}) == f"({CORE}) or ((tui_editor or tui_fight) and not slow)"
-    assert S.pytest_args({"tui_editor"}) == ["-n", "auto", "--dist", "worksteal", "-m",
-                                             f"({CORE}) or ((tui_editor) and not slow)"]
+    assert S.pytest_args({"tui_editor"}) == [
+        "-n",
+        "auto",
+        "--dist",
+        "worksteal",
+        "-m",
+        f"({CORE}) or ((tui_editor) and not slow)",
+    ]
 
 
 # --------------------------------------------------------------------------- the table against the tree
@@ -106,8 +136,12 @@ def test_the_expression_never_includes_slow():
 def test_every_module_is_matched_or_knowingly_left_to_the_default():
     """Every module in src/fights/ is matched by a rule, or is one of the modules that fall to the default (both
     groups) on purpose: a new module shows up here and is placed knowingly."""
-    default = {"src/fights/__init__.py", "src/fights/engine/__init__.py", "src/fights/ui/__init__.py",
-               "src/fights/engine/rating.py"}
+    default = {
+        "src/fights/__init__.py",
+        "src/fights/engine/__init__.py",
+        "src/fights/ui/__init__.py",
+        "src/fights/engine/rating.py",
+    }
     for f in sorted((ROOT / "src" / "fights").rglob("*.py")):
         path = f.relative_to(ROOT).as_posix()
         matched = any(S.fnmatchcase(path, glob) for glob, _ in S.RULES)
@@ -116,9 +150,12 @@ def test_every_module_is_matched_or_knowingly_left_to_the_default():
 
 
 def _files_marked(marker: str) -> set[str]:
-    return {f"tests/{f.name}" for f in TESTS.glob("test_*.py") if re.search(rf"\bmark\.{marker}\b|['\"]{marker}['\"]",
-                                                                          f.read_text(encoding="utf-8"))
-            and f.name != "test_select.py"}
+    return {
+        f"tests/{f.name}"
+        for f in TESTS.glob("test_*.py")
+        if re.search(rf"\bmark\.{marker}\b|['\"]{marker}['\"]", f.read_text(encoding="utf-8"))
+        and f.name != "test_select.py"
+    }
 
 
 def test_the_fight_test_files_are_the_marked_ones():
@@ -140,8 +177,9 @@ def test_the_editor_test_files_select_the_editor():
 
 def _repo(tmp_path: Path) -> Path:
     def git(*args):
-        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True,
-                       capture_output=True)
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True, capture_output=True
+        )
 
     git("init", "-q", "-b", "main")
     (tmp_path / "src" / "fights").mkdir(parents=True)
@@ -168,12 +206,12 @@ def test_changed_paths_include_deleted_uncommitted_and_untracked(tmp_path, monke
 
 def test_the_command_line(tmp_path, monkeypatch, capsys):
     assert S.main(["--paths", "src/fights/fight.py", "data/x.json", "--print"]) == 0
-    assert capsys.readouterr().out.strip() == (
-        f"-n auto --dist worksteal -m '({CORE}) or ((tui_fight) and not slow)'")
+    assert capsys.readouterr().out.strip() == (f"-n auto --dist worksteal -m '({CORE}) or ((tui_fight) and not slow)'")
     monkeypatch.chdir(_repo(tmp_path))
     assert S.main(["--base", "base", "--print", "--full"]) == 0
     assert capsys.readouterr().out.strip() == (
-        f"-n auto --dist worksteal -m '({CORE}) or ((tui_editor) and not slow)' --full")
+        f"-n auto --dist worksteal -m '({CORE}) or ((tui_editor) and not slow)' --full"
+    )
     assert S.main(["--paths", "docs/a.md"]) == 0
     out = capsys.readouterr().out
     assert "the core" in out and "tui_" not in out.splitlines()[0]
@@ -183,8 +221,23 @@ def test_run_hands_the_selection_to_pytest(monkeypatch):
     calls = []
     monkeypatch.setattr(S, "run_pytest", lambda args, limit: calls.append((args, limit)) or 0)
     assert S.main(["--paths", "docs/a.md", "--run", "--full", "-x"]) == 0
-    assert calls == [(["-n", "auto", "--dist", "worksteal", "-m", CORE, "--full", "-x", "--durations=15",
-                       "--session-timeout=300"], 330)]
+    assert calls == [
+        (
+            [
+                "-n",
+                "auto",
+                "--dist",
+                "worksteal",
+                "-m",
+                CORE,
+                "--full",
+                "-x",
+                "--durations=15",
+                "--session-timeout=300",
+            ],
+            330,
+        )
+    ]
 
 
 def test_a_run_over_the_budget_fails(capsys):
@@ -209,12 +262,20 @@ def test_a_run_past_the_limit_is_killed(tmp_path):
 def test_the_script_runs_and_keeps_the_real_select():
     """As a script (tests/ first on sys.path) it prints the selection; imported as `select` it hands over the
     standard library's module, so asyncio still works."""
-    out = subprocess.run([sys.executable, str(TESTS / "select.py"), "--paths", "uv.lock", "--print"],
-                         capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        [sys.executable, str(TESTS / "select.py"), "--paths", "uv.lock", "--print"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     assert "tui_editor or tui_fight" in out
     code = "import select, asyncio; assert hasattr(select, 'select'), select; print('ok')"
-    out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(TESTS)!r}); {code}"],
-                         capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(TESTS)!r}); {code}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     assert out.strip() == "ok"
     import select as stdlib_select
 

@@ -208,8 +208,9 @@ def test_gone_for_good(monkeypatch, tmp_path):
 def test_quit_mid_step(monkeypatch, tmp_path):
     state = new_state(tmp_path)
     state.open_step(state.living())
-    state.record_step({"side": "players", "result": "win", "text": "done"},
-                      {n: state.fresh(n) for n in state.current["fighters"]}, {})
+    state.record_step(
+        {"side": "players", "result": "win", "text": "done"}, {n: state.fresh(n) for n in state.current["fighters"]}, {}
+    )
     assert state.next == "park"
     shown = {}
 
@@ -300,8 +301,11 @@ def test_the_slot_screen_from_a_campaign(monkeypatch, tmp_path):
 def test_after_the_ending(monkeypatch, tmp_path):
     state = new_state(tmp_path)
     state.open_step(state.living())
-    state.record_step({"side": "dogs", "result": "win", "text": "the alley is theirs"},
-                      {n: state.fresh(n) for n in state.current["fighters"]}, {})
+    state.record_step(
+        {"side": "dogs", "result": "win", "text": "the alley is theirs"},
+        {n: state.fresh(n) for n in state.current["fighters"]},
+        {},
+    )
     assert state.ending == "home"
     shown = {}
 
@@ -391,8 +395,9 @@ def test_a_campaign_to_resume(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     state = new_state(tmp_path, path=path)
     state.open_step(state.living())
-    state.record_step({"side": "players", "result": "win", "text": "done"},
-                      {n: state.fresh(n) for n in state.current["fighters"]}, {})
+    state.record_step(
+        {"side": "players", "result": "win", "text": "done"}, {n: state.fresh(n) for n in state.current["fighters"]}, {}
+    )
     assert state.next == "warehouse"
     run = next(r for r in FS.saved_runs(tmp_path / "logs") if Path(r["path"]) == state.folder)
     assert (run["kind"], run["name"], run["progress"]) == ("campaign", "Fixture Night", "next: Warehouse Brawl")

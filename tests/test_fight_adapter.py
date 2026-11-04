@@ -97,8 +97,9 @@ def test_the_sides_screens_selects_and_box(duo):
 
 
 def test_a_click_on_the_roster_targets(make_char):
-    chars = on_map((make_char("A", initiative=9), 2, 2), (make_char("B", initiative=5), 7, 7),
-                   (make_char("C", initiative=1), 4, 2))
+    chars = on_map(
+        (make_char("A", initiative=9), 2, 2), (make_char("B", initiative=5), 7, 7), (make_char("C", initiative=1), 4, 2)
+    )
     app = TextualApp(chars, "", None)
     app.fight.dice = ScriptedDice({"initiative": always(1)})
 
@@ -128,8 +129,7 @@ def test_the_keys_screen_and_a_resize(duo):
 
 
 def test_the_slot_screens_open_list():
-    app = F.ScenarioApp(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH),
-                        folder=R.SCENARIOS_PATH)
+    app = F.ScenarioApp(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH), folder=R.SCENARIOS_PATH)
 
     async def t(app, pilot):
         assert isinstance(app.screen, F.ScenarioPickScreen)

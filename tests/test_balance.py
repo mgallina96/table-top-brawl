@@ -95,8 +95,9 @@ def test_lint_matches_the_data_tests():
     # creature templates
     assert not errs(bite, common=pool, scope="creature", kind="beast")
     assert "needs a description" in errs({k: v for k, v in bite.items() if k != "description"}, scope="creature")
-    assert "excludes this creature's own type" in errs(dict(bite, requires={"self_type": ["humanoid"]}),
-                                                       scope="creature", kind="beast")
+    assert "excludes this creature's own type" in errs(
+        dict(bite, requires={"self_type": ["humanoid"]}), scope="creature", kind="beast"
+    )
     assert "which a beast already has" in errs(dict(bite, id="pin"), common=pool, scope="creature", kind="beast")
     _, warnings = B.lint(dict(bite, id="jab"), common=pool, scope="creature", kind="beast")  # a beast has no jab
     assert any("replaces the common action 'jab'" in w for w in warnings)
@@ -201,7 +202,11 @@ def test_verdicts_flag_an_overpowered_strike():
     v = B.verdicts(op, rep, peer_list)
     assert any("builder score" in x for x in v)
     assert any("beats every common strike" in x for x in v)
-    assert not B.verdicts(next(a for a in pool if a["id"] == "cross"), B.analyze(next(a for a in pool if a["id"] == "cross"), n=300), peer_list)
+    assert not B.verdicts(
+        next(a for a in pool if a["id"] == "cross"),
+        B.analyze(next(a for a in pool if a["id"] == "cross"), n=300),
+        peer_list,
+    )
 
 
 def test_cli(capsys):
@@ -233,8 +238,11 @@ class TestNarratorTextLength:
 
     @staticmethod
     def flurry(**text):
-        jab = {k: v for k, v in next(a for a in R.common_actions() if a["id"] == "jab").items()
-               if k not in ("source", "narration", "description")}
+        jab = {
+            k: v
+            for k, v in next(a for a in R.common_actions() if a["id"] == "jab").items()
+            if k not in ("source", "narration", "description")
+        }
         return dict(jab, id="red_zone_flurry", **text)
 
     @staticmethod

@@ -54,9 +54,7 @@ def status(hp=20, stamina=10, **kw) -> dict:
     return s
 
 
-def sheet(
-    name: str, stats: dict | None = None, actions: list | None = None, **extra
-) -> dict:
+def sheet(name: str, stats: dict | None = None, actions: list | None = None, **extra) -> dict:
     st = status()
     return {
         "_id": name,  # in memory only, like R.load()'s: an in-memory sheet's id is its name
@@ -107,7 +105,7 @@ def initiative(chars, init=(), **kw) -> D.Scripted:
     `kw` says otherwise (`otherwise=`, `spare=`)."""
     script = {f"initiative:{c['name']}": v for c, v in zip(chars, init)}
     if len(init) > len(chars):  # the rest for whoever joins later (a wave, a spawned creature), in order
-        script["initiative"] = list(init[len(chars):])
+        script["initiative"] = list(init[len(chars) :])
     return D.Scripted(script, **kw)
 
 
@@ -132,8 +130,12 @@ def _scripted_dice(request):
 
 
 def pytest_addoption(parser):
-    parser.addoption("--full", action="store_true", default=False,
-                     help="exhaustive tests check every item (the browse tests check a sample otherwise)")
+    parser.addoption(
+        "--full",
+        action="store_true",
+        default=False,
+        help="exhaustive tests check every item (the browse tests check a sample otherwise)",
+    )
 
 
 @pytest.fixture
@@ -212,7 +214,9 @@ def _fight(tmp_path, monkeypatch):
     fight.main()'s data/logs/<date>_<time>/, which goes under tmp_path/logs)."""
     folder = tmp_path / "fight"
     monkeypatch.setattr(R, "CLI_FIGHT", folder)
-    if (F := sys.modules.get("fights.fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
+    if (
+        F := sys.modules.get("fights.fight")
+    ) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
         monkeypatch.setattr(F, "LOG_DIR", tmp_path / "logs")
     session = R.open_fight(folder)
     token = R._SEEN_TRAPS.set(SessionTraps(session))  # what narrates and draws the room sees this fight's traps
@@ -335,7 +339,9 @@ def set_traps(fight, spent=(), revealed=()) -> None:
 def spring_trap(fight, *, spent=None, revealed=None) -> None:
     """One more effect spent (x, y, i) or one more hidden cell revealed (x, y), as if it had gone off."""
     t = fight.state.traps
-    set_traps(fight, t.spent | ({tuple(spent)} if spent else set()), t.revealed | ({tuple(revealed)} if revealed else set()))
+    set_traps(
+        fight, t.spent | ({tuple(spent)} if spent else set()), t.revealed | ({tuple(revealed)} if revealed else set())
+    )
 
 
 def spawn_creature(fight, cid, out_dir, taken=(), count=1) -> list:
@@ -549,7 +555,11 @@ def _flag_event(f: str, d: dict) -> EV.Event:
             "steadied": lambda: EV.Steadied(who=who, cause="resist"),
             "fled": lambda: EV.Fled(who=who),
             "compelled": lambda: EV.Compelled(
-                who=who, by=by, what=comp.get("what", "something"), target=comp.get("target"), turns=comp.get("turns", 2)
+                who=who,
+                by=by,
+                what=comp.get("what", "something"),
+                target=comp.get("target"),
+                turns=comp.get("turns", 2),
             ),
             "driven_back": lambda: EV.Pushed(who=who, by=by, cells=0, blocked=1, against=d.get("against", "the wall")),
         }[tag]()
@@ -574,7 +584,9 @@ def made(**d: object) -> EV.Outcome:
     max_hp = (d.get("target_state") or {}).get("max_hp", 20)
     if mv := d.get("moved"):
         events.append(_moved(actor, "before", mv))
-    ctx = {k: d[k] for k in ("flanked_by", "high_ground", "high_ground_level", "on_stairs", "range_mod", "cover") if k in d}
+    ctx = {
+        k: d[k] for k in ("flanked_by", "high_ground", "high_ground_level", "on_stairs", "range_mod", "cover") if k in d
+    }
     if ctx or d.get("dark") or d.get("escape_penalty") or d.get("attack_roll") is not None:
         events.append(
             EV.Attacked(
@@ -609,33 +621,64 @@ def made(**d: object) -> EV.Outcome:
         events.append(EV.Cushioned(who=target, feature=d["cushioned"]))
     if d.get("pushed") is not None or d.get("against"):
         events.append(
-            EV.Pushed(who=target, by=actor, cells=d.get("pushed") or 0, blocked=d.get("push_blocked", 0), against=d.get("against"))
+            EV.Pushed(
+                who=target,
+                by=actor,
+                cells=d.get("pushed") or 0,
+                blocked=d.get("push_blocked", 0),
+                against=d.get("against"),
+            )
         )
     if d.get("slid_on"):
         events.append(EV.Slid(who=target, cells=tuple(map(tuple, d.get("slid", ()))), on=d["slid_on"]))
     if d.get("landed_place"):
         events.append(
-            EV.Landed(who=target, frm=tuple(d.get("landed_from", (0, 0))), to=tuple(d.get("landed", (0, 0))), place=d["landed_place"])
+            EV.Landed(
+                who=target,
+                frm=tuple(d.get("landed_from", (0, 0))),
+                to=tuple(d.get("landed", (0, 0))),
+                place=d["landed_place"],
+            )
         )
     if f := d.get("fell"):
         events.append(
             EV.Fell(
-                who=f.get("id", f["name"]), frm=tuple(f["from"]), to=tuple(f["to"]), levels=f["levels"], damage=f["damage"],
-                prone=f["prone"], check=f["check"], edge=f["edge"], level=f["level"], place=f.get("place", {}),
-                onto=f.get("onto"), cushioned=f.get("cushioned"),
+                who=f.get("id", f["name"]),
+                frm=tuple(f["from"]),
+                to=tuple(f["to"]),
+                levels=f["levels"],
+                damage=f["damage"],
+                prone=f["prone"],
+                check=f["check"],
+                edge=f["edge"],
+                level=f["level"],
+                place=f.get("place", {}),
+                onto=f.get("onto"),
+                cushioned=f.get("cushioned"),
             )
         )
     for r in d.get("terrain", []):
         events.append(
             EV.TerrainEffect(
-                who=r.get("id", r["name"]), feature=r["feature"], at=tuple(r["at"]) if r.get("at") else None, when=r["when"],
-                during=r.get("during"), check=r.get("check"), conditions=tuple(r.get("conditions", ())),
-                damage=r.get("damage", 0), severity=r.get("severity"), text=r.get("text"), sprung=bool(r.get("sprung")),
-                avoid_text=r.get("avoid_text"), cushioned=bool(r.get("cushioned")),
+                who=r.get("id", r["name"]),
+                feature=r["feature"],
+                at=tuple(r["at"]) if r.get("at") else None,
+                when=r["when"],
+                during=r.get("during"),
+                check=r.get("check"),
+                conditions=tuple(r.get("conditions", ())),
+                damage=r.get("damage", 0),
+                severity=r.get("severity"),
+                text=r.get("text"),
+                sprung=bool(r.get("sprung")),
+                avoid_text=r.get("avoid_text"),
+                cushioned=bool(r.get("cushioned")),
             )
         )
     if s := d.get("interrupted"):
-        events.append(EV.Interrupted(who=actor, at=tuple(s["at"]), feature=s["feature"], text=s["text"], during=s["during"]))
+        events.append(
+            EV.Interrupted(who=actor, at=tuple(s["at"]), feature=s["feature"], text=s["text"], during=s["during"])
+        )
     if mv := d.get("moved_after"):
         events.append(_moved(actor, "after", mv))
     if d.get("then_blocked"):
@@ -664,5 +707,16 @@ def made(**d: object) -> EV.Outcome:
 
 
 def _moved(actor: str, phase: str, mv: dict) -> EV.Moved:
-    keep = {k: mv[k] for k in ("how", "place", "toward", "away", "feature", "ally", "object", "dragging", "up", "level") if k in mv}
-    return EV.Moved(who=actor, phase=phase, frm=tuple(mv["from"]), to=tuple(mv["to"]), path=tuple(map(tuple, mv.get("path", ()))), **keep)
+    keep = {
+        k: mv[k]
+        for k in ("how", "place", "toward", "away", "feature", "ally", "object", "dragging", "up", "level")
+        if k in mv
+    }
+    return EV.Moved(
+        who=actor,
+        phase=phase,
+        frm=tuple(mv["from"]),
+        to=tuple(mv["to"]),
+        path=tuple(map(tuple, mv.get("path", ()))),
+        **keep,
+    )

@@ -21,8 +21,9 @@ def big_map(tmp_path, size=50, name="big"):
     for y in (size // 3, 2 * size // 3):  # two ragged walls with gaps, so there is something to walk round
         rows[y] = "#" * (size // 2 - 3) + "." * 6 + "#" * (size - size // 2 - 3)
     p = tmp_path / f"{name}.json"
-    p.write_text(json.dumps({"name": name, "rows": rows, "legend": {"#": {"name": "wall", "tags": ["wall"],
-                                                                       "blocks": True}}}))
+    p.write_text(
+        json.dumps({"name": name, "rows": rows, "legend": {"#": {"name": "wall", "tags": ["wall"], "blocks": True}}})
+    )
     return R.load_map(str(p))
 
 
@@ -33,7 +34,9 @@ def crowd(fight, n_people: int, n_wolves: int, grid: dict, rng: random.Random, t
         c = fresh(rng.choice(SHEETS))
         c["name"], c["side"], c["_id"] = f"P{i}", "red", f"p{i}"  # one sheet may be drawn twice: its own id
         people.append(fight.join(c))
-    wolves = spawn_creature(fight, "wolf", tmp_path / "den", [c["name"] for c in people], count=n_wolves) if n_wolves else []
+    wolves = (
+        spawn_creature(fight, "wolf", tmp_path / "den", [c["name"] for c in people], count=n_wolves) if n_wolves else []
+    )
     use_grid(fight, grid)
     for w in wolves:
         w["side"] = "blue"
@@ -56,10 +59,37 @@ def ai_turn(actor, chars, order, grid, rng, deep):
     assert ranked, f"{actor['name']} has no legal move"
     best = ranked[0]
     use_grid(actor.session, grid)
-    why = R.why_not(actor.session.state, R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), env=ENV))
+    why = R.why_not(
+        actor.session.state,
+        R.Command(
+            actor=actor,
+            action=best["action"],
+            target=best["target"],
+            object=ground_slot(actor.session, best["object"]),
+            others=chars,
+            compel_target=best["compel_target"],
+            to=best.get("to"),
+            env=ENV,
+        ),
+    )
     assert why is None, (actor["name"], best["action"]["id"], best.get("to"), why)  # legal as given
     use_grid(actor.session, grid)
-    ev = rec(actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng))
+    ev = rec(
+        actor.session.resolve(
+            R.Command(
+                actor=actor,
+                action=best["action"],
+                target=best["target"],
+                object=ground_slot(actor.session, best["object"]),
+                others=chars,
+                compel_target=best["compel_target"],
+                to=best.get("to"),
+                away=best.get("away"),
+                land=best.get("land"),
+            ),
+            rng,
+        )
+    )
     actor.session.cleanup()  # committed: the grapples it ends are the state's
     if ev.get("fled"):
         order.remove(actor)
@@ -71,7 +101,11 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
     """The AI plays every fighter for n_rounds; returns (turns as (name, move) records)."""
     rng = Dice(seed)
     chars[0].session.set_ground([])
-    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
+    order = sorted(
+        chars,
+        key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)),
+        reverse=True,
+    )
     log = []
     for _ in range(n_rounds):
         for actor in list(order):
@@ -87,8 +121,11 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
                         check_chars(chars, ev, grid)
                 continue
             before = R.position(actor)
-            near = any(R.cell_dist(R.position(o), before) <= R.speed(actor) + 1 for o in chars
-                       if o is not actor and R.on_grid(o) and not AI.allied(actor, o))
+            near = any(
+                R.cell_dist(R.position(o), before) <= R.speed(actor) + 1
+                for o in chars
+                if o is not actor and R.on_grid(o) and not AI.allied(actor, o)
+            )
             best, ev = ai_turn(actor, chars, order, grid, rng, deep)
             log.append((actor["name"], best["action"]["id"], bool(best.get("to")), near, bool(ev.get("moved"))))
             if check:
@@ -140,14 +177,22 @@ def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_
     assert R.steps_to(grid, (20, 10), (20, 4)) == 6 > R.speed(wolf) + 1  # no blow possible this turn
     assert R.st(wolf)["stamina"] == R.st(wolf)["max_stamina"]
     ranked = AI.suggest(wolf, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
-    march = next(r for r in ranked if r["action"]["id"] == "wait" and r["to"] is not None
-                 and any(lab.endswith("advancing on P0") for lab, _ in r["parts"]))
+    march = next(
+        r
+        for r in ranked
+        if r["action"]["id"] == "wait"
+        and r["to"] is not None
+        and any(lab.endswith("advancing on P0") for lab, _ in r["parts"])
+    )
     risk = [x for lab, x in march["parts"] if lab in (f"{AI.LATER}exposure", "terrain")]
     advancing = next(x for lab, x in march["parts"] if lab.endswith("advancing on P0"))
     assert sum(risk) < 0  # walking towards the pack is exposed ...
     assert advancing + sum(risk) >= AI.ADVANCE_FLOOR - 1e-9  # ... and still nets the floor
-    rest = {r["action"]["id"]: r["score"] for r in reversed(ranked)
-            if r["to"] is None and r["action"]["id"] in ("catch_breath", "guard", "wait")}
+    rest = {
+        r["action"]["id"]: r["score"]
+        for r in reversed(ranked)
+        if r["to"] is None and r["action"]["id"] in ("catch_breath", "guard", "wait")
+    }
     assert {"catch_breath", "guard", "wait"} <= set(rest)
     assert all(march["score"] > s for s in rest.values()), (march["score"], rest)
 
@@ -164,7 +209,8 @@ def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene
         a = AI.suggest(actor, chars, ENV, grid=grid, deep=deep, budget=AI.DUEL)
         b = AI.suggest(actor, chars, ENV, grid=grid, deep=deep, budget=AI.FIGHT)
         assert [(r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9)) for r in a] == [
-            (r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9)) for r in b]
+            (r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9)) for r in b
+        ]
 
 
 def melee(fight, tmp_path, n=24, seed=2, size=20):
@@ -198,8 +244,10 @@ class TestNeighbourhood:
         grid, chars = melee(fight, tmp_path)
         actor = chars[0]
         members, local, _, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
-        foes = sorted((c for c in chars if not AI.allied(actor, c)),
-                      key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))
+        foes = sorted(
+            (c for c in chars if not AI.allied(actor, c)),
+            key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]),
+        )
         assert all(c in members for c in foes[: AI.K_ENEMIES - 1])
         core = 2 * R.speed(actor) + 1
         assert all(c in local for c in chars if R.cell_dist(R.position(c), R.position(actor)) <= core)
@@ -253,11 +301,15 @@ class TestTheLookahead:
             return out
 
         monkeypatch.setattr(AI, "lookahead", recording)
-        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None))
+        ranked = AI.suggest(
+            actor, chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None)
+        )
         runs = {}
         for i, n in calls:
             runs[i] = runs.get(i, 0) + n
-        assert AI.SIM_RUNS in runs.values() and AI.RACE_RUNS in runs.values(), runs  # the leader ran 100, a worse one 20
+        assert AI.SIM_RUNS in runs.values() and AI.RACE_RUNS in runs.values(), (
+            runs
+        )  # the leader ran 100, a worse one 20
         assert runs[ranked[0]["_i"]] == AI.SIM_RUNS or any(r.get("tied") for r in ranked)
 
     def test_below_the_threshold_it_races_too(self, tmp_path, monkeypatch, fight):
@@ -267,14 +319,18 @@ class TestTheLookahead:
         calls = []
         real = AI.lookahead
         monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
-        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None))
+        AI.suggest(
+            chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0, max_units=None)
+        )
         assert AI.RACE_RUNS in calls  # a second stage
 
     def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path, fight):
         grid, chars = melee(fight, tmp_path, n=16)
         a = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
         b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
-        assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
+        assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [
+            (r["action"]["id"], r["to"], r["score"]) for r in b
+        ]
 
     def test_a_suggestion_over_the_work_limit_says_so_and_is_repeatable(self, tmp_path, fight):
         grid, chars = melee(fight, tmp_path, n=24)
@@ -282,7 +338,9 @@ class TestTheLookahead:
         a = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
         b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
         assert all(r.get("cut") for r in a) and "budget cut" in AI.explain(a[0])
-        assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
+        assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [
+            (r["action"]["id"], r["to"], r["score"]) for r in b
+        ]
         free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=None))
         assert not any(r.get("cut") for r in free) and "budget cut" not in AI.explain(free[0])
 
@@ -305,13 +363,23 @@ def test_a_compelled_fighter_can_always_go_after_who_they_are_compelled_to(tmp_p
     """The one they are forced to go after is a target however far down the list, so there is always a legal move."""
     grid, chars = melee(fight, tmp_path, n=24)
     actor = chars[0]
-    foes = sorted((c for c in chars if not AI.allied(actor, c)),
-                  key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))
+    foes = sorted(
+        (c for c in chars if not AI.allied(actor, c)),
+        key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]),
+    )
     far = foes[-1]
     R.st(actor)["conditions"]["compelled"] = 3
-    R.st(actor)["compelled"] = {"by": R.fid(far), "action": "goad", "name": "goad", "category": [],
-                                "actions": ["close_in"], "target": R.fid(far), "fallback": "free",
-                                "resist": {"stat": "NRV", "dc": 8}, "broken_by_damage": None}
+    R.st(actor)["compelled"] = {
+        "by": R.fid(far),
+        "action": "goad",
+        "name": "goad",
+        "category": [],
+        "actions": ["close_in"],
+        "target": R.fid(far),
+        "fallback": "free",
+        "resist": {"stat": "NRV", "dc": 8},
+        "broken_by_damage": None,
+    }
     members, *_ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
     assert far in members
     ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)

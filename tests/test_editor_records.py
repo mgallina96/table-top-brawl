@@ -51,10 +51,15 @@ def test_new_copy_delete_follow_the_highlight(data):
     async def test(app, pilot):
         assert app.target_kind() == "action"  # the start-up cursor is on an action
         wolf = owner(app, "creature", "Wolf")
-        for node, kind in ((app.groups["sheet"], "fighter"), (app.groups["creature"], "creature"),
-                           (app.creature_files[wolf.source.path], "creature"), (app.maps_node, "map"),
-                           (app.scenarios_node, "scenario"), (wolf.nodes["owner"], "creature"),
-                           (next(iter(wolf.nodes["owner"].children)), "action")):
+        for node, kind in (
+            (app.groups["sheet"], "fighter"),
+            (app.groups["creature"], "creature"),
+            (app.creature_files[wolf.source.path], "creature"),
+            (app.maps_node, "map"),
+            (app.scenarios_node, "scenario"),
+            (wolf.nodes["owner"], "creature"),
+            (next(iter(wolf.nodes["owner"].children)), "action"),
+        ):
             await tree_to(app, pilot, node)
             await until(pilot, lambda: app.target_kind() == kind, what=f"{kind} for {node.label}")
         app.select_char(owner(app, "sheet", "Pete Rammer"))
@@ -217,8 +222,13 @@ def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
 
     drive(editor_app(data), test)
     saved = json.loads((data / "common_creatures" / "vermin.json").read_text(encoding="utf-8"))
-    tpl = {"id": "rat_king", "name": "Rat king", "creature_type": "beast", "stats": {s: 5 for s in R.STATS},
-           "actions": []}
+    tpl = {
+        "id": "rat_king",
+        "name": "Rat king",
+        "creature_type": "beast",
+        "stats": {s: 5 for s in R.STATS},
+        "actions": [],
+    }
     assert saved == {"creatures": [tpl]} and R.check_creature(tpl) is None
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", data / "common_creatures")
     R.reload_library()
@@ -250,10 +260,17 @@ def test_duplicate_a_creature(data):
 
 def test_a_sheet_deleted_on_save(data):
     pete_file = data / "fighters" / "pete_rammer.json"
-    (data / "scenarios" / "pete.json").write_text(json.dumps({
-        "name": "Pete's Night", "map": "arena.json",
-        "fighters": [{"sheet": "fighters/pete_rammer.json", "at": [2, 2]}, {"creature": "wolf", "at": [6, 6]}],
-        "slots": [{"label": "You", "at": [4, 4]}]}), encoding="utf-8")
+    (data / "scenarios" / "pete.json").write_text(
+        json.dumps(
+            {
+                "name": "Pete's Night",
+                "map": "arena.json",
+                "fighters": [{"sheet": "fighters/pete_rammer.json", "at": [2, 2]}, {"creature": "wolf", "at": [6, 6]}],
+                "slots": [{"label": "You", "at": [4, 4]}],
+            }
+        ),
+        encoding="utf-8",
+    )
 
     async def test(app, pilot):
         pete = owner(app, "sheet", "Pete Rammer")
@@ -572,8 +589,9 @@ def test_a_taken_object_name_refused(data):
 
 def test_duplicate_and_delete_objects(data):
     extra = data / "objects" / "extra.json"
-    extra.write_text(json.dumps({"objects": [{"name": "rubber duck", "tags": ["light", "throwable"]}]}),
-                     encoding="utf-8")
+    extra.write_text(
+        json.dumps({"objects": [{"name": "rubber duck", "tags": ["light", "throwable"]}]}), encoding="utf-8"
+    )
 
     async def test(app, pilot):
         group = app.groups["object"]
@@ -696,7 +714,8 @@ def test_export_a_fighter(data, monkeypatch):
     drive(editor_app(data), test)
     sheet = data / "fighters" / "pete_rammer.json"
     assert json.loads((out / "pete_rammer.json").read_text(encoding="utf-8")) == json.loads(
-        sheet.read_text(encoding="utf-8"))
+        sheet.read_text(encoding="utf-8")
+    )
     assert (out / "pete_rammer.json").read_bytes() == sheet.read_bytes()  # its own layout and newline
     second = json.loads((out / "pete_rammer_2.json").read_text(encoding="utf-8"))
     assert second["initiative"] == json.loads(sheet.read_text(encoding="utf-8"))["initiative"] + 1
@@ -734,7 +753,9 @@ def test_a_creature_does_not_export(data, monkeypatch):
         await press(pilot, "ctrl+e")
         await settled(pilot)
         assert not isinstance(app.screen, EH.AskScreen)
-        assert any("Only fighters, maps, scenarios, tournaments, campaigns, worlds and tilesets export" in m for m in seen)
+        assert any(
+            "Only fighters, maps, scenarios, tournaments, campaigns, worlds and tilesets export" in m for m in seen
+        )
 
     drive(editor_app(data), test)
     assert not (data / "exports").exists()
@@ -780,7 +801,14 @@ def test_a_weight_of_its_own(data):
         await until(pilot, lambda: doc.obj.get("weight") == 4)
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty
-        assert next(o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "iron pipe")["weight"] == 4
+        assert (
+            next(
+                o
+                for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
+                if o["name"] == "iron pipe"
+            )["weight"]
+            == 4
+        )
         row.query_one(Input).value = ""
         await until(pilot, lambda: "weight" not in doc.obj)
         assert row.query_one(Input).placeholder == "5"
@@ -788,7 +816,9 @@ def test_a_weight_of_its_own(data):
         assert not doc.source.dirty
 
     drive(editor_app(data), test)
-    pipe = next(o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "iron pipe")
+    pipe = next(
+        o for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"] if o["name"] == "iron pipe"
+    )
     assert "weight" not in pipe
 
 

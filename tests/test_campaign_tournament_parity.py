@@ -129,7 +129,7 @@ def cup_after_first(folder, path=CUP, *, seed=7) -> T.TournamentState:
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 def test_the_bracket_at_three_sizes(tmp_path, size):
-    """"The bracket at three sizes": the Back Alley Cup after its first match."""
+    """ "The bracket at three sizes": the Back Alley Cup after its first match."""
     want = textual(FT.TournamentApp(cup_after_first(tmp_path / "a"), countdown=3600), size)
     got = web(One(PT.Bracket(cup_after_first(tmp_path / "b"), countdown=3600)), size)
     same_screen(want, got)
@@ -152,10 +152,16 @@ def test_the_bracket_with_its_countdown(tmp_path):
 
 def test_the_round_robin_and_its_second_matchday(tmp_path):
     """The Round Robin Cup's table and its matchday 2 (`right`)."""
-    want = textual(FT.TournamentApp(T.TournamentState.start(tmp_path / "a", T.load_tournament(ROBIN), seed=7),
-                                    countdown=3600), (160, 45), ("right",))
-    got = web(One(PT.Bracket(T.TournamentState.start(tmp_path / "b", T.load_tournament(ROBIN), seed=7),
-                             countdown=3600)), (160, 45), ("right",))
+    want = textual(
+        FT.TournamentApp(T.TournamentState.start(tmp_path / "a", T.load_tournament(ROBIN), seed=7), countdown=3600),
+        (160, 45),
+        ("right",),
+    )
+    got = web(
+        One(PT.Bracket(T.TournamentState.start(tmp_path / "b", T.load_tournament(ROBIN), seed=7), countdown=3600)),
+        (160, 45),
+        ("right",),
+    )
     same_screen(want, got)
 
 
@@ -164,18 +170,24 @@ def big_cup(tmp_path) -> str:
     sheets = ["aida_grassi", "zoie_ross", "pete_rammer", "lola_corredor", "luz_avalos"]
     people = [{"sheet": f"fighters/{s}.json"} for s in sheets] + [{"creature": "wolf"}] * 27
     path = tmp_path / "big_cup.json"
-    path.write_text(json.dumps({"name": "Big Cup", "seed": 3, "participants": people,
-                                "rounds": ["tournament_duel"] * 5}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"name": "Big Cup", "seed": 3, "participants": people, "rounds": ["tournament_duel"] * 5}),
+        encoding="utf-8",
+    )
     return str(path)
 
 
 def test_a_bracket_wider_than_its_pane(tmp_path):
-    """"A bracket wider than its pane": five stages at 100x30, the row cut at the pane's border."""
+    """ "A bracket wider than its pane": five stages at 100x30, the row cut at the pane's border."""
     cup = big_cup(tmp_path)
-    want = textual(FT.TournamentApp(T.TournamentState.start(tmp_path / "a", T.load_tournament(cup), seed=3),
-                                    countdown=3600), (100, 30))
-    got = web(One(PT.Bracket(T.TournamentState.start(tmp_path / "b", T.load_tournament(cup), seed=3),
-                             countdown=3600)), (100, 30))
+    want = textual(
+        FT.TournamentApp(T.TournamentState.start(tmp_path / "a", T.load_tournament(cup), seed=3), countdown=3600),
+        (100, 30),
+    )
+    got = web(
+        One(PT.Bracket(T.TournamentState.start(tmp_path / "b", T.load_tournament(cup), seed=3), countdown=3600)),
+        (100, 30),
+    )
     same_screen(want, got)
 
 
@@ -208,7 +220,7 @@ def night_state(folder, *, dead: bool = False, ending: bool = False) -> C.Campai
 
 @pytest.mark.parametrize("case", ["dead", "ending"])
 def test_the_campaign_screen(tmp_path, case):
-    """"The dead struck through" (Wolf dead after the first step), and the screen after the ending."""
+    """ "The dead struck through" (Wolf dead after the first step), and the screen after the ending."""
     kw = {"dead": True} if case == "dead" else {"ending": True}
     want = textual(FC.CampaignApp(night_state(tmp_path / "a", **kw), tiles="dark"), (160, 45))
     camp = PC.Campaign(night_state(tmp_path / "b", **kw), tiles="dark")
@@ -223,8 +235,21 @@ def test_the_campaign_screen(tmp_path, case):
 
 
 def args(tmp_path, n: int):
-    return F.parser().parse_args(["--logs", str(tmp_path / f"logs{n}"), "--delay", "0", "--motion", "off",
-                                  "--callouts", "off", "--auto-place", "--seed", "3"])
+    return F.parser().parse_args(
+        [
+            "--logs",
+            str(tmp_path / f"logs{n}"),
+            "--delay",
+            "0",
+            "--motion",
+            "off",
+            "--callouts",
+            "off",
+            "--auto-place",
+            "--seed",
+            "3",
+        ]
+    )
 
 
 def match_of(tmp_path, n: int) -> PT.MatchFight:

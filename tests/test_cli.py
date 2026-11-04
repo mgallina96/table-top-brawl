@@ -12,6 +12,7 @@ from conftest import arrange, saved_grapples, saved_status
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
+
 def run(capsys, *argv):
     code = R.main([str(x) for x in argv])
     return code, json.loads(capsys.readouterr().out)
@@ -67,9 +68,11 @@ class TestAct:
         a, b = files
         before = snapshot(a, b)
         code, out = run(capsys, "act", a, "close_in", b, "--then", "3,5")
-        assert code == 1 and out == {"error": "action not allowed",
-                                     "reason": "close_in carries the whole move: no move after it",
-                                     "action": "close_in"}
+        assert code == 1 and out == {
+            "error": "action not allowed",
+            "reason": "close_in carries the whole move: no move after it",
+            "action": "close_in",
+        }
         assert snapshot(a, b) == before
 
     def test_then_dropped_after_a_missed_shove(self, capsys, files):
@@ -106,9 +109,7 @@ class TestAct:
         before_b = b.read_bytes()
         code, ev = run(capsys, "act", a, "guard")
         assert code == 0 and ev["target"] is None
-        assert saved_status(a)["conditions"] == {
-            "guarding": None
-        }
+        assert saved_status(a)["conditions"] == {"guarding": None}
         assert b.read_bytes() == before_b
 
     def test_self_action_with_defender_ignores_it(self, capsys, files):
@@ -122,10 +123,7 @@ class TestAct:
         code, ev = run(capsys, "act", a, "pick_up", "--object", obj)
         assert code == 0 and ev["object"] == "beer bottle"
         held = saved_status(a)["holding"]
-        assert held == {
-            "name": "beer bottle",
-            "tags": ["light", "swingable", "throwable", "breakable"],
-        }
+        assert held == {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
 
     def test_pick_up_without_object_blocked(self, capsys, files):
         a, _ = files
@@ -136,10 +134,7 @@ class TestAct:
         a, b = files
         run(capsys, "range", a, b, "striking")
         assert run(capsys, "act", a, "throw_dirt", b, "--dry-run")[0] == 1
-        assert (
-            run(capsys, "act", a, "throw_dirt", b, "--env", "wall,blinding", "--dry-run")[0]
-            == 0
-        )
+        assert run(capsys, "act", a, "throw_dirt", b, "--env", "wall,blinding", "--dry-run")[0] == 0
 
     def test_same_character(self, capsys, files):
         a, _ = files
@@ -209,9 +204,7 @@ class TestOtherCommands:
             assert state["fighters"][p.stem] == d["starting_status"]
 
     def test_initiative(self, capsys, files, make_char, tmp_path):
-        make_char(
-            "C", stats={"AGI": 9, "WIT": 9}
-        )  # no "initiative" field: (2*9+9)//3 = 9
+        make_char("C", stats={"AGI": 9, "WIT": 9})  # no "initiative" field: (2*9+9)//3 = 9
         c = tmp_path / "C.json"
         a, b = files
         code, out = run(capsys, "initiative", a, b, c, "--seed", 5)
@@ -245,7 +238,9 @@ class TestOtherCommands:
         fight.save()
         code, out = run(capsys, "status", pa, pb)
         assert code == 0
-        assert out["B"]["pinned_by"] == "A" and out["B"]["range"] == {"A": "clinch"} and "pinned" in out["B"]["conditions"]
+        assert (
+            out["B"]["pinned_by"] == "A" and out["B"]["range"] == {"A": "clinch"} and "pinned" in out["B"]["conditions"]
+        )
         assert out["B"]["hold"] == {"by": "A", "progress": 1, "locked": False}
         assert out["A"]["pinned_by"] is None and out["A"]["hold"] is None and out["A"]["range"] == {"B": "clinch"}
         assert not set(saved_status(pb)) & set(R.LEGACY_GRAPPLE_KEYS)
@@ -277,8 +272,10 @@ class TestOtherCommands:
         before = snapshot(*trio)
         assert R.main(["--map", WAREHOUSE, "status", *map(str, trio), "--prose"]) == 0
         line = capsys.readouterr().out.strip()
-        assert line == ("Marco is by the loading door, close to Dario; Dario is by the loading door, close to Marco; "
-                        "Lucia is near a pillar.")
+        assert line == (
+            "Marco is by the loading door, close to Dario; Dario is by the loading door, close to Marco; "
+            "Lucia is near a pillar."
+        )
         assert snapshot(*trio) == before  # writes nothing
 
     def test_status_prose_around_one_fighter(self, capsys, trio):
@@ -290,6 +287,7 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "status", a, b, "--prose", "--actor", "Nobody")
         assert code == 1 and out == {"error": "unknown actor", "name": "Nobody"}
+
     def test_status_and_reset_of_the_dead(self, capsys, files, fight):
         """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
         pa, pb = files
@@ -311,17 +309,7 @@ class TestOtherCommands:
         pool = tmp_path / "pool.json"
         pool.write_text(
             json.dumps(
-                {
-                    "actions": [
-                        {
-                            "id": "only",
-                            "name": "only",
-                            "category": "recovery",
-                            "target": "self",
-                            "cost": 0,
-                        }
-                    ]
-                }
+                {"actions": [{"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}]}
             )
         )
         _, out = run(capsys, "--common", pool, "options", a, b)
@@ -333,11 +321,7 @@ class TestOtherCommands:
         pool = tmp_path / "pool.json"
         pool.write_text(
             json.dumps(
-                {
-                    "actions": [
-                        {"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}
-                    ]
-                }
+                {"actions": [{"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}]}
             )
         )
         _, out = run(capsys, "--common", pool, "options", a)

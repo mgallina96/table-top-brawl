@@ -154,7 +154,8 @@ def test_lets_see_and_haggle(monkeypatch, tmp_path):
         shown["again"] = str(app.screen.query_one("#trademsg").render())
         await press(pilot, "b")
         app.screen.query_one("#traderight").highlighted = next(
-            i for i, t in enumerate(right_column(app)) if t.startswith("painkillers"))
+            i for i, t in enumerate(right_column(app)) if t.startswith("painkillers")
+        )
         await press(pilot, "left", "enter")
         await until(pilot, lambda: not isinstance(app.screen, Trade))
         shown["money"] = R.money_carried(R.st(app.by_id(AIDA)))

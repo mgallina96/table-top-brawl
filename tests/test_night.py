@@ -33,8 +33,14 @@ from test_roam import world_file as county_file
 
 ZOIE = {"sheet": "fighters/zoie_ross.json"}
 AIDA = "aida_grassi"
-REGULAR = {"id": "regular", "sheet": "fighters/zoya_mitchell.json", "at": [20, 2], "side": "tavern",
-           "attitude": "passive", "night": "absent"}
+REGULAR = {
+    "id": "regular",
+    "sheet": "fighters/zoya_mitchell.json",
+    "at": [20, 2],
+    "side": "tavern",
+    "attitude": "passive",
+    "night": "absent",
+}
 
 
 def fix(chron: W.Chronicle, **changes) -> None:
@@ -107,8 +113,12 @@ def test_brighter_than_day(tmp_path):
 
 
 def test_city_brighter_than_day_named(tmp_path):
-    data = {"name": "City", "party": {"size": 1}, "start": {"map": "city", "at": [4, 6]},
-            "maps": [{"id": "city", "map": "Ashford Town", "turn": 1, "sight": 2, "night_sight": 3}]}
+    data = {
+        "name": "City",
+        "party": {"size": 1},
+        "start": {"map": "city", "at": [4, 6]},
+        "maps": [{"id": "city", "map": "Ashford Town", "turn": 1, "sight": 2, "night_sight": 3}],
+    }
     path = write(tmp_path / "worlds" / "city.json", data)
     errors, _ = B.world_lint(data, path)
     assert errors == ["maps: city: night_sight 3 is above sight 2"]
@@ -171,8 +181,15 @@ def test_the_region_keeps_its_sight(tmp_path):
         "party": {"size": 1},
         "start": {"map": "town", "at": [4, 6]},
         "maps": [
-            {"id": "town", "map": "Ashford Town", "turn": 1, "sight": 2, "entries": [
-                {"id": "out", "name": "Out", "zone": [4, 6, 4, 6], "to": {"map": "region"}, "arrive": [7, 4]}]},
+            {
+                "id": "town",
+                "map": "Ashford Town",
+                "turn": 1,
+                "sight": 2,
+                "entries": [
+                    {"id": "out", "name": "Out", "zone": [4, 6, 4, 6], "to": {"map": "region"}, "arrive": [7, 4]}
+                ],
+            },
             {"id": "region", "map": "Ashford Region", "turn": 14, "sight": 3},
         ],
     }
@@ -300,9 +317,12 @@ def test_an_npc_gone_home_is_no_fate(tmp_path):
     assert "vince" not in refs
     statuses = {n: chron.fresh(n) for n in chron.state["current"]["fighters"]}
     here = chron.npcs_here(refs)
-    chron.peace_do(W.LEAVE_PLACE, statuses=statuses,
-                   facts=PC.facts(session.state, NP.without(refs, here), [], chron.living()),
-                   npcs=chron.npc_facts(session.state, refs, [], chron.living()))
+    chron.peace_do(
+        W.LEAVE_PLACE,
+        statuses=statuses,
+        facts=PC.facts(session.state, NP.without(refs, here), [], chron.living()),
+        npcs=chron.npc_facts(session.state, refs, [], chron.living()),
+    )
     assert NP.fate(chron.state, "vince") is None
 
 
