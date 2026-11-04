@@ -160,6 +160,16 @@ into a pytest selection, and with `--run` SHALL run it with `-n auto --dist work
 Paths under `data/`, `docs/`, `openspec/` and `.claude/` SHALL add nothing beyond the core. The rules SHALL live in one
 table in `tests/select.py`, and `tests/test_select.py` SHALL check them.
 
+A change's selection SHALL run within a budget of five minutes of wall clock (`BUDGET_S`, 300 s) on the development
+machine: `--run` SHALL time the run, print the 15 slowest tests, and exit with 3 when the tests passed but the run took
+longer (a failed run keeps pytest's status). A selection over the budget is fixed by selecting better or making tests
+faster, never by raising the budget.
+
+#### Scenario: Over the budget
+
+- **WHEN** the selection's tests all pass and the run takes 301 seconds
+- **THEN** `tests/select.py --run` prints that the budget was exceeded and exits with 3
+
 #### Scenario: A data-only change
 
 - **WHEN** the changed paths are `data/scenarios/death_match_copy.json` and `data/fighters/aida_grassi.json`

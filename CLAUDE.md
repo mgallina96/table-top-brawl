@@ -98,6 +98,10 @@ Every flag of every command is in `docs/manual/command-line.md`.
 - Personal project: fast iterations and short lead times beat caution; if a bug happens, fix it. The gate is the
   tests of the touched areas (`tests/select.py --run`): no `--full` runs, no rerun after a rebase unless chasing a
   failure. If you change behaviour outside an OpenSpec change, update the matching spec too.
+- **The test budget: five minutes.** A change's selection (`tests/select.py --run`) must finish in 5 minutes of wall
+  clock; over it, the run exits 3 even when green, and the change isn't done. Fix it by selecting better (`RULES`) or
+  by making the slow tests faster or smarter (the run prints the 15 slowest), never by raising `BUDGET_S`. The
+  whole suite should stay near 10 minutes however big the project gets.
 
 ## Development workflow
 

@@ -15,6 +15,15 @@ What each test file covers is in its docstring.
   `uv run python tests/select.py --run` runs the core plus the UI groups the branch's changed paths can affect;
   `RULES` in `tests/select.py` is the one table (a `src/` path no rule matches adds both groups, anything else adds
   nothing; `tests/test_select.py` checks it). A new module under `src/` needs a rule if it should not trigger both.
+- **The budget** (the user, 2026-11-04): a change's selection finishes in five minutes of wall clock on the
+  development machine (`BUDGET_S` in `tests/select.py`); the whole suite stays near ten minutes however big the
+  project grows, since a slower loop costs more than the bugs it catches. `--run` prints the 15 slowest tests and the
+  time against the budget, and exits 3 when the tests passed over it. Over budget, in this order: select better (a
+  path that pulls in a whole UI group it can't affect gets a narrower rule), then make the slow tests cheaper: the
+  presenter harness instead of a Textual app, one shared setup (a module-scoped fixture, a fight folder copied rather
+  than played to its state) instead of one per test, a parametrised table instead of a test per case, the property
+  checked once rather than at every size or seed, an expensive exhaustive check marked `slow`. Never raise
+  `BUDGET_S`, and don't drop a test that covers a spec scenario to get under it.
 - **Full**: `uv run pytest -n auto --dist worksteal --full` (about 2600 tests, 3 minutes): the `slow` tests and every
   item of the editor's browse tests (without `--full`, `conftest.sample()` keeps the first of each key plus the first
   and last). Not a gate: the nightly run and the `full-tests` label use it; run it by hand only when chasing a failure.

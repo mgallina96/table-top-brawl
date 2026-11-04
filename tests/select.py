@@ -8,6 +8,10 @@
 The core is every test that is neither `tui_editor`, `tui_fight` nor `slow` (the markers are in pyproject.toml). A
 selection never includes `slow`: only the full runs do (`pytest --full`, no `-m`: nightly, on dispatch, and on a PR
 labelled `full-tests`). The rules are one table, RULES, checked by tests/test_select.py.
+
+The budget: a change's selection runs in BUDGET_S (five minutes) of wall clock on this machine. `--run` times it,
+prints the slowest tests (`--durations`), and fails a run that passed but took longer (exit OVER_BUDGET): select
+better (RULES) or make the tests faster, don't raise the budget.
 """
 
 import os
@@ -34,6 +38,7 @@ elif __name__ == "__main__":  # a script: keep tests/ off the path before anythi
 import argparse
 import shlex
 import subprocess
+import time
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 
@@ -42,6 +47,9 @@ GROUPS = (EDITOR, FIGHT)
 BOTH = frozenset(GROUPS)
 CORE = "not tui_editor and not tui_fight and not slow"
 RUNNER = ["-n", "auto", "--dist", "worksteal"]
+BUDGET_S = 300  # a change's selection, wall clock (the project rule: five minutes, whatever the project's size)
+OVER_BUDGET = 3  # the exit status of a run that passed but took longer than BUDGET_S
+DURATIONS = "--durations=15"  # the slowest tests, printed by every --run
 
 # (glob, groups): every rule a path matches adds its groups. Globs are fnmatch on POSIX paths from the project root
 # (`*` crosses folders). A path under src/ that no rule matches adds both groups (the safe default); any other
@@ -226,7 +234,22 @@ def main(argv: list[str] | None = None) -> int:
     print("pytest " + shlex.join(cmd), flush=True)
     if not args.run:
         return 0
-    return subprocess.call([sys.executable, "-m", "pytest", *cmd])
+    start = time.monotonic()
+    status = subprocess.call([sys.executable, "-m", "pytest", *cmd, DURATIONS])
+    return budget(status, time.monotonic() - start)
+
+
+def budget(status: int, seconds: float) -> int:
+    """Say how the run's wall clock compares with BUDGET_S; a passed run over it gives OVER_BUDGET."""
+    minutes = f"{seconds / 60:.1f} min"
+    if seconds <= BUDGET_S:
+        print(f"test budget: {minutes} of {BUDGET_S // 60} min")
+        return status
+    print(
+        f"test budget EXCEEDED: {minutes}, over the {BUDGET_S // 60} min budget. Select better (RULES in"
+        " tests/select.py) or make the slowest tests above faster; don't raise the budget."
+    )
+    return OVER_BUDGET if status == 0 else status
 
 
 if __name__ == "__main__":

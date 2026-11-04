@@ -181,7 +181,16 @@ def test_run_hands_the_selection_to_pytest(monkeypatch):
     calls = []
     monkeypatch.setattr(S.subprocess, "call", lambda cmd: calls.append(cmd) or 0)
     assert S.main(["--paths", "docs/a.md", "--run", "--full", "-x"]) == 0
-    assert calls == [[sys.executable, "-m", "pytest", "-n", "auto", "--dist", "worksteal", "-m", CORE, "--full", "-x"]]
+    assert calls == [[sys.executable, "-m", "pytest", "-n", "auto", "--dist", "worksteal", "-m", CORE, "--full", "-x",
+                      "--durations=15"]]
+
+
+def test_a_run_over_the_budget_fails(capsys):
+    assert S.budget(0, 120) == 0
+    assert "2.0 min of 5 min" in capsys.readouterr().out
+    assert S.budget(0, S.BUDGET_S + 1) == S.OVER_BUDGET
+    assert "EXCEEDED" in capsys.readouterr().out
+    assert S.budget(1, S.BUDGET_S + 1) == 1  # a failed run keeps its own status
 
 
 def test_the_script_runs_and_keeps_the_real_select():

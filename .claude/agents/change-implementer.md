@@ -87,6 +87,9 @@ Then run the selection for the branch's diff until it passes:
 uv run python tests/select.py --run            # the core, plus the UI groups the changed paths can affect
 ```
 
+The run must also fit the test budget: five minutes of wall clock (`docs/dev/testing.md`, "The budget"). Over it,
+`--run` exits 3 even when every test passed, and the change isn't done: narrow `RULES` or speed up the slowest tests
+it prints, never raise `BUDGET_S`, and say in the report how long the final run took.
 `tests/select.py` (no `--run`) prints what it would run. No `--full` run, and no rerun after a rebase, unless you are
 chasing a specific failure. Don't weaken a test to get green: a test may change only when the spec changed the
 behaviour it checks. A flaky fight-screen test is fixed or skipped when it fails; don't loop on it.

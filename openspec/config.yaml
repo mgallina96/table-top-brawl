@@ -32,6 +32,11 @@ context: |
     data/ (paths.SHIPPED), and only for validity: loads, lint errors, the skill mirror, actions usable, smoke fights.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
+  - The test budget: a change's selection (`tests/select.py --run`) finishes in five minutes of wall clock (over it,
+    the run exits 3 even when green and the change isn't done); the whole suite stays near ten minutes whatever the
+    project's size. Over budget, select better (RULES in tests/select.py) or make the slowest tests faster or smarter
+    (cheaper fixtures, the harness instead of an app, fewer redundant cases); never raise BUDGET_S. A change that adds
+    tests pays for their time inside the budget.
   - The gate is the tests of the touched areas, `uv run python tests/select.py --run`: no `--full` runs and no rerun
     after a rebase unless chasing a specific failure (the nightly run and the PR's full-tests label cover the rest).
     Tests follow the spec scenarios (every Scenario of an ADDED or MODIFIED requirement gets a test); there is no
