@@ -1,13 +1,13 @@
 ## 0. Before starting
 
-- [ ] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor, the world placer),
+- [x] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor, the world placer),
   `src/fights/present/editor/` as waves 6 and 7a left it (the map and tileset areas, `paint_text()`, the kit's
   `Map` `bindings` and `fit`, `Input`'s options, the option's tooltip, `Sized`, `scroll_to()`), the `Native` slot and
   the hooks in `src/fights/editor.py`, and the ten native modules of `src/fights/ui/editor/` (`scenarios.py`,
   `scenario_rating.py`, `tournaments.py`, `campaigns.py`, `worlds.py`, `world_placer.py`, `world_groups.py`,
   `world_arcs.py`, `npcs.py`, `mappick.py`) with `FittedMap` in `maps.py`; check which of `ScenarioDoc`,
   `TournamentDoc`, `CampaignDoc`, `WorldDoc` wave 6 already moved, and whether `web-world` is in (task 7.3)
-- [ ] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), check that they
+- [x] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), check that they
   are the 119 of `web-editor-maps`' design.md table (its "Wave 7b" column) beside the adapter's and `test_select.py`'s,
   and keep the list in `.scratch/web-editor-scenarios/`
 
@@ -15,7 +15,7 @@
 
 - [ ] 1.1 `fights.present.kit`: `CodeEditor`'s `soft_wrap`; `Native` removed
 - [ ] 1.2 The adapter: a soft-wrapped `TextArea`; `Native` and the form registry removed
-- [ ] 1.3 The renderer: the protocol's code region with `wrap` (one minor version up), the client's CodeMirror
+- [x] 1.3 The renderer: the protocol's code region with `wrap` (one minor version up), the client's CodeMirror
   `lineWrapping`; rebuild and commit the bundle
 - [ ] 1.4 Tests, one per scenario: a wrapping briefing in Textual, no native slot, a wrapping region (`web`,
   Chromium); the kept ones (a pane's title, a map in Textual, an input's options in Textual, an edit reaches the
@@ -33,15 +33,15 @@
 
 ## 3. Scenarios on the presenter
 
-- [ ] 3.1 The scenario area: the fields, the briefing (`CodeEditor` with `soft_wrap`), the status line, the placer (a
+- [x] 3.1 The scenario area: the fields, the briefing (`CodeEditor` with `soft_wrap`), the status line, the placer (a
   `Map` with the placer's bindings, `drags` while zoning, `z` / `y` / `x` by two corners or a drag), the entry list,
   the entry's, objective's and wave's fields (the sides with `suggestions`, an objective's `who` as a
   `SelectionList`), the body beside or above the list from `Sized` (`fit_scenario_body()`'s rule), undo and redo
-- [ ] 3.2 The rating: a context timer of `DELAY`, a worker with progress, the cache, `gen`; `render_difficulty()` in
+- [x] 3.2 The rating: a context timer of `DELAY`, a worker with progress, the cache, `gen`; `render_difficulty()` in
   the right column
-- [ ] 3.3 The pickers (`PickScreen`, `PresetPickScreen`, `ObjectPickScreen`) on wave 6's pick presenter; the New
+- [x] 3.3 The pickers (`PickScreen`, `PresetPickScreen`, `ObjectPickScreen`) on wave 6's pick presenter; the New
   scenario dialog; New, Copy, Delete, Export, Apply JSON of a scenario
-- [ ] 3.4 Tests, one per scenario: a slot added, a zone by a drag, a side suggested, the briefing wraps (`web`), rated
+- [x] 3.4 Tests, one per scenario: a slot added, a zone by a drag, a side suggested, the briefing wraps (`web`), rated
   for two, an edit while rating, a new scenario, a scenario deleted
 
 ## 4. Tournaments, campaigns, worlds and the map picker on the presenter
@@ -111,7 +111,7 @@
   campaign and world forms the requirement lists, and every cell at 200×50 of those forms, a picker with a dimmed
   option, the map picker in zone mode with an anchor and the scenario with its difficulty fixed; tests, one per
   scenario: the scenario beside or above; Night Alley cell for cell and the tileset at three sizes still pass
-- [ ] 8.2 The browser smoke test (`web`): the placer in Chromium
+- [x] 8.2 The browser smoke test (`web`): the placer in Chromium
 - [ ] 8.3 `tests/bench_ui.py --editor`: the placer's rows (the placer's cursor, opening Ashford), Textual against the
   web, median and p95 beside the budget; test: the placer's rows; the numbers in the roadmap's wave 7b notes
 - [ ] 8.4 The side-by-side page of the six scenario and world shots (`scenario-placer`, `scenario-objectives`,

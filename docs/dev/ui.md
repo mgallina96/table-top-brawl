@@ -132,7 +132,11 @@ A **panel** is a focusable widget that is more than one control; the controls (`
   `TilesetFormView` over the areas: `painter()`, `panel()`, `level_bar()`, `select_map()`, `tile_list`); the drawing
   tileset and the map and tileset lints are the model's (`drawing_tileset()`, `map_problems()`,
   `tileset_problems()`: `blocking_errors()` needs no hook for them). `tests/editor_harness.py`'s `HarnessEditor`
-  borrows the same views for the record half's and the map side's tests on the harness. `ui/editor/maps.py` keeps
+  borrows the same views for the record half's and the map side's tests on the harness. In the web host and the
+  harness the scenario form is the presenter's too (`web-editor-scenarios` part 1: `ScenarioArea` in
+  `fights.present.editor.scnform`, the placer an area over `MapState`, its model `fights.present.editor.scenarios`,
+  which the native `ScenarioForm` and `ScenarioRating` now call for their words, entries, placer layers, lint,
+  summary and difficulty); the Textual editor keeps its native form until part 2. `ui/editor/maps.py` keeps
   `FittedMap` (the native placers' widget) and two helpers, `legend.py`, `tiles.py` and `layers.py` only
   re-export. The old record-half widgets (the record forms and their logic, the
   right column, the tree pane, the middle column, the object form) are gone; `ui/editor/records.py`, `objects.py` and `tree.py` keep only the

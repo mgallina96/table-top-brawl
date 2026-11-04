@@ -494,6 +494,11 @@ click paint; `r`, `o`, `-` fill, outline and draw a line; `e` takes a glyph; the
 palette and the legend panel with its legend dialog (`more…`), the layer and level bars, ctrl+z and ctrl+y, and New,
 Copy, Delete and Export of a map. So are tilesets: the tileset's fields and preview, the tile list with `+ tile`,
 copy, rename and x, the tile's fields with their swatches, the default and object rules and the colours, ctrl+z and
-ctrl+y, and New, Copy, Delete and Export of a tileset. Scenarios, tournaments, campaigns and worlds are listed in the
-tree but open nothing yet: the form says they aren't in the web version ("Scenarios aren't in the web version yet: run `uv
-run editor` for them"), and so do New, Copy, Delete and Export on them and `--open`.
+ctrl+y, and New, Copy, Delete and Export of a tileset. So are scenarios: the name, tags, map and "rate for" fields, the
+briefing (its lines wrap as in the terminal), the status line, the placer with its keys, clicks and drags (`f`, `s`,
+`o`, `w` add, Enter or a click moves the selected entry, `z`, `y` and `x` mark a zone by two corners or by dragging
+from one to the other, `Y`, `X`, `c`, Delete, `v`, `<` and `>`), the entry list and the selected entry's,
+objective's or wave's fields (the side fields suggest the scenario's sides), the difficulty in the right column,
+ctrl+z and ctrl+y, and New, Copy, Delete and Export of a scenario. Tournaments, campaigns and worlds are listed in the
+tree but open nothing yet: the form says they aren't in the web version ("Tournaments aren't in the web version yet:
+run `uv run editor` for them"), and so do New, Copy, Delete and Export on them and `--open`.

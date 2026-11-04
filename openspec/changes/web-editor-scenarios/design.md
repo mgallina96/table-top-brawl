@@ -161,3 +161,39 @@ Written into the spec as defaults, for the user to confirm:
 
 - The briefing: CodeMirror with line wrapping (written, one code editor for both text areas), or the server drawing
   the briefing as cells and taking keys like an `Input`.
+
+## What changed in practice
+
+First pass (2026-11-04, part 1 of N; merged as `web-editor-scenarios` part 1):
+
+- **Done:** section 1 but `Native`'s removal (`CodeEditor`'s `soft_wrap`: the adapter's `TextArea(soft_wrap=...)`,
+  the code region's `wrap`, protocol 1.4, the client's CodeMirror `lineWrapping` with `white-space: break-spaces`,
+  the bundle rebuilt; `tests/test_kit_scenarios.py`), the scenario half of sections 2, 3, 7 and 8: the scenario
+  form's model (`fights.present.editor.scenarios`: every module-level name of `ui/editor/scenarios.py` and
+  `scenario_rating.py`, re-exported there, and the entries, the placer's layers, the lint, the summary and the
+  difficulty's work on the model; the native `ScenarioForm` and `ScenarioRating` call them, so the two front ends
+  share one logic), `placer_text()`, the scenario form on the presenter (`fights.present.editor.scnform.ScenarioArea`:
+  the fields, the briefing, the status line, the placer with its keys, a zone by two corners or a drag, the entry
+  list, the entry's, objective's and wave's fields with the sides suggested, the body beside or above from `Sized`,
+  undo and redo, the difficulty on a timer and a progress worker), `PickPresenter` (the pickers; `FolderPickPresenter`
+  is one now), `NewScenarioPresenter`, New, Copy, Delete, Export and Apply JSON of a scenario, scenarios opening in the
+  browser, the scenario form's parity (`tests/test_editor_maps_parity.py`: two forms at three sizes, seven states cell
+  for cell, the difficulty fixed), the placer's Chromium smoke test, `bench_ui.py --editor`'s `scn_*` rows, the side
+  -by-side page of the scenario screens. As in 7a's first pass, the scenario area is the editor presenter's only where
+  the host has no native forms (the web, the harness): the Textual editor still mounts its `ScenarioForm` in the
+  `Native` slot, so its tests and the shots are unchanged.
+- **Departures.** The pickers are drawn top left: Textual draws `PickScreen`'s kinds there (its `align` never reaches
+  them), so `PickPresenter` has no `align` (Move's folder picker moved with it, to Textual's place). New scenario's map
+  choice has a top margin: `#newscn Horizontal { margin-top: 1 }` reaches Textual's `SelectCurrent` (a `Horizontal`),
+  said as the choice's new `current` part. The JSON tab is a soft-wrapped code editor: Textual's `TextArea()` always
+  wrapped it (its default), so the browser now wraps it too. A pane holding one code editor is drawn as that editor
+  with the pane's title (the briefing's border). The side fields' suggestions are the sides before the last edit, as
+  Textual's suggester sees them. The difficulty's lint runs on the event (Textual's 0.2 s debounce of the summary is
+  not kept: the result is the same). The parity of 200x50 stacks Dogs in the Alley's body (Textual does: the spec's
+  "beside each other at 200x50" was a guess; the test holds the presenter to Textual at each size). In the browser
+  the notices of the kinds not moved yet are tested on a tournament now.
+- **Left:** tournaments, campaigns, worlds and the map picker (4.1 to 4.5), the Textual editor without native forms
+  (section 5: `Native`, the form registry and the hooks; the recipes; `panes.py`'s rows; `generate.py`), the 119
+  `tui_editor` tests onto the harness (section 6; recounted in `.scratch/web-editor-scenarios/tui_editor_counts.txt`:
+  191 `tui_editor` now, the map side's files as 7a left them), `--open world:` in the browser (7.1, 7.3), the world
+  form's bench row and parity, the docs' whole-editor wording.

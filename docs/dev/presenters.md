@@ -302,3 +302,19 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   an inline component's focus style is inline while the view gives it (an inline style beats the stylesheet's
   `:focus`), and a Static's text compares with its base style (Rich's `Text ==` leaves it out: a swatch kept its old
   colour). A renderer's wrapped line drops its end's whitespace, as Textual's `Content.wrap()` does.
+- `web-editor-scenarios` (wave 7b, part 1): `CodeEditor`'s `soft_wrap` (the adapter's `TextArea(soft_wrap=...)`, the
+  web host's wrapping code region, `render.wrap_breaks()`; [web.md](web.md)), a pane holding one code editor drawn as
+  the editor with the pane's title (the briefing's "Briefing (b)", as a list's), a choice's `current` part (its
+  `SelectCurrent`: a dialog's `Horizontal` rule reaches it in Textual, New scenario's `margin-top: 1`). The scenario
+  form is `fights.present.editor.scnform.ScenarioArea`, an area of the editor presenter in every host without native
+  forms: its placer a `kit.Map` with the placer's keys (`PLACER_BINDINGS`: the area's `scn_*` actions, `map.pick`,
+  `map.clear`, `map.overview`), `drags` while a zone is being marked (`ZoneMarked` applies it), its overlays drawn by
+  `scenarios.placer_text()` over `placer_layers()`; the body beside or above the entry list from `Sized` (`scn-body`
+  reports its size: `scenarios.stacked()`, `fit_scenario_body()`'s rule); the difficulty a context timer of 0.6 s
+  (`scn-rating`) and a progress worker, a stale result dropped by the area's `gen`, the cache by content. The pick
+  dialogs are `PickPresenter` (title, rows of label, id, pickable; `FolderPickPresenter` is one), drawn top left as
+  Textual draws the PickScreen kinds, and New scenario is `NewScenarioPresenter`. Pitfalls: the side fields suggest
+  the sides as they were before the last edit (Textual's suggester is asked before the form shows the new sides, so
+  "p" typed on an emptied side still shows "layers"); a presenter's `maps` is its map states (a dialog's own list of
+  maps needs another name); in the stacked body's row the entry list's width must be said (`1fr`, Textual's default
+  there).

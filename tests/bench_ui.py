@@ -48,7 +48,9 @@ presenter under the adapter, each step to its last write) against the web host (
 `enter` on the closed Requirements section, Pete Rammer's sheet opened, the Form tab to the JSON tab (`n` / `F`).
 The map side's rows (web-editor-maps, `maps_*`): Night Alley opened (Textual and the host), the painter's cursor
 (`right` / `left`), a stroke (`space` after the cursor moved, `#` painted), an outline's presses (`o`, `o`) and the
-tileset form's tile list cursor (`down` / `up` on `dark`); in Chromium the same keys to the next paint.
+tileset form's tile list cursor (`down` / `up` on `dark`); in Chromium the same keys to the next paint. The
+scenarios' rows (web-editor-scenarios, `scn_*`): Dogs in the Alley opened (Textual and the host) and the placer's
+cursor (`right` / `left`, the placer focused); in Chromium the placer's keys to the next paint.
 
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
@@ -1077,6 +1079,11 @@ def bench_editor(runs: int, work: Path) -> dict:
 
     EP.EditorPresenter.compute_rating = lambda self: None  # the figures' workers aren't what is measured
     EP.EditorPresenter.compute_stats = lambda self: None
+    from fights.present.editor import scnform as SF  # noqa: PLC0415
+    from fights.ui.editor import scenario_rating as SRT  # noqa: PLC0415
+
+    SF.ScenarioArea.AUTO = False  # nor the scenario's difficulty
+    SRT.ScenarioRating.auto = False
     d = editor_data(work)
     out = {"editor_textual": bench_editor_textual(runs, d), "editor_server": bench_editor_server(runs, d)}
     browser = bench_editor_browser(runs, d)
@@ -1274,7 +1281,123 @@ def bench_editor_maps(runs: int, d: Path) -> dict:
     browser = bench_maps_browser(runs, d)
     if browser is not None:
         out["maps_browser"] = browser
+    return out | bench_editor_scenarios(runs, d)
+
+
+SCN_STEPS = ("open_dogs", "placer_key")
+DOGS = "Dogs in the Alley"
+
+
+def bench_editor_scenarios(runs: int, d: Path) -> dict:
+    """The scenarios' rows: Dogs in the Alley opened and the placer's cursor, Textual against the web (docstring)."""
+    out = {"scn_textual": bench_scn_textual(runs, d), "scn_server": bench_scn_server(runs, d)}
+    browser = bench_scn_browser(runs, d)
+    if browser is not None:
+        out["scn_browser"] = browser
     return out
+
+
+def bench_scn_textual(runs: int, d: Path) -> dict:
+    """EditorApp headless: Dogs in the Alley opened (its native form, until wave 7b's second part), the placer's keys."""
+    from fights import editor as E  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    times: dict[str, list[float]] = {k: [] for k in SCN_STEPS}
+    args, kw = editor_folders(d)
+
+    async def one() -> None:
+        app = E.EditorApp(*args, **kw)
+        writes: list[float] = []
+        display = app._display  # noqa: SLF001  the hook: when the screen is written
+
+        def hooked(screen: object, renderable: object) -> None:
+            writes.append(time.perf_counter())
+            display(screen, renderable)
+
+        app._display = hooked  # noqa: SLF001
+
+        async def step(name: str, act: object) -> None:
+            await settled(pilot, timeout=60)
+            writes.clear()
+            t0 = time.perf_counter()
+            await act()  # type: ignore[operator]
+            await settled(pilot, timeout=60)
+            if writes:
+                times[name].append(1000 * (writes[-1] - t0))
+
+        async with app.run_test(size=EDITOR_SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            dogs = next(x for x in app.model.scenarios if x.name == DOGS)
+
+            async def open_dogs() -> None:
+                app.scenario_form.select_scenario(dogs)
+
+            await step("open_dogs", open_dogs)
+            app.main.query_one("#placer").focus()
+            await settled(pilot, timeout=60)
+            for key in ("right", "left", "right", "left"):
+                await step("placer_key", lambda key=key: pilot.press(key))
+
+    for _ in range(runs):
+        asyncio.run(one())
+    return {k: summary(v) for k, v in times.items() if v}
+
+
+def bench_scn_server(runs: int, d: Path) -> dict:
+    """The web host: a Session's handle() of each step (opening Dogs in the Alley: its highlight and the frame)."""
+    from fights.present import events as EV  # noqa: PLC0415
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor.model import EditorModel  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    args, kw = editor_folders(d)
+    times: dict[str, list[float]] = {k: [] for k in SCN_STEPS}
+
+    def timed(name: str, fn: object) -> None:
+        t0 = time.perf_counter()
+        fn()  # type: ignore[operator]
+        times[name].append(1000 * (time.perf_counter() - t0))
+
+    for _ in range(runs):
+        s = Session(EP.EditorProgram(EditorModel(*args, **kw)), EDITOR_SIZE)
+        s.view_message()
+        p = s.presenter
+        dogs = next(x for x in p.model.scenarios if x.name == DOGS)
+        timed("open_dogs", lambda: (p.handle(EV.NodeHighlighted("tree", f"scenario:{dogs.source.path}")), s.frame()))
+        p.focused = "placer"
+        s.frame()
+        for key in ("right", "left", "right", "left"):
+            timed("placer_key", lambda key=key: s.handle({"type": "key", "key": key}))
+    return {k: summary(v) for k, v in times.items() if v}
+
+
+def bench_scn_browser(runs: int, d: Path) -> dict | None:
+    """Chromium: the placer's `right` / `left` on Dogs in the Alley, key to the next paint."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    args, kw = editor_folders(d)
+    out: dict[str, list[float]] = {}
+    viewport = {"width": math.ceil(EDITOR_SIZE[0] * CELL_CSS[0]), "height": math.ceil(EDITOR_SIZE[1] * CELL_CSS[1])}
+    with sync_playwright() as p:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        with Served(None, opened_on(args, kw, "scenario", DOGS, "placer")) as served:
+            url = served.url.replace(f"cols={SIZE[0]}&rows={SIZE[1]}", f"cols={EDITOR_SIZE[0]}&rows={EDITOR_SIZE[1]}")
+            page = browser.new_page(viewport=viewport)
+            page.goto(url)
+            page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+            page.wait_for_timeout(300)
+            page.evaluate("window.__fights.keys.length = 0")
+            keys = ("ArrowRight", "ArrowLeft")
+            for i in range(max(2, runs) * 2):
+                page.keyboard.press(keys[i % len(keys)])
+                page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
+                page.wait_for_timeout(150)
+            out["placer_key"] = page.evaluate("window.__fights.keys")
+            page.close()
+        browser.close()
+    return {k: summary(v) for k, v in out.items() if v}
 
 
 def bench_maps_textual(runs: int, d: Path) -> dict:
@@ -1380,6 +1503,7 @@ def opened_on(args: list, kw: dict, kind: str, name: str, focus: str) -> object:
     """A program factory: the editor with the map or tileset `name` open and `focus` focused once it is up."""
     from fights.present import events as EV  # noqa: PLC0415
     from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor import tree as TR  # noqa: PLC0415
     from fights.present.editor.model import EditorModel  # noqa: PLC0415
 
     def make() -> object:
@@ -1389,9 +1513,10 @@ def opened_on(args: list, kw: dict, kind: str, name: str, focus: str) -> object:
 
         def opened() -> None:
             mounted()
-            docs = ed.model.maps if kind == "map" else ed.model.tilesets
+            docs = {"map": ed.model.maps, "scenario": ed.model.scenarios}.get(kind, ed.model.tilesets)
             doc = next(x for x in docs if x.name == name)
-            ed.handle(EV.NodeHighlighted("tree", f"{kind}:{doc.source.path}"))
+            ed.expanded.setdefault("tree", set()).add(TR.group_id(TR.GROUP_OF_KIND.get(kind, kind)))
+            ed.cursor_to(TR.doc_id(kind, doc))  # the tree built first: its nodes know their records
             ed.focused = focus
             ed.map_area.glyph = "#"
 

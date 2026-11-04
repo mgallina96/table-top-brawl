@@ -298,12 +298,15 @@ def test_the_editors_rows(tmp_path):
         assert ("editor_textual", step) in rows and ("editor_server", step) in rows, (step, out.stdout)
     for step in ("open_alley", "painter_key", "stroke", "outline", "tile_key"):  # "The painter's rows"
         assert ("maps_textual", step) in rows and ("maps_server", step) in rows, (step, out.stdout)
+    for step in ("open_dogs", "placer_key"):  # "The placer's rows"
+        assert ("scn_textual", step) in rows and ("scn_server", step) in rows, (step, out.stdout)
     if not any(side == "editor_browser" for side, _ in rows):
         pytest.skip("no Chromium: the browser's rows weren't measured")
     for step in ("startup", "tree_key", "typed", "section", "tab_key"):
         assert ("editor_browser", step) in rows, (step, out.stdout)
     for step in ("painter_key", "stroke", "outline", "tile_key"):
         assert ("maps_browser", step) in rows, (step, out.stdout)
+    assert ("scn_browser", "placer_key") in rows, out.stdout
 
 
 @pytest.mark.web
