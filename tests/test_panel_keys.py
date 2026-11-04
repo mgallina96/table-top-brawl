@@ -21,7 +21,8 @@ import fights
 from fights import editor as E
 from fights import fight as F
 from fights.ui import mapview as MV
-from fights.ui.editor import maps as EM
+from fights.present.editor import mapform as EMF
+from fights.present.map.state import MAP_BINDINGS
 from fights.ui.editor import scenarios as ES
 from fights.present.editor import presenter as EPR
 from fights.ui.editor import world_placer as EW
@@ -119,13 +120,11 @@ ONE_PANEL = {
     "NewTileScreen": "a dialog of controls",
     "NewTilesetScreen": "a dialog of controls",
     "RenameScreen": "a dialog of controls",
-    "NewMapScreen": "a dialog of controls",
     "NewScenarioScreen": "a dialog of controls",
     "ConfirmScreen": "buttons only",
     "AskPresenter": "a dialog of controls (the editor presenter's AskScreen)",
     "ConfirmPresenter": "buttons only (the editor presenter's ConfirmScreen)",
     "FolderPickPresenter": "one list (the editor presenter's FolderPickScreen: Move's folders)",
-    "LegendDetailScreen": "one scroll area, the effects",
     "LegendDetail": "one scroll area, the effects (the presenter's LegendDetailScreen)",
     "NewMapPresenter": "a dialog of controls (the presenter's NewMapScreen)",
     "PickScreen": "one list",
@@ -187,15 +186,21 @@ class TreeKeys:
     BINDINGS = EPR.EditorPresenter.TREE_BINDINGS
 
 
+class PainterKeys:
+    """The painter's keys (the map form's, then the map's it doesn't rebind), as a widget's BINDINGS."""
+
+    BINDINGS = (*EMF.PAINTER_BINDINGS, *(b for b in MAP_BINDINGS if b.key not in {x.key for x in EMF.PAINTER_BINDINGS}))
+
+
 # the widget classes whose bindings are active when a table's panels have the focus
 WIDGETS = {
     "FightApp": [MV.MapView, FA.Selector, OptionList, RichLog],
-    "EditorApp": [TreeKeys, EM.MapPainter, ES.ScenarioPlacer, EW.WorldPlacer, Tree, OptionList, TextArea],
+    "EditorApp": [TreeKeys, PainterKeys, ES.ScenarioPlacer, EW.WorldPlacer, Tree, OptionList, TextArea],
 }
 DEFAULT_WIDGETS = [OptionList]
 # the painter's eyedropper `e` and the scenario's Entries `e`: the painter and the entries are never shown together
 SHARED = {
-    ("EditorApp", "e", "eyedrop"),
+    ("EditorApp", "e", "map_eyedrop"),
     # the world placer's group and place keys: the glyphs (map form) and the people (tournament form) never show with it
     ("EditorApp", "g", "key('group')"),
     ("EditorApp", "p", "key('place')"),

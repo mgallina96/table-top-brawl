@@ -412,13 +412,31 @@ def test_the_model_saves_without_the_app(tmp_path):
 
 def test_the_other_kinds_lint_through_their_hooks():
     m = model()
-    doc = m.maps[0]
+    doc = m.scenarios[0]
     doc.source.dirty = True
     linted = []
-    m.lint_hooks["maps"] = lambda d: (linted.append(d), (["no exit"], []))[1]
+    m.lint_hooks["scenarios"] = lambda d: (linted.append(d), (["no exit"], []))[1]
     assert m.blocking_errors() == [f"{doc.label}: no exit"]
     assert linted == [doc]
     assert doc.source.rel in m.unsaved()
+
+
+def test_maps_and_tilesets_lint_on_the_model():
+    """web-editor-maps 2.3: a map's and a tileset's errors block a save with no hook (a hook for them is unused)."""
+    m = model()
+    doc = next(d for d in m.maps if d.name == "Night Alley")
+    doc.data["rows"] = [*doc.data["rows"][:-1], "..."]
+    doc.source.dirty = True
+    ts = next(d for d in m.tilesets if d.name == "dark")
+    ts.data["floor"] = "no_such_tile"
+    ts.source.dirty = True
+    m.lint_hooks["maps"] = m.lint_hooks["tilesets"] = lambda d: (["from a hook"], [])
+    errors = m.blocking_errors()
+    assert f"{doc.label}: rows must all have the same length" in errors
+    assert any(e.startswith(f"{ts.label}: ") for e in errors)
+    assert not any("from a hook" in e for e in errors)
+    assert m.map_problems(doc)[0][0] == "rows must all have the same length"
+    assert m.tileset_problems(ts)[0]
 
 
 def test_what_new_copy_and_delete_act_on():

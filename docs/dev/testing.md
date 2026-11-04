@@ -269,14 +269,46 @@ painter, the placer, the map-side panel keys) and what only Textual shows: the t
 alignment, and `tests/test_editor_adapter.py` (a form of each record kind in Textual's widgets, the Tree's cursor,
 an open Select and the TextArea applied, a dialog as the editor's own screen, a native form mounted once).
 
-### The editor's map side (web-editor-maps, first part)
+### The editor's map side, counted per file (web-editor-maps)
 
-Nothing moved yet: the map side's `tui_editor` tests (`.scratch/web-editor-maps/tui_editor_before.txt`: 235
-collected) still drive the native forms, which the Textual editor keeps until the change's section 4. New beside
-them: `tests/test_kit_maps.py` (the kit's new pieces, parity with Textual's widgets where they start an app:
-`tui_fight`), `tests/test_editor_presenter_maps.py` (the map form's scenarios on the harness),
-`tests/test_editor_maps_parity.py` (`tui_editor`: the map form at three sizes and in six states cell for cell against
-`EditorApp`'s native form), and the painter's Chromium test in `tests/test_web_editor.py`.
+The maps' and tilesets' `tui_editor` tests moved to the harness one for one (76 of them: the painter, the legend,
+layers and levels, tiles and tilesets, New, Copy and Delete of a map; counted as the record half's were, on
+2026-11-04 before (origin/main at daf42de, the change's first part merged) and after; `tests/test_editor_counts.py`
+holds these rows to the collection, and the record half's table above to its own numbers):
+
+| File | `tui_editor` before | unmarked before | moved to the harness | `tui_editor` after |
+| --- | --- | --- | --- | --- |
+| `test_editor.py` | 48 | 47 | 34 | 14 |
+| `test_editor_records.py` | 7 | 30 | 2 | 5 |
+| `test_panel_keys_editor.py` | 7 | 10 | 3 | 4 |
+| `test_editor_settings.py` | 2 | 9 | 2 | 0 |
+| `test_editor_levels.py` | 21 | 2 | 18 | 3 |
+| `test_editor_rules.py` | 18 | 0 | 4 | 14 |
+| `test_editor_tilesets.py` | 11 | 0 | 11 | 0 |
+| `test_editor_rest.py` | 3 | 1 | 2 | 1 |
+| `test_editor_adapter.py` | 5 | 0 | 0 | 9 |
+| `test_editor_maps_parity.py` | 9 | 0 | 0 | 15 |
+
+The 76 run on `tests/editor_harness.py`, whose `HarnessEditor` borrows `EditorApp`'s views of the presenter's map
+and tileset areas (`app.map_form`: `painter()` the painter's `MapState` with the area's glyph, tool and layer;
+`panel()` the legend panel's fields by their old names, a choice read as the old Select was, an int or Textual's blank;
+`level_bar()` with `names`, `level`, `picks`; `app.tileset_form` with `tile_list`), and gains stand-ins for
+`LegendDetailScreen`, `NewMapScreen`, `NewTileScreen`, `NewTilesetScreen`, `RenameScreen` and `RuleRow`, an option
+list's `option_count`, `get_option_at_index()` and `highlighted`, a rule row's `kind` and fields, the legend dialog's
+`rows()`, the theme (a light one draws with `light`) and, for a map test that reads a scenario's errors, the scenario
+form's lint (`ScenarioLint`: ScenarioForm's own functions). The harness lays the view out after each change, as
+Textual does, so the painter's window is fitted (`Sized`). What changed in the bodies
+(`.scratch/web-editor-maps/port.py` did the marker, `make_app(` and the screens): the shared helpers' waits through
+`fight_harness` (`click()` takes a component's view), `test_editor_settings.py`'s two on `harness_app_in()`, a
+compact leveled map painted back is no longer unsaved (the spec's undo to the file's state) so the test marks it to
+save it byte for byte, and the scenario form's map list in "a map a scenario uses" read as the model's (its form is
+wave 7b's). Kept in Textual: wave 7b's 119 (scenarios, tournaments, campaigns, worlds, the placers, the map
+picker), the adapter's smoke tests (`tests/test_editor_adapter.py`: four for the map side, the painter a `MapView`
+drawn from the presenter, a map edit marking the tree, the legend dialog, a tileset's widgets mounted from the view),
+the parity tests (`tests/test_editor_maps_parity.py`, the tileset's six new), the table seen whole and the tool
+buttons' alignment, and `test_select.py`'s one. New beside them in the first part: `tests/test_kit_maps.py`,
+`tests/test_editor_presenter_maps.py` (the map and tileset forms' scenarios on the harness) and the painter's
+Chromium test in `tests/test_web_editor.py`.
 
 ## Benchmarks
 

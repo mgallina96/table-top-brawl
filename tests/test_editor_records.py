@@ -605,7 +605,6 @@ def test_duplicate_and_delete_objects(data):
 # --------------------------------------------------------------------------- deleting maps and scenarios
 
 
-@pytest.mark.tui_editor
 def test_a_map_a_scenario_uses(data):
     alley = data / "maps" / "alley.json"
     fight = data / "logs" / "2026-10-19_2300"
@@ -627,14 +626,12 @@ def test_a_map_a_scenario_uses(data):
         assert doc not in app.maps and app.mode != "map" and alley.exists()
         dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
         assert "map 'alley.json' not found" in app.scenario_form.scenario_problems(dogs)[0]
-        app.scenario_form.select_scenario(dogs)
-        await settled(pilot)
-        labels = [str(label) for label, _ in app.main.query_one("#scn-map", Select)._options]
-        assert "Arena" in labels and "Night Alley" not in labels and "alley.json (not one of the editor's maps)" in labels
+        # the scenario form's map list ("alley.json (not one of the editor's maps)") is wave 7b's: its map is gone
+        assert app.model.scenario_map(dogs) is None and "Night Alley" not in [m.name for m in app.maps]
         await press(pilot, "ctrl+s")
         assert not alley.exists()
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert (fight / "fight.settings").read_bytes() == settings  # saved fights are never written
 
 
@@ -710,7 +707,6 @@ def test_export_a_fighter(data, monkeypatch):
     assert second["initiative"] == json.loads(sheet.read_text(encoding="utf-8"))["initiative"] + 1
 
 
-@pytest.mark.tui_editor
 def test_export_to_another_folder_and_cancel(data, tmp_path):
     out = tmp_path / "elsewhere" / "deep"
 
@@ -718,16 +714,16 @@ def test_export_to_another_folder_and_cancel(data, tmp_path):
         app.map_form.select_map(next(d for d in app.maps if d.name == "The Bar"))
         await settled(pilot)
         await press(pilot, "ctrl+e")
-        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         await press(pilot, "escape")  # cancelled: nothing written
-        await until(pilot, lambda: not isinstance(app.screen, E.AskScreen))
+        await until(pilot, lambda: not isinstance(app.screen, EH.AskScreen))
         await press(pilot, "ctrl+e")
-        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         app.screen.query_one("#ask-folder", Input).value = str(out)
         app.screen.query_one("#ask-create").press()
         await until(pilot, lambda: (out / "the_bar.json").exists())
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert [f.name for f in out.iterdir()] == ["the_bar.json"]
     assert (out / "the_bar.json").read_bytes() == (data / "maps" / "bar.json").read_bytes()
 

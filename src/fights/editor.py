@@ -80,9 +80,8 @@ from fights.engine import settings as SET
 from fights.ui import mapview as MV
 from fights.ui.panels import panel_bindings
 from fights.engine import tilesets as T
-from fights.ui.editor.legend import LegendDetailScreen  # re-exported
 from fights.ui.editor.mappick import MapPickScreen, PickMap  # re-exported
-from fights.ui.editor.maps import (  # re-exported: editor.MapPainter, editor.LegendPanel, ...
+from fights.ui.editor.maps import (  # re-exported: editor.FittedMap, editor.rect_cells, ...
     FIGHT_SETTINGS,
     MAX_SIDE,
     MIN_WALLED,
@@ -102,22 +101,18 @@ from fights.ui.editor.maps import (  # re-exported: editor.MapPainter, editor.Le
     map_size,
     paint_grid,
     FittedMap,
-    MapPainter,
-    MapForm,
     SIGHT_CHOICES,
     SIGHT_OF,
     COVER_CHOICES,
     default_tile,
     resolved_tile,
     tile_options,
-    LegendPanel,
     more_label,
     more_tooltip,
     HIDDEN_RULE,
     HIDDEN_COVER,
     terrain_words,
     _stop_and_create,
-    NewMapScreen,
     _mapline,
     _new_map_size_problem,
     _set_legend_key,
@@ -157,6 +152,9 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
 )
 from fights.present.editor.model import ERRORS_SHOWN, MODE_KIND, EditorModel, SaveHooks, root_of
 from fights.present.editor import forms as FM
+from fights.present import kit as K
+from fights.present.editor import mapform as MF
+from fights.present.editor import maps as MP
 from fights.present.editor import folders as FO
 from fights.present.editor import objects as PO
 from fights.present.editor import records as PRC
@@ -187,17 +185,14 @@ from fights.ui.editor.records import (  # re-exported: editor.render_stats, ...
     start_rating_tracker,
 )
 from fights.ui.editor.tree import GROUP_KIND, KIND_OF_SCOPE  # re-exported
-from fights.ui.editor.tiles import (  # re-exported: editor.TilesetForm, ...
+from fights.ui.editor.tiles import (  # re-exported: editor.TILE_KEYS, editor.preview_text, ...
     TILE_KEYS,
-    RuleRow,
-    TilesetForm,
     live,
     preview_text,
     tile_prompt,
-    _UNREAD,
-    _tile_field_value,
-    _tile_variants,
 )
+from fights.present.editor.legend import LegendDetail
+from fights.present.editor.mapform import NewMapPresenter
 from fights.ui.editor.fields import (  # re-exported: editor.FIELDS, editor.FieldRow, ...
     OBJECT_TAGS,
     RANGE_KEYS,
@@ -297,18 +292,12 @@ MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = R.FIGHTERS_PATH  # settings.activate() points it at a setting
 TILESETS_PATH = T.TILES_PATH
 AREA_OF_KIND = {
-    "fighter": "records",
-    "creature": "records",
-    "object": "object_form",
-    "map": "map_form",
     "scenario": "scenario_form",
     "tournament": "tournament_form",
     "campaign": "campaign_form",
     "world": "world_form",
-    "tileset": "tileset_form",
-    "tile": "tileset_form.tile_list",
-}  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
-FORM_MODES = ("tileset", "map", "scenario", "tournament", "campaign", "world")  # with a form area: app.<mode>_form
+}  # what New / Copy / Delete act on in a native form -> where the app reaches the form that makes it
+FORM_MODES = ("scenario", "tournament", "campaign", "world")  # with a native form: app.<mode>_form
 
 
 # --------------------------------------------------------------------------- field specs
@@ -335,7 +324,7 @@ FORM_MODES = ("tileset", "map", "scenario", "tournament", "campaign", "world")  
 class EditorApp(PresenterApp):
     """The editor: the tree of records, the form for the open one, and its lint and figures."""
 
-    PANELS = EP.EDITOR_PANELS  # the panel keys (ui/editor/panes.py)
+    PANELS = PE.EDITOR_PANELS  # the panel keys (the presenter's table; ui/editor/panes.py: the native forms' rows)
 
     TITLE = "Brawl editor"
     CSS = """
@@ -510,7 +499,7 @@ class EditorApp(PresenterApp):
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
         # Esc in a native form's field or the JSON: the focus to its panel; active only there (check_action())
         Binding("escape", "leave_field", "Leave the field", priority=True, show=False),
-        *panel_bindings(EP.EDITOR_PANELS),
+        *panel_bindings(PE.EDITOR_PANELS),
     ]
 
     def __init__(
@@ -555,14 +544,8 @@ class EditorApp(PresenterApp):
         self.inherit = self.ed.inherit  # the active setting: inherited records, overrides, hides
 
     def _init_view(self, tiles: str | None) -> None:
-        """__init__(): what the app holds beside the model: the native forms' timers and state, the tileset."""
-        self.theme_tiles = "dark"  # what --tiles defaults to: dark or light by the theme (pick_tiles())
-        self._ts_timer = None
-        self.live_timer = None  # the drawing tileset's pending refresh (TilesetForm.tileset_live())
-        self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
-        self.tileset = MV.load_tileset(tiles or "dark")
-        self._map_timer = None
-        self.size_pending = False  # a crop confirmation is open
+        """__init__(): what the app holds beside the model: the native forms' timers and state, --tiles."""
+        self.tiles = tiles  # --tiles NAME|PATH (the model's); None: dark or light by the theme (pick_tiles())
         self.who_shown = None  # what the objective's who list shows (show_entry_fields())
         self._scenario_timer = None
         self._tournament_timer = None
@@ -589,12 +572,6 @@ class EditorApp(PresenterApp):
         """The presenter's screen is up (EditorPresenter.mounted()): the native forms wired, --open shown."""
         EP.title_panels(self)
         self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
-        painter = self.main.query_one("#painter", MapPainter)
-        painter.stroke, painter.picked, painter.moved = (
-            self.map_form.map_stroke,
-            self.map_form.map_picked,
-            self.map_form.show_map_status,
-        )
         self.main.query_one("#help", Static).can_focus = False
         target = self.open_target(self.open_at) if self.open_at else None
         if target is not None:
@@ -611,38 +588,22 @@ class EditorApp(PresenterApp):
         self.refresh_drawing_tileset(redraw=bool(changed))
 
     def drawing_doc(self) -> TilesetDoc | None:
-        """The editor's record of the tileset it draws with, if it holds it.
+        """The editor's record of the tileset it draws with, if it holds it (the model's)."""
+        return self.model.drawing_doc()
 
-        The editor's record of the tileset it draws with (--tiles, else dark or light by the theme), if it holds
-        it: by its `name` (or file stem) for a name (`dark`), by path for a file.
-        """
-        name = self.tiles or self.theme_tiles
-        p = Path(name)
-        if p.suffix == ".json" or p.exists():
-            key = p.resolve()
-            return next((d for d in self.tilesets if d.source.path.resolve() == key), None)
-        return next((d for d in self.tilesets if name in (d.name, d.source.path.stem)), None)
+    @property
+    def tileset(self) -> dict:
+        """The tileset the map side draws with (the model's: --tiles or the theme's, its unsaved edits shown)."""
+        return self.model.drawing_tileset()
 
     def refresh_drawing_tileset(self, *, redraw: bool = True) -> None:
-        """Set self.tileset: the editor's record of the drawing tileset when valid, else the file.
-
-        self.tileset: the editor's in-memory record of the drawing tileset when it holds a valid one (unsaved
-        edits show at once), else the file. On a change the open map or scenario redraws.
-        """
-        doc = self.drawing_doc()
-        ts = live(doc.data) if doc is not None else None
-        if ts is None:
-            ts = MV.load_tileset(self.tiles or self.theme_tiles)
-        strip = lambda t: {k: v for k, v in t.items() if k != "_memo"}  # noqa: E731
-        if strip(ts) == strip(self.tileset):
-            return
-        self.tileset = ts
-        if not redraw:
+        """The drawing tileset made again (the model's); on a change the open map or scenario redraws."""
+        if not self.model.refresh_tileset() or not redraw:
             return
         if self.mode == "map" and self.map is not None:
-            self.map_form.show_legend_entry()
-            self.map_form.painter().show(self.map.data)
-            self.map_form.map_changed(now=True)
+            self.ed.map_area.show(self.map.data)
+            self.ed.map_area.changed()
+            self.redraw()
         if self.mode == "scenario" and self.scenario is not None:
             self.scenario_form.placer().side_colors.clear()
             self.scenario_form.refresh_placer()
@@ -818,13 +779,11 @@ class EditorApp(PresenterApp):
 
     def tile_focus(self) -> bool:
         """Whether the tileset form's tile list has the focus (New, Copy, Delete act on a tile then)."""
-        return self.tileset_form.tile_list.tile_focus()
+        return self.ed.tileset_area.tile_focus()
 
     def lint_hooks(self) -> dict:
-        """The map-side kinds' lint, by the model's list name (what blocks a save)."""
+        """The native forms' lint, by the model's list name (what blocks a save; maps and tilesets: the model's)."""
         return {
-            "tilesets": self.tileset_form.tileset_problems,
-            "maps": self.map_form.map_problems,
             "scenarios": self.scenario_form.scenario_problems,
             "tournaments": self.tournament_form.tournament_problems,
             "campaigns": self.campaign_form.campaign_problems,
@@ -833,7 +792,7 @@ class EditorApp(PresenterApp):
 
     def forget_map(self, path: Path) -> None:
         """A saved or removed map file read anew next time."""
-        self.map_form.forget_map_file(path)
+        self.ed.map_area.forget(path)
 
     def saved(self) -> None:
         """After a save: the drawing tileset reread, the shown form linted again."""
@@ -906,14 +865,12 @@ class EditorApp(PresenterApp):
 
     def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
         """A native form's widget took the focus: its help shows under the form."""
-        if isinstance(ev.control, MapPainter):
-            self.show_help(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
-        elif isinstance(ev.control, ScenarioPlacer):
+        if isinstance(ev.control, ScenarioPlacer):
             self.show_help(Text.assemble(("scenario", "bold"), "  ", SCENARIO_HELP))
         elif isinstance(ev.control, WorldPlacer):
             self.show_help(Text.assemble(("world map", "bold"), "  ", WORLD_HELP))
         elif (
-            self.mode in ("map", "scenario")
+            self.mode == "scenario"
             and ev.control.tooltip
             and ev.control.screen is self.main
             and any(isinstance(a, NATIVE_TYPES) for a in ev.control.ancestors)
@@ -977,9 +934,9 @@ class EditorApp(PresenterApp):
             self.redraw()
 
     @property
-    def tileset_form(self) -> TilesetForm:
-        """The tileset area: its tiles, rules, colours and preview (editor/tiles.py)."""
-        return self.natives["tileset"]  # type: ignore[return-value]
+    def tileset_form(self) -> TilesetFormView:
+        """The tileset area: the presenter's tileset form (fights.present.editor.tileform), as the old form's calls."""
+        return TilesetFormView(self)
 
     @property
     def scenario_form(self) -> ScenarioForm:
@@ -1002,9 +959,9 @@ class EditorApp(PresenterApp):
         return self.natives["world"]  # type: ignore[return-value]
 
     @property
-    def map_form(self) -> MapForm:
-        """The map area: the form, the painter, the palette and the legend (editor/maps.py)."""
-        return self.natives["map"]  # type: ignore[return-value]
+    def map_form(self) -> MapFormView:
+        """The map area: the presenter's map form (fights.present.editor.mapform), as the old form's calls."""
+        return MapFormView(self)
 
     # ------------------------------------------------------------------ maps
     def debounce(self, timer: str, show: Callable[[], None], *, now: bool) -> None:
@@ -1212,6 +1169,8 @@ class EditorApp(PresenterApp):
         elif isinstance(d, PE.AskPresenter):
             screen = next((cls for word, cls in ASK_SCREENS.items() if d.heading.startswith(word)), AskScreen)
             self.push_screen(screen(d.check, d.asks, heading=d.heading, create=d.create_label), answered)
+        else:  # the map side's own dialogs (New map, the legend dialog): drawn from the presenter
+            self.push_screen(self.screen_of(d), answered)  # type: ignore[arg-type]
 
     def apply_json(self) -> None:
         """Apply the JSON tab to the open record."""
@@ -1368,6 +1327,426 @@ class ObjectArea:
         self.app.redraw()
 
 
+class SelectView:
+    """A legend panel's choice as the old form's Select was read: its value an int (cover, soft), Select.NULL blank."""
+
+    def __init__(self, widget: object) -> None:
+        """The choice drawn as `widget` (Textual's Select, or the harness's view of it)."""
+        object.__setattr__(self, "widget", widget)
+
+    def __getattr__(self, name: str) -> object:
+        """The widget's own attribute."""
+        return getattr(self.widget, name)
+
+    @property
+    def value(self) -> object:
+        """The picked value: Select.NULL when blank, an int for a number."""
+        v = self.widget.value  # type: ignore[attr-defined]
+        if v in (K.BLANK, Select.NULL, None):
+            return Select.NULL
+        return int(v) if isinstance(v, str) and v.isdigit() else v
+
+    @value.setter
+    def value(self, value: object) -> None:
+        """Pick `value` (Select.NULL or None: blank)."""
+        self.widget.value = K.BLANK if value is Select.NULL or value is None else str(value)  # type: ignore[attr-defined]
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """`value` is the choice's; anything else the widget's."""
+        if name == "value":
+            SelectView.value.fset(self, value)  # type: ignore[attr-defined]
+        else:
+            setattr(self.widget, name, value)
+
+    def is_blank(self) -> bool:
+        """Whether nothing is picked."""
+        return self.value is Select.NULL
+
+    def clear(self) -> None:
+        """Nothing picked."""
+        self.value = Select.NULL
+
+
+LEGEND_WIDGETS = {
+    "g": "lg-glyph",
+    "name_in": "lg-name",
+    "tags_in": "lg-tags",
+    "cost_in": "lg-cost",
+    "opaque": "lg-opaque",
+    "cover": "lg-cover",
+    "blocks": "lg-blocks",
+    "hidden": "lg-hidden",
+    "slide": "lg-slide",
+    "soft": "lg-soft",
+    "tile": "lg-tile",
+    "more": "lg-more",
+    "remove": "lg-remove",
+    "between": "lg-between",
+}  # the old LegendPanel's widgets -> the legend panel's ids
+LEGEND_CHOICES = ("opaque", "cover", "soft", "tile", "between")
+
+
+class LegendPanelView:
+    """The legend panel (`app.map_form.panel()`) as the old LegendPanel was read: its glyph and its widgets."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The legend panel of `app`'s map form."""
+        self.app = app
+
+    @property
+    def glyph(self) -> str | None:
+        """The glyph whose entry the panel edits (the glyph painted; None for the plain floor's note)."""
+        area = self.app.ed.map_area
+        return area.glyph if area.entry() is not None else None
+
+    @property
+    def region(self) -> object:
+        """Where the panel is laid out (#legend-entry's region)."""
+        return self.app.main.query_one("#legend-entry").region
+
+    @property
+    def note(self) -> Widget:
+        """The plain floor's note."""
+        return self.app.main.query_one("#legend-note")
+
+    def entry(self) -> dict | None:
+        """The entry the panel edits."""
+        return self.app.ed.map_area.entry()
+
+    def __getattr__(self, name: str) -> object:
+        """A field of the panel (`g`, `name_in`, `cost_in`, `opaque`, ...), by its id."""
+        cid = LEGEND_WIDGETS.get(name)
+        if cid is None:
+            raise AttributeError(name)
+        w = self.app.main.query_one(f"#{cid}")
+        if name not in LEGEND_CHOICES:
+            return w
+        views = self.app.__dict__.setdefault("_selects", {})  # one per choice: `app.focused is panel.cover` holds
+        if cid not in views or views[cid].widget is not w:
+            views[cid] = SelectView(w)
+        return views[cid]
+
+    def query_one(self, selector: str, kind: object = None) -> object:
+        """A widget of the panel."""
+        return self.app.main.query_one("#legend-entry").query_one(selector, kind)  # type: ignore[call-arg]
+
+
+class PainterView:
+    """The painter (`app.map_form.painter()`) as the old MapPainter was read: the map's state and the form's."""
+
+    AREA: ClassVar[dict[str, str]] = {
+        "glyph": "glyph",
+        "tool": "tool",
+        "paint_layer": "layer",
+        "risk": "risk",
+        "area": "area",
+        "rows": "rows",
+    }
+
+    def __init__(self, app: EditorApp) -> None:
+        """The painter of `app`'s map form."""
+        object.__setattr__(self, "app", app)
+
+    @property
+    def state(self) -> object:
+        """The painter's MapState."""
+        return self.app.ed.map_area.painter
+
+    @property
+    def area(self) -> object:
+        """The map form."""
+        return self.app.ed.map_area
+
+    def __getattr__(self, name: str) -> object:
+        """The form's glyph, tool and layer, else the map's state (cursor, anchor, grid, window, level, ...)."""
+        if name in self.AREA:
+            return getattr(self.area, self.AREA[name])
+        return getattr(self.state, name)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Set the form's glyph (the panel follows) or the map's state, drawn again."""
+        if name == "update":  # a test watching what draw() shows
+            object.__setattr__(self, name, value)
+            return
+        if name == "glyph":
+            self.area.drop_entry_values()
+            self.area.glyph = value
+        elif name in self.AREA:
+            setattr(self.area, self.AREA[name], value)
+        else:
+            setattr(self.state, name, value)
+        self.app.redraw()
+
+    @property
+    def data(self) -> dict | None:
+        """The open map's data."""
+        doc = self.area.doc
+        return doc.data if doc is not None else None
+
+    def focus(self) -> None:
+        """The focus on the painter."""
+        self.app.ed.focused = MF.PAINTER
+        self.app.redraw()
+
+    @property
+    def has_focus(self) -> bool:
+        """Whether the painter has the focus."""
+        return self.app.ed.focused == MF.PAINTER
+
+    def render(self) -> Text:
+        """What the painter shows (the map with its overlays, or the broken map's line)."""
+        comp = K.find(self.app.ed.view(), MF.PAINTER)
+        text = getattr(comp, "text", "")
+        return text if isinstance(text, Text) else Text(str(text))
+
+    def draw(self) -> None:
+        """Drawn again (what it shows given to `update()`, as a Static's update() is given it: a test may watch it)."""
+        self.app.redraw()
+        self.update(self.render())
+
+    def update(self, text: Text) -> None:
+        """What draw() shows (nothing more here: the view draws it)."""
+
+    def preview(self) -> list:
+        """The cells the pending shape would paint (from the anchor to the cursor)."""
+        return MP.shape_preview(self.area.tool, self.state.anchor, self.state.cursor)
+
+    def show(self, data: dict | None) -> None:
+        """The painter on `data` again."""
+        self.area.show(data)
+        self.app.redraw()
+
+    def _act(self, name: str, *args: object) -> None:
+        getattr(self.area, name)(*args)
+        self.app.redraw()
+
+    def action_paint(self) -> None:
+        """Space."""
+        self._act("action_paint")
+
+    def action_tool(self, kind: str) -> None:
+        """r, o, -."""
+        self._act("action_tool", kind)
+
+    def action_eyedrop(self) -> None:
+        """The eyedropper (e)."""
+        self._act("action_eyedrop")
+
+    def action_digit(self, d: int) -> None:
+        """A digit on the risk layer."""
+        self._act("action_digit", d)
+
+    def cancel(self) -> None:
+        """Esc: the anchor dropped."""
+        self.state.anchor = None
+        self.area.tool = None
+        self.app.redraw()
+
+
+class LevelBarView:
+    """The level bar (`app.map_form.level_bar()`) as the old LevelBar was read: the names, the level, its actions."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The level bar of `app`'s map form."""
+        self.app = app
+
+    @property
+    def names(self) -> list[str]:
+        """The levels' names, the ground first ([] without a map)."""
+        doc = self.app.ed.map_area.doc
+        return MP.level_names(doc.data) if doc is not None else []
+
+    @property
+    def level(self) -> int:
+        """The level painted."""
+        return self.app.ed.map_area.painter.level or 0
+
+    @property
+    def picks(self) -> list:
+        """The levels' buttons, as the bar shows them left to right (the one painted has the class `-shown`)."""
+        return list(self.app.main.query(".lvpick"))
+
+    def _act(self, name: str, *args: object) -> None:
+        getattr(self.app.ed.map_area, name)(*args)
+        self.app.redraw()
+
+    def select_level(self, z: int) -> None:
+        """Paint level `z`."""
+        self._act("select_level", z)
+
+    def add_level(self) -> None:
+        """`+`."""
+        self._act("add_level")
+
+    def edit_level(self) -> None:
+        """`level…`."""
+        self._act("edit_level")
+
+
+class MapFormView:
+    """The map form's old calls (`app.map_form`) on the presenter's map area (fights.present.editor.mapform)."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The map form of `app`."""
+        self.app = app
+
+    @property
+    def area(self) -> MF.MapArea:
+        """The presenter's map area."""
+        return self.app.ed.map_area
+
+    def _act(self, name: str, *args: object, **kw: object) -> object:
+        out = getattr(self.area, name)(*args, **kw)
+        self.app.redraw()
+        return out
+
+    def select_map(self, doc: MapDoc) -> None:
+        """Open map `doc`, the tree's cursor on it."""
+        self.area.open(doc)
+        self.app.ed.cursor_on("map", doc)
+        self.app.redraw()
+
+    def painter(self) -> PainterView:
+        """The painter."""
+        return PainterView(self.app)
+
+    def panel(self) -> LegendPanelView:
+        """The legend panel."""
+        return LegendPanelView(self.app)
+
+    def level_bar(self) -> LevelBarView:
+        """The level bar."""
+        return LevelBarView(self.app)
+
+    def map_problems(self, doc: MapDoc) -> tuple[list, list]:
+        """A map's lint (the model's)."""
+        return self.app.model.map_problems(doc)
+
+    def show_legend_entry(self, glyph: str | None = None) -> None:
+        """The legend panel on `glyph` (None: the glyph painted), as a highlight of the palette does."""
+        if glyph is not None and glyph != self.area.glyph:
+            self.area.drop_entry_values()
+            self.area.glyph = glyph
+        self.app.redraw()
+
+    def map_changed(self, *, now: bool = False) -> None:
+        """The map's checks and summary again."""
+        del now
+        self._act("changed")
+
+    def show_map_status(self) -> None:
+        """The status line again."""
+        self.app.redraw()
+
+    def map_stroke(self, cells: list) -> None:
+        """A paint stroke on `cells`."""
+        self._act("stroke", cells)
+
+    def map_picked(self, glyph: str) -> None:
+        """The glyph painted."""
+        self.show_legend_entry(glyph)
+
+    def add_legend(self) -> None:
+        """`+ add feature`."""
+        self._act("add_legend")
+
+    def remove_legend(self, panel: object = None) -> None:
+        """The panel's `remove`."""
+        del panel
+        self._act("remove_legend")
+
+    def action_map_undo(self) -> None:
+        """ctrl+z."""
+        self._act("action_undo")
+
+    def action_map_redo(self) -> None:
+        """ctrl+y."""
+        self._act("action_redo")
+
+    def apply_size(self) -> None:
+        """The width and height applied (Enter)."""
+        self._act("apply_size")
+
+    def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
+        """A new map in the tree, unsaved, opened."""
+        self._act("add_map", data, path, like)
+
+    def new_map(self) -> None:
+        """New map."""
+        self._act("new_map")
+
+    def copy_map(self) -> None:
+        """Copy the open map."""
+        self._act("copy_map")
+
+    def delete_map(self) -> None:
+        """Delete the open map."""
+        self._act("delete_map")
+
+    def forget_map_file(self, path: Path) -> None:
+        """A map file read anew next time."""
+        self.area.forget(path)
+
+
+class TileListView:
+    """The tile list's old calls (`app.tileset_form.tile_list`) on the presenter's tileset area."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The tile list of `app`'s tileset form."""
+        self.app = app
+
+    def tile_focus(self) -> bool:
+        """Whether the focus is in the tile list."""
+        return self.app.ed.tileset_area.tile_focus()
+
+    def __getattr__(self, name: str) -> object:
+        """new_tile(), copy_tile(), rename_tile(), delete_tile(), maps_naming_tile(), check_tile_name()."""
+        fn = getattr(self.app.ed.tileset_area, name)
+
+        def call(*args: object, **kw: object) -> object:
+            out = fn(*args, **kw)
+            self.app.redraw()
+            return out
+
+        return call
+
+
+class TilesetFormView:
+    """The tileset form's old calls (`app.tileset_form`) on the presenter's tileset area (tileform)."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The tileset form of `app`."""
+        self.app = app
+
+    @property
+    def tile_list(self) -> TileListView:
+        """The tile list and its buttons."""
+        return TileListView(self.app)
+
+    def select_tileset(self, doc: TilesetDoc) -> None:
+        """Open tileset `doc`, the tree's cursor on it."""
+        self.app.ed.tileset_area.open(doc)
+        self.app.ed.cursor_on("tileset", doc)
+        self.app.redraw()
+
+    def tileset_problems(self, doc: TilesetDoc) -> tuple[list, list]:
+        """A tileset's lint (the model's)."""
+        return self.app.model.tileset_problems(doc)
+
+    def __getattr__(self, name: str) -> object:
+        """The area's own calls (new_tileset(), copy_tileset(), delete_tileset(), action_undo(), ...), drawn after."""
+        aliases = {"action_tileset_undo": "action_undo", "action_tileset_redo": "action_redo",
+                   "apply_tileset_json": "apply_json", "tileset_summary": "summary"}  # fmt: skip
+        fn = getattr(self.app.ed.tileset_area, aliases.get(name, name))
+
+        def call(*args: object, **kw: object) -> object:
+            out = fn(*args, **kw)
+            self.app.redraw()
+            return out
+
+        return call
+
+
 class TreeArea:
     """The tree's old calls: the presenter's tree is the model's, so they draw it again."""
 
@@ -1452,15 +1831,8 @@ class RecordsShim:
 
 
 NATIVE_FORMS = PE.NATIVE_FORMS
-NATIVE_KINDS = (*NATIVE_FORMS, "tile")  # New / Copy / Delete made by a native form
-NATIVE_CLASSES = {
-    "map": MapForm,
-    "tileset": TilesetForm,
-    "scenario": ScenarioForm,
-    "tournament": TournamentForm,
-    "campaign": CampaignForm,
-    "world": WorldForm,
-}
+NATIVE_KINDS = NATIVE_FORMS  # New / Copy / Delete made by a native form
+NATIVE_CLASSES = {"scenario": ScenarioForm, "tournament": TournamentForm, "campaign": CampaignForm, "world": WorldForm}
 NATIVE_TYPES = tuple(NATIVE_CLASSES.values())
 ASK_SCREENS = {"New fighter": NewFighterScreen, "New creature": NewCreatureScreen, "New object": NewObjectScreen}
 
@@ -1477,7 +1849,7 @@ MODEL_ATTRS = (
     *("mode", "owner", "action", "char", "object", "map", "scenario", "tournament", "campaign", "world"),
     *("tileset_doc", "tile_sel", "entry", "new_owner", "new_category", "new_kind", "stash"),
     *("trash", "extra_creature_sources", "matchup_keys", "rating_cache", "last_rating", "peer_cache", "last_stats"),
-    *("gen", "open_at"),
+    *("gen", "open_at", "tiles", "theme_tiles"),
 )  # what EditorApp reads and sets on its EditorModel
 
 
@@ -1551,7 +1923,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="the editor in the browser: actions, fighters, creatures, objects, folders (no map side yet)",
+        help="the editor in the browser: actions, fighters, creatures, objects, maps, tilesets, folders (not yet: "
+        "scenarios, tournaments, campaigns, worlds)",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(

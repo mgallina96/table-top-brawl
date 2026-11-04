@@ -111,6 +111,19 @@ def test_a_map_in_the_tab(data):
     assert any("map" in r for r in shown.values()) and s.presenter.maps["painter"].fit_size is not None
 
 
+
+def test_a_tileset_in_the_tab(data):
+    """Tilesets open in the browser: dark's form, its tile list and the tile's fields are in the frame."""
+    s = session(data)
+    s.frame()
+    doc = next(d for d in s.presenter.model.tilesets if d.name == "dark")
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"tileset:{doc.source.path}"))
+    view = s.handle({"type": "resize", "cols": 200, "rows": 50})
+    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
+    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
+    text = "\n".join(text_of(r) for r in shown.values())
+    assert "Tiles (T)" in text and "Rules (R)" in text and "stone_wall" in text and "(floor)" in text
+
 def test_the_painter_after_a_field(data):
     """Scenario "The painter after a field": Esc, `M`, `right` from the map's name: the painter one cell east."""
     s = session(data)
@@ -261,10 +274,14 @@ def test_the_editors_rows(tmp_path):
     rows = {tuple(line.split()[:2]) for line in out.stdout.splitlines() if "median" in line}
     for step in ("startup", "tree_down", "typed", "section", "sheet", "tab"):
         assert ("editor_textual", step) in rows and ("editor_server", step) in rows, (step, out.stdout)
+    for step in ("open_alley", "painter_key", "stroke", "outline", "tile_key"):  # "The painter's rows"
+        assert ("maps_textual", step) in rows and ("maps_server", step) in rows, (step, out.stdout)
     if not any(side == "editor_browser" for side, _ in rows):
         pytest.skip("no Chromium: the browser's rows weren't measured")
     for step in ("startup", "tree_key", "typed", "section", "tab_key"):
         assert ("editor_browser", step) in rows, (step, out.stdout)
+    for step in ("painter_key", "stroke", "outline", "tile_key"):
+        assert ("maps_browser", step) in rows, (step, out.stdout)
 
 
 @pytest.mark.web

@@ -1,7 +1,7 @@
 """The editor presenter's map side held to the Textual editor cell for cell (`web-editor-maps`, task 7.1).
 
-The same screen reached the same way on both sides: the Textual `EditorApp` (its native map form) and the editor
-presenter on the harness (the layout engine and the renderer, what the web host sends), the same data, the same map
+The same screen reached the same way on both sides: the Textual `EditorApp` (the adapter drawing the map and tileset
+forms; before the switch, its native forms gave the same cells) and the editor presenter on the harness (the layout engine and the renderer, what the web host sends), the same data, the same map
 opened and the same keys pressed, then every cell compared. These start the Textual editor, so they carry
 `tui_editor`.
 """
@@ -31,6 +31,10 @@ def no_figures(monkeypatch):
 
 
 def map_node(model, name: str) -> str:
+    """The tree's node of the map `name`, or of the tileset `tileset:<name>`."""
+    if name.startswith("tileset:"):
+        doc = next(d for d in model.tilesets if d.name == name.removeprefix("tileset:"))
+        return f"tileset:{doc.source.path}"
     doc = next(d for d in model.maps if d.name == name)
     return f"map:{doc.source.path}"
 
@@ -108,5 +112,42 @@ def test_the_map_side_cell_for_cell(data, case):
     size = SIZES[0]
     cells = textual_side(data, name, keys, size)["cells"]
     h = kit_side(data, name, keys, size)
+    grid, _ = drawn(h)
+    assert not differences(cells, grid.cells), report(cells, grid.cells)
+
+
+WOOD_TABLE = ["T", *["down"] * 5]  # dark's tile list: wood_table is the sixth tile
+TILESET_IDS = ("form-tileset", "ts-name", "ts-floor", "ts-sample", "ts-braille", "ts-preview", "ts-body",
+               "ts-tiles-box", "ts-tiles", "ts-tile-buttons", "ts-newtile", "ts-deltile", "ts-right", "ts-tile-title",
+               "tile-glyph", "tile-fg", "tile-fg-swatch", "tile-lines", "tile-light", "tile-light_color",
+               "ts-defaults-box", "ts-objects-box", "ts-colours-box")  # fmt: skip
+
+
+@pytest.mark.tui_editor
+@pytest.mark.parametrize("size", SIZES)
+def test_the_tileset_at_three_sizes(data, size):
+    """Scenario "The tileset at three sizes": `dark` with `wood_table` selected, every rectangle as Textual's (a
+    region Textual gives no width is left out, as the Textual side leaves it out)."""
+    want = textual_side(data, "tileset:dark", WOOD_TABLE, size)["regions"]
+    h = kit_side(data, "tileset:dark", WOOD_TABLE, size)
+    assert h.presenter.model.tile_sel == "wood_table"
+    got = {cid: tuple(h.rect(cid)) for cid in TILESET_IDS if h.layout().of(cid) is not None and h.rect(cid).width}
+    assert {cid: got.get(cid) for cid in TILESET_IDS} == {cid: want.get(cid) for cid in TILESET_IDS}
+
+
+TILESET_CASES = {
+    "wood_table selected": WOOD_TABLE,
+    "the default rules open": [*WOOD_TABLE, "R", *["tab"] * 10, "enter"],  # past the nine tile fields to the section
+    "the rename dialog": [*WOOD_TABLE, "tab", "tab", "tab", "enter"],
+}  # fmt: skip
+
+
+@pytest.mark.tui_editor
+@pytest.mark.parametrize("case", list(TILESET_CASES))
+def test_the_tileset_cell_for_cell(data, case):
+    """The tileset form (a tile selected, a section open, a dialog of its own): every cell at 200x50."""
+    keys = TILESET_CASES[case]
+    cells = textual_side(data, "tileset:dark", keys, SIZES[0])["cells"]
+    h = kit_side(data, "tileset:dark", keys, SIZES[0])
     grid, _ = drawn(h)
     assert not differences(cells, grid.cells), report(cells, grid.cells)

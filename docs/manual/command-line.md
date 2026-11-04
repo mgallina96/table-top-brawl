@@ -693,10 +693,10 @@ uv run fight --web --lan --dm data/logs/2026-11-02_201500_chronicle
 
 `uv run editor --web` opens the editor in the browser instead of the terminal: the same tree, tools, Form and JSON
 tabs, help line, checks and figures, drawn cell for cell as the terminal draws them. Actions, fighters, creatures
-and objects are edited there (Export of a fighter too), maps too (the painter, the palette, the legend, the layers
-and levels), and the tree's folder tools (Folder, Rename, Move, marking with `m`) work on every kind; the rest of
-the map side (scenarios, tilesets, tournaments, campaigns, worlds) stays in the tree but opens nothing: the form says
-it isn't in the web version yet, and New, Copy, Delete or Export on it and `--open` say so too. It takes the editor's own folder options, then:
+and objects are edited there (Export of a fighter too), maps (the painter, the palette, the legend, the layers and
+levels) and tilesets (their tiles, rules and colours) too, and the tree's folder tools (Folder, Rename, Move, marking
+with `m`) work on every kind; scenarios, tournaments, campaigns and worlds stay in the tree but open nothing: the
+form says they aren't in the web version yet, and New, Copy, Delete or Export on them and `--open` say so too. It takes the editor's own folder options, then:
 
 - `--port N` serves on that port (default: a free one); the address is printed, and the browser opens on it unless
   `--no-browser` is given.

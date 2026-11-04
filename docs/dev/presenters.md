@@ -292,9 +292,13 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   widgets' content sizes after a refresh). `ctx.scroll_to(id, top)` in every host (`layout.scroll_into_view()`), and
   the harness and the web host scroll a focus moved by a key into view as Screen.set_focus() does (centred, its top
   kept). A pane holding one map is drawn as the map with the pane's title, as a list pane is. The map form is
-  `fights.present.editor.mapform.MapArea`, an area of the editor presenter (the web and the harness only so far: the
-  Textual editor keeps its native `MapForm` until section 4); the legend dialog `fights.present.editor.legend`; the
-  pure helpers `fights.present.editor.maps` and `layers` (re-exported by `ui/editor/maps.py`, `legend.py`,
+  `fights.present.editor.mapform.MapArea` and the tileset form `fights.present.editor.tileform.TilesetArea`, areas of
+  the editor presenter drawn by every host (the Textual editor too); the legend dialog `fights.present.editor.legend`;
+  the pure helpers `fights.present.editor.maps` and `layers` (re-exported by `ui/editor/maps.py`, `legend.py`,
   `tiles.py`, `layers.py`). Pitfalls: a Textual Button keeps the width of its first label (the legend panel's
   `more…`: the kit pins it), and cuts a long label inside its padding; a key the map answers itself must touch the
-  view (the painter's `redraw` is the presenter's `touch()`), else the cached view goes stale.
+  view (the painter's `redraw` is the presenter's `touch()`), else the cached view goes stale. In Textual an inline
+  style's `text-style` goes through the widget's property (Textual 8.2 keeps an inline one a str and crashes on it),
+  an inline component's focus style is inline while the view gives it (an inline style beats the stylesheet's
+  `:focus`), and a Static's text compares with its base style (Rich's `Text ==` leaves it out: a swatch kept its old
+  colour). A renderer's wrapped line drops its end's whitespace, as Textual's `Content.wrap()` does.

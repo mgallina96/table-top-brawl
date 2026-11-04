@@ -212,3 +212,30 @@ Written into the spec as defaults, for the user to confirm:
 
 - The painter on the web: keys and clicks only, as Textual (written, the parity rule), or a drag painting a stroke in
   the browser now.
+
+Second pass (2026-11-04, the last):
+
+- **Done:** the rest of sections 2 to 7. The tileset form is `TilesetArea` (`fights.present.editor.tileform`), the
+  map and tileset lints and the drawing tileset are the model's (`map_problems()`, `tileset_problems()`,
+  `drawing_tileset()`; `blocking_errors()` has hooks for the native kinds only). The Textual editor draws both forms
+  from the presenter: the `map` and `tileset` `Native` slots are gone, `NATIVE_FORMS` is the four native kinds, the
+  map side's dialogs (New map, the legend dialog) are the presenter's drawn by the adapter (`app.dialog()`'s
+  fallback), and `app.map_form` / `app.tileset_form` are views over the areas for the recipes and the tests.
+  `ui/editor/maps.py` keeps `FittedMap` and two helpers, `legend.py` and `tiles.py` only re-export. The 76 tests run
+  on the harness, the counts per file in docs/dev/testing.md (held by `tests/test_editor_counts.py`).
+- **Departures.** The app binds the presenter's panel table (`PE.EDITOR_PANELS`); `panes.py` keeps only the native
+  forms' rows (`placer|wd-placer` for `M`), used for their titles and Esc. A tile's glyph field has `max_length=2`
+  as the spec says (Textual's old field had none; the rule rows' glyph had it). `F` on a map or a tileset focuses
+  its form's first field (`first_field()`), as Textual's focus_form() did. The level bar's shown button is styled
+  `bold reverse` and the others `bold` (an inline style can't be dropped back to the Button's own in Textual), with
+  the class `-shown` for the tests. The adapter: an inline `text-style` through the widget's property, an inline
+  component's focus style inline while focused, a Static's base style compared (a swatch kept its colour); the
+  renderer strips a folded line's end as Textual's `Content.wrap()` does (the tileset preview), and keeps
+  `text_cells()`' answers (the painter's cursor). Ported tests' bodies: `test_a_map_a_scenario_uses` reads the
+  scenario's map as the model's (its form's map list is wave 7b's), `test_a_compact_leveled_map_saves_byte_for_byte`
+  marks the map to save it (painted back, it is no longer unsaved: the spec's undo to the file's state), two settings
+  tests on `harness_app_in()`.
+- **What parity found** (the tileset at three sizes, a section open, a field focused, its rename dialog, all against
+  origin/main's native form before the switch and against the adapter after): the tile list's two-cell scrollbar,
+  the preview's folded lines; one cell left (a rule's tags field squeezed to one cell keeps Textual's scrolled view
+  once it had the focus: the kit draws its first character).

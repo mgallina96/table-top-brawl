@@ -492,6 +492,8 @@ marking with `m`, Esc, Move) work on every kind, maps and scenarios included, an
 rewrites the links to them. Maps are edited there too: the painter with its keys and clicks (space, Enter or a
 click paint; `r`, `o`, `-` fill, outline and draw a line; `e` takes a glyph; the digits on the risk layer), the
 palette and the legend panel with its legend dialog (`more…`), the layer and level bars, ctrl+z and ctrl+y, and New,
-Copy, Delete and Export of a map. Scenarios, tilesets, tournaments, campaigns and worlds are listed in the tree but
-open nothing yet: the form says they aren't in the web version ("Scenarios aren't in the web version yet: run `uv
+Copy, Delete and Export of a map. So are tilesets: the tileset's fields and preview, the tile list with `+ tile`,
+copy, rename and x, the tile's fields with their swatches, the default and object rules and the colours, ctrl+z and
+ctrl+y, and New, Copy, Delete and Export of a tileset. Scenarios, tournaments, campaigns and worlds are listed in the
+tree but open nothing yet: the form says they aren't in the web version ("Scenarios aren't in the web version yet: run `uv
 run editor` for them"), and so do New, Copy, Delete and Export on them and `--open`.

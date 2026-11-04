@@ -13,9 +13,11 @@ from fights import editor as E
 from fights.engine import filenames as FN
 from fights.engine import tilesets as T
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
-from tui import node_id, tree_labels, tree_to, click, press, settled, until
+from tui import node_id, tree_labels, tree_to
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
-pytestmark = pytest.mark.tui_editor
 
 
 def tsdoc(app, stem):
@@ -62,7 +64,7 @@ def test_tilesets_in_the_tree(data):
         preview = str(app.main.query_one("#ts-preview").render())
         assert "wood_table" in preview and "(floor)" in preview
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
@@ -83,7 +85,7 @@ def test_tileset_round_trip(data, newline):
             d.source.dirty = True
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
     assert {f.name: f.read_bytes() for f in (data / "tiles").glob("*.json")} == before
 
 
@@ -93,7 +95,7 @@ def test_a_pool_table_in_both_tilesets(data):
         await pick_tile(app, pilot, "floor")
         assert app.target_kind() == "tile"  # the tile list in use: New makes a tile
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewTileScreen)
+        assert isinstance(app.screen, EH.NewTileScreen)
         await ask(app, pilot, name="wood_table")
         assert "already has a tile 'wood_table'" in str(app.screen.query_one("#ask-error").render())
         await ask(app, pilot, name="pool_table")
@@ -113,7 +115,7 @@ def test_a_pool_table_in_both_tilesets(data):
         await until(pilot, lambda: row.glyph == "T")
         assert "pool_table" in [v for _, v in row.tile._options]
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
     for stem in ("dark", "light"):
         assert "pool_table" in json.loads((data / "tiles" / f"{stem}.json").read_text(encoding="utf-8"))["tiles"]
     assert json.loads((data / "tiles" / "dark.json").read_text(encoding="utf-8"))["tiles"]["pool_table"]["glyph"] == "▦▦"
@@ -136,7 +138,7 @@ def test_live_preview_in_the_painter(data):
         at = sum(len(line) + 1 for line in drawn.plain.split("\n")[:cell[1]]) + 2 * cell[0]
         assert any("#ff00aa" in str(s.style) for s in drawn.spans if s.start <= at < s.end)
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
 
 
 def test_renaming_a_tile_maps_use(data):
@@ -144,9 +146,9 @@ def test_renaming_a_tile_maps_use(data):
         await open_tileset(app, pilot)
         await pick_tile(app, pilot, "wood_table")
         await click(pilot, "#ts-renametile")
-        assert isinstance(app.screen, E.RenameScreen)
+        assert isinstance(app.screen, EH.RenameScreen)
         await ask(app, pilot, name="table")
-        assert isinstance(app.screen, E.ConfirmScreen)
+        assert isinstance(app.screen, EH.ConfirmScreen)
         q = app.screen.question
         assert "dark, light" in q and "The Bar" in q
         await click(pilot, "#yes")
@@ -158,7 +160,7 @@ def test_renaming_a_tile_maps_use(data):
         assert bar.data["legend"]["T"]["tile"] == "table" and bar.source.dirty
         assert not tsdoc(app, "ascii").source.dirty  # it has no wood_table: untouched
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
 
 
 def test_a_bad_colour(data):
@@ -178,7 +180,7 @@ def test_a_bad_colour(data):
         await press(pilot, "ctrl+z")
         assert doc.tiles["crate"]["fg"] == "#c48a42"
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
     assert (data / "tiles" / "dark.json").read_bytes() == before
 
 
@@ -195,7 +197,7 @@ def test_tile_deletes_refused_and_done(data):
         await pick_tile(app, pilot, "bench")
         app.action_delete()  # the tile list in use: Delete acts on the tile
         await settled(pilot)
-        assert isinstance(app.screen, E.ConfirmScreen) and "City Park names it" in app.screen.question
+        assert isinstance(app.screen, EH.ConfirmScreen) and "City Park names it" in app.screen.question
         await click(pilot, "#yes")
         assert "bench" not in doc.tiles and doc.source.dirty
         park = next(m for m in app.maps if m.name == "City Park")
@@ -206,7 +208,7 @@ def test_tile_deletes_refused_and_done(data):
         assert app.tile_sel == "crate_copy" and doc.tiles["crate_copy"] == doc.tiles["crate"]
         assert list(doc.tiles).index("crate_copy") == list(doc.tiles).index("crate") + 1
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
 
 
 def test_a_shipped_tileset(data):
@@ -215,9 +217,9 @@ def test_a_shipped_tileset(data):
         await open_tileset(app, pilot)
         await click(pilot, "#delete")
         assert any("The shipped tilesets (dark, light, ascii) can't be deleted" in m for m in seen)
-        assert not isinstance(app.screen, E.ConfirmScreen) and tsdoc(app, "dark") in app.tilesets
+        assert not isinstance(app.screen, EH.ConfirmScreen) and tsdoc(app, "dark") in app.tilesets
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
 
 
 def test_new_copy_delete_tilesets(data):
@@ -225,7 +227,7 @@ def test_new_copy_delete_tilesets(data):
         await open_tileset(app, pilot, "light")
         app.new_kind = "tileset"
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewTilesetScreen)
+        assert isinstance(app.screen, EH.NewTilesetScreen)
         await ask(app, pilot, name="Dark")
         assert "Another tileset is named 'Dark'." in str(app.screen.query_one("#ask-error").render())
         await ask(app, pilot, name="Dusk")
@@ -246,7 +248,7 @@ def test_new_copy_delete_tilesets(data):
         made.append(dusk.source.path)
 
     made = []
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)
     assert T.load_tileset(made[0])["name"] == "Dusk"
     assert not list((data / "tiles").glob("dusk*.json"))
 
@@ -254,12 +256,12 @@ def test_new_copy_delete_tilesets(data):
 def test_rules_and_colours(data):
     async def test(app, pilot):
         doc = await open_tileset(app, pilot)
-        rows = [r for r in app.main.query(E.RuleRow) if r.kind == "default"]
+        rows = [r for r in app.main.query(EH.RuleRow) if r.kind == "default"]
         assert len(rows) == len(doc.data["defaults"])
         rows[0].tags.value = "wall, brick"
         await until(pilot, lambda: doc.data["defaults"][0] == {"tags": ["wall", "brick"], "tile": "stone_wall"})
         seen = notes(app)
-        last = [r for r in app.main.query(E.RuleRow) if r.kind == "default"][-1]
+        last = [r for r in app.main.query(EH.RuleRow) if r.kind == "default"][-1]
         last.query_one(".rdel").press()  # (the rules' section is folded: a click wouldn't reach it)
         await settled(pilot)
         assert any("catch-all" in m for m in seen) and len(doc.data["defaults"]) == 12
@@ -274,4 +276,4 @@ def test_rules_and_colours(data):
         app.main.query_one("#ts-ov-floor", Input).value = ""
         await until(pilot, lambda: "overview" not in doc.data)
 
-    drive(make_app(data, tiles="dark"), test)
+    drive(editor_app(data, tiles="dark"), test)

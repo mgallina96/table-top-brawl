@@ -46,6 +46,9 @@ the last write, the host's Session (start-up to the first view, a key's handle()
 presenter under the adapter, each step to its last write) against the web host (a Session's handle()) and Chromium
 (key to the next paint): start-up, `down` in the tree onto the next action, a character typed into the `name` field,
 `enter` on the closed Requirements section, Pete Rammer's sheet opened, the Form tab to the JSON tab (`n` / `F`).
+The map side's rows (web-editor-maps, `maps_*`): Night Alley opened (Textual and the host), the painter's cursor
+(`right` / `left`), a stroke (`space` after the cursor moved, `#` painted), an outline's presses (`o`, `o`) and the
+tileset form's tile list cursor (`down` / `up` on `dark`); in Chromium the same keys to the next paint.
 
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
@@ -1079,7 +1082,7 @@ def bench_editor(runs: int, work: Path) -> dict:
     browser = bench_editor_browser(runs, d)
     if browser is not None:
         out["editor_browser"] = browser
-    return out
+    return out | bench_editor_maps(runs, editor_data(d.parent))
 
 
 def bench_editor_textual(runs: int, d: Path) -> dict:
@@ -1255,6 +1258,180 @@ def bench_editor_browser(runs: int, d: Path) -> dict | None:
                 page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
                 page.wait_for_timeout(200)
             out[name] = page.evaluate("window.__fights.keys")
+        browser.close()
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+# --------------------------------------------------------------------------- the editor's map side (web-editor-maps)
+
+MAP_STEPS = ("open_alley", "painter_key", "stroke", "outline", "tile_key")
+ALLEY = "Night Alley"
+
+
+def bench_editor_maps(runs: int, d: Path) -> dict:
+    """The map side's rows: Textual's EditorApp against the web host's Session and Chromium (see the docstring)."""
+    out = {"maps_textual": bench_maps_textual(runs, d), "maps_server": bench_maps_server(runs, d)}
+    browser = bench_maps_browser(runs, d)
+    if browser is not None:
+        out["maps_browser"] = browser
+    return out
+
+
+def bench_maps_textual(runs: int, d: Path) -> dict:
+    """EditorApp headless: Night Alley opened, the painter's cursor, a stroke, an outline, the tile list's cursor."""
+    from fights import editor as E  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    times: dict[str, list[float]] = {k: [] for k in MAP_STEPS}
+    args, kw = editor_folders(d)
+
+    async def one() -> None:
+        app = E.EditorApp(*args, **kw)
+        writes: list[float] = []
+        display = app._display  # noqa: SLF001  the hook: when the screen is written
+
+        def hooked(screen: object, renderable: object) -> None:
+            writes.append(time.perf_counter())
+            display(screen, renderable)
+
+        app._display = hooked  # noqa: SLF001
+
+        async def step(name: str, act: object) -> None:
+            await settled(pilot, timeout=60)
+            writes.clear()
+            t0 = time.perf_counter()
+            await act()  # type: ignore[operator]
+            await settled(pilot, timeout=60)
+            if writes:
+                times[name].append(1000 * (writes[-1] - t0))
+
+        async with app.run_test(size=EDITOR_SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            alley = next(m for m in app.maps if m.name == ALLEY)
+
+            async def open_alley() -> None:
+                app.map_form.select_map(alley)
+
+            await step("open_alley", open_alley)
+            app.main.query_one("#painter").focus()
+            app.ed.map_area.glyph = "#"
+            for key in ("right", "left", "right", "left"):
+                await step("painter_key", lambda key=key: pilot.press(key))
+            for _ in range(2):
+                await pilot.press("right")
+                x, y = app.ed.maps["painter"].cursor
+                app.ed.map_area.glyph = "." if alley.data["rows"][y][x] == "#" else "#"  # a stroke that changes it
+                await step("stroke", lambda: pilot.press("space"))
+            await step("outline", lambda: pilot.press("o"))
+            await step("outline", lambda: pilot.press("o"))
+            dark = next(t for t in app.tilesets if t.name == "dark")
+            app.tileset_form.select_tileset(dark)
+            await settled(pilot, timeout=60)
+            app.main.query_one("#ts-tiles").focus()
+            for key in ("down", "up", "down", "up"):
+                await step("tile_key", lambda key=key: pilot.press(key))
+
+    for _ in range(runs):
+        asyncio.run(one())
+    return {k: summary(v) for k, v in times.items() if v}
+
+
+def bench_maps_server(runs: int, d: Path) -> dict:
+    """The web host: a Session's handle() of each step (opening Night Alley: its highlight and the frame)."""
+    from fights.present import events as EV  # noqa: PLC0415
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor.model import EditorModel  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    args, kw = editor_folders(d)
+    times: dict[str, list[float]] = {k: [] for k in MAP_STEPS}
+
+    def timed(name: str, fn: object) -> None:
+        t0 = time.perf_counter()
+        fn()  # type: ignore[operator]
+        times[name].append(1000 * (time.perf_counter() - t0))
+
+    for _ in range(runs):
+        s = Session(EP.EditorProgram(EditorModel(*args, **kw)), EDITOR_SIZE)
+        s.view_message()
+        p = s.presenter
+        alley = next(m for m in p.model.maps if m.name == ALLEY)
+        timed("open_alley", lambda: (p.handle(EV.NodeHighlighted("tree", f"map:{alley.source.path}")), s.frame()))
+        p.focused = "painter"
+        p.map_area.glyph = "#"
+        s.frame()
+        for key in ("right", "left", "right", "left"):
+            timed("painter_key", lambda key=key: s.handle({"type": "key", "key": key}))
+        for _ in range(2):
+            s.handle({"type": "key", "key": "right"})
+            timed("stroke", lambda: s.handle({"type": "key", "key": "space"}))
+        for _ in range(2):
+            timed("outline", lambda: s.handle({"type": "key", "key": "o"}))
+        dark = next(t for t in p.model.tilesets if t.name == "dark")
+        p.handle(EV.NodeHighlighted("tree", f"tileset:{dark.source.path}"))
+        p.focused = "ts-tiles"
+        s.frame()
+        for key in ("down", "up", "down", "up"):
+            timed("tile_key", lambda key=key: s.handle({"type": "key", "key": key}))
+    return {k: summary(v) for k, v in times.items() if v}
+
+
+def opened_on(args: list, kw: dict, kind: str, name: str, focus: str) -> object:
+    """A program factory: the editor with the map or tileset `name` open and `focus` focused once it is up."""
+    from fights.present import events as EV  # noqa: PLC0415
+    from fights.present.editor import presenter as EP  # noqa: PLC0415
+    from fights.present.editor.model import EditorModel  # noqa: PLC0415
+
+    def make() -> object:
+        program = EP.EditorProgram(EditorModel(*args, **kw))
+        ed = program.first()
+        mounted = ed.mounted
+
+        def opened() -> None:
+            mounted()
+            docs = ed.model.maps if kind == "map" else ed.model.tilesets
+            doc = next(x for x in docs if x.name == name)
+            ed.handle(EV.NodeHighlighted("tree", f"{kind}:{doc.source.path}"))
+            ed.focused = focus
+            ed.map_area.glyph = "#"
+
+        ed.mounted = opened
+        return program
+
+    return make
+
+
+def bench_maps_browser(runs: int, d: Path) -> dict | None:
+    """Chromium: the painter's `right` / `left`, a stroke, an outline's presses, the tile list's `down` / `up`."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    args, kw = editor_folders(d)
+    out: dict[str, list[float]] = {}
+    viewport = {"width": math.ceil(EDITOR_SIZE[0] * CELL_CSS[0]), "height": math.ceil(EDITOR_SIZE[1] * CELL_CSS[1])}
+    cases = (
+        ("map", ALLEY, "painter", (("painter_key", ("ArrowRight", "ArrowLeft")), ("stroke", (" ", "ArrowRight")), ("outline", ("o",)))),
+        ("tileset", "dark", "ts-tiles", (("tile_key", ("ArrowDown", "ArrowUp")),)),
+    )  # fmt: skip
+    with sync_playwright() as p:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        for kind, name, focus, rows in cases:
+            with Served(None, opened_on(args, kw, kind, name, focus)) as served:
+                url = served.url.replace(f"cols={SIZE[0]}&rows={SIZE[1]}", f"cols={EDITOR_SIZE[0]}&rows={EDITOR_SIZE[1]}")
+                page = browser.new_page(viewport=viewport)
+                page.goto(url)
+                page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+                page.wait_for_timeout(300)
+                for row, keys in rows:
+                    page.evaluate("window.__fights.keys.length = 0")
+                    for i in range(max(2, runs) * 2):
+                        page.keyboard.press(keys[i % len(keys)])
+                        page.wait_for_function(f"window.__fights.keys.length >= {i + 1}", timeout=30000)
+                        page.wait_for_timeout(150)
+                    got = page.evaluate("window.__fights.keys")
+                    out[row] = got[::2] if row == "stroke" else got  # a stroke's, not the cursor's after it
+                page.close()
         browser.close()
     return {k: summary(v) for k, v in out.items() if v}
 

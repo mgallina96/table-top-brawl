@@ -21,6 +21,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import settings as SET
 from fights.engine import tilesets as T
+from fights.present.editor import maps as MP
 from fights.present.editor.docs import (
     load_campaigns,
     load_maps,
@@ -166,6 +167,9 @@ class EditorModel:
         self.folders: object | None = None  # the folders and marks (its unsaved() joins the model's)
         self.lint_hooks: dict[str, Callable[[object], tuple[list, list]]] = {}  # list name -> its records' lint
         self.saving = SaveHooks()  # what save() asks of the editor around it
+        self.tiles: str | None = None  # --tiles NAME|PATH: what the map side draws with (None: by the theme)
+        self.theme_tiles = "dark"  # what --tiles defaults to: dark, or light on a light theme (the host says)
+        self._tileset: dict | None = None  # the drawing tileset, as refresh_tileset() last made it
 
     def reset_open(self) -> None:
         """Nothing open: the action form shown empty, nothing to put a new record next to."""
@@ -406,11 +410,63 @@ class EditorModel:
                 out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
         return out
 
+    # ------------------------------------------------------------------ the map side's drawing and lint
+
+    def drawing_doc(self) -> TilesetDoc | None:
+        """The editor's record of the tileset the map side draws with (--tiles, else by the theme), if it holds it.
+
+        By its `name` (or file stem) for a name (`dark`), by path for a file.
+        """
+        name = self.tiles or self.theme_tiles
+        p = Path(name)
+        if p.suffix == ".json" or p.exists():
+            key = p.resolve()
+            return next((d for d in self.tilesets if d.source.path.resolve() == key), None)
+        return next((d for d in self.tilesets if name in (d.name, d.source.path.stem)), None)
+
+    def drawing_tileset(self) -> dict:
+        """The tileset the map side draws with (made once, and again by refresh_tileset())."""
+        if self._tileset is None:
+            self.refresh_tileset()
+        return self._tileset  # type: ignore[return-value]
+
+    def refresh_tileset(self) -> bool:
+        """The drawing tileset made again: the editor's record when it is valid (unsaved edits show), else the file.
+
+        Returns whether it changed.
+        """
+        doc = self.drawing_doc()
+        ts = MP.live(doc.data) if doc is not None else None
+        if ts is None:
+            ts = T.load_tileset(self.tiles or self.theme_tiles)
+        old = self._tileset
+
+        def strip(t: dict) -> dict:
+            return {k: v for k, v in t.items() if k != "_memo"}
+
+        if old is not None and strip(ts) == strip(old):
+            return False
+        self._tileset = ts
+        return True
+
+    def map_problems(self, doc: MapDoc) -> tuple[list, list]:
+        """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
+        others = [d.data.get("name") for d in self.maps if d is not doc]
+        actions = [a for o in self.owners for a in o.actions]
+        return B.lint_map(doc.data, others, actions, tileset=self.drawing_tileset())
+
+    def tileset_problems(self, doc: TilesetDoc) -> tuple[list, list]:
+        """balance.lint_tileset() against the other tilesets the editor holds, ascii aside (it has its own few)."""
+        if doc.name == MP.ASCII:
+            return B.lint_tileset(doc.data, [])
+        return B.lint_tileset(doc.data, [d.data for d in self.tilesets if d is not doc and d.name != MP.ASCII])
+
     def blocking_errors(self) -> list[str]:
-        """Every error that blocks ctrl+s, by record (the other kinds' through `lint_hooks`)."""
+        """Every error that blocks ctrl+s, by record (maps and tilesets here, the other kinds' through `lint_hooks`)."""
         out = self.owner_errors()
+        own = {"maps": self.map_problems, "tilesets": self.tileset_problems}
         for name in LINTED:
-            lint = self.lint_hooks.get(name)
+            lint = own.get(name) or self.lint_hooks.get(name)
             if lint is None:
                 continue
             for d in getattr(self, name):

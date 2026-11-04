@@ -12,6 +12,7 @@ import pytest
 
 from fights.engine import balance as B
 from fights.engine import rating as RT
+from fights.present import events as EV
 from fights.present import kit as K
 from fights.present.editor import presenter as EP
 from fights.present.editor import records as PR
@@ -284,3 +285,74 @@ print(json.dumps([doc.source.path.read_text(encoding="utf-8"), [n for n in sys.m
     text, mods = json.loads(out.stdout.strip().splitlines()[-1])
     assert json.loads(text)["rows"][2][2] == "#"
     assert mods == []
+
+
+# ---------------------------------------------------------------------- tilesets in the browser
+
+
+def open_tileset(h: Harness, name: str = "dark", tile: str | None = "wood_table"):
+    """The tileset `name` opened from the tree, `tile` highlighted in its tile list."""
+    doc = next(d for d in h.presenter.model.tilesets if d.name == name)
+    h.tree_to("tree", TR.doc_id("tileset", doc))
+    assert h.presenter.model.mode == "tileset" and h.find("forms").current == "form-tileset"
+    if tile is not None:
+        h.highlight("ts-tiles", tile)
+        assert h.presenter.model.tile_sel == tile
+    return doc
+
+
+def test_a_tables_colour(data):
+    """Scenario "A table's colour": `fg` set on wood_table: written, its swatch, the preview, the tree's mark."""
+    h = editor(data)
+    doc = open_tileset(h)
+    h.set_field("tile-fg", "#aa5500")
+    assert doc.data["tiles"]["wood_table"]["fg"] == "#aa5500"
+    swatch = h.find("tile-fg-swatch").text
+    assert str(swatch.style) == "on #aa5500"
+    preview = h.find("ts-preview").text
+    glyph = doc.data["tiles"]["wood_table"]["glyph"]
+    at = preview.plain.index(f"{glyph}  wood_table")
+    assert any(s.start <= at < s.end and "#aa5500" in str(s.style) for s in preview.spans)
+    assert doc.source.rel in h.presenter.model.unsaved()
+    h.presenter.focused = "ts-tiles"
+    h.press("ctrl+z")  # the form's undo: back to the file, so not unsaved
+    assert doc.data["tiles"]["wood_table"]["fg"] != "#aa5500" and doc.source.rel not in h.presenter.model.unsaved()
+
+
+def test_a_tiles_glyph_is_two_characters(data):
+    """Scenario "A tile's glyph is two characters": a third character typed is refused, as max_length=2."""
+    h = editor(data)
+    doc = open_tileset(h)
+    assert h.find("tile-glyph").max_length == 2  # noqa: PLR2004  a cell's two characters
+    h.set_field("tile-glyph", "##")
+    h.presenter.handle(EV.Focused("tile-glyph"))  # a click: the cursor past the text, nothing selected
+    h.press("x")
+    assert h.find("tile-glyph").value == "##" and doc.data["tiles"]["wood_table"]["glyph"] == "##"
+
+
+def test_a_new_tile_and_its_rename(data):
+    """+ tile asks a name (every tileset by default); rename asks, confirms and follows into the maps' legends."""
+    h = editor(data)
+    doc = open_tileset(h)
+    h.click("ts-newtile")
+    h.set_field("ask-name", "pool_table")
+    h.click("ask-create")
+    assert "pool_table" in doc.tiles and all("pool_table" in d.tiles for d in h.presenter.model.tilesets)
+    assert h.presenter.model.tile_sel == "pool_table"
+    h.click("ts-renametile")
+    h.set_field("ask-name", "billiards")
+    h.click("ask-create")
+    assert "Rename the tile 'pool_table' to 'billiards'" in h.presenter.question
+    h.click("yes")
+    assert "billiards" in doc.tiles and "pool_table" not in doc.tiles
+
+
+def test_a_shipped_tileset_isnt_deleted(data):
+    """Delete on `dark` says the shipped tilesets can't be deleted; its tiles' x on the floor tile is refused."""
+    h = editor(data)
+    doc = open_tileset(h, tile=None)
+    h.presenter.action_delete()
+    assert any("can't be deleted" in n for n, _ in h.notifications)
+    h.highlight("ts-tiles", doc.data["floor"])
+    h.click("ts-deltile")
+    assert any("floor tile" in n for n, _ in h.notifications) and doc.data["floor"] in doc.tiles

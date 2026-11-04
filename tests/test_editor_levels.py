@@ -16,9 +16,10 @@ from fights import editor as E
 from fights.engine import resolve as R
 from fights.ui.editor import docs as ED
 from fights.ui.editor import maps as EM
-from fights.ui.editor.dialogs import AskScreen
 from test_editor import data, drive, make_app, notes, open_map, open_scenario, select_entry, legend_panel  # noqa: F401
-from tui import click, press, settled, until
+from fight_harness import click, press, settled, until
+import editor_harness as EH
+from editor_harness import editor_app
 
 LOFT = "Two Level Loft"
 LOFT_FILE = "two_level_loft.json"
@@ -38,7 +39,7 @@ async def edit_level(app, pilot, z, *, name=None, move=None):
     bar.select_level(z)
     await settled(pilot)
     bar.edit_level()
-    await until(pilot, lambda: isinstance(app.screen, AskScreen))
+    await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
     await settled(pilot)
     if name is not None:
         app.screen.query_one("#ask-name", Input).value = name
@@ -50,7 +51,6 @@ async def edit_level(app, pilot, z, *, name=None, move=None):
 # ---------------------------------------------------------------------------- the level bar
 
 
-@pytest.mark.tui_editor
 def test_a_new_level(data):
     """editor, "A new level": a level on a map with no open-air entry, saved: one level the map's size, all of a new
     "open air" entry with `open: true`."""
@@ -67,7 +67,7 @@ def test_a_new_level(data):
         assert app.map_form.painter().level == 1 and bar.level == 1
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     saved = on_disk(path)
     (lv,) = saved["levels"]
     glyphs = {g for r in lv["rows"] for g in r}
@@ -78,7 +78,6 @@ def test_a_new_level(data):
     assert R.grid_of(saved)["levels"] == 2
 
 
-@pytest.mark.tui_editor
 def test_the_keys_follow_the_bar(data):
     """`<` paints the level whose button is on the left of the highlighted one, `>` the one on the right (compared by
     the buttons' place on screen, so the test follows the bar whatever its order)."""
@@ -107,10 +106,9 @@ def test_the_keys_follow_the_bar(data):
         assert all("on the left / right" in str(b.tooltip) for b in bar.picks)
         assert "on the left / right" in EM.PAINTER_HELP or "left / right" in EM.PAINTER_HELP
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_second_level_reuses_open_air(data):
     """The open-air entry the map has is the new level's: no second one is made."""
 
@@ -122,10 +120,9 @@ def test_a_second_level_reuses_open_air(data):
         assert doc.data["legend"] == before
         assert doc.data["levels"][1]["rows"] == ["o" * 10] * 6
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_the_bar_and_the_painted_level(data):
     """The bar lists the levels (the ground by its `ground_name`); selecting one, or `<` / `>` on the painter, paints
     that level."""
@@ -151,10 +148,9 @@ def test_the_bar_and_the_painted_level(data):
         await settled(pilot)
         assert p.level == 1
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_clicking_a_level_button_keeps_that_level(data):
     """A click on a level's button paints that level: the painter, focused again, keeps it (its cursor goes to a cell
     of the level shown, not to the ground's home cell)."""
@@ -168,10 +164,9 @@ def test_clicking_a_level_button_keeps_that_level(data):
         await click(pilot, bar.picks[0])
         assert p.level == 0 and R.level_of(p.cursor, p.grid) == 0
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_renaming_levels(data):
     """level… renames a level; the ground's name is `ground_name`. One undo step each."""
     path = loft_path(data)
@@ -193,11 +188,10 @@ def test_renaming_levels(data):
         await settled(pilot)
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert on_disk(path)["ground_name"] == "the taproom"
 
 
-@pytest.mark.tui_editor
 def test_a_level_needs_a_name_and_stays_above_the_ground(data):
     """The dialog refuses an empty name, moving level 1 below the ground and the top level up; the ground can't move
     or go (its dialog has no move)."""
@@ -208,21 +202,20 @@ def test_a_level_needs_a_name_and_stays_above_the_ground(data):
         bar = app.map_form.level_bar()
         bar.select_level(0)
         bar.edit_level()
-        await until(pilot, lambda: isinstance(app.screen, AskScreen))
+        await until(pilot, lambda: isinstance(app.screen, EH.AskScreen))
         await settled(pilot)
         assert not app.screen.query("#ask-move")
         await press(pilot, "escape")
         for name, move, why in (("", None, "A level needs a name"), (None, "down", "ground"), (None, "up", "top")):
             await edit_level(app, pilot, 1, name=name, move=move)
-            assert isinstance(app.screen, AskScreen)
+            assert isinstance(app.screen, EH.AskScreen)
             assert why in str(app.screen.query_one("#ask-error").render())
             await press(pilot, "escape")
         assert doc.data == before and not doc.source.dirty
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_moving_a_level(data):
     """A level moves up or down among the levels above the ground (one undo step); the painter follows it."""
 
@@ -238,10 +231,9 @@ def test_moving_a_level(data):
         await settled(pilot)
         assert doc.data["levels"][0] == mezz
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_undo_a_removed_level(data):
     """editor, "Undo a removed level": removed after a confirmation, the mezzanine comes back with its rows."""
 
@@ -249,7 +241,7 @@ def test_undo_a_removed_level(data):
         doc = await open_map(app, pilot, LOFT)
         mezz = copy.deepcopy(doc.data["levels"])
         await edit_level(app, pilot, 1, move="remove")
-        assert isinstance(app.screen, E.ConfirmScreen) and "the mezzanine" in str(app.screen.question)
+        assert isinstance(app.screen, EH.ConfirmScreen) and "the mezzanine" in str(app.screen.question)
         await click(pilot, "#no")
         assert doc.data["levels"] == mezz
         await edit_level(app, pilot, 1, move="remove")
@@ -261,10 +253,9 @@ def test_undo_a_removed_level(data):
         assert doc.data["levels"] == mezz
         assert app.map_form.level_bar().names == ["the bar floor", "the mezzanine"]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_undo_covers_dark_and_the_ground_name(data):
     """MapDoc.state(): the levels, `ground_name` and `dark` come back with an undo."""
 
@@ -278,13 +269,12 @@ def test_undo_covers_dark_and_the_ground_name(data):
         assert "dark" not in doc.data
         assert app.main.query_one("#map-dark", E.Checkbox).value is False
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # ---------------------------------------------------------------------------- whole-map edits
 
 
-@pytest.mark.tui_editor
 def test_resizing_a_leveled_map(data):
     """editor, "Resizing a leveled map": one column wider, both levels' rows are one column wider."""
 
@@ -301,10 +291,9 @@ def test_resizing_a_leveled_map(data):
         await settled(pilot)
         assert {len(r) for r in doc.data["levels"][0]["rows"]} == {10}
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_renaming_and_removing_a_glyph_on_every_level(data):
     """A renamed glyph follows on every level; a removed entry's cells become floor on every level."""
 
@@ -322,10 +311,9 @@ def test_renaming_and_removing_a_glyph_on_every_level(data):
         assert "q" not in doc.data["legend"]
         assert doc.data["levels"][0]["rows"][1] == "#........#"
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_open_air_on_the_ground_warns(data):
     """A stroke of open air on the ground level paints (as any edit) and warns."""
 
@@ -339,7 +327,7 @@ def test_open_air_on_the_ground_warns(data):
         assert doc.data["rows"][2][2] == "o"
         assert any("open air on the ground level" in m for m in seen)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # ---------------------------------------------------------------------------- the onion skin
@@ -353,7 +341,6 @@ def cell_look(text, window, cell):
     return lines[row][2 * col: 2 * col + 2], text.get_style_at_offset(Console(), offset)
 
 
-@pytest.mark.tui_editor
 def test_onion_skin(data):
     """editor, "Onion skin": painting the mezzanine, its open-air cells show the ground level's tiles, faintly."""
 
@@ -374,13 +361,12 @@ def test_onion_skin(data):
         assert text == ground_text and "o" not in text
         assert style != ground_style  # dimmed
 
-    drive(make_app(data, tiles="ascii"), test)
+    drive(editor_app(data, tiles="ascii"), test)
 
 
 # ---------------------------------------------------------------------------- the legend's between levels
 
 
-@pytest.mark.tui_editor
 def test_a_stair(data):
     """editor, "A stair": "stair up" on an entry, saved: `"up": true`; back to none removes it."""
     path = loft_path(data)
@@ -402,10 +388,9 @@ def test_a_stair(data):
         await settled(pilot)
         assert "up" not in doc.data["legend"][g]
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_open_air_with_cover(data):
     """editor, "Open air with cover": refused, saying open air can't give cover."""
 
@@ -425,10 +410,9 @@ def test_open_air_with_cover(data):
         assert any("open air can't give cover" in m for m in seen)
         assert panel.between.value is Select.NULL
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
-@pytest.mark.tui_editor
 def test_a_stair_on_the_top_level_and_open_air_on_the_ground(data):
     """A stair up on the top level's cells is refused, as open air on the ground level's."""
 
@@ -445,7 +429,7 @@ def test_a_stair_on_the_top_level_and_open_air_on_the_ground(data):
         assert "open" not in doc.data["legend"]["."]
         assert any("ground level" in m for m in seen)
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
 
 
 # ---------------------------------------------------------------------------- the compact writer
@@ -460,7 +444,6 @@ def test_a_compact_leveled_map_round_trips():
     assert ED.map_json_compact(json.loads(text)) == text
 
 
-@pytest.mark.tui_editor
 def test_a_compact_leveled_map_saves_byte_for_byte(data):
     """A compact leveled map, edited and edited back, is saved byte for byte as it was."""
     path = loft_path(data)
@@ -478,10 +461,11 @@ def test_a_compact_leveled_map_saves_byte_for_byte(data):
         p.glyph = "."
         p.action_paint()
         await settled(pilot)
-        assert doc.source.dirty
+        assert not doc.source.dirty  # painted back: as on disk, so not unsaved (web-editor-maps)
+        doc.source.dirty = True  # written anyway: the writer keeps the compact layout byte for byte
         await press(pilot, "ctrl+s")
 
-    drive(make_app(data), test)
+    drive(editor_app(data), test)
     assert path.read_bytes() == raw
 
 

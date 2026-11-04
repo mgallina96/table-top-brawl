@@ -116,21 +116,20 @@ def test_a_new_sheet(tree):
     assert sorted(base(tree, "fighters").iterdir()) == before
 
 
-@pytest.mark.tui_editor
 def test_a_new_map_gets_a_uuid_name_in_the_own_folder(tree):
     made = []
 
     async def test(app, pilot):
         await open_map(app, pilot, "Arena")
         await press(pilot, "ctrl+n")
-        assert isinstance(app.screen, E.NewMapScreen)
+        assert isinstance(app.screen, EH.NewMapScreen)
         app.screen.query_one("#newmap-name", Input).value = "Back Alley"
         app.screen.query_one("#newmap-create", E.Button).press()
         await settled(pilot)
         made.append(app.map.source.path)
         await press(pilot, "ctrl+s")
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     assert made[0].parent == child(tree, "maps") and FN.is_uuid_name(made[0])
     assert read(made[0])["name"] == "Back Alley"
 
@@ -156,7 +155,6 @@ def test_changing_a_base_action_in_a_child(tree):
     assert not list(mirror(tree).iterdir())  # not from another setting
 
 
-@pytest.mark.tui_editor
 def test_changing_a_base_map_in_a_child(tree):
     before = base(tree, "maps", f"{ARENA}.json").read_bytes()
 
@@ -168,7 +166,7 @@ def test_changing_a_base_map_in_a_child(tree):
         await press(pilot, "ctrl+s")
         assert doc.source.path == child(tree, "maps", f"{ARENA}.json") and doc.source.overrides == "base"
 
-    drive(app_in(tree, "child"), test)
+    drive(harness_app_in(tree, "child"), test)
     assert read(child(tree, "maps", f"{ARENA}.json"))["dark"] is True
     assert base(tree, "maps", f"{ARENA}.json").read_bytes() == before
 

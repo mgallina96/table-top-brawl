@@ -13,7 +13,8 @@ The app the tests read is `HarnessEditor`: the model's attributes (`owners`, `ac
 for Textual's nodes). `app.screen` is the presenter on top (a dialog's as a `ScreenView`), and `ConfirmScreen`,
 `AskScreen`, `NewFighterScreen`, `NewCreatureScreen`, `FolderPickScreen` here answer isinstance() for it.
 
-The map-side kinds have no form on the harness (the presenter's not-here-yet line): their tests stay in Textual.
+The maps and tilesets are the presenter's areas here as in Textual (`app.map_form`, `app.tileset_form`: EditorApp's
+views); scenarios, tournaments, campaigns and worlds have no form on the harness (not here yet): their tests stay in Textual.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from pathlib import Path
 
 from rich.text import Text
 from textual.css.query import NoMatches
+from textual.geometry import Region
 
 from fights import editor as E
 from fights.engine import paths
@@ -34,6 +36,8 @@ from fights.present.editor import folders as FO
 from fights.present.editor import forms as FM
 from fights.present.editor import objects as PO
 from fights.present.editor import presenter as PE
+from fights.present.editor.legend import LegendDetail
+from fights.present.editor.mapform import NewMapPresenter
 from fights.present.editor.model import EditorModel
 from fights.present.presenter import Presenter
 from fight_harness import HarnessPilot
@@ -140,6 +144,30 @@ class NewObjectScreen(metaclass=_ScreenKind):
     presenter_class, heading = PE.AskPresenter, "New object"
 
 
+class LegendDetailScreen(metaclass=_ScreenKind):
+    presenter_class, heading = LegendDetail, ""
+
+
+class NewMapScreen(metaclass=_ScreenKind):
+    presenter_class, heading = NewMapPresenter, ""
+
+
+class RuleRow:
+    """A tileset rule row, as query() takes the old widget's class (`.rulerow`)."""
+
+
+class NewTileScreen(metaclass=_ScreenKind):
+    presenter_class, heading = PE.AskPresenter, "New tile"
+
+
+class NewTilesetScreen(metaclass=_ScreenKind):
+    presenter_class, heading = PE.AskPresenter, "New tileset"
+
+
+class RenameScreen(metaclass=_ScreenKind):
+    presenter_class, heading = PE.AskPresenter, "Rename"
+
+
 class FolderPickScreen(metaclass=_ScreenKind):
     presenter_class, heading = PE.FolderPickPresenter, ""
     PREFIX = PE.FolderPickPresenter.PREFIX
@@ -156,7 +184,22 @@ class ScreenView:
         self.app, self.presenter = app, presenter
 
     def __getattr__(self, name: str):
+        if name == "rows" and isinstance(self.presenter, LegendDetail):
+            return self.effect_rows
         return getattr(self.presenter, name)
+
+    def effect_rows(self) -> list:
+        """The legend dialog's effect rows as the old EffectRow widgets were read: `row.damage`, `row.text`, ..."""
+        screen = self
+
+        class EffectRowView:
+            def __init__(self, i: int) -> None:
+                self.i = i
+
+            def __getattr__(self, key: str):
+                return screen.query_one(f"#ef-{self.i}-{key}")
+
+        return [EffectRowView(i) for i in range(len(self.presenter.rows))]
 
     def __eq__(self, other) -> bool:
         return self.presenter is (other.presenter if isinstance(other, ScreenView) else other)
@@ -276,9 +319,12 @@ def _matches(comp: K.Component, token: str) -> bool:
     return want is not None and type(comp) is want
 
 
+CLASS_TOKENS = {"RuleRow": ".rulerow"}  # a stand-in widget class -> the components' class
+
+
 def _tokens(selector, kind=None) -> list[str]:
     if isinstance(selector, type):
-        tokens = [selector.__name__]
+        tokens = [CLASS_TOKENS.get(selector.__name__, selector.__name__)]
     else:
         tokens = str(selector).split()
     if kind is not None:
@@ -396,6 +442,45 @@ class EView:
     def label(self):
         comp = self.comp
         return getattr(comp, "label", getattr(comp, "title", ""))
+
+    # ------------------------------------------------------------------ a tileset's rule row
+    RULE_PARTS = ("tags", "blocks", "tile", "glyph", "fg")
+
+    def __getattr__(self, name: str):
+        """A rule row's `kind` and its fields (`tags`, `blocks`, `tile`, `glyph`, `fg`), as the old RuleRow had them."""
+        if name in ("kind", *EView.RULE_PARTS) and self.has_class("rulerow"):
+            if name == "kind":
+                return "default" if self.cid.startswith("rule-defaults-") else "object"
+            return self.query_one(f".r{name}")
+        raise AttributeError(name)
+
+    # ------------------------------------------------------------------ an option list
+    @property
+    def option_count(self) -> int:
+        return len(getattr(self.comp, "options", ()))
+
+    def get_option_at_index(self, i: int):
+        o = self.comp.options[i]
+        return type("OptionView", (), {"id": o.id, "prompt": o.label if isinstance(o.label, Text) else Text(o.label)})()
+
+    @property
+    def options(self) -> list:
+        return list(getattr(self.comp, "options", ()))
+
+    @property
+    def highlighted(self):
+        return getattr(self.comp, "highlighted", None)
+
+    @highlighted.setter
+    def highlighted(self, i) -> None:
+        comp = self.comp
+        if comp.highlighted != i and i is not None:
+            self.owner.handle(EV.Highlighted(self.cid, comp.options[i].id, i))
+            self.app.sync()
+
+    @property
+    def prompt(self):
+        return getattr(self.comp, "prompt", None)
 
     @property
     def tooltip(self):
@@ -527,7 +612,8 @@ class EView:
     @property
     def region(self):
         lay = self._laid()
-        return lay.region if lay is not None else K_EMPTY
+        r = lay.region if lay is not None else K_EMPTY
+        return Region(r.x, r.y, r.width, r.height)  # Textual's (contains_region(), ...)
 
     @property
     def size(self):
@@ -543,6 +629,22 @@ class EView:
             if isinstance(c, K.Pane) and any(b.id == self.cid for b in c.body):
                 return c.border_title
         return ""
+
+
+class ScenarioLint:
+    """The scenario form's lint on the harness (`app.scenario_form`): ScenarioForm's own functions on the editor's
+    model, for a map-side test that reads a scenario's errors (the form itself is wave 7b's, not here yet)."""
+
+    def __init__(self, app: HarnessEditor) -> None:
+        self.editor = app
+
+    scenario_problems = E.ScenarioForm.scenario_problems
+    trashed_paths = E.ScenarioForm.trashed_paths
+    map_doc_at = E.ScenarioForm.map_doc_at
+    sheet_owner_at = E.ScenarioForm.sheet_owner_at
+    creature_templates = E.ScenarioForm.creature_templates
+    scenario_map_bases = E.ScenarioForm.scenario_map_bases
+    scenario_sheet_bases = E.ScenarioForm.scenario_sheet_bases
 
 
 class _Empty:
@@ -599,7 +701,7 @@ class HarnessEditor:
         d["folders"] = self.ed.folders
         d["inherit"] = self.ed.inherit
         d["records"] = E.RecordsShim(self)
-        d["tiles"], d["theme_tiles"] = tiles, "dark"
+        model.tiles, model.theme_tiles = tiles, "dark"
         d["harness"] = None
         d["_views"] = {}
         d["_nodes"] = {}
@@ -616,6 +718,8 @@ class HarnessEditor:
     def __setattr__(self, name: str, value) -> None:
         if name in E.MODEL_ATTRS:
             setattr(self.model, name, value)
+        elif isinstance(getattr(type(self), name, None), property):
+            object.__setattr__(self, name, value)
         else:
             self.__dict__[name] = value
 
@@ -660,14 +764,34 @@ class HarnessEditor:
     def focused(self) -> EView | None:
         top = self.harness.presenter if self.harness is not None else self.ed
         cid = top.focused
-        return self.view_of(top, cid) if cid is not None else None
+        if cid is None:
+            return None
+        view = self.view_of(top, cid)
+        wrapped = self.__dict__.get("_selects", {}).get(cid)  # a legend choice as the old Select was read
+        return wrapped if wrapped is not None and wrapped.widget is view else view
+
+    @property
+    def theme(self) -> str:
+        return "textual-light" if self.model.theme_tiles == "light" else "textual-dark"
+
+    @theme.setter
+    def theme(self, name: str) -> None:
+        """A light theme draws the map side with `light`, as EditorApp.pick_tiles() does."""
+        self.model.theme_tiles = "light" if "light" in name else "dark"
+        self.model.refresh_tileset()
 
     def redraw(self) -> None:
         self.ed.touch()
         self.sync()
 
     def sync(self) -> None:
-        """The records' tree nodes (`o.nodes`, `doc.node`) after the view changed, as EditorApp.sync_nodes()."""
+        """The records' tree nodes (`o.nodes`, `doc.node`) after the view changed, as EditorApp.sync_nodes().
+
+        The view laid out first, as Textual lays it out after a change: a size-reporting component's size (the
+        painter's) reaches the presenter (Sized).
+        """
+        if self.harness is not None:
+            self.harness.settle()
         root = self.ed.view()
         if root is self._synced:
             return
@@ -803,6 +927,13 @@ class HarnessEditor:
     clear_panel = E.EditorApp.clear_panel
     object_templates = E.EditorApp.object_templates
     drawing_doc = E.EditorApp.drawing_doc
+    tileset = E.EditorApp.tileset
+    map_form = E.EditorApp.map_form
+    tileset_form = E.EditorApp.tileset_form
+
+    @property
+    def scenario_form(self) -> ScenarioLint:
+        return ScenarioLint(self)
     target_kind = E.EditorApp.target_kind
     action_new = E.EditorApp.action_new
     action_copy = E.EditorApp.action_copy

@@ -1,9 +1,10 @@
-"""The record half's tests counted per file (web-editor-records, "The record half's tests on the harness, counted").
+"""The editor's tests moved off Textual, counted per file (web-editor-records, web-editor-maps).
 
-The counts before the move (the `tui_editor` tests and the unmarked ones of 2026-11-04, origin/main at b3d886b) are
-docs/dev/testing.md's table; after it, per file, the tests moved to the harness (no marker) plus the ones kept in
-Textual are at least as many as the `tui_editor` ones before. The tests are collected in a fresh pytest
-(`--collect-only`, with and without the marker).
+docs/dev/testing.md has a table per wave: the record half's ("The editor's record half, counted per file") and the
+map side's ("The editor's map side, counted per file"), each with the `tui_editor` tests and the unmarked ones before
+its move, the tests it moved to the harness and the `tui_editor` ones after. Per file, moved + kept is at least the
+`tui_editor` count before. The latest table says what the collection finds now (a fresh pytest, `--collect-only`,
+with and without the marker); the record half's rows of a file the map side moved tests from are its own numbers.
 """
 
 from __future__ import annotations
@@ -14,17 +15,16 @@ import sys
 
 from fights.engine import paths
 
-FILES = ["test_editor.py", "test_editor_records.py", "test_editor_folders.py", "test_panel_keys_editor.py",
-         "test_editor_settings.py", "test_editor_area.py", "test_editor_attitudes.py", "test_editor_money.py",
-         "test_editor_size.py", "test_editor_trade.py", "test_editor_adapter.py"]  # fmt: skip
+RECORDS = "### The editor's record half, counted per file"
+MAPS = "### The editor's map side, counted per file"
 UNMARKED = "not tui_editor and not tui_fight"
 
 
-def collected(marker: str) -> dict[str, int]:
-    """How many tests `pytest --collect-only -m marker` finds in each of FILES."""
+def collected(marker: str, files: list[str]) -> dict[str, int]:
+    """How many tests `pytest --collect-only -m marker` finds in each of `files`."""
     out = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:randomly", "-m", marker,
-         *(f"tests/{f}" for f in FILES)],
+         *(f"tests/{f}" for f in files)],
         capture_output=True, text=True, cwd=paths.ROOT, check=False, timeout=300,
     )  # fmt: skip
     counts: dict[str, int] = {}
@@ -35,23 +35,37 @@ def collected(marker: str) -> dict[str, int]:
     return counts
 
 
-def table() -> dict[str, list[int]]:
-    """docs/dev/testing.md's rows: `tui_editor` before, unmarked before, moved to the harness, `tui_editor` after."""
+def table(heading: str) -> dict[str, list[int]]:
+    """A table of docs/dev/testing.md, by file: `tui_editor` before, unmarked before, moved, `tui_editor` after."""
     text = (paths.ROOT / "docs" / "dev" / "testing.md").read_text(encoding="utf-8")
+    section = text[text.index(heading) :]
+    section = section[: section.index("\n#", 1)]
     out = {}
-    for name in FILES:
-        row = next(line for line in text.splitlines() if line.startswith(f"| `{name}`"))
-        out[name] = [int(n) for n in re.findall(r"\| (\d+) ", row + " ")]
+    for row in section.splitlines():
+        if m := re.match(r"\| `(test_\w+\.py)` ", row):
+            out[m.group(1)] = [int(n) for n in re.findall(r"\| (\d+) ", row + " ")]
     return out
 
 
-def test_the_record_halfs_counts_hold():
-    """Per file: moved + kept >= tui_editor before, and the table says what the collection finds."""
-    unmarked, tui = collected(UNMARKED), collected("tui_editor")
-    rows = table()
-    for name in FILES:
-        before, plain_before, moved, kept = rows[name]
-        assert unmarked.get(name, 0) - plain_before == moved, (name, unmarked.get(name, 0) - plain_before)
-        assert tui.get(name, 0) == kept, (name, tui.get(name, 0))
+def check(rows: dict[str, list[int]], files: list[str]) -> None:
+    """Per file: moved + kept >= tui_editor before; for `files`, the table says what the collection finds."""
+    unmarked, tui = collected(UNMARKED, files), collected("tui_editor", files)
+    for name, (before, plain_before, moved, kept) in rows.items():
         assert moved + kept >= before, name
-    assert sum(r[2] for r in rows.values()) >= 100  # the record half: about a hundred tests off Textual
+        if name in files:
+            assert unmarked.get(name, 0) - plain_before == moved, (name, unmarked.get(name, 0) - plain_before)
+            assert tui.get(name, 0) == kept, (name, tui.get(name, 0))
+
+
+def test_the_record_halfs_counts_hold():
+    """The record half's table: about a hundred tests off Textual; its files the map side didn't touch, collected."""
+    rows, later = table(RECORDS), table(MAPS)
+    check(rows, [f for f in rows if f not in later])
+    assert sum(r[2] for r in rows.values()) >= 100
+
+
+def test_the_map_sides_counts_hold():
+    """Scenario "No map or tileset test left in Textual": the map side's table, collected; its 76 moved."""
+    rows = table(MAPS)
+    check(rows, list(rows))
+    assert sum(r[2] for r in rows.values()) == 76

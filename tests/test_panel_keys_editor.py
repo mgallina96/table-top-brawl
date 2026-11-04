@@ -9,6 +9,7 @@ import pytest
 from textual.widgets import Input, Select, TabbedContent, TextArea
 
 from fights import editor as E
+from fights.present.editor import presenter as PE
 from fights.ui.editor import panes as EP
 import panel_check as PC
 from panel_check import ids_of
@@ -22,7 +23,7 @@ from editor_harness import editor_app
 
 
 SEEN: set[str] = set()  # the table's ids that had a widget in some run (checked by the last test)
-RECORD_KINDS = ("action", "sheet", "creature", "object")  # on the harness; the rest have Textual forms
+RECORD_KINDS = ("action", "sheet", "creature", "object", "map", "tileset")  # on the harness; the rest: Textual
 
 
 def problems(app) -> list[str]:
@@ -112,14 +113,16 @@ def test_esc_then_every_key(data, kind):
 
 @pytest.mark.tui_editor
 def test_every_row_was_seen(data):
-    """Across the kinds above, no row of the editor's table is stale (it had a widget in some run)."""
+    """Across the kinds above, no row of the editor's tables is stale (it had a widget in some run): the presenter's
+    PANELS, and panes.py's rows of the native forms."""
     async def t(app, pilot):
         for kind in KINDS:
             await open_kind(app, pilot, kind)
             SEEN.update(p.id for p in shown_rows(app))
+            SEEN.update(p.id for p in EP.EDITOR_PANELS if PC.widget_of(app, p) is not None or p in EP.TABBED)
 
     drive(make_app(data), t)
-    assert SEEN == {p.id for p in EP.EDITOR_PANELS}
+    assert SEEN == {p.id for p in (*PE.EDITOR_PANELS, *EP.EDITOR_PANELS)}
 
 
 def test_esc_from_a_field_lands_on_the_form_then_the_tree(data):
@@ -169,7 +172,6 @@ def test_the_json_tab(data):
     drive(editor_app(data), t)
 
 
-@pytest.mark.tui_editor
 def test_the_painter_after_a_field(data):
     async def t(app, pilot):
         await open_kind(app, pilot, "map")
@@ -182,7 +184,7 @@ def test_the_painter_after_a_field(data):
         await press(pilot, "escape")
         assert app.focused is painter
 
-    drive(make_app(data), t)
+    drive(editor_app(data), t)
 
 
 def test_a_panel_that_is_not_there(data):
