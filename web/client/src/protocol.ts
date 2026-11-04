@@ -75,6 +75,7 @@ export interface PatchMessage {
 export interface PlayFrame {
   ms: number;
   cells: CellPatch[];
+  ops?: Op[]; // other components changed with this frame (the roster's flash with the map's), painted with it
 }
 
 export interface PlayMessage {

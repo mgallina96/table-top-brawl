@@ -740,14 +740,16 @@ class Map(Component):
     before the first cell, so a host turns a mouse cell into a map cell as MapView.cell_at() does (with the
     presenter's MapState of the same id, `Presenter.maps`). `tooltip`: the hovered cell's words (None: none), drawn
     as Textual's tooltip at the mouse. `frames`: while a motion plays (`motion` counts them), each frame's drawn text
-    and its milliseconds; `text` is then the state after the last. A focused map takes its keys first
-    (`fights.present.behave.map_key()`).
+    and its milliseconds; `text` is then the state after the last. `beside`: other components' text at each of
+    those frames ((a Static's id, a text per frame)), painted with the frame (the roster's flash on the map's hit).
+    A focused map takes its keys first (`fights.present.behave.map_key()`).
     """
 
     text: Text | str = ""
     cell_width: int = 2
     offset: tuple[int, int] = (0, 0)
     frames: tuple[tuple[Text, int], ...] = ()
+    beside: tuple[tuple[str, tuple[Text, ...]], ...] = ()
     motion: int = 0
     can_focus: bool = True
     bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)

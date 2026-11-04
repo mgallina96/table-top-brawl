@@ -297,6 +297,7 @@ class Board:
         if view is None:
             return
         chars = self.fight.chars if scene is None else scene
+        live = scene is None  # the fight itself, not a dry run's copies
         actor = None
         if not self.fight.over and self.fight.order and self.fight.turn_no:
             actor = next((c for c in chars if R.fid(c) == self.fight.order[self.fight.turn]), None)
@@ -324,6 +325,8 @@ class Board:
         self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
         view.update(text)
         view.border_title = title_with_key(MAP, title=self.map_title(view))  # the map's name and its key (m)
+        if live and (shown is not None or self.fight.roster_flashed):
+            self.fight.roster.refresh_roster_text()  # the target's lines flash with the frame's flash on their cell
         view.border_subtitle = self._map_subtitle(view, actor, win, note)
 
     def map_title(self, view: MapState) -> str:

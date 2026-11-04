@@ -1611,6 +1611,18 @@ def callout_cells(calls: Iterable[Callout]) -> dict:
     return out
 
 
+def fighter_flash(frame: Frame | None, who: str | None) -> dict:
+    """{`who`: the hit's or the crit's flash on their cell in `frame`}, {} when that frame has none on them.
+
+    As the map draws it there (a colour, or the fading (colour, share)): the roster lights their lines with it.
+    """
+    if frame is None or who is None or (cell := frame.fighters.get(who)) is None:
+        return {}
+    lit = frame.flash.get(tuple(cell))
+    colour = lit[0] if isinstance(lit, tuple) else lit
+    return {who: lit} if colour in {HIT_BG, CRIT_BG} else {}
+
+
 def callout_frames(
     anim: list[Frame], specs: Sequence[tuple], actor: str | None = None, target: str | None = None
 ) -> None:

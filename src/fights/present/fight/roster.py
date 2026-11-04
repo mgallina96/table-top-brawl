@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, NamedTuple
 
+from rich.color import Color
 from rich.text import Text
 
 from fights.engine import ai as AI
@@ -38,6 +39,8 @@ METER_BG = "#3a3a3a"  # the empty part of a bar
 
 # the roster's backgrounds, by dark theme: the stripe, the actor, the target
 ROSTER_BG = {True: ("#1d2128", "#1f3a5c", "#4a3a14"), False: ("#eef0f3", "#d4e3f7", "#f7e7bf")}
+
+ROSTER_BASE = {True: "#121212", False: "#ffffff"}  # what a fading flash blends over on a row with no background
 
 ROSTER_NAME_MIN = 14  # under this many characters for the name the roster puts the bars on their own line
 
@@ -208,6 +211,7 @@ def roster_text(
     auto: Collection[str] = (),
     dark: bool = True,
     lines: list | None = None,
+    flash: dict | None = None,
 ) -> Text:
     """The roster (the sidebar's text): per fighter their bars, distance, side and conditions.
 
@@ -217,7 +221,8 @@ def roster_text(
     them and the distance to `actor` in steps, then their side and every condition in full (timers, holds,
     compulsions), wrapped to the sidebar's `width` (its columns, border included). Big fights: the actor first, then
     the order `mode` picks, the dead last. `target`: the selected target's id (marked and lit). `dark`: the theme's
-    backgrounds. `lines`, when given, gets the fighter id each line is about (None for the header).
+    backgrounds. `lines`, when given, gets the fighter id each line is about (None for the header). `flash`: {id:
+    colour, or (colour, share) fading} the map's hit or crit flash on that fighter, as their lines' background.
     """
     by_id = {R.fid(c): c for c in chars}
     rows = [by_id[n] for n in order if n in by_id]
@@ -241,6 +246,8 @@ def roster_text(
         row = _roster_row(c, look)
         # every other fighter on a stripe; the actor and the target each lit in their own colour
         bg = mine if c is actor else aimed if R.fid(c) == target else stripe if i % 2 else None
+        if flash and (lit := flash.get(R.fid(c))) is not None:
+            bg = fade_over(*lit, bg or ROSTER_BASE[dark]) if isinstance(lit, tuple) else lit
         for line in row.split("\n"):
             ids.append(R.fid(c))
             line.pad_right(inner - line.cell_len)
@@ -251,6 +258,13 @@ def roster_text(
     if lines is not None:
         lines[:] = ids
     return out
+
+
+def fade_over(colour: str, share: float, under: str) -> str:
+    """`colour` laid at `share` over `under` (a fading flash on a row's background)."""
+    top, back = Color.parse(colour).get_truecolor(), Color.parse(under).get_truecolor()
+    r, g, b = (round(u + (t - u) * share) for t, u in zip(top, back, strict=True))
+    return f"#{r:02x}{g:02x}{b:02x}"
 
 
 def _roster_row(c: dict, look: _RosterLook) -> Text:
@@ -343,8 +357,10 @@ class RosterPanel:
             auto=f.auto,
             dark=f.dark_theme(),
             lines=lines,
+            flash=(flash := f.roster_flash),
         )
         f.roster_lines, f.roster_text = lines, out
+        f.roster_flashed = bool(flash)
         if (status := f.part("status")) is not None:
             status.update(out)
 

@@ -8,7 +8,7 @@
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
   import { cellsOf } from "../sizes";
-  import { ui } from "../store.svelte";
+  import { applyOps, ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
   import { hex } from "../colour";
   import { framePainted } from "../timing";
@@ -58,6 +58,7 @@
       (cells) => canvas?.drawCells(grid, grid.apply(cells)),
       (fn) => requestAnimationFrame(fn),
       framePainted,
+      applyOps,
     );
     const mine = id;
     maps.set(mine, {

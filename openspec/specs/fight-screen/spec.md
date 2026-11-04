@@ -1297,6 +1297,12 @@ SHALL NOT be animated.
 - **THEN** the target's cell is `HIT_BG` (`CRIT_BG`) for one frame, then each `HIT_FADE` frame lays that colour at a
   smaller share over the cell's own background, then the cell is drawn as it is
 
+#### Scenario: The roster flashes with the map
+
+- **WHEN** a jab hits (or crits) with motion on
+- **THEN** the target's lines in the roster take the flash of the frame the map shows (the same colour, fading at the
+  same share over the row's own background), drawn with that frame, and are plain again once the motion is over
+
 ### Requirement: Motion never gets in the way
 
 Any key or click during an animation SHALL finish it at once (the real state drawn) and SHALL then do what it does

@@ -148,7 +148,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   started still hold the turn just played's selection, and painted at the end they showed it again for a moment
   before the next turn's. The tree held for the client takes the last frame's cells, so that patch holds every cell
   that differs. A key or a press ends every motion first; the next patch then holds every cell the frames touched. The client (`player.ts`) paints a frame at the first display frame
-  after its predecessor's ms, and on any message touching that map paints the rest at once.
+  after its predecessor's ms, and on any message touching that map paints the rest at once. A frame's `ops` (the
+  kit Map's `beside`: the roster's text per frame, so its hit flash shows with the map's) are applied in that same
+  paint; `Session.beside()` takes them out of the patch and holds the last frame's, as for the cells. Never sync
+  another component to a motion with server timers: the client's display frames drift from them.
 - **The replay viewer's map** (`Replay`, `MAP_ID`): `m` focuses it, Esc gives the focus back; a step forward's frames
   keep the shading the entry before showed (`frame_shade`).
 

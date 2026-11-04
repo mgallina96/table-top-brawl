@@ -36,7 +36,7 @@ from fights.present.fight.roster import RosterPanel, side_words
 from fights.present.fight.setup import misfits, zone_problem
 from fights.present.fight.text import SELF, SUMMARY_STYLE, fmt_initiative, fmt_roll, is_self, out_label
 from fights.present.fight.turn import TurnPanel
-from fights.present.map.draw import NARROW, build_animation, callout_frames, load_tileset, standing
+from fights.present.map.draw import NARROW, build_animation, callout_frames, fighter_flash, load_tileset, standing
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -176,6 +176,8 @@ class FightLogic:
         self.auto_best = None  # the AI's pick for an auto turn: (suggest() entry, turn_no)
         # how often each (fighter, action id, situation) was played this fight: the AI penalizes loops (not saved)
         self.memory = AI.Repeats()
+        self.motion_target: str | None = None  # the target of the turn being animated (its hit lights the roster)
+        self.roster_flashed = False  # the roster was last drawn with a flash on (drawn again once the frame has none)
         self.history: dict[tuple, int] = self.memory.history
         # the stall clock: quiet rounds in a row, passed to every suggestion (idle moves cost more; not saved)
         self.stall = AI.Stall()
@@ -1510,6 +1512,7 @@ class FightLogic:
                 self.board.map_view().hold_callouts(calls)
             return self.after_turn(ev, actor)
         callout_frames(anim, calls, ev.actor, ev.target)
+        self.motion_target = ev.target
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
         self.then, self.then_mode, self.aim = None, False, None
         self.refresh_status()
@@ -1522,6 +1525,17 @@ class FightLogic:
 
         view.play(anim, done)
         return None
+
+    @property
+    def roster_flash(self) -> dict:
+        """{id: flash} for the roster: the hit's or the crit's flash on the target in the frame the map shows now.
+
+        The map's own frame, so the two flash together: the map's timer redraws the roster with it (Board), and the
+        web's frames carry each frame's roster (FightPresenter.motion_frames()).
+        """
+        view = self.board.map_view()
+        shown = view.frame_now if view is not None and view.playing else None
+        return fighter_flash(shown, self.motion_target)
 
     def after_turn(self, ev: Outcome, actor: dict) -> None:
         """The rest of a played turn, once its animation (if any) is over.

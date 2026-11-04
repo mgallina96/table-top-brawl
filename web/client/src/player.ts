@@ -4,8 +4,9 @@
 // A frame is painted at the first display frame after the one before it has been shown for its `ms` (the first at
 // once), so a frame is never shorter than the display's; the after-cells once the last frame's `ms` ran out.
 // `finish()` (a message touching the map's cells, a new view) paints what was left at once, in order, then the
-// after-cells: the grid ends as the server holds it.
-import type { CellPatch, PlayFrame } from "./protocol";
+// after-cells: the grid ends as the server holds it. A frame's `ops` (other components changed with it: the roster's
+// flash) are applied in the same paint as its cells.
+import type { CellPatch, Op, PlayFrame } from "./protocol";
 
 export type Schedule = (fn: (now: number) => void) => void;
 
@@ -20,6 +21,7 @@ export class Player {
     private paint: (cells: CellPatch[]) => void,
     private schedule: Schedule = (fn) => requestAnimationFrame(fn),
     private onFrame: (now: number) => void = () => {},
+    private apply: (ops: Op[]) => void = () => {},
   ) {}
 
   /** Whether frames are still to be painted. */
@@ -44,17 +46,22 @@ export class Player {
     // every frame painted, the last one only waiting out its ms: the motion's natural end, reached a little early
     // (the server's patch at its end came before this display's clock got there)
     if (this.next >= this.frames.length && this.next > 0) this.onFrame(performance.now());
-    for (; this.next < this.frames.length; this.next++) this.paint(this.frames[this.next].cells);
+    for (; this.next < this.frames.length; this.next++) this.show(this.frames[this.next]);
     this.paint(this.after);
     this.frames = [];
     this.after = [];
+  }
+
+  private show(frame: PlayFrame): void {
+    this.paint(frame.cells);
+    if (frame.ops?.length) this.apply(frame.ops);
   }
 
   private tick(now: number): void {
     if (!this.running) return;
     if (this.next === 0 || now - this.shownAt >= this.frames[this.next - 1].ms) {
       if (this.next < this.frames.length) {
-        this.paint(this.frames[this.next].cells);
+        this.show(this.frames[this.next]);
         this.next++;
         this.shownAt = now;
         this.onFrame(now);

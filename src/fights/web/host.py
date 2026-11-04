@@ -702,6 +702,7 @@ class Session:
                 for ms, cells in frames:
                     out.append({"ms": ms, "cells": T.grid_diff(before, cells)})
                     before = cells
+                self.beside(comp, new, held, out, ops)
                 self.plays.append({"type": "play", "id": cid, "frames": out, "after": []})
                 node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
                 self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
@@ -722,6 +723,29 @@ class Session:
                     ops.remove(have)
             self.motions[cid] = motion
         self.cut_short = False
+
+    def beside(self, comp: K.Map, new: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+        """A motion's other texts (`comp.beside`) into its frames: a `set` of each where it changes, in `ops` there.
+
+        Painted with the frame (the roster's flash with the map's); the patch's own `set` of that text goes (it would
+        paint the end at once) and the tree held for the client takes the last frame's, as the map's cells do.
+        """
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        for oid, texts in comp.beside:
+            node = T.find(new, oid)
+            if node is None or oid not in held or len(texts) != len(out):
+                continue
+            last = held[oid].get("text")
+            for frame, value in zip(out, texts, strict=True):
+                now = T.text(value)
+                if now != last:
+                    frame.setdefault("ops", []).append({"op": "set", "s": s, "id": oid, "f": {"text": now}})
+                    last = now
+            node["text"] = last
+            for op in [op for op in ops if op["op"] == "set" and op["id"] == oid and "text" in op["f"]]:
+                del op["f"]["text"]
+                if not op["f"] and not op.get("del"):
+                    ops.remove(op)
 
     def view_message(self) -> dict:
         """A whole `view` of the screens shown now (the trees last made, or made now)."""

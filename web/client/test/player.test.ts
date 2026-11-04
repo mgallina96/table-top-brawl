@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { modifiers } from "../src/input";
 import { Player } from "../src/player";
-import type { CellPatch, PlayFrame } from "../src/protocol";
+import type { CellPatch, Op, PlayFrame } from "../src/protocol";
 
 const cell = (x: number): CellPatch => [x, 0, "Ai", "#ffffff", "#000000", 0];
 
@@ -95,6 +95,31 @@ describe("the motion player", () => {
     d.frame(100); // the first frame only: finished early, a cut, not an end
     cut.finish();
     expect(ends.length).toBe(4);
+  });
+
+  it("applies a frame's ops in the same paint as its cells, and the rest on finish()", () => {
+    const d = display();
+    const log: string[] = [];
+    const set = (text: string): Op => ({ op: "set", s: 0, id: "status", f: { text } });
+    const p = new Player(
+      (c) => log.push(`cells ${c.length ? c[0][0] : "-"}`),
+      d.schedule,
+      () => {},
+      (ops) => log.push(...ops.map((o) => `set ${(o as { f: { text: string } }).f.text}`)),
+    );
+    p.play(
+      [
+        { ms: 50, cells: [cell(1)] },
+        { ms: 50, cells: [cell(2)], ops: [set("lit")] },
+        { ms: 50, cells: [cell(3)], ops: [set("plain")] },
+      ],
+      [],
+    );
+    d.frame(0);
+    d.frame(50);
+    expect(log).toEqual(["cells 1", "cells 2", "set lit"]); // with its frame, not before or after
+    p.finish();
+    expect(log).toEqual(["cells 1", "cells 2", "set lit", "cells 3", "set plain", "cells -"]);
   });
 });
 

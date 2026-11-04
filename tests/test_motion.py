@@ -19,6 +19,7 @@ import pytest
 
 from fights import fight as F
 from fights.present.fight import board as FM  # the module that draws the map pane (moved from ui/fight/map.py)
+from fights.present.fight import roster as FR
 from fights.ui import mapview as M
 from fights.present.map import state as MS
 from fights.present.map import draw as MD  # the module that reads the motion and callout constants
@@ -567,6 +568,60 @@ class TestScreen:
             assert R.position(app.by_name("A")) == (6, 4)
 
         run(App(scene, "", None, motion=True), t)
+
+    def test_the_rosters_flash_is_the_maps(self, make_char, ground, quick, monkeypatch):
+        """A hit: every frame that flashes the target's cell on the map draws the target's roster lines with that
+        same flash (the map's frame timer redraws both); the roster is plain again once the motion is over."""
+        a, b = make_char("A", initiative=5), make_char("B", initiative=1)
+        put([a, b], [(2, 4), (3, 4)])
+        drawn = []
+        real = FR.RosterPanel.refresh_roster_text
+
+        def spy(panel):
+            real(panel)
+            view = panel.fight.part("map")
+            drawn.append((view.frame_now if view.playing else None, panel.fight.roster_flash))
+
+        monkeypatch.setattr(FR.RosterPanel, "refresh_roster_text", spy)
+
+        async def t(app, pilot):
+            ol = app.query_one("#actions")
+            ol.highlighted = ol.get_option_index("jab")
+            await settled(pilot)
+            app.dice = ScriptedDice({"attack": 9, "defense": 1, "damage": 2})
+            drawn.clear()
+            await press(pilot, "x")
+            view = app.part("map")
+            await until(pilot, lambda: not view.playing and app.ended)
+            await settled(pilot)
+            ((_, anim),) = app.played
+            lit = [f for f in anim if MD.fighter_flash(f, R.fid(b))]
+            assert len(lit) == 1 + len(MD.HIT_FADE)  # the hit, then its fading frames
+            for f in lit:
+                assert (f, {R.fid(b): f.flash[f.fighters[R.fid(b)]]}) in drawn  # drawn with that frame
+            assert drawn[-1][1] == {} and not app.roster_flashed
+
+        run(App([a, b], "", None, motion=True), t)
+
+    def test_the_roster_draws_a_flash(self, make_char, ground):
+        """roster_text()'s `flash`: the fighter's lines on the flash's colour; a fading one laid over the row's own
+        background at its share (the stripe here), as the map fades it over the cell."""
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
+
+        def bg_of(flash):
+            lines = []
+            out = FR.roster_text(
+                [a, b], ["A", "B"], a, sides=None, colors={}, palette=MD.palette_of(None), width=60,
+                grid=R.default_grid(), flash=flash, lines=lines,
+            )  # fmt: skip
+            row = lines.index("B")
+            start = sum(len(line) + 1 for line in out.plain.split("\n")[:row])
+            return {str(sp.style) for sp in out.spans if sp.start <= start < sp.end}
+
+        stripe = FR.ROSTER_BG[True][0]
+        assert f"on {stripe}" in bg_of({})
+        assert f"on {MD.HIT_BG}" in bg_of({"B": MD.HIT_BG})
+        assert f"on {FR.fade_over(MD.HIT_BG, 0.45, stripe)}" in bg_of({"B": (MD.HIT_BG, 0.45)})
 
     def test_a_key_finishes_it_and_still_does_its_job(self, scene, slow):
         async def t(app, pilot):

@@ -460,7 +460,7 @@ class FightPresenter(FightLogic, Presenter):
         m = self.parts["map"]
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
         overview = bool(m.overview and self.focused == "map")
-        frames = () if overview else self.motion_frames()
+        frames, roster = ((), ()) if overview else self.motion_frames()
         grid, foot, n, (px, py) = self.map_cut(overview=overview)
         shown = m.display and (self.expanded or self.pane_shown())
         height = "1fr" if self.expanded else str(sizes["map"])
@@ -474,6 +474,7 @@ class FightPresenter(FightLogic, Presenter):
                     offset=(px, py),
                     tooltip=self.tooltip,
                     frames=frames,
+                    beside=(("status", roster),) if frames else (),
                     motion=m.motion if frames else 0,
                     id="map",
                     style={"height": str(max(1, n))},
@@ -497,29 +498,31 @@ class FightPresenter(FightLogic, Presenter):
         foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
         return grid, foot, n, (px, py)
 
-    def motion_frames(self) -> tuple[tuple[Text, int], ...]:
-        """The playing turn's frames, each as the map draws it, with its milliseconds (none while nothing plays).
+    def motion_frames(self) -> tuple[tuple[tuple[Text, int], ...], tuple[Text, ...]]:
+        """The playing turn's frames, each as the map draws it, with its milliseconds, and the roster at each.
 
         Only for a host that plays the frames itself (`whole_motion`: the web's client); drawn once per motion and
-        kept on the state.
+        kept on the state (none while nothing plays). The roster's text per frame carries the target's flash of that
+        frame (roster_flash()), so the client paints the two together.
         """
         m = self.parts["map"]
         if not (m.whole_motion and m.playing and m.anim):
-            return ()
+            return (), ()
         kept = m.drawn_frames
         if kept is None or kept[0] != m.motion:
-            was, drawn = m.frame_now, []
+            was, drawn, roster = m.frame_now, [], []
             try:
                 for f in m.anim:
                     m.frame_now = f
-                    self.board.refresh_map()
+                    self.board.refresh_map()  # the roster too (Board), with this frame's flash
                     drawn.append((self.map_cut(overview=False)[0], round(f.duration * MS)))
+                    roster.append(self.parts["status"].text)
             finally:
                 m.frame_now = was
-                self.board.refresh_map()  # the real state again (its title, shading and cursor too)
-            kept = (m.motion, tuple(drawn))
+                self.board.refresh_map()  # the real state again (its title, shading and cursor too; the roster)
+            kept = (m.motion, tuple(drawn), tuple(roster))
             m.drawn_frames = kept
-        return kept[1]
+        return kept[1], kept[2]
 
     def strip(self) -> K.Pane:
         """The big map's log strip (shown under the expanded map at its size, b)."""

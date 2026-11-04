@@ -145,7 +145,10 @@ When a presenter starts a motion on its map, the host SHALL send one `play` mess
 frames (each the cells it changes from the frame before and its duration in milliseconds, from `build_animation()`'s
 frames drawn as `map_text(frame=...)` draws them) and no cells to show after the last frame; the client SHALL paint
 the frames on the display's frames, each from the time the one before ran out, and keep the last one until the next
-patch, which SHALL hold every cell that differs from it. The server SHALL
+patch, which SHALL hold every cell that differs from it. A frame MAY carry `ops` (patch ops of other components that
+change with it: the roster's text with a hit's flash), which the client SHALL apply in the same paint as the frame's
+cells; the patch with the `play` SHALL then leave those fields out (the tree held for the client takes the last
+frame's). The server SHALL
 end the motion when the frames' total time has passed on the session's clock, then give the presenter `MotionDone`. A
 key or a mouse press during a motion SHALL end it at once, before the input is answered, and the client SHALL drop
 the frames it had left. The turn's callouts SHALL then be held for `CALLOUT_HOLD` seconds and cleared, or cleared by
@@ -173,6 +176,12 @@ the next key or mouse press.
 - **WHEN** a turn that moves its actor is played on the fight screen in a web session
 - **THEN** the client gets one `play` of the fight's map with the turn's frames, and the patch after it changes no
   field of the map (a changed field would draw the map again and end the frames at once)
+
+#### Scenario: The roster's flash in the frames
+
+- **WHEN** a jab that hits is played on the fight screen in a web session
+- **THEN** each frame of the `play` that flashes the target's cell carries a `set` of the roster's text, and the patch
+  with the `play` sets no roster text
 
 #### Scenario: Callouts held, then gone
 

@@ -169,6 +169,28 @@ def test_a_turn_plays_on_the_client(tmp_path):
     assert not any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
 
 
+def test_the_rosters_flash_plays_with_the_maps(tmp_path):
+    """A hit on the web: the `play` frames carry the roster's text where the target's flash changes it, in the frames
+    that flash their cell (painted together); the patch with it sends no roster text of its own (none ahead of them)."""
+    from conftest import ScriptedDice
+    from fights.present.map import draw as MD
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    fp.action_id = "jab"
+    fp.actions.rebuild_actions()
+    fp.dice = ScriptedDice({"attack": 9, "defense": 1, "damage": 2})
+    patch = session.handle({"type": "key", "key": "x"})
+    ((play,),) = [[p for p in session.take_plays() if p["type"] == "play"]]
+    anim = fp.parts["map"].anim
+    lit = [i for i, f in enumerate(anim) if MD.fighter_flash(f, fp.motion_target)]
+    assert lit and len(play["frames"]) == len(anim)
+    sets = [i for i, f in enumerate(play["frames"]) if any(op["id"] == "status" for op in f.get("ops", ()))]
+    assert set(lit) <= set(sets)  # each frame of the flash, with the map's
+    assert not any(op["id"] == "status" and "text" in op.get("f", {}) for op in patch["ops"])
+
+
 def test_the_summary_in_the_browser(tmp_path):
     """web-fight, "The summary in the browser": `s` after a jab sends a `copy` of that turn's summary."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)
