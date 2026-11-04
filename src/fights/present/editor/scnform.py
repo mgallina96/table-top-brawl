@@ -85,6 +85,7 @@ ENTRIES_BOX_STACKED = {"width": "1fr", "height": "1fr", "layout": "horizontal"}
 ENTRY_SIDE = {"height": "auto"}
 ENTRY_SIDE_STACKED = {"width": "52", "height": "1fr", "padding": "0 0 0 1"}
 ENTRIES = {"height": "1fr", "border": "round $secondary"}
+ENTRIES_STACKED = {"width": "1fr"}  # in the stacked body's row (Textual's default width there)
 WARN_FOCUS = {"border": "round $warning"}
 ENTRY_FIELDS = {"height": "auto", "max-height": "18", "border": "round $secondary", "scrollbar-size-vertical": "2"}
 ENTRY_FIELDS_STACKED = {"max-height": "100%"}
@@ -349,7 +350,12 @@ class ScenarioArea:
         )
         side = K.Column(self.buttons(), self.entry_fields(stacked=stacked), id="entry-side",
                         style=ENTRY_SIDE_STACKED if stacked else ENTRY_SIDE)  # fmt: skip
-        box = K.Column(self.entry_list(), side, id="entries-box", style=ENTRIES_BOX_STACKED if stacked else ENTRIES_BOX)
+        box = K.Column(
+            self.entry_list(stacked=stacked),
+            side,
+            id="entries-box",
+            style=ENTRIES_BOX_STACKED if stacked else ENTRIES_BOX,
+        )
         body = K.Row(self.placer_view(stacked=stacked), box, id="scn-body", report_size=True,
                      style=STACKED if stacked else BODY)  # fmt: skip
         return K.Pane(
@@ -437,7 +443,7 @@ class ScenarioArea:
         comp = dataclasses.replace(comp, focus_style=PLACER_FOCUS if focused else {})
         return K.Pane(title=MAP_PANEL.title, key=MAP_PANEL.key, body=(comp,), classes="")
 
-    def entry_list(self) -> K.Pane:
+    def entry_list(self, *, stacked: bool = False) -> K.Pane:
         """The entry list (presets, slots, objects, objectives, waves and their fighters), the selection highlighted."""
         doc = self.doc
         opts: list[K.Option] = []
@@ -459,7 +465,7 @@ class ScenarioArea:
             id="entries",
             options=tuple(opts),
             highlighted=hl,
-            style=ENTRIES,
+            style=ENTRIES | (ENTRIES_STACKED if stacked else {}),
             focus_style=WARN_FOCUS if self.ed.focused == "entries" else {},
         )
         return K.Pane(title=ENTRIES_PANEL.title, key=ENTRIES_PANEL.key, body=(lst,), classes="")
@@ -1435,7 +1441,7 @@ class NewScenarioPresenter(Presenter):
                 value=v.get("newscn-map", K.BLANK),
                 prompt="map",
                 expanded=self.opened.get("newscn-map", False),
-                parts=FM.CHOICE,
+                parts=FM.CHOICE | {"current": {"margin": "1 0 0 0"}},  # `#newscn Horizontal`: SelectCurrent is one
             ),
             K.Static(self.error, id="newscn-error", style=NEWERROR),
             K.Row(

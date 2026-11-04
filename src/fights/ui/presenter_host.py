@@ -94,6 +94,7 @@ PART_SELECTORS: dict[str, str | dict[str, str]] = {
     "label-value": " SelectCurrent.-has-value Static#label",
     "arrow": " SelectCurrent .arrow",
     "overlay": " SelectOverlay",
+    "current": " > SelectCurrent",
     "button": " > .toggle--button",
     "button-on": ".-on > .toggle--button",
     "label-on": ".-on > .toggle--label",

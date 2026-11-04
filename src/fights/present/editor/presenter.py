@@ -1951,7 +1951,7 @@ class PickPresenter(Presenter):
             id="picklist", options=options, highlighted=self.highlighted.get("picklist"), style={"height": "1fr"}
         )
         box = K.Column(K.Static(self.title_text), lst, id="pickbox", style=PICKBOX)
-        return K.Root(box, style=DIALOG)
+        return K.Root(box)  # top left, as Textual draws the PickScreen kinds (their align is never applied)
 
     def on_selected(self, event: EV.Selected) -> None:
         """Enter or a click: the option picked."""

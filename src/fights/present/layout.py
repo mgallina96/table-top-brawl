@@ -1085,7 +1085,7 @@ def build_editor(c: K.Component, kind: str, star: dict[str, str]) -> Node:
         label = DEFAULTS["sellabel"] | c.parts.get("label", {})
         if c.value != K.BLANK:  # what moves the label (its looks are the renderer's: a pick lays out nothing)
             label |= {k: v for k, v in c.parts.get("label-value", {}).items() if k not in LOOK_KEYS}
-        cur = DEFAULTS["selcur"] | (COMPACT_CURRENT if c.compact else {})
+        cur = DEFAULTS["selcur"] | (COMPACT_CURRENT if c.compact else {}) | c.parts.get("current", {})
         arrow = DEFAULTS["selarrow"] | c.parts.get("arrow", {})
         current = part("selcur", c, cur, [part("sellabel", c, label), part("selarrow", c, arrow)])
         node.children = [current]

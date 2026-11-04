@@ -32,6 +32,9 @@ def no_figures(monkeypatch):
 
 def map_node(model, name: str) -> str:
     """The tree's node of the map `name`, or of the tileset `tileset:<name>`."""
+    if name.startswith("scenario:"):
+        doc = next(d for d in model.scenarios if d.name == name.removeprefix("scenario:"))
+        return f"scenario:{doc.source.path}"
     if name.startswith("tileset:"):
         doc = next(d for d in model.tilesets if d.name == name.removeprefix("tileset:"))
         return f"tileset:{doc.source.path}"
@@ -65,6 +68,7 @@ def kit_side(d, name: str, keys: list[str], size: tuple[int, int]) -> Harness:
     args, kw = folders(d)
     h = Harness(EP.EditorProgram(EditorModel(*args, **kw)), size)
     h.tree_to("tree", map_node(h.presenter.model, name))
+    h.settle()  # laid out (a form that lays out by its size: the scenario's body)
     h.press(*keys)
     return h
 
@@ -149,5 +153,97 @@ def test_the_tileset_cell_for_cell(data, case):
     keys = TILESET_CASES[case]
     cells = textual_side(data, "tileset:dark", keys, SIZES[0])["cells"]
     h = kit_side(data, "tileset:dark", keys, SIZES[0])
+    grid, _ = drawn(h)
+    assert not differences(cells, grid.cells), report(cells, grid.cells)
+
+
+# ---------------------------------------------------------------------- scenarios (web-editor-scenarios, task 8.1)
+
+FIRST_IN = ["e", "down", "down", "down"]  # Dogs in the Alley: three presets, then the slot "First in"
+OBJECTIVE = ["e", *["down"] * 8]  # Wolves in the Park: four presets, three slots, an object, then its first objective
+SCN_IDS = ("form-scenario", "scn-name", "scn-tags", "scn-map", "scn-ratefor", "scn-briefing", "scn-status", "scn-body",
+           "placer", "entries-box", "entries", "entry-side", "entry-buttons", "entry-fields", "entry-title")  # fmt: skip
+SCN_CASES = {
+    "a slot selected": ("scenario:Dogs in the Alley", FIRST_IN),
+    "an objective selected": ("scenario:Wolves in the Park", OBJECTIVE),
+    "a wave selected": ("scenario:Dogs in the Alley", ["e", "end", "up"]),
+    "a zone being marked": ("scenario:Dogs in the Alley", [*FIRST_IN, "M", "z", "enter", "right", "down"]),
+    "the preset picker": ("scenario:Dogs in the Alley", ["M", "f"]),
+    "the New scenario dialog": ("scenario:Dogs in the Alley", ["ctrl+n"]),
+}
+
+
+@pytest.mark.tui_editor
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("case", list(SCN_CASES)[:2])
+def test_the_scenario_laid_out_as_textual(data, case, size):
+    """Scenario "The scenario beside or above": the scenario form's rectangles (the placer and the entry list
+    beside or stacked) equal the regions the Textual editor gives the widgets of the same ids."""
+    name, keys = SCN_CASES[case]
+    want = textual_side(data, name, keys, size)["regions"]
+    h = kit_side(data, name, keys, size)
+    got = {cid: tuple(h.rect(cid)) for cid in SCN_IDS if h.layout().of(cid) is not None and h.rect(cid).width}
+    assert {cid: got.get(cid) for cid in SCN_IDS} == {cid: want.get(cid) for cid in SCN_IDS}
+
+
+@pytest.mark.tui_editor
+@pytest.mark.parametrize("case", list(SCN_CASES))
+def test_the_scenario_cell_for_cell(data, case):
+    """The scenario form at 200x50 with a slot or an objective selected: every cell equal (the briefing's text
+    aside, as the JSON tab's is: the client's editor draws it)."""
+    name, keys = SCN_CASES[case]
+    size = SIZES[0]
+    cells = textual_side(data, name, keys, size)["cells"]
+    h = kit_side(data, name, keys, size)
+    grid, _ = drawn(h)
+    assert not differences(cells, grid.cells), report(cells, grid.cells)
+
+
+SHOWN = {
+    "error": None,
+    "party": ["Pete Rammer"],
+    "level": {"level": 3, "size": 2, "low": 2, "high": 4, "rungs": {2: 0.75, 3: 0.5, 4: 0.25}},
+    "difficulty": {
+        "runs": 8, "score": 0.5, "won": 0.5, "drawn": 0.125, "deaths": 0.25, "down_share": 0.375, "knockdowns": 1.5,
+        "hp_left": 0.4, "rounds": 7, "notes": ["the dogs flee when hurt"], "band": "even", "fighters": [
+            {"name": "Pete Rammer", "party": True, "runs": 8, "down": 0.25, "dead": 0.0, "hp_left": 0.5, "dealt": 9},
+            {"name": "Guard dog 1", "party": False, "runs": 6, "down": 0.5, "dead": 0.125, "hp_left": 0.3, "dealt": 4},
+        ],
+    },
+}  # fmt: skip
+
+
+def textual_difficulty(d, size: tuple[int, int]) -> list:
+    """The Textual editor's cells with Dogs in the Alley open and its difficulty panel showing SHOWN."""
+    args, kw = folders(d)
+    app = E.EditorApp(*args, **kw)
+    out = {}
+
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await start(app, pilot)
+            await tree_to(app, pilot, map_node(app.model, "scenario:Dogs in the Alley"))
+            await settled(pilot)
+            rating = app.scenario_form.rating
+            rating.show(rating.gen, dict(SHOWN))
+            await settled(pilot)
+            out["cells"] = textual_cells(app)
+
+    asyncio.run(go())
+    return out["cells"]
+
+
+@pytest.mark.tui_editor
+def test_the_scenario_with_its_difficulty_cell_for_cell(data, monkeypatch):
+    """The scenario form with its difficulty fixed (the worker's result set on both sides): every cell equal."""
+    from fights.engine import difficulty as DF  # noqa: PLC0415
+
+    monkeypatch.setattr(DF, "band_text", lambda d: f"an {d['band']} fight")
+    size = SIZES[0]
+    cells = textual_difficulty(data, size)
+    h = kit_side(data, "scenario:Dogs in the Alley", [], size)
+    area = h.presenter.scenario_area
+    area.show(area.gen, dict(SHOWN))
+    h.presenter.touch()
     grid, _ = drawn(h)
     assert not differences(cells, grid.cells), report(cells, grid.cells)
