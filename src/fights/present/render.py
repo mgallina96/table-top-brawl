@@ -772,12 +772,18 @@ def draw_backdrop(grid: Grid, st: Styled, state: DrawState) -> None:
     rules = st.rules
     over = Colour.parse(rules.get("background", "$background 60%"))
     beneath = state.beneath or Grid(grid.cols, grid.rows)
+    blended: dict[str, str] = {}  # each colour of the screen beneath, blended (a screen holds a few dozen)
+
+    def blend(colour: str) -> str:
+        if (out := blended.get(colour)) is None:
+            out = blended[colour] = (Colour.parse(colour) + over).hex
+        return out
+
     for y in range(min(grid.rows, beneath.rows)):
+        row, under = grid.cells[y], beneath.cells[y]
         for x in range(min(grid.cols, beneath.cols)):
-            c = beneath.cells[y][x]
-            fg = Colour.parse(c.fg) + over
-            bg = Colour.parse(c.bg) + over
-            grid.cells[y][x] = Cell(c.char, fg.hex, bg.hex, c.flags)
+            c = under[x]
+            row[x] = Cell(c.char, blend(c.fg), blend(c.bg), c.flags)
 
 
 def border_look(edge: tuple[str, str], st: Styled, location: int) -> Look:

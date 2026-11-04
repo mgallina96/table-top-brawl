@@ -294,3 +294,27 @@ def test_a_peaceful_place_in_its_brawl(tmp_path):
     want = textual(FP.PeaceApp(presenter=fa), (160, 45), (trouble(fa), Wait(lambda: not fa.in_peace, "the brawl")))
     got = web(One(fb), (160, 45), (trouble(fb), Wait(lambda: not fb.in_peace, "the brawl")))
     same_screen(want, got, regions=False)
+
+
+@pytest.mark.parametrize("dm", [False, True], ids=["player", "dm"])
+def test_the_cursor_put_on_the_map_is_the_map_drawn_with_it(tmp_path, dm):
+    """The world screen draws its map once per chronicle and puts the cursor on it (with_cursor()): every cell of the
+    party's map, fogged ones and the party's included, gives what world_map_text(cursor=) draws."""
+    from fights.present.world import text as TX  # noqa: PLC0415
+
+    chron = moved(tmp_path)
+    grid = W.grid_of(chron.world, chron.state["at"]["map"])
+    tint = WorldScreen(chron).danger_tint()
+    base = TX.world_map_text(chron, dm=dm, tint=tint)
+    for cell in sorted(grid["cells"]):
+        want = TX.world_map_text(chron, dm=dm, cursor=cell, tint=tint)
+        got = TX.with_cursor(chron, base, cell, dm=dm)
+        assert textual_lines(got) == textual_lines(want), cell
+
+
+def textual_lines(text) -> list:
+    """A Text as Rich renders it: each segment's characters and its final style."""
+    from rich.console import Console  # noqa: PLC0415
+
+    console = Console(width=400, color_system="truecolor")
+    return [(seg.text, seg.style) for seg in text.render(console) if seg.text]

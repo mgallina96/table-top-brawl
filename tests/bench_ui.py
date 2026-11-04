@@ -444,7 +444,7 @@ def bench_fight_textual(runs: int, work: Path) -> dict:
                 for k in FIGHT_KEYS:
                     if k == "x":
                         jab_first(app.fight)
-            app.redrawn()
+                        app.redrawn()
                         await settled(pilot, timeout=30)
                     writes.clear()
                     t0 = time.perf_counter()
