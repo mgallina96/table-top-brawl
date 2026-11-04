@@ -1184,12 +1184,12 @@ class ScenarioForm(Vertical):
             self.placer().cursor = None
         self.editor.scenario = doc
         self.editor.mode, self.editor.new_kind = "scenario", "scenario"
-        self.editor.main.query_one("#forms", ContentSwitcher).current = "form-scenario"
+        self.editor.show_form()
         self.editor.records.show_matchup(on=False)
         self.placer().zoning, self.placer().anchor = False, None
         self.refresh_scenario_form()
         self.editor.show_json()
-        self.editor.sub_title = f"scenario: {doc.source.rel}"
+        self.editor.set_subtitle(f"scenario: {doc.source.rel}")
         self.scenario_changed(now=True)
 
     def refresh_scenario_form(self) -> None:
@@ -2114,7 +2114,6 @@ class ScenarioForm(Vertical):
         doc = self.editor.scenario
         doc.source.dirty = doc.touched()
         self.editor.show_dirty()
-        doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
         self.placer().zoning = False
         self.refresh_scenario_form()
         self.editor.show_json()

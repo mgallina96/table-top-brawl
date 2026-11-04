@@ -156,7 +156,19 @@ from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_zones,
 )
 from fights.present.editor.model import ERRORS_SHOWN, MODE_KIND, EditorModel, SaveHooks, root_of
-from fights.ui.editor.folders import Folders
+from fights.present.editor import forms as FM
+from fights.present.editor import folders as FO
+from fights.present.editor import objects as PO
+from fights.present.editor import records as PRC
+from fights.present.editor import steps as PS
+from fights.present.editor.moves import FolderModel
+from fights.present.editor import presenter as PE
+from fights.present.editor import tree as TR
+from fights.present.editor.presenter import EditorPresenter, EditorProgram
+from fights.ui.editor import export as EX
+from fights.ui.panels import focus_panel
+from fights.ui.presenter_host import PresenterApp, screen_for
+from fights.ui.editor.folders import FolderPickScreen, Folders
 from fights.ui.editor.inherit import Inherit
 from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
 from fights.ui.editor import panes as EP
@@ -300,15 +312,7 @@ AREA_OF_KIND = {
     "tileset": "tileset_form",
     "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
-FORM_MODES = (
-    "object",
-    "tileset",
-    "map",
-    "scenario",
-    "tournament",
-    "campaign",
-    "world",
-)  # with a form area: app.<mode>_form
+FORM_MODES = ("tileset", "map", "scenario", "tournament", "campaign", "world")  # with a form area: app.<mode>_form
 
 
 # --------------------------------------------------------------------------- field specs
@@ -332,7 +336,7 @@ FORM_MODES = (
 # --------------------------------------------------------------------------- app
 
 
-class EditorApp(App):
+class EditorApp(PresenterApp):
     """The editor: the tree of records, the form for the open one, and its lint and figures."""
 
     PANELS = EP.EDITOR_PANELS  # the panel keys (ui/editor/panes.py)
@@ -502,12 +506,13 @@ class EditorApp(App):
     #right:focus, #palette:focus, #entries:focus, #ts-tiles:focus, #entry-fields:focus, #ts-right:focus,
     #tn-people:focus, #scn-briefing:focus { border: round $warning; }
     """
-    BINDINGS: ClassVar[list[BindingType]] = [
+    BINDINGS: ClassVar[list[BindingType]] = [  # the editor presenter's, as the app's (the key reference reads them)
         Binding("ctrl+s", "save", "Save", priority=True),
         Binding("ctrl+n", "new", "New", priority=True),
         Binding("alt+n", "new", "New", priority=True, show=False),  # ctrl+n never reaches a browser tab
         Binding("ctrl+e", "export", "Export", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
+        # Esc in a native form's field or the JSON: the focus to its panel; active only there (check_action())
         Binding("escape", "leave_field", "Leave the field", priority=True, show=False),
         *panel_bindings(EP.EDITOR_PANELS),
     ]
@@ -530,9 +535,7 @@ class EditorApp(App):
         worlds: Path | None = R.WORLDS_PATH,
     ) -> None:
         """Set up the editor on the folders it edits (`tiles`: the painter's tileset, None: by the theme)."""
-        super().__init__()
-        start_rating_tracker()
-        self.model = EditorModel(
+        model = EditorModel(
             common,
             creatures,
             fighters,
@@ -546,45 +549,60 @@ class EditorApp(App):
             campaigns=campaigns,
             worlds=worlds,
         )
+        model.folders = TreeFolders(model, self)
+        super().__init__(EditorProgram(model, native=self))
+        start_rating_tracker()
+        self.model = model
         self._init_view(tiles)
-        self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
-        self.model.folders = self.folders
-        self.inherit = Inherit(self)  # the active setting: inherited records, overrides, hides (editor/inherit.py)
+        self.ed: EditorPresenter = self.program.first()  # the editor presenter: the shell and the record half
+        self.folders = self.ed.folders  # the one-file kinds' folders, the marks and the moves (the model's)
+        self.inherit = self.ed.inherit  # the active setting: inherited records, overrides, hides
 
     def _init_view(self, tiles: str | None) -> None:
-        """__init__(): what the app holds beside the model: the tree's nodes, the forms' rows, timers, the tileset."""
-        self.groups: dict = {}  # the tree's group nodes by kind
-        self.creature_files: dict = {}  # a creatures file's path -> its tree node
-        self.new_file = None  # the creatures (or objects) file node last highlighted: where New puts the record
+        """__init__(): what the app holds beside the model: the native forms' timers and state, the tileset."""
         self.theme_tiles = "dark"  # what --tiles defaults to: dark or light by the theme (pick_tiles())
         self._ts_timer = None
         self.live_timer = None  # the drawing tileset's pending refresh (TilesetForm.tileset_live())
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
-        self.ready = False  # True once the start-up tree cursor has landed (for tests; the app never reads it)
-        self.maps_node = None
         self._map_timer = None
         self.size_pending = False  # a crop confirmation is open
         self.who_shown = None  # what the objective's who list shows (show_entry_fields())
-        self.scenarios_node = None
         self._scenario_timer = None
         self._tournament_timer = None
         self._campaign_timer = None
         self._world_timer = None
-        self.rows: dict[str, FieldRow] = {}  # the action form
-        self.step_lists: dict = {}  # its five step lists, by name
-        self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}, "object": {}}
-        self.records = Records(self)  # the action, fighter and creature forms' logic (editor/records.py)
+        self.records = RecordsShim(self)  # what the native forms ask of the record half (the matchup, the duels' lock)
 
-    # ------------------------------------------------------------------ layout
-    def compose(self) -> ComposeResult:
-        """The tree and its buttons, the forms and JSON tabs, the help line, the problems and the figures."""
-        yield Header()
-        with Horizontal(id="main"):
-            yield TreePane(id="left")
-            yield CenterPane(id="center")
-            yield SidePane(id="right")
-        yield Footer()
+    # ------------------------------------------------------------------ the start
+    def on_mount(self) -> None:
+        """The theme followed (the presenter's screen is the default one: get_default_screen())."""
+        self.pick_tiles()
+        if not self.tiles:
+            self.theme_changed_signal.subscribe(self, self.pick_tiles)
+
+    def get_default_screen(self) -> Screen:
+        """The editor presenter's screen, under every other one, its native forms made first.
+
+        So `app.query()` and `screen_stack[0]` find it, as they found the old editor's own screen.
+        """
+        self.natives = {kind: NATIVE_CLASSES[kind](id=f"form-{kind}") for kind in NATIVE_FORMS}
+        return screen_for(self.ed)
+
+    def mounted(self) -> None:
+        """The presenter's screen is up (EditorPresenter.mounted()): the native forms wired, --open shown."""
+        EP.title_panels(self)
+        self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
+        painter = self.main.query_one("#painter", MapPainter)
+        painter.stroke, painter.picked, painter.moved = (
+            self.map_form.map_stroke,
+            self.map_form.map_picked,
+            self.map_form.show_map_status,
+        )
+        self.main.query_one("#help", Static).can_focus = False
+        target = self.open_target(self.open_at) if self.open_at else None
+        if target is not None:
+            self.call_after_refresh(self.show_target, *target)
 
     def pick_tiles(self, *changed: object) -> None:
         """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise.
@@ -633,66 +651,6 @@ class EditorApp(App):
             self.scenario_form.placer().side_colors.clear()
             self.scenario_form.refresh_placer()
 
-    def on_mount(self) -> None:
-        """Fill the tree with every record, follow the theme, and open the first action with its cursor."""
-        self.pick_tiles()
-        if not self.tiles:
-            self.theme_changed_signal.subscribe(self, self.pick_tiles)
-        EP.title_panels(self)
-        self.title = editor_title()  # with the active setting's name
-        tree = self.main.query_one(Tree)
-        tree.show_root = False
-        self.groups = {
-            "common": tree.root.add("Common actions", data={"group": "common"}, expand=True),
-            "creature": tree.root.add("Creatures", data={"group": "creature"}, expand=False),
-            "sheet": tree.root.add("Fighters", data={"group": "sheet"}, expand=False),
-            "object": tree.root.add("Objects", data={"group": "object"}, expand=False),
-        }
-        self.tree_pane.fill_objects()
-        self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
-        self.scenarios_node = tree.root.add("Scenarios", data={"scenarios": True}, expand=False)
-        self.groups["tournament"] = tree.root.add("Tournaments", data={"group": "tournament"}, expand=False)
-        self.groups["campaign"] = tree.root.add("Campaigns", data={"group": "campaign"}, expand=False)
-        self.groups["world"] = tree.root.add("Worlds", data={"group": "world"}, expand=False)
-        self.groups["tileset"] = tree.root.add("Tilesets", data={"group": "tileset"}, expand=False)
-        self.folders.fill_all()  # each one-file kind's folders, then its records (the fighters' with their actions)
-        for what, skipped, why in (
-            ("objects", self.skipped_objects, "has no 'objects' list"),
-            ("maps", self.skipped_maps, "is not a JSON object"),
-            ("scenarios", self.skipped_scenarios, "is not a JSON object"),
-            ("tournaments", self.skipped_tournaments, "is not a JSON object"),
-            ("campaigns", self.skipped_campaigns, "is not a JSON object"),
-            ("worlds", self.skipped_worlds, "is not a JSON object"),
-            ("tiles", self.skipped_tilesets, "is not a JSON object"),
-        ):
-            for rel in skipped:
-                self.notify(f"{what}/{rel} {why}: skipped", severity="warning", timeout=8)
-        for problem in SET.problems()[0]:  # the setting lint's errors (settings.problems())
-            self.notify(problem, severity="error", timeout=8)
-        self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
-        painter = self.main.query_one("#painter", MapPainter)
-        painter.stroke, painter.picked, painter.moved = (
-            self.map_form.map_stroke,
-            self.map_form.map_picked,
-            self.map_form.show_map_status,
-        )
-        for o in self.owners:
-            if o.scope != "sheet":  # the fighters are in (fill_all())
-                self.tree_pane.add_owner_node(o)
-        self.main.query_one("#help", Static).can_focus = False
-        target = self.open_target(self.open_at) if self.open_at else None
-        first = next((o for o in self.owners if o.actions), None)
-        if first and target is None:
-            a = sorted_actions(first.actions)[0]
-            self.select(first, a)
-            first.nodes[id(a)].parent.expand()
-            self.tree_pane.cursor_to(first, a)
-        # after the cursor's move(), queued before it
-        tree.call_after_refresh(setattr, self, "ready", True)  # noqa: FBT003  setattr is positional-only
-        tree.focus()
-        if target is not None:
-            tree.call_after_refresh(self.show_target, *target)
-
     def open_target(self, what: str) -> tuple[WorldDoc, str | None] | None:
         """--open world:NAME[/ID]: the world it names and the id in it (None, with a warning, for no such world)."""
         kind, _, rest = what.partition(":")
@@ -721,39 +679,198 @@ class EditorApp(App):
                 return d
         return None
 
-    # ------------------------------------------------------------------ selection
+    # ------------------------------------------------------------------ the presenter's screen
+    @property
+    def main(self) -> Screen:
+        """The editor presenter's screen (queries must not land on a dialog that's open)."""
+        return next((s for s in self.screen_stack if getattr(s, "presenter", None) is self.ed), self.screen_stack[0])
+
+    def redraw(self) -> None:
+        """The editor's screen drawn again from the presenter (a native form changed what it shows)."""
+        screen = self.main
+        if getattr(screen, "presenter", None) is self.ed and screen.is_attached:
+            self.ed.touch()
+            screen.redraw()  # type: ignore[attr-defined]
+
+    def after_redraw(self, screen: object) -> None:
+        """The editor's screen was drawn again (the adapter's hook): the records' tree nodes, the fields' names."""
+        if getattr(screen, "presenter", None) is not self.ed:
+            return
+        self.sync_nodes()
+        widgets = getattr(screen, "widgets", {})
+        templates = self.ed.templates()
+        states = [*self.ed.fields.values(), *(x for b in self.ed.steps.values() for blk in b for x in blk.values())]
+        for st in states:
+            if (row := widgets.get(st.row_id)) is not None:
+                row.f = st.f  # what the old FieldRow carried: its field, and read()
+                row.read = lambda st=st: st.value(templates)
+                row.write = lambda v, st=st: self.write_field(st, v)
+        for cid, (_, part) in self.ed.index.parts.items():
+            w = widgets.get(cid)
+            if w is not None and w.name is None:
+                w._name = part  # noqa: SLF001  a field's part as its widget's name (the form's own were so named)
+
+    def set_subtitle(self, text: str) -> None:
+        """The header's sub-title (a native form's record)."""
+        self.ed.sub_title = text
+        self.redraw()
+
+    def show_help(self, text: Text | str) -> None:
+        """The help line under the form (a native form's widget focused)."""
+        self.ed.help = text if isinstance(text, Text) else Text(text)
+        self.redraw()
+
+    def show_form(self, _form_id: str = "") -> None:
+        """A native form opened (its kind is the model's mode): the switcher shows it."""
+        self.ed.not_here = None
+        self.ed.show_json()
+        self.redraw()
+
+    def problems_box(self) -> SideBox:
+        """The right column's checks, as a native form writes them."""
+        return SideBox(self, "problems")
+
+    def stats_box(self) -> SideBox | None:
+        """The right column's figures or summary, as a native form writes them (None while the app shuts down)."""
+        return SideBox(self, "stats") if self.screen_stack else None
+
+    def tree_cursor(self, kind: str, doc: object) -> None:
+        """The tree's cursor on a one-file record of `kind` (its folder and group opened), quietly."""
+        rel = self.folders.rel_dir(kind, doc)
+        self.ed.open_folder(kind, rel if rel in self.folders.dirs.get(kind, set()) else "")
+        self.ed.cursors["tree"] = TR.doc_id(kind, doc)
+        self.ed.folders.highlight_record(doc)
+        self.redraw()
+
+    # ------------------------------------------------------------------ the views the native forms and tests read
+    @property
+    def rows(self) -> RowsView:
+        """The action form's rows by field path (their widgets)."""
+        return RowsView(self)
+
+    @property
+    def char_rows(self) -> dict[str, RowsView]:
+        """The sheet, creature and object forms' rows by field path (the shown form's widgets)."""
+        return {scope: RowsView(self) for scope in ("sheet", "creature", "object")}
+
+    @property
+    def step_lists(self) -> dict[str, StepListView]:
+        """The open action's step lists, by name."""
+        return {name: StepListView(self, name) for name in PS.LIST_TITLES}
+
+    def tree_node(self, nid: str) -> TreeNode | None:
+        """The Textual node of the editor tree's node `nid`."""
+        screen = self.main
+        return getattr(screen, "tree_nodes", {}).get("tree", {}).get(nid)
+
+    @property
+    def groups(self) -> dict[str, TreeNode | None]:
+        """The tree's group nodes by key (`common`, `creature`, `sheet`, `object`, ..., `tileset`)."""
+        return {key: self.tree_node(TR.group_id(key)) for key, _ in TR.GROUPS}
+
+    @property
+    def maps_node(self) -> TreeNode | None:
+        """The Maps group's node."""
+        return self.tree_node(TR.group_id("map"))
+
+    @property
+    def scenarios_node(self) -> TreeNode | None:
+        """The Scenarios group's node."""
+        return self.tree_node(TR.group_id("scenario"))
+
+    @property
+    def creature_files(self) -> dict[Path, TreeNode | None]:
+        """Each creatures file's node, by its path."""
+        paths_ = {o.source.path for o in self.owners if o.scope == "creature"}
+        return {p: self.tree_node(f"file:creature:{p}") for p in paths_}
+
+    def sync_nodes(self) -> None:
+        """Each record's `nodes` / `node` set to its node in the Textual tree (what the tree's tests read)."""
+        index = getattr(self.main, "tree_nodes", {}).get("tree", {})
+        for o in self.owners:
+            o.nodes = {}
+        for doc in [*self.objects, *self.model.file_docs()]:
+            doc.node = None
+        for nid, ref in self.ed.refs.items():
+            tn = index.get(nid)
+            kind = ref[0]
+            if kind == "owner" and ref[1] is not None:
+                ref[1].nodes["owner"] = tn
+            elif kind == "action" and ref[1] is not None and ref[2] is not None:
+                ref[1].nodes[id(ref[2])] = tn
+            elif kind in ("object", *FO.RECORD_LISTS) and len(ref) > 1 and ref[1] is not None:
+                ref[1].node = tn
+
+    # ------------------------------------------------------------------ the native forms' hooks (EditorPresenter)
+    def open(self, kind: str, doc: object) -> None:
+        """A map-side record highlighted in the tree: its form opens it."""
+        getattr(getattr(self, f"{kind}_form"), f"select_{kind}")(doc)
+
+    def verb(self, verb: str) -> None:
+        """New, Copy or Delete on a map-side kind (or a tile): its form's."""
+        self.dispatch(verb)
+
+    def export(self) -> None:
+        """Export a map-side record (a readable copy, editor/export.py)."""
+        EX.export(self)
+
+    def focus_panel(self, pid: str) -> bool:
+        """A panel key the presenter's view doesn't hold: a native form's own panel (the painter, the palette...)."""
+        if pid == EP.FORM.id:
+            return EP.focus_form(self)
+        return focus_panel(self, pid)
+
+    def tile_focus(self) -> bool:
+        """Whether the tileset form's tile list has the focus (New, Copy, Delete act on a tile then)."""
+        return self.tileset_form.tile_list.tile_focus()
+
+    def lint_hooks(self) -> dict:
+        """The map-side kinds' lint, by the model's list name (what blocks a save)."""
+        return {
+            "tilesets": self.tileset_form.tileset_problems,
+            "maps": self.map_form.map_problems,
+            "scenarios": self.scenario_form.scenario_problems,
+            "tournaments": self.tournament_form.tournament_problems,
+            "campaigns": self.campaign_form.campaign_problems,
+            "worlds": self.world_form.world_problems,
+        }
+
+    def forget_map(self, path: Path) -> None:
+        """A saved or removed map file read anew next time."""
+        self.map_form.forget_map_file(path)
+
+    def saved(self) -> None:
+        """After a save: the drawing tileset reread, the shown form linted again."""
+        self.refresh_drawing_tileset()
+        if self.mode in FORM_MODES:
+            self.changed(recompute=False)
+
+    # ------------------------------------------------------------------ the record half (the presenter's)
     def select(self, o: Owner, a: dict) -> None:
-        """Open action `a` of `o` in the form, with its matchup and figures."""
-        self.owner, self.new_owner, self.action = o, o, a
-        self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
-        self.mode, self.char, self.map, self.new_kind = "action", None, None, "action"
-        self.main.query_one("#forms", ContentSwitcher).current = "form"
-        self.records.show_matchup(on=True)
-        self.stash = {}
-        for path, row in self.rows.items():
-            row.write(get_path(a, path))
-        for lst in self.step_lists.values():
-            lst.load(a)
-        if o.migrated and not o.told:
-            o.told = True
-            self.notify("old action format: converted here, save to rewrite the file", severity="warning")
-        self.records.refresh_visibility()
-        self.show_json()
-        self.sub_title = f"{o.scope}: {o.label}"
-        self.changed(recompute=True)
+        """Open action `a` of `o` in the form, with its matchup and figures, the tree's cursor on it."""
+        self.ed.open_action(o, a)
+        self.ed.expanded.setdefault("tree", set()).update(
+            {
+                TR.group_id(TR.GROUP_OF_KIND.get(o.scope, o.scope)),
+                TR.owner_id(o),
+                f"category:{o.key}:{a.get('category') or '?'}",
+            }
+        )
+        self.ed.cursors["tree"] = f"action:{o.key}:{a.get('id') or '?'}"
+        self.redraw()
 
     def select_char(self, o: Owner) -> None:
         """Edit a fighter sheet or a creature template in the middle panel (its actions stay in the tree)."""
-        self.owner, self.new_owner, self.action = o, o, None
-        self.new_category = None
-        self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, KIND_OF_SCOPE[o.scope]
-        self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
-        self.records.show_matchup(on=False)
-        for path, row in self.char_rows[o.scope].items():
-            row.write(get_path(self.char, path))
-        self.show_json()
-        self.sub_title = f"{o.scope}: {o.label}"
-        self.changed(recompute=True)
+        self.ed.open_char(o)
+        tree_open = self.ed.expanded.setdefault("tree", set())
+        tree_open.add(TR.group_id(o.scope))
+        if o.scope == "creature":
+            tree_open.add(f"file:creature:{o.source.path}")
+        if o.scope == "sheet":
+            rel = self.folders.rel_dir("fighter", o)
+            self.ed.open_folder("fighter", rel if rel in self.folders.dirs["fighter"] else "")
+        self.ed.cursors["tree"] = TR.owner_id(o)
+        self.redraw()
 
     def json_view(self) -> dict:
         """What the JSON tab shows (EditorModel.json_view())."""
@@ -761,42 +878,8 @@ class EditorApp(App):
 
     def show_json(self) -> None:
         """The JSON tab shows the open record."""
-        self.main.query_one("#json", TextArea).load_text(json.dumps(self.json_view(), indent=2, ensure_ascii=False))
-
-    # ------------------------------------------------------------------ editing
-    def row_of(self, w: Widget) -> FieldRow | None:
-        """The form row holding widget `w`, or None."""
-        for x in [w, *w.ancestors]:
-            if isinstance(x, FieldRow):
-                return x
-        return None
-
-    def on_input_changed(self, ev: Input.Changed) -> None:
-        """A typed value in a record form's field (the map, scenario and tileset forms handle their own)."""
-        if ev.value != ev.input.value:  # queued before the field was rewritten (another map, another record)
-            return
-        if row := self.row_of(ev.input):
-            self.field_changed(row)
-
-    def on_select_changed(self, ev: Select.Changed) -> None:
-        """A picked value in a record form's field."""
-        if row := self.row_of(ev.select):
-            self.field_changed(row)
-
-    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """A tick in a record form's field."""
-        if row := self.row_of(ev.checkbox):
-            self.field_changed(row)
-
-    def field_changed(self, row: FieldRow) -> None:
-        """A form field changed: to the area of the record it edits (an object, a character or an action)."""
-        if row.form == "object":
-            return self.object_form.object_field_changed(row)
-        if row.form == "step":
-            return self.records.step_field_changed(row)
-        if row.form != "action":
-            return self.records.char_field_changed(row)
-        return self.records.action_field_changed(row)
+        self.ed.show_json()
+        self.redraw()
 
     def mark_dirty(self, owner: Owner | None = None) -> None:
         """Mark the owner's file (default the open one) unsaved."""
@@ -806,15 +889,8 @@ class EditorApp(App):
         self.show_dirty()
 
     def show_dirty(self) -> None:
-        """The tree's unsaved marks and the title's count of unsaved files."""
-        for x in [*self.owners, *self.objects, *self.file_docs()]:
-            node = x.nodes.get("owner") if isinstance(x, Owner) else x.node
-            if node is not None:
-                node.set_label(self.folders.label(x))  # marked, unsaved (written or moved)
-        self.folders.relabel()  # the folders' counts
-        n = len(self.unsaved())
-        title = editor_title()
-        self.title = f"{title} ({n} unsaved file{'s' if n != 1 else ''})" if n else title
+        """The tree's unsaved marks and the title's count of unsaved files (the presenter draws them)."""
+        self.redraw()
 
     def file_docs(self) -> list:
         """Every live record that is a whole file of its own (EditorModel.file_docs())."""
@@ -832,110 +908,107 @@ class EditorApp(App):
         """The relative paths of every file ctrl+s would write or remove (EditorModel.unsaved())."""
         return self.model.unsaved()
 
-    def show_help(self, row: FieldRow) -> None:
-        """A field's help under the form; a sheet's pack adds its load against the capacity."""
-        f, extra = row.f, ""
-        if f.kind == "pack" and isinstance(self.char, dict):
-            with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
-                pack = (self.char.get("starting_status") or {}).get("pack") or []
-                extra = f"  Now: load {sum(R.weight(o) for o in pack)} of {R.capacity(self.char)}."
-        self.main.query_one("#help", Static).update(Text.assemble((f"{f.path}", "bold"), "  ", f.help + extra))
-
     def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
-        """A field took the focus: its help shows under the form."""
-        if row := self.row_of(ev.control):
-            self.show_help(row)
-        elif isinstance(ev.control, MapPainter):
-            self.main.query_one("#help", Static).update(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
+        """A native form's widget took the focus: its help shows under the form."""
+        if isinstance(ev.control, MapPainter):
+            self.show_help(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
         elif isinstance(ev.control, ScenarioPlacer):
-            self.main.query_one("#help", Static).update(Text.assemble(("scenario", "bold"), "  ", SCENARIO_HELP))
+            self.show_help(Text.assemble(("scenario", "bold"), "  ", SCENARIO_HELP))
         elif isinstance(ev.control, WorldPlacer):
-            self.main.query_one("#help", Static).update(Text.assemble(("world map", "bold"), "  ", WORLD_HELP))
-        elif self.mode in ("map", "scenario") and ev.control.tooltip and ev.control.screen is self.main:
-            self.main.query_one("#help", Static).update(str(ev.control.tooltip))
+            self.show_help(Text.assemble(("world map", "bold"), "  ", WORLD_HELP))
+        elif (
+            self.mode in ("map", "scenario")
+            and ev.control.tooltip
+            and ev.control.screen is self.main
+            and any(isinstance(a, NATIVE_TYPES) for a in ev.control.ancestors)
+        ):
+            self.show_help(str(ev.control.tooltip))
 
     # ------------------------------------------------------------------ problems and stats
     def common_actions(self) -> list:
         """Every common action the editor holds (EditorModel.common_actions())."""
         return self.model.common_actions()
 
-    def changed(self, *, recompute: bool) -> None:
+    def changed(self, *, recompute: bool = False) -> None:
         """After an edit: lint the open record and, with `recompute`, its figures again."""
         return self.to_open_area("changed", recompute=recompute)
 
     def to_open_area(self, verb: str, **kw: object) -> None:
-        """The open record's area does `verb`: the object, tileset, map or scenario form's, else the record area's.
+        """The open record's area does `verb`: a native form's, else the presenter's.
 
-        changed(): `<kind>_changed()` of the object, tileset, map or scenario form, else the record area's
-        `char_changed(**kw)` or `action_changed(**kw)`; apply_json: `apply_<kind>_json()`, else the record area's
-        `apply_char_json()` or `apply_action_json()`.
+        changed(): `<kind>_changed()` of the tileset, map, scenario, ... form, else the presenter's `changed()`;
+        apply_json: `apply_<kind>_json()`, else the presenter's `apply_json()`.
         """
         if (kind := self.mode) in FORM_MODES:
             area = getattr(self, f"{kind}_form")
             name = f"{kind}_changed" if verb == "changed" else f"apply_{kind}_json"
             return getattr(area, name)()
-        who = "action" if self.mode == "action" else "char"
-        name = f"{who}_changed" if verb == "changed" else f"apply_{who}_json"
-        return getattr(self.records, name)(**kw)
-
-    # ------------------------------------------------------------------ characters
-    def stats_box(self) -> Static | None:
-        """The right panel, or None while the app shuts down.
-
-        The right panel, or None while the app shuts down (a worker's result can arrive after the screen
-        is gone).
-        """
-        if not self.screen_stack:
-            return None
-        try:
-            return self.main.query_one("#stats", Static)
-        except NoMatches:
-            return None
+        if verb == "changed":
+            self.ed.changed(recompute=bool(kw.get("recompute")))
+        else:
+            self.ed.apply_json()
+        self.redraw()
+        return None
 
     @property
-    def main(self) -> Screen:
-        """The editor's own screen (queries must not land on a confirm dialog that's open)."""
-        return self.screen_stack[0]
+    def object_form(self) -> ObjectArea:
+        """The object area: the presenter's object form (fights.present.editor.objects), as the old form's calls."""
+        return ObjectArea(self)
 
     @property
-    def object_form(self) -> ObjectForm:
-        """The object area: the common object's form (editor/objects.py)."""
-        return self.main.query_one(ObjectForm)
+    def tree_pane(self) -> TreeArea:
+        """The tree's old calls (the presenter computes the tree from the model)."""
+        return TreeArea(self)
+
+    def write_field(self, st: FM.FieldState, value: object) -> None:
+        """A field shown with `value` (the record unchanged until field_changed(): FieldRow.write())."""
+        new = FM.field_state(st.f, value, st.base, self.ed.templates())
+        for table in (self.ed.fields, *(blk for b in self.ed.steps.values() for blk in b)):
+            for path, x in list(table.items()):
+                if x is st:
+                    table[path] = new
+        self.redraw()
+
+    def field_changed(self, row: Widget) -> None:
+        """A field's row changed (its widgets set by hand): the presenter reads it again."""
+        st = next((x for x in self.ed.fields.values() if row.id == x.row_id), None)
+        if st is None:
+            st = next(
+                (x for b in self.ed.steps.values() for blk in b for x in blk.values() if row.id == x.row_id), None
+            )
+        if st is not None:
+            self.ed.field_changed(st)
+            self.redraw()
 
     @property
     def tileset_form(self) -> TilesetForm:
         """The tileset area: its tiles, rules, colours and preview (editor/tiles.py)."""
-        return self.main.query_one(TilesetForm)
+        return self.natives["tileset"]  # type: ignore[return-value]
 
     @property
     def scenario_form(self) -> ScenarioForm:
         """The scenario area: the form, the placer, the entry list and the entry fields (editor/scenarios.py)."""
-        return self.main.query_one(ScenarioForm)
+        return self.natives["scenario"]  # type: ignore[return-value]
 
     @property
     def tournament_form(self) -> TournamentForm:
         """The tournament area: its fields, participants and rounds (editor/tournaments.py)."""
-        return self.main.query_one(TournamentForm)
+        return self.natives["tournament"]  # type: ignore[return-value]
 
     @property
     def campaign_form(self) -> CampaignForm:
         """The campaign area: its fields, roster, steps and endings (editor/campaigns.py)."""
-        return self.main.query_one(CampaignForm)
+        return self.natives["campaign"]  # type: ignore[return-value]
 
     @property
     def world_form(self) -> WorldForm:
         """The world area: its fields, roster, maps with their entries, places (editor/worlds.py)."""
-        return self.main.query_one(WorldForm)
+        return self.natives["world"]  # type: ignore[return-value]
 
     @property
     def map_form(self) -> MapForm:
         """The map area: the form, the painter, the palette and the legend (editor/maps.py)."""
-        return self.main.query_one(MapForm)
-
-    @property
-    def tree_pane(self) -> TreePane:
-        """The tree and the New, Copy and Delete buttons (editor/tree.py)."""
-        return self.main.query_one(TreePane)
+        return self.natives["map"]  # type: ignore[return-value]
 
     # ------------------------------------------------------------------ maps
     def debounce(self, timer: str, show: Callable[[], None], *, now: bool) -> None:
@@ -958,12 +1031,8 @@ class EditorApp(App):
         """`lint(doc)` into #problems, then `summary()`, while `doc` is open in `mode` (a map, a scenario)."""
         if self.mode != mode or doc is None or not self.screen_stack:
             return
-        try:
-            box = self.main.query_one("#problems", Static)
-        except NoMatches:
-            return
         errors, warnings = lint(doc)
-        _put_problems(box, errors, warnings)
+        _put_problems(self.problems_box(), errors, warnings)
         summary()
 
     @staticmethod
@@ -989,8 +1058,7 @@ class EditorApp(App):
         docs: list,
         select: Callable[..., None],
     ) -> None:
-        """A new `kind` document in its folder's node, unsaved, and open it with `select` (add_map, add_scenario)."""
-        node = self.folders.node_for_path(kind, path)
+        """A new `kind` document in its folder, unsaved, the tree's cursor on it, opened with `select`."""
         src = Source(
             kind, path, data, dirty=True, trailing=True, rel=path.relative_to(root).as_posix(), layout="compact"
         )
@@ -998,17 +1066,18 @@ class EditorApp(App):
             src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
         doc = make(src, new=True)
         docs.append(doc)
-        doc.node = node.add_leaf(doc.label, data={kind: doc})
-        node.expand()
-        self.show_dirty()
+        self.tree_added(kind, doc)
         select(doc)
-        tree = self.main.query_one(Tree)
-        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
+
+    def tree_added(self, kind: str, doc: object) -> None:
+        """A new one-file record in the tree: its folder opened, the cursor on it."""
+        self.tree_cursor(kind, doc)
 
     def json_object(self, what: str) -> dict | None:
-        """The #json pane's text as a JSON object, or None once it is said why it isn't one (the apply_*_json)."""
+        """The JSON tab's text as a JSON object, or None once it is said why it isn't one (the apply_*_json)."""
+        self.sync_json()
         try:
-            new = json.loads(self.main.query_one("#json", TextArea).text)
+            new = json.loads(self.ed.json_text)
         except json.JSONDecodeError as e:
             self.notify(f"invalid JSON: {e}", severity="error")
             return None
@@ -1017,8 +1086,7 @@ class EditorApp(App):
             return None
         return new
 
-    # ------------------------------------------------------------------ scenarios
-    # ------------------------------------------------------------------ characters: new, copy, delete
+    # ------------------------------------------------------------------ characters
     def sheet_owners(self) -> list[Owner]:
         """Every fighter sheet the editor holds."""
         return self.model.sheet_owners()
@@ -1033,19 +1101,9 @@ class EditorApp(App):
 
     def clear_panel(self) -> None:
         """The open record was deleted: nothing in the middle panel edits it any more."""
-        self.owner = self.char = self.action = None
-        self.map = None
-        self.gen += 1  # a rating or stats worker still running for it drops its result
-        if self.new_owner is not None and self.new_owner not in self.owners:
-            self.new_owner = None
-        self.mode = "action"
-        self.main.query_one("#forms", ContentSwitcher).current = "form"
-        self.main.query_one("#problems", Static).update("")
-        self.main.query_one("#stats", Static).update("")
-        self.sub_title = ""
+        self.ed.clear_panel()
+        self.redraw()
 
-    # ------------------------------------------------------------------ tilesets
-    # ------------------------------------------------------------------ deleting maps and scenarios
     def drop_doc(self, doc: MapDoc | ScenarioDoc | TilesetDoc, docs: list) -> None:
         """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
         if doc not in docs:
@@ -1053,9 +1111,6 @@ class EditorApp(App):
         docs.remove(doc)
         doc.deleted = True
         self.trash.append(doc)
-        if doc.node is not None:
-            doc.node.remove()
-            doc.node = None
         if doc in (self.map, self.scenario, self.tournament, self.campaign, self.world, self.tileset_doc):
             if doc is self.scenario:
                 self.scenario = None
@@ -1070,21 +1125,19 @@ class EditorApp(App):
             self.clear_panel()
         self.show_dirty()
 
-    # ------------------------------------------------------------------ objects
     def object_templates(self) -> list:
         """The common objects as the editor holds them (EditorModel.object_templates())."""
         return self.model.object_templates()
 
-    # ------------------------------------------------------------------ actions
+    # ------------------------------------------------------------------ New, Copy, Delete, Export, save, quit
     def target_kind(self) -> str:
         """What New, Copy and Delete act on (EditorModel.target_kind(); a tile while its list has the focus)."""
-        tiles = self.mode == "tileset" and self.tileset_form.tile_list.tile_focus()
-        return self.model.target_kind(tile_focus=tiles)
+        return self.ed.target_kind()
 
     def dispatch(self, verb: str) -> bool:
-        """New / Copy / Delete on what target_kind() names; False for actions (the caller's own branch)."""
+        """New / Copy / Delete on what target_kind() names, when a native form makes it; False otherwise."""
         kind = self.target_kind()
-        if kind == "action":
+        if kind not in NATIVE_KINDS:
             return False
         fn = getattr(attrgetter(AREA_OF_KIND[kind])(self), f"{verb}_{kind}", None)
         if fn is None:
@@ -1093,104 +1146,327 @@ class EditorApp(App):
             fn()
         return True
 
-    def action_focus_panel(self, pid: str) -> None:
-        """A panel key: focus the panel `pid` (editor/panes.py), or say there is none for this record."""
-        EP.focus_editor_panel(self, pid)
-
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        """Esc leaves a text field of the main screen; anywhere else it is the widget's or the dialog's own."""
+        """Esc leaves a native form's text field; anywhere else it is the presenter's, the widget's or a dialog's."""
         if action == "leave_field":
-            return EP.in_text_field(self)
+            return self.in_native_field()
         return super().check_action(action, parameters)
 
+    def in_native_field(self) -> bool:
+        """The focus is in a text field, a closed choice or a text area of a native form on the editor's screen."""
+        f = self.focused
+        if f is None or self.screen is not self.main or not EP.in_text_field(self):
+            return False
+        if isinstance(f, TextArea):  # the JSON tab's too: Esc would move a TextArea's focus on, not out
+            return True
+        return any(isinstance(a, NATIVE_TYPES) for a in f.ancestors)
+
     def action_leave_field(self) -> None:
-        """Esc in a text field: the focus goes to the panel that holds it, else the tree."""
+        """Esc in a native form's text field: the focus goes to the panel that holds it, else the tree."""
         EP.leave_field(self)
+
+    def action_focus_panel(self, pid: str) -> None:
+        """A panel key: the presenter's panel, or a native form's (the painter, the palette...)."""
+        self.ed.action_focus_panel(pid)
+        self.redraw()
 
     def action_new(self) -> None:
         """New (ctrl+n): a record of the highlighted kind."""
-        if not self.dispatch("new"):
-            self.records.new_action()
+        self.ed.action_new()
+        self.redraw()
 
     def action_copy(self) -> None:
         """Copy: the highlighted kind of record, else the open action as `<id>_copy`."""
-        if self.dispatch("copy"):
-            return
-        if self.action is None:
-            return
-        a = copy.deepcopy(self.action)
-        a["id"] = self.records.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
-        self.records.insert(self.owner, a)
+        self.ed.action_copy()
+        self.redraw()
 
     def action_export(self) -> None:
         """Export (ctrl+e): a readable copy of the open fighter, map, scenario, tournament or tileset."""
-        self.tree_pane.export()
+        self.ed.action_export()
+        self.redraw()
 
     def action_delete(self) -> None:
         """Delete: the highlighted folder (its records move up), else the highlighted kind of record or the action."""
-        if self.folders.delete_folder():
-            return
-        if not self.dispatch("delete"):
-            self.records.delete_action()
+        self.ed.action_delete()
+        self.redraw()
 
     def confirm_delete(self, question: str, go: Callable[[], None]) -> None:
         """Every delete asks first, and says it happens on save (an inherited record: whether to hide it)."""
-        if (name := self.inherit.open_inherited()) is not None:
+        self.ed.confirm_delete(question, go)
+
+    def dialog(self, d: object, then: Callable[[object], None]) -> None:
+        """An editor presenter's dialog as the Textual editor's own screen of the same spec (EditorPresenter.show()).
+
+        AskPresenter: an AskScreen (NewFighterScreen, NewCreatureScreen, NewObjectScreen by its heading);
+        ConfirmPresenter: a ConfirmScreen; FolderPickPresenter: Move's FolderPickScreen (its answer the folder).
+        """
+
+        def answered(value: object) -> None:
+            then(value)
+            self.redraw()
+
+        if isinstance(d, PE.ConfirmPresenter):
+            self.push_screen(ConfirmScreen(d.question, d.yes), lambda ok: answered(bool(ok)))
+        elif isinstance(d, PE.FolderPickPresenter):
+            rows = [(label, FolderPickScreen.option_id(rel), ok) for label, rel, ok in d.rows]
             self.push_screen(
-                ConfirmScreen(f"Hide {name} in this setting? (Nothing changes until ctrl+s.)", "Hide"),
-                lambda yes: go() if yes else None,
+                FolderPickScreen(rows),
+                lambda oid: answered(None if oid is None else str(oid).removeprefix(FolderPickScreen.PREFIX)),
             )
-            return
-        self.push_screen(
-            ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"), lambda yes: go() if yes else None
-        )
+        elif isinstance(d, PE.AskPresenter):
+            screen = next((cls for word, cls in ASK_SCREENS.items() if d.heading.startswith(word)), AskScreen)
+            self.push_screen(screen(d.check, d.asks, heading=d.heading, create=d.create_label), answered)
 
     def apply_json(self) -> None:
         """Apply the JSON tab to the open record."""
+        self.sync_json()
         return self.to_open_area("apply_json")
+
+    def sync_json(self) -> None:
+        """The JSON tab's text as the TextArea holds it now (its Changed may still be on its way)."""
+        with contextlib.suppress(NoMatches):
+            self.ed.json_text = self.main.query_one("#json", TextArea).text
 
     def blocking_errors(self) -> list[str]:
         """Every error that blocks ctrl+s, by record (EditorModel.blocking_errors(), the forms' lint hooked)."""
-        self.model.lint_hooks = {
-            "objects": self.object_form.object_problems,
-            "tilesets": self.tileset_form.tileset_problems,
-            "maps": self.map_form.map_problems,
-            "scenarios": self.scenario_form.scenario_problems,
-            "tournaments": self.tournament_form.tournament_problems,
-            "campaigns": self.campaign_form.campaign_problems,
-            "worlds": self.world_form.world_problems,
-        }
+        self.model.lint_hooks.update(self.lint_hooks())
+        self.model.lint_hooks["objects"] = lambda d: PO.object_problems(self.model, d)
         return self.model.blocking_errors()
 
     def action_save(self) -> None:
         """ctrl+s: write every changed file (removes the deleted ones), unless an error blocks it."""
-        if errs := self.blocking_errors():
-            more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
-            return self.notify(
-                "Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, severity="error", timeout=8
-            )
-        self.model.saving = SaveHooks(self.inherit, self.folders, self.map_form.forget_map_file)
-        saved = self.model.save()
-        if not saved:
-            return self.notify("Nothing to save")
-        R.reload_library()  # the engine rereads the folders
-        for d in self.objects:
-            d.new, d.orig_name = False, str(d.obj.get("name", ""))
-        self.peer_cache.clear()
-        self.show_dirty()
-        self.notify("Saved " + ", ".join(saved))
-        return None
+        self.ed.action_save()
+        self.redraw()
 
     def action_quit_safely(self) -> None:
         """ctrl+q: quit, asking first when changes aren't saved."""
-        dirty = sorted(self.unsaved())
-        if not dirty:
-            return self.exit()
-        self.push_screen(
-            ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
-            lambda yes: self.exit() if yes else None,
+        self.ed.action_quit_safely()
+
+
+class TreeFolders(FolderModel):
+    """The model's folders (FolderModel) that also find a folder's node in the Textual tree (`app.folders`)."""
+
+    def __init__(self, model: EditorModel, app: EditorApp) -> None:
+        """The folders of `model`, drawn in `app`'s tree."""
+        super().__init__(model)
+        self.app = app
+
+    def node(self, kind: str, rel: str) -> TreeNode | None:
+        """The Textual node of folder `rel` of `kind` (its group's for "")."""
+        return self.app.tree_node(TR.folder_id(kind, rel))
+
+    def group(self, kind: str) -> TreeNode | None:
+        """The Textual node of `kind`'s group."""
+        return self.app.tree_node(TR.group_id(TR.GROUP_OF_KIND.get(kind, kind)))
+
+
+class RowsView:
+    """The shown form's rows by field path (`app.rows`, `app.char_rows[scope]`): each row's widget, `#row-<path>`."""
+
+    def __init__(self, app: EditorApp, base: str = "") -> None:
+        """The rows of `app`'s form; `base`: a step block's ids' stem (`on_hit-0-`)."""
+        self.app, self.base = app, base
+
+    def __getitem__(self, path: str) -> Widget:
+        """The row of field `path`."""
+        try:
+            return self.app.main.query_one(f"#row-{self.base}{FM.slug(path)}")
+        except NoMatches as e:
+            raise KeyError(path) from e
+
+    def get(self, path: str, default: object = None) -> object:
+        """The row of field `path`, else `default`."""
+        try:
+            return self[path]
+        except KeyError:
+            return default
+
+    def __contains__(self, path: object) -> bool:
+        """Whether the shown form has a row for `path`."""
+        return self.get(str(path)) is not None
+
+    def items(self) -> list[tuple[str, Widget]]:
+        """(path, row) for each field of the shown form."""
+        out = []
+        for path in self.app.ed.fields if not self.base else ():
+            row = self.get(path)
+            if row is not None:
+                out.append((path, row))
+        return out
+
+
+class StepBlockView:
+    """One step block of a step list as the form shows it: its widget's queries and its rows by path."""
+
+    def __init__(self, app: EditorApp, name: str, i: int) -> None:
+        """Block `i` of list `name`."""
+        self.app, self.name, self.i = app, name, i
+        self.rows = RowsView(app, f"{name}-{i}-")
+
+    def widget(self) -> Widget:
+        """The block's widget."""
+        return self.app.main.query_one(f"#step-{self.name}-{self.i}")
+
+    def query_one(self, *args: object) -> Widget:
+        """A widget in the block."""
+        return self.widget().query_one(*args)  # type: ignore[arg-type]
+
+    def query(self, *args: object) -> object:
+        """Widgets in the block."""
+        return self.widget().query(*args)  # type: ignore[arg-type]
+
+
+class StepListView:
+    """A step list of the open action (`app.step_lists[name]`): its blocks, add() a step as "+ step" does."""
+
+    def __init__(self, app: EditorApp, name: str) -> None:
+        """The list `name` of `app`'s open action."""
+        self.app, self.name = app, name
+
+    @property
+    def blocks(self) -> list[StepBlockView]:
+        """The list's blocks, in order."""
+        n = len(self.app.ed.steps.get(self.name, []))
+        return [StepBlockView(self.app, self.name, i) for i in range(n)]
+
+    def add(self, kind: str) -> None:
+        """A step of `kind` added where the engine plays it."""
+        self.app.ed.add_step(self.name, kind)
+        self.app.redraw()
+
+    def kinds(self) -> list[str]:
+        """The kinds "+ step" offers."""
+        return list(PS.allowed_kinds(self.name, self.app.action or {}))
+
+
+class ObjectArea:
+    """The object form's old calls (select_object(), its lint, New, Copy, Delete) on the presenter and the model."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The object area of `app`."""
+        self.app = app
+
+    def select_object(self, doc: ObjectDoc) -> None:
+        """Open object `doc`, the tree's cursor on it."""
+        ed = self.app.ed
+        ed.open_object(doc)
+        ed.expanded.setdefault("tree", set()).update({TR.group_id("object"), f"file:object:{doc.source.path}"})
+        ed.cursors["tree"] = f"object:{doc.source.path}:{doc.name}"
+        self.app.redraw()
+
+    def object_problems(self, doc: ObjectDoc) -> tuple[list, list]:
+        """The object's lint."""
+        return PO.object_problems(self.app.model, doc)
+
+    def scenarios_naming_object(self, name: str) -> list[str]:
+        """The scenarios naming an object."""
+        return PO.scenarios_naming_object(self.app.model, name)
+
+    def object_summary(self, doc: ObjectDoc) -> Text:
+        """The object's summary."""
+        return PO.object_summary(self.app.model, doc)
+
+    def new_object(self) -> None:
+        """New object (the presenter's dialog)."""
+        self.app.ed.new_object()
+        self.app.redraw()
+
+
+class TreeArea:
+    """The tree's old calls: the presenter's tree is the model's, so they draw it again."""
+
+    def __init__(self, app: EditorApp) -> None:
+        """The tree of `app`."""
+        self.app = app
+
+    def fill_owner(self, o: Owner, show: dict | None = None) -> None:
+        """An owner's subtree again (`show`: the cursor on that action)."""
+        if show is not None:
+            self.app.select(o, show)
+        self.app.redraw()
+
+    def fill_objects(self) -> None:
+        """The objects again."""
+        self.app.redraw()
+
+
+class SideBox:
+    """The right column's checks (`problems`) or figures (`stats`) as a native form writes them: into the presenter."""
+
+    def __init__(self, app: EditorApp, which: str) -> None:
+        """The box `which` of `app`'s editor presenter."""
+        self.app, self.which = app, which
+
+    def update(self, text: object = "") -> None:
+        """Show `text` in the box, as a Static shows a new text."""
+        setattr(self.app.ed, self.which, text if isinstance(text, Text) else Text(str(text)))
+        self.app.redraw()
+
+    def render(self) -> Text:
+        """What the box shows."""
+        return getattr(self.app.ed, self.which)
+
+
+class RecordsShim:
+    """What the native forms and the tests ask of the record half: the presenter's and the model's.
+
+    The matchup off (the presenter hides it), the duels' lock, the checks, the figures, New fighter.
+    """
+
+    lock = PE.LOCK
+
+    def __init__(self, app: EditorApp) -> None:
+        """The record half of `app`."""
+        self.app = app
+
+    def problems(self, o: Owner, a: dict) -> tuple[list, list]:
+        """An action's lint (EditorModel.problems())."""
+        return self.app.model.problems(o, a)
+
+    def char_problems(self, o: Owner) -> tuple[list, list]:
+        """A character's lint (EditorModel.char_problems())."""
+        return self.app.model.char_problems(o)
+
+    def matchup_options(self, *, attacker: bool) -> list:
+        """The matchup's choices (EditorModel.matchup_options())."""
+        return self.app.model.matchup_options(attacker=attacker)
+
+    def compute_stats(self) -> None:
+        """The figures again (the presenter's worker)."""
+        self.app.ed.compute_stats()
+
+    def fighter_for(self, key: str) -> dict:
+        """The fighter a matchup key stands for."""
+        return PRC.fighter_for(self.app.model, key)
+
+    def new_fighter(self) -> None:
+        """New fighter: the presenter's dialog."""
+        ed, m = self.app.ed, self.app.model
+        ed.ask(
+            PRC.new_fighter_asks(),
+            "New fighter (written on ctrl+s)",
+            lambda v: PRC.check_new_fighter(m, v),
+            ed.new_fighter,
         )
-        return None
+
+    @staticmethod
+    def show_matchup(*, on: bool) -> None:
+        """The presenter shows the matchup for an action only: nothing to do."""
+        del on
+
+
+NATIVE_FORMS = PE.NATIVE_FORMS
+NATIVE_KINDS = (*NATIVE_FORMS, "tile")  # New / Copy / Delete made by a native form
+NATIVE_CLASSES = {
+    "map": MapForm,
+    "tileset": TilesetForm,
+    "scenario": ScenarioForm,
+    "tournament": TournamentForm,
+    "campaign": CampaignForm,
+    "world": WorldForm,
+}
+NATIVE_TYPES = tuple(NATIVE_CLASSES.values())
+ASK_SCREENS = {"New fighter": NewFighterScreen, "New creature": NewCreatureScreen, "New object": NewObjectScreen}
 
 
 # --------------------------------------------------------------------------- stats rendering

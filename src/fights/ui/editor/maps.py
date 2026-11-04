@@ -1301,12 +1301,12 @@ class MapForm(Vertical):
         self.editor.owner = self.editor.new_owner = None
         self.editor.action, self.editor.char, self.editor.map = None, None, doc
         self.editor.mode, self.editor.new_kind = "map", "map"
-        self.editor.main.query_one("#forms", ContentSwitcher).current = "form-map"
+        self.editor.show_form()
         self.editor.records.show_matchup(on=False)
         self.painter().anchor = self.painter().tool = None
         self.refresh_map_form()
         self.editor.show_json()
-        self.editor.sub_title = f"map: {doc.source.rel}"
+        self.editor.set_subtitle(f"map: {doc.source.rel}")
         self.map_changed(now=True)
 
     def refresh_map_form(self, *, legend: bool = True) -> None:
@@ -1564,7 +1564,7 @@ class MapForm(Vertical):
             if inp.value == data.get("name"):
                 return
             data["name"] = inp.value
-            self.editor.map.node.set_label(self.editor.map.label)
+            self.editor.show_dirty()
         else:
             new = [t.strip() for t in inp.value.split(",") if t.strip()]
             old = data.get("tags")
@@ -2042,7 +2042,7 @@ class MapForm(Vertical):
         doc.data.clear()
         doc.data.update(new)
         self.mark_map_dirty()
-        doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
+        self.editor.show_dirty()
         self.select_map(doc)
         self.editor.notify("JSON applied")
 

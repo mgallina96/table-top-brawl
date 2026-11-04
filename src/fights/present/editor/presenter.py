@@ -63,6 +63,8 @@ KIND_WORDS = {
     "tile": ("Tiles", "tile"),
 }  # a kind not moved yet: its plural (the form's line), its word (an operation's)
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
+NATIVE_FORMS = ("map", "tileset", "scenario", "tournament", "campaign", "world")  # the forms a host may draw natively
+NATIVE_ATTR = {"tileset": "tileset_doc"}  # a native kind -> the model's attribute of its open record (else its name)
 GROUP_KIND = {
     "common": "action",
     "creature": "creature",
@@ -110,6 +112,7 @@ TOOL = {"width": "100%", "min-width": "6", "content-align": "left middle", "text
 CENTER = {"width": "1fr"}
 TABS = {"height": "1fr"}
 FORM_STYLE = {"padding": "0 1"} | SCROLLBAR
+OBJECT_FORM_STYLE = dict(SCROLLBAR)  # `#form, #form-sheet, #form-creature { padding: 0 1 }`: not the object's
 HELP = {"height": "5", "border": "round $secondary", "padding": "0 1"}
 RIGHT = {"width": "64", "border": "round $secondary", "padding": "0 1"} | SCROLLBAR
 RIGHT_FOCUS = {"border": "round $warning"}
@@ -167,19 +170,26 @@ def editor_title() -> str:
 
 
 class EditorProgram(Program):
-    """The editor as a program: its model, opening on the editor presenter (the program's own keys are none)."""
+    """The editor as a program: its model, opening on the editor presenter (the program's own keys are none).
+
+    `native`: the host's native forms of the map-side kinds (the Textual editor's; see `EditorPresenter`).
+    """
 
     TITLE = TITLE
     HELP_GROUP = "Editor"
     BINDINGS = ()  # ctrl+q is the editor's own (it asks first when something is unsaved)
 
-    def __init__(self, model: EditorModel) -> None:
+    def __init__(self, model: EditorModel, native: object | None = None) -> None:
         """The program over `model`."""
         self.model = model
+        self.native = native
+        self.editor: EditorPresenter | None = None
 
     def first(self) -> EditorPresenter:
-        """The editor."""
-        return EditorPresenter(self.model)
+        """The editor (made once: a host's native forms reach it through `editor`)."""
+        if self.editor is None:
+            self.editor = EditorPresenter(self.model, self.native)
+        return self.editor
 
 
 class EditorPresenter(Presenter):
@@ -187,6 +197,8 @@ class EditorPresenter(Presenter):
 
     PANELS = EDITOR_PANELS
     HELP_GROUP = "Editor"
+    INLINE_STYLES = True  # the Textual adapter: the forms change with the record, their styles go inline
+    REDRAW_ON_FOCUS = True  # the help line and the footer follow the focus
     BINDINGS = (
         KY.Binding("ctrl+q", "quit_safely", "Quit", priority=True),  # first: where App's own ctrl+q stands
         KY.Binding("ctrl+s", "save", "Save", priority=True),
@@ -207,10 +219,18 @@ class EditorPresenter(Presenter):
         KY.Binding("escape", "clear_marks", "Clear marks", tooltip="clear every mark"),
     )
 
-    def __init__(self, model: EditorModel) -> None:
-        """The editor over `model`: nothing open until it is mounted."""
+    def __init__(self, model: EditorModel, native: object | None = None) -> None:
+        """The editor over `model`: nothing open until it is mounted.
+
+        `native`: the map-side kinds' forms a host draws itself (the Textual editor: `Native` slots in `#forms`),
+        or None (the web: those kinds aren't here yet). It answers `open(kind, doc)`, `verb(verb)` (New, Copy or
+        Delete of its kinds and tiles), `export()`, `apply_json()`, `changed()`, `focus_panel(pid)`,
+        `tile_focus()`, `lint_hooks()`, `forget_map(path)`, `saved()` and `open_target(what)`.
+        """
         super().__init__()
         self.model = model
+        self.native = native
+        self.kept_form: K.Component | None = None  # the record form while a native form is shown (kept as it was)
         self.inherit = Inherit(model)
         if not isinstance(model.folders, MV.FolderModel):  # the folders, the marks, the moves (the model's unsaved)
             model.folders = MV.FolderModel(model)
@@ -274,7 +294,7 @@ class EditorPresenter(Presenter):
                 self.notify(f"{what}/{rel} {why}: skipped", WARNING, 8)
         for problem in SET.problems()[0]:
             self.notify(problem, ERROR, 8)
-        if self.model.open_at:
+        if self.model.open_at and self.native is None:
             self.notify(NOT_HERE_DO.format("--open"), WARNING)
         first = next((o for o in self.model.owners if o.actions), None)
         if first is not None:
@@ -283,6 +303,9 @@ class EditorPresenter(Presenter):
             self.expanded["tree"].add(f"category:{first.key}:{a.get('category') or '?'}")
             self.cursors["tree"] = TR.owner_id(first).replace("owner:", "action:", 1) + f":{a.get('id') or '?'}"
         self.focused = "tree"
+        self.model.lint_hooks["objects"] = lambda d: PO.object_problems(self.model, d)
+        if self.native is not None:
+            self.native.mounted()  # type: ignore[attr-defined]
 
     # ------------------------------------------------------------------ opening a record
 
@@ -390,6 +413,14 @@ class EditorPresenter(Presenter):
 
     # ------------------------------------------------------------------ the tree
 
+    def on_highlighted(self, event: EV.Highlighted) -> None:
+        """The other tab shown: a focus left in the tab now hidden goes to the tab bar."""
+        if event.target != "tabs" or self.focused is None:
+            return
+        self.touch()
+        if self.focused not in {c.id for c in K.shown_walk(self.view())}:
+            self.focused = "tabs"
+
     def on_node_highlighted(self, event: EV.NodeHighlighted) -> None:  # noqa: PLR0912  one case per kind of node
         """The tree's cursor moved: New acts on that kind, a record opens in the form."""
         if event.target != "tree":
@@ -437,6 +468,10 @@ class EditorPresenter(Presenter):
             m.new_kind, m.new_owner = "action", ref[1]
             cat = ref[2] if kind == "category" else None
             m.new_category = cat if cat in R.CATEGORIES else None
+        elif kind in KIND_WORDS and self.native is not None and ref[1] is not None:
+            if getattr(m, NATIVE_ATTR.get(kind, kind), None) is not ref[1] or m.mode != kind:
+                self.native.open(kind, ref[1])  # type: ignore[attr-defined]
+            m.new_kind = kind
         elif kind in KIND_WORDS:
             self.open_not_here(kind)
 
@@ -550,8 +585,7 @@ class EditorPresenter(Presenter):
             self.folders_changed(kind, self.record_node_id(recs[0]))
             self.notify(MV.moved_note(len(recs), rel), timeout=4)
 
-        if self.ctx is not None:
-            self.ctx.push(FolderPickPresenter(self.folders.move_rows(recs)), lambda v: self.answered(lambda: got(v)))
+        self.show(FolderPickPresenter(self.folders.move_rows(recs)), got)
 
     def record_node_id(self, rec: object) -> str:
         """The tree node id of a one-file record (a fighter's owner node, a map's leaf, ...)."""
@@ -581,6 +615,8 @@ class EditorPresenter(Presenter):
         self.cursors["tree"] = nid
         self.tree()  # the refs of the tree as it is now
         self.on_node_highlighted(EV.NodeHighlighted("tree", nid))
+        if self.native_mode():
+            self.native.changed()  # type: ignore[union-attr]
 
     # ------------------------------------------------------------------ editing a field
 
@@ -689,11 +725,15 @@ class EditorPresenter(Presenter):
         except ValueError:
             return
         f = st.f
+        o = m.owner
+        held = [w for w in ("attacker", "defender") if m.matchup_keys.get(self.values.get(w, "")) is o]
         edit = PR.apply_char_field(
-            m.owner, c, mode=m.mode, path=f.path, kind=f.kind, new=new, canon_old=CD.canon(f, get_path(c, f.path))
+            o, c, mode=m.mode, path=f.path, kind=f.kind, new=new, canon_old=CD.canon(f, get_path(c, f.path))
         )
         if not edit.changed:
             return
+        for w in held:  # the matchup keeps the same character under its new key (an id renamed)
+            self.values[w] = o.key
         if f.path == "stats.END" and m.mode == "sheet":
             for p in [p for p in self.fields if p.startswith("starting_status.")]:
                 self.fields[p] = FM.field_state(self.fields[p].f, get_path(c, p), FM.slug(p), self.templates())
@@ -931,8 +971,14 @@ class EditorPresenter(Presenter):
     # ------------------------------------------------------------------ New, Copy, Delete
 
     def kind_not_here(self, verb: str) -> bool:
-        """New, Copy, Delete or Export on a kind not moved yet: said (True), else False."""
-        kind = self.model.target_kind()
+        """New, Copy, Delete or Export on a kind not moved yet: the native form's (True), or said, else False."""
+        kind = self.target_kind()
+        if kind in KIND_WORDS and self.native is not None:
+            if verb == "Export":
+                self.native.export()  # type: ignore[attr-defined]
+            else:
+                self.native.verb(verb.lower())  # type: ignore[attr-defined]
+            return True
         if kind in KIND_WORDS:
             self.notify(NOT_HERE_DO.format(f"{verb} {KIND_WORDS[kind][1]}"), WARNING)
             return True
@@ -942,7 +988,7 @@ class EditorPresenter(Presenter):
         """New (ctrl+n): a record of the highlighted kind."""
         if self.kind_not_here("New"):
             return
-        kind = self.model.target_kind()
+        kind = self.target_kind()
         if kind == "fighter":
             self.ask(
                 PR.new_fighter_asks(),
@@ -985,7 +1031,8 @@ class EditorPresenter(Presenter):
         root = self.root("fighter")
         if root is None:
             return
-        o = PR.add_sheet(self.model, PR.new_sheet_data(v["name"], v["tier"], v["style"]), FN.new_path(root))
+        path = self.folders.new_path("fighter")  # in the folder highlighted
+        o = PR.add_sheet(self.model, PR.new_sheet_data(v["name"], v["tier"], v["style"]), path)
         self.opened_new(o)
 
     def new_creature(self) -> None:
@@ -1036,7 +1083,7 @@ class EditorPresenter(Presenter):
         if self.kind_not_here("Copy"):
             return
         m = self.model
-        kind = m.target_kind()
+        kind = self.target_kind()
         if kind == "fighter" and m.mode == "sheet" and m.owner is not None:
             src = m.owner
             o = PR.add_sheet(m, PR.fighter_copy(m, src), FN.new_path(src.source.path.parent), like=src.source)
@@ -1061,7 +1108,7 @@ class EditorPresenter(Presenter):
         if self.delete_folder() or self.kind_not_here("Delete"):
             return
         m = self.model
-        kind = m.target_kind()
+        kind = self.target_kind()
         o = m.owner
         if kind == "object":
             doc = m.object if m.mode == "object" else None
@@ -1128,13 +1175,23 @@ class EditorPresenter(Presenter):
 
     def confirm(self, text: str, yes: str, go: object) -> None:
         """A yes / cancel question; `go()` on yes."""
-        if self.ctx is not None:
-            self.ctx.push(ConfirmPresenter(text, yes), lambda ok: self.answered(go if ok else None))
+        self.show(ConfirmPresenter(text, yes), lambda ok: go() if ok else None)  # type: ignore[operator]
 
-    def ask(self, asks: list[Ask], heading: str, check: object, done: object) -> None:
+    def ask(self, asks: list[Ask], heading: str, check: object, done: object, create: str = "Create") -> None:
         """A dialog asking for `asks`; `done(values)` once `check(values)` has no objection."""
-        if self.ctx is not None:
-            self.ctx.push(AskPresenter(asks, heading, check), lambda v: self.answered(lambda: done(v) if v else None))
+        self.show(AskPresenter(asks, heading, check, create), lambda v: done(v) if v else None)  # type: ignore[operator]
+
+    def show(self, dialog: Presenter, then: object) -> None:
+        """A dialog, its answer to `then(value)` and the view built again.
+
+        A host with native forms shows it as its own dialog of the same spec (`native.dialog()`, the Textual
+        editor's AskScreen, ConfirmScreen, FolderPickScreen), else it is pushed as a presenter.
+        """
+        done = lambda v: self.answered(lambda: then(v))  # type: ignore[operator]  # noqa: E731
+        if self.native is not None:
+            self.native.dialog(dialog, done)  # type: ignore[attr-defined]
+        elif self.ctx is not None:
+            self.ctx.push(dialog, done)
 
     def answered(self, then: object) -> None:
         """A dialog's answer: `then()` (None: nothing), and the view built again."""
@@ -1156,27 +1213,32 @@ class EditorPresenter(Presenter):
             text, ok = PX.do_export(src, v["folder"], name)
             self.notify(text, INFO if ok else ERROR)
 
-        if self.ctx is not None:
-            self.ctx.push(
-                AskPresenter(PX.export_asks(), PX.export_heading(name), PX.check_export, create="Export"),
-                lambda v: self.answered(lambda: done(v) if v else None),
-            )
+        self.ask(PX.export_asks(), PX.export_heading(name), PX.check_export, done, create="Export")
 
     # ------------------------------------------------------------------ the JSON
 
-    def apply_json(self) -> None:
-        """Apply the JSON tab to the open record."""
-        m = self.model
-        if self.not_here is not None:
-            return
+    def json_object(self, what: str) -> dict | None:
+        """The JSON tab's text as an object, or None once it is said why it isn't one (`what`: "an action"...)."""
         try:
             new = json.loads(self.json_text)
         except json.JSONDecodeError as e:
             self.notify(f"invalid JSON: {e}", ERROR)
+            return None
+        if not isinstance(new, dict):
+            self.notify(f"{what} is a JSON object", ERROR)
+            return None
+        return new
+
+    def apply_json(self) -> None:
+        """Apply the JSON tab to the open record."""
+        m = self.model
+        if self.native_mode():
+            self.native.apply_json()  # type: ignore[union-attr]
+            return
+        if self.not_here is not None:
             return
         if m.mode == "action" and m.action is not None and m.owner is not None:
-            if not isinstance(new, dict):
-                self.notify("an action is a JSON object", ERROR)
+            if (new := self.json_object("an action")) is None:
                 return
             a = m.action
             a.clear()
@@ -1185,16 +1247,14 @@ class EditorPresenter(Presenter):
             self.open_action(m.owner, a)
             self.cursors["tree"] = f"action:{m.owner.key}:{a.get('id') or '?'}"
         elif m.mode in ("sheet", "creature") and m.char is not None and m.owner is not None:
-            if not isinstance(new, dict):
-                self.notify("a character is a JSON object", ERROR)
+            if (new := self.json_object("a character")) is None:
                 return
             PR.merge_char_json(m.char, new)
             m.owner.label = str(m.char.get("name") or "?")
             self.mark_dirty()
             self.open_char(m.owner)
         elif m.mode == "object" and m.object is not None:
-            if not isinstance(new, dict):
-                self.notify("an object is a JSON object", ERROR)
+            if (new := self.json_object("an object")) is None:
                 return
             doc = m.object
             doc.obj.clear()
@@ -1210,11 +1270,14 @@ class EditorPresenter(Presenter):
     def action_save(self) -> None:
         """ctrl+s: write every changed file (removes the deleted ones), unless an error blocks it."""
         m = self.model
+        if self.native is not None:
+            m.lint_hooks.update(self.native.lint_hooks())  # type: ignore[attr-defined]
         if errs := m.blocking_errors():
             more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
             self.notify("Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, ERROR, 8)
             return
-        m.saving = SaveHooks(self.inherit, self.folders, None)
+        forget = self.native.forget_map if self.native is not None else None  # type: ignore[attr-defined]
+        m.saving = SaveHooks(self.inherit, self.folders, forget)
         saved = m.save()
         for text in self.folders.kept:
             self.notify(text, WARNING, 8)
@@ -1225,6 +1288,8 @@ class EditorPresenter(Presenter):
         for d in m.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         m.peer_cache.clear()
+        if self.native is not None:
+            self.native.saved()  # type: ignore[attr-defined]
         self.notify("Saved " + ", ".join(saved))
 
     def action_quit_safely(self) -> None:
@@ -1254,11 +1319,14 @@ class EditorPresenter(Presenter):
             self.highlighted["tabs"] = 0
         elif pid == JSON_PANEL.id:
             self.highlighted["tabs"] = 1
+        self.touch()  # the tab shown first, then what it holds is found
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         target = FO.panel_target(self.view(), pid)
         if target is not None:
             self.focused = target
+            return
+        if self.native is not None and self.native.focus_panel(pid):  # type: ignore[attr-defined]
             return
         title = next(p.title for p in EDITOR_PANELS if p.id == pid)
         self.notify(NO_PANEL.format(title.lower()), WARNING)
@@ -1344,7 +1412,7 @@ class EditorPresenter(Presenter):
 
     def tabs(self) -> K.Tabs:
         """The Form tab (the forms' switcher) and the JSON tab."""
-        forms = K.Switcher(id="forms", current=self.form_id(), body=(self.form(),))
+        forms = K.Switcher(id="forms", current=self.form_id(), body=(self.record_form(), *self.native_slots()))
         tabs = K.Tabs(
             id="tabs",
             active=("formtab", "jsontab")[self.highlighted.get("tabs") or 0],
@@ -1368,8 +1436,32 @@ class EditorPresenter(Presenter):
         self.tabs_cached = tabs
         return tabs
 
+    def native_mode(self) -> bool:
+        """Whether a native form (a map-side kind's, the host's own) is shown."""
+        return self.native is not None and self.model.mode in NATIVE_FORMS
+
+    def native_slots(self) -> tuple[K.Component, ...]:
+        """The native forms' slots (always there, so the host mounts each once), when the host has them."""
+        if self.native is None:
+            return ()
+        return tuple(K.Native(id=f"form-{k}", name=k) for k in NATIVE_FORMS)
+
+    def record_form(self) -> K.Component:
+        """The record form in the switcher (while a native form shows, the last one, kept as it was)."""
+        if self.native_mode() and self.kept_form is not None:
+            return self.kept_form
+        self.kept_form = self.form()
+        return self.kept_form
+
+    def target_kind(self) -> str:
+        """What New, Copy and Delete act on (the model's; a tile while the native tileset form's list is focused)."""
+        tiles = self.native is not None and self.model.mode == "tileset" and self.native.tile_focus()  # type: ignore[attr-defined]
+        return self.model.target_kind(tile_focus=bool(tiles))
+
     def form_id(self) -> str:
         """The id of the form the switcher shows."""
+        if self.native_mode():
+            return f"form-{self.model.mode}"
         if self.not_here is not None:
             return "form-notyet"
         modes = {"action": "form", "sheet": "form-sheet", "creature": "form-creature", "object": "form-object"}
@@ -1380,7 +1472,7 @@ class EditorPresenter(Presenter):
         if self.not_here is not None:
             return K.Native(id="form-notyet", name="not-here", text=self.not_here)
         m = self.model
-        if m.mode == "action":
+        if m.mode == "action" and self.fields:  # (nothing open yet before the start: an empty form)
             return K.Pane(id="form", body=tuple(self.action_sections()), scroll=True, classes="", style=FORM_STYLE)
         if m.mode in ("sheet", "creature") and m.owner is not None and m.char is not None:
             body: list[K.Component] = [
@@ -1413,7 +1505,7 @@ class EditorPresenter(Presenter):
                             c.placeholder = hint
                 rows.append(row)
             body.append(self.section(f"sec-object-{FM.slug(title.lower())}", title, rows, collapsed=title == "Reasons"))
-        return K.Pane(id="form-object", body=tuple(body), scroll=True, classes="", style=FORM_STYLE)
+        return K.Pane(id="form-object", body=tuple(body), scroll=True, classes="", style=OBJECT_FORM_STYLE)
 
     def section(
         self, sid: str, title: str, rows: list[K.Component], *, collapsed: bool, shown: bool = True
@@ -1515,6 +1607,7 @@ class EditorPresenter(Presenter):
                         style={"width": "1fr"},
                         tooltip="who uses the action in the figures below" if attacker else "who it is used on",
                     ),
+                    id=f"matchup-{wid}",
                     classes="matchup",
                     style=MATCHUP | hide,
                 )
@@ -1617,6 +1710,7 @@ class FolderPickPresenter(Presenter):
     """
 
     MODAL = True
+    INLINE_STYLES = True
     BINDINGS = (KY.Binding("escape", "cancel", "Cancel"),)
     PREFIX = "dir:"
 
@@ -1651,6 +1745,7 @@ class ConfirmPresenter(Presenter):
     """A yes / cancel question (ConfirmScreen): pops True for yes; Esc cancels."""
 
     MODAL = True
+    INLINE_STYLES = True
     BINDINGS = (KY.Binding("escape", "no", "Cancel"),)
 
     def __init__(self, question: str, yes: str = "Yes") -> None:
@@ -1684,6 +1779,7 @@ class AskPresenter(Presenter):
     """A dialog asking for its `asks` (AskScreen): Create (or Enter in a field) once `check()` agrees, or Cancel."""
 
     MODAL = True
+    INLINE_STYLES = True
     BINDINGS = (
         KY.Binding("escape", "cancel", "Cancel"),
         KY.Binding("enter", "submit", "Create", show=False),  # Enter in a field (Input.Submitted in Textual)
