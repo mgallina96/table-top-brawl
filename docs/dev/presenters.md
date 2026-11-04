@@ -33,8 +33,9 @@ so, and the recipe for moving a screen.
   live in `fights.engine.fightfiles` (re-exported by `fights.fight`). `tests/test_web_shell.py` imports every module
   of `fights.present` and the web host in a fresh interpreter, runs a start-menu session, and finds no `textual`
   module loaded: an import that loads Textual through another module fails there.
-- **Layout and drawing** are Textual-free too: `layout.py` (the layout engine) and `render.py` (the renderer) sit
-  here, so the harness has rectangles and the web host draws (`docs/dev/web.md`).
+- **Nothing is laid out or drawn here** (web-dom-client): the Textual adapter lays a view out with Textual, the web
+  client with CSS in the browser (`docs/dev/web.md`). `style.py` holds the few look constants both hosts share
+  (`PANE_STYLE`, `PANE_FOCUS_BORDER`, `SCROLLBAR_SIZE`, `TOAST_TIMEOUT`, `as_text()`).
 
 ## Keys and focus
 
@@ -90,9 +91,12 @@ widget and `behave` with the same keys and compare after each one. A new behavio
 `options()`, `highlight()`, `title()`, `message`, `notifications`, `advance()` (the only clock), `run_workers()`, the
 stack with results. A test on it starts no app and carries no `tui_*` marker. The start menu's loop tests run
 `fight.main()` with the menu in the harness and what it starts in Textual (`test_start_menu.scripted()`).
-The harness lays out through the layout engine: `layout()`, `rect(cid)` (a component's rectangle), `click_at(x, y)`
-(a click on what is at a cell, a list's option under it), and a list's page is its laid-out height. `draw_states`
-holds each presenter's `render.ScreenState` (a hover, a list's offset) for `tests/parity.py`'s `drawn()`.
+The harness lays nothing out (web-dom-client): a click is by component (`click(id, option)`, `click_node()`,
+`click_tab()`), the mouse on a map is at a place on its text (`map_mouse(id, action, x, y)`, `map_place()`,
+`map_click()`), and a size is what a test reports as a browser would (`report(id, w, h)`: `Sized` to a presenter that
+asks, a list's page; otherwise `BH.DEFAULT_PAGE`). `ctx.scroll_to()` is recorded in `scrolled`. The fight's and the
+editor's Textual-shaped test views (`tests/fight_harness.py`, `tests/editor_harness.py`) read a pane's size from its
+style's explicit cells (the presenters give their panes `screen_layout()`'s), never from a layout.
 
 ## Moving a screen (the recipe)
 
@@ -103,8 +107,8 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
    rest. Pure helpers move beside it (`start/runs.py`) and are re-exported where they were.
 3. The old module keeps its app (a `PresenterApp`) or pushes `screen_for(...)`; generate.py's `FIGHT_MODULES` and
    `FIGHT_OTHER` learn the presenter's module and names (the key reference must not change).
-   A style the layout engine or the renderer doesn't know yet (a widget kind, a CSS property) is ported from
-   Textual with the screen, and `tests/test_layout_engine.py` / `tests/test_render_parity.py` gain the screen.
+   A style key or a widget kind the web client doesn't know yet is added to the kit's subset, to style.ts's
+   table of Textual's default CSS and to a component in `web/client/src/kit/`, with a Chromium test.
 4. Tests move to the harness one for one; a few stay `tui_fight` to prove the drawing; shoot the screen's pictures
    and compare them, ids normalised.
 
@@ -177,15 +181,15 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   pane's id must differ from every component's (Textual's `TabPane` takes the id as a widget id). The layout engine
   places grids (`layout: grid`, `grid-size`, `grid-columns`, `grid-gutter`: Textual's grid layout without spans or
   keylines). Tests: `test_the_adapter_draws_the_editors_components` (the same keys, the same presenter state in
-  Textual and the harness), `test_the_view_drives_the_widgets`, `test_grids_are_placed_as_textual_places_them`.
+  Textual and the harness), `test_the_view_drives_the_widgets`, a test of grids placed as Textual places them.
   Third part: the layout engine and the renderer know the editor's widgets. Each becomes the nodes Textual composes
   it of, marked by `Node.part` (`tabbar`, `switcher` and a `tabpane` per tab; `ctitle` and `contents`; `selcur`,
   `sellabel`, `selarrow`), so the existing layout arithmetic places them; an open choice's overlay is laid out
   after everything (`overlay: screen`) with `Laid.over` naming the choice its colours compose over. A component's
   `parts` (`kit.PART_KEYS`) style those inner pieces in both hosts: the adapter writes them as `#id > Contents`,
-  `#id.-on > .toggle--button`, ... (`PART_SELECTORS`). `render.editor_hit()` turns a click into the tree's node (or
-  its arrow, `>` before the id), a tab, a section's title, a choice or its overlay option; the harness's
-  `click_at()` and the web host use it. Buttons have `compact` and every variant. Pitfalls the parity showed: an
+  `#id.-on > .toggle--button`, ... (`PART_SELECTORS`). The renderer's editor_hit() turned a click into the tree's node (or
+  its arrow, `>` before the id), a tab, a section's title, a choice or its overlay option, for the harness's
+  cell clicks and the web host (since web-dom-client the web client sends that option with the click). Buttons have `compact` and every variant. Pitfalls the parity showed: an
   app's CSS beats a widget's default CSS whatever the specificity (a part's look holds over `:focus`); Textual's
   Input selects its text when focused by a key or the program (not by a click: the cursor goes where the mouse
   went down), so the presenter keeps `field_selected` (set by the `focused` setter, cleared by a `Focused` event,
@@ -195,8 +199,8 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   a TextArea's first line is the cursor line (`$boost`) even unfocused; a click on a tree's label posts its
   NodeCollapsed after the NodeSelected the presenter has already redrawn for, so the adapter opens and closes nodes
   with their messages prevented; Textual's Select reports no opening, so `PresenterSelect` does. Tests:
-  `tests/test_render_editor.py` (a probe laid out like the editor, every region and cell held to Textual's in
-  twenty-three states, a tooltip, the same clicks the same state, a clicked field not selected).
+  the renderer's editor parity file (a probe laid out like the editor, every region and cell held to Textual's in
+  twenty-three states; gone with the renderer in web-dom-client).
 - `web-editor-records` (part 4): the editor presenter (`fights.present.editor.presenter`: `EditorProgram`,
   `EditorPresenter`, the dialogs `AskPresenter` and `ConfirmPresenter`), its forms generated from the field specs
   (`fights.present.editor.forms`: a `FieldState` per field, the codec's parts, ids `row-<path>`, `f-<path>`,
@@ -211,7 +215,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   rule) zeroes the other sides too, so the editor's sections have no padding at all; `EditorApp` has no `*` rule, so
   its scrollbars are two cells (`scrollbar-size-vertical: 2` on its scroll panes); `AskScreen .askline Static`
   reaches a choice's label and arrow inside the dialog. Tests: `tests/test_editor_presenter.py` (the harness),
-  `tests/test_editor_parity.py` (cell for cell against `EditorApp`), `tests/test_web_editor.py`.
+  the editor's cell-parity file (against `EditorApp`; gone in web-dom-client), `tests/test_web_editor.py`.
 - `web-editor-records` (part 5): the adapter draws a view whose shape changes. A container whose children's keys
   (`child_key()`: kind and id, an anonymous child's own shape; build() leaves it on each widget) differ from its
   mounted children's is reconciled (`reconcile()`): the children of both keep their widgets, the others are removed
@@ -230,14 +234,14 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   the item's id, which the presenter keeps in `values`) and `Log` over a `LogBuffer` the presenter owns (`write()`
   appends; a host wraps the new texts at its width with RichLog's rule, a line never narrower than `min_width`, and
   keeps them: `LogBuffer.wrapped()`; `follow` is `FOLLOW_END`, `FOLLOW_BOTTOM` or `FOLLOW_NONE`). A log's scroll is
-  the host's (`render.follow_logs()` before a draw; a focused log takes `behave.LOG_SCROLL_KEYS`); its mouse
-  selection too (`render.select_down()` / `select_move()` / `select_up()`), reaching the presenter as
+  the host's (since web-dom-client the browser's: a focused log's `behave.LOG_SCROLL_KEYS` reach the client as
+  `scroll`); its selection too (the browser's, reported as `select`), reaching the presenter as
   `events.TextSelected` (`Presenter.text_selected`). Any component's `focus_style` (the adapter's `#id:focus`). The
   style keys `border-top`, `text-wrap`, `text-overflow`, `scrollbar-size-vertical`, `scrollbar-gutter`.
   `ctx.copy(text)` in every host (the adapter: Textual's App clipboard copy; the web host: a `copy` message; the harness:
   `Harness.clipboard`). The harness reads a log (`log_lines()`, `log_scroll()`, `selection()`) and turns the wheel
   over any scrolling component. Parity: `tests/test_kit_fight.py`. Pitfall: Textual's scrollbar has no thumb while the
-  lines fit (its window virtual size), so the renderer counts the window as the least virtual height.
+  lines fit (its window virtual size), so the renderer counted the window as the least virtual height.
 - `web-campaign-tournament` (wave 5, first): `fights.present.tournament` (`Bracket`, `MatchFight`, `TournamentFlow`)
   and `fights.present.campaign` (`Party`, `Campaign`, `StepFight`, `CampaignFlow`, `PartyPicker`). **A flow** is a
   `Program` that goes on (`first()`, `next(value)`, its `BINDINGS` and `HELP_GROUP` following the screen it gave):
@@ -283,13 +287,13 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   written) and `valid_range` (`kit.range_valid()`: Textual's Integer(least, most)); `Changed` carries `valid`. An
   integer field without a range is drawn invalid once Textual would have validated it (changed, or left:
   `Presenter.validated`), as its implicit Integer() fails on "" or "-". An `Option` has a `tooltip` (the hovered
-  row's, `render.option_tooltip()`; the adapter's `TipList`). A `Map` has `bindings` (its owner's keys, tried
+  row's; the adapter's `TipList`, the web client's `data-tip` on the row). A `Map` has `bindings` (its owner's keys, tried
   before `MAP_BINDINGS` by `keys.route()`; `map.<action>` is the MapState's own action, `Presenter.map_action()`;
   the footer merges them over MapView's as Textual merges a subclass's, `keys.merged_bindings()`; the adapter draws
   it as a generated `PresenterMap` subclass, `map_class()`) and `fit` (`MapState.fit_to()` / `refit()`). Any
-  component may `report_size`: a presenter with `SIZED` gets `Sized(id, width, height)` after a layout that changed
-  it (`layout.content_sizes()`, `presenter.sizes_reported()`; at most two layouts an event; the adapter reads its
-  widgets' content sizes after a refresh). `ctx.scroll_to(id, top)` in every host (`layout.scroll_into_view()`), and
+  component may `report_size`: a presenter with `SIZED` gets `Sized(id, width, height)` when its size changed (the
+  adapter reads its widgets' content sizes after a refresh, `presenter.sizes_reported()`; the web client measures
+  and sends them, `Presenter.report_sizes()`). `ctx.scroll_to(id, top)` in every host, and
   the harness and the web host scroll a focus moved by a key into view as Screen.set_focus() does (centred, its top
   kept). A pane holding one map is drawn as the map with the pane's title, as a list pane is. The map form is
   `fights.present.editor.mapform.MapArea` and the tileset form `fights.present.editor.tileform.TilesetArea`, areas of
@@ -301,9 +305,9 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   style's `text-style` goes through the widget's property (Textual 8.2 keeps an inline one a str and crashes on it),
   an inline component's focus style is inline while the view gives it (an inline style beats the stylesheet's
   `:focus`), and a Static's text compares with its base style (Rich's `Text ==` leaves it out: a swatch kept its old
-  colour). A renderer's wrapped line drops its end's whitespace, as Textual's `Content.wrap()` does.
+  colour). A renderer's wrapped line dropped its end's whitespace, as Textual's `Content.wrap()` does.
 - `web-editor-scenarios` (wave 7b, part 1): `CodeEditor`'s `soft_wrap` (the adapter's `TextArea(soft_wrap=...)`, the
-  web host's wrapping code region, `render.wrap_breaks()`; [web.md](web.md)), a pane holding one code editor drawn as
+  web host's wrapping code editor; [web.md](web.md)), a pane holding one code editor drawn as
   the editor with the pane's title (the briefing's "Briefing (b)", as a list's), a choice's `current` part (its
   `SelectCurrent`: a dialog's `Horizontal` rule reaches it in Textual, New scenario's `margin-top: 1`). The scenario
   form is `fights.present.editor.scnform.ScenarioArea`, an area of the editor presenter in every host without native
@@ -327,3 +331,8 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   (MapView's own says never, and resets the state's at each mouse down: no drag reached a presenter's map in
   Textual); a soft-wrapped `TextArea` whose width moves without a Resize (its border set inline after the mount)
   keeps its old wrap, so the adapter wraps it again after each redraw where the width moved (`rewrap()`).
+- `web-dom-client` (after wave 7b): the web host sends the component tree and the browser builds real elements from it
+  (`docs/dev/web.md`); `fights.present.layout` and `fights.present.render` are gone, and with them the harness's
+  cells (its rectangles, its clicks at a cell, the cell mouse). The harness takes sizes from the test (`report()`), clicks
+  by component and moves the mouse on a map at a place on its text. The map picker's preview asks for its pane's
+  size (`report_size`, `MapPick.preview_size()`) instead of laying the dialog out itself.

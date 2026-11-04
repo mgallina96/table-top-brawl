@@ -29,8 +29,9 @@ The doc map, one file per area:
 - [ui.md](ui.md): the two Textual apps, timers, drawing, the editor
 - [scenarios.md](scenarios.md): objectives, waves, tournaments
 - [testing.md](testing.md): tiers, fixtures, named rolls, TUI helpers, snapshots, benchmarks
-- [web.md](web.md): the web front end (the web host, protocol v1, the layout engine and the renderer, their parity
-  tests, the key audit, the replay viewer): its layout, building the client, what bit
+- [web.md](web.md): the web front end (the web host, protocol v2: the component tree and its patches, the DOM
+  client and its kit, the style subset as CSS, how parity is judged, the key audit, the replay viewer): its layout,
+  building the client, what bit
 - [presenters.md](presenters.md): screens as presenters (kit, keys, focus, context), the Textual adapter, the
   harness, the recipe for moving a screen
 
@@ -94,7 +95,7 @@ All the program is the package `fights` under `src/fights/` (editable install by
 | `present/` | presenters: the component kit, behaviours, keys and focus, `Presenter` and its context; `present/start/` the start menu |
 | `ui/presenter_host.py` | the Textual adapter: a presenter drawn with native widgets (`PresenterScreen`, `PresenterApp`) |
 | `fight.py`, `editor.py` | the two Textual apps |
-| `web/` | the web host (`host.py`: a presenter program per browser tab), its server (`fights-web --replay`, `fight --web`), the replay program, spans, the built client in `web/static/`; the client's sources are `web/client/` at the root |
+| `web/` | the web host (`host.py`: a presenter program per browser tab; `tree.py`: its views as component trees and their patches), its server (`fights-web --replay`, `fight --web`), the replay program, spans, the built client in `web/static/`; the client's sources (a Svelte component per kit kind) are `web/client/` at the root |
 
 Import rules, all checked by `tests/test_layout.py`: `engine/` never imports Textual (a fresh interpreter proves it);
 `ui/editor/` never imports `fights.ui.fight` or `fights.fight`, nor the reverse (any import, lazy or
