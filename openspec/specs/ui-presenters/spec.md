@@ -27,43 +27,40 @@ engine SHALL import nothing of it (`tests/test_layout.py`, and a fresh interpret
 
 A presenter SHALL act on the world only through the context its host gives it: push a presenter's screen (with a
 callback for its result), pop its own screen with a result, exit the app with a result, notify (a message, a severity
-and, when given, a timeout in seconds), set the screen's message line, set and cancel a timer, run a worker (its
-result coming back as an event), copy a text to the clipboard, and show the keys screen for its bindings. The Textual
-adapter, the web host and the harness SHALL all provide every one of them.
+and an optional timeout in seconds), set the screen's message line, set and cancel a timer, run a worker (its result
+coming back as an event; a worker run with progress is given a `post` function whose values come back as
+`WorkerProgress` events, in order, before its result), and show the keys screen for its bindings. The Textual adapter,
+the web host and the harness SHALL all provide every one of them.
 
 #### Scenario: A screen's result
 
 - **WHEN** the home presenter pushes the setting picker and the picker pops with the setting `base`
 - **THEN** the home's callback receives `base`, and the home's setting line reads "setting: Base"
 
-#### Scenario: A toast that stays longer
+#### Scenario: Progress before the result
 
-- **WHEN** a fight ends with one fighter standing on the harness
-- **THEN** the harness's notifications hold the end's message with a timeout of 10 seconds
-
-#### Scenario: A copy in the harness
-
-- **WHEN** a jab has been played on the harness and `s` is pressed
-- **THEN** the harness's clipboard holds that turn's summary
+- **WHEN** a presenter runs a worker with progress that posts 1, then 2, and returns 3
+- **THEN** the presenter receives `WorkerProgress` with 1, then with 2, then `WorkerDone` with 3
 
 ### Requirement: The component kit
 
 The kit SHALL hold, as plain data: `Pane` (a border, a title and the panel key shown in it), `Row` and `Column`,
-`Static` (Rich `Text`), `Button` (label, variant), `OptionList` (options with id, Rich label and disabled; the
-highlighted index), `SelectionList` (as an option list, each option also selected or not), `Header` (title and
-sub-title), `Footer` (the bindings it shows), `Map` (the map's drawn Rich text, its cell width of two characters
-or one in the overview, the offset of padding and rulers before its first cell, its tooltip, the animation to play,
-focusable), `Select` (options of label and value, the value or none, a prompt, whether a blank is allowed, compact,
-open or closed), `Checkbox` (a label and a value, drawn as `[x]` / `[ ]` as `Tick` draws it, compact), `Log` (Rich
-lines appended to a buffer the presenter owns, wrapped or not, a line limit, following the newest line only while
-scrolled to the bottom, its text selectable with the mouse, not focused by a click) and `Selector` (a title, the key
-that cycles it, items of id and Rich label, the current index). Each component SHALL carry its layout as a subset of
-Textual CSS (`width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`, `margin`, `padding`, `align`,
-`text-align`, `content-align`, `dock`, `display`, `color`, `background`, `text-style`, `border`, `border-top`,
-`text-wrap`, `text-overflow`, `scrollbar-size-vertical`, `scrollbar-gutter`), and may carry a focus style in the same
-subset, which the Textual adapter applies as styles (the focus style as `#id:focus`). The Textual adapter SHALL draw a
-`Map` with a `MapView` over the presenter's `MapState`, a `Select` with Textual's `Select`, a `Checkbox` with `Tick`,
-and a `Log` and a `Selector` with the widgets the fight screen drew them with.
+`Grid` (children in a grid of columns), `Static` (Rich `Text`), `Button` (label, variant), `OptionList` (options with
+id, Rich label and disabled; the highlighted index), `SelectionList` (as an option list, each option also selected or
+not), `Input` (a value, a placeholder, and `type` text or integer), `Select` (options, the value or blank, a prompt,
+blank allowed or not), `Checkbox` (a label and a value, drawn as `Tick`), `Tree` (nodes with an id, a Rich label,
+children, expanded or not; the cursor's node), `Tabs` (tab panes with an id and a label, the active one), `Switcher`
+(children of which the current one is shown), `Collapsible` (a title, collapsed or not, its children), `CodeEditor`
+(a text, its version, the tab behaviour), `Native` (a name the Textual adapter fills with a native widget, a text the
+web shows there), `Header` (title and sub-title), `Footer` (the bindings it shows) and `Map` (the map's drawn Rich
+text, its cell width of two characters or one in the overview, the offset of padding and rulers before its first
+cell, its tooltip, the animation to play, focusable). Any component MAY carry a tooltip. Each component SHALL carry
+its layout as a subset of Textual CSS (`width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`,
+`margin`, `padding`, `align`, `content-align`, `text-align`, `dock`, `display`, `layout`, `grid-size`,
+`grid-columns`, `grid-gutter`, `color`, `background`, `text-style`, `border`), which the Textual adapter applies as
+styles. The Textual adapter SHALL draw a `Map` with a `MapView` over the presenter's `MapState`, a `CodeEditor` with a
+`TextArea`, a `Tree` with a `Tree` whose nodes carry the kit's ids, and a `Native` with the widget its app registered
+under that name, left as it is on redraws.
 
 #### Scenario: A pane's title
 
@@ -78,11 +75,11 @@ and a `Log` and a `Selector` with the widgets the fight screen drew them with.
 - **THEN** the `MapView` widget shows the presenter's drawn text with the cursor one shaded cell east, and the
   presenter's `MapState` has that cursor
 
-#### Scenario: The turn panel's components
+#### Scenario: A native widget kept
 
-- **WHEN** the fight screen's view is built for the fight of A and B with A up
-- **THEN** the turn panel holds the `Selector` `targets` titled "Target" with key `t` and B as its current item, the
-  `OptionList` `actions`, the `Selector`s `pool` and `compel`, and the log is a `Log` with the id `log`
+- **WHEN** a presenter whose view holds a `Native` named `probe` runs under the Textual adapter with a `probe` widget
+  registered, the widget's text is changed by the app, and the presenter's view changes elsewhere
+- **THEN** the same widget instance is still mounted with the app's text
 
 ### Requirement: Behaviours equal to Textual's
 
@@ -105,11 +102,12 @@ highlight and selection after each one.
 
 ### Requirement: Keys go where Textual sends them
 
-A key SHALL go first to the focused component's own behaviour, then to the presenter's bindings, then to the app's
-(`ctrl+q`, `?`); a text field SHALL take every printable key before any binding sees it. Tab and shift+Tab SHALL move
-the focus through the focusable components in the order of the view. A `PANELS` row's key SHALL focus that pane's
-widget, and one whose pane isn't shown SHALL notify "The <title> pane isn't shown now". Esc in a text field SHALL
-move the focus to the pane that holds it.
+A key SHALL go first to the focused component's own behaviour, then to the bindings scoped to the panes that hold the
+focused component (the innermost first, as a Textual widget's `BINDINGS` act while the focus is inside it), then to
+the presenter's bindings, then to the app's (`ctrl+q`, `?`); a text field SHALL take every printable key before any
+binding sees it. Tab and shift+Tab SHALL move the focus through the focusable components in the order of the view. A
+`PANELS` row's key SHALL focus that pane's widget, and one whose pane isn't shown SHALL notify "The <title> pane isn't
+shown now". Esc in a text field SHALL move the focus to the pane that holds it.
 
 #### Scenario: Focusing the details
 
@@ -120,6 +118,12 @@ move the focus to the pane that holds it.
 
 - **WHEN** a presenter with a text field focused and a binding on `q` gets `q`
 - **THEN** the field's value ends with "q" and the binding doesn't run
+
+#### Scenario: A binding scoped to the tree's pane
+
+- **WHEN** the editor's tree has the focus on Pete Rammer and `m` is pressed, then the JSON text takes the focus and
+  `m` is typed
+- **THEN** after the first `m` Pete Rammer is marked; the second `m` goes into the text and marks nothing
 
 ### Requirement: Timers and workers through the context
 
@@ -145,13 +149,13 @@ be able to push a `PresenterScreen` and get its result.
 
 ### Requirement: The presenter harness
 
-`tests/present.py` SHALL run a presenter with no Textual app at a size in cells: press keys, type text, click a
-component (by id, or at a cell through the layout engine's rectangles), press, release and move the mouse at a cell
-(with `shift`, `ctrl` and `alt`) and turn the wheel, read the view and find a component by id, read a component's
-rectangle, read a log's lines and its selection, open and pick in a select, read the notifications (with their
-severity and timeout), the message line and the clipboard, own the clock (advancing it runs a map's motion and its
-callouts' hold) and the workers (a pending worker runs only when the test lets it), and give each pushed screen's
-result back. A list's page SHALL be its laid-out height. A test on the harness SHALL carry no `tui_*` marker.
+`tests/present.py` SHALL run a presenter with no Textual app at a size in cells: press keys, click a component (by id,
+or at a cell through the layout engine's rectangles), press, release and move the mouse at a cell (with `shift`,
+`ctrl` and `alt`) and turn the wheel, set a field's value, pick a choice's option, move a tree's cursor to a node by
+id, edit a code editor's text as the client's edits do, read the view and find a component by id, read a component's
+rectangle, read the notifications and the message line, own the clock (advancing it runs a map's motion and its
+callouts' hold) and the workers (each worker's posted progress delivered before its result), and give each pushed
+screen's result back. A list's page SHALL be its laid-out height. A test on the harness SHALL carry no `tui_*` marker.
 
 #### Scenario: The New menu in the harness
 
@@ -168,10 +172,11 @@ result back. A list's page SHALL be its laid-out height. A test on the harness S
 - **WHEN** a presenter in the harness starts a motion of 0.15 seconds on its map and the clock is advanced by 0.2
 - **THEN** the presenter has received `MotionDone` for its map
 
-#### Scenario: A fight in the harness
+#### Scenario: The editor in the harness
 
-- **WHEN** the fight of A and B runs in the harness at 160×45 and `x` is pressed on `jab` with the dice scripted
-- **THEN** the log's lines end with the jab's, B is up, and no Textual app was started
+- **WHEN** a test runs the editor presenter on the fixture data in the harness at 200×50, moves the tree's cursor to
+  the haymaker and sets its `cost` field to "4"
+- **THEN** the haymaker's `cost` is 4, the common file is unsaved, and no Textual app was started
 
 ### Requirement: The start menu runs on presenters, as before
 
@@ -362,4 +367,25 @@ harness sends either when the test says so.
 
 - **WHEN** a session's only tab disconnects and reconnects with the session's id
 - **THEN** the presenter on top receives `Attached(False)`, then `Attached(True)`, and the tab is drawn as it was
+
+### Requirement: The editor's components behave as Textual's
+
+The kit's `Tree`, `Collapsible` and `Tabs` SHALL carry their behaviour in Python, equal to Textual's for the same
+keys and clicks: a tree's keys as Textual's `Tree.BINDINGS` has them (the cursor moving over the shown nodes, a node
+opened and closed, the cursor to a parent or a sibling), a click on a node moving the cursor and on its arrow toggling
+it; a collapsible's title toggling it on `enter` and on a click; tabs changing on `left` and `right` when the tab bar
+has the focus and on a click on a tab. An integer `Input` SHALL refuse what Textual's integer `Input` refuses. A
+parity test SHALL drive Textual's widget and the kit's behaviour with the same keys and find the same cursor, open
+nodes, collapsed state, active tab or value after each one.
+
+#### Scenario: Forty nodes, two closed
+
+- **WHEN** a tree of three groups (the second closed) holding forty nodes gets `down` ×5, `space`, `down` ×3,
+  `shift+up`, `enter`, `up` in Textual and in the kit
+- **THEN** after each key the cursor's node and the open nodes are the same in both
+
+#### Scenario: Letters in a number
+
+- **WHEN** an integer field gets `1`, `a`, `-`, `2` in Textual and in the kit
+- **THEN** after each key the value is the same in both, ending "12"
 

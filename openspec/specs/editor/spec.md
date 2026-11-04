@@ -1680,3 +1680,36 @@ NPC shown. An unknown world or id SHALL open the editor as usual with a warning 
 - **WHEN** the editor is started with `--open world:Ashford/nowhere`
 - **THEN** the editor opens as usual and warns "Ashford has no place, entry or NPC 'nowhere'"
 
+### Requirement: The editor runs on presenters, as before
+
+The Textual editor SHALL run the editor presenter of `fights.present.editor` through the Textual adapter, its shell
+and its record half (the tree and its buttons, the action, sheet, creature and object forms with their step lists,
+the JSON tab, the help line, the checks, the figures and the strength, the dialogs, saving and quitting) drawn from
+the presenter's view, with every key, message, field, dialog and file of this capability's requirements unchanged and
+`EditorApp`'s constructor, command line and `app.ready` as before. The map, scenario, tileset, tournament, campaign and
+world forms SHALL stay native widgets mounted in the presenter's place for them, reaching the checks, the right
+column, the help line, the sub-title, the unsaved marks and the tree through the app's hooks. The manual's editor
+screenshots, shot again, SHALL be the same as before the change (their generated ids aside).
+
+#### Scenario: The same pictures
+
+- **WHEN** `docs/manual/screenshots.py --only editor-action editor-strength editor-object editor-folders map-painter
+  scenario-placer tileset-editor editor-world` runs after the change
+- **THEN** every SVG equals the committed one once its generated ids are normalised
+
+#### Scenario: A map's form in the shell
+
+- **WHEN** the Textual editor opens Night Alley from the tree
+- **THEN** the Form tab shows the native map form with its painter, the right column shows the map's checks and
+  summary, and the tree's cursor is on Night Alley
+
+#### Scenario: A map edit marks the tree
+
+- **WHEN** a cell of Night Alley is painted in the Textual editor
+- **THEN** Night Alley's node shows `*` and the title counts one unsaved file
+
+#### Scenario: The highlight follows the presenter
+
+- **WHEN** the Textual editor starts and `down` is pressed in the tree
+- **THEN** the Textual tree's cursor is on the presenter's cursor node and the form shows that node's action
+
