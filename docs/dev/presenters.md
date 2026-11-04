@@ -150,7 +150,7 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   titles the same way (`markup_plain()`), and gives them to the adapter as written (`markup_titles`). `focused_component()` is built from the parts for the list, the selectors,
   the map and the logs, so routing a key builds no extra view.
 - `web-editor-records` (wave 6, first part): the editor's kit (`Grid`, `Select`, `Checkbox`, `Tree` with its
-  `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native`), a component's `tooltip`, an
+  `TreeNode`s, `Tabs` with `TabPane`s, `Switcher`, `Collapsible`, `CodeEditor`, `Native` until wave 7b), a component's `tooltip`, an
   integer `Input` (`type=K.INTEGER`), the style keys `content-align`, `layout`, `grid-size`, `grid-columns`,
   `grid-gutter`; the events `NodeHighlighted`, `NodeSelected`, `NodeToggled` (a tree's node, or with node `""` a
   section or a choice's overlay) and `WorkerProgress`. The presenter keeps their state as it keeps a list's:
@@ -318,3 +318,12 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   "p" typed on an emptied side still shows "layers"); a presenter's `maps` is its map states (a dialog's own list of
   maps needs another name); in the stacked body's row the entry list's width must be said (`1fr`, Textual's default
   there).
+- `web-editor-scenarios` (wave 7b, part 2): `Native` is gone from the kit, the adapter, the layout engine and the
+  renderer, and the editor presenter's `native` with it (its `host` only shows the record half's dialogs as the
+  Textual editor's own screens). Every form of the map side is an area (`EditorPresenter.areas`; the tournament's,
+  campaign's and world's on `fights.present.editor.area.FormArea`, their actions `<PREFIX><name>` run on the area by
+  `run_action()`), drawn by every host; the pickers are `fights.present.editor.pick.PickPresenter` kinds (one class
+  each, its own `TITLE_TEXT`). Pitfalls: a `PresenterMap` answers MapView's `drags()` with its MapState's `drags`
+  (MapView's own says never, and resets the state's at each mouse down: no drag reached a presenter's map in
+  Textual); a soft-wrapped `TextArea` whose width moves without a Resize (its border set inline after the mount)
+  keeps its old wrap, so the adapter wraps it again after each redraw where the width moved (`rewrap()`).
