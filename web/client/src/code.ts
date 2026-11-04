@@ -1,5 +1,6 @@
 // A code region (protocol 1.3): the one region the client edits itself, in a CodeMirror 6 view placed on the cell
-// grid (a line per row, a character per cell, no wrapping), coloured as Textual's TextArea. The server owns the text:
+// grid (a line per row, a character per cell; 1.4: a region with `wrap` wraps its lines at that many cells, as
+// Textual's soft-wrapped TextArea does), coloured as Textual's TextArea. The server owns the text:
 // each transaction's changes go back as an `edit` of the version the view shows; a new version from the server
 // replaces the document. The keys the server keeps (Esc, the program's priority bindings) are sent on, not edited.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -31,10 +32,17 @@ export function keptKey(ev: KeyLike, keep: string[]): { type: "key"; key: string
   return keep.includes(msg.key) ? msg : null;
 }
 
-/** The editor's look: the region's colours, the cell's line height, no gutter, no wrap, Textual's cursor line. */
+/** How a wrapping region's lines break, as Textual's soft wrap: a word and the spaces after it move down together
+ * (`break-spaces`: no space hangs past the edge), at `wrap` cells; a word wider than that folds. */
+export function wrapStyle(wrap: number): Record<string, string> {
+  return { whiteSpace: "break-spaces", overflowWrap: "anywhere", wordBreak: "normal", width: `${wrap}ch`, flexShrink: "0" };
+}
+
+/** The editor's look: the region's colours, the cell's line height, no gutter, Textual's cursor line (and its wrap). */
 function theme(code: CodeData): ReturnType<typeof EditorView.theme> {
   return EditorView.theme(
     {
+      ...(code.wrap !== undefined ? { ".cm-content.cm-lineWrapping": wrapStyle(code.wrap) } : {}),
       "&": { color: code.fg, backgroundColor: code.bg, height: "100%", fontSize: "inherit" },
       "&.cm-focused": { outline: "none" },
       ".cm-scroller": { fontFamily: "'Fira Code', monospace", lineHeight: "var(--line)", overflow: "auto" },
@@ -75,6 +83,7 @@ export class CodeRegion {
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         highlightActiveLine(),
+        ...(code.wrap !== undefined ? [EditorView.lineWrapping] : []),
         theme(code),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !this.applying) {
@@ -100,7 +109,8 @@ export class CodeRegion {
 
   /** The server's code: a new version replaces the document; the focus follows the server's. */
   update(code: CodeData): void {
-    const colours = code.fg !== this.code.fg || code.bg !== this.code.bg || code.line !== this.code.line;
+    const colours =
+      code.fg !== this.code.fg || code.bg !== this.code.bg || code.line !== this.code.line || code.wrap !== this.code.wrap;
     this.code = code;
     if (code.version !== this.version || colours) {
       this.version = code.version;

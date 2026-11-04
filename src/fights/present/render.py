@@ -18,13 +18,16 @@ build time), read here as data. `tests/test_render_parity.py` holds every cell e
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from rich.cells import cell_len
 from rich.style import Style
 from rich.terminal_theme import MONOKAI
 from rich.text import Text
@@ -1409,16 +1412,72 @@ def draw_checkbox(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L
     grid.write(c.x, c.y, cells[: c.width], clip if clip is None else c.intersection(clip))
 
 
+WRAP_CHUNK = re.compile(r"\S+\s*|\s+")  # a word and the whitespace after it (Textual's _wrap.chunks())
+
+
+def wrap_width(width: int) -> int:
+    """The width a soft-wrapped TextArea `width` cells wide wraps at: one cell is kept for the cursor."""
+    return max(0, width - 1)
+
+
+def wrap_breaks(line: str, width: int) -> list[int]:
+    """Where Textual's soft-wrapped TextArea breaks `line` at `width` cells (compute_wrap_offsets(), no tabs).
+
+    A word with its trailing whitespace goes to the next line when it doesn't fit what is left; a word wider than
+    the width is folded at the characters.
+    """
+    breaks: list[int] = []
+    offset = 0
+    for m in WRAP_CHUNK.finditer(line):
+        start, chunk = m.start(), m.group(0)
+        w = cell_len(chunk)
+        if width - offset >= w:
+            offset += w
+        elif w > width:  # folded: a line per `width` cells
+            rows: list[str] = [""]
+            total = 0
+            for ch in chunk:
+                cw = cell_len(ch)
+                if total + cw > width:
+                    rows.append(ch)
+                    total = cw
+                else:
+                    rows[-1] += ch
+                    total += cw
+            for i, row in enumerate(rows):
+                if start:
+                    breaks.append(start)
+                if i == len(rows) - 1:
+                    offset = cell_len(row)
+                else:
+                    start += len(row)
+        elif offset and start:
+            breaks.append(start)
+            offset = w
+    return breaks
+
+
+def wrapped_lines(text: str, width: int) -> list[str]:
+    """`text`'s visual lines in a soft-wrapped TextArea whose lines wrap at `width` (`wrap_breaks()`)."""
+    out: list[str] = []
+    for line in text.split("\n"):
+        cuts = [0, *(wrap_breaks(line, width) if width else []), len(line)]
+        out += [line[a:b] for a, b in itertools.pairwise(cuts)] or [""]
+    return out
+
+
 def draw_code(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:  # noqa: ARG001
-    """A code editor's text, a line per row, not wrapped (the web client draws its own editor over it)."""
+    """A code editor's text, a line per row, wrapped as Textual wraps it when soft-wrapped (the client draws its own)."""
     comp = lay.node.comp
     if not isinstance(comp, K.CodeEditor):
         return
     c = lay.content
     inner = c if clip is None else c.intersection(clip)
     cursor_line = Look(st.look.fg, st.background + Colour.parse("$boost"), st.look.flags)  # text-area--cursor-line
-    for i, line in enumerate(comp.text.split("\n")[: c.height]):
-        grid.write(c.x, c.y + i, text_cells(Text(line), cursor_line if i == 0 else st.look, c.width), inner)
+    lines = wrapped_lines(comp.text, wrap_width(c.width)) if comp.soft_wrap else comp.text.split("\n")
+    first = len(wrapped_lines(comp.text.split("\n")[0], wrap_width(c.width))) if comp.soft_wrap else 1
+    for i, line in enumerate(lines[: c.height]):
+        grid.write(c.x, c.y + i, text_cells(Text(line), cursor_line if i < first else st.look, c.width), inner)
 
 
 def draw_overlay(grid: Grid, lay: L.Laid, st: Styled, state: DrawState, clip: L.Rect | None) -> None:

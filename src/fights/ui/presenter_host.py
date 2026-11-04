@@ -524,7 +524,13 @@ class PresenterHost:
                 tabbed.compose_add_child(TabPane(p.label, *kids(p.body), id=p.id))  # what `with TabbedContent()` does
             return tabbed
         if isinstance(c, K.CodeEditor):
-            w = TextArea(c.text, id=c.id, classes=c.classes, tab_behavior=c.tab_behavior)  # type: ignore[arg-type]
+            w = TextArea(
+                c.text,
+                id=c.id,
+                classes=c.classes,
+                tab_behavior=c.tab_behavior,  # type: ignore[arg-type]
+                soft_wrap=c.soft_wrap,
+            )
             if c.language is not None:
                 w.language = c.language
             self.versions[c.id or ""] = c.version

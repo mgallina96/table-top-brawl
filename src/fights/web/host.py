@@ -48,8 +48,8 @@ if TYPE_CHECKING:
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
 
-PROTOCOL = "1.3"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client; 1.2: `copy`;
-# 1.3: a code region (`code` on a region and in a patch; `edit` and `focus` from the client)
+PROTOCOL = "1.4"  # 1.1: `play` from the server, the mouse's shift / ctrl / alt from the client; 1.2: `copy`;
+# 1.3: a code region (`code` on a region and in a patch; `edit` and `focus` from the client); 1.4: its `wrap`
 WHEEL_LINES = 3  # a wheel turn scrolls three lines, as Textual's
 IDLE_SECONDS = 3600.0  # a session nobody has used for an hour is dropped
 DEFAULT_SIZE = (160, 45)
@@ -858,7 +858,8 @@ class Session:
         """A code region's `code`: where its text goes in the region, its text and version, its focus, its colours.
 
         The colours are the drawn cells' (the cursor line's on the first row, the text's on the others), so the
-        client's editor looks as Textual's TextArea; `keep`: the keys it sends on (Esc, the priority bindings).
+        client's editor looks as Textual's TextArea; `keep`: the keys it sends on (Esc, the priority bindings);
+        `wrap` (a soft-wrapped editor's): the width in cells its lines wrap at, Textual's (`render.wrap_width()`).
         """
         c = lay.content
         at = [c.x - region.x, c.y - region.y]
@@ -878,7 +879,7 @@ class Session:
             "fg": plain.fg,
             "bg": plain.bg,
             "line": first.bg,
-        }
+        } | ({"wrap": RD.wrap_width(c.width)} if comp.soft_wrap else {})
 
     def lines(self, rid: str, box: list, rows: list[list[RD.Cell]], cut: dict) -> list[list]:
         """A region's rows as spans, a row the same as last frame's taking its spans again (no new strings)."""

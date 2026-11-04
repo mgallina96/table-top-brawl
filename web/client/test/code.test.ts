@@ -48,3 +48,10 @@ describe("kept keys", () => {
     expect(keptKey(key("z", { ctrlKey: true, code: "KeyZ" }), keep)).toBeNull();
   });
 });
+
+describe("a wrapping region (protocol 1.4)", () => {
+  it("breaks after the spaces, at the wrap width, folding a long word", async () => {
+    const { wrapStyle } = await import("../src/code");
+    expect(wrapStyle(39)).toMatchObject({ whiteSpace: "break-spaces", overflowWrap: "anywhere", width: "39ch" });
+  });
+});

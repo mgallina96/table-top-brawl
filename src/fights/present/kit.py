@@ -694,12 +694,15 @@ class CodeEditor(Component):
     """A code text (Textual's TextArea; the web client's CodeMirror): its text, the text's version, the tab key's use.
 
     The version goes up whenever the presenter sets a new text, so a host drops an edit made on an older one.
+    `soft_wrap`: its lines wrap at its width (Textual's soft-wrapped TextArea: at word boundaries, a cell kept for
+    the cursor; `wrap_breaks()`), else a line wider than it scrolls.
     """
 
     text: str = ""
     version: int = 0
     language: str | None = None
     tab_behavior: str = "indent"
+    soft_wrap: bool = False
 
     @property
     def focusable(self) -> bool:

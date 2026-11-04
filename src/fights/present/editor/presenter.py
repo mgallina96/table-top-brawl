@@ -1548,7 +1548,13 @@ class EditorPresenter(Presenter):
                     "jsontab",
                     KY.title_with_key(JSON_PANEL),
                     (
-                        K.CodeEditor(id="json", text=self.json_text, version=self.json_version, style=JSON_STYLE),
+                        K.CodeEditor(
+                            id="json",
+                            text=self.json_text,
+                            version=self.json_version,
+                            soft_wrap=True,  # Textual's TextArea() wraps by default: the JSON tab always did
+                            style=JSON_STYLE,
+                        ),
                         K.Row(
                             K.Button(id="apply", label="Apply JSON", compact=True, variant="primary"),
                             id="jsonbar",
