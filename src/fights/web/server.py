@@ -282,6 +282,22 @@ def serve_flow(args: argparse.Namespace, first: Program, again: Callable[[], Pro
     return serve(make, port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
+def serve_dm(args: argparse.Namespace) -> int:
+    """`fight --web --dm DIR`: the DM app of the chronicle in DIR on a server of its own (its own port and LAN token).
+
+    Every tab is a session of the DM app with its own `Chronicle` on the folder; the heartbeat is kept while a tab is
+    connected and removed when the server stops.
+    """
+    from fights.present.world.screen import DMProgram  # noqa: PLC0415  the DM app only when asked for
+
+    return serve(
+        lambda: DMProgram(args.dm, tiles=getattr(args, "tiles", None)),
+        port=args.port,
+        lan=args.lan,
+        browser=not args.no_browser,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     """Serve the replay of `--replay DIR` until interrupted; returns the exit code."""
     from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415  the replay draws with the fight screen's code

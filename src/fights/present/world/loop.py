@@ -129,6 +129,44 @@ def set_auto(p: argparse.ArgumentParser | None, chron: W.Chronicle, names: list[
         chron.set_control(fid, T.AI)
 
 
+def world_record(p: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
+    """--world: the file found and loaded (the errors are `p.error()`'s)."""
+    path = W.find_world(args.world, args.worlds)
+    if path is None:
+        p.error(f"--world {args.world!r}: no such file, nor a world of that name in {args.worlds}")
+    try:
+        return W.load_world(path, maps=args.maps, scenarios=args.scenarios)
+    except SystemExit as e:
+        p.error(f"--world: {e}")
+    raise AssertionError  # p.error() never returns
+
+
+def is_world(args: argparse.Namespace) -> bool:
+    """`args` name a world (`--world`) or resume a chronicle's folder."""
+    return bool(getattr(args, "world", None)) or bool(
+        getattr(args, "resume", None) and (Path(args.resume) / W.STATE_FILE).is_file()
+    )
+
+
+def world_flow_for(
+    p: argparse.ArgumentParser, args: argparse.Namespace, *, later: argparse.ArgumentParser | None = None
+) -> WorldFlow | None:
+    """The flow of the world `args` name (its party picked first) or the chronicle they resume; None: neither.
+
+    The errors are `p.error()`'s; a new chronicle's `--auto` names are checked after its party picker (`later`'s).
+    """
+    if getattr(args, "world", None):
+        return WorldFlow(None, args, p=later, world=world_record(p, args))
+    if is_world(args):
+        try:
+            chron = W.Chronicle.load(args.resume)
+        except SystemExit as e:
+            p.error(f"--resume: {e}")
+        set_auto(p, chron, args.auto)
+        return WorldFlow(chron, args)
+    return None
+
+
 class WorldFlow(Program):
     """The run of a world: (a new one's party picker,) the world screen, the place it hands over, the screen again.
 

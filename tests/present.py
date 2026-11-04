@@ -60,6 +60,7 @@ class _Worker:
     fn: object
     owner: Presenter
     progress: bool = False
+    gen: int = 0  # its generation among the owner's workers of that name (a newer one stops it)
 
 
 class HarnessContext:
@@ -92,7 +93,9 @@ class HarnessContext:
         self.h.timers = [t for t in self.h.timers if not (t.name == name and t.owner is self.presenter)]
 
     def run_worker(self, fn, name, *, progress=False) -> None:
-        self.h.workers.append(_Worker(name, fn, self.presenter, progress))
+        key = (id(self.presenter), name)
+        self.h.worker_gens[key] = self.h.worker_gens.get(key, 0) + 1
+        self.h.workers.append(_Worker(name, fn, self.presenter, progress, self.h.worker_gens[key]))
 
     def show_keys(self) -> None:
         self.h.show_keys()
@@ -136,6 +139,7 @@ class Harness:
     draw_states: dict = field(default_factory=dict)  # each presenter's render.ScreenState, by id()
     clipboard: list[str] = field(default_factory=list)  # every text copied (ctx.copy()), the latest last
     watches: dict = field(default_factory=dict)  # id(presenter) -> (presenter, Watches)
+    worker_gens: dict = field(default_factory=dict)  # (id(presenter), name) -> the latest worker's generation
     launched: list[list[str]] = field(default_factory=list)  # each ctx.launch()'s argv
     launcher: object = lambda _argv: True  # what answers ctx.launch() (the screen waited: True)
 
@@ -523,7 +527,7 @@ class Harness:
 
             def stopped(w=w) -> bool:
                 gone = all(f.presenter is not w.owner for f in self.stack)
-                return gone or any(o.name == w.name and o.owner is w.owner for o in self.workers)
+                return gone or self.worker_gens.get((id(w.owner), w.name)) != w.gen
 
             try:
                 result, error = (call_worker(w.fn, post, stopped) if w.progress else w.fn()), None

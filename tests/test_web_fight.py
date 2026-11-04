@@ -70,13 +70,6 @@ def test_two_sheets_in_a_tab(monkeypatch, tmp_path, served):
     assert {"actions", "mappane", "logpane", "side"} <= regions, regions
 
 
-def test_a_world_on_the_command_line(monkeypatch, tmp_path, served, capsys):
-    """web-fight, "A world on the command line": the not-here-yet line, status 1, nothing served."""
-    assert web_main(monkeypatch, tmp_path, "--world", "Ashford") == 1
-    assert "Ashford isn't in the web version yet: run `uv run fight` for it" in capsys.readouterr().err
-    assert served == []
-
-
 def test_a_scenarios_slots_first(monkeypatch, tmp_path, served):
     """web-fight, "A scenario's slots first": the slot screen of Dogs in the Alley, its two slots; filled, the fight."""
     from fights.present.scenario import Slots

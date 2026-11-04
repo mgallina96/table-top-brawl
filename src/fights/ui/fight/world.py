@@ -255,20 +255,8 @@ def play(chron: W.Chronicle, args: argparse.Namespace) -> int:
 
 def run_world(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """main() with --world: the file found and loaded, the party picked, the chronicle started, then the loop."""
-    PH.run_flow(WL.WorldFlow(None, args, p=p, world=world_record(p, args)), app_for)
+    PH.run_flow(WL.WorldFlow(None, args, p=p, world=WL.world_record(p, args)), app_for)
     return 0
-
-
-def world_record(p: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
-    """--world: the file found and loaded (the errors are `p.error()`'s)."""
-    path = W.find_world(args.world, args.worlds)
-    if path is None:
-        p.error(f"--world {args.world!r}: no such file, nor a world of that name in {args.worlds}")
-    try:
-        return W.load_world(path, maps=args.maps, scenarios=args.scenarios)
-    except SystemExit as e:
-        p.error(f"--world: {e}")
-    raise AssertionError  # p.error() never returns
 
 
 def resume_world(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:

@@ -760,23 +760,6 @@ def picker_entries(args: argparse.Namespace) -> list[dict] | None:
     return None
 
 
-WEB_NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # what `fight --web` can't play yet
-
-
-def web_elsewhere(args: argparse.Namespace) -> str | None:
-    """What `fight --web` is asked to play that the web can't yet (a world, the DM, a chronicle's folder), or None.
-
-    Named as the command line names it (the world's name, ...); a resumed folder by its kind. Tournaments and
-    campaigns are played (fights.present.loop.run_flow_for()).
-    """
-    for flag in ("world", "dm"):
-        if getattr(args, flag, None):
-            return str(getattr(args, flag)) if flag != "dm" else "The DM's view"
-    if args.resume and (Path(args.resume) / W.STATE_FILE).is_file():
-        return "A chronicle"
-    return None
-
-
 def run_kind(args: argparse.Namespace) -> str | None:
     """A tournament's or a campaign's run (`--tournament`, `--campaign`, `--resume` of their folder): which, or None."""
     if getattr(args, "campaign", None) or (args.resume and (Path(args.resume) / C.STATE_FILE).is_file()):
@@ -796,14 +779,11 @@ class SlotsToFill:
     files: list[str]
 
 
-def web_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSetup | SlotsToFill | str:
-    """The fight `fight --web` plays from its command line (sheets, --creature, --resume, --scenario), or what not.
+def web_setup(p: argparse.ArgumentParser, args: argparse.Namespace) -> FightSetup | SlotsToFill:
+    """The fight `fight --web` plays from its command line (sheets, --creature, --resume, --scenario).
 
-    A scenario whose slots the sheets given don't fill: its slot screen first (SlotsToFill). A str: what it can't
-    play yet (WEB_NOT_HERE's subject).
+    A scenario whose slots the sheets given don't fill: its slot screen first (SlotsToFill).
     """
-    if (what := web_elsewhere(args)) is not None:
-        return what
     if args.scenario:
         sc = scenario_given(p, scenario_file(p, args), list(args.files))
         if len(args.files) < len(sc["slots"]):

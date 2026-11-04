@@ -605,15 +605,17 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
     assert two["statuses"] <= {"pete_rammer", "lola_corredor"} and two["pool"] == []  # by id
 
 
-def test_the_world_still_waits(monkeypatch, tmp_path):
-    """web-fight, "The world still waits": in the loop, New world's Ashford says it isn't here yet."""
+def test_the_world_doesnt_wait(monkeypatch, tmp_path):
+    """web-world, "The world doesn't wait": in the loop, New world's Ashford opens its party picker, no warning."""
+    from fights.present.campaign import Party  # noqa: PLC0415
+
     h = play_loop(monkeypatch, tmp_path)
     highlight(h, "new_world")
     h.press("enter")
     assert isinstance(h.presenter, PS.WorldPick)
     h.press("enter")
-    assert h.notifications[-1] == ("New world isn't in the web version yet: run `uv run fight` for it", "warning")
-    assert isinstance(h.presenter, PS.WorldPick) and not h.exited
+    assert isinstance(h.presenter, Party) and not h.exited
+    assert not any("isn't in the web version" in n for n, _ in h.notifications)
 
 
 def test_picking_and_filling_a_scenario(monkeypatch, tmp_path):

@@ -319,8 +319,6 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     scenario_given,
     scenario_fight_setup,
     picker_entries,
-    WEB_NOT_HERE,
-    web_elsewhere,
     web_setup,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
@@ -1537,18 +1535,21 @@ def main() -> int:
 
 
 def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """`fight --web`: the start menu, or the fight, tournament or campaign the command line gives, in the browser.
+    """`fight --web`: the start menu, or the fight, tournament, campaign, world or DM app the command line gives.
 
-    A fight's setup (web_setup()) or a run's flow (a tournament's, a campaign's: run_flow_for()) is built once from
-    the command line, its errors `p.error()`'s, before anything is served; each further tab gets a new one. What the
-    web can't play yet (a world, the DM, a chronicle) is said, status 1.
+    A fight's setup (web_setup()) or a run's flow (a tournament's, a campaign's, a world's: run_flow_for()) is built
+    once from the command line, its errors `p.error()`'s, before anything is served; each further tab gets a new one
+    (a resumed folder is resumed by every tab: the table). `--dm DIR` serves the DM app on a server of its own.
     """
     from fights.present import loop as LP  # noqa: PLC0415  the presenters only when asked for
-
-    if (what := web_elsewhere(args)) is not None:
-        print(WEB_NOT_HERE.format(what), file=sys.stderr)
-        return 1
     from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
+
+    if getattr(args, "dm", None):
+        try:
+            W.Chronicle.load(args.dm)
+        except SystemExit as e:
+            p.error(f"--dm: {e}")
+        return WEB.serve_dm(args)
 
     if (flow := LP.run_flow_for(p, args)) is not None:
         return WEB.serve_flow(args, flow, lambda: LP.run_flow_for(p, args))
