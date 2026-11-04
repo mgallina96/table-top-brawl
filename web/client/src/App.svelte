@@ -73,7 +73,7 @@
   /** A code region's editor mounts itself in its element (and follows the region's `code`). */
   function codeFor(el: HTMLElement, region: RegionData) {
     const id = region.id;
-    const ed = new CodeRegion(el, region.code!, send);
+    const ed = new CodeRegion(el, region.code!, send, keySent);
     codes.set(id, ed);
     ed.update(region.code!);
     return {
