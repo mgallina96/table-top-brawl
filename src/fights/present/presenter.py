@@ -80,10 +80,6 @@ class Context(Protocol):
     def launch(self, argv: Sequence[str]) -> bool:
         """Run the editor (`python -m fights.editor argv`) as a child: whether the screen waited for it to end."""
 
-    def size_ids(self) -> set[str]:
-        """The ids of the view's components that report their size (a host lays out for them only)."""
-        return {c.id for c in K.walk(self.view()) if c.id is not None and K.reports_size(c)}
-
     def scroll_to(self, cid: str, *, top: bool = False) -> None:
         """Scroll component `cid` into view in its scroll pane (`top`: at its top; Textual's scroll_to_widget())."""
 
@@ -339,6 +335,10 @@ class Presenter:
         for cid, w, h in news:
             self.handle(EV.Sized(cid, w, h))
         return bool(news)
+
+    def size_ids(self) -> set[str]:
+        """The ids of the view's components that report their size (a host lays out for them only)."""
+        return {c.id for c in K.walk(self.view()) if c.id is not None and K.reports_size(c)}
 
     def scroll_to(self, cid: str, *, top: bool = False) -> None:
         """Scroll component `cid` into view in its scroll pane (`top`: at the pane's top), through the context."""

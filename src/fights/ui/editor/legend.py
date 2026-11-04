@@ -19,30 +19,15 @@ from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 from fights.engine import schema as S
 from fights.engine.vocab import CONDITIONS, EFFECT_WHEN, STATS
 from fights.ui.editor.dialogs import CondList, Tick
+from fights.present.editor.maps import (  # re-exported: moved to the model (web-editor-maps)
+    STAT_SPECS,
+    DETAIL_KEYS,
+    EFFECT_ORDER,
+    effect_canon,
+)
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult
-
-STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1 :]]
-DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dialog edits
-EFFECT_ORDER = ("when", "check", "conditions", "damage", "text", "once", "avoid_text")
-
-
-def effect_canon(x: object) -> dict | object:
-    """An effect as the dialog reads it back (keys in EFFECT_ORDER, defaults left out): equal means untouched."""
-    if not isinstance(x, dict):
-        return x
-    out = {}
-    for k in EFFECT_ORDER:
-        v = x.get(k)
-        if k == "conditions":
-            v = [c["cond"] if isinstance(c, dict) and set(c) == {"cond"} else c for c in v or []] or None
-        if k == "once":
-            v = True if v else None
-        if v is not None and v != "":
-            out[k] = v
-    out.update({k: v for k, v in x.items() if k not in EFFECT_ORDER})  # unknown keys ride along (the schema says)
-    return out
 
 
 class EffectRow(Vertical):

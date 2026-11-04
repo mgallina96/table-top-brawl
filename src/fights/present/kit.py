@@ -127,8 +127,9 @@ class Container(Component):
         classes: str = "",
         tooltip: str | None = None,
         focus_style: dict[str, str] | None = None,
+        report_size: bool = False,
     ) -> None:
-        """The container of `items`, with its id, style, classes, tooltip and focus style."""
+        """The container of `items`, with its id, style, classes, tooltip, focus style and its size reported."""
         self.items = tuple(items)
         self.id = id
         self.style = dict(style or {})
@@ -136,7 +137,7 @@ class Container(Component):
         self.tooltip = tooltip
         self.focus_style = dict(focus_style or {})
         self.parts = {}
-        self.report_size = False
+        self.report_size = report_size
         self.__post_init__()
 
     def __repr__(self) -> str:
