@@ -33,7 +33,7 @@ from fights.present.scenario import Slots
 from fights.present.world import screen as _screen
 from fights.present.world import screens as _screens
 from fights.present.world import text as _text
-from fights.present.world.place import PlaceStep
+from fights.present.world.place import PlaceFight, PlaceStep
 from fights.present.world.screen import DMWorld, WorldProgram, WorldScreen
 from fights.present.world.screens import Journal, Tend
 from fights.ui import presenter_host as PH
@@ -189,28 +189,17 @@ class DMApp(WorldApp):
 
 
 class PlaceApp(FSV.FightSaves, FC.StepApp):
-    """The fight screen for a place of a world: a campaign step's screen whose Enter goes back to the map.
+    """The fight screen for a place of a world (PlaceFight drawn by the adapter): Enter after the outcome goes back
+    to the map; the save keys (FSV.SAVE_BINDINGS) save the chronicle with the fight as it stands, or end the screen to
+    load one.
+    """  # noqa: D205  the summary is one sentence over two lines
 
-    The save keys (FSV.SAVE_BINDINGS) save the chronicle with the fight as it stands, or end the screen to load one.
-    """
-
+    PRESENTER = PlaceFight
     BINDINGS: ClassVar[list[BindingType]] = [
         *F.FightApp.BINDINGS,
         Binding("enter", "campaign", "Back to the map", show=False, priority=True),
         *FSV.SAVE_BINDINGS,
     ]
-    OUTCOME_HINT = "Enter: back to the map."
-
-    def record_step(self) -> None:
-        """The place's outcome in the chronicle (once), with what became of the people of the place (npcs-and-shops)."""
-        if self.step.recorded():
-            return
-        statuses = {n: R.st(self.party_fighter(n)) for n in self.step.names}
-        fates = OB.preset_fates(self.sc, dict(self.session.state.fighters))
-        chron = self.step.chron
-        arc_step = (chron.state["current"] or {}).get("arc")  # an arc's step: the place's people aren't in it
-        npcs = None if arc_step else chron.npc_facts(self.session.state, self.sc.refs, self.sc.fled, self.step.names)
-        chron.record_place(self.sc.outcome, statuses, fates, npcs=npcs)
 
 
 def dm_world(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:

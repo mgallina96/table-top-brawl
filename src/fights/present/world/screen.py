@@ -430,7 +430,7 @@ class WorldScreen(PS.SaveKeys, Presenter):
         mine = [s for s in sc["slots"] if s.get("side") == fight["side"]][: len(living)]
         options = [(chron.name_of(n), str(Path(chron.sheet_for(n)).resolve())) for n in living]
         given = [p for _, p in options[: len(mine)]]
-        return Slots(sc | {"slots": mine}, options, given, back=True, tileset=self.tileset)
+        return Slots(sc | {"slots": mine}, options, given, back=True, tileset=self.tileset, quit_keys=True)
 
     def action_leave(self) -> None:
         """`x`: up to the parent map by the exit the party stands on."""

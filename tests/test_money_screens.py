@@ -9,7 +9,7 @@ from textual.widgets import Static
 from conftest import ScriptedDice
 from fights.engine import resolve as R
 from test_fight import choose, drive, duo  # noqa: F401  (fixtures)
-from test_campaign_screens import argv, scripted
+from loop_scripts import argv, world_scripted
 from test_peace_screens import door, quit_app
 from fights import fight as F
 from fight_harness import settled  # Textual's pilot or the harness's
@@ -17,7 +17,6 @@ from fight_harness import settled  # Textual's pilot or the harness's
 MONEY = {"name": "money", "tags": ["light", "stackable", "money"], "weight": 1, "bundle": 100}
 
 
-@pytest.mark.tui_fight
 def test_looting_a_till_on_the_fight_screen(duo, fight):
     till = {"name": "till", "tags": ["bulky", "container"], "contents": [dict(MONEY, count=80)]}
     fight.set_ground([till])
@@ -37,7 +36,6 @@ def test_looting_a_till_on_the_fight_screen(duo, fight):
     assert shown["pack"] == [dict(MONEY, count=80)] and shown["till"] == []
 
 
-@pytest.mark.tui_fight
 def test_a_locked_till_is_tried_first(duo, fight):
     till = {"name": "till", "tags": ["bulky", "container"], "contents": [], "lock": {"stat": "TEC", "dc": 2}}
     fight.set_ground([till])
@@ -54,7 +52,6 @@ def test_a_locked_till_is_tried_first(duo, fight):
     assert shown["items"] == ["till (locked)"] and "lock" not in shown["till"]
 
 
-@pytest.mark.tui_fight
 def test_the_partys_money(monkeypatch, tmp_path):
     chron = door(tmp_path)
     for fid, n in (("aida_grassi", 30), ("zoie_ross", 12)):
@@ -66,11 +63,11 @@ def test_the_partys_money(monkeypatch, tmp_path):
         app.chron.state["status"].update(chron.state["status"])
         app.draw()
         await settled(pilot)
-        shown["info"] = str(app.query_one("#worldinfo", Static).render())
+        shown["info"] = str(app.query_one("#worldinfotext", Static).render())
         shown["party"] = [str(app.query_one("#party").get_option_at_index(i).prompt) for i in range(2)]
         await quit_app(app, pilot)
 
-    scripted(monkeypatch, [look])
+    world_scripted(monkeypatch, [look])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     assert "Purse: 42 coins" in shown["info"]

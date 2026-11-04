@@ -16,15 +16,17 @@ from fights.engine import resolve as R
 from fights.engine import world as W
 from fights.ui.fight import peace as FP
 from fights.ui.fight import trade as FTR
+from fights.ui import presenter_host as PH
 from fights.ui.fight import world as FW
 from tavern import TAVERN, at_the_tavern, tavern_world
-from test_campaign_screens import argv, scripted
+from loop_scripts import argv, world_scripted
 from test_peace_screens import BY_THE_BAR, no_rolls, quit_app, walk, walk_in
 from test_trade import bandages, money, names
 from panel_check import problems
-from tui import press, settled, until
+from fight_harness import press, settled, until
+from fights.present.world.trade import Trade
+from fights.present.world.trade import Count
 
-pytestmark = pytest.mark.tui_fight
 
 AIDA, ZOIE, BARMAN = "aida_grassi", "zoie_ross", "luz_avalos"
 FLASK = {"name": "hip flask", "tags": ["light"], "value": 10}
@@ -48,8 +50,9 @@ def set_packs(chron: W.Chronicle, packs: dict) -> None:
     chron.write({"op": W.RECONCILE, "by": W.DM, "changes": {"status": statuses}})
 
 
-def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts) -> list:
-    seen = scripted(monkeypatch, list(scripts))
+def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts, textual: bool = False) -> list:
+    """The chronicle resumed through fight.main(), its screens on the harness (`textual`: in Textual, the adapter's)."""
+    seen = world_scripted(monkeypatch, list(scripts), textual=(PH.PresenterApp,) if textual else ())
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     return seen
@@ -60,7 +63,7 @@ async def open_with_the_barman(app, pilot) -> None:
     no_rolls(app)
     await walk(app, pilot, AIDA, BY_THE_BAR)
     await press(pilot, "T")
-    await until(pilot, lambda: isinstance(app.screen, FTR.TradeScreen), what="the trade panel")
+    await until(pilot, lambda: isinstance(getattr(app.screen, "presenter", app.screen), Trade), what="the trade panel")
     await press(pilot, "b")
 
 
@@ -68,7 +71,9 @@ def trades(chron_folder) -> list[dict]:
     return [e for e in W.Chronicle.load(chron_folder).entries if e["op"] == W.TRADE]
 
 
+@pytest.mark.tui_fight
 def test_a_round_at_the_bar(monkeypatch, tmp_path):
+    """The adapter's test: the trade panel's arrows across its columns in Textual."""
     chron = stocked_door(tmp_path, [money(20)])
     shown = {}
 
@@ -86,7 +91,7 @@ def test_a_round_at_the_bar(monkeypatch, tmp_path):
         shown["peace"] = app.in_peace
         await quit_app(app, pilot)
 
-    seen = play(monkeypatch, tmp_path, chron, walk_in, buy)
+    seen = play(monkeypatch, tmp_path, chron, walk_in, buy, textual=True)
     assert [type(a) for a in seen] == [FW.WorldApp, FP.PeaceApp]
     assert shown["problems"] == []
     assert "hip flask" in shown["right"][0] and "10 coins" in shown["right"][0]
@@ -109,7 +114,7 @@ def test_taken_back(monkeypatch, tmp_path):
         await open_with_the_barman(app, pilot)
         before = (copy.deepcopy(R.st(app.by_id(AIDA))), copy.deepcopy(R.st(app.by_id(BARMAN))))
         await press(pilot, "left", "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FTR.TradeScreen))
+        await until(pilot, lambda: not isinstance(app.screen, Trade))
         shown["bought"] = len(trades(chron.folder))
         await press(pilot, "u")
         await settled(pilot)
@@ -132,7 +137,7 @@ def test_changed_her_mind(monkeypatch, tmp_path):
         await press(pilot, "left")
         shown["moved"] = names(app.screen.deal.sides[0].status)
         await press(pilot, "escape")
-        await until(pilot, lambda: not isinstance(app.screen, FTR.TradeScreen))
+        await until(pilot, lambda: not isinstance(app.screen, Trade))
         shown["same"] = (R.st(app.by_id(AIDA)), R.st(app.by_id(BARMAN))) == before
         shown["entries"] = len(app.session.entries) - entries
         await quit_app(app, pilot)
@@ -151,15 +156,15 @@ def test_two_bandages_for_zoie(monkeypatch, tmp_path):
 
     async def give(app, pilot):
         await press(pilot, "r")
-        await until(pilot, lambda: isinstance(app.screen, FTR.TradeScreen), what="the trade panel")
+        await until(pilot, lambda: isinstance(getattr(app.screen, "presenter", app.screen), Trade), what="the trade panel")
         shown["free"] = str(app.screen.query_one("#tradebal").render())
         await press(pilot, "down", "right")  # past the book in her hand, to the bandages
-        await until(pilot, lambda: isinstance(app.screen, FTR.CountScreen), what="how many")
+        await until(pilot, lambda: isinstance(app.screen, Count), what="how many")
         app.screen.query_one("#countin").value = "2"
         await press(pilot, "enter")
-        await until(pilot, lambda: isinstance(app.screen, FTR.TradeScreen))
+        await until(pilot, lambda: isinstance(app.screen, Trade))
         await press(pilot, "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FTR.TradeScreen))
+        await until(pilot, lambda: not isinstance(app.screen, Trade))
         await quit_app(app, pilot)
 
     play(monkeypatch, tmp_path, chron, give)

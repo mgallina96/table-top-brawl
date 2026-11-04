@@ -114,6 +114,7 @@ class Trade(Presenter):
                 K.Column(
                     money,
                     K.Pane(title=title, body=(ol,), classes=""),
+                    id=f"tradecol{k}",
                     classes="tradecol",
                     style={"width": "1fr", "height": "auto"},
                 )

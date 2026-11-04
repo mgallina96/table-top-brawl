@@ -150,7 +150,7 @@ def test_into_a_fight(monkeypatch, tmp_path):
     async def fight(app, pilot):
         app.sc.round = 3
         await press(pilot, "f5")
-        shown["saved"] = "Quick-saved." in "\n".join(str(line.text) for line in app.query_one("#log").lines)
+        shown["saved"] = "Quick-saved." in "\n".join(line.plain for line in app.part("log").buffer.lines)
         await win_step(app, pilot)
 
     async def world(app, pilot):
@@ -161,7 +161,7 @@ def test_into_a_fight(monkeypatch, tmp_path):
         await until(pilot, lambda: app.ready)
         shown["kind"] = type(app)
         shown["round"] = app.round_no
-        shown["log"] = "\n".join(str(line.text) for line in app.query_one("#log").lines)
+        shown["log"] = "\n".join(line.plain for line in app.part("log").buffer.lines)
         await press(pilot, "ctrl+q")
 
     seen = world_scripted(monkeypatch, [enter_the_bar, fight, world, resumed])
@@ -169,7 +169,7 @@ def test_into_a_fight(monkeypatch, tmp_path):
     assert F.main() == 0
     assert [type(a) for a in seen] == [FW.WorldApp, FW.PlaceApp, FW.WorldApp, FW.PlaceApp]
     assert shown["saved"] and shown["done"] == ["anchor"]
-    assert shown["kind"] is FW.PlaceApp and shown["round"] == 3
+    assert shown["kind"] is FW.PlaceFight and shown["round"] == 3
     assert "Loaded: day" in shown["log"]
     assert W.Chronicle.load(chron.folder).state["current"]["place"] == "anchor"
     assert SV.find(chron.folder, SV.BACKUP_ID)["place"] is None  # the backup: back on the map, the bar won

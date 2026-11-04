@@ -19,12 +19,13 @@ from fights.engine import world as W
 from fights.ui.fight import peace as FP
 from fights.ui.fight import trade as FTR
 from tavern import DEZ, VINCE, at_the_npc_tavern
-from test_campaign_screens import argv, scripted
+from loop_scripts import argv, world_scripted
 from test_peace_screens import BY_THE_BAR, BY_THE_BOUNCER, no_rolls, quit_app, walk, walk_in
 from test_trade import money
-from tui import press, settled, until
+from fight_harness import press, settled, until
+from fights.present.world.trade import Trade
+from fights.present.world.peace import Talk
 
-pytestmark = pytest.mark.tui_fight
 
 AIDA, ZOIE, VINCE_ID, DEZ_ID = "aida_grassi", "zoie_ross", "vince", "dez"
 
@@ -39,7 +40,7 @@ def door(tmp_path, npcs=(VINCE, DEZ), aida_money: int | None = None) -> W.Chroni
 
 
 def play(monkeypatch, tmp_path, chron: W.Chronicle, *scripts) -> list:
-    seen = scripted(monkeypatch, [walk_in, *scripts])
+    seen = world_scripted(monkeypatch, [walk_in, *scripts])
     argv(monkeypatch, tmp_path, "--resume", chron.folder)
     assert F.main() == 0
     return seen
@@ -50,7 +51,7 @@ async def talk_to(app, pilot, cell=BY_THE_BAR) -> None:
     no_rolls(app)
     await walk(app, pilot, AIDA, cell)
     await press(pilot, "y")
-    await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen), what="the talk screen")
+    await until(pilot, lambda: isinstance(app.screen, Talk), what="the talk screen")
 
 
 def options(app) -> list[tuple[str, bool]]:
@@ -96,7 +97,7 @@ def test_a_rumour_and_thanks(monkeypatch, tmp_path):
     async def ask(app, pilot):
         await talk_to(app, pilot)
         await choose(app, pilot, "Seen anything odd?")
-        await until(pilot, lambda: isinstance(app.screen, FP.TalkScreen), what="the rumour")
+        await until(pilot, lambda: isinstance(app.screen, Talk), what="the rumour")
         shown["rumour"] = str(app.screen.query_one("#talktext").render())
         await choose(app, pilot, "Thanks.")
         shown["peace"] = app.in_peace
@@ -127,7 +128,7 @@ def test_taking_back_a_rumour(monkeypatch, tmp_path):
 async def to_the_shop(app, pilot) -> None:
     await talk_to(app, pilot)
     await choose(app, pilot, "What's for sale?")
-    await until(pilot, lambda: isinstance(app.screen, FTR.TradeScreen), what="the trade panel")
+    await until(pilot, lambda: isinstance(app.screen, Trade), what="the trade panel")
 
 
 def right_column(app) -> list[str]:
@@ -155,7 +156,7 @@ def test_lets_see_and_haggle(monkeypatch, tmp_path):
         app.screen.query_one("#traderight").highlighted = next(
             i for i, t in enumerate(right_column(app)) if t.startswith("painkillers"))
         await press(pilot, "left", "enter")
-        await until(pilot, lambda: not isinstance(app.screen, FTR.TradeScreen))
+        await until(pilot, lambda: not isinstance(app.screen, Trade))
         shown["money"] = R.money_carried(R.st(app.by_id(AIDA)))
         await quit_app(app, pilot)
 

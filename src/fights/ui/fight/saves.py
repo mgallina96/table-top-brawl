@@ -11,19 +11,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from rich.text import Text
 from textual.actions import SkipAction
 from textual.screen import ModalScreen
 
 from fights import fight as F
-from fights.engine import saves as SV
 from fights.present import saves as PS
 from fights.present.saves import LOAD, LOADED, SAVES_GROUP, LoadSaves, NameSave, Sure, load_command, save_row
 from fights.ui import presenter_host as PH
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from textual.app import App
     from textual.binding import BindingType
 
@@ -66,70 +62,32 @@ def with_saves(app: App, groups: list[tuple[str, list[tuple[str, str]]]]) -> lis
 
 
 class FightSaves:
-    """The save keys of a chronicle's place (a place's fight, a peaceful place): the hooks of a StepApp of the world."""
+    """The save keys of a chronicle's place in Textual (a place's fight, a peaceful place): the presenter's actions
+    (`PlaceFight`'s SaveKeys), stepping aside while a dialog is up (its own keys: a save's name takes F5 as text).
+    """  # noqa: D205  the summary is one sentence over two lines
 
-    def save_folder(self) -> Path:
-        """The chronicle's folder (the place's step reports to it)."""
-        return self.step.chron.folder  # type: ignore[attr-defined]  # the host is a StepApp with a PlaceStep
-
-    def save_world(self) -> dict | None:
-        """The chronicle's world."""
-        return self.step.chron.world  # type: ignore[attr-defined]
-
-    def save_say(self, text: str) -> None:
-        """A line in the fight's log pane (not its log file: saving writes nothing to the story)."""
-        self.part("log").write(Text(text, style="bold yellow"))  # type: ignore[attr-defined]  # the presenter's log
-
-    def before_save(self) -> None:
-        """The fight's settings (its round, its turn) written first, so the save holds the fight as it is."""
-        self.save_settings()  # type: ignore[attr-defined]
-
-    def load_refusal(self) -> str | None:
-        """Why the players can't load now (the DM is at the table), or None."""
-        return SV.load_refusal(self.save_folder())
-
-    def load_save(self, sid: str) -> None:
-        """Load the save `sid`: the screen ends with (LOAD, sid) and the play loop loads it."""
-        self.exit((LOAD, sid))  # type: ignore[attr-defined]  # the host is an App
-
-    def save_now(self, kind: str, name: str | None = None) -> dict:
-        """Save the chronicle as a save of `kind` (`name`: a named save's) and say so; the save's meta."""
-        self.before_save()
-        meta = SV.save(self.save_folder(), kind, name, world=self.save_world())
-        self.save_say(SV.saved_words(meta))
-        return meta
-
-    def dialog_up(self) -> None:
-        """A screen over the fight (a dialog, the Load screen) has the keys: SkipAction."""
+    def saves_action(self, name: str) -> None:
+        """The presenter's save action `name`, unless a dialog is up (SkipAction)."""
         if self.dialog_open():  # type: ignore[attr-defined]
             raise SkipAction
+        getattr(type(self.fight), f"action_{name}")(self.fight)  # type: ignore[attr-defined]
+        self.redrawn()  # type: ignore[attr-defined]
 
     def action_quick_save(self) -> None:
         """F5: the quick-save slot overwritten."""
-        self.dialog_up()
-        self.save_now(SV.QUICK)
+        self.saves_action("quick_save")
 
     def action_save_as(self) -> None:
         """ctrl+s: a name asked, then a named save."""
-        self.dialog_up()
-        self.push_screen(NameScreen(), lambda name: self.save_now(SV.NAMED, name) if name else None)  # type: ignore[attr-defined]
+        self.saves_action("save_as")
 
     def action_quick_load(self) -> None:
-        """F9: the quick-save loaded ("no quick-save yet" without one; refused while a DM is at the table)."""
-        self.dialog_up()
-        if (why := self.load_refusal()) is not None:
-            self.save_say(why)
-            return
-        if SV.find(self.save_folder(), SV.QUICK_ID) is None:
-            self.save_say(SV.NO_QUICK)
-            return
-        self.load_save(SV.QUICK_ID)
+        """F9: the quick-save loaded."""
+        self.saves_action("quick_load")
 
     def action_load_screen(self) -> None:
         """ctrl+l: the Load screen; the save picked there loaded."""
-        self.dialog_up()
-        screen = LoadScreen(self.save_folder(), self.load_refusal)
-        self.push_screen(screen, lambda sid: self.load_save(sid) if sid else None)  # type: ignore[attr-defined]
+        self.saves_action("load_screen")
 
     def action_keys(self) -> None:
         """`?`: the fight screen's keys screen, with the save keys after General."""
