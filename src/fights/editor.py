@@ -170,17 +170,13 @@ from fights.ui.panels import focus_panel
 from fights.ui.presenter_host import PresenterApp, screen_for
 from fights.ui.editor.folders import FolderPickScreen, Folders
 from fights.ui.editor.inherit import Inherit
-from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
+from fights.ui.editor.objects import object_words  # re-exported
 from fights.ui.editor import panes as EP
-from fights.ui.editor.panes import CenterPane
 from fights.ui.editor.records import (  # re-exported: editor.render_stats, ...
     NEW_ACTION,
     RATING_JOBS,
     TIER_SLACK,
     TOGGLE_DEFAULTS,
-    RecordForm,
-    Records,
-    SidePane,
     _stats_damage,
     _stats_effects,
     _stats_peers,
@@ -190,7 +186,7 @@ from fights.ui.editor.records import (  # re-exported: editor.render_stats, ...
     render_stats,
     start_rating_tracker,
 )
-from fights.ui.editor.tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
+from fights.ui.editor.tree import GROUP_KIND, KIND_OF_SCOPE  # re-exported
 from fights.ui.editor.tiles import (  # re-exported: editor.TilesetForm, ...
     TILE_KEYS,
     RuleRow,

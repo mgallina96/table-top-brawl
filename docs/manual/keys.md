@@ -417,10 +417,10 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
+| `^q` | Quit |
 | `^s` | Save |
 | `^n` `alt+n` | New |
 | `^e` | Export |
-| `^q` | Quit |
 | `esc` | Leave the field |
 | `t` | Focus Records |
 | `F` | Focus Form |

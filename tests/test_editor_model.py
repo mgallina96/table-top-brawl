@@ -41,7 +41,7 @@ def test_the_moved_names_are_re_exported(new, old):
         for n, v in vars(new).items()
         if not n.startswith("__")
         and getattr(v, "__module__", new.__name__) == new.__name__
-        and n not in {"annotations"}
+        and n not in {"annotations", "TYPE_CHECKING"}
         and not isinstance(v, type(sys))
         and (callable(v) or not n.startswith("_"))
     ]  # a module-level loop's variables aside
