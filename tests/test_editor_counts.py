@@ -17,6 +17,7 @@ from fights.engine import paths
 
 RECORDS = "### The editor's record half, counted per file"
 MAPS = "### The editor's map side, counted per file"
+SCENARIOS = "### The editor's map side, wave 7b, counted per file"
 UNMARKED = "not tui_editor and not tui_fight"
 
 
@@ -59,13 +60,26 @@ def check(rows: dict[str, list[int]], files: list[str]) -> None:
 
 def test_the_record_halfs_counts_hold():
     """The record half's table: about a hundred tests off Textual; its files the map side didn't touch, collected."""
-    rows, later = table(RECORDS), table(MAPS)
+    rows, later = table(RECORDS), table(MAPS) | table(SCENARIOS)
     check(rows, [f for f in rows if f not in later])
     assert sum(r[2] for r in rows.values()) >= 100
 
 
 def test_the_map_sides_counts_hold():
     """Scenario "No map or tileset test left in Textual": the map side's table, collected; its 76 moved."""
-    rows = table(MAPS)
-    check(rows, list(rows))
+    rows, later = table(MAPS), table(SCENARIOS)
+    check(rows, [f for f in rows if f not in later])
     assert sum(r[2] for r in rows.values()) == 76
+
+
+def test_no_map_side_test_left_in_textual():
+    """web-editor, "No map-side test left in Textual": wave 7b's table, collected (at least as many on the harness as
+    were in Textual, per file); the `tui_editor` tests left are what only Textual shows."""
+    rows = table(SCENARIOS)
+    check(rows, list(rows))
+    assert sum(r[2] for r in rows.values()) >= 122
+    left = collected("tui_editor", ["test_editor_adapter.py", "test_editor_folders.py", "test_editor_tree.py",
+                                    "test_editor_parity.py", "test_editor_maps_parity.py", "test_panel_keys_editor.py",
+                                    "test_select.py"])  # fmt: skip
+    every = collected("tui_editor", [])
+    assert every == left
