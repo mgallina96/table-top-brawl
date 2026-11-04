@@ -244,8 +244,10 @@ the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
   to the box it stayed 0 by 0: the placement dialog's empty map).
 - The map's block elements (U+2580..U+259F, a sofa's `▄▄`) are rectangles on the canvas (grid.ts's BLOCKS),
   exact to the device pixels as Windows Terminal's builtin glyphs: the font's own blocks stop short of a line (taller
-  than the font) and show a seam between cells and rows. Not the shades (`░▒▓`): drawn as flat fills a window's `░░`
-  lost its dotted grid, so the font draws them.
+  than the font) and show a seam between cells and rows. The shades (`░▒▓`, a window's `░░`) are dots as Windows
+  Terminal's renderer draws them (grid.ts's SHADES, shadeLit(), dotSize()): a pattern anchored at the canvas's
+  corner, not the cell's, so rows carry on one diagonal lattice and cells meet with no seam (the font's dots lined
+  up in columns and showed a seam; flat fills lost the dots).
 - An option of two lines (Resume's runs) is a flex item of a scrolling column: unless it is `flex: 0 0 auto` the
   browser shrinks every option to its one line's minimum and the lines overlap.
 - A `play` lasts only while nothing redraws the map whole: the Map component draws again only when its cells, offset,
