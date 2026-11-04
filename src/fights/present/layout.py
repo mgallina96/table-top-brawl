@@ -21,6 +21,7 @@ from __future__ import annotations
 import functools
 
 import itertools
+import threading
 import re
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -497,10 +498,21 @@ class Node:
         """A selection list's box and its space before each option (OptionList._get_left_gutter_width())."""
         return 4 if self.kind == "selection" else 0
 
-    def content_height(self, container: tuple[int, int], width: int) -> int:  # noqa: PLR0911, PLR0912  one per kind
+    def content_height(self, container: tuple[int, int], width: int) -> int:
         """Its content height for `width` (Widget.get_content_height)."""
         if not width:
             return 0
+        if self.is_container and _KEYS is not None and self.kind not in {"screen", "modal"}:
+            key = (self.kind, self.part, container, width, _comp_key(self.comp), _comp_key(self.pane))
+            if (got := _HEIGHTS.get(key)) is None:
+                if len(_HEIGHTS) > HEIGHTS_KEPT:
+                    _HEIGHTS.clear()
+                got = _HEIGHTS[key] = self.measured_content_height(container, width)
+            return got
+        return self.measured_content_height(container, width)
+
+    def measured_content_height(self, container: tuple[int, int], width: int) -> int:  # noqa: PLR0911, PLR0912  one per kind
+        """content_height() measured (not looked up)."""
         if self.is_container:
             kids = self.shown_children
             if not kids:
@@ -1171,7 +1183,66 @@ def scroll_height(node: Node, width: int, height: int) -> int:
 
 
 def place(node: Node, region: Rect, out: list[Laid], clip: Rect | None, scroll: dict[str, int]) -> None:
-    """Lay out `node` at `region` and everything under it into `out` (`scroll`: each pane's offset, by id)."""
+    """Lay out `node` at `region` and everything under it into `out` (`scroll`: each pane's offset, by id).
+
+    A container placed alike before (the same kind, part and layout_key(), the same size, clip and scrolls) is
+    placed as it was then, moved to `region` (PLACED), its Laid made anew for this layout's nodes.
+    """
+    if _KEYS is None or not node.is_container or node.kind in {"screen", "modal"}:
+        place_anew(node, region, out, clip, scroll)
+        return
+    rel_clip = None if clip is None else (clip.x - region.x, clip.y - region.y, clip.width, clip.height)
+    key = (
+        node.kind,
+        node.part,
+        region.width,
+        region.height,
+        rel_clip,
+        tuple(sorted(scroll.items())),
+        _comp_key(node.comp),
+        _comp_key(node.pane),
+    )
+    walked = list(node.walk())
+    if (got := _PLACED.get(key)) is not None and len(walked) == got[0]:
+        for i, (x, y, w, h), content, bar, virtual, lclip in got[1]:
+            out.append(
+                Laid(
+                    walked[i],
+                    Rect(region.x + x, region.y + y, w, h),
+                    Rect(region.x + content[0], region.y + content[1], content[2], content[3]),
+                    None if bar is None else Rect(region.x + bar[0], region.y + bar[1], bar[2], bar[3]),
+                    virtual,
+                    None if lclip is None else Rect(region.x + lclip[0], region.y + lclip[1], lclip[2], lclip[3]),
+                )
+            )
+        return
+    start = len(out)
+    place_anew(node, region, out, clip, scroll)
+    index = {id(n): i for i, n in enumerate(walked)}
+
+    def rel(r: Rect | None) -> tuple[int, int, int, int] | None:
+        return None if r is None else (r.x - region.x, r.y - region.y, r.width, r.height)
+
+    if len(_PLACED) > HEIGHTS_KEPT:
+        _PLACED.clear()
+    _PLACED[key] = (
+        len(walked),
+        [
+            (
+                index[id(lay.node)],
+                rel(lay.region),
+                rel(lay.content),
+                rel(lay.scrollbar),
+                lay.virtual_height,
+                rel(lay.clip),
+            )
+            for lay in out[start:]
+        ],
+    )
+
+
+def place_anew(node: Node, region: Rect, out: list[Laid], clip: Rect | None, scroll: dict[str, int]) -> None:
+    """place() without its cache: `node` laid out at `region`, then what it holds."""
     st = node.styles
     inner = region.shrink(st.gutter)
     lay = Laid(node, region, inner, clip=clip)
@@ -1198,20 +1269,45 @@ def place(node: Node, region: Rect, out: list[Laid], clip: Rect | None, scroll: 
 
 
 _MEMO: dict | None = None  # the box models measured while a layout is made (lay_out() sets and drops it)
+# A container's content height across layouts, by what it is (its kind, part and its component's layout_key()) and
+# the room it has: a view built again after a key holds mostly the same sections, rows and panes, measured once.
+_HEIGHTS: dict = {}
+_PLACED: dict = {}  # a container's placement across layouts, likewise (relative to its region), see place()
+HEIGHTS_KEPT = 20_000  # entries before a cache starts again
+_KEYS: dict | None = None  # each component's layout_key() while a layout is made (by id(): the view is held)
+_LAYING = threading.RLock()  # one layout at a time: the measures above are the module's (a server's threads share it)
 
 
-def lay_out(view: K.Root, cols: int, rows: int, *, modal: bool = False, scroll: dict[str, int] | None = None) -> Layout:
-    """`view` laid out on a screen of `cols` x `rows` (`modal`: a dialog's screen; `scroll`: panes' offsets)."""
-    global _MEMO  # noqa: PLW0603  one layout's measures, dropped after it (the nodes are new each time)
+def _comp_key(c: K.Component | None) -> tuple | None:
+    """`c`'s layout_key() (None for none), once per layout."""
+    return None if c is None else layout_key(c)
+
+
+def lay_out(
+    view: K.Root,
+    cols: int,
+    rows: int,
+    *,
+    modal: bool = False,
+    scroll: dict[str, int] | None = None,
+    keys: dict | None = None,
+) -> Layout:
+    """`view` laid out on a screen of `cols` x `rows` (`modal`: a dialog's screen; `scroll`: panes' offsets).
+
+    `keys`: the view's components' layout_key()s, by id(), when the caller has them (LayoutCache).
+    """
+    global _MEMO, _KEYS
     screen = Node("modal" if modal else "screen", view, Styles(DEFAULTS["modal" if modal else "screen"] | view.style))
     screen.children = [n for n in (build(c) for c in view.children) if n is not None]
     out: list[Laid] = []
-    outer, _MEMO = _MEMO, {}
-    try:
-        place(screen, Rect(0, 0, cols, rows), out, None, scroll or {})
-        out.extend(overlays(out, (cols, rows), scroll or {}))
-    finally:
-        _MEMO = outer
+    with _LAYING:
+        outer, _MEMO = _MEMO, {}
+        keys, _KEYS = _KEYS, {} if keys is None else keys
+        try:
+            place(screen, Rect(0, 0, cols, rows), out, None, scroll or {})
+            out.extend(overlays(out, (cols, rows), scroll or {}))
+        finally:
+            _MEMO, _KEYS = outer, keys
     return Layout((cols, rows), screen, out)
 
 
@@ -1230,7 +1326,7 @@ VOLATILE: dict[type, frozenset[str]] = {
 SIMPLE = (str, int, float, bool, type(None))  # values compared as they are
 
 
-def _key_of(v: object, comps: list[K.Component]) -> object:
+def _key_of(v: object, comps: list[K.Component]) -> object:  # noqa: PLR0911  one return per kind of value
     """A value as layout_key() compares it (components, panes and dicts recursively, the components listed)."""
     t = type(v)
     if t in SIMPLE:
@@ -1239,10 +1335,14 @@ def _key_of(v: object, comps: list[K.Component]) -> object:
         return layout_key(v, comps)
     if t is tuple or t is list:
         return tuple(_key_of(x, comps) for x in v)  # type: ignore[union-attr]
-    if t is dict:
-        return tuple(sorted((k, _key_of(x, comps)) for k, x in v.items()))  # type: ignore[union-attr]
+    if t is dict:  # (in its order); a style's text values as they are
+        return tuple((k, x if type(x) is str else _key_of(x, comps)) for k, x in v.items())  # type: ignore[union-attr]
     if t is K.TabPane:
         return ("TabPane", v.id, v.label, tuple(_key_of(c, comps) for c in v.body))  # type: ignore[union-attr]
+    if t is Text:
+        return ("Text", v.plain, v.justify, v.overflow, v.no_wrap)  # type: ignore[union-attr]  # styles: drawn only
+    if fields := getattr(t, "__dataclass_fields__", None):  # an option, a tree node: by value (hashable)
+        return (t.__name__, *(_key_of(getattr(v, f), comps) for f in fields))
     return v
 
 
@@ -1254,17 +1354,25 @@ def layout_key(c: K.Component, comps: list[K.Component] | None = None) -> tuple:
     views with one key list theirs place for place).
     """
     comps = [] if comps is None else comps
+    if _KEYS is not None and (got := _KEYS.get(id(c))) is not None:
+        return got  # while a layout is made (no one reads `comps` then)
     comps.append(c)
     skip = VOLATILE.get(type(c), frozenset())
     if isinstance(c, K.Select) and not set(c.parts.get("label-value", {})) - LOOK_KEYS:
         skip = frozenset({"value"})  # a pick only recolours the label
     out: list[object] = [type(c)]
+    if isinstance(c, K.Tree):  # a tree lays out by its shown lines' widths and count, not by the nodes it holds
+        skip = skip | {"nodes"}
+        out.append(tuple(tree_line_width(n, depth) for n, depth in tree_depths(c)))
     for name, v in vars(c).items():
         if name not in skip:
             out.append(_key_of(v, comps))
     if isinstance(c, K.CodeEditor):
         out.append(c.text.count("\n"))
-    return tuple(out)
+    key = tuple(out)
+    if _KEYS is not None:
+        _KEYS[id(c)] = key
+    return key
 
 
 class LayoutCache:
@@ -1284,8 +1392,15 @@ class LayoutCache:
         self, view: K.Root, cols: int, rows: int, *, modal: bool = False, scroll: dict[str, int] | None = None
     ) -> Layout:
         """The view laid out as the module's function does it, the last layout reused when nothing laid out differs."""
+        global _KEYS  # noqa: PLW0603  the keys met here serve the layout's measures too
         comps: list[K.Component] = []
-        key = (cols, rows, modal, tuple(sorted((scroll or {}).items())), layout_key(view, comps))
+        with _LAYING:
+            outer, _KEYS = _KEYS, {}
+            try:
+                key = (cols, rows, modal, tuple(sorted((scroll or {}).items())), layout_key(view, comps))
+                keys = _KEYS
+            finally:
+                _KEYS = outer
         if self.layout is not None and key == self.key and len(comps) == len(self.comps):
             mapping = {id(old): new for old, new in zip(self.comps, comps, strict=True)}
             for lay in self.layout.laid:
@@ -1298,7 +1413,7 @@ class LayoutCache:
             self.comps = comps
             return self.layout
         self.key, self.comps = key, comps
-        self.layout = lay_out(view, cols, rows, modal=modal, scroll=scroll)
+        self.layout = lay_out(view, cols, rows, modal=modal, scroll=scroll, keys=keys)
         return self.layout
 
 

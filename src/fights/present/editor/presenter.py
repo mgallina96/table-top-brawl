@@ -1635,6 +1635,8 @@ class RefBuilder(TR.TreeBuilder):
         super().__init__(*args, **kw)  # type: ignore[arg-type]
         self.refs: dict[str, tuple] = {}
         self.pending: tuple | None = None
+        self.owners: dict[str, Owner] | None = None  # the owners by key, made on first use
+        self.actions: dict[int, dict[str, dict]] = {}  # each owner's actions by id (the first of an id), likewise
 
     def node(self, nid: str, label: str, children: object = (), *, leaf: bool = False) -> K.TreeNode:
         """A node, its record remembered from its id's kind."""
@@ -1663,8 +1665,13 @@ class RefBuilder(TR.TreeBuilder):
             o = self.owner_by_key(key)
             if kind == "category":
                 return ("category", o, tail)
-            a = next((x for x in o.actions if str(x.get("id") or "?") == tail), None) if o is not None else None
-            return ("action", o, a)
+            if o is None:
+                return ("action", None, None)
+            if (by_id := self.actions.get(id(o))) is None:
+                by_id = self.actions[id(o)] = {}
+                for x in o.actions:
+                    by_id.setdefault(str(x.get("id") or "?"), x)
+            return ("action", o, by_id.get(tail))
         if kind == "noactions":
             return ("noactions", self.owner_by_key(rest))
         if kind == "object":
@@ -1677,8 +1684,12 @@ class RefBuilder(TR.TreeBuilder):
         return (kind, None)
 
     def owner_by_key(self, key: str) -> Owner | None:
-        """The owner whose key is `key`."""
-        return next((o for o in self.model.owners if o.key == key), None)
+        """The owner whose key is `key` (the first of a key)."""
+        if self.owners is None:
+            self.owners = {}
+            for o in self.model.owners:
+                self.owners.setdefault(o.key, o)
+        return self.owners.get(key)
 
 
 # ---------------------------------------------------------------------- the dialogs
@@ -1889,6 +1900,10 @@ class AskPresenter(Presenter):
         """Esc: popped with None."""
         if self.ctx is not None:
             self.ctx.pop(None)
+
+    def leave_field(self) -> None:
+        """Esc in one of its fields: cancelled, as AskScreen's Esc (its Input binds no Esc of its own)."""
+        self.action_cancel()
 
     def action_submit(self) -> None:
         """Enter in a field: Create."""
