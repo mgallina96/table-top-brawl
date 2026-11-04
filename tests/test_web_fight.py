@@ -227,6 +227,16 @@ def test_the_screen_answers_while_the_ai_thinks(tmp_path):
     assert fp.parts["log"].buffer.plain == before
 
 
+def test_no_reach_until_the_ai_picks(tmp_path):
+    """An AI-played actor's turn: no reach on the map while the AI picks (the panes' selection is the last turn's,
+    its reach would show for a moment), then the pick's reach once it lands."""
+    h, fp = auto_fight(tmp_path, "--delay", "0.8")
+    assert fp.thinking and fp.maps["map"].shade == set()
+    h.run_workers()
+    assert not fp.thinking and fp.auto_best is not None
+    assert fp.maps["map"].shade == fp.board.shade_cells() != set()
+
+
 def test_the_delay_on_the_clock(tmp_path):
     """web-fight, "The delay on the clock": the pick lands with the delay at 0.8 s; 0.7 s plays nothing, 0.1 more does."""
     h, fp = auto_fight(tmp_path, "--delay", "0.8")

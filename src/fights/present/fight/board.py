@@ -150,9 +150,12 @@ class Board:
 
         Where the map cursor may go: the away cells while picking one (w), the second destination's cells while
         picking it (W), a movement action's own reach (dash: twice the speed; disengage: free of the starting zone
-        of control), else the free move's reach.
+        of control), else the free move's reach. None while the AI is still picking an AI-played actor's move: the
+        panes' selection then is the last turn's, and its reach would show for a moment before the pick's.
         """
         if self.fight.over or not self.fight.order or not self.fight.turn_no or not R.on_grid(self.fight.actor):
+            return set()
+        if self.fight.thinking and R.fid(self.fight.actor) in self.fight.auto:
             return set()
         a = self.fight.selected_action()
         if (picking := self._picking_cells(a)) is not None:

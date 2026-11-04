@@ -234,6 +234,8 @@ class AutoPlay:
             return
         self.fight.thinking, self.fight.think_then = True, then
         self.fight.actions.set_acting(on=False)
+        if self.fight.panes_up():
+            self.fight.board.refresh_map()  # an AI-played actor's: no reach until the pick lands (shade_cells())
         turn = self.fight.turn_no
         # the thread works on copies: the AI stands the actor on cells for a moment, and the map must not see it
         scene = R.copy_fighters(self.fight.chars, private=False)
