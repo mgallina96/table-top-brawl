@@ -9,7 +9,6 @@ JSON and its lint are here too.
 from __future__ import annotations
 
 import copy
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
@@ -43,8 +42,32 @@ from fights.ui.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, 
 from fights.ui.editor.scenario_rating import ScenarioRating
 from fights.ui.editor.maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells, stacked_rows
 from fights.ui.ticks import TickList
+from fights.present.editor import scenarios as SC
+from fights.present.editor.scenarios import (  # re-exported: the scenario form's model (fights.present.editor)
+    KIND_WORD,
+    NO_OBJECTIVES,
+    ENTRIES_W,
+    STACK_ENTRIES,
+    WAVE_BG,
+    SCENARIO_HELP,
+    SELECT_BG,
+    WHEN_KINDS,
+    OBJECTIVE_HELP,
+    objective_words,
+    objective_lines,
+    wave_lines,
+    where_text,
+    wave_trigger,
+    answers_text,
+    parse_answers,
+    entry_lines as _entry_lines,
+    people_label as _people_label,
+    summary_who as _summary_who,
+    summary_zones as _summary_zones,
+)
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from collections.abc import Callable
 
     from textual import events
@@ -54,111 +77,6 @@ if TYPE_CHECKING:
 
     from fights.editor import EditorApp
     from fights.ui.editor.docs import MapDoc, Owner
-
-
-KIND_WORD = {
-    "fighters": "Preset",
-    "slots": "Slot",
-    "objects": "Object",
-    "objectives": "Objective",
-    "waves": "Wave",
-    "wave_fighters": "Wave",
-}
-
-NO_OBJECTIVES = "No objectives: every side wins by being the last one standing (+ objective adds one)"
-
-ENTRIES_W = 44  # the entry list's width beside the placer (#entries-box)
-
-STACK_ENTRIES = 10  # rows the entry list needs under a placer that shows a whole map
-
-WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
-
-SCENARIO_HELP = (
-    "Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
-    "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
-    "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
-    "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
-    "fighter's cell and zone; y marks the party zone (where a random encounter places the party), Y clears it; "
-    "Delete removes the entry; ctrl+z / ctrl+y undo and redo."
-)
-
-SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
-
-
-def objective_words(o: object) -> str:
-    """One objective in a few words ("players: escape, 1 out", "pack: last side standing")."""
-    if not isinstance(o, dict):
-        return f"{o!r} (not an objective)"
-    kind, side = o.get("type"), o.get("side")
-    what = {
-        "last_side": "last side standing",
-        "defeat": "defeat " + (", ".join(map(str, o.get("who") or [])) or "every enemy"),
-        "survive": f"survive {o.get('rounds')} rounds",
-        "escape": f"escape, {o.get('count') or 'all'} out",
-        "reach": f"reach {o.get('zone')}",
-        "take": f"take the {o.get('object')}",
-        "protect": "protect " + ", ".join(map(str, o.get("who") or [])) + " (or lose)",
-    }.get(kind, repr(kind))
-    return f"{side}: {what}" + (f'  "{o["text"]}"' if isinstance(o.get("text"), str) else "")
-
-
-def objective_lines(data: dict) -> list[str]:
-    """The scenario summary's objectives: each in words, or the default (last side standing for every side)."""
-    objs = data.get("objectives") if isinstance(data, dict) else None
-    if isinstance(objs, list) and objs:
-        return [objective_words(o) for o in objs]
-    sides = [e.get("side") for k in ("fighters", "slots") for e in (data.get(k) or []) if isinstance(e, dict)]
-    sides = [s for s in dict.fromkeys(sides) if isinstance(s, str) and s]
-    return [f"none: last side standing wins ({', '.join(sides) or 'no sides'})"]
-
-
-def wave_lines(data: dict) -> list[str]:
-    """The scenario summary's waves: the trigger, who comes and the message."""
-    waves = data.get("waves") if isinstance(data, dict) else None
-    if not isinstance(waves, list) or not waves:
-        return ["none"]
-    out = []
-    for w in waves:
-        if not isinstance(w, dict):
-            out.append(f"{w!r} (not a wave)")
-            continue
-        when = w.get("when") if isinstance(w.get("when"), dict) else {}
-        if when.get("round") is not None:
-            trig = f"round {when['round']}"
-        elif when.get("entered") is not None:
-            trig = f"{when.get('side')} enter {when['entered']}"
-        elif when.get("down") is not None:
-            trig = f"{when.get('count')} of {when['down']} down"
-        else:
-            trig = "?"
-        if isinstance(w.get("times"), int) and w["times"] > 1:
-            trig += f", then every {w.get('every')} rounds, {w['times']} times"
-        who = [f.get("sheet") or f.get("creature") or "?" for f in (w.get("fighters") or []) if isinstance(f, dict)]
-        out.append(f'{trig}: {", ".join(who) or "nobody"}  "{w.get("message", "")}"')
-    return out
-
-
-def where_text(e: dict) -> str:
-    """Where an entry stands in words, as the file writes it: its cell, its zone ("1,1,1" on level 1), or "no cell"."""
-    if (c := cell_of(e)) is not None:
-        return R.fmt_cell(c)
-    if (z := zone_of(e)) is not None:
-        level = z[4:]
-        return f"zone {R.fmt_cell((*z[:2], *level))}–{R.fmt_cell((*z[2:4], *level))}"
-    return "no cell"
-
-
-def wave_trigger(w: dict) -> str:
-    """A wave's trigger in a few words: "round 4", "players enter 2,14–15,22", "2 of dogs down"."""
-    when = w.get("when") if isinstance(w.get("when"), dict) else {}
-    if when.get("round") is not None:
-        return f"round {when['round']}"
-    if when.get("entered") is not None:
-        z = zone_of({"zone": when["entered"]})
-        return f"{when.get('side')} enter {where_text({'zone': list(z)})[5:] if z else when['entered']}"
-    if when.get("down") is not None:
-        return f"{when.get('count')} of {when['down']} down"
-    return "?"
 
 
 class ScenarioPlacer(FittedMap):
@@ -364,19 +282,6 @@ class ObjectPickScreen(PickScreen):
     """o on the placer: the common objects (`object:<name>`)."""
 
     TITLE_TEXT = "An object for the cursor's cell (Enter), Esc cancels"
-
-
-WHEN_KINDS = ("round", "entered", "down")  # a wave's trigger
-
-OBJECTIVE_HELP = {
-    "last_side": "the side wins when it is the only one left standing",
-    "defeat": "the side wins once every preset of `who` (else every enemy) is down or gone",
-    "survive": "the side wins when `rounds` rounds have passed and one of it can still act",
-    "escape": "the side wins once `count` of it (default all) fled",
-    "reach": "the side wins when one of it ends a turn in the zone (z marks it)",
-    "take": "the side wins when one of it ends a turn holding the object",
-    "protect": "the side loses when one of `who` is down",
-}
 
 
 def rule_fields() -> ComposeResult:
@@ -590,47 +495,6 @@ class NewScenarioScreen(ModalScreen[dict | None]):
         self.dismiss(None)
 
 
-def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
-    """Which lines of the scenario's entry fields show for entry `e` of `kind`.
-
-    Which lines of the scenario's entry fields show for entry `e` of `kind` (EditorApp.show_entry_fields), with
-    an objective's type, and a wave's trigger and its kind.
-    """
-    shown = {
-        "ent-side-line": people,
-        "ent-lethal-line": people,
-        "ent-attitude-line": people and kind != "slots",
-        "ent-auto": people,
-        "ent-label-line": kind == "slots",
-        "ent-id-line": kind == "fighters",
-        "ent-greet-line": kind == "fighters",
-        "ent-answers-line": kind == "fighters",
-        "ent-night-line": kind == "fighters",
-    }
-    otype = e.get("type") if kind == "objectives" else None
-    takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
-    for k in ("type", "side", "text"):
-        shown[f"ob-{k}-line"] = kind == "objectives"
-    for k in ("who", "rounds", "count", "zone", "object"):
-        shown[f"ob-{k}-line"] = kind == "objectives" and k in takes
-    when = e.get("when") if kind == "waves" and isinstance(e.get("when"), dict) else {}
-    wkind = next((k for k in WHEN_KINDS if when.get(k) is not None), "round") if kind == "waves" else None
-    shown.update(
-        {
-            "wv-when-line": kind == "waves",
-            "wv-message-line": kind == "waves",
-            "wv-times-line": kind == "waves",
-            "wv-every-line": kind == "waves",
-            "wv-round-line": wkind == "round",
-            "wv-side-line": wkind == "entered",
-            "wv-zone-line": wkind == "entered",
-            "wv-down-line": wkind == "down",
-            "wv-count-line": wkind == "down",
-        }
-    )
-    return shown, otype, when, wkind
-
-
 def _put_entry(main: Screen, wid: str, v: object) -> None:
     """An entry field's Input shows `v` (empty for None)."""
     main.query_one(f"#{wid}", Input).value = "" if v is None else str(v)
@@ -681,44 +545,6 @@ def _show_wave_fields(main: Screen, e: dict, when: dict, wkind: str) -> None:
     )
 
 
-def _people_label(e: dict, kind: str, names: dict, sel: tuple) -> str:
-    """EditorApp.entry_label() of a slot, a wave fighter or a preset."""
-    bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
-    bits += ["AI"] if e.get("auto", kind != "slots") else []
-    bits += [e["lethality"]] if e.get("lethality") else []
-    bits += [e["attitude"]] if e.get("attitude") else []
-    paren = f" ({', '.join(bits)})" if bits else ""
-    if kind == "slots":
-        return f"Slot {names[sel]}: {e.get('label')}{paren} {where_text(e)}"
-    if kind == "wave_fighters":
-        where = where_text(e) if cell_of(e) or zone_of(e) else "by an exit"
-        return f"Wave {sel[1] + 1}: {names.get(sel, '?')}{paren} {where}"
-    pid = f" [{e['id']}]" if isinstance(e.get("id"), str) and e.get("id") else ""
-    return f"Preset: {names[sel]}{pid}{paren} {where_text(e)}"
-
-
-def answers_text(choices: object) -> str:
-    """A greeting's choices as the editor's line: "Just a beer; Make me > fight" (`end` is not written)."""
-    if not isinstance(choices, list):
-        return ""
-    out = []
-    for c in choices:
-        if isinstance(c, dict):
-            then = c.get("then", "end")
-            out.append(str(c.get("text", "")) + ("" if then == "end" else f" > {then}"))
-    return "; ".join(out)
-
-
-def parse_answers(text: str) -> list[dict]:
-    """The editor's answers line as a greeting's choices: `;` between them, `> then` after one (default end)."""
-    out = []
-    for part in text.split(";"):
-        words, _, then = part.partition(">")
-        if words.strip():
-            out.append({"text": words.strip(), "then": then.strip() or "end"})
-    return out
-
-
 def _entry_field(w: Input | Select | Tick, kind: str) -> tuple | None:
     """The key, new value and default of the entry field `w`, or None when `kind` doesn't take it.
 
@@ -748,48 +574,6 @@ def _entry_field(w: Input | Select | Tick, kind: str) -> tuple | None:
     else:
         r = "auto", w.value, kind != "slots"
     return r
-
-
-def _summary_who(t: Text, doc: ScenarioDoc, names: dict) -> None:
-    """show_scenario_summary(): who is in the scenario (presets and slots), by side."""
-    sides: dict = {}
-    for kind in ("fighters", "slots"):
-        for i, e in enumerate(doc.data.get(kind) or []):
-            if not isinstance(e, dict):
-                continue
-            side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
-            who = names[(kind, i)] + (f" {e.get('label')}" if kind == "slots" else "")
-            who += " (AI)" if e.get("auto", kind == "fighters") else ""
-            sides.setdefault(side, []).append(who)
-    t.append("\nWho\n", "bold")
-    if not sides:
-        t.append("  nobody yet\n", "dim")
-    for side, who in sides.items():
-        t.append(f"  {side or 'own side (sheet or pack)'}: ", "bold" if side else "dim").append(", ".join(who) + "\n")
-
-
-def _summary_zones(t: Text, doc: ScenarioDoc, names: dict, grid: dict | None) -> None:
-    """show_scenario_summary(): each slot zone's free cells against its slots."""
-    zones: dict = {}
-    for i, e in enumerate(doc.data.get("slots") or []):
-        if isinstance(e, dict) and (z := zone_of(e, grid)) is not None:
-            zones.setdefault((e.get("side"), z), []).append(names[("slots", i)])
-    if zones:
-        t.append("\nZones\n", "bold")
-        held = {cell_of(e, grid) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
-        for (side, z), slots in zones.items():
-            cells = rect_cells(z[:2], z[2:])
-            free = (
-                sum(1 for c in cells if c in grid["cells"] and not grid["cells"][c]["blocks"] and c not in held)
-                if grid is not None
-                else "?"
-            )
-            shown = R.zone_from_cells(z, grid) if grid is not None else list(z)
-            t.append(f"  {side or '(no side)'} {where_text({'zone': shown})[5:]}: ")
-            t.append(
-                f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} ({', '.join(slots)})\n",
-                "red" if isinstance(free, int) and free < len(slots) else "",
-            )
 
 
 class ScenarioForm(Vertical):
@@ -1081,98 +865,24 @@ class ScenarioForm(Vertical):
         return self.editor.model.sheet_ref(folder, o)
 
     def creature_templates(self) -> list:
-        """Every creature template the editor holds."""
-        return [o.creature for o in self.editor.owners if o.scope == "creature"]
+        """Every creature template the editor holds (the model's)."""
+        return SC.creature_templates(self.editor.model)
 
     def entry_names(self, doc: ScenarioDoc, data: dict | None = None) -> dict:
-        """A name for every entry of the scenario, as it will be in the fight.
-
-        {sel: name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its number), a
-        slot's `S1`, `S2`..., a wave fighter's as it will arrive (creatures numbered after the presets and the waves
-        before).
-        """
-        data = doc.data if data is None else data
-        by_id = {t.get("id"): t for t in self.creature_templates()}
-        out, n = {}, {}
-
-        def name_of(e: dict) -> str:
-            if e.get("sheet"):
-                o = self.preset_owner(doc, e["sheet"])
-                name = o.source.data.get("name") if o is not None else None
-                return name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
-            cid = str(e.get("creature"))
-            k = n[cid] = n.get(cid, 0) + 1
-            base = (by_id.get(cid) or {}).get("name") or cid
-            return f"{base} {k}"
-
-        for i, e in enumerate(data.get("fighters") or []):
-            if isinstance(e, dict):
-                out[("fighters", i)] = name_of(e)
-        for i, _e in enumerate(data.get("slots") or []):
-            out[("slots", i)] = f"S{i + 1}"
-        for wi, w in enumerate(data.get("waves") or [] if isinstance(data.get("waves"), list) else []):
-            for fi, e in enumerate(w.get("fighters") or [] if isinstance(w, dict) else []):
-                if isinstance(e, dict):
-                    out[("wave_fighters", wi, fi)] = name_of(e)
-        return out
+        """A name for every entry of the scenario, as it will be in the fight (fights.present.editor.scenarios')."""
+        return SC.entry_names(self.editor.model, doc, data)
 
     def lint_label(self, names: dict, data: dict, sel: tuple) -> str:
-        """An entry as balance.lint_scenario() names it.
-
-        An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf
-        3").
-        """
-        e = ScenarioDoc.entry_of(data, sel)
-        if sel[0] == "slots":
-            return f"slot {e.get('label')!r}"
-        if sel[0] == "objects":
-            return str(e.get("name"))
-        if sel[0] == "wave_fighters":
-            return f"wave {sel[1] + 1}: {names.get(sel, '?')}"
-        return names.get(sel, "?")
+        """An entry as balance.lint_scenario() names it (the model's)."""
+        return SC.lint_label(names, data, sel)
 
     def cell_problem(self, doc: ScenarioDoc, data: dict, sel: tuple, cell: tuple[int, int]) -> str | None:
-        """Why entry `sel` of `data` can't stand on `cell`, in the lint's words; None: fine.
-
-        Why entry `sel` of `data` can't stand on `cell`, in the lint's words (off the map, a blocking cell, a
-        cell another preset or slot holds; objects and wave fighters only the first two); None: fine.
-        """
-        grid = self.placer().grid
-        if grid is None:
-            return "the map can't be drawn: fix it first"
-        names = self.entry_names(doc, data)
-        label = self.lint_label(names, data, sel)
-        me = doc.entry(sel) if sel[0] != "objects" else None
-        mine = R.square(tuple(cell), self.entry_foot(me) if me else 1)  # a big fighter: every cell of its footprint
-        for x in mine:
-            where = R.fmt_cell(x, grid)
-            if x not in grid["cells"]:
-                return f"{label}: cell {where} is off the map ({grid['w']}x{grid['h']})"
-            if grid["cells"][x]["blocks"]:
-                return f"{label}: cell {where} blocks ({grid['cells'][x]['name']})"
-        if sel[0] in ("objects", "wave_fighters"):
-            return None
-        for kind in ("fighters", "slots"):
-            for i, e in enumerate(data.get(kind) or []):
-                if (kind, i) == sel or (at := cell_of(e, grid)) is None:
-                    continue
-                if both := set(mine) & set(R.square(at, self.entry_foot(e))):
-                    where = R.fmt_cell(min(both, key=lambda c: (c[1], c[0])), grid)
-                    return f"{self.lint_label(names, data, (kind, i))} and {label} share cell {where}"
-        return None
+        """Why entry `sel` of `data` can't stand on `cell`, in the lint's words; None: fine (the model's)."""
+        return SC.cell_problem(self.editor.model, doc, data, sel, cell, self.placer().grid)
 
     def entry_foot(self, e: dict) -> int:
-        """The side of a preset's or wave fighter's footprint (its creature's or sheet's size); 1 for anything else."""
-        if not isinstance(e, dict):
-            return 1
-        if e.get("creature"):
-            tpl = next((t for t in self.creature_templates() if t.get("id") == e["creature"]), None)
-            return R.foot(tpl)
-        if isinstance(e.get("sheet"), str):
-            name = Path(e["sheet"]).name
-            o = next((o for o in self.editor.owners if o.scope == "sheet" and o.source.path.name == name), None)
-            return R.foot(o.source.data) if o is not None and isinstance(o.source.data, dict) else 1
-        return 1
+        """The side of a preset's or wave fighter's footprint (the model's)."""
+        return SC.entry_foot(self.editor.model, e)
 
     def select_scenario(self, doc: ScenarioDoc) -> None:
         """Edit a scenario in the middle panel: name, tags, map, briefing, the placer and the entry list."""
@@ -1267,12 +977,7 @@ class ScenarioForm(Vertical):
         return None
 
     def refresh_placer(self, *, refit: bool = False) -> None:
-        """Draw the scenario on its map.
-
-        Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
-        full HP and no conditions, so no fade and no marker; the selected wave's fighters on WAVE_BG), the objects,
-        the slot zones (and the selected objective's or trigger's) and the selection.
-        """
+        """Draw the scenario on its map: what the model's placer_layers() puts over it, and the selection."""
         doc, placer = self.editor.scenario, self.placer()
         mdoc = self.scenario_map(doc)
         grid = paint_grid(mdoc.data) if mdoc is not None else None
@@ -1295,65 +1000,9 @@ class ScenarioForm(Vertical):
             return placer.draw()
         if placer.cursor is not None and placer.cursor not in grid["cells"]:
             placer.cursor = (min(placer.cursor[0], grid["w"] - 1), min(placer.cursor[1], grid["h"] - 1))
-        names = self.entry_names(doc)
-        wave = self.selected_wave()
-        stubs, wave_cells = [], set()
-        sels = [(k, i) for k in ("fighters", "slots") for i in range(len(doc.data.get(k) or []))]
-        if wave is not None:
-            sels += [("wave_fighters", wave, i) for i in range(len(doc.waves()[wave].get("fighters") or []))]
-        for sel in sels:
-            e = doc.entry(sel)
-            cell = cell_of(e, grid) if e is not None else None
-            if cell is None or cell not in grid["cells"]:
-                continue
-            side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
-            n = self.entry_foot(e) if sel[0] != "slots" else 1
-            stubs.append(
-                R.Fighter.stub(
-                    {
-                        "_id": f"stub{len(stubs)}",  # a stand-in's id: the map tells them apart by it
-                        "name": names.get(sel, "?"),
-                        "side": side,
-                        **({"size": next(k for k, v in R.FOOTPRINT.items() if v == n)} if n > 1 else {}),
-                    },
-                    {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)},
-                )
-            )
-            if sel[0] == "wave_fighters":
-                wave_cells.add(cell)
-        placer.stubs, placer.waves = stubs, wave_cells
-        kinds = {o["name"].lower(): o for o in self.editor.object_templates() if isinstance(o.get("name"), str)}
-        placer.objects = [
-            {
-                "name": e.get("name"),
-                "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
-                "at": list(cell_of(e, grid)),
-            }
-            for e in doc.entries("objects")
-            if cell_of(e, grid) is not None
-        ]
-
-        def cells(z: tuple | None) -> set:
-            return {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set()
-
-        zones = set()
-        for e in doc.entries("slots"):
-            zones |= cells(zone_of(e, grid))
-        zones |= cells(zone_of({"zone": doc.data.get("party_zone")}, grid))
-        for t in doc.data.get("triggers") or []:
-            zones |= cells(zone_of({"zone": t.get("zone") if isinstance(t, dict) else t}, grid))
-        sel = self.editor.entry
-        if sel is not None and sel[0] in ("objectives", "waves"):
-            zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
-        placer.zones = zones
-        e = doc.entry(sel)
-        placer.selected = (
-            set()
-            if e is None or (sel and sel[0] in ("objectives", "waves"))
-            else {cell_of(e, grid)}
-            if cell_of(e, grid) is not None
-            else cells(zone_of(e, grid))
-        )
+        layers = SC.placer_layers(self.editor.model, doc, self.editor.entry, grid)
+        placer.stubs, placer.waves, placer.objects = layers.stubs, layers.waves, layers.objects
+        placer.zones, placer.selected = layers.zones, layers.selected
         if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
             self.fit_scenario_body()
             placer.fit()
@@ -1386,38 +1035,12 @@ class ScenarioForm(Vertical):
         return None
 
     def entry_label(self, doc: ScenarioDoc, names: dict, sel: tuple) -> str:
-        """The entry list's line for entry `sel`."""
-        e = doc.entry(sel)
-        kind = sel[0]
-        if e is None:
-            return f"{KIND_WORD.get(kind, kind)}: ?"
-        if kind == "objects":
-            return f"Object: {e.get('name')} {where_text(e)}"
-        if kind == "objectives":
-            return f"Objective {sel[1] + 1}: {objective_words(e)}"
-        if kind == "waves":
-            return f'Wave {sel[1] + 1}: {wave_trigger(e)}  "{e.get("message", "")}"'
-        return _people_label(e, kind, names, sel)
+        """The entry list's line for entry `sel` (the model's)."""
+        return SC.entry_label(doc, names, sel)
 
     def entry_sels(self, doc: ScenarioDoc) -> list:
-        """Every entry in the entry list's order.
-
-        Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
-        its fighters.
-        """
-        out = [
-            (k, i)
-            for k in (*SCENARIO_LISTS, "objectives")
-            for i in range(len(doc.data.get(k) or []))
-            if isinstance(doc.data.get(k), list) and isinstance(doc.data[k][i], dict)
-        ]
-        for wi, w in enumerate(doc.data.get("waves") or [] if isinstance(doc.data.get("waves"), list) else []):
-            if not isinstance(w, dict):
-                continue
-            out.append(("waves", wi))
-            fs = w.get("fighters") if isinstance(w.get("fighters"), list) else []
-            out += [("wave_fighters", wi, fi) for fi, f in enumerate(fs) if isinstance(f, dict)]
-        return out
+        """Every entry in the entry list's order (the model's)."""
+        return SC.entry_sels(doc)
 
     @staticmethod
     def sel_id(sel: tuple) -> str:
@@ -1463,12 +1086,8 @@ class ScenarioForm(Vertical):
         self.show_entry_fields()
 
     def scenario_sides(self, data: dict | None = None) -> list:
-        """The sides the scenario's presets, slots and wave fighters are on, in order (the side fields offer them)."""
-        data = self.editor.scenario.data if data is None else data
-        entries = [e for k in ("fighters", "slots") for e in (data.get(k) or []) if isinstance(e, dict)]
-        for w in data.get("waves") or [] if isinstance(data.get("waves"), list) else []:
-            entries += [f for f in (w.get("fighters") or []) if isinstance(f, dict)] if isinstance(w, dict) else []
-        return list(dict.fromkeys(e["side"] for e in entries if isinstance(e.get("side"), str) and e["side"]))
+        """The sides the scenario's presets, slots and wave fighters are on, in order (the model's)."""
+        return SC.scenario_sides(self.editor.scenario.data if data is None else data)
 
     def show_entry_fields(self) -> None:
         """The entry fields for the selected entry: the lines it takes and their values."""
@@ -2120,41 +1739,8 @@ class ScenarioForm(Vertical):
         self.scenario_changed()
 
     def scenario_problems(self, doc: ScenarioDoc) -> tuple[list, list]:
-        """balance.lint_scenario() on what the editor holds (unsaved edits too).
-
-        balance.lint_scenario() on what the editor holds: its maps, sheets and creatures (unsaved edits too) and
-        the common objects; files the editor doesn't hold are read from disk.
-        """
-        gone = self.trashed_paths()  # deleted, still on disk until ctrl+s: as if gone
-
-        def grid_for(p: str | Path) -> dict | None:
-            d = self.map_doc_at(p)
-            if d is None and Path(p).resolve() in gone:
-                return None
-            return d.data if d is not None else B.read_map_file(Path(p))
-
-        def sheet_for(p: str | Path) -> dict | None:
-            o = self.sheet_owner_at(p)
-            if o is None and Path(p).resolve() in gone:
-                return None
-            if o is None:
-                return B.read_sheet_file(Path(p))
-            if err := R.schema.load_error(o.source.data):
-                raise SystemExit(err)
-            return o.source.data
-
-        return B.lint_scenario(
-            doc.data,
-            doc.source.path,
-            grid_for=grid_for,
-            sheet_for=sheet_for,
-            creatures=self.creature_templates(),
-            objects=self.editor.object_templates(),
-            map_bases=self.scenario_map_bases(),
-            sheet_bases=self.scenario_sheet_bases(),
-            map_root=self.editor.maps_root,
-            sheet_root=self.editor.fighters_root,
-        )
+        """balance.lint_scenario() on what the editor holds (the model's)."""
+        return SC.scenario_problems(self.editor.model, doc)
 
     def scenario_changed(self, *, now: bool = False) -> None:
         """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary; rate it again."""
@@ -2166,46 +1752,11 @@ class ScenarioForm(Vertical):
         self.editor.show_problems("scenario", self.editor.scenario, self.scenario_problems, self.show_scenario_summary)
 
     def show_scenario_summary(self) -> None:
-        """The map, who is in it by side (presets and slots), each zone's free cells against its slots, the objects."""
+        """The right column: the scenario's summary and its difficulty (the model's summary_text())."""
         if self.editor.mode != "scenario" or (box := self.editor.stats_box()) is None:
             return
         doc = self.editor.scenario
-        t = Text()
-        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
-        mdoc, grid = self.scenario_map(doc), self.placer().grid
-        t.append("Map ", "bold")
-        if mdoc is None:
-            t.append(f"{doc.data.get('map')!r} isn't one of the editor's maps\n", "yellow")
-        else:
-            size = f"{grid['w']}x{grid['h']}" if grid is not None else "broken"
-            t.append(f"{mdoc.name}  {size}  ").append(f"{mdoc.source.rel}\n", "dim")
-        names = self.entry_names(doc)
-        _summary_who(t, doc, names)
-        _summary_zones(t, doc, names, grid)
-        pz = doc.data.get("party_zone")
-        t.append("\nParty zone ", "bold").append(
-            where_text({"zone": pz})[5:] if isinstance(pz, list) else "none", "" if pz else "dim"
-        )
-        t.append("  (random encounters place the party here: y marks it, Y clears it)\n", "dim")
-        trig = [x.get("zone") if isinstance(x, dict) else x for x in doc.data.get("triggers") or []]
-        t.append("Trigger zones ", "bold").append(
-            ", ".join(where_text({"zone": z})[5:] for z in trig if isinstance(z, list)) or "none", "" if trig else "dim"
-        )
-        t.append("  (a peaceful place's fight starts there: x marks one, X clears them)\n", "dim")
-        objs = doc.entries("objects")
-        t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
-        t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")
-        for line in objective_lines(doc.data):
-            t.append(f"  {line}\n")
-        t.append("\nWaves", "bold").append("  (in the entry list: w or + wave)\n", "dim")
-        for line in wave_lines(doc.data):
-            t.append(f"  {line}\n")
-        t.append(
-            "\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario working.",
-            "dim",
-        )
-        self.rating.render(t)
-        box.update(t)
+        box.update(SC.summary_text(self.editor.model, doc, self.placer().grid, self.rating.shown))
 
     def show_scenario_status(self) -> None:
         """The line above the placer: the cursor's cell and what is there, or the zone being marked."""
@@ -2315,8 +1866,8 @@ class ScenarioForm(Vertical):
         return None
 
     def trashed_paths(self) -> set:
-        """The resolved paths of the deleted whole-file records: the scenario lint takes them as gone."""
-        return {r.source.path.resolve() for r in self.editor.trash if whole_file(r)}
+        """The resolved paths of the deleted whole-file records (the model's)."""
+        return SC.trashed_paths(self.editor.model)
 
     def delete_scenario(self) -> None:
         """Delete the open scenario, once confirmed."""

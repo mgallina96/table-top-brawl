@@ -15,8 +15,8 @@ import copy
 import json
 from typing import TYPE_CHECKING
 
-from fights.engine import difficulty as DF
-from fights.engine import resolve as R
+from fights.present.editor import scenarios as SC
+from fights.present.editor.scenarios import DELAY, LISTS, SHOWN_FIGHTERS, render_difficulty  # re-exported
 from fights.ui.editor import records as ER
 
 if TYPE_CHECKING:
@@ -25,10 +25,6 @@ if TYPE_CHECKING:
     from fights.editor import EditorApp
     from fights.ui.editor.docs import ScenarioDoc
     from fights.ui.editor.scenarios import ScenarioForm
-
-DELAY = 0.6  # seconds after the last edit
-LISTS = ("fighters", "objects", "slots", "objectives", "waves", "tags")
-SHOWN_FIGHTERS = 12  # lines per fighter the panel shows at most
 
 
 class ScenarioRating:
@@ -70,51 +66,12 @@ class ScenarioRating:
             return ""
 
     def party(self) -> tuple[list[dict], list[str]]:
-        """The sheets the "Rate for" field names (the editor's, unsaved edits too), and the names that match none."""
-        names = [n.strip() for n in self.party_text().split(",") if n.strip()]
-        sheets = {}
-        for o in self.editor.sheet_owners():
-            data = o.source.data
-            if isinstance(data, dict) and isinstance(data.get("name"), str) and R.schema.load_error(data) is None:
-                sheets.setdefault(data["name"].lower(), (o, data))
-        party, missing = [], []
-        for n in names:
-            hit = sheets.get(n.lower())
-            if hit is None:
-                missing.append(n)
-                continue
-            o, data = hit
-            sheet = {k: copy.deepcopy(v) for k, v in data.items() if k not in ("current_status", "_path")}
-            sheet["_id"] = R.file_slug(data["name"])
-            party.append(sheet)
-        return party, missing
+        """The sheets the "Rate for" field names, and the names that match none (the model's)."""
+        return SC.party(self.editor.model, self.party_text())
 
     def loaded(self, doc: ScenarioDoc) -> tuple[dict, dict] | None:
-        """The open scenario as R.load_scenario() makes it, and its map's grid (None without one)."""
-        grid = self.form.placer().grid
-        if grid is None:
-            return None
-        data = {k: copy.deepcopy(v) for k, v in doc.data.items() if not str(k).startswith("_")}
-        for key in LISTS:
-            data.setdefault(key, [])
-        for e in [*data["fighters"], *data["slots"], *data["objects"]]:
-            if e.get("at") is not None:
-                e["at"] = list(R.to_cell(e["at"], grid))
-            if e.get("zone") is not None:
-                e["zone"] = list(R.zone_to_cells(e["zone"], grid))
-        folder = doc.source.path.parent
-        for f in [*data["fighters"], *(f for w in data["waves"] for f in w.get("fighters", []))]:
-            f.setdefault("auto", True)
-            if f.get("sheet"):
-                found = R.resolve_scenario_path(
-                    f["sheet"], folder, self.form.scenario_sheet_bases(), search=self.editor.fighters_root
-                )
-                if found:
-                    f["sheet"] = str(found)
-        for s in data["slots"]:
-            s.setdefault("auto", False)
-        data["map_path"], data["path"] = None, str(doc.source.path)
-        return data, grid
+        """The open scenario as the fight loads it, and its map's grid (the model's)."""
+        return SC.loaded(self.editor.model, doc, self.form.placer().grid)
 
     def compute(self) -> None:
         """Rate the open scenario in a worker (cached; the errors and an unknown name first)."""
@@ -141,39 +98,18 @@ class ScenarioRating:
         return None
 
     def worker(self, gen: int, sc: dict, grid: dict, party: list[dict], key: str, error: str | None) -> None:  # noqa: PLR0917  one worker's inputs
-        """The worker of compute(): the difficulty for the party (first, batch by batch), then the level, rung by
-        rung; dropped when a newer edit (`gen`) came.
-        """  # noqa: D205  two lines
+        """The worker of compute(): the model's rate(), dropped when a newer edit (`gen`) came."""
 
         def stop() -> bool:
             return gen != self.gen or not self.editor.is_running
 
-        out: dict = {"error": error, "party": [c["name"] for c in party]}
         with self.editor.records.lock:
             if stop():
                 return
-            try:
-                if party:
-
-                    def batch(p: dict) -> None:
-                        self.post(gen, out | {"difficulty": p})
-
-                    d = DF.difficulty(sc, party, grid=grid, stop=stop, jobs=ER.RATING_JOBS, progress=batch)
-                    if d is None:
-                        return
-                    out["difficulty"] = d
-                    self.post(gen, out)
-
-                def rung(p: dict) -> None:
-                    self.post(gen, out | {"level_progress": p["rungs"]})
-
-                level = DF.scenario_level(sc, grid=grid, stop=stop, jobs=ER.RATING_JOBS, progress=rung)
-            except Exception as ex:  # noqa: BLE001  safety net: a scenario the engine can't play
-                level = {"error": f"{type(ex).__name__}: {ex}"}
-        if level is None:
+            out = SC.rate(sc, grid, party, error, stop=stop, post=lambda s: self.post(gen, s), jobs=ER.RATING_JOBS)
+        if out is None:
             return
-        out["level"] = level
-        if "error" not in level:
+        if "error" not in out["level"]:
             self.cache[key] = out
         self.post(gen, out)
 
@@ -190,42 +126,5 @@ class ScenarioRating:
         self.form.show_scenario_summary()
 
     def render(self, t: Text) -> None:
-        """The panel's difficulty section, after the scenario's summary."""
-        s = self.shown
-        t.append("\n\nDifficulty", "bold").append("  (the AI plays every side: a relative measure)\n", "dim")
-        if s.get("error"):
-            t.append(f"{s['error']}\n", "bold red")
-        lv = s.get("level")
-        if lv is not None and "error" in lv:
-            t.append(f"Level: {lv['error']}\n", "yellow")
-        elif lv is not None:
-            t.append("Level ", "bold").append(f"{lv['level']}", "bold cyan").append(f" for {lv['size']}")
-            t.append(f"  ({lv['low']}-{lv['high']})\n", "dim")
-            t.append("  " + ", ".join(f"{k} {v:.0%}" for k, v in sorted(lv["rungs"].items())) + "\n", "dim")
-        elif s.get("level_progress"):
-            done = ", ".join(f"level {k}: {v:.0%}" for k, v in sorted(s["level_progress"].items()))
-            t.append(f"Level: playing the ladder... {done}\n", "dim")
-        elif s.get("note"):
-            t.append(f"{s['note']}\n", "dim")
-        if (d := s.get("difficulty")) is not None:
-            render_difficulty(t, d, s.get("party", []))
-
-
-def render_difficulty(t: Text, d: dict, party: list[str]) -> None:
-    """A difficulty for the panel: the band, the numbers and a line per fighter."""
-    if "error" in d:
-        t.append(f"Rate for: {d['error']}\n", "yellow")
-        return
-    t.append(f"\nFor {', '.join(party)}  ", "bold").append(DF.band_text(d), "bold cyan")
-    t.append(f"  ({d['runs']} runs)\n", "dim")
-    t.append(
-        f"  score {d['score']:.0%} (won {d['won']:.0%}, drawn {d['drawn']:.0%}), deaths {d['deaths']:.2f} a run, "
-        f"someone down in {d['down_share']:.0%}\n  knockdowns {d['knockdowns']:.1f}, HP left {d['hp_left']:.0%}, "
-        f"~{d['rounds']:.0f} rounds\n"
-    )
-    for n in d["notes"]:
-        t.append(f"  {n}\n", "dim")
-    for f in d["fighters"][:SHOWN_FIGHTERS]:
-        part = "" if f["runs"] == d["runs"] else f", in {f['runs']} of {d['runs']}"
-        t.append(f"  {f['name'][:20]:<21}", "bold" if f["party"] else "")
-        t.append(f"down {f['down']:.0%} dead {f['dead']:.0%} HP {f['hp_left']:.0%} deals {f['dealt']:.0f}{part}\n")
+        """The panel's difficulty section, after the scenario's summary (the model's rating_text())."""
+        SC.rating_text(t, self.shown)

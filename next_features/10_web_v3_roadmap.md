@@ -138,7 +138,7 @@ implementers at `-n 8` at most).
 | world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | cells equal Textual's (test_world_parity: the world screen at three sizes, its dialogs, a peaceful place); the six world shots unchanged; the side-by-side page (.scratch/web-world/parity.html) signed off (2026-11-04) | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
 | DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | cells equal Textual's (the DM view, the menu, the form with its select open, the DM app with the party in a place); the side-by-side page signed off (2026-11-04) | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
 | editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5); the old record-half widgets deleted (part 6) | cells equal Textual's (test_editor_parity: the record half at three sizes, the katana, the attacker's overlay, the haymaker's figures); the side-by-side page signed off (2026-11-03, part 4's look); parts 5 and 6's pairs (.scratch/web-editor-records/parity.html, pairs 9 to 13) signed off (2026-11-04) | yes (part 6): the record half's tests on the harness (`tests/editor_harness.py`), per file `tui_editor` before to moved + kept: test_editor 84 to 36 + 48, test_editor_records 36 to 29 + 7, test_editor_folders 19 to 12 + 7, test_panel_keys_editor 17 to 10 + 7, test_editor_settings 11 to 9 + 2, area 3 to 3 + 0, attitudes 2 to 1 + 1, money 1 to 1 + 0, size 2 to 2 + 0, trade 2 to 2 + 0, and 5 adapter smoke tests (docs/dev/testing.md) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`: keys, clicks, a punctuation key, Export, the JSON) | see wave 6 |
-| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | maps and tilesets (wave 7a: the Textual editor draws them from the presenter too) | maps' and tilesets' cells equal Textual's (test_editor_maps_parity: Night Alley and the tileset at three sizes, eleven states cell for cell); the side-by-side page (.scratch/web-editor-maps/parity.html, pairs 1 to 10) signed off (2026-11-04); scenarios to tournaments: wave 7b | maps and tilesets: yes, 76 moved, per file `tui_editor` before to moved + kept: test_editor 48 to 34 + 14, test_editor_records 7 to 2 + 5, test_panel_keys_editor 7 to 3 + 4, test_editor_settings 2 to 2 + 0, test_editor_levels 21 to 18 + 3, test_editor_rules 18 to 4 + 14, test_editor_tilesets 11 to 11 + 0, test_editor_rest 3 to 2 + 1, and 4 adapter smoke tests (docs/dev/testing.md); wave 7b's 119 still `tui_editor` | yes (the painter in Chromium: keys, a punctuation key, a click, ctrl+z) | see "Wave 7a: part 2" |
+| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | maps and tilesets (wave 7a: the Textual editor draws them from the presenter too) | maps' and tilesets' cells equal Textual's (test_editor_maps_parity: Night Alley and the tileset at three sizes, eleven states cell for cell); the side-by-side page (.scratch/web-editor-maps/parity.html, pairs 1 to 10) signed off (2026-11-04); scenarios (7b part 1): cells equal Textual's native form (test_editor_maps_parity: Dogs and Wolves at three sizes, seven states and the difficulty cell for cell), the side-by-side page (.scratch/web-editor-scenarios/parity.html, pairs 1 to 7) to sign off (pending); tournaments, campaigns, worlds: wave 7b part 2 | maps and tilesets: yes, 76 moved, per file `tui_editor` before to moved + kept: test_editor 48 to 34 + 14, test_editor_records 7 to 2 + 5, test_panel_keys_editor 7 to 3 + 4, test_editor_settings 2 to 2 + 0, test_editor_levels 21 to 18 + 3, test_editor_rules 18 to 4 + 14, test_editor_tilesets 11 to 11 + 0, test_editor_rest 3 to 2 + 1, and 4 adapter smoke tests (docs/dev/testing.md); wave 7b's 119 still `tui_editor` | yes (the painter in Chromium: keys, a punctuation key, a click, ctrl+z; 7b part 1: the placer in Chromium, a drag, a comma typed, ctrl+z) | see "Wave 7a: part 2" and "Wave 7b: part 1" |
 
 ## Risks
 
@@ -421,6 +421,22 @@ The painter's cursor on the host alone (`.scratch/web-editor-maps/speed.py`, not
 The web is faster than Textual on every row; key to paint at p95 is not one frame (16.7 ms) in Chromium yet (41 ms on
 the painter's cursor). Textual's stroke row had no sample in that run (its strokes painted `#` on `#`: fixed since, the
 bench paints a glyph that changes the cell).
+
+## Wave 7b: part 1 (web-editor-scenarios, 2026-11-04)
+
+In: `CodeEditor`'s `soft_wrap` (a wrapping code region, protocol 1.4: the client's lines start where Textual's
+soft-wrapped TextArea starts them, held in Chromium), the scenario form's model out of Textual
+(`fights.present.editor.scenarios`, which the native form now calls too), and scenarios in the browser: the form,
+the briefing, the placer with its keys and drags, the entries and their fields, the difficulty, the pickers, New
+scenario, Copy, Delete, Export and Apply JSON (`fights.present.editor.scnform`). Its cells equal the Textual
+editor's native scenario form (two forms at three sizes, seven states, the difficulty). Not in yet (part 2):
+tournaments, campaigns, worlds and the map picker, the Textual editor drawn from the scenario area (`Native` and the
+hooks removed), the 119 map-side `tui_editor` tests moved (counts unchanged: 191 `tui_editor`, the per-file list in
+`.scratch/web-editor-scenarios/tui_editor_counts.txt`), the world form's bench row. The side-by-side page:
+`.scratch/web-editor-scenarios/parity.html` (pair-1 to pair-7), to sign off.
+
+The speed rows (`bench_ui.py --editor`'s placer and Ashford rows, the host's share): skipped, superseded by
+`web-dom-client` (the user, 2026-11-04: the cell renderer is to be replaced by a DOM client).
 
 ## Open questions for the spike (closed 2026-11-03)
 

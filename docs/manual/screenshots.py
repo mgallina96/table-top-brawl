@@ -102,9 +102,10 @@ class Wait:
 
 @dataclass
 class Do:
-    """Call `fn(app)` (it may be async), then wait until nothing is pending."""
+    """Call `fn(app)` (it may be async), then wait until nothing is pending (`workers` False: but the workers)."""
 
     fn: Callable
+    workers: bool = True
 
     async def run(self, app: App, pilot: Pilot) -> None:
         """Call `fn(app)` (awaited when async), then wait until nothing is pending."""
@@ -113,7 +114,7 @@ class Do:
             await result
         if isinstance(app, F.FightApp):
             app.redrawn()  # what `fn` did to the fight's presenter, drawn
-        await settled(pilot, timeout=30)
+        await settled(pilot, timeout=30, workers=self.workers)
 
 
 @dataclass
@@ -993,8 +994,8 @@ RECIPES += [
         EDITOR_SIZE,
         title="editor.py",
         steps=[
-            Do(open_node(scenario_node("Dogs in the Alley"))),
-            Do(rate_for("Aida Grassi, Zoie Ross")),
+            Do(open_node(scenario_node("Dogs in the Alley")), workers=False),  # its level is rated for minutes
+            Do(rate_for("Aida Grassi, Zoie Ross"), workers=False),
             Wait(rated_for_party, "the level and the difficulty", timeout=1800),
         ],
     ),

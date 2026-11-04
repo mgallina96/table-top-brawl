@@ -58,7 +58,9 @@ STYLE_KEYS = frozenset(
 # the parts of a widget a component may style (its Textual component classes and children): the parts by kind
 PART_KEYS = {
     "Input": frozenset({"placeholder"}),  # Input > .input--placeholder
-    "Select": frozenset({"label", "label-value", "arrow", "overlay"}),  # SelectCurrent Static#label, .arrow; its list
+    "Select": frozenset(
+        {"label", "label-value", "arrow", "overlay", "current"}
+    ),  # SelectCurrent (#label, .arrow); list
     "Checkbox": frozenset({"button", "label", "button-on", "label-on"}),  # > .toggle--button / --label, and on
     "Collapsible": frozenset({"contents"}),  # Collapsible > Contents
 }
@@ -193,7 +195,7 @@ class Pane(Component):
         """Whether the pane is drawn as its one list (or its one tree or map, with a border of its own: the editor's
         `#tree`, `#palette` and `#painter` carry their panel's title in it).
         """  # noqa: D205  the summary runs over two lines
-        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree, Map))
+        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree, Map, CodeEditor))
 
     @property
     def focus_id(self) -> str | None:
@@ -694,12 +696,15 @@ class CodeEditor(Component):
     """A code text (Textual's TextArea; the web client's CodeMirror): its text, the text's version, the tab key's use.
 
     The version goes up whenever the presenter sets a new text, so a host drops an edit made on an older one.
+    `soft_wrap`: its lines wrap at its width (Textual's soft-wrapped TextArea: at word boundaries, a cell kept for
+    the cursor; `wrap_breaks()`), else a line wider than it scrolls.
     """
 
     text: str = ""
     version: int = 0
     language: str | None = None
     tab_behavior: str = "indent"
+    soft_wrap: bool = False
 
     @property
     def focusable(self) -> bool:

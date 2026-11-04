@@ -94,6 +94,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_presenters.py", frozenset({FIGHT})),  # the behaviours' parity with Textual, the adapter
     ("tests/test_kit_components.py", frozenset({FIGHT})),  # the editor's components' parity with Textual
     ("tests/test_kit_maps.py", frozenset({FIGHT})),  # the map side's kit pieces held to Textual (web-editor-maps)
+    ("tests/test_kit_scenarios.py", frozenset({FIGHT})),  # a soft-wrapped code editor in Textual (web-editor-scenarios)
     ("tests/test_shipped_data.py", frozenset({FIGHT})),  # the start menu's shots drawn again (test_the_same_pictures)
     # the presenters (the start menu so far), the Textual adapter that draws them, the harness that runs them
     ("src/fights/present/*", frozenset({FIGHT})),

@@ -176,6 +176,16 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - Tests: `tests/test_web_editor_code.py` (the region, an edit, a stale edit, a new version, the client's focus; in
   Chromium, a punctuation key typed into the editor and each line's characters on the region's cells), Vitest's
   `web/client/test/code.test.ts` (the edits' encoding, the kept keys).
+- **A wrapping region (protocol 1.4, web-editor-scenarios).** A `CodeEditor` with `soft_wrap` (the scenario's
+  briefing; the JSON tab too, as Textual's `TextArea()` always wrapped it) carries `wrap`: the width in cells its
+  lines wrap at, Textual's (`render.wrap_width()`: the text's width less the cursor's cell). The client turns on
+  CodeMirror's `lineWrapping` with the content `wrap` characters wide and `white-space: break-spaces` (`web/client/src/code.ts`):
+  no space hangs past the edge, so a word and the spaces after it move down together, as Textual's
+  `compute_wrap_offsets()` moves a chunk; a word wider than the line folds (`overflow-wrap: anywhere`). The renderer
+  wraps the same way (`render.wrap_breaks()`, held to Textual's own function in `tests/test_kit_scenarios.py`, and
+  the browser's visual lines to it in Chromium). Pitfall: Textual's `wrap_width` is the scrollable content's width
+  less one, so a TextArea's border and padding (2 + 2 cells) come off first; and its cursor line is every row of
+  the wrapped first line.
 
 ## The layout engine and the renderer
 

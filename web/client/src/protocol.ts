@@ -1,4 +1,4 @@
-// Protocol v1.3 (1.2 adds `copy`: a text for the clipboard; 1.3 a code region: `code`, `edit`, `focus`): the messages between the web host (src/fights/web/server.py, host.py) and this client.
+// Protocol v1.4 (1.2 adds `copy`: a text for the clipboard; 1.3 a code region: `code`, `edit`, `focus`; 1.4 its `wrap`): the messages between the web host (src/fights/web/server.py, host.py) and this client.
 //
 // The server draws every cell; the client paints regions: a region is a rectangle in cells with its lines of spans,
 // and a map region also carries its cells for the canvas. A `view` holds every region of a screen; a `patch` the rows
@@ -40,7 +40,8 @@ export interface PlayMessage {
 }
 
 /** 1.3: a code region's editor: where its text starts in the region and its size in cells, the text and its
- * version, whether it has the focus, the keys it sends on (`keep`), its colours (text, background, cursor line). */
+ * version, whether it has the focus, the keys it sends on (`keep`), its colours (text, background, cursor line);
+ * 1.4: `wrap`, the width in cells its lines wrap at (Textual's soft-wrapped TextArea's), when they wrap. */
 export interface CodeData {
   id: string;
   at: [number, number];
@@ -52,6 +53,7 @@ export interface CodeData {
   fg: string;
   bg: string;
   line: string;
+  wrap?: number;
 }
 
 /** A region: its id, its place in cells ([x, y, width, height]), its lines; `exact`: glyphs on the cell grid. */

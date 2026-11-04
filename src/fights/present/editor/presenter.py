@@ -34,6 +34,8 @@ from fights.present.editor import mapform as MF
 from fights.present.editor import moves as MV
 from fights.present.editor import objects as PO
 from fights.present.editor import records as PR
+from fights.present.editor import scenarios as SCN
+from fights.present.editor import scnform as SF
 from fights.present.editor import steps as PS
 from fights.present.editor import tileform as TF
 from fights.present.editor import tree as TR
@@ -65,7 +67,7 @@ KIND_WORDS = {
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
 NATIVE_FORMS = ("scenario", "tournament", "campaign", "world")  # the forms a host may draw natively (until wave 7b)
 NATIVE_ATTR: dict[str, str] = {}  # a native kind -> the model's attribute of its open record (else its name)
-AREA_KINDS = ("map", "tileset", "tile")  # what the presenter's own areas make, copy and delete
+AREA_KINDS = ("map", "tileset", "tile", "scenario")  # what the presenter's own areas make, copy and delete
 GROUP_KIND = {
     "common": "action",
     "creature": "creature",
@@ -254,6 +256,7 @@ class EditorPresenter(Presenter):
         self.values["attacker"], self.values["defender"] = "owner", "base:5"
         self.map_area = MF.MapArea(self)  # the map form
         self.tileset_area = TF.TilesetArea(self)  # the tileset form
+        self.scenario_area = SF.ScenarioArea(self)  # the scenario form (a host without native forms)
 
     # ------------------------------------------------------------------ the model's parts
 
@@ -298,6 +301,8 @@ class EditorPresenter(Presenter):
                 self.notify(f"{what}/{rel} {why}: skipped", WARNING, 8)
         for problem in SET.problems()[0]:
             self.notify(problem, ERROR, 8)
+        if self.native is None:
+            self.model.lint_hooks["scenarios"] = lambda d: SCN.scenario_problems(self.model, d)
         if self.model.open_at and self.native is None:
             self.notify(NOT_HERE_DO.format("--open"), WARNING)
         first = next((o for o in self.model.owners if o.actions), None)
@@ -483,6 +488,10 @@ class EditorPresenter(Presenter):
             if ref[1] is not None and (m.tileset_doc is not ref[1] or m.mode != "tileset"):
                 self.tileset_area.open(ref[1])
             m.new_kind = "tileset"
+        elif kind == "scenario" and self.native is None:
+            if ref[1] is not None and (m.scenario is not ref[1] or m.mode != "scenario"):
+                self.scenario_area.open(ref[1])
+            m.new_kind = "scenario"
         elif kind in KIND_WORDS and self.native is not None and ref[1] is not None:
             if getattr(m, NATIVE_ATTR.get(kind, kind), None) is not ref[1] or m.mode != kind:
                 self.native.open(kind, ref[1])  # type: ignore[attr-defined]
@@ -661,10 +670,13 @@ class EditorPresenter(Presenter):
             return
         self.component_changed(event.target, event.on)
 
-    def area_of(self, cid: str) -> MF.MapArea | TF.TilesetArea | None:
-        """The map or tileset form when it is up and component `cid` is its, else None."""
+    def area_of(self, cid: str) -> MF.MapArea | TF.TilesetArea | SF.ScenarioArea | None:
+        """The map, tileset or scenario form when it is up and component `cid` is its, else None."""
         mode = self.model.mode
-        area = self.map_area if mode == "map" else self.tileset_area if mode == "tileset" else None
+        areas: dict = {"map": self.map_area, "tileset": self.tileset_area}
+        if self.native is None:
+            areas["scenario"] = self.scenario_area
+        area = areas.get(mode)
         return area if area is not None and area.owns(cid) else None
 
     def on_submitted(self, event: EV.Submitted) -> None:
@@ -704,6 +716,54 @@ class EditorPresenter(Presenter):
         """ctrl+y on a map."""
         if self.model.mode == "map":
             self.map_area.action_redo()
+
+    # the scenario placer's and the scenario form's own keys (ScenarioArea's)
+    def action_scn_add(self, kind: str) -> None:
+        """f, s, o on the placer."""
+        self.scenario_area.add(kind)
+
+    def action_scn_add_wave(self) -> None:
+        """W on the placer."""
+        if self.scenario_area.usable():
+            self.scenario_area.add_wave()
+
+    def action_scn_zone(self) -> None:
+        """Z on the placer."""
+        self.scenario_area.zone()
+
+    def action_scn_party_zone(self) -> None:
+        """Y on the placer."""
+        self.scenario_area.party_zone()
+
+    def action_scn_clear_party_zone(self) -> None:
+        """Y on the placer."""
+        self.scenario_area.clear_key("party_zone")
+
+    def action_scn_trigger_zone(self) -> None:
+        """X on the placer."""
+        self.scenario_area.trigger_zone()
+
+    def action_scn_clear_triggers(self) -> None:
+        """X on the placer."""
+        self.scenario_area.clear_key("triggers")
+
+    def action_scn_clear_slot(self) -> None:
+        """C on the placer."""
+        self.scenario_area.clear_slot()
+
+    def action_scn_remove(self) -> None:
+        """Delete on the placer."""
+        self.scenario_area.remove()
+
+    def action_scn_undo(self) -> None:
+        """ctrl+z on a scenario."""
+        if self.model.mode == "scenario":
+            self.scenario_area.undo(back=True)
+
+    def action_scn_redo(self) -> None:
+        """ctrl+y on a scenario."""
+        if self.model.mode == "scenario":
+            self.scenario_area.undo(back=False)
 
     def action_tileset_undo(self) -> None:
         """ctrl+z on a tileset."""
@@ -919,7 +979,9 @@ class EditorPresenter(Presenter):
             self.ctx.set_timer(delay, name)
 
     def on_timer(self, event: EV.Timer) -> None:
-        """The debounced figures or rating fell due."""
+        """The debounced figures or rating fell due (the scenario's difficulty: its area's)."""
+        if self.scenario_area.on_timer(event.name):
+            return
         if event.name == FIGURES:
             self.compute_stats()
         elif event.name == RATING:
@@ -991,6 +1053,9 @@ class EditorPresenter(Presenter):
 
     def on_worker_progress(self, event: EV.WorkerProgress) -> None:
         """The rating's rungs as they end, then its level while the roster or the pack runs."""
+        if event.name == SF.RATING:
+            self.scenario_area.on_worker_progress(event.value)
+            return
         if event.name != RATING or not isinstance(event.value, tuple):
             return
         gen, what, value = event.value
@@ -1003,6 +1068,9 @@ class EditorPresenter(Presenter):
 
     def on_worker_done(self, event: EV.WorkerDone) -> None:
         """The figures or the rating, unless a newer edit made them stale."""
+        if event.name == SF.RATING and event.error is None:
+            self.scenario_area.on_worker_done(event.result)
+            return
         if event.error is not None:
             self.stats = Text(f"Strength: the duels failed: {event.error}", "bold red")
             return
@@ -1062,10 +1130,10 @@ class EditorPresenter(Presenter):
     def kind_not_here(self, verb: str) -> bool:
         """New, Copy, Delete or Export on a kind not moved yet: the native form's (True), or said, else False."""
         kind = self.target_kind()
-        if kind in AREA_KINDS:
+        if kind in AREA_KINDS and (kind != "scenario" or self.native is None):
             if verb == "Export":
                 return False
-            area = self.map_area if kind == "map" else self.tileset_area
+            area = {"map": self.map_area, "scenario": self.scenario_area}.get(kind, self.tileset_area)
             getattr(area, f"{verb.lower()}_{kind}")()
             return True
         if kind in KIND_WORDS and self.native is not None:
@@ -1338,6 +1406,9 @@ class EditorPresenter(Presenter):
         if m.mode == "tileset":
             self.tileset_area.apply_json()
             return
+        if m.mode == "scenario":
+            self.scenario_area.apply_json()
+            return
         if m.mode == "action" and m.action is not None and m.owner is not None:
             if (new := self.json_object("an action")) is None:
                 return
@@ -1434,7 +1505,7 @@ class EditorPresenter(Presenter):
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         target = FO.panel_target(self.view(), pid)
-        if target is None and pid == FORM.id and self.model.mode in ("map", "tileset"):
+        if target is None and pid == FORM.id and self.model.mode in ("map", "tileset", "scenario"):
             target = self.first_field()  # a form that doesn't take the focus itself: its first field (focus_form())
         if target is not None:
             self.focused = target
@@ -1548,7 +1619,13 @@ class EditorPresenter(Presenter):
                     "jsontab",
                     KY.title_with_key(JSON_PANEL),
                     (
-                        K.CodeEditor(id="json", text=self.json_text, version=self.json_version, style=JSON_STYLE),
+                        K.CodeEditor(
+                            id="json",
+                            text=self.json_text,
+                            version=self.json_version,
+                            soft_wrap=True,  # Textual's TextArea() wraps by default: the JSON tab always did
+                            style=JSON_STYLE,
+                        ),
                         K.Row(
                             K.Button(id="apply", label="Apply JSON", compact=True, variant="primary"),
                             id="jsonbar",
@@ -1588,7 +1665,7 @@ class EditorPresenter(Presenter):
             return f"form-{self.model.mode}"
         if self.not_here is not None:
             return "form-notyet"
-        if self.model.mode in ("map", "tileset"):
+        if self.model.mode in ("map", "tileset", "scenario"):
             return f"form-{self.model.mode}"
         modes = {"action": "form", "sheet": "form-sheet", "creature": "form-creature", "object": "form-object"}
         return modes.get(self.model.mode, "form")
@@ -1616,6 +1693,8 @@ class EditorPresenter(Presenter):
             return self.map_area.view()
         if m.mode == "tileset" and m.tileset_doc is not None:
             return self.tileset_area.view()
+        if m.mode == "scenario" and m.scenario is not None:
+            return self.scenario_area.view()
         return K.Pane(id="form", body=(), scroll=True, classes="", style=FORM_STYLE)
 
     def object_form(self, doc: ObjectDoc) -> K.Pane:
@@ -1847,35 +1926,35 @@ CONFIRMROW = {"height": "3", "margin": "1 0 0 0"}
 PICKBOX = {"width": "64", "height": "24", "border": "thick $primary", "background": "$surface", "padding": "1 2"}
 
 
-class FolderPickPresenter(Presenter):
-    """Move's folder picker (FolderPickScreen): the folders by path, the root first, the one they're in dimmed.
-
-    Enter or a click pops the folder's rel ("" the root); Esc pops None.
-    """
+class PickPresenter(Presenter):
+    """A list to pick one thing from (PickScreen, DimPickScreen and their kinds): its title, its options with ids,
+    those that can't be picked dimmed. Enter or a click pops the option's id (less `PREFIX`); Esc pops None.
+    """  # noqa: D205  two lines
 
     MODAL = True
     INLINE_STYLES = True
     BINDINGS = (KY.Binding("escape", "cancel", "Cancel"),)
-    PREFIX = "dir:"
+    PREFIX = ""
 
-    def __init__(self, rows: list[tuple[str, str, bool]]) -> None:
-        """The picker over `rows`: (label, folder rel, pickable)."""
+    def __init__(self, title: str, rows: list[tuple[str, str, bool]]) -> None:
+        """The picker over `rows`: (label, id, pickable)."""
         super().__init__()
+        self.title_text = title
         self.rows = rows
         self.highlighted["picklist"] = next((i for i, (_, _, ok) in enumerate(rows) if ok), None)
         self.focused = "picklist"
 
     def view(self) -> K.Root:
         """The title and the list."""
-        options = tuple(K.Option(self.PREFIX + rel, label, disabled=not ok) for label, rel, ok in self.rows)
+        options = tuple(K.Option(self.PREFIX + oid, label, disabled=not ok) for label, oid, ok in self.rows)
         lst = K.OptionList(
             id="picklist", options=options, highlighted=self.highlighted.get("picklist"), style={"height": "1fr"}
         )
-        box = K.Column(K.Static(MV.PICK_TITLE), lst, id="pickbox", style=PICKBOX)
-        return K.Root(box, style=DIALOG)
+        box = K.Column(K.Static(self.title_text), lst, id="pickbox", style=PICKBOX)
+        return K.Root(box)  # top left, as Textual draws the PickScreen kinds (their align is never applied)
 
     def on_selected(self, event: EV.Selected) -> None:
-        """Enter or a click: the folder picked."""
+        """Enter or a click: the option picked."""
         if self.ctx is not None and event.option.startswith(self.PREFIX):
             self.ctx.pop(event.option.removeprefix(self.PREFIX))
 
@@ -1883,6 +1962,19 @@ class FolderPickPresenter(Presenter):
         """Esc: popped with None."""
         if self.ctx is not None:
             self.ctx.pop(None)
+
+
+class FolderPickPresenter(PickPresenter):
+    """Move's folder picker (FolderPickScreen): the folders by path, the root first, the one they're in dimmed.
+
+    Enter or a click pops the folder's rel ("" the root); Esc pops None.
+    """
+
+    PREFIX = "dir:"
+
+    def __init__(self, rows: list[tuple[str, str, bool]]) -> None:
+        """The picker over `rows`: (label, folder rel, pickable)."""
+        super().__init__(MV.PICK_TITLE, rows)
 
 
 class ConfirmPresenter(Presenter):

@@ -250,6 +250,7 @@ SAME_KEYS = {
     "ConfirmPresenter": "ConfirmScreen",
     "AskPresenter": None,  # AskScreen's Esc, and Enter in a field creates (Input.Submitted in Textual)
     "FolderPickPresenter": None,  # Move's picker: Esc cancels, as FolderPickScreen (no table of its own)
+    "PickPresenter": "PickScreen",  # the pickers (web-editor-scenarios): PickScreen's Esc
 }
 
 

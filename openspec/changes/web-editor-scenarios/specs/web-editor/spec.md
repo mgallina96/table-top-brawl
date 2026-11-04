@@ -66,8 +66,8 @@ is not in a text the client edits.
 
 ### Requirement: No Textual in the web editor
 
-Importing the web host and `fights.present.editor`, loading the fixture data's records and running an editor session
-that edits a record of every kind SHALL load no `textual` module.
+The web editor SHALL load no `textual` module: not when the web host and the editor's presenters are imported, the
+fixture data's records loaded, or an editor session run that edits a record of every kind.
 
 #### Scenario: A fresh interpreter edits a record
 
@@ -92,11 +92,11 @@ that edits a record of every kind SHALL load no `textual` module.
 
 ### Requirement: The map side drawn as Textual draws it
 
-For the map form (Night Alley; the Two Level Loft on its mezzanine), the tileset form (`dark` with `wood_table`
-selected), the scenario form (Dogs in the Alley with a slot selected; Wolves in the Park with an objective selected),
-the tournament form (the Back Alley Cup), the campaign form (Fixture Night on its second step) and the world form
-(Ashford on its region map), at 200×50, 160×50 and 120×40, every component's rectangle SHALL equal the region the
-Textual editor gives the widget of the same id. At 200×50 the renderer's cells SHALL equal the Textual editor's
+Every component's rectangle SHALL equal the region the Textual editor gives the widget of the same id, at 200×50,
+160×50 and 120×40, for the map form (Night Alley; the Two Level Loft on its mezzanine), the tileset form (`dark` with
+`wood_table` selected), the scenario form (Dogs in the Alley with a slot selected; Wolves in the Park with an
+objective selected), the tournament form (the Back Alley Cup), the campaign form (Fixture Night on its second step)
+and the world form (Ashford on its region map). At 200×50 the renderer's cells SHALL equal the Textual editor's
 screen cell for cell for each of those forms, the legend dialog of The Bar's pressure plate, the New map dialog, a
 picker with a dimmed option, the map picker in zone mode with an anchor, and the scenario form with its difficulty
 fixed (the worker's result set); the briefing's text aside, as the JSON tab's is.

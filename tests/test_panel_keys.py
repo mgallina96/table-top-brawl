@@ -125,6 +125,8 @@ ONE_PANEL = {
     "AskPresenter": "a dialog of controls (the editor presenter's AskScreen)",
     "ConfirmPresenter": "buttons only (the editor presenter's ConfirmScreen)",
     "FolderPickPresenter": "one list (the editor presenter's FolderPickScreen: Move's folders)",
+    "PickPresenter": "one list (the editor presenter's pickers: PickScreen's kinds)",
+    "NewScenarioPresenter": "a dialog of controls (the presenter's NewScenarioScreen)",
     "LegendDetail": "one scroll area, the effects (the presenter's LegendDetailScreen)",
     "NewMapPresenter": "a dialog of controls (the presenter's NewMapScreen)",
     "PickScreen": "one list",
