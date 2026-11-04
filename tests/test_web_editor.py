@@ -87,16 +87,46 @@ def test_a_cost_typed_in_the_browser(data):
     assert p.model.owner.source.dirty
 
 
-def test_a_map_is_not_here_yet_in_the_tab(data):
-    """Scenario "A map not here yet": highlighting a map shows the line in the form, no toast."""
+def test_a_scenario_is_not_here_yet_in_the_tab(data):
+    """Scenario "A scenario not here yet": highlighting a scenario shows the line in the form, no toast."""
     s = session(data)
     s.frame()
-    doc = s.presenter.model.maps[0]
+    doc = s.presenter.model.scenarios[0]
+    s.presenter.handle(H.EV.NodeHighlighted("tree", f"scenario:{doc.source.path}"))
+    view = s.handle({"type": "resize", "cols": 200, "rows": 50})
+    shown = regions(view) if view["type"] == "view" else regions(s.view_message())
+    assert any("Scenarios aren't in the web version yet" in text_of(r) for r in shown.values())
+    assert not s.toasts
+
+
+def test_a_map_in_the_tab(data):
+    """Maps open in the browser: Night Alley's form and its painter are in the frame, no line saying it isn't here."""
+    s = session(data)
+    s.frame()
+    doc = next(d for d in s.presenter.model.maps if d.name == "Night Alley")
     s.presenter.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
     shown = regions(view) if view["type"] == "view" else regions(s.view_message())
-    assert any("Maps aren't in the web version yet" in text_of(r) for r in shown.values())
-    assert not s.toasts
+    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
+    assert any("map" in r for r in shown.values()) and s.presenter.maps["painter"].fit_size is not None
+
+
+def test_the_painter_after_a_field(data):
+    """Scenario "The painter after a field": Esc, `M`, `right` from the map's name: the painter one cell east."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    doc = next(d for d in p.model.maps if d.name == "Night Alley")
+    p.handle(H.EV.NodeHighlighted("tree", f"map:{doc.source.path}"))
+    p.focused = "map-name"
+    s.frame()
+    s.handle({"type": "key", "key": "escape"})
+    s.handle({"type": "key", "key": "M"})
+    assert p.focused == "painter"
+    start = p.maps["painter"].cursor
+    s.handle({"type": "key", "key": "right"})
+    assert p.maps["painter"].cursor == (start[0] + 1, start[1])
+    assert doc.data["name"] == "Night Alley"
 
 
 def test_the_layout_is_kept_while_nothing_moves(data):

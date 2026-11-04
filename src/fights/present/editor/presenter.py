@@ -200,6 +200,7 @@ class EditorPresenter(Presenter):
     HELP_GROUP = "Editor"
     INLINE_STYLES = True  # the Textual adapter: the forms change with the record, their styles go inline
     REDRAW_ON_FOCUS = True  # the help line and the footer follow the focus
+    SIZED = True  # the painter's window is fitted to its size (Sized)
     BINDINGS = (
         KY.Binding("ctrl+q", "quit_safely", "Quit", priority=True),  # first: where App's own ctrl+q stands
         KY.Binding("ctrl+s", "save", "Save", priority=True),
@@ -1403,6 +1404,13 @@ class EditorPresenter(Presenter):
         from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
 
         self.focused = FO.field_pane(self.view(), self.focused or "") or "tree"
+
+    def leave_field(self) -> None:
+        """Esc in a text field: the focus to the pane that holds it, else the tree (EditorApp's leave_field())."""
+        from fights.present import focus as FO  # noqa: PLC0415  the base presenter's helper
+
+        if self.focused:
+            self.focused = FO.field_pane(self.view(), self.focused) or "tree"
 
     def action_focus_panel(self, pid: str) -> None:
         """A panel key: the Form and JSON tabs open first; one that isn't shown says so."""

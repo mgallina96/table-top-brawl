@@ -178,6 +178,8 @@ def test_a_rows_tooltip_in_textual():
 class Placer(Presenter):
     """A map of Night Alley whose owner binds `z` (its zone) and `v` (the map's overview), fitted to its pane."""
 
+    SIZED = True
+
     def __init__(self, *, fit: bool = False) -> None:
         super().__init__()
         self.grid = fixture_map("alley.json")
@@ -220,7 +222,7 @@ def test_the_placers_z_and_v():
 def test_a_fitted_window():
     h = Harness(Placer(fit=True), size=(80, 20))
     state = h.presenter.maps["placer"]
-    assert h.presenter.sizes["placer"] == (40, 10)
+    assert h.presenter.laid_sizes["placer"] == (40, 10)
     assert (state.window.cols, state.window.rows) == (20, 10)
     assert state.cursor is not None
     x, y = state.cursor
@@ -260,7 +262,7 @@ def test_the_placers_z_and_v_in_textual():
             await pilot.press("v")
             await settled(pilot)
             assert p.maps["placer"].overview
-            assert p.sizes["placer"] == (40, 10)
+            assert p.laid_sizes["placer"] == (40, 10)
 
     asyncio.run(go())
 
@@ -269,7 +271,9 @@ def test_the_placers_z_and_v_in_textual():
 
 
 class Layouts(Presenter):
-    """A form beside its list while it is 120 cells wide or more, above it otherwise; forty rows over a placer."""
+    """A form beside its list while it is 120 cells wide or more, above it otherwise."""
+
+    SIZED = True
 
     def __init__(self) -> None:
         super().__init__()
@@ -280,7 +284,7 @@ class Layouts(Presenter):
             self.seen.append(event.width)
 
     def beside(self) -> bool:
-        return self.sizes.get("form", (0, 0))[0] >= 120
+        return self.laid_sizes.get("form", (0, 0))[0] >= 120
 
     def view(self) -> K.Root:
         placer = K.Static("placer", id="placer", style={"height": "3"})

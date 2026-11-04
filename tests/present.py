@@ -230,7 +230,7 @@ class Harness:
             elif outcome == "keys":
                 if not isinstance(self.presenter, KeysPresenter):
                     self.show_keys()
-            if not self.exited and self.presenter.focused != before and self.presenter.focused:
+            if not self.exited and self.stack and self.presenter.focused != before and self.presenter.focused:
                 L.scroll_into_view(self.layout(), self.draw_state().scroll, self.presenter.focused, center=True)
             self.look()
 

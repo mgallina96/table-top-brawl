@@ -845,7 +845,7 @@ class PresenterHost:
                 w.border_subtitle = subtitle or None
         self.sync_header(new)
         self.last = new
-        if getattr(self.presenter, "size_ids", set)():
+        if getattr(self.presenter, "SIZED", False) and self.presenter.size_ids():
             self.call_after_refresh(self.report_sizes)  # type: ignore[attr-defined]  # once laid out (Sized)
         self.sync_focus()
         live = tuple(b.action for b in self.presenter.BINDINGS)  # a presenter's live bindings (KY.LiveBindings)

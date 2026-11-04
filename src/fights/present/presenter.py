@@ -91,6 +91,7 @@ class Presenter:
     PANELS: ClassVar[tuple[KY.Panel, ...]] = ()
     HELP_GROUP: ClassVar[str | None] = None
     MODAL: ClassVar[bool] = False  # drawn over the screen below it (a dialog)
+    SIZED: ClassVar[bool] = False  # its view may hold components that report their size (the hosts look only then)
 
     def __init__(self) -> None:
         """No context until a host pushes it; nothing highlighted, ticked, typed or focused."""
@@ -107,7 +108,7 @@ class Presenter:
         self.opened: dict[str, bool] = {}  # each section's (open: True) and choice's overlay (open: True)
         self.text_selected: dict[str, str] = {}  # each selectable log's text the mouse selected ("": none)
         self.size: tuple[int, int] | None = None
-        self.sizes: dict[str, tuple[int, int]] = {}  # each size-reporting component's content size (`Sized`)
+        self.laid_sizes: dict[str, tuple[int, int]] = {}  # each size-reporting component's content size (`Sized`)
 
     # ------------------------------------------------------------------ the focus and the maps
 
@@ -240,7 +241,7 @@ class Presenter:
             case EV.Resized(cols, rows):
                 self.size = (cols, rows)
             case EV.Sized(target, width, height):
-                self.sizes[target] = (width, height)
+                self.laid_sizes[target] = (width, height)
                 if (state := getattr(self, "maps", {}).get(target)) is not None and state.fitted:
                     state.fit_to(width, height)
                 self.on_sized(event)
@@ -321,7 +322,7 @@ class Presenter:
         """A pushed screen answered (pushed with a token)."""
 
     def on_sized(self, event: EV.Sized) -> None:
-        """A size-reporting component was laid out at a new content size (already recorded in `sizes`)."""
+        """A size-reporting component was laid out at a new content size (already recorded in `laid_sizes`)."""
 
     def report_sizes(self, laid: Iterable[tuple[str, int, int]]) -> bool:
         """The hosts' side of `Sized`: (id, width, height) of each component laid out; whether one was new.
@@ -331,7 +332,7 @@ class Presenter:
         most twice for one event.
         """
         wanted = self.size_ids()
-        news = [(cid, w, h) for cid, w, h in laid if cid in wanted and self.sizes.get(cid) != (w, h)]
+        news = [(cid, w, h) for cid, w, h in laid if cid in wanted and self.laid_sizes.get(cid) != (w, h)]
         for cid, w, h in news:
             self.handle(EV.Sized(cid, w, h))
         return bool(news)
@@ -458,7 +459,7 @@ def sizes_reported(presenter: object, laid: Callable[[], Iterable[tuple[str, int
     Whether a size was new (the host lays out again then); a presenter that isn't a `Presenter` asks for none.
     """
     ids = getattr(presenter, "size_ids", None)
-    if ids is None or not ids():
+    if ids is None or not getattr(presenter, "SIZED", False) or not ids():
         return False
     return presenter.report_sizes(laid())  # type: ignore[attr-defined]
 

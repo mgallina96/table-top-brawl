@@ -186,15 +186,15 @@ def test_a_cost_through_the_json(data):
     assert h.presenter.model.action["cost"] == 7
 
 
-def test_a_map_is_not_here_yet(data):
+def test_a_scenario_is_not_here_yet(data):
+    """web-editor, "A scenario not here yet": the form's line, the right column empty, no toast."""
     h = editor(data)
     m = h.presenter.model
-    doc = m.maps[0]
-    h.tree_to("tree", f"map:{doc.source.path}")
-    assert h.presenter.not_here is not None and "Maps aren't in the web version yet" in h.presenter.not_here
-    assert h.notifications == [] or all("Map" not in n for n, _ in h.notifications)
-    h.press("ctrl+n")
-    assert any("New map isn't in the web version yet" in n for n, _ in h.notifications)
+    doc = next(d for d in m.scenarios if d.name == "Dogs in the Alley")
+    h.tree_to("tree", f"scenario:{doc.source.path}")
+    assert h.presenter.not_here == "Scenarios aren't in the web version yet: run `uv run editor` for them"
+    assert h.text("problems") == "" and h.text("stats") == ""
+    assert h.notifications == []
 
 
 def test_esc_leaves_a_field(data):
