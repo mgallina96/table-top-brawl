@@ -1,14 +1,14 @@
-> **To rework after `web-dom-client` (2026-11-04).** That change replaces the cell renderer and layout engine with a
-> DOM client and removes the cell-parity requirements this change freezes and modifies; its task 6.5 rewrites these
-> artifacts (no freezing of the renderer, the gate from the new parity table, the screenshots from the DOM client).
+> **Reworked after `web-dom-client` (2026-11-04).** That change replaced the cell renderer and the layout engine with a
+> DOM client and removed the cell-parity requirements: nothing is left of the look to freeze, the gate reads the new
+> parity table (DOM tests, the signed-off side-by-side page), the screenshots come from the DOM client.
 
 ## Why
 
 Wave 8, the last, of `next_features/10_web_v3_roadmap.md`. Waves 2 to 7 (`web-shell`, `web-mapview`, `web-fight`,
 `web-campaign-tournament`, `web-world`, `web-editor-records`, `web-editor-maps`, `web-editor-scenarios`) put every
-screen on presenters, drew them in the browser cell for cell as Textual draws them, and ran the Textual apps on the
-same presenters through the adapter (`ui/presenter_host.py`), so that both front ends were one logic and Textual
-stayed the reference. Once every
+screen on presenters, `web-dom-client` drew them in the browser as real web components from the presenters' trees,
+and the Textual apps ran on the same presenters through the adapter (`ui/presenter_host.py`), so that both front ends
+were one logic and Textual stayed the reference. Once every
 row of the roadmap's parity table is ticked, the reference has done its job: two front ends cost every feature twice,
 and the roadmap's rule is that only one is ever developed further. This change makes the web the only front end, takes
 the manual's pictures from it, deletes Textual and everything that existed only to keep it running, and tags `v3.0`.
@@ -17,18 +17,20 @@ the manual's pictures from it, deletes Textual and everything that existed only 
 
 - **The gate first.** Nothing is deleted until every row of the parity table (start menu; fight, pickers, slots;
   campaign, party; tournament, match; world, place, peace, trade, talk, journal, saves; DM view, DM app; editor) has
-  all four columns ticked and the user has signed off each side-by-side page.
-- **Textual's look and behaviour frozen.** Before anything is deleted, every parity test of waves 1 to 7 (the layout
-  engine's rectangles against Textual's regions, the renderer's cells against Textual's screen, the kit's behaviours
-  against Textual's widgets) records Textual's side as a syrupy snapshot in `tests/__snapshots__/`, committed on its
-  own. From then on those tests compare the layout engine, the renderer and the behaviours with the snapshots, and an
-  intended change to a screen's look refreezes them with one command, as the AI's snapshots are refrozen.
+  all four columns ticked and the user has signed off the side-by-side page (`.scratch/web-dom-client/parity.html`:
+  the DOM client's picture of each manual shot beside Textual's; the Looks column) with the DOM tests in Chromium.
+- **Textual's behaviours frozen.** Before anything is deleted, the behaviour parity tests (the kit's behaviours
+  against Textual's widgets, `tests/test_presenters.py` and the waves' files) record Textual's side as a syrupy
+  snapshot in `tests/__snapshots__/`, committed on its own; an intended change refreezes one file with one command.
+  The look isn't frozen: the cell parity went with the renderer (`web-dom-client`); the browser's look is the
+  side-by-side page and the DOM tests.
 - **The web is the default.** `uv run fight` and `uv run editor` start the server and open the browser, with every
   flag they have today plus `--port`, `--lan` and `--no-browser`; the process ends when its program ends (ctrl+q in
   the tab) or on ctrl+c. `--web` is gone. `fights-web --replay DIR` and the command-line tools are unchanged.
-- **The manual's screenshots from the browser.** `docs/manual/screenshots.py` drives each of its 38 recipes through
-  the web host in Playwright's Chromium at the recipe's size in cells, on the same fixtures and seeds, and writes PNG
-  files; the manual's pages link them; the SVGs go.
+- **The manual's screenshots from the browser.** `docs/manual/screenshots.py` drives each of its recipes through the
+  web host in Playwright's Chromium (the DOM client, as `tests/web_side_by_side.py` already shoots them for the
+  sign-off) at the recipe's size in cells, on the same fixtures and seeds, and writes PNG files; the manual's pages
+  link them; the SVGs go.
 - **One theme.** The light theme, the shipped `light` tileset and theme switching go: `--tiles` defaults to `dark`,
   the command palette (ctrl+p) is gone with Textual, `theme.py` (which asked Textual for `textual-dark` at build time)
   is deleted and `theme.json` and `web/client/src/theme.css` become kept sources, checked against each other.
@@ -52,18 +54,16 @@ the manual's pictures from it, deletes Textual and everything that existed only 
 ### New Capabilities
 
 - `web-app`: the programs in the browser by default (start, address, end, no `--web`), no Textual anywhere, one
-  theme, Textual's look and behaviour frozen as snapshots, a browser smoke test per screen.
+  theme, Textual's behaviours frozen as snapshots, a browser smoke test per screen.
 
 ### Modified Capabilities
 
-- `web-shell`: the start menu served by `uv run fight`, every choice opening its screen; the layout engine and the
-  renderer held to the frozen references; the start menu's parity requirement removed.
-- `web-mapview`: the map held to the frozen references; no re-exports from `fights.ui.mapview`.
-- `web-fight`: the fight played by `uv run fight`; held to the frozen references; no re-exports; the parity and the
-  counted-tests requirements removed.
+- `web-shell`: the start menu served by `uv run fight`, every choice opening its screen.
+- `web-mapview`: no re-exports from `fights.ui.mapview`.
+- `web-fight`: the fight played by `uv run fight`; no re-exports; the counted-tests requirement removed.
 - `web-campaign-tournament`: the same for tournaments and campaigns; the compatibility layer removed.
 - `web-world`: the same for the world and the DM app; `E` in the DM view starts the editor's own server.
-- `web-editor`: the editor served by `uv run editor`; held to the frozen references; the parity requirements removed.
+- `web-editor`: the editor served by `uv run editor`.
 - `ui-presenters`: the Textual adapter and the start menu's "as before" requirement removed; the kit and the context
   without the adapter; the import rule banning `fights.web`, `fights.fight` and `fights.editor`; the behaviours held to
   frozen traces; the editor launched as a web program.
@@ -93,9 +93,8 @@ Every earlier wave merged and archived: `web-shell`, `web-mapview`, `web-fight`,
   `src/fights/engine/settings.py` (no `fights.ui.mapview` or `fights.editor` location to set), `pyproject.toml`
   (dependencies, version, markers), `uv.lock`, `tests/conftest.py`, `tests/select.py`, `tests/test_select.py`,
   `tests/test_layout.py`, `tests/test_panel_keys*.py`, `tests/test_manual.py`, `tests/test_docs.py`, `tests/bench_ui.py`,
-  every parity test file (`tests/test_render_parity.py`, `test_layout_engine.py`, `test_map_parity.py`,
-  `test_fight_parity.py`, `test_campaign_tournament_parity.py`, `test_world_parity.py`, `test_editor_parity.py`,
-  `test_editor_maps_parity.py`, `test_presenters.py`), every test importing `fights.ui`, `docs/manual/screenshots.py`,
+  the behaviour parity tests (`tests/test_presenters.py` and the waves' files; the cell-parity files went with
+  `web-dom-client`), every test importing `fights.ui`, `docs/manual/screenshots.py`,
   `docs/manual/generate.py`, `.github/workflows/tests.yml`.
 - Docs: CLAUDE.md, `openspec/config.yaml`, `docs/dev/ui.md`, `docs/dev/architecture.md`, `docs/dev/testing.md`,
   `docs/dev/web.md`, `docs/dev/presenters.md`, `docs/manual/README.md`, `docs/manual/getting-started.md`,

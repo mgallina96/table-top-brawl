@@ -103,6 +103,8 @@ def session_of(program: object, stack: list, size: tuple[int, int]):  # noqa: AN
     s.stack.clear()
     for p in stack:
         p.attach(H.WebContext(s, p))
+        if callable(getattr(p, "touch", None)):
+            p.touch()  # a view kept from before the Textual app's last changes is built again
         s.stack.append(H.Frame(p))
     return s
 
@@ -151,9 +153,10 @@ def main(argv: list[str] | None = None) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     rows = []
     for recipe in shots.RECIPES:
-        if args.only and recipe.name not in args.only:
-            continue
         png = OUT / f"{recipe.name}.png"
+        if args.only and recipe.name not in args.only:  # its picture as last shot: the page lists every recipe
+            rows.append((recipe.name, f"../../docs/manual/images/{recipe.name}.svg", png.name))
+            continue
         with tempfile.TemporaryDirectory(prefix="fights_side_") as tmp:
             try:
                 program, stack = asyncio.run(presenters_at_the_shot(shots, recipe, Path(tmp)))

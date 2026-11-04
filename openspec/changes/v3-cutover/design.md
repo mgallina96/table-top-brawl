@@ -59,27 +59,20 @@ Wave 8 of `next_features/10_web_v3_roadmap.md`. What the earlier waves leave beh
 
 **The gate is a task, not a check.** Task 0.1 reads the parity table: every row (seven, once wave 7b merged the
 editor's two) with "yes" in all of Presenter, Looks (signed off), Tests on presenters, Browser smoke and Speed, and the
-sign-off date of each side-by-side page. If one is missing the change stops there and says which. No test encodes the
+sign-off date of the side-by-side page (`.scratch/web-dom-client/parity.html`, the DOM client's
+picture of each manual shot beside Textual's). If one is missing the change stops there and says which. No test encodes the
 table: it is the user's sign-off, not a property of the code.
 
-**Freeze Textual before deleting it.** Two ways to keep the parity tests' worth once Textual is gone: freeze what
-Textual drew and compare against the freeze, or drop the comparison and keep only the browser smoke tests and the
-harness. Freezing keeps every cell, colour and rectangle the waves proved, at no cost per run, and turns the parity
-tests into tripwires like the AI's snapshots. So the first commit (with Textual still installed) rewrites each parity
-test to compare against a syrupy snapshot (`snapshot` fixture, one `.ambr` file per test file in
-`tests/__snapshots__/`) and records the snapshot from **Textual's** side: each test's reader of Textual's screen is
-kept for that one run, behind an environment switch (`FIGHTS_FREEZE_FROM=textual`), run with
-`uv run pytest <the parity files> --snapshot-update`; then a plain run, where the layout engine, the renderer and the
-behaviours are compared with the snapshots, must pass with no change to the code. That commit is the record of what
-Textual drew; the switch and the readers are deleted with Textual.
-
-- A cell grid is serialised readably: one line per row of text, then per row the runs of style (`fg bg flags × n`,
-  flags from `bius`: bold, italic, underline, strike, plus reverse where the wave's test compared it), so a diff names
-  the row and the run. A layout is `id: x,y w×h` per line. A behaviour trace is the state after each input (highlight,
-  selection, value, cursor, scroll, open nodes, active tab).
-- Afterwards an intended change to a screen's look is one command (`uv run pytest <that file> --snapshot-update`),
-  no justification, as the house rules say of the AI's snapshots. An unintended one fails naming the cell.
-- The keys screen's "Command palette" row, left out of the comparison by `web-fight`, stays out (the palette is gone).
+**Freeze Textual's behaviours before deleting it.** Since `web-dom-client` there is no layout engine or renderer to
+hold to Textual: the browser lays the screens out and draws them, their look is the signed-off side-by-side page and
+their structure the DOM tests. What is left of the parity tests is the behaviours' (the kit's behaviours against
+Textual's widgets, `tests/test_presenters.py` and the waves' files). Freezing keeps their worth at no cost per run
+and turns them into tripwires like the AI's snapshots. So the first commit (with Textual still installed) rewrites
+each behaviour parity test to compare against a syrupy snapshot (`snapshot` fixture, one `.ambr` file per test file
+in `tests/__snapshots__/`) and records it from **Textual's** side, behind an environment switch
+(`FIGHTS_FREEZE_FROM=textual`), run with `uv run pytest <those files> --snapshot-update`; then a plain run, where the
+behaviours are compared with the snapshots, must pass with no change to the code. A behaviour trace is the state
+after each input (highlight, selection, value, cursor, scroll, open nodes, active tab).
 
 **`fight` and `editor` serve their programs.** `fights.fight.main()` and `fights.editor.main()` keep their parsers
 (every flag, the setting, the folders, `--tiles`, `--open`, ...) and add `--port`, `--lan` and `--no-browser` as
@@ -127,7 +120,7 @@ measured cell size times the size, with `deviceScaleFactor` 1), waits for the cl
 step for the paint that answers it (`window.__fights`, as the smoke tests do), never on a timed pause, and writes
 `docs/manual/images/<name>.png` with `page.screenshot()`. The steps that called the presenter through the adapter
 call it through the host's session (the same calls: `set_value()`, `focus()`, `scroll_to()`). PNG because it is what
-the browser draws; an SVG from the renderer's grid would be the server's idea of the screen, not the client's.
+the browser draws (the renderer that could have drawn an SVG is gone with `web-dom-client`).
 Determinism: the bundled Fira Code, a fixed seed, motion and callouts off, the same Chromium build (`uv.lock` pins
 Playwright) give the same bytes on one machine; across machines antialiasing may differ, which a reader can't see and
 a test doesn't check. `tests/test_manual.py`'s recipe test runs one cheap recipe into `tmp_path` and checks a
@@ -172,13 +165,11 @@ house rules, the version. The tag goes on `main` after the merge.
 
 ## Risks / Trade-offs
 
-- [The freeze records a Textual bug as the truth] → the waves' sign-offs already accepted those pictures; a later fix
-  refreezes the shot in one command.
-- [A renderer test that passed against live Textual fails against its own snapshot because the freeze run differs
-  from the reference run (the switch reads Textual's screen differently)] → the freeze is followed by a plain run
-  before commit; a difference stops the change at task 1.
-- [Snapshots are big: about 80 screens of up to 200×50 cells] → the readable format compresses runs; git stores them
-  once; a refreeze diff is per row.
+- [The freeze records a Textual bug as the truth] → the waves' sign-offs already accepted those behaviours; a later
+  fix refreezes the file in one command.
+- [A behaviour test that passed against live Textual fails against its own snapshot because the freeze run differs
+  from the reference run] → the freeze is followed by a plain run before commit; a difference stops the change at
+  task 1.
 - [PNG screenshots differ by a pixel between machines] → only the author's machine writes them; no test compares the
   bytes; the manual's reader sees the same picture.
 - [The browser keeps a key the audit missed] → the key audit still runs on every change; a desktop window remains the
@@ -199,12 +190,11 @@ commit with the Textual front end.
 
 Written into the spec as defaults, for the user to confirm:
 
-- What replaces the parity tests: syrupy snapshots frozen from Textual before deletion (written); or dropping the
-  comparisons and keeping only the browser smoke tests and the harness; or keeping Textual and the adapter as a
+- What replaces the behaviour parity tests: syrupy snapshots frozen from Textual before deletion (written); or
+  dropping the comparisons and keeping only the browser smoke tests and the harness; or keeping Textual and the adapter as a
   dev-only dependency until v3.1 so the parity tests stay live. The third changes the spec substantially (the adapter
   and the `tui_*` tests stay, `textual` moves to the dev group).
-- The screenshots: PNG from Chromium (written); SVG drawn from the renderer's cells without a browser (deterministic,
-  text-diffable, the same format as today, but not what the client draws); or both.
+- The screenshots: PNG from Chromium (written; the renderer that could have drawn an SVG is gone).
 - A terminal escape hatch: deleted outright (written); or the Textual apps kept for one release behind `--tui`, which
   keeps the adapter, the dependency and the two-front-ends cost.
 - A desktop window: not shipped (written); or `--window` through pywebview as an optional extra (`uv sync --extra

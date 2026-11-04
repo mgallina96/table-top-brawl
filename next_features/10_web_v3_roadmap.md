@@ -37,7 +37,9 @@ trees, tabs, bordered panes, the map on a canvas), styled by CSS made from the k
 the same theme and font, so each screen still looks and behaves like its Textual twin. It deletes the layout engine,
 the renderer and the cell-parity tests. Parity is now judged by DOM tests in Chromium, the presenters' tests and a
 side-by-side page signed off by eye; benchmarks are on hold until it is in. Where the sections below speak of cells
-equal to Textual's, they describe the replaced client.
+equal to Textual's, they describe the replaced client. **Done (2026-11-04, PR #131)**: protocol v2 (the tree and its
+patches), the DOM client, the harness without cells, `fights.present.layout`, `fights.present.render` and the
+cell-parity tests deleted; the Looks column below is reset to the new page's sign-off.
 
 ## The shape
 
@@ -45,8 +47,9 @@ equal to Textual's, they describe the replaced client.
 engine/            unchanged: rules, sessions, chronicles, narration, AI
 presenters/        Python, no Textual, no web: a screen's state, its keys -> commands, its view model
   ├─ Textual adapter   draws a presenter with today's widgets (until v3.0, so nothing breaks mid-way)
-  └─ web server        Starlette + websockets: one session per tab, view + patches out, events in
-                          └─ TypeScript client: components for the widgets we use, the map on a canvas
+  └─ web server        Starlette + websockets: one session per tab, the component tree + patches out, events in
+                          └─ TypeScript client: a web component per kit kind (real elements laid out by CSS
+                             from the kit's style subset), the map on a canvas; no layout engine, no renderer
 ```
 
 - **Presenters** replace the Textual "areas". Each screen has a presenter with `view()` (a tree of components:
@@ -62,10 +65,10 @@ presenters/        Python, no Textual, no web: a screen's state, its keys -> com
 - **Animation plays on the client.** `build_animation()` and `callout_specs()` already return frames and callouts from
   the events. The server sends them once with their timings, and the client plays them with `requestAnimationFrame`:
   smoother than today, with no round trip per frame.
-- **The protocol** (versioned): on connect, the whole view; then patches keyed by component id. From the client: keys
-  under Textual's names (`enter`, `ctrl+s`, `<`), so `BINDINGS`, `KEY_GROUPS` and `PANELS` carry over as data; clicks
-  (component, cell); typing; resize in cells, so `screen_layout()` keeps its arithmetic. Reconnecting gets the
-  session back.
+- **The protocol** (versioned, v2 since `web-dom-client`): on connect, the whole component tree; then patches keyed by
+  component id. From the client: keys under Textual's names (`enter`, `ctrl+s`, `<`), so `BINDINGS`, `KEY_GROUPS` and
+  `PANELS` carry over as data; clicks by component; a field's edits; the sizes the browser measures, so
+  `screen_layout()` keeps its arithmetic. Reconnecting gets the session back. The server never lays out or draws.
 - **The look.** A bundled monospace font, so every machine draws the same thing. Layout in cell units (1 cell = 1ch
   × line height). Textual's theme tokens (`$primary`, `$surface`, `$panel`, ...) exported once to CSS variables.
   Borders, border titles with their panel key, focus and hover as Textual draws them.
@@ -85,10 +88,11 @@ presenters/        Python, no Textual, no web: a screen's state, its keys -> com
 
 A screen is **at parity** when all four hold:
 
-1. **It looks the same.** The manual's screenshot recipes (`docs/manual/screenshots.py`, 38 images) gain a web mode
-   (Playwright) that shoots the same recipe at the same size in cells, on the same fixture data and seed. A side-by-side
-   page puts each Textual shot next to its web shot, and you sign each pair off. Font rendering may differ by pixels;
-   the cell layout, the words and the colours may not.
+1. **It looks the same.** The side-by-side page (`tests/web_side_by_side.py` writes
+   `.scratch/web-dom-client/parity.html`) puts each of the manual's Textual shots next to the browser's picture of the
+   same recipe at the same size in cells, and you sign each pair off. Pixels and fractions of a cell may differ; a
+   pane, a word, a colour, a glyph, a key or the focus may not. No cell parity: the structure and the words are DOM
+   tests in Chromium (`tests/test_web_client.py`, the `test_web_*` files).
 2. **It behaves the same.** Its tests run on the presenters (the same scenarios as today's `tui_fight` and
    `tui_editor` tests, at least as many per screen), and a Playwright smoke test per screen drives keys and clicks
    through the browser.
@@ -128,6 +132,7 @@ implementers at `-n 8` at most).
 | 6 | `web-editor-records` | The editor shell (tree, folders, generated forms, the JSON tab, the checks pane, New / Copy / Delete, saving), actions, sheets, creatures, objects, step lists | 2 |
 | 7a | `web-editor-maps` | Maps (painter, palette and legend panel, layer and level bars, legend dialog), tilesets; the kit and context the map side needs (`Map`'s `bindings` and `fit`, `Sized`, `scroll_to()`, `Input`'s options, an option's tooltip) | 3, 6 |
 | 7b | `web-editor-scenarios` | Scenarios (placer, entries, briefing, rating), tournaments, campaigns, worlds (placer, groups, NPCs, arcs), the map picker; the `Native` slot and the hooks removed; the editor's parity row closed  **Done (2026-11-04, PRs #129 and #130)**: every map-side kind an area of the editor presenter, `Native` and the hooks gone, `EditorApp` a shell, 131 tests on the harness (`docs/dev/testing.md`'s wave 7b table), `E` in the web DM view opening `editor --web`; benchmarks, new cell parity and the side-by-side page skipped (superseded by `web-dom-client`) | 7a |
+| 7c | `web-dom-client` | The course correction: protocol v2 (the component tree and its patches), a web component per kit kind built from real elements, the style subset as CSS in cell units, the harness without cells; the layout engine, the renderer and the cell-parity tests deleted. **Done (2026-11-04, PRs #131 and #132)**: the side-by-side page (`.scratch/web-dom-client/parity.html`) to sign off | 7b |
 | 8 | `v3-cutover` | The web becomes the default; the screenshots and the manual come from the web client; the Textual apps, the adapter and the `textual` dependency are deleted; `docs/dev/ui.md` becomes the web's, `test_layout.py`'s rules and CLAUDE.md are updated. Tag `v3.0` | all |
 
 ## Rules while it lasts
@@ -142,14 +147,14 @@ implementers at `-n 8` at most).
 
 | Screen | Presenter | Looks (signed off) | Tests on presenters | Browser smoke | Speed |
 |--------|-----------|--------------------|---------------------|---------------|-------|
-| start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
-| fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); the map picker, placement, sides, roster, keys screen, scenario picker and slot screen (part 4) | every screen's cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03); part 3's dialogs signed off (2026-11-03); part 4's pairs (16 to 23) signed off (2026-11-04) | yes: the tests on the harness, counted per screen (fight 375 to 366 + 13 tui, map picker 10 to 10 + 1, placement 12 to 12 + 1, scenario screens 14 to 12 + 3, free fight 4 to 6 + 1; docs/dev/testing.md) | yes (a turn, and the scenario screens to the fight, in Chromium) | see "Wave 4" |
-| campaign, party | the party picker, the campaign screen, a step (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page (.scratch/web-campaign-tournament/parity.html) signed off (2026-11-04) | yes (12 to 14 + 2 tui; docs/dev/testing.md) | yes (a campaign in Chromium) | see "Wave 5" |
-| tournament, match | the bracket, a match (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page signed off (2026-11-04) | yes (50 to 50 + 4 tui) | yes (a cup in Chromium) | see "Wave 5" |
-| world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | cells equal Textual's (test_world_parity: the world screen at three sizes, its dialogs, a peaceful place); the six world shots unchanged; the side-by-side page (.scratch/web-world/parity.html) signed off (2026-11-04) | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
-| DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | cells equal Textual's (the DM view, the menu, the form with its select open, the DM app with the party in a place); the side-by-side page signed off (2026-11-04) | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
-| editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5); the old record-half widgets deleted (part 6) | cells equal Textual's (test_editor_parity: the record half at three sizes, the katana, the attacker's overlay, the haymaker's figures); the side-by-side page signed off (2026-11-03, part 4's look); parts 5 and 6's pairs (.scratch/web-editor-records/parity.html, pairs 9 to 13) signed off (2026-11-04) | yes (part 6): the record half's tests on the harness (`tests/editor_harness.py`), per file `tui_editor` before to moved + kept: test_editor 84 to 36 + 48, test_editor_records 36 to 29 + 7, test_editor_folders 19 to 12 + 7, test_panel_keys_editor 17 to 10 + 7, test_editor_settings 11 to 9 + 2, area 3 to 3 + 0, attitudes 2 to 1 + 1, money 1 to 1 + 0, size 2 to 2 + 0, trade 2 to 2 + 0, and 5 adapter smoke tests (docs/dev/testing.md) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`: keys, clicks, a punctuation key, Export, the JSON) | see wave 6 |
-| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | maps and tilesets (wave 7a: the Textual editor draws them from the presenter too) | maps' and tilesets' cells equal Textual's (test_editor_maps_parity: Night Alley and the tileset at three sizes, eleven states cell for cell); the side-by-side page (.scratch/web-editor-maps/parity.html, pairs 1 to 10) signed off (2026-11-04); scenarios (7b part 1): cells equal Textual's native form (test_editor_maps_parity: Dogs and Wolves at three sizes, seven states and the difficulty cell for cell), the side-by-side page (.scratch/web-editor-scenarios/parity.html, pairs 1 to 7) to sign off (pending); tournaments, campaigns, worlds: wave 7b part 2 | maps and tilesets: yes, 76 moved, per file `tui_editor` before to moved + kept: test_editor 48 to 34 + 14, test_editor_records 7 to 2 + 5, test_panel_keys_editor 7 to 3 + 4, test_editor_settings 2 to 2 + 0, test_editor_levels 21 to 18 + 3, test_editor_rules 18 to 4 + 14, test_editor_tilesets 11 to 11 + 0, test_editor_rest 3 to 2 + 1, and 4 adapter smoke tests (docs/dev/testing.md); wave 7b's 119 still `tui_editor` | yes (the painter in Chromium: keys, a punctuation key, a click, ctrl+z; 7b part 1: the placer in Chromium, a drag, a comma typed, ctrl+z) | see "Wave 7a: part 2" and "Wave 7b: part 1" |
+| start menu | yes (wave 1) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
+| fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); the map picker, placement, sides, roster, keys screen, scenario picker and slot screen (part 4) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes: the tests on the harness, counted per screen (fight 375 to 366 + 13 tui, map picker 10 to 10 + 1, placement 12 to 12 + 1, scenario screens 14 to 12 + 3, free fight 4 to 6 + 1; docs/dev/testing.md) | yes (a turn, and the scenario screens to the fight, in Chromium) | see "Wave 4" |
+| campaign, party | the party picker, the campaign screen, a step (web-campaign-tournament) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes (12 to 14 + 2 tui; docs/dev/testing.md) | yes (a campaign in Chromium) | see "Wave 5" |
+| tournament, match | the bracket, a match (web-campaign-tournament) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes (50 to 50 + 4 tui) | yes (a cup in Chromium) | see "Wave 5" |
+| world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
+| DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
+| editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5); the old record-half widgets deleted (part 6) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | yes (part 6): the record half's tests on the harness (`tests/editor_harness.py`), per file `tui_editor` before to moved + kept: test_editor 84 to 36 + 48, test_editor_records 36 to 29 + 7, test_editor_folders 19 to 12 + 7, test_panel_keys_editor 17 to 10 + 7, test_editor_settings 11 to 9 + 2, area 3 to 3 + 0, attitudes 2 to 1 + 1, money 1 to 1 + 0, size 2 to 2 + 0, trade 2 to 2 + 0, and 5 adapter smoke tests (docs/dev/testing.md) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`: keys, clicks, a punctuation key, Export, the JSON) | see wave 6 |
+| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | maps and tilesets (wave 7a: the Textual editor draws them from the presenter too) | to sign off on the DOM page (`.scratch/web-dom-client/parity.html`; the cell parity it had went with the renderer) | maps and tilesets: yes, 76 moved, per file `tui_editor` before to moved + kept: test_editor 48 to 34 + 14, test_editor_records 7 to 2 + 5, test_panel_keys_editor 7 to 3 + 4, test_editor_settings 2 to 2 + 0, test_editor_levels 21 to 18 + 3, test_editor_rules 18 to 4 + 14, test_editor_tilesets 11 to 11 + 0, test_editor_rest 3 to 2 + 1, and 4 adapter smoke tests (docs/dev/testing.md); wave 7b's 119 still `tui_editor` | yes (the painter in Chromium: keys, a punctuation key, a click, ctrl+z; 7b part 1: the placer in Chromium, a drag, a comma typed, ctrl+z) | see "Wave 7a: part 2" and "Wave 7b: part 1" |
 
 ## Risks
 
