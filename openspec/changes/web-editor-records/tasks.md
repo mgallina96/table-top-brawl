@@ -132,4 +132,4 @@
   `EditorApp` a shell, the hooks the map-side forms use), `docs/dev/web.md` (code regions, CodeMirror, what bit),
   `docs/dev/testing.md` (the editor's tests on the harness, the tree helpers by id); the roadmap's wave 6 row and the
   "editor: records" row of the parity table
-- [ ] 7.6 `uv run ruff format . && uv run ruff check --fix .`, then `uv run python tests/select.py --run`
+- [x] 7.6 `uv run ruff format . && uv run ruff check --fix .`, then `uv run python tests/select.py --run`
