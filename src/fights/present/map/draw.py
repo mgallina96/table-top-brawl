@@ -513,7 +513,10 @@ def _through(ctx: _Cells, below: tuple[int, int], sel: str) -> tuple[str, str]:
     c = ctx.at.get(below)
     content = _fighter_content(c, ctx.look) if c is not None else _ground_content(below, ctx.spots)
     if not sel and below in ctx.flash:
-        sel = f"on {ctx.flash[below]}"
+        flash = ctx.flash[below]
+        if isinstance(flash, tuple):  # a fading flash (a hit seen from the level above): its colour now
+            flash = _faded(ctx, below, *flash)
+        sel = f"on {flash}"
     return draw_cell(
         ctx.grid,
         below,

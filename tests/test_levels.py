@@ -1103,6 +1103,18 @@ class TestOneLevel:
         lines, text, _ = drawn(g, [b], 0)
         assert lines[2][8:10] == "Bo" and "dim" not in style_at(text, 10, 4, 2)
 
+    def test_a_fading_hit_seen_through_the_gap(self, g):
+        """A hit's fading flash, (colour, share), on someone seen from the level above is drawn as its colour now
+        (the raw pair in the style broke the browser's motion: the turn jumped to its end).
+        """
+        from rich.style import Style
+
+        b = char_at("Bo", (4, 2))
+        frame = MV.Frame(0.1, {}, flash={(4, 2): (MV.HIT_BG, 0.5)})
+        _, text, _ = drawn(g, [b], 1, frame=frame)
+        style = style_at(text, 10, 4, 2)
+        assert "(" not in style and Style.parse(style).bgcolor is not None
+
     def test_a_ceiling_over_the_bar_floor(self, g):
         assert MV.under_ceiling((2, 2), g) and not MV.under_ceiling((5, 2), g)  # the mezzanine's floor, its gap
         assert not MV.under_ceiling(up(g, 2, 2), g)  # nothing above the top level
