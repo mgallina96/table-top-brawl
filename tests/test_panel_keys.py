@@ -126,6 +126,8 @@ ONE_PANEL = {
     "ConfirmPresenter": "buttons only (the editor presenter's ConfirmScreen)",
     "FolderPickPresenter": "one list (the editor presenter's FolderPickScreen: Move's folders)",
     "LegendDetailScreen": "one scroll area, the effects",
+    "LegendDetail": "one scroll area, the effects (the presenter's LegendDetailScreen)",
+    "NewMapPresenter": "a dialog of controls (the presenter's NewMapScreen)",
     "PickScreen": "one list",
     "DimPickScreen": "one list",
     "FolderPickScreen": "one list",
