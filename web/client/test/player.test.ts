@@ -79,6 +79,23 @@ describe("the motion player", () => {
     d.frame(16); // the display frame scheduled before does nothing now
     expect(painted.length).toBe(3);
   });
+
+  it("counts finish() after the last frame as the motion's end (the server's patch came a little early)", () => {
+    const d = display();
+    const ends: number[] = [];
+    const p = new Player(() => {}, d.schedule, (now) => ends.push(now));
+    p.play(frames, []);
+    d.frame(0);
+    d.frame(60); // both frames painted, the last waiting out its ms
+    expect(ends.length).toBe(2);
+    p.finish();
+    expect(ends.length).toBe(3);
+    const cut = new Player(() => {}, d.schedule, (now) => ends.push(now));
+    cut.play(frames, []);
+    d.frame(100); // the first frame only: finished early, a cut, not an end
+    cut.finish();
+    expect(ends.length).toBe(4);
+  });
 });
 
 describe("the mouse's modifiers", () => {

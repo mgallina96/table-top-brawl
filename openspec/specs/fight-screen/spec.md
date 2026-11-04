@@ -1366,12 +1366,19 @@ it), show for each resolved turn a short label next to the actor naming the acti
 pure move or a wait) and a label over the target with the first that applies of "dead", "down!", "out cold", the one
 condition the turn gave them, "crit!", "hit", "miss", plus "trap!" on each cell whose trap sprang; labels SHALL never
 cover the actor's or the target's own cell, SHALL show while the turn animates and `CALLOUT_HOLD` after (or until the
-next turn or a key), and SHALL carry no numbers. Dry runs SHALL show none.
+next turn or a key), and SHALL carry no numbers. While the turn animates, the actor's and the target's labels SHALL
+follow them where each frame draws them (a move before or after the action), ending where they ended. Dry runs SHALL
+show none.
 
 #### Scenario: A jab that lands
 
 - **WHEN** Aida lands a jab on Dario
 - **THEN** "jab" appears next to Aida and "hit" over Dario, then both go after the hold
+
+#### Scenario: The labels follow the fighters
+
+- **WHEN** Aida steps three cells and then jabs
+- **THEN** "jab" is next to Aida on every frame of her steps, not waiting at the cell she ends on
 
 #### Scenario: A miss
 

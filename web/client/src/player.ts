@@ -41,6 +41,9 @@ export class Player {
   finish(): void {
     if (!this.running) return;
     this.running = false;
+    // every frame painted, the last one only waiting out its ms: the motion's natural end, reached a little early
+    // (the server's patch at its end came before this display's clock got there)
+    if (this.next >= this.frames.length && this.next > 0) this.onFrame(performance.now());
     for (; this.next < this.frames.length; this.next++) this.paint(this.frames[this.next].cells);
     this.paint(this.after);
     this.frames = [];

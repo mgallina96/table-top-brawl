@@ -143,9 +143,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   move, leave and the wheel (with shift, ctrl, alt); the host turns it into a map cell as `MapView.cell_at()` does, so
   the presenters get the map events they got before.
 - **`play`: the client plays, the server keeps the clock.** A map's new motion goes as one `play` (each frame the
-  cells it changes from the one before, its ms; `after` the cells after the last) before the patch, and its cells
-  are taken out of that patch. A key or a press ends every motion first; the next patch then holds every cell the
-  frames touched (the client may still show one). The client (`player.ts`) paints a frame at the first display frame
+  cells it changes from the one before, its ms; `after` empty) before the patch, and its cells are taken out of that
+  patch. The client keeps the last frame until the patch the motion's end brings: the cells drawn when the motion
+  started still hold the turn just played's selection, and painted at the end they showed it again for a moment
+  before the next turn's. The tree held for the client takes the last frame's cells, so that patch holds every cell
+  that differs. A key or a press ends every motion first; the next patch then holds every cell the frames touched. The client (`player.ts`) paints a frame at the first display frame
   after its predecessor's ms, and on any message touching that map paints the rest at once.
 - **The replay viewer's map** (`Replay`, `MAP_ID`): `m` focuses it, Esc gives the focus back; a step forward's frames
   keep the shading the entry before showed (`frame_shade`).
@@ -155,7 +157,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
 - **The context on asyncio.** `WebContext` is the host's side of `Context`: the stack with results, `exit`, toasts
   (`TOAST_TIMEOUT`), the message line, timers (loop.call_later), workers (loop.run_in_executor, the result posted
   back as `WorkerDone` on the loop), the keys screen, `copy` and `scroll` before the next frame. What a timer, a
-  worker or a toast going changes reaches the tab through `Session.send`.
+  worker or a toast going changes reaches the tab through `Session.send`. A frame due within `WORKER_GRACE` of a
+  worker's start waits for it while it runs (`Session.changed()`): an AI pick in a few milliseconds goes out with the
+  turn's start as one update, not a frame of "choosing" for one display frame; a slower one shows it after the grace.
+  Answers to the tab's own messages are never held.
 - **Keys go through the harness's code**: `keys.route()`, `behave`, `focus`. A printable character with no field
   holding the browser's focus comes as `text`: into the server's focused field (the version raised: the client
   didn't type it), else as its key name.

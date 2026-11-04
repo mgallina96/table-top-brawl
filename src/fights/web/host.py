@@ -50,6 +50,7 @@ MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "leave"})
+WORKER_GRACE = 0.15  # seconds a frame waits for a worker just started (a quick AI pick: one update, not two)
 
 
 @dataclass
@@ -201,6 +202,9 @@ class Session:
         self.hub: object | None = None  # the server's ChronicleWatch (fights.web.watch): told after each event
         self.tabs = 0  # the tabs connected to the session now
         self.workers: dict[tuple[int, str], int] = {}  # each presenter's worker generations, by name
+        self.running: set[asyncio.Future] = set()  # the workers on the pool now
+        self.fresh_until = 0.0  # the loop's time until which a frame waits for them (WORKER_GRACE after a start)
+        self.hold: asyncio.TimerHandle | None = None  # a frame held for a worker: sent when it lands, or at this
         self.push(program.first(), None, None)
 
     @staticmethod
@@ -340,8 +344,11 @@ class Session:
             presenter.handle(EV.WorkerDone(name, result, error))
             return None
         future = loop.run_in_executor(self.pool, fn)
+        self.running.add(future)
+        self.fresh_until = loop.time() + WORKER_GRACE
 
         def done(f: asyncio.Future) -> None:
+            self.running.discard(f)
             error = f.exception()
             presenter.handle(EV.WorkerDone(name, None if error else f.result(), error))
             self.changed()
@@ -377,7 +384,25 @@ class Session:
                 frame.presenter.handle(EV.Attached(on=on))
 
     def changed(self) -> None:
-        """Something changed with no message from the tab: what to draw goes out (when a tab is connected)."""
+        """Something changed with no message from the tab: what to draw goes out (when a tab is connected).
+
+        Within WORKER_GRACE of a worker's start, while it runs, the frame waits for it: a quick result (an AI pick
+        in a few milliseconds) goes out with it as one update, not a frame of the state between for a moment.
+        """
+        if self.send is None:
+            return
+        loop = self.running_loop()
+        if loop is not None and self.running and (wait := self.fresh_until - loop.time()) > 0:
+            if self.hold is None:
+                self.hold = loop.call_later(wait, self.flush)
+            return
+        self.flush()
+
+    def flush(self) -> None:
+        """The frame (and the plays before it) to the tab now; one held for a worker goes with it."""
+        if self.hold is not None:
+            self.hold.cancel()
+            self.hold = None
         if self.send is not None:
             main = self.frame()
             for play in self.take_plays():
@@ -657,8 +682,12 @@ class Session:
         """A map's new motion as a `play` (its cells taken out of the patch); a motion cut short: its cells again.
 
         The frames' cells are the ones each frame changes from the one before (the first from the cells the client
-        holds); `after` the cells that differ from the last frame. A motion cut short (a key, a press) leaves the
-        client maybe on a frame: the next patch holds every cell its frames touched.
+        holds); `after` is empty: the client keeps the last frame until the next patch, which the motion's end always
+        brings (MotionDone, the turn going on). The cells drawn now are what the turn left with the selection it was
+        played with: painted at the frames' end they showed the turn just played again for a moment, before the
+        next one's. The tree held for the client takes the last frame's cells, so that patch holds every cell that
+        differs. A motion cut short (a key, a press) leaves the client on the last frame too (it paints what was
+        left at once): the next patch holds every cell its frames touched.
         """
         comps = {c.id: c for c in K.walk(self.presenter.view()) if isinstance(c, K.Map) and c.id}
         held = {n["id"]: n for n in T.walk(old)} if old is not None else {}
@@ -673,9 +702,8 @@ class Session:
                 for ms, cells in frames:
                     out.append({"ms": ms, "cells": T.grid_diff(before, cells)})
                     before = cells
-                self.plays.append(
-                    {"type": "play", "id": cid, "frames": out, "after": T.grid_diff(before, node["cells"])}
-                )
+                self.plays.append({"type": "play", "id": cid, "frames": out, "after": []})
+                node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
                 self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
                 ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]
             elif not motion and (touched := self.played.pop(cid, None)) and self.cut_short and ops is not None:

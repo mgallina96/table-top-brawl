@@ -304,6 +304,26 @@ class TestDrawing:
         g = R.default_grid()
         assert M.map_text(g, [a, b], callouts=[]) == M.map_text(g, [a, b])
 
+    def test_the_callouts_follow_the_fighters(self, make_char, ground):
+        """The actor's callout is anchored where each frame draws the actor (a step before the jab: not at the cell
+        they end on from the first frame); the held ones (no frame) where they ended."""
+        a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
+        before = R.copy_fighters([a, b])
+        ev = rec(
+            a.session.resolve(
+                R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(5, 4)),
+                ScriptedDice({"attack": 6, "defense": 4, "damage": 1}),
+            )
+        )
+        anim = M.build_animation(ev.out, before, [a, b], R.default_grid())
+        specs = specs_of(ev, [a, b])
+        M.callout_frames(anim, specs, ev.out.actor, ev.out.target)
+        actor = R.fid(a)
+        anchors = [next(s[1] for s in f.calls if s[0] == "actor") for f in anim]
+        assert anchors == [tuple(f.fighters[actor]) for f in anim]
+        assert anchors[0] != (5, 4)  # not at the cell they end on from the first frame
+        assert anchors[-1] == (5, 4) == next(s[1] for s in specs if s[0] == "actor")
+
     def test_timed_with_the_frames(self, make_char, ground):
         a, b = put([make_char("Aida"), make_char("Dario")], [(2, 4), (6, 4)])
         before = R.copy_fighters([a, b])

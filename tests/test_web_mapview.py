@@ -128,6 +128,26 @@ def test_a_step_east(data, loop):
     assert not s.presenter.maps[MAP].playing
 
 
+def test_the_last_frame_stays_until_the_next_patch(data, loop):
+    """A `play` has no after-cells: the client keeps the last frame (the cells drawn when it started held the turn
+    just played's selection, a frame of it again before the next turn's); the patch the motion's end brings holds
+    every cell that differs from the last frame, so the client's map ends as the server's."""
+    s = session(data, loop, 1)
+    held = [list(row) for row in node(s.view_message()["screens"][-1]["root"], MAP)["cells"]]
+    key(s, "right")
+    [play] = s.take_plays()
+    assert play["after"] == []
+    for f in play["frames"]:  # the client paints the frames
+        for x, y, *cell in f["cells"]:
+            held[y][x] = cell
+    wait(loop, 2 * MD.MOVE_STEP + 0.05)  # MotionDone on the session's clock
+    patch = s.frame()
+    for op in ops_of(patch, MAP):
+        for x, y, *cell in op.get("cells", ()):
+            held[y][x] = cell
+    assert held == node(s.view_message()["screens"][-1]["root"], MAP)["cells"]
+
+
 def test_a_key_cuts_it_short(data, loop):
     """Scenario "A key cuts it short": a key during the frames: MotionDone first, and the next patch holds the
     after-cells (every cell the frames touched)."""

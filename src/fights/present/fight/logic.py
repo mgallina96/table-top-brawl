@@ -1509,7 +1509,7 @@ class FightLogic:
             if calls:
                 self.board.map_view().hold_callouts(calls)
             return self.after_turn(ev, actor)
-        callout_frames(anim, calls)
+        callout_frames(anim, calls, ev.actor, ev.target)
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
         self.then, self.then_mode, self.aim = None, False, None
         self.refresh_status()

@@ -11,6 +11,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -612,3 +613,57 @@ def test_the_bundle_is_asked_again_on_every_load():
     got = client.get("/assets/index.js")
     assert got.status_code == 200  # noqa: PLR2004  HTTP OK
     assert got.headers["cache-control"] == "no-cache"
+
+
+class Thinker(Presenter):
+    """On a timer: "thinking", a worker that sleeps `slow` seconds, then "picked" (an AI turn's start, in small)."""
+
+    BINDINGS = (KY.Binding("t", "turn", "Turn"),)
+
+    def __init__(self, slow: float) -> None:
+        super().__init__()
+        self.slow = slow
+        self.text = "idle"
+
+    def view(self) -> K.Root:
+        return K.Root(K.Header(), K.Static(self.text, id="said"), K.Footer())
+
+    def action_turn(self) -> None:
+        self.ctx.set_timer(0.01, "turn")
+
+    def handle(self, event) -> bool:
+        if isinstance(event, EV.Timer) and event.name == "turn":
+            self.text = "thinking"
+            self.ctx.run_worker(self.pick, "pick")
+            return True
+        if isinstance(event, EV.WorkerDone):
+            self.text = str(event.result)
+            return True
+        return super().handle(event)
+
+    def pick(self) -> str:
+        """The worker: `slow` seconds of thought, then the pick."""
+        time.sleep(self.slow)
+        return "picked"
+
+
+def said(sent: list) -> list:
+    """The texts the patches sent gave the static `said`, in order."""
+    return [op["f"]["text"][0][0][0] for msg in sent if msg["type"] == "patch" for op in ops_of(msg, "said")]
+
+
+@pytest.mark.parametrize(("slow", "shown"), [(0.0, ["picked"]), (0.4, ["thinking", "picked"])])
+def test_a_quick_worker_is_one_update(slow, shown):
+    """A frame due while a worker just started waits up to WORKER_GRACE for it: a quick result goes out with it as one
+    update (no frame of the state between for a moment); a slow one shows the state between after the grace."""
+
+    async def go():
+        s = H.Session(One(Thinker(slow)), SIZE)
+        sent = []
+        s.send = sent.append
+        s.frame()
+        s.handle({"type": "key", "key": "t"})
+        await asyncio.sleep(slow + H.WORKER_GRACE + 0.3)
+        return sent
+
+    assert said(asyncio.run(go())) == shown

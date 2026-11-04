@@ -143,8 +143,9 @@ tooltip.
 
 When a presenter starts a motion on its map, the host SHALL send one `play` message holding the map region, its
 frames (each the cells it changes from the frame before and its duration in milliseconds, from `build_animation()`'s
-frames drawn as `map_text(frame=...)` draws them) and the cells to show after the last frame; the client SHALL paint
-the frames on the display's frames, each from the time the one before ran out, then the after-cells. The server SHALL
+frames drawn as `map_text(frame=...)` draws them) and no cells to show after the last frame; the client SHALL paint
+the frames on the display's frames, each from the time the one before ran out, and keep the last one until the next
+patch, which SHALL hold every cell that differs from it. The server SHALL
 end the motion when the frames' total time has passed on the session's clock, then give the presenter `MotionDone`. A
 key or a mouse press during a motion SHALL end it at once, before the input is answered, and the client SHALL drop
 the frames it had left. The turn's callouts SHALL then be held for `CALLOUT_HOLD` seconds and cleared, or cleared by
@@ -160,6 +161,12 @@ the next key or mouse press.
 
 - **WHEN** a key is pressed while a motion's frames are playing
 - **THEN** the presenter gets `MotionDone` before the key, and the next patch holds the after-cells
+
+#### Scenario: The last frame stays until the next patch
+
+- **WHEN** a motion's frames have all been painted
+- **THEN** the client shows the last frame until the patch the motion's end brings, and with that patch its map is
+  the server's, cell for cell
 
 #### Scenario: A played turn on the fight screen
 

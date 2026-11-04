@@ -50,13 +50,20 @@ menu SHALL say that it isn't in the web version yet.
 The web host SHALL run one `Program` per session and give its presenters the whole context: push and pop with
 results, exit (the tab shows that the program ended), notify, the message line, timers on the server's event loop,
 workers on threads whose results come back as events on the session, and the keys screen. Keys SHALL go through
-`fights.present`'s router, focus and behaviours, the same code the harness runs. A session SHALL be kept by its id
+`fights.present`'s router, focus and behaviours, the same code the harness runs. A frame due on its own (a timer, a
+worker, a toast) within `WORKER_GRACE` of a worker's start SHALL wait for that worker while it runs, so a quick result
+goes out with it as one update. A session SHALL be kept by its id
 while the server runs, and a tab reconnecting with that id SHALL get the session as it was.
 
 #### Scenario: A worker's result
 
 - **WHEN** a presenter on the web host runs a worker that returns 7
 - **THEN** a `WorkerDone` event with 7 reaches that presenter on the session, and the screen is drawn again
+
+#### Scenario: A quick worker is one update
+
+- **WHEN** a timer starts a worker and changes the screen, and the worker returns at once (or after 0.4 s)
+- **THEN** the tab gets one update with the worker's result (or the timer's change after the grace, then the result)
 
 #### Scenario: Back where it was
 

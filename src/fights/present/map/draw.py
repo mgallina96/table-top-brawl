@@ -1595,12 +1595,16 @@ def callout_cells(calls: Iterable[Callout]) -> dict:
     return out
 
 
-def callout_frames(anim: list[Frame], specs: Sequence[tuple]) -> None:
+def callout_frames(
+    anim: list[Frame], specs: Sequence[tuple], actor: str | None = None, target: str | None = None
+) -> None:
     """Time the callouts (callout_specs()) with an Animation, in place.
 
     Time the callouts (callout_specs()) with an Animation, in place: the actor's from the first frame, the target's from
     the hit's flash (a miss: the last frame), a fall's from the landing's flash, the traps' from their flash (the last
-    frame); each frame gets the specs it shows as `calls`.
+    frame); each frame gets the specs it shows as `calls`. The actor's and the target's (their ids `actor`, `target`)
+    follow them through the frames: anchored where the frame draws them, not where they end the turn (a move after
+    the action would show the actor's name at its end before they walk there).
     """
     if not anim:
         return
@@ -1608,8 +1612,14 @@ def callout_frames(anim: list[Frame], specs: Sequence[tuple]) -> None:
     hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), last)
     fall = next((i for i, f in enumerate(anim) if FALL_BG in f.flash.values()), last)
     start = {"actor": 0, "target": hit, "fall": fall, "trap": last}
+    who = {"actor": actor, "target": target}
     for i, f in enumerate(anim):
-        anim[i] = f._replace(calls=tuple(s for s in specs if start[s[0]] <= i))
+
+        def placed(s: tuple, f: Frame = f) -> tuple:
+            fid = who.get(s[0])
+            return (s[0], tuple(f.fighters[fid]), *s[2:]) if fid is not None and fid in f.fighters else s
+
+        anim[i] = f._replace(calls=tuple(placed(s) for s in specs if start[s[0]] <= i))
 
 
 MARGIN = 2  # the cursor keeps this many cells between itself and the window's edges (while the map allows)
