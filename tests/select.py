@@ -81,6 +81,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_ticks.py", frozenset({FIGHT})),
     ("tests/test_tournament_screens.py", frozenset({FIGHT})),
     ("tests/test_campaign_screens.py", frozenset({FIGHT})),
+    ("tests/test_campaign_tournament_parity.py", frozenset({FIGHT})),  # the runs' cells against Textual's
+    ("tests/loop_scripts.py", frozenset({FIGHT})),  # the runs' flows on the harness, the world's Textual loop
     ("tests/test_world_screens.py", frozenset({FIGHT})),
     ("tests/test_rest_screens.py", frozenset({FIGHT})),
     ("tests/test_peace_screens.py", frozenset({FIGHT})),
