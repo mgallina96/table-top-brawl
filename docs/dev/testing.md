@@ -17,8 +17,10 @@ What each test file covers is in its docstring.
   nothing; `tests/test_select.py` checks it). A new module under `src/` needs a rule if it should not trigger both.
 - **The budget** (the user, 2026-11-04): a change's selection finishes in five minutes of wall clock on the
   development machine (`BUDGET_S` in `tests/select.py`); the whole suite stays near ten minutes however big the
-  project grows, since a slower loop costs more than the bugs it catches. `--run` prints the 15 slowest tests and the
-  time against the budget, and exits 3 when the tests passed over it. Over budget, in this order: select better (a
+  project grows, since a slower loop costs more than the bugs it catches. A slow run is a failed run: `--run` passes
+  `--session-timeout=300` (pytest stops between tests and still prints the 15 slowest), kills pytest with its xdist
+  workers 30 s later if a test is still running (`taskkill /T` on Windows, the process group elsewhere), and exits 3
+  for any run past the budget. Over budget, in this order: select better (a
   path that pulls in a whole UI group it can't affect gets a narrower rule), then make the slow tests cheaper: the
   presenter harness instead of a Textual app, one shared setup (a module-scoped fixture, a fight folder copied rather
   than played to its state) instead of one per test, a parametrised table instead of a test per case, the property

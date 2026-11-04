@@ -9,9 +9,10 @@ The core is every test that is neither `tui_editor`, `tui_fight` nor `slow` (the
 selection never includes `slow`: only the full runs do (`pytest --full`, no `-m`: nightly, on dispatch, and on a PR
 labelled `full-tests`). The rules are one table, RULES, checked by tests/test_select.py.
 
-The budget: a change's selection runs in BUDGET_S (five minutes) of wall clock on this machine. `--run` times it,
-prints the slowest tests (`--durations`), and fails a run that passed but took longer (exit OVER_BUDGET): select
-better (RULES) or make the tests faster, don't raise the budget.
+The budget: a change's selection runs in BUDGET_S (five minutes) of wall clock on this machine, and a run that
+doesn't fit fails like a failing test. `--run` gives pytest `--session-timeout` (it stops between tests at the budget
+and still prints the slowest, `--durations`), kills the whole process tree GRACE_S later if a test is still running,
+and exits OVER_BUDGET for any run past the budget: select better (RULES) or make the tests faster, don't raise it.
 """
 
 import os
@@ -36,6 +37,7 @@ elif __name__ == "__main__":  # a script: keep tests/ off the path before anythi
     sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
 
 import argparse
+import signal
 import shlex
 import subprocess
 import time
@@ -48,7 +50,8 @@ BOTH = frozenset(GROUPS)
 CORE = "not tui_editor and not tui_fight and not slow"
 RUNNER = ["-n", "auto", "--dist", "worksteal"]
 BUDGET_S = 300  # a change's selection, wall clock (the project rule: five minutes, whatever the project's size)
-OVER_BUDGET = 3  # the exit status of a run that passed but took longer than BUDGET_S
+OVER_BUDGET = 3  # the exit status of a run stopped by, or finished past, BUDGET_S
+GRACE_S = 30  # after pytest's own stop at the budget, how long a test still running gets before the tree is killed
 DURATIONS = "--durations=15"  # the slowest tests, printed by every --run
 
 # (glob, groups): every rule a path matches adds its groups. Globs are fnmatch on POSIX paths from the project root
@@ -235,21 +238,37 @@ def main(argv: list[str] | None = None) -> int:
     if not args.run:
         return 0
     start = time.monotonic()
-    status = subprocess.call([sys.executable, "-m", "pytest", *cmd, DURATIONS])
+    status = run_pytest([*cmd, DURATIONS, f"--session-timeout={BUDGET_S}"], BUDGET_S + GRACE_S)
     return budget(status, time.monotonic() - start)
 
 
+def run_pytest(args: list[str], limit: float) -> int:
+    """Run pytest with `args`; past `limit` seconds kill it with its workers. Its status, or OVER_BUDGET if killed."""
+    posix = os.name == "posix"
+    proc = subprocess.Popen([sys.executable, "-m", "pytest", *args], start_new_session=posix)  # noqa: S603  our own pytest
+    try:
+        return proc.wait(timeout=limit)
+    except subprocess.TimeoutExpired:
+        print(f"test budget: killed after {limit:.0f} s (a test was still running past the budget)", flush=True)
+        if posix:
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:  # the xdist workers are the process's children: taskkill takes the tree
+            subprocess.call(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=subprocess.DEVNULL)  # noqa: S603, S607  Windows' own tool
+        proc.wait()
+        return OVER_BUDGET
+
+
 def budget(status: int, seconds: float) -> int:
-    """Say how the run's wall clock compares with BUDGET_S; a passed run over it gives OVER_BUDGET."""
+    """Say how the run's wall clock compares with BUDGET_S; any run past it gives OVER_BUDGET, like a failure."""
     minutes = f"{seconds / 60:.1f} min"
     if seconds <= BUDGET_S:
         print(f"test budget: {minutes} of {BUDGET_S // 60} min")
         return status
     print(
-        f"test budget EXCEEDED: {minutes}, over the {BUDGET_S // 60} min budget. Select better (RULES in"
-        " tests/select.py) or make the slowest tests above faster; don't raise the budget."
+        f"test budget EXCEEDED: {minutes}, over the {BUDGET_S // 60} min budget; the run counts as failed. Select"
+        " better (RULES in tests/select.py) or make the slowest tests above faster; don't raise the budget."
     )
-    return OVER_BUDGET if status == 0 else status
+    return OVER_BUDGET
 
 
 if __name__ == "__main__":

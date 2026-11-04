@@ -108,6 +108,6 @@
 - [ ] 6.6 `docs/manual/`: the browser lines that speak of the web version's look; `uv run python
   docs/manual/generate.py`; no screenshot changes (the manual's pictures stay Textual's until the cut-over)
 - [ ] 6.7 `uv run ruff format . && uv run ruff check --fix .`, then `uv run python tests/select.py --run`
-- [ ] 6.8 The test budget: the final selection within five minutes (`tests/select.py --run` exits 0, not 3); if not,
+- [ ] 6.8 The test budget: the final selection within five minutes (`tests/select.py --run` not stopped by the budget, exit 0); if not,
   narrow `RULES` for the deleted cell machinery and speed up the slowest tests it prints (`docs/dev/testing.md`, "The
   budget"); the final run's time in the report

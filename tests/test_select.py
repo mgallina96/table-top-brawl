@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -179,18 +181,29 @@ def test_the_command_line(tmp_path, monkeypatch, capsys):
 
 def test_run_hands_the_selection_to_pytest(monkeypatch):
     calls = []
-    monkeypatch.setattr(S.subprocess, "call", lambda cmd: calls.append(cmd) or 0)
+    monkeypatch.setattr(S, "run_pytest", lambda args, limit: calls.append((args, limit)) or 0)
     assert S.main(["--paths", "docs/a.md", "--run", "--full", "-x"]) == 0
-    assert calls == [[sys.executable, "-m", "pytest", "-n", "auto", "--dist", "worksteal", "-m", CORE, "--full", "-x",
-                      "--durations=15"]]
+    assert calls == [(["-n", "auto", "--dist", "worksteal", "-m", CORE, "--full", "-x", "--durations=15",
+                       "--session-timeout=300"], 330)]
 
 
 def test_a_run_over_the_budget_fails(capsys):
     assert S.budget(0, 120) == 0
     assert "2.0 min of 5 min" in capsys.readouterr().out
+    assert S.budget(1, 120) == 1  # a failed run within the budget keeps its own status
     assert S.budget(0, S.BUDGET_S + 1) == S.OVER_BUDGET
     assert "EXCEEDED" in capsys.readouterr().out
-    assert S.budget(1, S.BUDGET_S + 1) == 1  # a failed run keeps its own status
+    assert S.budget(2, S.BUDGET_S + 1) == S.OVER_BUDGET  # stopped by the session timeout: over budget, as a failure
+
+
+def test_a_run_past_the_limit_is_killed(tmp_path):
+    """The hard stop: a pytest still running at the limit is killed with its workers, and the run is over budget."""
+    slow = tmp_path / "test_slow.py"
+    slow.write_text("import time\n\n\ndef test_slow():\n    time.sleep(60)\n")
+    start = time.monotonic()
+    args = [str(slow), "-p", "no:cacheprovider", "-n", "2", "--rootdir", str(tmp_path), "-c", os.devnull, "-q"]
+    assert S.run_pytest(args, 8) == S.OVER_BUDGET
+    assert time.monotonic() - start < 30
 
 
 def test_the_script_runs_and_keeps_the_real_select():

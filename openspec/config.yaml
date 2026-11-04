@@ -32,8 +32,8 @@ context: |
     data/ (paths.SHIPPED), and only for validity: loads, lint errors, the skill mirror, actions usable, smoke fights.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
-  - The test budget: a change's selection (`tests/select.py --run`) finishes in five minutes of wall clock (over it,
-    the run exits 3 even when green and the change isn't done); the whole suite stays near ten minutes whatever the
+  - The test budget: a change's selection (`tests/select.py --run`) finishes in five minutes of wall clock (it is
+    stopped at the budget and counts as failed, exit 3: a slow suite is a failing one); the whole suite stays near ten minutes whatever the
     project's size. Over budget, select better (RULES in tests/select.py) or make the slowest tests faster or smarter
     (cheaper fixtures, the harness instead of an app, fewer redundant cases); never raise BUDGET_S. A change that adds
     tests pays for their time inside the budget.
