@@ -10,7 +10,8 @@ const STRIKE = 8;
 
 // The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
 // alpha), drawn exactly to the device pixels as Windows Terminal's builtin glyphs draw them: the font's own don't
-// fill the line (a line is taller than the font), so a sofa's `▄▄` showed a seam between cells and rows.
+// fill the line (a line is taller than the font), so a sofa's `▄▄` showed a seam between cells and rows. The shades
+// (░▒▓) stay the font's: their dotted pattern is the look (a window's `░░`), as the terminal shows it.
 type Rect = [number, number, number, number, number];
 const UL: Rect = [0, 0, 0.5, 0.5, 1];
 const UR: Rect = [0.5, 0, 1, 0.5, 1];
@@ -20,9 +21,6 @@ export const BLOCKS: Record<string, Rect[]> = {
   "▀": [[0, 0, 1, 0.5, 1]],
   "█": [[0, 0, 1, 1, 1]],
   "▐": [[0.5, 0, 1, 1, 1]],
-  "░": [[0, 0, 1, 1, 0.25]],
-  "▒": [[0, 0, 1, 1, 0.5]],
-  "▓": [[0, 0, 1, 1, 0.75]],
   "▔": [[0, 0, 1, 1 / 8, 1]],
   "▕": [[7 / 8, 0, 1, 1, 1]],
   "▖": [LL],

@@ -34,11 +34,13 @@ describe("the cell grid", () => {
 });
 
 describe("block elements as rectangles (no seam between cells or rows)", () => {
-  it("the table: halves, eighths, shades, quadrants", () => {
+  it("the table: halves, eighths, quadrants; the shades left to the font (their dots)", () => {
     expect(BLOCKS["▄"]).toEqual([[0, 0.5, 1, 1, 1]]);
     expect(BLOCKS["▉"]).toEqual([[0, 0, 7 / 8, 1, 1]]);
     expect(BLOCKS["▏"]).toEqual([[0, 0, 1 / 8, 1, 1]]);
-    expect(BLOCKS["▒"]![0][4]).toBe(0.5);
+    expect(BLOCKS["░"]).toBeUndefined();
+    expect(BLOCKS["▒"]).toBeUndefined();
+    expect(BLOCKS["▓"]).toBeUndefined();
     expect(BLOCKS["▟"]!.length).toBe(3);
   });
   it("a sofa's ▄▄ fills the lower half of the cell edge to edge, to the line's bottom", () => {
