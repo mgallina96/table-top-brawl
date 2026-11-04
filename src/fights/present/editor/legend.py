@@ -116,7 +116,7 @@ class LegendDetail(Presenter):
         self.spent = str(e.get("spent_name", "") or "")
         self.light = "" if e.get("light") is None else str(e["light"])
         self.color = str(e.get("light_color", "") or "")
-        self.focused = "ld-add"
+        self.focused = "ld-effects"  # the first focusable (ModalScreen focuses it on mount)
 
     # ------------------------------------------------------------------ what it says
 
@@ -429,7 +429,7 @@ class LegendDetail(Presenter):
             row, key = hit
             if key == "del":
                 self.rows.remove(row)
-                self.focused = "ld-add"
+                self.focused = "ld-effects"  # the first focusable (ModalScreen focuses it on mount)
             elif key == "cadd":
                 row["conds"].append(CD.cond_row_parts(None, tuple(CONDITIONS)).values)
             elif key.startswith("c") and key.endswith("-del"):

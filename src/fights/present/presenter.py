@@ -100,6 +100,7 @@ class Presenter:
         self.maps: dict[str, MapState] = {}  # each map's state, by the id of its `kit.Map`
         self._focused: str | None = None
         self.field_selected: str | None = None  # the text field whose whole text is selected (Input's select_on_focus)
+        self.validated: set[str] = set()  # the fields Textual has run its validators on (changed, or left)
         self.highlighted: dict[str, int | None] = {}
         self.selected: dict[str, list[str]] = {}
         self.values: dict[str, str] = {}
@@ -125,6 +126,8 @@ class Presenter:
         if old == target:
             return
         self.field_selected = target  # a text field focused selects its text (Textual's select_on_focus)
+        if old is not None and hasattr(self, "validated"):
+            self.validated.add(old)  # a field left is validated (Input's validate_on blur)
         maps = getattr(self, "maps", {})
         if old in maps:
             maps[old].blur()
@@ -217,6 +220,7 @@ class Presenter:
                 self.on_pressed(event)
             case EV.Changed(target, value):
                 self.values[target] = value
+                self.validated.add(target)
                 if target == getattr(self, "field_selected", None):
                     self.field_selected = None  # typed over: the cursor at the end, nothing selected
                 self.on_changed(event)

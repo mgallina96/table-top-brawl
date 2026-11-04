@@ -491,6 +491,7 @@ class DrawState:
     selections: dict[str, tuple[tuple[int, int], tuple[int, int]]] = field(default_factory=dict)  # a log's, by id
     highlights: dict[str, int | None] = field(default_factory=dict)  # each open choice's overlay highlight, by id
     field_selected: str | None = None  # the text field whose whole text is selected
+    validated: frozenset[str] = frozenset()  # the fields Textual has validated (Presenter.validated)
     focus_path: set[int] | None = None  # the laid-out nodes holding the focus, by id() (draw() fills it)
     rules: dict[int, dict[str, str]] = field(default_factory=dict)  # each node's effective rules, once a draw
 
@@ -637,8 +638,11 @@ def effective_rules(node: L.Node, state: DrawState) -> dict[str, str]:  # noqa: 
                 rules["border"] = "tall $border"
             if isinstance(node.comp, K.Input) and node.comp.compact:
                 rules["border"] = "none"  # `border: none !important`
-        if isinstance(node.comp, K.Input) and not node.comp.valid:
-            invalid_rules(node.comp, rules, focus=focus)
+        comp = node.comp
+        if isinstance(comp, K.Input) and not (
+            comp.valid if comp.valid_range is not None or comp.id not in state.validated else comp.checks_out
+        ):
+            invalid_rules(comp, rules, focus=focus)
     if node.pane is not None and "pane" in node.pane.classes.split() and focus_within(node, state):
         rules["border"] = L.PANE_FOCUS_BORDER
     if node.pane is not None and node.comp is node.pane and node.pane.focus_style and focus_within(node, state):
@@ -1084,6 +1088,8 @@ def draw_button(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     if c.height <= 0:
         return
     label = f" {comp.label} "
+    if len(label) > c.width >= 2:  # too long: the label cut inside its padding (Button's own)
+        label = f" {comp.label[: c.width - 2]} "
     look = st.look
     _, vertical = content_align(st.rules, "center middle")
     y = c.y + {"top": 0, "bottom": c.height - 1}.get(vertical, (c.height - 1) // 2)
@@ -1752,5 +1758,6 @@ def draw_screen(
         selections=st.selections,
         highlights=dict(top.highlighted),
         field_selected=getattr(top, "field_selected", None),
+        validated=frozenset(getattr(top, "validated", ())),
     )
     return draw(layout, state), layout

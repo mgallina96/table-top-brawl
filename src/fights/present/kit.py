@@ -190,8 +190,10 @@ class Pane(Component):
 
     @property
     def is_list(self) -> bool:
-        """Whether the pane is drawn as its one list (or its one tree: the editor's `#tree` has its own border)."""
-        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree))
+        """Whether the pane is drawn as its one list (or its one tree or map, with a border of its own: the editor's
+        `#tree`, `#palette` and `#painter` carry their panel's title in it).
+        """  # noqa: D205  the summary runs over two lines
+        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree, Map))
 
     @property
     def focus_id(self) -> str | None:
@@ -459,6 +461,15 @@ class Input(Component):
     def valid(self) -> bool:
         """Whether the value passes the field's range (always, without one)."""
         return range_valid(self.value, self.valid_range)
+
+    @property
+    def checks_out(self) -> bool:
+        """Whether the value passes the validator Textual gives the field: its range's, or an integer field's own
+        Integer() (a number field without a range is checked once it was changed or left: `Presenter.validated`).
+        """  # noqa: D205  the summary runs over two lines
+        if self.valid_range is not None or self.type != INTEGER:
+            return self.valid
+        return range_valid(self.value, (-math.inf, math.inf))  # type: ignore[arg-type]
 
     @property
     def focusable(self) -> bool:

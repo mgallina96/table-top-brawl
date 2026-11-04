@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     from fights.present.editor.presenter import EditorPresenter
 
 PAINTER = "painter"
+MAP_PANEL = KY.Panel("painter|placer|wd-placer", "Map", "M")  # the presenter's EDITOR_PANELS rows
+GLYPHS_PANEL = KY.Panel("palette", "Glyphs", "g")
 PALETTE = "palette"
 TILESET = "dark"  # the drawing tileset (EditorApp's --tiles default on a dark theme)
 
@@ -66,7 +68,7 @@ BODY = {"height": "1fr"}
 PAINT_COL = {"width": "1fr", "height": "1fr"}
 LAYER_BAR = {"height": "1"}
 LAYER_BUTTON = {"min-width": "8", "margin": "0 1 0 0"}
-LAYER_LABEL = {"color": "$text-muted"}
+LAYER_LABEL = {"width": "auto", "color": "$text-muted"}
 LEVEL_BAR = {"height": "1"}
 LEVEL_BUTTON = {"min-width": "3", "margin": "0 1 0 0"}
 LEVEL_SHOWN = {"text-style": "bold reverse"}
@@ -87,6 +89,7 @@ LSELECT = {"width": "1fr"}
 LTICK = {"width": "1fr", "background": "transparent"}
 LBUTTON = {"min-width": "3", "margin": "0 1 0 0"}
 HIDE = {"display": "none"}
+MORE_WIDTH = {"width": "7"}  # Textual lays the button out at its first label, "more…", and keeps that width
 
 LAYER_TIPS = {
     LY.CELLS: "paint the map's cells (the legend)",
@@ -159,6 +162,7 @@ class MapArea:
         state = ed.add_map(PAINTER, PM.MapState())
         state.keep_cursor = True
         state.fitted = True
+        state.redraw = ed.touch  # a key the map answers itself changes the view (the cursor, the window, a level)
         self.rows: list = []
         self.tileset = drawing_tileset(ed.model)
 
@@ -400,7 +404,8 @@ class MapArea:
         comp = map_component(
             p, detail, overview, focused=focused, style=PAINTER_STYLE, bindings=PAINTER_BINDINGS, fit=True
         )
-        return dataclasses.replace(comp, focus_style=PAINTER_FOCUS)
+        comp = dataclasses.replace(comp, focus_style=PAINTER_FOCUS if focused else {})
+        return K.Pane(title=MAP_PANEL.title, key=MAP_PANEL.key, body=(comp,), classes="")
 
     def palette_options(self) -> tuple[tuple[K.Option, ...], int]:
         """The palette's options and its highlight: the legend's glyphs, or the risk digits, or the areas."""
@@ -458,7 +463,7 @@ class MapArea:
             style=AUTO | ({} if self.layer == LY.AREAS else HIDE),
         )
         return K.Column(
-            palette,
+            K.Pane(title=GLYPHS_PANEL.title, key=GLYPHS_PANEL.key, body=(palette,), classes=""),
             self.legend_panel(shown=cells),
             K.Button(
                 id="legend-add",
@@ -556,7 +561,13 @@ class MapArea:
                 choice("lg-tile", tile_opts, own if isinstance(own, str) else None, f"(default: {default})"),
             ),
             lline(
-                K.Button(id="lg-more", label=MP.more_label(e), compact=True, style=LBUTTON, tooltip=MP.more_tooltip(e)),
+                K.Button(
+                    id="lg-more",
+                    label=MP.more_label(e),
+                    compact=True,
+                    style=LBUTTON | MORE_WIDTH,
+                    tooltip=MP.more_tooltip(e),
+                ),
                 K.Button(id="lg-remove", label="remove", compact=True, style=LBUTTON, tooltip=LEGEND_TIPS["lg-remove"]),
                 choice("lg-between", MP.BETWEEN_CHOICES, MP.between_of(e), "levels: none"),
             ),
@@ -675,6 +686,8 @@ class MapArea:
         """The help line for the map form's component `cid` (the painter's keys, a field's tooltip), else None."""
         if cid == PAINTER:
             return Text.assemble(("map", "bold"), "  ", MP.PAINTER_HELP)
+        if cid == "lg-more" and (e := self.entry()) is not None:
+            return Text(MP.more_tooltip(e))
         tip = FIELD_TIPS.get(cid) or LEGEND_TIPS.get(cid) or LAYER_TIPS.get(cid.removeprefix("layer-"))
         return Text(tip) if tip else None
 
