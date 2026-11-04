@@ -225,3 +225,20 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   `Harness.clipboard`). The harness reads a log (`log_lines()`, `log_scroll()`, `selection()`) and turns the wheel
   over any scrolling component. Parity: `tests/test_kit_fight.py`. Pitfall: Textual's scrollbar has no thumb while the
   lines fit (its window virtual size), so the renderer counts the window as the least virtual height.
+- `web-campaign-tournament` (wave 5, first): `fights.present.tournament` (`Bracket`, `MatchFight`, `TournamentFlow`)
+  and `fights.present.campaign` (`Party`, `Campaign`, `StepFight`, `CampaignFlow`, `PartyPicker`). **A flow** is a
+  `Program` that goes on (`first()`, `next(value)`, its `BINDINGS` and `HELP_GROUP` following the screen it gave):
+  the web's `PlayLoop` hands over to one (`run_flow_for()`) and takes the menu back when it gives None; Textual runs
+  one app per screen (`presenter_host.run_flow(flow, app_for)`, `OneScreen` the app's program of one screen). **An
+  action can step aside**: `raise KY.Skip` (Textual's SkipAction) makes `press()` answer False, `route()` goes on to
+  the focused component and the next bindings, and the adapter's `action_present()` raises SkipAction (a match's
+  Enter is the fight's until its outcome). `Presenter.key_seen(key)` hears every key before it is routed (the
+  bracket's countdown pauses on any key but Enter and `p`; the adapter's `PresenterApp.on_event()` calls it). A
+  binding a presenter's instance `BINDINGS` leaves out (a knockout's `left` / `right`) is hidden and off in Textual
+  too (the adapter's `check_action()`); `PresenterApp.on_mount()` pushes `screen_of(first)`, so an app's own screen
+  class draws its first screen. `key_groups()` drops an empty program group. `Slots(..., quit_keys=True)` (a
+  campaign's slot screen) has ctrl+q and `?` of its own; a `ViewScreen` takes an instance's own `BINDINGS`. Sides'
+  lock is its `locked`, `locked_note` and `on_ai` (web-fight part 4's), opened through `open_sides(done, sides)`.
+  Pitfalls: `Presenter.selected` is the selection lists' dict (a method named `selected()` shadows it); Textual reads
+  a Static's own Text style colour names as CSS colours (`red` is #ff0000, a span's `red` the ANSI theme's); a
+  focused option list's own `left` / `right` (its ScrollView's) shadow the screen's in the footer.

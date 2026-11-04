@@ -989,17 +989,20 @@ class FightLogic:
         self.notify(w["message"], timeout=8)
         self.save_settings()
 
-    def finish_scenario(self, outcome: dict, *, next_up: bool = True, again: bool = False) -> None:
+    def finish_scenario(
+        self, outcome: dict, *, next_up: bool = True, again: bool = False, hint: str | None = None
+    ) -> None:
         """A scenario objective is met: the fight stops (over) with its outcome.
 
         A scenario objective is met: the fight stops (over) with its outcome, logged bold, notified and saved;
-        K plays on. `again`: a resumed fight that had already ended (the outcome said once more).
+        K plays on. `again`: a resumed fight that had already ended (the outcome said once more); `hint`: what is
+        said after the outcome (None: `OUTCOME_HINT`; a high-risk match says its extra rounds).
         """
         self.sc.outcome = outcome
         self.over = True
         self.log_strip.narration.write()
         self.next_up = next_up and not again  # resumed: the order was rolled again, its first fighter is up
-        msg = f"{outcome['text']}. {self.OUTCOME_HINT}"
+        msg = f"{outcome['text']}. {self.OUTCOME_HINT if hint is None else hint}"
         self.log_line(msg, "bold green" if outcome["result"] == "win" else "bold red")
         self.notify(msg, timeout=10)
         self.actions.set_acting(on=False)
@@ -1673,8 +1676,8 @@ class FightLogic:
         """The target list (T); `done(the id picked, None: cancelled)`."""
         raise NotImplementedError
 
-    def open_sides(self, done: Callable[[], None]) -> None:
-        """The sides screen (g), then `done()`."""
+    def open_sides(self, done: Callable[[], None], sides: object = None) -> None:
+        """The sides screen (g; `sides`: a locked one, a match's or a step's), then `done()`."""
         raise NotImplementedError
 
     def open_spawn(self) -> None:

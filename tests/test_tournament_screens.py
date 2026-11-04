@@ -1,8 +1,10 @@
-"""Tournaments on the fight screen: the bracket (TournamentApp), a match (MatchApp) and the loop between them, from
-the fight-screen spec's tournament scenarios.
+"""Tournaments: the bracket (Bracket), a match (MatchFight) and the flow between them, from the fight-screen and
+tournaments specs' scenarios.
 
-Every app the loop opens runs through `scripted()`: App.run() becomes a headless run_test() driven by the next script
-of the test's list, so the loop (fight.tournament.play(), fight.main()) runs as it does for a player."""
+The flow runs on the presenter harness (`loop_scripts.flow_scripted()`): every screen it shows is driven by the next
+script of the test's list, so the loop (fight.tournament.play(), fight.main()) runs as it does for a player, with no
+app. Two tests stay in Textual (`tui_fight`), what only Textual runs: the countdown under ManualTimers, and a match
+quit and resumed through the Textual loop (TournamentApp, MatchApp)."""
 
 from __future__ import annotations
 
@@ -16,10 +18,11 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
+from fights.present import tournament as PT
+from fights.present.fight.screens import Sides
 from fights.ui.fight import tournament as FT
-from tui import ManualTimers, press, settled, until
-
-pytestmark = pytest.mark.tui_fight
+from fight_harness import press, settled, until
+from loop_scripts import exited, flow_scripted
 
 DUEL = "tournament_duel"
 FOUR = [
@@ -37,16 +40,19 @@ ID = {"Aida Grassi": "aida_grassi", "Zoie Ross": "zoie_ross", "Pete Rammer": "pe
 @pytest.fixture(autouse=True)
 def _no_countdown(monkeypatch):
     """The bracket's countdown before an all-AI match is 0 here (tests that look at it set their own)."""
-    monkeypatch.setattr(FT, "COUNTDOWN", 0)
-
-
-def exited(app) -> bool:
-    return bool(getattr(app, "_exit", False)) or not app.is_running
+    monkeypatch.setattr(PT, "COUNTDOWN", 0)
 
 
 def scripted(monkeypatch, scripts: list) -> list:
-    """Each App.run() of a bracket or a match runs headless, driven by the next script `async (app, pilot)`; a script
-    that doesn't make its app exit leaves it running until it does (an unattended match, an automatic start)."""
+    """Each screen of the tournament's flow runs on the harness, driven by the next script `async (app, pilot)`; a
+    script that doesn't make its screen exit leaves it running until it does (an unattended match, the countdown)."""
+    return flow_scripted(monkeypatch, scripts, SIZE)
+
+
+def tui_scripted(monkeypatch, scripts: list) -> list:
+    """Each App.run() of a bracket or a match runs headless in Textual, driven by the next script."""
+    from tui import until as tui_until  # noqa: PLC0415
+
     seen = []
 
     def run(self, **_kw):
@@ -55,10 +61,9 @@ def scripted(monkeypatch, scripts: list) -> list:
 
         async def go():
             async with self.run_test(size=SIZE) as pilot:
-                # an AI match plays itself and is never settled: only its ready signal is waited for
-                await until(pilot, lambda: self.ready or exited(self), what=f"{type(self).__name__}.ready")
+                await tui_until(pilot, lambda: self.ready or exited(self), what=f"{type(self).__name__}.ready")
                 await script(self, pilot)
-                await until(pilot, lambda: exited(self), timeout=30, what=f"{type(self).__name__} to exit")
+                await tui_until(pilot, lambda: exited(self), timeout=30, what=f"{type(self).__name__} to exit")
 
         asyncio.run(go())
         return self.return_value
@@ -66,6 +71,11 @@ def scripted(monkeypatch, scripts: list) -> list:
     monkeypatch.setattr(FT.TournamentApp, "run", run)
     monkeypatch.setattr(FT.MatchApp, "run", run)
     return seen
+
+
+def columns(app) -> list[str]:
+    """The bracket's stage columns, as text."""
+    return [app.harness.text(f"stage{i}") for i in range(len(PT.stage_columns(app.state, app.day)))]
 
 
 def args_for(tmp_path, *extra: str):
@@ -123,7 +133,7 @@ def test_start(monkeypatch, tmp_path):
     shown = {}
 
     async def look(app, pilot):
-        texts = [str(s.render()) for s in app.query(".stage")]
+        texts = columns(app)
         shown["stages"] = texts
         shown["sub"] = app.sub_title
         shown["people"] = [app.query_one("#people").get_option_at_index(i).id
@@ -202,16 +212,15 @@ def test_no_keeping_going(tmp_path, monkeypatch):
         down(app, app.match.names[1])
         app.scenario_tick()
         await until(pilot, lambda: app.over and app.sc.outcome)
-        notes = []
-        monkeypatch.setattr(app, "notify", lambda msg, **kw: notes.append(msg))
+        before = len(app.harness.notifications)
         await press(pilot, "K")
-        seen["notes"] = notes
+        seen["notes"] = [n for n, _ in app.harness.notifications[before:]]
         seen["over"] = app.over and not app.sc.done
         await press(pilot, "enter")
 
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
     FT.play(state, args_for(tmp_path))
-    assert seen["notes"] == [FT.NO_KEEP_GOING] and FT.NO_KEEP_GOING == "A tournament match ends at its outcome"
+    assert seen["notes"] == [PT.NO_KEEP_GOING] and PT.NO_KEEP_GOING == "A tournament match ends at its outcome"
     assert seen["over"]
     assert state.winner == state.match(0, 0)["slots"][0]
     log = (state.match_folder(0, 0) / F.LOG_FILE).read_text(encoding="utf-8")
@@ -246,7 +255,7 @@ def test_all_on_auto(tmp_path, monkeypatch):
 
     apps = scripted(monkeypatch, [resume_auto, nothing, look])
     assert FT.play(state, args_for(tmp_path)) == 0
-    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
+    assert [type(a).__name__ for a in apps] == ["Bracket", "MatchFight", "Bracket"]
     assert state.winner in ("Aida Grassi", "Zoie Ross")
     assert final["sub"] == f"{state.winner} wins the tournament"
     assert final["paused"] is False  # resumed in the first bracket, still so after the match
@@ -266,8 +275,7 @@ def test_a_tournament_starts_paused(tmp_path, monkeypatch):
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
-    app = FT.TournamentApp(state, countdown=5)
-    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
+    monkeypatch.setattr(PT, "COUNTDOWN", 5)
     FT.play(state, args_for(tmp_path))
     assert seen["start"] == (True, None, "Auto-play paused: Enter plays the next match, p resumes")
     assert seen["still"] and seen["resumed"] == (False, True) and seen["again"] == (True, None)
@@ -282,55 +290,102 @@ def test_a_panel_key_pauses_the_countdown(tmp_path, monkeypatch):
         await press(pilot, "p")
         seen["armed"] = (app.paused, app.timer is not None)
         await press(pilot, "b")
-        seen["after"] = (app.paused, app.timer, app.focused.id)
+        seen["after"] = (app.paused, app.timer, app.focused)
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
-    app = FT.TournamentApp(state, countdown=5)
-    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
+    monkeypatch.setattr(PT, "COUNTDOWN", 5)
     FT.play(state, args_for(tmp_path))
     assert seen["armed"] == (False, True) and seen["after"] == (True, None, "stages")
 
 
+@pytest.mark.tui_fight
 def test_the_countdown(tmp_path, monkeypatch):
-    """The bracket's clock and timers are the test's (ManualTimers): the countdown is checked second by second,
-    and the match starts at 5 s, with no real time waited."""
+    """In Textual: the bracket's timers are the test's (ManualTimers through the adapter's context), the countdown is
+    checked second by second, and the match starts at 5 s, with no real time waited."""
+    from tui import ManualTimers  # noqa: PLC0415
+    from tui import press as tui_press  # noqa: PLC0415
+    from tui import settled as tui_settled  # noqa: PLC0415
+    from tui import until as tui_until  # noqa: PLC0415
+
     state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
     seen, made = {}, {}
     real = FT.TournamentApp
 
-    def make(st, **kw):
-        app = real(st, **kw)
-        made.update(kw=kw, timers=ManualTimers(app, monkeypatch))
+    def make(**kw):
+        app = real(**kw)
+        made.update(app=app, timers=ManualTimers(app, monkeypatch))
         return app
 
     def line(app) -> str:
-        return str(app.query_one("#brmsg").render())
+        return str(app.screen.query_one("#brmsg").render())
 
     async def look(app, pilot):
         timers = made["timers"]
-        await press(pilot, "p")
+        await tui_press(pilot, "p")
         seen["start"] = (line(app), len(timers.armed()))  # the start and the seconds ticker
         timers.advance(2.2)
-        await settled(pilot)
+        await tui_settled(pilot)
         seen["later"] = (line(app), exited(app))
         timers.advance(2.8)
-        await until(pilot, lambda: exited(app), what="the match starting at 5 s")
+        await tui_until(pilot, lambda: exited(app), what="the match starting at 5 s")
 
     async def match(app, pilot):
         seen["match"] = app.match.names
-        await press(pilot, "ctrl+q")
+        await tui_press(pilot, "ctrl+q")
 
-    apps = scripted(monkeypatch, [look, match])
-    monkeypatch.setattr(FT, "COUNTDOWN", 5)
+    apps = tui_scripted(monkeypatch, [look, match])
+    monkeypatch.setattr(PT, "COUNTDOWN", 5)
     monkeypatch.setattr(FT, "TournamentApp", make)
     FT.play(state, args_for(tmp_path))
     words = "All on the AI: the next match starts in {} s (any key pauses, Enter starts it now)"
-    assert made["kw"]["countdown"] == 5  # play() asks for the 5 s countdown
+    assert made["app"].countdown == 5  # play() asks for the 5 s countdown
     assert seen["start"] == (words.format(5), 2)
     assert seen["later"] == (words.format(3), False)  # 2.2 s in: 3 s to go, nothing started
     assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp"]
     assert sorted(seen["match"]) == ["aida_grassi", "zoie_ross"]
+
+
+def test_the_countdown_on_the_harness_clock(tmp_path, monkeypatch):
+    """The countdown on the context's timers: the harness's clock moves it, a tick a second, the start at 5 s."""
+    state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
+    seen = {}
+
+    async def look(app, pilot):
+        await press(pilot, "p")
+        seen["start"] = (app.message, sorted(t.name for t in app.harness.timers))
+        app.harness.advance(2.2)
+        seen["later"] = (app.message, exited(app))
+        app.harness.advance(2.8)
+        seen["end"] = (exited(app), app.harness.return_value)
+
+    async def match(app, pilot):
+        await press(pilot, "ctrl+q")
+
+    apps = scripted(monkeypatch, [look, match])
+    monkeypatch.setattr(PT, "COUNTDOWN", 5)
+    FT.play(state, args_for(tmp_path))
+    words = PT.COUNTDOWN_LINE
+    assert seen["start"] == (words.format(5), ["start", "tick"])
+    assert seen["later"] == (words.format(3), False)
+    assert seen["end"] == (True, "play")
+    assert [type(a).__name__ for a in apps] == ["Bracket", "MatchFight"]
+
+
+def test_a_key_pauses_the_countdown(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
+    seen = {}
+
+    async def look(app, pilot):
+        await press(pilot, "p")
+        await press(pilot, "s")
+        seen["after"] = (app.focused, [t.name for t in app.harness.timers], app.message)
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [look])
+    monkeypatch.setattr(PT, "COUNTDOWN", 5)
+    FT.play(state, args_for(tmp_path))
+    assert seen["after"] == ("people", [], PT.PAUSED_LINE)
 
 
 def test_paused_carries_into_the_match_and_waits_for_enter(tmp_path, monkeypatch):
@@ -369,14 +424,14 @@ def test_pausing_in_a_match_carries_to_the_bracket(tmp_path, monkeypatch):
         seen["bracket"] = (app.paused, app.timer)
         await press(pilot, "ctrl+q")
 
-    real = FT.match_app
+    real = PT.match_fight
 
     def slow(st, si, mi, args, **kw):
         app = real(st, si, mi, args, **kw)
         app.delay = 30  # p lands before the AI plays
         return app
 
-    monkeypatch.setattr(FT, "match_app", slow)
+    monkeypatch.setattr(PT, "match_fight", slow)
     scripted(monkeypatch, [resume_auto, match, look])
     FT.play(state, args_for(tmp_path))
     assert seen["paused"] and seen["bracket"] == (True, None)
@@ -402,12 +457,11 @@ def test_taking_control_stops_the_automatic_start(tmp_path, monkeypatch):
         await press(pilot, "ctrl+q")
 
     apps = scripted(monkeypatch, [take, match])
-    app = FT.TournamentApp(state, countdown=2)
-    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
+    monkeypatch.setattr(PT, "COUNTDOWN", 2)
     FT.play(state, args_for(tmp_path))
     assert seen["armed"] and seen["timer"] is None and seen["control"] == "player" and seen["still"]
     assert seen["auto"] == {"aida_grassi"}
-    assert type(apps[1]).__name__ == "MatchApp"
+    assert type(apps[1]).__name__ == "MatchFight"
 
 
 def test_a_toggles_everyone(tmp_path, monkeypatch):
@@ -450,7 +504,7 @@ def test_taking_over_mid_match(tmp_path, monkeypatch):
 
     apps = scripted(monkeypatch, [resume_auto, take, nothing, nothing, lambda a, p: press(p, "enter"), final])
     # the first match: a long AI delay, so A lands on the first participant's turn before the AI plays it
-    real = FT.match_app
+    real = PT.match_fight
 
     def slow_first(st, si, mi, args, **kw):
         app = real(st, si, mi, args, **kw)
@@ -458,11 +512,11 @@ def test_taking_over_mid_match(tmp_path, monkeypatch):
             app.delay = 30
         return app
 
-    monkeypatch.setattr(FT, "match_app", slow_first)
+    monkeypatch.setattr(PT, "match_fight", slow_first)
     FT.play(state, args_for(tmp_path))
     assert seen["auto"] is False and seen["saved"] == "player" and seen["stayed"]
     assert seen["name"] in seen["final_names"] and seen["name"] not in seen["final_auto"]
-    assert [type(a).__name__ for a in apps][:2] == ["TournamentApp", "MatchApp"]
+    assert [type(a).__name__ for a in apps][:2] == ["Bracket", "MatchFight"]
 
 
 def test_side_locked_ai_free(tmp_path, monkeypatch):
@@ -472,19 +526,17 @@ def test_side_locked_ai_free(tmp_path, monkeypatch):
     async def script(app, pilot):
         name = app.match.names[0]
         await press(pilot, "g")
-        screen = app.screen
-        assert isinstance(screen, FT.MatchSidesScreen)
+        screen = app.harness.presenter
+        assert isinstance(screen, Sides) and screen.locked
         box = next(b for b in screen.query(F.Tick) if b.name == name)
         box.value = True
         await settled(pilot)
         seen["control"] = T.TournamentState.load(app.match.state.folder).control[name]
-        notes = []
-        monkeypatch.setattr(app, "notify", lambda msg, **kw: notes.append(msg))
+        before = len(app.harness.notifications)
         field = next(i for i in screen.query(F.Input) if i.name == name)
         field.value = "elsewhere"
-        await until(pilot, lambda: notes)
         await settled(pilot)
-        seen["notes"] = notes
+        seen["notes"] = [n for n, _ in app.harness.notifications[before:]]
         seen["field"] = field.value
         seen["side"] = app.sides.get(name)
         await press(pilot, "escape")
@@ -493,7 +545,7 @@ def test_side_locked_ai_free(tmp_path, monkeypatch):
     scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script])
     FT.play(state, args_for(tmp_path))
     assert seen["control"] == "ai"
-    assert seen["notes"] == [FT.SIDES_LOCKED] and FT.SIDES_LOCKED == "sides are set by the match"
+    assert seen["notes"] == [PT.SIDES_LOCKED] and PT.SIDES_LOCKED == "sides are set by the match"
     assert seen["field"] == "red" and seen["side"] == "red"
 
 
@@ -517,20 +569,30 @@ def test_quit_between_matches_and_resume(tmp_path, monkeypatch):
     assert seen["next"] == (0, 1) and "✓ " + first["slots"][1] in seen["text"]
 
 
+@pytest.mark.tui_fight
 def test_quit_mid_match_and_resume(tmp_path, monkeypatch):
+    """In Textual: the loop's apps (TournamentApp, MatchApp over the flow's presenters), a match quit and resumed."""
+    from tui import press as tui_press  # noqa: PLC0415
+
     state = new_state(tmp_path, FOUR[:2])
     seen = {}
 
     async def first(app, pilot):
         seen["names"] = list(app.match.names)
-        await press(pilot, "ctrl+q")
+        await tui_press(pilot, "ctrl+q")
 
     async def resumed(app, pilot):
         seen["resumed"] = type(app).__name__
         seen["chars"] = sorted(R.fid(c) for c in app.chars)
         await win_match(0)(app, pilot)
 
-    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), first, resumed, quit_bracket])
+    async def tui_quit(app, pilot):
+        await tui_press(pilot, "ctrl+q")
+
+    async def tui_enter(app, pilot):
+        await tui_press(pilot, "enter")
+
+    tui_scripted(monkeypatch, [tui_enter, first, resumed, tui_quit])
     FT.play(state, args_for(tmp_path))
     assert T.TournamentState.load(state.folder).current == [0, 0]
     monkeypatch.setattr(sys, "argv", ["fight", "--resume", str(state.folder), "--logs", str(tmp_path / "logs"),
@@ -551,7 +613,6 @@ def test_resumed_with_the_latest_control(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         seen["control"] = dict(app.state.control)
-        app.timer and app.timer.stop()
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [toggle, look])
@@ -606,7 +667,7 @@ def test_a_round_robins_table(tmp_path, monkeypatch):
         seen["shown"] = app.query_one("#table").display
         text = FT.bracket_text(app.state, 0)
         seen["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
-        seen["columns"] = [str(s.render()).split("\n")[0] for s in app.query(".stage")]
+        seen["columns"] = [c.split("\n")[0] for c in columns(app)]
         seen["sub"] = app.sub_title
         await press(pilot, "ctrl+q")
 
@@ -627,12 +688,11 @@ def test_browsing_matchdays(tmp_path, monkeypatch):
     seen = []
 
     def column(app):
-        return str(app.query(".stage").first().render())
+        return columns(app)[0]
 
     async def look(app, pilot):
         for key in ("right", "right", "right", "left", "left", "left", "left"):
             await press(pilot, key)
-            await until(pilot, lambda: app.query(".stage"))
             seen.append(column(app))
         await press(pilot, "ctrl+q")
 
@@ -652,15 +712,19 @@ def test_no_matchdays_in_a_knockout(tmp_path, monkeypatch):
     seen = {}
 
     async def look(app, pilot):
-        seen["allowed"] = app.check_action("day", (1,))
-        before = [str(s.render()) for s in app.query(".stage")]
+        seen["allowed"] = [b.key for b in app.BINDINGS if b.key in ("left", "right")]
+        before = columns(app)
         await press(pilot, "right")
-        seen["same"] = [str(s.render()) for s in app.query(".stage")] == before and app.day is None
+        seen["same"] = columns(app) == before and app.day is None
+        await press(pilot, "question_mark")
+        seen["keys"] = [d for _, rows in app.harness.presenter.groups for _, d in rows]
+        await press(pilot, "escape")
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
     FT.play(state, args_for(tmp_path))
-    assert seen["allowed"] is False and seen["same"]
+    assert seen["allowed"] == [] and seen["same"]
+    assert "Matchday after" not in seen["keys"] and "Play the next match" in seen["keys"]
 
 
 def test_the_playoff_line_and_columns(tmp_path, monkeypatch):
@@ -669,7 +733,7 @@ def test_the_playoff_line_and_columns(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         seen["table"] = table_rows(app)
-        seen["columns"] = [str(s.render()) for s in app.query(".stage")]
+        seen["columns"] = columns(app)
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look])
@@ -728,7 +792,7 @@ def test_an_all_ai_round_robin_with_a_playoff(tmp_path, monkeypatch):
 
     async def go(app, pilot):
         """The first bracket resumes auto-play; the last one (a winner) is looked at and quit; the rest run alone."""
-        if isinstance(app, FT.TournamentApp):
+        if isinstance(app, PT.Bracket):
             if app.state.winner:
                 final["sub"] = app.sub_title
                 await press(pilot, "ctrl+q")
@@ -740,7 +804,7 @@ def test_an_all_ai_round_robin_with_a_playoff(tmp_path, monkeypatch):
     assert FT.play(state, args_for(tmp_path)) == 0
     assert state.winner in names and final["sub"] == f"{state.winner} wins the tournament"
     assert [s["kind"] for s in state.stages] == ["matchday"] * 3 + ["playoff"]
-    assert type(apps[-1]).__name__ == "TournamentApp"
+    assert type(apps[-1]).__name__ == "Bracket"
 
 
 def test_quit_mid_round_robin_and_resume(tmp_path, monkeypatch):
@@ -864,7 +928,7 @@ def test_the_extra_round(tmp_path, monkeypatch):
     skip = log.index(f"{blue} is down and skips the turn", start)
     extra = log.index(f"{red}'s turn", skip)
     assert log.index(f"{FT.AFTERMATH_END} Enter: back to the bracket.", extra)
-    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
+    assert [type(a).__name__ for a in apps] == ["Bracket", "MatchFight", "Bracket"]
 
 
 def test_killed_in_the_extra_round(tmp_path, monkeypatch):
@@ -924,7 +988,7 @@ def test_quit_during_the_extra_round(tmp_path, monkeypatch):
     FT.play(state, args_for(tmp_path))
     assert T.TournamentState.load(state.folder).current == [0, 0]  # not recorded yet
     FT.play(T.TournamentState.load(state.folder), args_for(tmp_path))
-    assert seen["type"] == "MatchApp" and seen["left"] == [ID[seen["red"]]] and seen["actor"] == seen["red"]
+    assert seen["type"] == "MatchFight" and seen["left"] == [ID[seen["red"]]] and seen["actor"] == seen["red"]
     assert seen["winner"] is None
     back = T.TournamentState.load(state.folder)
     assert back.winner == seen["red"] and back.current is None
@@ -1015,7 +1079,7 @@ def test_an_unattended_high_risk_match(tmp_path, monkeypatch):
     state = risky_duel(tmp_path, auto=["Aida Grassi", "Zoie Ross"], round_limit=2)
     apps = scripted(monkeypatch, [resume_auto, nothing, quit_bracket])
     assert FT.play(state, args_for(tmp_path)) == 0
-    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
+    assert [type(a).__name__ for a in apps] == ["Bracket", "MatchFight", "Bracket"]
     assert state.winner in ("Aida Grassi", "Zoie Ross")
     log = log_of(state)
     assert log.index(FT.aftermath_start(1)) < log.index(FT.AFTERMATH_END)
@@ -1026,7 +1090,7 @@ def test_a_high_risk_final_on_the_bracket(tmp_path, monkeypatch):
     seen = []
 
     async def look(app, pilot):
-        seen.append([str(s.render()).split("\n")[0] for s in app.query(".stage")])
+        seen.append([c.split("\n")[0] for c in columns(app)])
         await press(pilot, "ctrl+q")
 
     scripted(monkeypatch, [look, look])
@@ -1168,7 +1232,7 @@ def test_an_unattended_match_with_two_extra_turns(tmp_path, monkeypatch):
     state = risky_duel(tmp_path, auto=["Aida Grassi", "Zoie Ross"], round_limit=2, extra=2)
     apps = scripted(monkeypatch, [resume_auto, nothing, quit_bracket])
     assert FT.play(state, args_for(tmp_path)) == 0
-    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
+    assert [type(a).__name__ for a in apps] == ["Bracket", "MatchFight", "Bracket"]
     assert state.winner in ("Aida Grassi", "Zoie Ross")
     log = log_of(state)
     assert log.index(FT.aftermath_start(2)) < log.index(FT.aftermath_start(1)) < log.index(FT.AFTERMATH_END_MANY)
@@ -1232,10 +1296,9 @@ def test_undo_after_the_result_is_refused(tmp_path, monkeypatch):
         app.scenario_tick()
         await until(pilot, lambda: app.over and app.sc.outcome)
         assert app.match.state.match(0, 0)["winner"] is not None  # recorded
-        notes, before = [], (list(app.session.entries), app.session.state)
-        monkeypatch.setattr(app, "notify", lambda msg, **kw: notes.append((msg, kw.get("severity"))))
+        count, before = len(app.harness.notifications), (list(app.session.entries), app.session.state)
         await press(pilot, "u")
-        seen["notes"] = notes
+        seen["notes"] = app.harness.notifications[count:]
         seen["same"] = (list(app.session.entries), app.session.state) == before and app.over
         await press(pilot, "enter")
 
@@ -1272,3 +1335,49 @@ def test_undo_restores_the_extra_round(tmp_path, monkeypatch):
     assert seen["undone"] == (seen["red"], [ID[seen["red"]]], 1, seen["start"][2]) and seen["winner"] is None
     assert seen["start"][:2] == ([ID[seen["red"]]], 1)
     assert state.winner == seen["red"]
+
+
+# =========================================================================== the compatibility layer
+
+
+def fight_app_classes() -> list[type]:
+    """Every subclass of FightApp defined in `fights` (the Textual modules imported)."""
+    import importlib  # noqa: PLC0415
+    import pkgutil  # noqa: PLC0415
+
+    import fights  # noqa: PLC0415
+
+    for m in pkgutil.walk_packages(fights.__path__, "fights."):
+        if m.name.startswith("fights.ui.fight"):
+            importlib.import_module(m.name)
+    out, todo = [], [F.FightApp]
+    while todo:
+        for sub in todo.pop().__subclasses__():
+            if sub.__module__.startswith("fights."):
+                out.append(sub)
+                todo.append(sub)
+    return out
+
+
+def test_a_match_is_its_own_presenter(tmp_path):
+    """fight-screen's "A match is its own presenter": MatchApp draws a MatchFight and defines no hook of its own."""
+    state = new_state(tmp_path, FOUR[:2])
+    app = FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args_for(tmp_path)))
+    assert type(app.fight) is PT.MatchFight
+    own = {n for n in vars(FT.MatchApp) if n in F.HOOKABLE}
+    assert own == set()
+    assert set(F.fight_hooks(app)) <= {n for n in F.HOOKABLE if n in vars(F.FightApp)}  # FightApp's dialogs only
+    app.fight.close()
+
+
+def test_every_hook_has_an_override():
+    """fight-screen's "Every hook has an override": a step's own hook is a world app's override, and the match's and
+    the step's former overrides (K, p, g) are no Textual app's any more (the presenters hold them)."""
+    from fights.present.campaign import StepFight  # noqa: PLC0415
+
+    classes = fight_app_classes()
+    assert {"MatchApp", "StepApp", "PlaceApp", "PeaceApp"} <= {c.__name__ for c in classes}
+    own = {n for cls in classes if cls.__name__ != "StepApp" for n in vars(cls)}
+    assert "record_step" in own and set(StepFight.HOOKS) >= {"record_step"}
+    for name in ("action_keep_going", "action_pause_auto", "action_sides", "finish", "finish_scenario"):
+        assert not any(name in vars(cls) for cls in classes), name

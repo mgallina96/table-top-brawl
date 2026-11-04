@@ -31,8 +31,8 @@ isn't in the web version yet: run `uv run fight` for it" and exit with status 1.
 
 ### Requirement: The start menu's fights in the browser
 
-In the web start menu, New fight (the fighter picker), New scenario (the scenario picker) and Resume of a fight's folder
-SHALL open their screens in the same tab, as in the terminal; quitting what they opened (ctrl+q) SHALL bring the start
+The web start menu SHALL open a fight's screens in the same tab, as in the terminal, from New fight (the fighter
+picker), New scenario (the scenario picker) and Resume of a fight's folder; quitting what they opened (ctrl+q) SHALL bring the start
 menu back with its resume list read again, and a setup error (what `p.error()` says) SHALL come back as the menu's
 message line, as `menu()` shows it. New tournament, New campaign and Resume of their folders SHALL open as the
 `web-campaign-tournament` capability says. New world and Resume of a chronicle SHALL still notify "<what> isn't in the

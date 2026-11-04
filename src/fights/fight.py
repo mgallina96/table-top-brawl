@@ -319,6 +319,7 @@ from fights.present.fight.setup import (  # re-exported: F.scenario_setup, F.mis
     scenario_fight_setup,
     picker_entries,
     WEB_NOT_HERE,
+    web_elsewhere,
     web_setup,
 )
 from fights.present.scenario import (  # re-exported: F.scenario_map, F.bottom_rows, ...
@@ -644,14 +645,15 @@ class FightApp(PresenterApp):
 
     PANELS = FIGHT_PANELS  # the panel keys (ui/fight/keys.py); the bindings are in KEY_GROUPS
     CSS = FIGHT_CSS
+    PRESENTER: ClassVar[type[FightPresenter]] = FightPresenter  # the presenter class an app builds (MatchFight ...)
     # declare a new key in KEY_GROUPS
     BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
 
     def __init__(
         self,
-        chars: list[dict],
-        env: str,
-        seed: int | None,
+        chars: list[dict] | None = None,
+        env: str = "",
+        seed: int | None = None,
         log_path: Path | None = None,
         creature_dir: Path | None = None,
         *,
@@ -676,8 +678,22 @@ class FightApp(PresenterApp):
         objectives: list | None = None,
         waves: list | None = None,
         scenario_state: dict | None = None,
+        presenter: FightPresenter | None = None,
+        presenter_args: dict | None = None,
     ) -> None:
-        """Set up the fight of `chars` (the sheets loaded), with the options of the command line (FightSetup's)."""
+        """Set up the fight of `chars` (the sheets loaded), with the options of the command line (FightSetup's).
+
+        `presenter`: a fight presenter built already (a flow's match or step), drawn as it is, the app's hooks given
+        to it; else one of `PRESENTER` is built from the arguments, with `presenter_args` (a match's, a step's).
+        """
+        self._redraw_due = False
+        if presenter is not None:
+            for name, fn in fight_hooks(self).items():
+                setattr(presenter, name, fn)
+            for name, value in owner_data(type(self)).items():
+                setattr(presenter, name, value)
+            self.adopt(presenter)
+            return
         setup = FightSetup(
             chars=chars,
             env=env,
@@ -706,8 +722,13 @@ class FightApp(PresenterApp):
             waves=waves,
             scenario_state=scenario_state,
         )
-        self._redraw_due = False
-        fight = FightPresenter(setup, hooks=fight_hooks(self), owner_data=owner_data(type(self)))
+        fight = self.PRESENTER(
+            setup, hooks=fight_hooks(self), owner_data=owner_data(type(self)), **(presenter_args or {})
+        )
+        self.adopt(fight)
+
+    def adopt(self, fight: FightPresenter) -> None:
+        """The app drawing `fight`: its motions frame by frame on the app's timers, its titles read as markup."""
         fight.maps["map"].whole_motion = False  # a motion's frames drawn one by one, on the app's timers, as before
         fight.markup_titles = True  # Textual reads the border titles' markup, as it did
         super().__init__(_OneFight(fight))
@@ -918,9 +939,9 @@ class FightApp(PresenterApp):
         """The target list (TargetScreen)."""
         self.push_dialog(TargetScreen, FD.TargetPick(self.actions.target_items(), self.target_id), done)
 
-    def open_sides(self, done: Callable[[], None]) -> None:
-        """The sides screen (SidesScreen), then `done()`."""
-        self.push_dialog(SidesScreen, FD.Sides(self.fight), lambda _: done())
+    def open_sides(self, done: Callable[[], None], sides: FD.Sides | None = None) -> None:
+        """The sides screen (SidesScreen) of `sides` (None: the fight's, nothing locked), then `done()`."""
+        self.push_dialog(SidesScreen, sides or FD.Sides(self.fight), lambda _: done())
 
     def open_spawn(self) -> None:
         """The add-object screen (SpawnScreen)."""
@@ -932,24 +953,25 @@ class FightApp(PresenterApp):
 
 
 def _forwarded(name: str, impl: object) -> object:
-    """FightApp's forwarder of the presenter's `name`: its own implementation (FightPresenter's), then a redraw.
+    """FightApp's forwarder of the presenter's `name`: the presenter's class's own implementation, then a redraw.
 
-    An owner's override's super() lands here, so it reaches the presenter's own code, not the override again.
+    An owner's override's super() lands here, so it reaches the presenter's own code (a MatchFight's, a StepFight's
+    override, else FightPresenter's), not the override again.
     """
     if isinstance(impl, property):
 
         def get(self: FightApp) -> object:
             self.redraw_soon()  # what it gives (an area) may be acted on
-            return impl.fget(self.fight)  # type: ignore[misc]
+            return getattr(type(self.fight), name).fget(self.fight)
 
         def put(self: FightApp, value: object) -> None:
-            impl.fset(self.fight, value)  # type: ignore[misc]
+            getattr(type(self.fight), name).fset(self.fight, value)
             self.redraw_soon()
 
         return property(get, put if impl.fset is not None else None, doc=impl.__doc__)
 
     def forward(self: FightApp, *args: object, **kw: object) -> object:
-        out = impl(self.fight, *args, **kw)  # type: ignore[operator]
+        out = getattr(type(self.fight), name)(self.fight, *args, **kw)
         self.redrawn()
         return out
 
@@ -995,15 +1017,27 @@ FIGHT_STATE = frozenset(FORWARDERS)  # the names FightApp forwards to its presen
 HOOK_DATA = ("OUTCOME_HINT",)  # the class data an owner may set for the presenter to read
 
 
+MORE_FORWARDERS: dict[str, object] = {}  # the forwarders of a presenter subclass's own hooks (StepFight.HOOKS)
+
+
+def forward_hooks(cls: type[FightApp]) -> None:
+    """`cls` forwards its presenter class's own HOOKS (StepFight's `record_step` ...): an override's super() lands."""
+    for name in getattr(cls.PRESENTER, "HOOKS", ()):
+        fn = _forwarded(name, getattr(cls.PRESENTER, name))
+        MORE_FORWARDERS[name] = fn
+        setattr(cls, name, fn)
+
+
 def fight_hooks(app: FightApp) -> dict[str, Callable[..., object]]:
     """The presenter's methods that `app`'s class defines: its hooks, called by the presenter instead of its own.
 
-    FightApp's dialogs, a subclass app's overrides, a test's patch (FightPresenter's `hooks`).
+    FightApp's dialogs, a subclass app's overrides (of FightLogic's names and of its presenter class's HOOKS), a
+    test's patch (FightPresenter's `hooks`).
     """
     out = {}
-    for name in HOOKABLE:
+    for name in (*HOOKABLE, *getattr(type(app).PRESENTER, "HOOKS", ())):
         own = next((k.__dict__[name] for k in type(app).__mro__ if name in k.__dict__), None)
-        if own is not None and own is not FORWARDERS.get(name):
+        if own is not None and own is not FORWARDERS.get(name) and own is not MORE_FORWARDERS.get(name):
             out[name] = getattr(app, name)
     return out
 
@@ -1032,6 +1066,8 @@ class ViewScreen(PresenterScreen):
         given = len(args) == 1 and not kw and isinstance(args[0], cls.PRESENTER)
         presenter = args[0] if given else cls.PRESENTER(*args, **kw)
         attrs = {"CSS": stylesheet(presenter.view(), cls.__name__), "__module__": cls.__module__}
+        if "BINDINGS" in vars(presenter):  # keys of its own (a campaign's slot screen: ctrl+q and ?)
+            attrs["BINDINGS"] = screen_bindings(presenter)  # type: ignore[arg-type]
         screen = super().__new__(type(cls.__name__, (cls,), attrs))
         screen.__dict__["made_for"] = presenter
         return screen
@@ -1364,8 +1400,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--web",
         action="store_true",
-        help="play in the browser instead of the terminal: the start menu, or the fight given (sheets, --resume, "
-        "--scenario); tournaments, campaigns and worlds aren't there yet",
+        help="play in the browser instead of the terminal: the start menu, or the fight, tournament or campaign "
+        "given (sheets, --resume, --scenario, --tournament, --campaign); worlds and the DM aren't there yet",
     )
     p.add_argument("--port", type=int, default=0, help="with --web: the port to serve on (default: a free one)")
     p.add_argument(
@@ -1450,16 +1486,22 @@ def main() -> int:
 
 
 def run_web(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
-    """`fight --web`: the start menu, or the fight the command line gives, served to the browser (web_setup()).
+    """`fight --web`: the start menu, or the fight, tournament or campaign the command line gives, in the browser.
 
-    What the web can't play yet (a tournament, a campaign, a world, a scenario's slot screen) is said, status 1.
+    A fight's setup (web_setup()) or a run's flow (a tournament's, a campaign's: run_flow_for()) is built once from
+    the command line, its errors `p.error()`'s, before anything is served; each further tab gets a new one. What the
+    web can't play yet (a world, the DM, a chronicle) is said, status 1.
     """
-    first = web_setup(p, args) if has_target(args) else None
-    if isinstance(first, str):
-        print(WEB_NOT_HERE.format(first), file=sys.stderr)
+    from fights.present import loop as LP  # noqa: PLC0415  the presenters only when asked for
+
+    if (what := web_elsewhere(args)) is not None:
+        print(WEB_NOT_HERE.format(what), file=sys.stderr)
         return 1
     from fights.web import server as WEB  # noqa: PLC0415  the web server only when asked for
 
+    if (flow := LP.run_flow_for(p, args)) is not None:
+        return WEB.serve_flow(args, flow, lambda: LP.run_flow_for(p, args))
+    first = web_setup(p, args) if has_target(args) else None
     if first is None:
         return WEB.serve_start_menu(args, p)
     return WEB.serve_fight(args, first, lambda: web_setup(p, args))

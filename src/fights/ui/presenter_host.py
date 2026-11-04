@@ -14,6 +14,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
+from textual import events
+from textual.actions import SkipAction
 from textual.app import App
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
@@ -52,7 +54,6 @@ from fights.ui.widgets import SelectableLog, Selector
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from textual import events
     from textual.timer import Timer
     from textual.widget import Widget
     from textual.widgets.tree import TreeNode as TextualTreeNode
@@ -460,8 +461,15 @@ class PresenterHost:
         return taken
 
     def action_present(self, key: str) -> None:
-        """A binding of the presenter's: the key to it."""
-        self.deliver(EV.Key(key))
+        """A binding of the presenter's: the key to it (its action stepped aside: Textual's SkipAction)."""
+        if not self.deliver(EV.Key(key)):
+            raise SkipAction
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        """A presenter's binding it doesn't list now (a round robin's matchdays on a knockout) is hidden and off."""
+        if action == "present" and parameters and isinstance(self.presenter, Presenter):
+            return KY.binding_for(self.presenter.BINDINGS, str(parameters[0])) is not None
+        return super().check_action(action, parameters)  # type: ignore[misc]
 
     def action_focus_panel(self, pid: str) -> None:
         """A panel key: the presenter focuses the panel (or says it isn't shown)."""
@@ -1057,7 +1065,7 @@ class PresenterApp(App):
         """The title, then the first presenter's screen."""
         self.title = self.program.TITLE
         self.sub_title = self.program.SUB_TITLE
-        self.push_screen(screen_for(self.program.first()))
+        self.push_screen(self.screen_of(self.program.first()))
 
     def screen_of(self, presenter: Presenter) -> Screen:
         """The screen drawing `presenter` (a subclass may draw some with its own screen classes)."""
@@ -1067,6 +1075,15 @@ class PresenterApp(App):
     def presenter(self) -> Presenter | None:
         """The presenter on top, or None (a native screen is)."""
         return getattr(self.screen, "presenter", None)
+
+    async def on_event(self, event: events.Event) -> None:
+        """A key, before anything answers it: the top presenter's key_seen() (the bracket's pause while armed)."""
+        if isinstance(event, events.Key) and self.screen_stack and isinstance(self.screen, PresenterHost):
+            presenter = self.screen.presenter
+            if type(presenter).key_seen is not Presenter.key_seen:
+                presenter.key_seen(event.key)
+                self.screen.redraw()
+        await super().on_event(event)
 
     def keys_screen(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> Screen:
         """The keys screen of `groups` (a subclass may draw its own)."""
@@ -1079,3 +1096,35 @@ class PresenterApp(App):
             return
         groups = KY.key_groups(presenter, self.program.HELP_GROUP, self.program.BINDINGS, self.get_key_display)  # type: ignore[arg-type]
         self.push_screen(self.keys_screen(groups))
+
+
+def run_flow(flow: Program, app_for: Callable[[Presenter, Program], App]) -> object:
+    """A flow (a program that goes on: `first()`, then `next(value)` until None) run one Textual app per screen.
+
+    `app_for(presenter, flow)` is the app drawing that screen (a fight presenter in its FightApp class, any other in
+    a PresenterApp); its run() value goes to the flow. Returns the last screen's value.
+    """
+    presenter: Presenter | None = flow.first()
+    value: object = None
+    while presenter is not None:
+        value = app_for(presenter, flow).run()
+        presenter = flow.next(value)
+    return value
+
+
+class OneScreen(Program):
+    """The program of one presenter a flow gave, with the flow's app-level keys and their group at that point."""
+
+    def __init__(self, presenter: Presenter, flow: Program | None = None, *, title: str = "") -> None:
+        """`presenter`, under `flow`'s title, bindings and help group (no flow: `title` and the defaults)."""
+        self.presenter = presenter
+        self.TITLE = title
+        self.BINDINGS = ()  # the presenter's own keys only (its ctrl+q)
+        if flow is not None:
+            self.TITLE = flow.TITLE
+            self.BINDINGS = tuple(flow.BINDINGS)
+            self.HELP_GROUP = flow.HELP_GROUP
+
+    def first(self) -> Presenter:
+        """The presenter."""
+        return self.presenter

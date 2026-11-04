@@ -641,10 +641,17 @@ and the mouse too (a click picks an option or presses a button, the wheel scroll
 and Resume of a fight open their screens in the same tab, as in the terminal (the fighter picker, then the map picker
 and placement; the scenario picker and its slots; the fight); quitting the fight (ctrl+q) brings the menu back, its
 Resume list read again, and a fight that can't start (a saved fight already over) says why on the menu's message
-line. The tournaments, campaigns and worlds (new or resumed) aren't in the browser yet: choosing one says so ("New
-tournament isn't in the web version yet: run `uv run fight` for it") and leaves the menu as it was.
+line. New tournament, New campaign and Resume of their folders open the bracket, or the party picker and the
+campaign screen, in the same tab too; quitting the run (ctrl+q on the bracket, the campaign screen or a fight, Esc on
+the party picker) brings the menu back. Worlds (new or resumed) and the DM aren't in the browser yet: choosing one
+says so ("New world isn't in the web version yet: run `uv run fight` for it") and leaves the menu as it was.
 
 - It takes `fight`'s folder and setting options (`--logs DIR`, `--fighters DIR`, `--setting NAME`, ...).
+- **A tournament or a campaign in the browser.** `fight --web --tournament NAME`, `--campaign NAME` and `--resume`
+  of a tournament's or a campaign's folder play the run in the tab: the bracket and its matches, or the party picker,
+  the campaign screen and its steps, with `fight`'s options as in the terminal; an unknown file or an `--auto` name
+  that isn't a participant is the same error, before anything is served. `--world`, `--dm` and a chronicle's folder
+  print "<what> isn't in the web version yet: run `uv run fight` for it" and exit with status 1.
 - **A fight in the browser.** Given something to play, `fight --web` plays that fight in the tab instead of opening
   the menu: the sheets and `--creature`s given, `--resume` of a fight's folder, or `--scenario` (its slot screen first
   for the slots the sheets given don't fill), with `fight`'s other options (`--map`, `--place`, `--zone`,

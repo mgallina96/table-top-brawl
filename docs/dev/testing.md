@@ -171,6 +171,28 @@ the slot screen's open list. The start menu's fights run on the web's play loop 
 (`test_start_menu.py::play_loop()`); the parity tests (`test_fight_parity.py`) now cover the dialogs and the scenario
 screens too.
 
+### The runs' tests, counted per screen (web-campaign-tournament)
+
+The tournament's and the campaign's `tui_fight` tests move to the harness one for one (counted with
+`uv run pytest --collect-only -q -m tui_fight` on 2026-11-03 before, 2026-11-04 after):
+
+| Screen | `tui_fight` before | harness after | `tui_fight` after |
+| --- | --- | --- | --- |
+| the bracket and a match (`test_tournament_screens.py`, the bracket's panel keys, the menu's cup) | 50 | 50 | 4 |
+| the party picker, the campaign screen and a step (`test_campaign_screens.py`, another setting's run) | 12 | 14 | 2 |
+
+The six kept in Textual prove what only Textual runs: `test_the_bracket` (the panel-key check reads widgets),
+`test_the_countdown` (the countdown under `ManualTimers` through the adapter's context), `test_starting_a_cup` and
+`test_starting_a_campaign` (the menu to the run and back in the Textual loop), `test_quit_mid_match_and_resume` (a
+match through `TournamentApp` and `MatchApp` over the flow's presenters), `test_a_run_of_another_setting`. A flow on
+the harness: `tests/loop_scripts.py`'s `flow_scripted()` replaces `presenter_host.run_flow()` and drives each screen
+in a Harness of its own with the next script (`fight_harness`' `press()`, `until()` and `settled()` take its pilot);
+`scripted()`, `argv()`, `pick()`, `win_step()`, `survive_step()`, `text_of()` and `new_state()` are the Textual loop
+the world's tests still import from `test_campaign_screens`. A test that patched `FT.COUNTDOWN` or `FT.match_app`
+patches `fights.present.tournament`'s `COUNTDOWN` and `match_fight` (the flow reads them). Beside them:
+`tests/test_web_campaign_tournament.py` (the runs on the web host and in the loop, a fresh interpreter, two
+Chromium tests) and `tests/test_campaign_tournament_parity.py` (12, `tui_fight`: cell parity against Textual).
+
 ## Benchmarks
 
 Offline, not collected, hand-run tools: `tests/bench_grid.py --check` (suggestion timings per scene, and

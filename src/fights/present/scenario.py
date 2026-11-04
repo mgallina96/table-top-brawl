@@ -557,9 +557,19 @@ class Slots(ScenarioPanes):
         *,
         back: bool = False,
         tileset: dict | str | None = None,
+        quit_keys: bool = False,
     ) -> None:
-        """The slots of `sc` with the sheets `options`, the first slots filled from `given`."""
+        """The slots of `sc` with the sheets `options`, the first slots filled from `given`.
+
+        `quit_keys`: the screen has ctrl+q and `?` of its own (a campaign's, whose run has no app-level keys).
+        """
         super().__init__(tileset)
+        if quit_keys:
+            self.BINDINGS = (
+                *type(self).BINDINGS,
+                KY.Binding("ctrl+q", "quit", "Quit", priority=True),
+                KY.Binding("question_mark", "keys", "Keys"),
+            )
         self.sc = sc
         self.back_to = back
         self.options = list(options)
@@ -697,6 +707,16 @@ class Slots(ScenarioPanes):
             self.ctx.pop(None)
         else:
             self.ctx.exit(None)
+
+    def action_quit(self) -> None:
+        """ctrl+q (`quit_keys`): the run ends (nothing is written)."""
+        if self.ctx is not None:
+            self.ctx.exit(None)
+
+    def action_keys(self) -> None:
+        """`?` (`quit_keys`): the keys screen."""
+        if self.ctx is not None:
+            self.ctx.show_keys()
 
 
 class ScenarioProgram(Program):

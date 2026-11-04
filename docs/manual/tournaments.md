@@ -18,6 +18,9 @@ Crew Clash (four crews of two in a knockout).
 
 ## Playing one
 
+A tournament plays in the browser too (`uv run fight --web --tournament NAME`, or New tournament in the web start
+menu): the same bracket, keys and countdown, the matches in the same tab.
+
 The start menu's **New** → **New tournament** lists the tournaments of `data/settings/modern-city/tournaments/` (or `--tournaments DIR`), a summary
 of the highlighted one beside the list: its format, the entrants and who the AI plays at the start, the rounds with
 their scenarios, recovery and the playoff. One with a problem is dimmed with its first error and can't start. Enter

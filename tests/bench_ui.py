@@ -5,6 +5,7 @@
     uv run python tests/bench_ui.py -n 20 --only start # the start menu: Textual against the web host
     uv run python tests/bench_ui.py -n 20 --map        # the map: cursor, pan, overview, an animation's frames
     uv run python tests/bench_ui.py -n 20 --fight      # the fight screen: start-up, keys, act, undo, an AI turn
+    uv run python tests/bench_ui.py -n 10 --campaign-tournament  # the bracket, a match, the campaign screen
     uv run python tests/bench_ui.py --parity --shipped # the parity page (.scratch/web-spike/parity.html)
 
 On demand, like the other bench_*.py: no gate. The fight is tests/web_fight.py's (Dogs in the Alley, four entries),
@@ -34,6 +35,11 @@ at p95 for a key, 60 frames a second for an animation.
 in Textual (FightApp headless, each key to its last write) against the web host (a Session's handle() of the key)
 and Chromium (key to the next paint): start-up, `down` in the action list, `t`, a dry run (`d`), a jab (`x`), its
 undo (`u`), and an AI turn from its worker's result to the paint.
+
+--campaign-tournament (web-campaign-tournament): the Back Alley Cup's bracket (every fighter the player's) start-up
+and `a`, the Round Robin Cup's start-up and `right`, Enter on the bracket to the match's first paint (in Textual the
+match app's start-up), Fixture Night's campaign screen start-up and Enter to its slot screen; Textual headless to
+the last write, the host's Session (start-up to the first view, a key's handle()), Chromium to the paint.
 
 --parity runs the manual's `fight` screenshot recipe (the shipped data, as the manual does: --shipped), opens its
 fight folder in the viewer at 160x45 cells in Chromium, shoots it at the SVG's cell size (12.2 x 24.4 px), shoots the
@@ -565,6 +571,202 @@ def bench_fight(runs: int, work: Path) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- tournaments and campaigns
+
+
+def run_args(work: Path, n: int, *extra: str) -> object:
+    """A tournament's or a campaign's command line over the benchmark's data, its logs in a folder of its own."""
+    from fights import fight as F  # noqa: PLC0415
+
+    p = F.parser()
+    args = p.parse_args(["--logs", str(work / f"run{n}"), "--auto-place", "--delay", "0", "--motion", "off",
+                         "--callouts", "off", "--seed", "7", *extra])  # fmt: skip
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)  # noqa: SLF001  the command line's own step
+    return p, args
+
+
+def cup_state(work: Path, n: int, name: str = "Back Alley Cup") -> object:
+    """A new tournament's state (seed 7), every fighter played by the player (no countdown, no AI turn)."""
+    from fights.engine import tournament as T  # noqa: PLC0415
+    from fights.present import tournament as PT  # noqa: PLC0415
+
+    p, args = run_args(work, n, "--tournament", name)
+    state = PT.start_tournament(p, args)
+    for fid in state.fighters_in():
+        state.set_control(fid, T.PLAYER)
+    return state, args
+
+
+def night_state(work: Path, n: int) -> object:
+    """Fixture Night started with Aida Grassi and Wolf (the campaign screen, its slot screen)."""
+    from fights.engine import campaign as C  # noqa: PLC0415
+    from fights.engine import paths  # noqa: PLC0415
+    from fights.present import campaign as PC  # noqa: PLC0415
+
+    p, args = run_args(work, n, "--campaign", "Fixture Night")
+    record = PC.campaign_record(p, args)
+    picks = [C.entry(e, paths.DATA) for e in ({"sheet": "fighters/aida_grassi.json"}, {"creature": "wolf"})]
+    return C.CampaignState.start(work / f"camp{n}", record, picks), args
+
+
+def textual_timed(app: object) -> list[float]:
+    """The app's screen writes' times (App._display hooked), a list the caller reads."""
+    writes: list[float] = []
+    display = app._display  # noqa: SLF001  the hook: when the screen is written
+
+    def hooked(screen: object, renderable: object) -> None:
+        writes.append(time.perf_counter())
+        display(screen, renderable)
+
+    app._display = hooked  # noqa: SLF001
+    return writes
+
+
+def bench_runs_textual(runs: int, work: Path) -> dict:
+    """The bracket, a match and the campaign screen in Textual (headless at 160x45, each to its last write)."""
+    from fights.present import tournament as PT  # noqa: PLC0415
+    from fights.ui.fight import campaign as FC  # noqa: PLC0415
+    from fights.ui.fight import tournament as FT  # noqa: PLC0415
+    from tui import settled, until  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {k: [] for k in CT_ROWS}
+    count = iter(range(1000, 100_000))
+
+    async def started(app: object, row: str, keys: tuple[tuple[str, str], ...] = ()) -> None:
+        writes = textual_timed(app)
+        t0 = time.perf_counter()
+        async with app.run_test(size=SIZE) as pilot:
+            await until(pilot, lambda: app.ready, timeout=60, what="ready")
+            await settled(pilot, timeout=30)
+            out[row].append(1000 * (writes[-1] - t0))
+            for key, key_row in keys:
+                writes.clear()
+                t0 = time.perf_counter()
+                await pilot.press(key)
+                await settled(pilot, timeout=30)
+                if writes:
+                    out[key_row].append(1000 * (writes[-1] - t0))
+        if hasattr(app, "fight"):
+            app.fight.close()
+
+    for _ in range(runs):
+        state, _ = cup_state(work, next(count))
+        asyncio.run(started(FT.TournamentApp(state, countdown=3600), "bracket_startup", (("a", "bracket_a"),)))
+        robin, _ = cup_state(work, next(count), "Round Robin Cup")
+        asyncio.run(started(FT.TournamentApp(robin, countdown=3600), "bracket_startup_rr", (("right", "bracket_right"),)))
+        state, args = cup_state(work, next(count))
+        asyncio.run(started(FT.MatchApp(presenter=PT.match_fight(state, 0, 0, args, paused=True)), "match_start"))
+        camp, args = night_state(work, next(count))
+        asyncio.run(started(FC.CampaignApp(camp, tiles="dark"), "campaign_startup", (("enter", "slot_screen"),)))
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_runs_server(runs: int, work: Path) -> dict:
+    """The same on the web host: a Session's start-up to its first view, each key's handle() to its patch."""
+    from fights.present import campaign as PC  # noqa: PLC0415
+    from fights.present import tournament as PT  # noqa: PLC0415
+    from fights.web.host import Session  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {k: [] for k in CT_ROWS}
+    count = iter(range(2000, 100_000))
+
+    def timed(row: str, fn: object) -> object:
+        t0 = time.perf_counter()
+        got = fn()
+        out[row].append(1000 * (time.perf_counter() - t0))
+        return got
+
+    def opened(flow: object) -> Session:
+        s = Session(flow, SIZE)
+        s.view_message()
+        return s
+
+    for _ in range(runs):
+        state, args = cup_state(work, next(count))
+        s = timed("bracket_startup", lambda: opened(PT.TournamentFlow(state, args)))
+        timed("bracket_a", lambda: s.handle({"type": "key", "key": "a"}))
+        timed("match_start", lambda: s.handle({"type": "key", "key": "enter"}))
+        s.presenter.close()
+        robin, args = cup_state(work, next(count), "Round Robin Cup")
+        s = timed("bracket_startup_rr", lambda: opened(PT.TournamentFlow(robin, args)))
+        timed("bracket_right", lambda: s.handle({"type": "key", "key": "right"}))
+        camp, args = night_state(work, next(count))
+        s = timed("campaign_startup", lambda: opened(PC.CampaignFlow(camp, args)))
+        timed("slot_screen", lambda: s.handle({"type": "key", "key": "enter"}))
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+def bench_runs_browser(runs: int, work: Path) -> dict | None:
+    """The same in Chromium: start-up to the first paint, a key to the next paint (window.__fights)."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from fights.present import campaign as PC  # noqa: PLC0415
+    from fights.present import tournament as PT  # noqa: PLC0415
+
+    out: dict[str, list[float]] = {k: [] for k in CT_ROWS}
+    count = iter(range(3000, 100_000))
+
+    def cup() -> object:
+        state, args = cup_state(work, next(count))
+        return PT.TournamentFlow(state, args)
+
+    def robin() -> object:
+        state, args = cup_state(work, next(count), "Round Robin Cup")
+        return PT.TournamentFlow(state, args)
+
+    def night() -> object:
+        state, args = night_state(work, next(count))
+        return PC.CampaignFlow(state, args)
+
+    plans = (
+        (cup, "bracket_startup", (("a", "bracket_a"), ("Enter", "match_start"))),
+        (robin, "bracket_startup_rr", (("ArrowRight", "bracket_right"),)),
+        (night, "campaign_startup", (("Enter", "slot_screen"),)),
+    )
+    with sync_playwright() as p:
+        browser = chromium(p)
+        if browser is None:
+            return None
+        for make, row, keys in plans:
+            with Served(None, make) as served:
+                for _ in range(runs):
+                    page = browser.new_page(viewport=VIEWPORT)
+                    page.goto(served.url)
+                    page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=30000)
+                    out[row].append(page.evaluate("window.__fights.firstPaint"))
+                    done = 0
+                    for key, key_row in keys:
+                        if key_row in VIEW_ROWS:  # a new screen: a view, not a patch (the hooks time patches)
+                            views = page.evaluate("window.__fights.views")
+                            t0 = page.evaluate("performance.now()")
+                            page.keyboard.press(key)
+                            page.wait_for_function(f"window.__fights.views > {views}", timeout=30000, polling="raf")
+                            out[key_row].append(page.evaluate("performance.now()") - t0)
+                            continue
+                        page.keyboard.press(key)
+                        done += 1
+                        page.wait_for_function(f"window.__fights.keys.length >= {done}", timeout=30000)
+                        out[key_row].append(page.evaluate(f"window.__fights.keys[{done - 1}]"))
+                    page.close()
+        browser.close()
+    return {k: summary(v) for k, v in out.items() if v}
+
+
+VIEW_ROWS = ("match_start", "slot_screen")  # a key that opens a screen: timed to the view's paint (a frame's grain)
+CT_ROWS = ("bracket_startup", "bracket_a", "bracket_startup_rr", "bracket_right", "match_start", "campaign_startup",
+           "slot_screen")  # fmt: skip
+
+
+def bench_runs(runs: int, work: Path) -> dict:
+    """The runs' rows (--campaign-tournament): Textual against the web host and Chromium."""
+    return {
+        "runs_textual": bench_runs_textual(runs, work),
+        "runs_server": bench_runs_server(runs, work),
+        "runs_browser": bench_runs_browser(runs, work),
+    }
+
+
 # --------------------------------------------------------------------------- the start menu
 
 
@@ -761,6 +963,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--shipped", action="store_true", help=bench_data.SHIPPED_HELP)
     p.add_argument("--map", action="store_true", help="the map's rows only (Textual against the web)")
     p.add_argument("--fight", action="store_true", help="the fight screen's rows only (Textual against the web)")
+    p.add_argument(
+        "--campaign-tournament", action="store_true", help="the bracket's, a match's and the campaign's rows only"
+    )
     args = p.parse_args(argv)
     SCRATCH.mkdir(parents=True, exist_ok=True)
     if args.parity:
@@ -776,6 +981,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.fight:
             results |= bench_fight(args.runs, work)
             args.only = "fight"
+        if args.campaign_tournament:
+            results |= bench_runs(args.runs, work)
+            args.only = "runs"
         if args.only in (None, "textual"):
             results["textual"] = bench_textual(folder, args.runs, work)
         if args.only in (None, "server", "web"):

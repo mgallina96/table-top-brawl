@@ -764,19 +764,25 @@ WEB_NOT_HERE = "{} isn't in the web version yet: run `uv run fight` for it"  # w
 
 
 def web_elsewhere(args: argparse.Namespace) -> str | None:
-    """What `fight --web` is asked to play that the web can't yet (a tournament, a campaign, a world, the DM), or None.
+    """What `fight --web` is asked to play that the web can't yet (a world, the DM, a chronicle's folder), or None.
 
-    Named as the command line names it (the tournament's name, ...); a resumed folder of one by its kind.
+    Named as the command line names it (the world's name, ...); a resumed folder by its kind. Tournaments and
+    campaigns are played (fights.present.loop.run_flow_for()).
     """
-    for flag in ("tournament", "campaign", "world", "dm"):
+    for flag in ("world", "dm"):
         if getattr(args, flag, None):
             return str(getattr(args, flag)) if flag != "dm" else "The DM's view"
-    if args.resume:
-        folder = Path(args.resume)
-        kinds = (("A tournament", T.STATE_FILE), ("A campaign", C.STATE_FILE), ("A chronicle", W.STATE_FILE))
-        for kind, state in kinds:
-            if (folder / state).is_file():
-                return kind
+    if args.resume and (Path(args.resume) / W.STATE_FILE).is_file():
+        return "A chronicle"
+    return None
+
+
+def run_kind(args: argparse.Namespace) -> str | None:
+    """A tournament's or a campaign's run (`--tournament`, `--campaign`, `--resume` of their folder): which, or None."""
+    if getattr(args, "campaign", None) or (args.resume and (Path(args.resume) / C.STATE_FILE).is_file()):
+        return "campaign"
+    if getattr(args, "tournament", None) or (args.resume and (Path(args.resume) / T.STATE_FILE).is_file()):
+        return "tournament"
     return None
 
 

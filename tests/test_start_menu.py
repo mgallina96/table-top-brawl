@@ -31,6 +31,7 @@ from fights.present.loop import PlayLoop
 from fights.present.presenter import KeysPresenter
 from fights.present.start import screens as PS
 from fights.ui.fight import start as FS
+from fights.present import tournament as PT
 from fights.ui.fight import tournament as FT
 from present import Harness
 from tui import press, settled, until
@@ -82,7 +83,7 @@ def scripted(monkeypatch, scripts: list) -> list:
         return _textual(self, script, seen)
 
     monkeypatch.setattr(App, "run", run)
-    monkeypatch.setattr(FT, "COUNTDOWN", 0)
+    monkeypatch.setattr(PT, "COUNTDOWN", 0)
     return seen
 
 
@@ -95,7 +96,7 @@ def scripted_tui(monkeypatch, scripts: list) -> list:
         return _textual(self, scripts.pop(0), seen)
 
     monkeypatch.setattr(App, "run", run)
-    monkeypatch.setattr(FT, "COUNTDOWN", 0)
+    monkeypatch.setattr(PT, "COUNTDOWN", 0)
     return seen
 
 
@@ -604,17 +605,15 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
     assert two["statuses"] <= {"pete_rammer", "lola_corredor"} and two["pool"] == []  # by id
 
 
-def test_the_cup_still_waits(monkeypatch, tmp_path):
-    """web-fight, "The cup still waits": in the loop, New tournament's Back Alley Cup says it isn't here yet."""
+def test_the_world_still_waits(monkeypatch, tmp_path):
+    """web-fight, "The world still waits": in the loop, New world's Ashford says it isn't here yet."""
     h = play_loop(monkeypatch, tmp_path)
-    highlight(h, "new_tournament")
+    highlight(h, "new_world")
     h.press("enter")
-    assert isinstance(h.presenter, PS.TournamentPick)
-    cup = next(i for i, t in enumerate(h.options("tourlist")) if t.startswith("Back Alley Cup"))
-    h.highlight("tourlist", h.option_ids("tourlist")[cup])
+    assert isinstance(h.presenter, PS.WorldPick)
     h.press("enter")
-    assert h.notifications[-1] == ("New tournament isn't in the web version yet: run `uv run fight` for it", "warning")
-    assert isinstance(h.presenter, PS.TournamentPick) and not h.exited
+    assert h.notifications[-1] == ("New world isn't in the web version yet: run `uv run fight` for it", "warning")
+    assert isinstance(h.presenter, PS.WorldPick) and not h.exited
 
 
 def test_picking_and_filling_a_scenario(monkeypatch, tmp_path):

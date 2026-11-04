@@ -72,10 +72,24 @@ TOAST_WIDTH, TOAST_TIMEOUT = 60, 5.0  # Toast { width: 60; max-width: 50% }; App
 TOOLTIP_MAX, TOOLTIP_PAD = 40, 2  # Tooltip { max-width: 40; padding: 1 2; margin: 1 0; offset-x: -50% }
 TOAST_RACK_BAR = 2  # the toast rack's scrollbar column (overflow-y: scroll; its own size, not the host's)
 TICK_BOX = 3  # a selection list's box: [x] / [ ]
-# the keys a focused widget binds itself (Textual 8.2's BINDINGS, in order): they shadow the screen's in the footer
+# the keys a focused widget binds itself (Textual 8.2's merged BINDINGS, in order): they shadow the screen's in the
+# footer (a list's left and right are its ScrollView's: a round robin's matchdays don't show while it is focused)
+LIST_KEYS = (
+    "up",
+    "down",
+    "left",
+    "right",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "ctrl+pageup",
+    "ctrl+pagedown",
+    "enter",
+)
 WIDGET_KEYS = {
-    "options": ("down", "end", "enter", "home", "pagedown", "pageup", "up"),
-    "selection": ("down", "end", "enter", "home", "pagedown", "pageup", "up", "space"),
+    "options": LIST_KEYS,
+    "selection": (*LIST_KEYS, "space"),
     "button": ("enter",),
     "scroll": (
         "up",
@@ -391,12 +405,42 @@ class Grid:
         return Grid(self.cols, self.rows, [list(r) for r in self.cells])
 
 
-def text_cells(text: Text, look: Look, width: int | None = None, align: str = "left") -> list[Cell]:
-    """One line of Rich text as cells in `look` (padded with blanks in `look` to `width`, aligned)."""
+# a Static's Text's own style (not a span's) is read by Textual as its CSS: a colour name there is the CSS colour
+# of that name (a RichLog's keeps the ANSI theme's)
+CSS_NAMES = {
+    "black": "#000000",
+    "red": "#ff0000",
+    "green": "#008000",
+    "yellow": "#ffff00",
+    "blue": "#0000ff",
+    "magenta": "#ff00ff",
+    "cyan": "#00ffff",
+    "white": "#ffffff",
+}
+
+
+def css_named(style: Style) -> Style:
+    """A Text's base style with its colour names as Textual reads them there (CSS colours, not the ANSI theme's)."""
+    fg = CSS_NAMES.get(style.color.name) if style.color is not None else None
+    bg = CSS_NAMES.get(style.bgcolor.name) if style.bgcolor is not None else None
+    if fg is None and bg is None:
+        return style
+    return style + Style(color=fg, bgcolor=bg)
+
+
+def text_cells(
+    text: Text, look: Look, width: int | None = None, align: str = "left", *, css_base: bool = False
+) -> list[Cell]:
+    """One line of Rich text as cells in `look` (padded with blanks in `look` to `width`, aligned).
+
+    `css_base`: the text's own style is read as a Static reads it (its colour names CSS's, css_named()).
+    """
     out: list[Cell] = []
     plain = text.plain
     styles: list[Style | None] = [None] * len(plain)
     base = text.style if isinstance(text.style, Style) else (Style.parse(text.style) if text.style else None)
+    if base is not None and css_base:
+        base = css_named(base)
     for span in text.spans:
         st = span.style if isinstance(span.style, Style) else Style.parse(span.style)
         for i in range(max(0, span.start), min(len(plain), span.end)):
@@ -858,7 +902,7 @@ def draw_static(grid: Grid, lay: L.Laid, st: Styled, clip: L.Rect | None) -> Non
     room = max(0, c.height - len(lines))
     top = {"middle": room // 2, "bottom": room}.get(vertical, 0)
     for i, line in enumerate(lines[: c.height]):
-        grid.write(c.x, c.y + top + i, text_cells(line, look, c.width, align), inner)
+        grid.write(c.x, c.y + top + i, text_cells(line, look, c.width, align, css_base=True), inner)
 
 
 def ellipsised(line: Text, width: int) -> Text:
@@ -1629,6 +1673,7 @@ def draw_screen(
     view = layout.root.comp if layout is not None and isinstance(layout.root.comp, K.Root) else top.view()
     if layout is None:
         layout = L.lay_out(view, *size, modal=top.MODAL, scroll=st.scroll)
+        follow_logs(layout, st)  # a screen beneath a dialog: its logs at their ends too, as Textual's are
     focused = layout.of(top.focused) if top.focused else None
     title, sub = header_titles(view, program)
     state = DrawState(

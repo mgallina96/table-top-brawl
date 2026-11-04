@@ -112,7 +112,7 @@ implementers at `-n 8` at most).
 | 2 | `web-shell` | The server, sessions, protocol and client shell: component set v1, theme, font, borders and titles, layout in cells, modals, notifications, help; `--web` while the migration lasts, `--lan` with a token; the key audit; the start menu at parity. **Done (2026-11-03)**: `src/fights/web/host.py`, protocol v1, `fights.present.layout` and `fights.present.render` held cell for cell to Textual by `tests/test_layout_engine.py` and `tests/test_render_parity.py`, `fight --web`, the replay on the host; the look signed off (2026-11-03); the key's p95 to measure again on the Windows machine (see "Wave 2: the numbers") | 1 |
 | 3 | `web-mapview` | The canvas map: cells, viewport, overview, levels, cursor, click, drag-a-zone, hover, animation and callouts. **Done (2026-11-03)**: `fights.present.map` (the drawing, `MapState`, `describe_cell()`), `MapView` a shell over it, the kit's `Map`, protocol 1.1 (`play`, the mouse's modifiers), the replay viewer's map interactive and animated, held to Textual by `tests/test_map_parity.py`; the look signed off (2026-11-03, after the fix of punctuation keys in the browser: `<` `>` `[` `]` reached no binding); key to paint over budget on the VM, to measure again on the Windows machine (see "Wave 3: the numbers") | 2 |
 | 4 | `web-fight` | The fight screen (board, actions, roster, log and strip, turn panel, auto-play, undo, the AI worker), the scenario picker, slot screen and free fight | 3 |
-| 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5 | 4 |
+| 5 | `web-campaign-tournament` | Campaigns (party picker, campaign app, steps) and tournaments (bracket, match apps). Lands first of wave 5. Done 2026-11-04: on presenters, in the browser (`fight --web --tournament`, `--campaign`, the menu's) | 4 |
 | 5 | `web-world` | The world screen, places and peace, trade, talk, the journal, saves and the Load screen, the DM view and the DM app; the last of wave 5: no start-menu choice left "not in the web version yet", `web-fight`'s compatibility layer (`HOOKS`, `FIGHT_STATE`) deleted | 4, `web-campaign-tournament` |
 | 6 | `web-editor-records` | The editor shell (tree, folders, generated forms, the JSON tab, the checks pane, New / Copy / Delete, saving), actions, sheets, creatures, objects, step lists | 2 |
 | 7a | `web-editor-maps` | Maps (painter, palette and legend panel, layer and level bars, legend dialog), tilesets; the kit and context the map side needs (`Map`'s `bindings` and `fit`, `Sized`, `scroll_to()`, `Input`'s options, an option's tooltip) | 3, 6 |
@@ -133,8 +133,8 @@ implementers at `-n 8` at most).
 |--------|-----------|--------------------|---------------------|---------------|-------|
 | start menu | yes (wave 1) | yes (2026-11-03: cells equal Textual's by wave 2's parity tests; the side-by-side page signed off) | yes (wave 1: the harness; wave 2: the same steps through the web host) | yes (wave 2: keys and a click in Chromium) | start-up met; key to paint: see "Wave 2: the numbers" |
 | fight, pickers, slots | the fight screen (wave 4 part 2, FightApp drawn from it in part 3); target list, scene tags, spawn (part 3); the map picker, placement, sides, roster, keys screen, scenario picker and slot screen (part 4) | every screen's cells equal Textual's (test_fight_parity); the side-by-side page signed off (2026-11-03); part 3's dialogs signed off (2026-11-03); part 4's pairs (16 to 23) to sign off | yes: the tests on the harness, counted per screen (fight 375 to 366 + 13 tui, map picker 10 to 10 + 1, placement 12 to 12 + 1, scenario screens 14 to 12 + 3, free fight 4 to 6 + 1; docs/dev/testing.md) | yes (a turn, and the scenario screens to the fight, in Chromium) | see "Wave 4" |
-| campaign, party | | | | | |
-| tournament, match | | | | | |
+| campaign, party | the party picker, the campaign screen, a step (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page (.scratch/web-campaign-tournament/parity.html) to sign off | yes (12 to 14 + 2 tui; docs/dev/testing.md) | yes (a campaign in Chromium) | see "Wave 5" |
+| tournament, match | the bracket, a match (web-campaign-tournament) | cells equal Textual's (test_campaign_tournament_parity); the side-by-side page to sign off | yes (50 to 50 + 4 tui) | yes (a cup in Chromium) | see "Wave 5" |
 | world, place, peace, trade, talk, journal, saves | | | | | |
 | DM view, DM app | | | | | |
 | editor: records | actions, fighters, creatures (wave 6 part 4); objects, folders: no | actions, fighters, creatures: cells equal Textual's (test_editor_parity); the side-by-side page signed off (2026-11-03) | partly (`tests/test_editor_presenter.py`) | yes (`tests/test_web_editor.py`) | see wave 6 |
@@ -284,6 +284,25 @@ The numbers again (`-n 20 --fight`, the cloud VM shared with another run, median
 
 The host's share of a key is 15 to 24 ms at the median, under the 30 ms that would call for region caching, so none
 was added; key to paint is still past a frame at p95 on this VM, for both front ends.
+
+## Wave 5: the numbers (web-campaign-tournament, 2026-11-04)
+
+`uv run python tests/bench_ui.py -n 10 --campaign-tournament` on this VM (4 CPUs), 160x45, median / p95 in ms:
+
+| Row | Textual (headless, to the last write) | web host (Session) | Chromium (to the paint) |
+| --- | --- | --- | --- |
+| the bracket's start-up | 192 / 285 | 6.9 / 12.3 | 119 / 171 |
+| `a` on the bracket | 8.8 / 12.1 | 5.5 / 7.5 | 27.6 / 29.3 |
+| a round robin's start-up | 194 / 215 | 7.0 / 10.8 | 112 / 137 |
+| `right` on its matchday | 36.6 / 40.8 | 5.9 / 6.9 | 28.4 / 30.3 |
+| Enter on the bracket to the match | 432 / 611 (the match app's start-up) | 23.6 / 38.1 | 79.9 / 374 (to the view's paint) |
+| the campaign screen's start-up | 177 / 465 | 6.8 / 8.9 | 118 / 154 |
+| Enter to its slot screen | 220 / 524 | 13.7 / 21.5 | 43.3 / 47.3 |
+
+Start-ups are faster than Textual's in the browser. The host's share of a key on the bracket is 6-7 ms at p95, well
+under the 30 ms the fight's map takes; the key-to-paint rows in Chromium (28-30 ms at p95) are over the one-frame
+budget by the client's two frames (keydown to the frame after the patch), as for the fight's list move. A new screen
+(the match, the slot screen) is a whole view: timed to its paint at a frame's grain. No test asserts these.
 
 ## Open questions for the spike (closed 2026-11-03)
 
