@@ -134,6 +134,11 @@ tooltip.
 - **WHEN** the cursor moves one cell on a focused map in the browser
 - **THEN** the patch's map part holds the two cells whose look changed, and the subtitle's row
 
+#### Scenario: A map sized by its cells
+
+- **WHEN** a map whose width and height are `auto` (the placement dialog's) is drawn in the browser
+- **THEN** its canvas is as big as its cells, not an empty box
+
 ### Requirement: Animation played on the client
 
 When a presenter starts a motion on its map, the host SHALL send one `play` message holding the map region, its
@@ -155,6 +160,12 @@ the next key or mouse press.
 
 - **WHEN** a key is pressed while a motion's frames are playing
 - **THEN** the presenter gets `MotionDone` before the key, and the next patch holds the after-cells
+
+#### Scenario: A played turn on the fight screen
+
+- **WHEN** a turn that moves its actor is played on the fight screen in a web session
+- **THEN** the client gets one `play` of the fight's map with the turn's frames, and the patch after it changes no
+  field of the map (a changed field would draw the map again and end the frames at once)
 
 #### Scenario: Callouts held, then gone
 

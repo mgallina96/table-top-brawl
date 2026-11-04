@@ -234,6 +234,12 @@ the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
   A browser test waits for the field's `<input>` to hold the focus before typing (`field_focused()`).
 - The map's canvas is sized to its box's content in cells (its own ResizeObserver), not to the map: the empty part
   is the pane's background, as Textual's padding round a small map.
+  An `auto` width or height is the cells' own on that axis (the canvas is what gives the box its size there; sized
+  to the box it stayed 0 by 0: the placement dialog's empty map).
+- A `play` lasts only while nothing redraws the map whole: the Map component draws again only when its cells, offset,
+  cell width, background or frame really change (values, not the node), so a `set` of another field (a tooltip)
+  leaves the frames going. A presenter whose map plays a motion gives the `K.Map` its `frames` and `motion` (the
+  fight screen draws each frame through its board once per motion, `motion_frames()`); without them no `play` goes.
 - `run_test()` has `tooltips=False` and `notifications=False` by default: a Textual test of either asks for them.
 - Textual dispatches a message to every class of a widget's MRO that defines the handler: FittedMap's own
   `on_blur` ran before MapView's (MapState keeps `keep_cursor` for a presenter that wants it).

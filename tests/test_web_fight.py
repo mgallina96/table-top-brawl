@@ -153,6 +153,22 @@ print(sorted(m for m in sys.modules if m == "textual" or m.startswith("textual."
     assert mods == "[]"
 
 
+def test_a_turn_plays_on_the_client(tmp_path):
+    """web-mapview, "play": a played turn's motion goes to the client as one `play` of the fight's map, and the map
+    node carries no motion of its own (a `set` on it would end the frames)."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--callouts", "off")), SIZE)
+    session.view_message()
+    fp = session.presenter
+    fp.action_id = "back_off"
+    fp.actions.rebuild_actions()
+    patch = session.handle({"type": "key", "key": "x"})
+    plays = session.take_plays()
+    assert [(p["type"], p["id"]) for p in plays] == [("play", "map")]
+    assert len(plays[0]["frames"]) > 1
+    assert all("motion" not in op.get("f", {}) for op in patch["ops"] if op["id"] == "map")
+    assert not any(op["op"] == "cells" and op["id"] == "map" for op in patch["ops"])
+
+
 def test_the_summary_in_the_browser(tmp_path):
     """web-fight, "The summary in the browser": `s` after a jab sends a `copy` of that turn's summary."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)
@@ -395,6 +411,27 @@ def press_until_more(page, key: str, rid: str, text: str) -> None:
     before = times(page, rid, text)
     page.keyboard.press(key)
     wait_text(page, rid, text, before + 1)
+
+
+@pytest.mark.web
+def test_the_placement_map_in_chromium(chromium, tmp_path):
+    """The placement dialog's map (an `auto` size) is as big as its cells in the browser, not an empty box."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    p = F.parser()
+    args = p.parse_args(["Aida Grassi", "Zoie Ross", "--map", ALLEY, "--logs", str(tmp_path / "logs"), "--seed", "3"])
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    server = SV.Server(lambda: FightProgram(FS.fight_setup(p, args)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url + "?cols=160&rows=45")
+        canvas = page.locator("canvas[data-map=placemap]")
+        canvas.wait_for(timeout=15000)
+        cw, lh = cell_size(page)
+        box = canvas.bounding_box()
+        assert box["width"] > 10 * cw and box["height"] > 5 * lh
 
 
 @pytest.mark.web

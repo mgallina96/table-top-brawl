@@ -26,6 +26,7 @@ from fights.present.fight.log import STRIP_KEEP
 from fights.present.fight.logic import FightLogic
 from fights.present.fight.parts import ButtonPart, ListPart, LogPart, MapPart, SelectorPart, StaticPart
 from fights.present.map.state import MAP_BINDINGS, MapState
+from fights.present.map.view import MS
 from fights.present.presenter import WARNING, KeysPresenter, Presenter, Program
 
 if TYPE_CHECKING:
@@ -458,12 +459,9 @@ class FightPresenter(FightLogic, Presenter):
         """The map pane: the map's cells (a kit Map over the MapState), its legend and off-screen line under them."""
         m = self.parts["map"]
         m.actor, m.fighters = m.actor_cell(), m.fighter_cells()  # what `c` and `[` / `]` go to
-        lines = m.text.split("\n", allow_blank=True) if m.text.plain else []
-        n = m.grid_lines or len(lines)
         overview = bool(m.overview and self.focused == "map")
-        px, py = (0, 0) if overview or m.frame is None else m.pad
-        grid = [line[px:] for line in lines[py:n]]
-        foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
+        frames = () if overview else self.motion_frames()
+        grid, foot, n, (px, py) = self.map_cut(overview=overview)
         shown = m.display and (self.expanded or self.pane_shown())
         height = "1fr" if self.expanded else str(sizes["map"])
         return K.Pane(
@@ -471,10 +469,12 @@ class FightPresenter(FightLogic, Presenter):
             subtitle=self.title_of(m.border_subtitle),
             body=(
                 K.Map(
-                    text=Text("\n").join(grid),
+                    text=grid,
                     cell_width=1 if overview else 2,
                     offset=(px, py),
                     tooltip=self.tooltip,
+                    frames=frames,
+                    motion=m.motion if frames else 0,
                     id="map",
                     style={"height": str(max(1, n))},
                 ),
@@ -483,6 +483,43 @@ class FightPresenter(FightLogic, Presenter):
             id="mappane",
             style={**pane_style("1fr", height, "$primary", "0 1"), **({} if shown else {"display": "none"})},
         )
+
+    def map_cut(self, *, overview: bool) -> tuple[Text, Text, int, tuple[int, int]]:
+        """The map part's text cut up: its cells, the legend under them, the cells' lines and their offset.
+
+        The cells' lines leave the frame's padding out; the offset is that padding (where the cells sit in the pane).
+        """
+        m = self.parts["map"]
+        lines = m.text.split("\n", allow_blank=True) if m.text.plain else []
+        n = m.grid_lines or len(lines)
+        px, py = (0, 0) if overview or m.frame is None else m.pad
+        grid = Text("\n").join(line[px:] for line in lines[py:n])
+        foot = Text("\n").join(lines[n:]) if len(lines) > n else Text("")
+        return grid, foot, n, (px, py)
+
+    def motion_frames(self) -> tuple[tuple[Text, int], ...]:
+        """The playing turn's frames, each as the map draws it, with its milliseconds (none while nothing plays).
+
+        Only for a host that plays the frames itself (`whole_motion`: the web's client); drawn once per motion and
+        kept on the state.
+        """
+        m = self.parts["map"]
+        if not (m.whole_motion and m.playing and m.anim):
+            return ()
+        kept = m.drawn_frames
+        if kept is None or kept[0] != m.motion:
+            was, drawn = m.frame_now, []
+            try:
+                for f in m.anim:
+                    m.frame_now = f
+                    self.board.refresh_map()
+                    drawn.append((self.map_cut(overview=False)[0], round(f.duration * MS)))
+            finally:
+                m.frame_now = was
+                self.board.refresh_map()  # the real state again (its title, shading and cursor too)
+            kept = (m.motion, tuple(drawn))
+            m.drawn_frames = kept
+        return kept[1]
 
     def strip(self) -> K.Pane:
         """The big map's log strip (shown under the expanded map at its size, b)."""

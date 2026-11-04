@@ -20,7 +20,21 @@
 
   const n = $derived(box.n);
   const focus = $derived(ui.focus === n.id);
-  const b = $derived(layoutBox(rulesOf(n, { focus, within: focus, pane }), { ...parent, collapse }, ink, "map"));
+  const rules = $derived(rulesOf(n, { focus, within: focus, pane }));
+  const b = $derived(layoutBox(rules, { ...parent, collapse }, ink, "map"));
+  // what the canvas draws, as values: a `set` of another field (a tooltip) leaves them equal, so nothing is drawn
+  // again and a motion playing goes on
+  const id = $derived(n.id);
+  const cells = $derived((n.cells as Cell[][]) ?? []);
+  const cw = $derived((n.cw as number) ?? 2);
+  const offX = $derived((n.offset as [number, number] | undefined)?.[0] ?? 0);
+  const offY = $derived((n.offset as [number, number] | undefined)?.[1] ?? 0);
+  const bg = $derived(hex(b.ink.bg));
+  // an `auto` size on an axis is the cells' (the canvas is what gives the box its size there)
+  const autoW = $derived(rules.width === "auto");
+  const autoH = $derived(rules.height === "auto");
+  const needW = $derived(offX + cw * cells.reduce((w, row) => Math.max(w, row.length), 0));
+  const needH = $derived(offY + cells.length);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -31,7 +45,9 @@
 
   function drawAll(): void {
     if (!canvas || !canvasEl) return;
-    canvas.setup(metrics, frame[0], frame[1], (n.offset as [number, number]) ?? [0, 0], hex(b.ink.bg), (n.cw as number) ?? 2);
+    const w = autoW ? Math.max(frame[0], needW) : frame[0];
+    const h = autoH ? Math.max(frame[1], needH) : frame[1];
+    canvas.setup(metrics, w, h, [offX, offY], bg, cw);
     canvas.drawAll(grid);
   }
 
@@ -43,8 +59,8 @@
       (fn) => requestAnimationFrame(fn),
       framePainted,
     );
-    const id = n.id;
-    maps.set(id, {
+    const mine = id;
+    maps.set(mine, {
       play: (frames: PlayFrame[], after: CellPatch[]) => player?.play(frames, after),
       settle: () => player?.finish(),
     });
@@ -53,20 +69,17 @@
       canvas?.drawCells(grid, grid.apply(cells));
     };
     return () => {
-      if (maps.get(id)?.settle) maps.delete(id);
+      if (maps.get(mine)?.settle) maps.delete(mine);
       box.onCells = null;
     };
   });
 
   // the cells whole (a view, a new shape) and the frame's size: drawn again
   $effect(() => {
-    const cells = n.cells as Cell[][];
-    void n.offset;
-    void n.cw;
-    void b.ink.bg;
-    void frame;
+    const whole = cells;
+    void [offX, offY, cw, bg, frame, autoW, autoH];
     player?.finish();
-    grid.set(cells ?? []);
+    grid.set(whole);
     drawAll();
   });
 

@@ -591,3 +591,16 @@ def test_a_typed_character_is_named_as_textual_names_it():
 
     for ch in string.printable.strip() + " ":
         assert key_of_char(ch) == _character_to_key(ch), ch
+
+
+def test_ctrl_c_stops_the_server_quietly(monkeypatch):
+    """ctrl+c on a serving command: uvicorn stops and raises it again; serve() returns 0 and the server is stopped."""
+    stopped = []
+    monkeypatch.setattr(SV.Server, "stopped", lambda self: stopped.append(self))
+
+    def interrupted(self) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(SV.uvicorn.Server, "run", interrupted)
+    assert SV.serve(lambda: None, browser=False) == 0  # type: ignore[arg-type, return-value]
+    assert len(stopped) == 1

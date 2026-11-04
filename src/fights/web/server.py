@@ -54,6 +54,7 @@ EVERYWHERE = "0.0.0.0"  # noqa: S104  --lan: every interface, on purpose (the to
 BAD_TOKEN = 4401  # the close code of a hello without the LAN token
 TOKEN_BYTES = 16
 WORKERS = 4  # the threads the sessions' workers share
+STOP_WAIT = 2  # seconds the server waits for open tabs when stopped
 
 
 class Server:
@@ -208,12 +209,21 @@ def serve(make_program: Callable[[], Program], *, port: int = 0, lan: bool = Fal
     port = port or free_port(host)
     url = f"http://{lan_address()}:{port}/?token={server.token}" if lan else f"http://{LOCAL}:{port}/"
     print(url, flush=True)  # noqa: T201  the command line says where it serves
-    config = uvicorn.Config(server.app(), host=host, port=port, log_level="warning", ws="websockets-sansio")
+    config = uvicorn.Config(
+        server.app(),
+        host=host,
+        port=port,
+        log_level="warning",
+        ws="websockets-sansio",
+        timeout_graceful_shutdown=STOP_WAIT,  # an open tab doesn't keep ctrl+c waiting
+    )
     running = uvicorn.Server(config)
     if browser:
         threading.Thread(target=_open_when_up, args=(running, url), daemon=True).start()
     try:
         running.run()
+    except KeyboardInterrupt, asyncio.CancelledError:  # ctrl+c: uvicorn stopped, then raised it again
+        print("stopped", flush=True)  # noqa: T201  the command line says it is done
     finally:
         server.stopped()
     return 0

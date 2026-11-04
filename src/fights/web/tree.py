@@ -328,8 +328,6 @@ class Serializer:
                 out["palette"] = 1 if self.program.PALETTE else 0
             case K.Map():
                 out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
-                if c.motion:
-                    out["motion"] = c.motion
             case K.MapCells():
                 out |= {"cells": c.cells, "cw": SP.CELL, "offset": list(c.offset)}
 
