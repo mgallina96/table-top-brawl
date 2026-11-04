@@ -138,7 +138,7 @@ implementers at `-n 8` at most).
 | world, place, peace, trade, talk, journal, saves | the world screen, the journal, tend, the trade panel, the count and partner screens, talk, a place's fight, a peaceful place, the save-as name, the Load screen (web-world) | cells equal Textual's (test_world_parity: the world screen at three sizes, its dialogs, a peaceful place); the six world shots unchanged; the side-by-side page (.scratch/web-world/parity.html) pending sign-off | yes (world 19 to 17 + 7 tui, place 38 to 37 + 1, saves 13 to 15 + 0; docs/dev/testing.md) | yes (a walk, two tabs, a quick-save, the Load screen in Chromium) | see "Wave 5b" |
 | DM view, DM app | the DM view, the DM menu and form, the DM app on its own server (web-world) | cells equal Textual's (the DM view, the menu, the form with its select open, the DM app with the party in a place); the side-by-side page pending sign-off | yes (18 to 17 + 2 tui) | yes (through the world's Chromium tests) | see "Wave 5b" |
 | editor: records | actions, fighters, creatures (part 4); objects, folders, marks, Move, Export, the JSON tab in CodeMirror (part 5); the old record-half widgets deleted (part 6) | cells equal Textual's (test_editor_parity: the record half at three sizes, the katana, the attacker's overlay, the haymaker's figures); the side-by-side page signed off (2026-11-03, part 4's look); parts 5 and 6's pairs (.scratch/web-editor-records/parity.html, pairs 9 to 13) to sign off | yes (part 6): the record half's tests on the harness (`tests/editor_harness.py`), per file `tui_editor` before to moved + kept: test_editor 84 to 36 + 48, test_editor_records 36 to 29 + 7, test_editor_folders 19 to 12 + 7, test_panel_keys_editor 17 to 10 + 7, test_editor_settings 11 to 9 + 2, area 3 to 3 + 0, attitudes 2 to 1 + 1, money 1 to 1 + 0, size 2 to 2 + 0, trade 2 to 2 + 0, and 5 adapter smoke tests (docs/dev/testing.md) | yes (`tests/test_web_editor.py`, `tests/test_web_editor_code.py`: keys, clicks, a punctuation key, Export, the JSON) | see wave 6 |
-| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | | | | | |
+| editor: maps, tilesets, scenarios, tournaments, campaigns, worlds | maps (wave 7a part 1) | maps' cells equal Textual's (test_editor_maps_parity); the side-by-side page (.scratch/web-editor-maps/parity.html) to sign off | not yet (7a part 2: 76 to move) | yes (the painter in Chromium: keys, a punctuation key, a click, ctrl+z) | see "Wave 7a: part 1" |
 
 ## Risks
 
@@ -377,6 +377,23 @@ keeps the heights and the placements of the containers that didn't change (`figh
 sight. The section's p95 is its first opening in a fresh session (nothing cached yet); the rest are within a frame
 or two. The browser is faster than the Textual editor on every row, and within a frame's grain of the host plus
 the client's two frames. No test asserts these.
+
+## Wave 7a: part 1 (web-editor-maps, 2026-11-04)
+
+In: the kit and context pieces of the map side (`Input`'s `max_length`, suggestions and range, an option's tooltip,
+a map's owner bindings and `fit`, `Sized`, `scroll_to()`, each with its parity or harness test), the map side's model
+out of Textual (`fights.present.editor.maps`, `layers`; re-exported), and maps in the browser: the map form, the
+painter, the palette and legend panel, the layer and level bars, the legend dialog, New map, Copy, Delete, Export and
+Apply JSON of a map, on the editor presenter (`fights.present.editor.mapform`). Its cells equal the Textual editor's
+native map form (`tests/test_editor_maps_parity.py`: Night Alley at 200x50, 160x50 and 120x40, an outline's anchor,
+the loft's mezzanine, the legend dialog, New map, a legend field focused). Not in yet: the tileset form, the Textual
+editor drawn from the map area (it keeps its native `MapForm`), the 76 tests moved to the harness (counts unchanged:
+235 `tui_editor`), `bench_ui.py --editor`'s painter rows, the shots through the presenter. The side-by-side page:
+`.scratch/web-editor-maps/parity.html` (pair-1 to pair-5), to sign off.
+
+The web host's share of the painter's keys (`.scratch/web-editor-maps/speed.py`, `Session.handle()`, 200x50, this
+VM, median / p95 in ms): the cursor 26.4 / 48.9, a stroke 21.8 / 31.6, an outline's presses 23.4 / 27.2; opening
+Night Alley 49.8 (once).
 
 ## Open questions for the spike (closed 2026-11-03)
 

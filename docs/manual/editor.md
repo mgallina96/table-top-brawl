@@ -489,6 +489,9 @@ the terminal: actions, fighters, creatures and objects are edited there, with th
 rows, matchup, figures and strength rating, New, Copy and Delete, Export of a fighter, the JSON tab (a text the
 browser edits, then Apply JSON), ctrl+s and ctrl+q. The tree's folder tools (Folder, Rename, Delete of a folder,
 marking with `m`, Esc, Move) work on every kind, maps and scenarios included, and saving moves the files and
-rewrites the links to them. Maps, scenarios, tilesets, tournaments, campaigns and worlds are listed in the tree but
-open nothing yet: the form says they aren't in the web version ("Maps aren't in the web version yet: run `uv run
-editor` for them"), and so do New, Copy, Delete and Export on them and `--open`.
+rewrites the links to them. Maps are edited there too: the painter with its keys and clicks (space, Enter or a
+click paint; `r`, `o`, `-` fill, outline and draw a line; `e` takes a glyph; the digits on the risk layer), the
+palette and the legend panel with its legend dialog (`more…`), the layer and level bars, ctrl+z and ctrl+y, and New,
+Copy, Delete and Export of a map. Scenarios, tilesets, tournaments, campaigns and worlds are listed in the tree but
+open nothing yet: the form says they aren't in the web version ("Scenarios aren't in the web version yet: run `uv
+run editor` for them"), and so do New, Copy, Delete and Export on them and `--open`.

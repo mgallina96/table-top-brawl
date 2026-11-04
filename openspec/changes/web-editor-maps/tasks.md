@@ -1,43 +1,43 @@
 ## 0. Before starting
 
-- [ ] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor, the map painter),
+- [x] 0.1 Read `docs/dev/presenters.md`, `docs/dev/web.md`, `docs/dev/ui.md` (the editor, the map painter),
   `src/fights/present/editor/` and `src/fights/present/map/` as waves 6 and 3 left them, the `Native` slot and the
   hooks in `src/fights/editor.py`, and the map and tileset modules of `src/fights/ui/editor/` (`maps.py`,
   `legend.py`, `layers.py`, `tiles.py`) with what the ten native modules of wave 7b import from them; check which of
   the map-side docs (`MapDoc`, `TilesetDoc`, ...) wave 6 already moved, and whether `web-fight` added an option's
   tooltip
-- [ ] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), check that the
+- [x] 0.2 Recount the `tui_editor` tests per file (`uv run pytest --collect-only -q -m tui_editor`), check that the
   map side's are design.md's 196 and that this change's are its 76 (the "Moves here" column), and keep both lists in
   `.scratch/web-editor-maps/`
 
 ## 1. The kit
 
-- [ ] 1.1 `fights.present.kit`: `Input`'s `max_length`, `suggestions` and `valid_range`; an `OptionList` option's
+- [x] 1.1 `fights.present.kit`: `Input`'s `max_length`, `suggestions` and `valid_range`; an `OptionList` option's
   `tooltip`; `Map`'s `bindings` and `fit`; a component's `report_size`; events `Sized` (and `Changed` carrying
   validity); `Native` kept
-- [ ] 1.2 `behave`: `max_length`, the suggestion (case-insensitive, `right` at the end takes it), the range's
+- [x] 1.2 `behave`: `max_length`, the suggestion (case-insensitive, `right` at the end takes it), the range's
   validity, an option row's tooltip on hover; `keys.route()`: a focused map's owner bindings before `MAP_BINDINGS`,
   `map.<action>` to the map's own action; `fit` on `MapState` (the window from the content size, the cursor kept on
   blur)
-- [ ] 1.3 The context: `scroll_to(id, top)` in the adapter, the web host and the harness; `Sized` from the adapter's
+- [x] 1.3 The context: `scroll_to(id, top)` in the adapter, the web host and the harness; `Sized` from the adapter's
   resize, from the layout engine in the web host and the harness, two layout passes at most per event; a focused
   component scrolled into view
-- [ ] 1.4 The adapter: `Input` with `max_length`, `SuggestFromList` and `Integer`; an option's tooltip (as
+- [x] 1.4 The adapter: `Input` with `max_length`, `SuggestFromList` and `Integer`; an option's tooltip (as
   `PeopleList` does); a `MapView` with the owner's bindings; `Native` and the form registry kept for the four native
   forms
-- [ ] 1.5 The renderer: a suggestion drawn dim, an input drawn `-invalid`, an option's tooltip
-- [ ] 1.6 Tests, one per scenario: an input's options in Textual, a suggestion taken, two characters at most, out of
+- [x] 1.5 The renderer: a suggestion drawn dim, an input drawn `-invalid`, an option's tooltip
+- [x] 1.6 Tests, one per scenario: an input's options in Textual, a suggestion taken, two characters at most, out of
   range, a row's tooltip (parity: Textual's widget and `behave` with the same keys), the placer's z and v, a fitted
   window, beside then above, the placer scrolled to the top (harness and adapter, on a presenter of the tests' own);
   the kept ones (a pane's title, a map in Textual, a native widget kept, forty nodes, letters in a number) still pass
 
 ## 2. The map and tileset model out of Textual
 
-- [ ] 2.1 `fights.present.editor`: `MapDoc`, `TilesetDoc` and their undo where wave 6 left them (`_SourceDoc`,
+- [x] 2.1 `fights.present.editor`: `MapDoc`, `TilesetDoc` and their undo where wave 6 left them (`_SourceDoc`,
   `_WholeDocUndo`), `layers.py` whole, and every module-level function and table of `maps.py`, `legend.py` and
   `tiles.py` (design.md's list), re-exported where they were (the re-export test lists the names); `FittedMap` stays
   in `maps.py` for wave 7b's native placers
-- [ ] 2.2 The painter's overlays as a pure function over `map_text()`: `paint_text()`, drawing what
+- [x] 2.2 The painter's overlays as a pure function over `map_text()`: `paint_text()`, drawing what
   `MapPainter.draw()` draws today
 - [ ] 2.3 The map and tileset lints on the model, replacing their part of wave 6's map-side lint hook in
   `blocking_errors()` (the other kinds' part kept)
@@ -102,7 +102,7 @@
 - [ ] 7.1 `tests/test_editor_maps_parity.py`: the layout at 200×50, 160×50 and 120×40 of the map form (Night Alley,
   the Two Level Loft on its mezzanine) and the tileset form, and every cell at 200×50 of those forms, the legend
   dialog and the New map dialog; tests, one per scenario: Night Alley cell for cell, the tileset at three sizes
-- [ ] 7.2 The browser smoke test (`web`): the painter in Chromium
+- [x] 7.2 The browser smoke test (`web`): the painter in Chromium
 - [ ] 7.3 `tests/bench_ui.py --editor`: the painter's rows (the painter's cursor, a stroke, an outline, opening Night
   Alley, the tile list's cursor), Textual against the web, median and p95 beside the budget; test: the painter's rows;
   the numbers in the roadmap's wave 7a notes

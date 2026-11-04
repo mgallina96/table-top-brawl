@@ -278,3 +278,23 @@ holds each presenter's `render.ScreenState` (a hover, a list's offset) for `test
   FightLogic override any more, and FightApp's dialogs are pushed by the presenter through its context (`ctx.push()`,
   drawn by `FightApp.screen_of()` from `F.DIALOGS`), so the compatibility layer is gone: no hooks, no forwarded
   state; the fight is `app.fight`, and a `FightApp` binding runs the presenter's action (`F.FIGHT_ACTIONS`).
+- `web-editor-maps` (wave 7a, first part): kit and context pieces for the map side. `Input` has `max_length`,
+  `suggestions` (`kit.suggested()`: SuggestFromList(case_sensitive=False); `right` at the end takes the match as
+  written) and `valid_range` (`kit.range_valid()`: Textual's Integer(least, most)); `Changed` carries `valid`. An
+  integer field without a range is drawn invalid once Textual would have validated it (changed, or left:
+  `Presenter.validated`), as its implicit Integer() fails on "" or "-". An `Option` has a `tooltip` (the hovered
+  row's, `render.option_tooltip()`; the adapter's `TipList`). A `Map` has `bindings` (its owner's keys, tried
+  before `MAP_BINDINGS` by `keys.route()`; `map.<action>` is the MapState's own action, `Presenter.map_action()`;
+  the footer merges them over MapView's as Textual merges a subclass's, `keys.merged_bindings()`; the adapter draws
+  it as a generated `PresenterMap` subclass, `map_class()`) and `fit` (`MapState.fit_to()` / `refit()`). Any
+  component may `report_size`: a presenter with `SIZED` gets `Sized(id, width, height)` after a layout that changed
+  it (`layout.content_sizes()`, `presenter.sizes_reported()`; at most two layouts an event; the adapter reads its
+  widgets' content sizes after a refresh). `ctx.scroll_to(id, top)` in every host (`layout.scroll_into_view()`), and
+  the harness and the web host scroll a focus moved by a key into view as Screen.set_focus() does (centred, its top
+  kept). A pane holding one map is drawn as the map with the pane's title, as a list pane is. The map form is
+  `fights.present.editor.mapform.MapArea`, an area of the editor presenter (the web and the harness only so far: the
+  Textual editor keeps its native `MapForm` until section 4); the legend dialog `fights.present.editor.legend`; the
+  pure helpers `fights.present.editor.maps` and `layers` (re-exported by `ui/editor/maps.py`, `legend.py`,
+  `tiles.py`, `layers.py`). Pitfalls: a Textual Button keeps the width of its first label (the legend panel's
+  `more…`: the kit pins it), and cuts a long label inside its padding; a key the map answers itself must touch the
+  view (the painter's `redraw` is the presenter's `touch()`), else the cached view goes stale.
