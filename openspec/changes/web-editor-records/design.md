@@ -337,4 +337,21 @@ Fifth pass (2026-11-03, part 5 of N):
   form is empty until `mounted()` opens the first action.
 - **Code regions** (6.2, 6.3): as decided; the text's cells are blanked with their background kept, and the client
   says `focus` when the editor takes it, so a click needs no cell hit-testing inside CodeMirror.
+- **`EditorApp` on the presenter (section 4)**, as decided: a `PresenterApp` with the editor presenter's screen as
+  its default screen (so the old `app.query()` and `screen_stack[0]` still find the editor), the map-side forms in
+  `Native` slots of `#forms` (all six always in the view, so each is mounted once). Departures:
+  - **The presenter's dialogs in Textual are the editor's own screens of the same spec** (`app.dialog()`: AskScreen
+    and its New fighter, creature, object kinds, ConfirmScreen, FolderPickScreen), not the dialog presenters drawn
+    by the adapter: the pictures are the same (the part-4 parity test held the presenters to those screens), and the
+    map-side forms' and the tests' dialog code stays as it was. The browser draws the presenters.
+  - **The adapter learned to change shape**: a container whose children differ is reconciled in place (see
+    docs/dev/presenters.md); the redraw by id alone couldn't open another kind of record. Its styles go inline for
+    the components the first view didn't have (`INLINE_STYLES`).
+  - **The record half's `tui_editor` tests stay in Textual** (section 5 not done as written): instead of moving
+    them to the harness one for one, `EditorApp` keeps the old names they read as views over the adapter's widgets
+    and the presenter (`app.rows`, `app.char_rows`, `app.step_lists`, the tree's nodes, `app.records`,
+    `app.object_form`), so they now drive the presenter through the adapter, and prove the adapter draws it. Their
+    harness twins are the `test_editor_presenter*.py` files. Changed in them: the tree helpers by id
+    (`tests/tui.py`), a node's `data` read as its kit id, the rating's no-op on the presenter.
+  - `--open` opens the world as before (the tree's cursor stays on the first action).
 

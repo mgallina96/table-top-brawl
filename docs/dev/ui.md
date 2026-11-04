@@ -109,6 +109,28 @@ A **panel** is a focusable widget that is more than one control; the controls (`
 - **Forms are generated** from `SECTIONS` / `FIELDS` (and the sheet and creature sections): a `Field` is a path, a kind, a label, help and choices. A new field needs a row in the form, help text (the manual's reference is generated from it and fails without), and the schema or the engine does nothing with it.
 - **The model out of Textual** (`web-editor-records`, in progress): the documents and loaders (`Source`, `Owner`, `ObjectDoc`, `MapDoc`, ...), the field specs (`Field`, `FORMS`) and the step specs (`step_fields()`, `allowed_kinds()`) live in `fights.present.editor` (`docs.py`, `fields.py`, `steps.py`); `ui/editor/docs.py`, `fields.py` and `steps.py` keep the widgets and re-export every moved name (`tests/test_editor_model.py` checks), so `from fights.ui.editor.docs import Source` still works. A field's value in and out of its widgets is `fights.present.editor.codec` (`to_parts()`, `from_parts()`, `canon()`): `FieldRow.read()`, `write()` and `canon()` only move the codec's parts to and from the widgets, so a new field kind's rule goes in the codec, once.
 - **The editor's model** (`fights.present.editor.model.EditorModel`, `app.model`): the records of every kind, the open one (`mode`, `owner`, `action`, ...), the trash, `gen`, the caches and the matchup keys; the lint, `unsaved()`, `blocking_errors()` (the map-side kinds' lint through `model.lint_hooks`, which `EditorApp.blocking_errors()` sets from the forms), `save()` (the setting's and the folders' sides through `model.saving`, a `SaveHooks`), `preset_owner()` and `scenarios_naming()`. `EditorApp` reads and sets those attributes through properties (`editor.MODEL_ATTRS`): `app.owners is app.model.owners`, so the map-side forms and the tests read them as before; a new piece of record state goes on the model and into `MODEL_ATTRS`, never on the app. The tree's nodes with stable ids are computed from the model by `fights.present.editor.tree` (held equal to the Textual tree by `tests/test_editor_tree.py`; the Textual editor still builds its own until it runs on the presenter). The step lists' state (`add_step()`, `remove_step()`, `write_list()`, `collect_step()`) and the condition rows (`codec.cond_row_parts()`, `cond_row_entry()`) are pure too; `StepList`, `StepBlock` and `CondRow` run on them.
+- **`EditorApp` is a shell over the editor presenter** (`web-editor-records`, part 5): a `PresenterApp` whose default
+  screen is the editor presenter's (`get_default_screen()`, so `app.query()` and `screen_stack[0]` find it as they
+  found the old screen). The record half (the tree, the action, sheet, creature and object forms, the JSON tab, the
+  checks, the figures, the folders' tools) is the presenter's, drawn by the adapter; the map-side forms (`MapForm`,
+  `ScenarioForm`, `TilesetForm`, `TournamentForm`, `CampaignForm`, `WorldForm`) are `Native` slots in `#forms`,
+  made in `get_default_screen()` and never remounted. The app is the presenter's `native` (EditorPresenter's
+  docstring lists the calls: `open(kind, doc)`, `verb()`, `export()`, `dialog()`, `lint_hooks()`, ...) and the native
+  forms reach the shared parts through hooks on the app: `show_form()` (instead of setting `#forms`),
+  `set_subtitle()`, `show_help()`, `problems_box()` / `stats_box()` (a `SideBox` that writes into the presenter),
+  `show_dirty()` (the tree's marks are the model's), `add_doc()` / `tree_added()` / `drop_doc()`, `json_object()`.
+  The presenter's dialogs are shown in Textual as the editor's own screens of the same spec (`app.dialog()`:
+  AskScreen and its New fighter, creature and object kinds, ConfirmScreen, FolderPickScreen), in the browser as the
+  presenter's. The old widget-side names the native forms and the tests read stay as views over the adapter's
+  widgets (`app.rows`, `app.char_rows`, `app.step_lists`, `app.groups`, `app.maps_node`, an owner's `nodes` and a
+  doc's `node` synced after each redraw from the adapter's tree, `app.records` and `app.object_form` as calls on the
+  presenter and the model). A new feature goes into the presenter, not these views.
+- **Pitfalls of the editor on the adapter.** A view built before the presenter's start (the screen's compose)
+  has no record open: the action form is empty until `mounted()`. Textual runs every class's `on_mount`, so
+  `EditorApp.on_mount` must not call PresenterApp's. A widget's own Changed after the adapter set its value is
+  compared with the view (and an Input set by the view is set with its Changed prevented), else every field of a
+  newly opened action came back as an edit; an Input is never set back while the user has typed on since the last
+  view. App-level priority bindings beat a screen's: ctrl+q is bound on the app too.
 - **Effect steps.** The action form's five lists (`before`, `always`, `on_hit`, `on_crit`, `on_miss`) are `StepList`s in `ui/editor/steps.py`: a `StepBlock` per step whose rows come from the step's params model, and a picker offering only the step types the list and the action allow. A list is written back whole when a step changes; an emptied list is removed. A new step type needs no form code, only its model's help strings.
 - **Saving.** One writer per file, atomic. A common actions or objects file is also written to the skill's mirror folder (`--mirror DIR`, `--no-mirror`); `tests/test_shipped_data.py` checks the mirror matches, so never edit the mirror by hand. A sheet saves the sheet only (a leftover `current_status` is a lint warning).
 - **Settings.** The roots are the active setting's `Layers`, never `Path(...)`-wrapped (that drops the inherited

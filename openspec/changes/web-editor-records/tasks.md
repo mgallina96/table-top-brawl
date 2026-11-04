@@ -52,7 +52,7 @@
 
 ## 3. The editor presenter
 
-- [ ] 3.1 `EditorPresenter` and `EditorProgram`: the view with the Textual editor's ids (header, `#left` with
+- [x] 3.1 `EditorPresenter` and `EditorProgram`: the view with the Textual editor's ids (header, `#left` with
   `#tree` and `#tools`, `#center` with `#tabs`, `#forms`, `#json`, `#jsonbar`, `#help`, `#right` with the matchup,
   `#problems`, `#stats`, footer); the forms generated from the field specs as design.md's table maps them, the
   sections cached; the bindings (`ctrl+s`, `ctrl+n` and its second key, `ctrl+e`, `ctrl+q`, Esc out of a field,
@@ -62,28 +62,31 @@
 - [x] 3.2 The dialogs as modal presenters from the same `Ask` specs (New fighter, creature, object, Export, Folder,
   Rename), the folder picker for Move, the confirmation with its yes label
   (part 5: New object, Export, Folder, Rename, `FolderPickPresenter`; Enter in a dialog's field creates)
-- [ ] 3.3 The map-side kinds: a `Native` per form in `#forms`, the not-here-yet text for the web, the notifications
+- [x] 3.3 The map-side kinds: a `Native` per form in `#forms`, the not-here-yet text for the web, the notifications
   for New, Copy, Delete, Export and `--open`; the tree's operations on every kind
 
 ## 4. The Textual editor on the presenter
 
-- [ ] 4.1 `EditorApp` a `PresenterApp` running `EditorProgram` (constructor, `main()`, `app.ready` unchanged); the
+- [x] 4.1 `EditorApp` a `PresenterApp` running `EditorProgram` (constructor, `main()`, `app.ready` unchanged); the
   map-side forms registered for their `Native` slots; the hooks (`show_problems()`, `show_side()`, `show_help()`,
   `set_subtitle()`, `mark_dirty()`, `tree_added()`, `tree_removed()`, `tree_cursor()`, `opened()`, `cleared()`) and
   the map-side forms' lines that touched presenter-drawn widgets moved onto them; the attributes the map-side code
   reads as properties over the model and the presenter
-- [ ] 4.2 `ui/editor/` areas: the moved logic removed, names re-exported; `ui/editor/panes.py` keeps the map-side
+- [ ] 4.2 (part 5: the moved logic out of `ObjectForm`, `Folders`, Export; the old `Records`, `RecordForm`,
+  `TreePane`, `CenterPane` and `SidePane` classes are unused by `EditorApp` but not deleted yet) `ui/editor/` areas:
+  the moved logic removed, names re-exported; `ui/editor/panes.py` keeps the map-side
   panel keys; `docs/manual/generate.py`'s `EDITOR_MODULES` reads the presenter's bindings and panels (the key
   reference unchanged)
-- [ ] 4.3 `tests/tui.py`: the editor's tree helpers (`tree_to()`, `folder_node()` and the node lookups) by node id
+- [x] 4.3 `tests/tui.py`: the editor's tree helpers (`tree_to()`, `folder_node()` and the node lookups) by node id
   through the adapter's tree; the map-side `tui_editor` tests green with at most those calls changed
-- [ ] 4.4 Tests, one per scenario: the same pictures (the eight shots of the requirement, ids normalised), a map's
+- [ ] 4.4 (part 5: the adapter tests are the record half's `tui_editor` tests on the adapter and the parity tests,
+  all green; the shots not compared yet) Tests, one per scenario: the same pictures (the eight shots of the requirement, ids normalised), a map's
   form in the shell, a map edit marks the tree, the highlight follows the presenter; and the adapter tests of
   design.md (a form of each record kind, an open choice, the JSON `TextArea` applied, a dialog)
 
 ## 5. The tests onto the harness
 
-- [ ] 5.1 Move the record half's tests (about 115: `test_editor.py`, `test_editor_records.py`,
+- [ ] 5.1 (part 5: not moved; they run on the adapter instead, see design.md's fifth pass) Move the record half's tests (about 115: `test_editor.py`, `test_editor_records.py`,
   `test_editor_folders.py`, `test_panel_keys_editor.py`, `test_editor_settings.py`, `test_editor_area.py`,
   `test_editor_attitudes.py`, `test_editor_money.py`, `test_editor_size.py`, `test_editor_trade.py`) to the harness
   one for one, same names and assertions, no marker; a check that needs a map-side form keeps a `tui_editor` half
@@ -118,7 +121,7 @@
 - [ ] 7.3 `tests/bench_ui.py --editor`: the Textual editor's baseline and the web's (start-up, the tree's cursor, a
   typed character, a section, the largest sheet, the tab switch), median and p95 beside the budget; test: the
   editor's rows; record the numbers in the roadmap's wave 6 notes
-  (part 4: measured by `.scratch` scripts, recorded in docs/dev/web.md; `bench_ui --editor` left)
+  (part 5: `bench_ui --editor` written, Textual against the server and Chromium; its test not written)
 - [x] 7.4 The side-by-side page (the haymaker, Pete Rammer's sheet, the katana, the folders' tree, the New fighter
   dialog, the JSON tab) at `.scratch/web-editor-records/parity.html`; say where it is (the user signs it off)
 - [ ] 7.5 Docs: `docs/manual/command-line.md` (`editor --web`), `docs/manual/editor.md` (a short "In the browser"

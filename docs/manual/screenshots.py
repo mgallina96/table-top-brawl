@@ -426,24 +426,25 @@ def rated_for_party(app: E.EditorApp) -> bool:
 
 def instrumented(app: E.EditorApp) -> E.EditorApp:
     """The editor app, telling which edit the figures and the rating on screen are for (stats_gen, rating_gen)."""
-    show = app.records.show_stats
+    done = app.ed.on_worker_done
 
-    def shown(
-        gen: int, *args: object
-    ) -> None:  # which edit the figures on screen are for (as tests/test_editor.py does)
-        show(gen, *args)
-        if gen == app.gen:
-            app.stats_gen = gen
+    def shown(event: object) -> None:  # which edit the figures on screen are for (as tests/test_editor.py does)
+        done(event)  # type: ignore[arg-type]
+        result = getattr(event, "result", None)
+        if isinstance(result, tuple) and result[0] == app.gen:
+            if getattr(event, "name", "") == "rating":
+                app.rating_gen = app.gen
+            else:
+                app.stats_gen = app.gen
 
-    rate = app.records.show_rating
+    progress = app.ed.show_rating
 
-    def rated(gen: int, *args: object) -> None:  # the same for the strength panel
-        rate(gen, *args)
-        if gen == app.gen:
-            app.rating_gen = gen
+    def rated(r: object) -> None:  # a rating shown at once (cached, or with no duels to fight)
+        progress(r)  # type: ignore[arg-type]
+        app.rating_gen = app.gen
 
-    app.stats_gen, app.records.show_stats = None, shown
-    app.rating_gen, app.records.show_rating = None, rated
+    app.stats_gen, app.ed.on_worker_done = None, shown
+    app.rating_gen, app.ed.show_rating = None, rated
     return app
 
 
@@ -494,16 +495,16 @@ def mark_fighters(*names: str) -> Callable[[E.EditorApp], None]:
     """Fold the common actions, open the Fighters' folders, mark these fighters (as m does), cursor on act_one."""
 
     def fn(app: E.EditorApp) -> None:
-        app.groups["common"].collapse()
-        for node in app.folders.nodes["fighter"].values():
-            node.expand()
+        tree_open = app.ed.expanded["tree"]
+        tree_open.discard("group:common")
+        tree_open.add("group:sheet")
+        tree_open.update(f"folder:fighter:{rel}" for rel in app.folders.dirs["fighter"])
         for name in names:
-            o = next(x for x in app.sheet_owners() if x.label == name)
-            app.folders.marks.append(o)
-            o.nodes["owner"].set_label(app.folders.label(o))
-        tree = app.main.query_one(Tree)
-        tree.focus()
-        tree.call_after_refresh(tree.move_cursor, app.folders.node("fighter", "act_one"))
+            app.folders.marks.append(next(x for x in app.sheet_owners() if x.label == name))
+        app.ed.cursors["tree"] = "folder:fighter:act_one"
+        app.ed.folders.highlight_folder("fighter", "act_one")
+        app.redraw()
+        app.main.query_one(Tree).focus()
 
     return fn
 
@@ -531,13 +532,33 @@ def fill_slots(*stems: str) -> Callable[[App], None]:
     return fn
 
 
+def node_data(app: E.EditorApp, nid: object) -> dict:
+    """A tree node's record as the tests below read it: {"owner": o, "action": a}, {"map": doc}, ...
+
+    The editor's tree is the presenter's: a node's data is its kit id, its record the presenter's `refs`.
+    """
+    ref = app.ed.refs.get(str(nid))
+    if not ref:
+        return {}
+    kind = ref[0]
+    if kind == "action":
+        return {"owner": ref[1], "action": ref[2]}
+    if kind == "category":
+        return {"owner": ref[1], "category": ref[2]}
+    if kind == "owner":
+        return {"owner": ref[1]}
+    if kind == "folder":
+        return {"folder": (ref[1], ref[2])}
+    return {kind: ref[1]} if len(ref) > 1 else {}
+
+
 def tree_node(app: E.EditorApp, test: Callable[[dict], bool]) -> tuple[Tree, TreeNode]:
     """The editor tree's first node whose data passes `test`, its parents expanded."""
     tree = app.query_one(Tree)
     stack = [tree.root]
     while stack:
         node = stack.pop(0)
-        if node is not tree.root and test(node.data or {}):
+        if node is not tree.root and test(node_data(app, node.data)):
             parent = node.parent
             while parent is not None:
                 parent.expand()
