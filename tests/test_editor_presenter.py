@@ -186,13 +186,14 @@ def test_a_cost_through_the_json(data):
     assert h.presenter.model.action["cost"] == 7
 
 
-def test_a_scenario_is_not_here_yet(data):
-    """web-editor, "A scenario not here yet": the form's line, the right column empty, no toast."""
+def test_a_tournament_is_not_here_yet(data):
+    """web-editor, "A scenario not here yet" (a tournament now: scenarios are in): the form's line, the right column
+    empty, no toast."""
     h = editor(data)
     m = h.presenter.model
-    doc = next(d for d in m.scenarios if d.name == "Dogs in the Alley")
-    h.tree_to("tree", f"scenario:{doc.source.path}")
-    assert h.presenter.not_here == "Scenarios aren't in the web version yet: run `uv run editor` for them"
+    doc = next(d for d in m.tournaments if d.name == "Back Alley Cup")
+    h.tree_to("tree", f"tournament:{doc.source.path}")
+    assert h.presenter.not_here == "Tournaments aren't in the web version yet: run `uv run editor` for them"
     assert h.text("problems") == "" and h.text("stats") == ""
     assert h.notifications == []
 

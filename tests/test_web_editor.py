@@ -87,16 +87,38 @@ def test_a_cost_typed_in_the_browser(data):
     assert p.model.owner.source.dirty
 
 
-def test_a_scenario_is_not_here_yet_in_the_tab(data):
-    """Scenario "A scenario not here yet": highlighting a scenario shows the line in the form, no toast."""
+def test_a_scenario_in_the_tab(data):
+    """Scenarios open in the browser: Dogs in the Alley's form, its placer and its entries in the frame, no line saying
+    it isn't here."""
     s = session(data)
     s.frame()
-    doc = s.presenter.model.scenarios[0]
+    doc = next(d for d in s.presenter.model.scenarios if d.name == "Dogs in the Alley")
     s.presenter.handle(H.EV.NodeHighlighted("tree", f"scenario:{doc.source.path}"))
     view = s.handle({"type": "resize", "cols": 200, "rows": 50})
     shown = regions(view) if view["type"] == "view" else regions(s.view_message())
-    assert any("Scenarios aren't in the web version yet" in text_of(r) for r in shown.values())
-    assert not s.toasts
+    assert not any("aren't in the web version yet" in text_of(r) for r in shown.values())
+    text = "\n".join(text_of(r) for r in shown.values())
+    assert "Entries (e)" in text and "Slot S1: First in" in text and "Briefing (b)" in text
+    assert s.presenter.maps["placer"].fit_size is not None and not s.toasts
+
+
+def test_the_entries_after_a_field(data):
+    """Scenario "The entries after a field": Esc, `e`, `down` from the scenario's name: the entry list focused, its
+    highlight one row down, the name unchanged."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    doc = next(d for d in p.model.scenarios if d.name == "Dogs in the Alley")
+    p.handle(H.EV.NodeHighlighted("tree", f"scenario:{doc.source.path}"))
+    p.focused = "scn-name"
+    s.frame()
+    s.handle({"type": "key", "key": "escape"})
+    s.handle({"type": "key", "key": "e"})
+    assert p.focused == "entries"
+    start = p.highlighted.get("entries")
+    s.handle({"type": "key", "key": "down"})
+    assert p.highlighted.get("entries") == start + 1
+    assert doc.data["name"] == "Dogs in the Alley"
 
 
 def test_a_map_in_the_tab(data):

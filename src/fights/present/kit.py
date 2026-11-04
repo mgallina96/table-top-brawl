@@ -193,7 +193,7 @@ class Pane(Component):
         """Whether the pane is drawn as its one list (or its one tree or map, with a border of its own: the editor's
         `#tree`, `#palette` and `#painter` carry their panel's title in it).
         """  # noqa: D205  the summary runs over two lines
-        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree, Map))
+        return self.id is None and len(self.body) == 1 and isinstance(self.body[0], (OptionList, Tree, Map, CodeEditor))
 
     @property
     def focus_id(self) -> str | None:
