@@ -53,7 +53,8 @@
           "cond": "off_balance",
           "min_margin": 3
         }
-      ]
+      ],
+      "narration": "flicks out a long jab from outside the other person's reach and keeps them there"
     },
     {
       "id": "chain_wrestle",
@@ -139,7 +140,8 @@
         {
           "step": "submission"
         }
-      ]
+      ],
+      "narration": "folds their arm behind their back into a control hold and cranks the wrist"
     },
     {
       "id": "go_quiet",
@@ -161,7 +163,8 @@
             "rattled"
           ]
         }
-      ]
+      ],
+      "narration": "stops talking, tucks her chin and resets her breathing, shrugging off whatever got to her"
     },
     {
       "id": "red_zone_flurry",
@@ -202,7 +205,8 @@
           "on": "self",
           "cond": "winded"
         }
-      ]
+      ],
+      "narration": "plants her feet and empties the tank in a long, nonstop combination of straights, hooks and knees"
     }
   ],
   "starting_status": {
