@@ -19,11 +19,31 @@ and any of the folders you know from the rest of this manual, laid out the same 
 data/settings/modern-city/
   setting.json
   common/actions/   common/objects/   common/creatures/
-  fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/
+  fighters/   maps/   scenarios/   tournaments/   campaigns/   tiles/   icons/
 ```
 
 A folder a setting doesn't need can be left out. `data/settings.json` names the default setting:
 `{"default": "modern-city"}`.
+
+### Icons
+
+`icons/` holds the pictures the browser draws fighters as (a sheet's or creature's `icon` names one by its file name
+without `.svg`; [Characters](characters.md)). Like the tiles, a setting sees its parents' icons, and one of its own
+with the same name replaces theirs. The base setting ships `dragon`, `drake`, `cyclops` and `siege_mech`.
+
+An icon is a small SVG on a 100 × 100 view box (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`),
+made only of `path` (`d`), `circle` (`cx cy r`), `ellipse` (`cx cy rx ry`) and `rect` (`x y width height`, and `rx`)
+shapes, optionally grouped in `g` elements with no attributes. Every shape has exactly one class, which decides how
+it is drawn (the file never sets a colour):
+
+- `body`: the silhouette, in the fighter's side colour (faded when hurt), with a dark outline round it;
+- `shade`: darker parts inside it (30% black over what is under it);
+- `line`: panel and bone lines, drawn as thin dark strokes;
+- `cut`: holes in the floor's dark (eyes, a cockpit, vents).
+
+Shapes are drawn in the file's order, so a `body` shape after a `cut` sits in it (the cyclops's pupil). Anything
+else (another element or attribute, a `style`, a `transform`, a script, a missing or unknown class) makes the icon
+invalid: the lint reports it and nothing is drawn.
 
 ### `setting.json`
 
@@ -33,7 +53,7 @@ A folder a setting doesn't need can be left out. `data/settings.json` names the 
 | --- | --- |
 | `name` | The setting's name, shown on the start menu, in the editor's title and beside each saved run. The folder's name is its id (what `--setting`, `extends` and a save use); either picks it. |
 | `extends` | The id of the setting whose library this one builds on: its items are this setting's too, unless this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own. |
-| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`). |
+| `hide` | Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds `actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, `tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without `.svg`). |
 | `currency` | The money's words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the narrator "some dollars". Absent: the parent's, and coin/coins when no setting of the chain names one. |
 
 <!-- end generated -->

@@ -6,9 +6,11 @@ Moved out of `fights.ui.editor.fields` (which keeps the widget row, `FieldRow`, 
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from fights.engine import balance as B
+from fights.engine import icons as IC
 from fights.engine import resolve as R
 from fights.engine import schema as S
 
@@ -358,6 +360,37 @@ ATTITUDE_HELP = (
     "when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next "
     "to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight."
 )
+
+
+class SettingIcons(Sequence):
+    """An `icon` field's choices: the icons the active setting's chain holds (icons.names()), read when asked.
+
+    `words` is how the manual's field reference names them (docs/manual/generate.py), whatever the data holds.
+    """
+
+    words = "one of the setting's icons (its `icons/` folder)"
+
+    def _names(self) -> list[str]:
+        return IC.names()
+
+    def __getitem__(self, i: int) -> str:  # type: ignore[override]
+        """The i-th icon's name."""
+        return self._names()[i]
+
+    def __len__(self) -> int:
+        """How many icons the chain holds."""
+        return len(self._names())
+
+    def __iter__(self) -> Iterator[str]:
+        """The icons' names, sorted."""
+        return iter(self._names())
+
+
+ICON_HELP = (
+    "The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole "
+    "footprint in their side's colour, with no label. Blank = their label, as in the terminal (which always shows "
+    "the label). Only drawn: it changes no rule."
+)
 BLOOD_HELP = (
     "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). "
     "Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). "
@@ -458,6 +491,7 @@ SHEET_SECTIONS = [
                 R.STYLES,
             ),
             Field("blood", "text", "blood", BLOOD_HELP),
+            Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
             Field("notes", "text", "notes", "Free notes for the narrator."),
         ],
     ),
@@ -553,6 +587,7 @@ CREATURE_SECTIONS = [
             ),
             Field("description", "text", "description", "What it is, for the narrator."),
             Field("blood", "text", "blood", BLOOD_HELP),
+            Field("icon", "enum", "icon", ICON_HELP, SettingIcons()),  # type: ignore[arg-type]
             Field(
                 "willing_to_yield",
                 "flag",

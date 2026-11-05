@@ -80,3 +80,10 @@ None: an optional key; the bundle is rebuilt and committed.
 ## Open Questions
 
 None. Small gaps (the dimming of a down figure, a body under a figure) are the implementer's, recorded in the tasks.
+
+## What changed in practice
+
+- Shapes are drawn in document order after the rim, not body / shade / line / cut in turn: the approved cyclops has
+  a `body` pupil over its eye's `cut`, which a by-class order would hide.
+- Figures walk: a motion's frames carry `figure_frames`, sent per frame in its `ops`, instead of the figure waiting
+  for the motion's end. Bodies are figures too, on an image under the glyphs (the decisions in `tasks.md`).
