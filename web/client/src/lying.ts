@@ -80,13 +80,25 @@ export class Lying {
     return started;
   }
 
-  /** {"col,row": angle in radians} of the labels not upright at `now` (clockwise positive). */
-  angles(now: number): Map<string, number> {
+  /** {"col,row": angle in radians} of the labels not upright at `now` (clockwise positive); `skip`: keys left out
+   * (the figures', creature-icons: their cell holds no label to turn). */
+  angles(now: number, skip?: Set<string>): Map<string, number> {
     this.forget(now);
     const out = new Map<string, number>();
-    for (const t of this.turns.values()) {
+    for (const [key, t] of this.turns) {
       const a = this.angleOf(t, now);
-      if (a !== 0) out.set(`${t.col},${t.row}`, a);
+      if (a !== 0 && !skip?.has(key)) out.set(`${t.col},${t.row}`, a);
+    }
+    return out;
+  }
+
+  /** {key: angle in radians} of the fighters not upright at `now` (a figure turns by its key, creature-icons). */
+  keyAngles(now: number): Map<string, number> {
+    this.forget(now);
+    const out = new Map<string, number>();
+    for (const [key, t] of this.turns) {
+      const a = this.angleOf(t, now);
+      if (a !== 0) out.set(key, a);
     }
     return out;
   }
