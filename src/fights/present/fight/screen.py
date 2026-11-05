@@ -469,6 +469,7 @@ class FightPresenter(FightLogic, Presenter):
         grid, foot, n, (px, py) = self.map_cut(overview=overview)
         shown = m.display and (self.expanded or self.pane_shown())
         height = "1fr" if self.expanded else str(sizes["map"])
+        layers = None if overview else self.board.map_layers(m, self.chars)
         return K.Pane(
             title=self.title_of(m.border_title),
             subtitle=self.title_of(m.border_subtitle),
@@ -484,6 +485,7 @@ class FightPresenter(FightLogic, Presenter):
                     zoom=1.0 if overview else m.zoom,
                     id="map",
                     style={"height": str(max(1, math.ceil(n * (1.0 if overview else m.zoom))))},
+                    **(layers or {}),
                 ),
                 K.Static(foot, id="mapfoot", style={"height": "auto"}),
             ),

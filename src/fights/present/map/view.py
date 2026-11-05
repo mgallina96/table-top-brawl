@@ -28,13 +28,15 @@ def map_component(
     can_focus: bool = True,
     bindings: tuple = (),
     fit: bool = False,
+    layers: dict | None = None,
 ) -> K.Map:
     """The `kit.Map` of `state` (its id): the overview while it is open and the map focused, else the detail view.
 
     `detail(frame)` draws the window (None: the real state; a Frame: that frame of a motion), `overview()` the whole
     map and its scale (kept on the state, MapView's `ov_scale`). While a motion plays its frames are drawn once each
     (kept on the state for that motion) with their milliseconds. `bindings`: the owner's keys, tried before
-    MapView's; `fit`: the window fitted to the map's content size (the state's `fitted`).
+    MapView's; `fit`: the window fitted to the map's content size (the state's `fitted`). `layers`: the detail
+    view's ground layers (fights.present.map.layers.ground_layers(), for a host that draws them; the overview has none).
     """
     state.fitted = state.fitted or fit
     if state.overview and focused:
@@ -68,4 +70,5 @@ def map_component(
         can_focus=can_focus,
         bindings=bindings,
         fit=fit,
+        **(layers or {}),
     )

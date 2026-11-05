@@ -1,0 +1,76 @@
+"""The ground layers a web client draws itself (web-ground-layers): a `kit.Map`'s marks, fog and what they need.
+
+A host whose client draws the marks as shapes and the fog as a drifting canvas (`Presenter.layers`) gets the map's
+text drawn with neither (`map_text(ground_marks=(), fog=None, floor_flag=True)`) and these fields beside it, all in
+the text's own cells: the window's first cell is column `ruler[0] // 2`, row `ruler[1]` (0, 0 without rulers), so the
+client never needs the map's coordinates.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from fights.engine import resolve as R
+from fights.engine.tilesets import load_tileset, marks_of
+from fights.present.map.draw import FOG_COLOR
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence
+
+    from fights.present.map.draw import Viewport
+
+NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` are 0 without a direction)
+SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
+
+
+def ground_layers(
+    grid: dict,
+    chars: Iterable[dict],
+    marks: Iterable[Mapping],
+    window: Viewport | None,
+    *,
+    fog: Mapping | None,
+    tileset: str | dict | None,
+    ruler: Sequence[int] = (0, 0),
+) -> dict:
+    """The `kit.Map` fields of the ground layers: `ground`, `raised`, `living`, `fog`, `mark_style`.
+
+    `marks`: a state's marks (engine cells, the newest last); `window`: the cells drawn (None: the whole map, its
+    first level's rows when it has levels); `ruler`: the characters and lines the rulers take before the first cell.
+    """
+    win_x, win_y, cols, rows = (
+        (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
+    )
+    dx0, dy0 = int(ruler[0]) // 2 - win_x, int(ruler[1]) - win_y
+
+    def near(cell: Sequence[int]) -> bool:
+        return win_x - SPILL <= cell[0] < win_x + cols + SPILL and win_y - SPILL <= cell[1] < win_y + rows + SPILL
+
+    ground = []
+    for m in marks:
+        at = m.get("at")
+        if at is None or not near(at):
+            continue
+        d = m.get("dir") or (0, 0)
+        origin = m.get("origin")
+        ox, oy = (origin[0] + dx0, origin[1] + dy0) if origin is not None else (NO_ORIGIN, NO_ORIGIN)
+        ground.append((at[0] + dx0, at[1] + dy0, m["kind"], int(m.get("seed", 0)), int(d[0]), int(d[1]), ox, oy))
+    raised = tuple(
+        (x + dx0, y + dy0)
+        for y in range(win_y, win_y + rows)
+        for x in range(win_x, win_x + cols)
+        if (x, y) in grid["cells"] and R.blocking(grid, (x, y))
+    )
+    living = tuple(
+        (p[0] + dx0, p[1] + dy0)
+        for c in chars
+        if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
+    )
+    look = marks_of(load_tileset(tileset))
+    return {
+        "ground": tuple(ground),
+        "raised": raised,
+        "living": living,
+        "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
+        "mark_style": {"opacity": look["opacity"], "blood": look["blood"], "scorch": look["scorch"]},
+    }

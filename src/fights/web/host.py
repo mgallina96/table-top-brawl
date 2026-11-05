@@ -90,6 +90,11 @@ class WebContext:
         self.session = session
         self.presenter = presenter
 
+    @property
+    def layers(self) -> bool:
+        """The tab's client draws the maps' ground marks and fog itself (its hello's `layers`)."""
+        return self.session.layers
+
     def push(self, presenter: Presenter, on_result: Callable[[object], None] | str | None = None) -> None:
         """Push `presenter`'s screen over this one."""
         self.session.push(presenter, on_result, self.presenter)
@@ -208,7 +213,20 @@ class Session:
         self.running: set[asyncio.Future] = set()  # the workers on the pool now
         self.fresh_until = 0.0  # the loop's time until which a frame waits for them (WORKER_GRACE after a start)
         self.hold: asyncio.TimerHandle | None = None  # a frame held for a worker: sent when it lands, or at this
+        self.layers = False  # the tab's client draws the maps' ground marks and fog itself (web-ground-layers)
         self.push(program.first(), None, None)
+
+    def set_layers(self, *, on: bool) -> None:
+        """Whether the tab's client draws the maps' ground marks and fog itself (its hello's `layers`).
+
+        A change draws every screen's maps again: they were drawn for the other kind of client.
+        """
+        if on == self.layers:
+            return
+        self.layers = on
+        for frame in self.stack:
+            for state in frame.presenter.maps.values():
+                state.redraw()
 
     @staticmethod
     def clamp(size: tuple[int, int]) -> tuple[int, int]:
@@ -729,8 +747,23 @@ class Session:
                 ]
                 if not have["cells"]:
                     ops.remove(have)
+            if comp.frames and comp.ground is not None and cid in held and ops is not None:
+                self.hold_ground(cid, node, held[cid], ops)
             self.motions[cid] = motion
         self.cut_short = False
+
+    @staticmethod
+    def hold_ground(cid: str, node: dict, held: dict, ops: list[dict]) -> None:
+        """A playing map's `ground` held back (web-ground-layers): the client's kept, its `set` out of the patch.
+
+        The marks a turn left land in the patch the motion's end brings, after the walk: the tree held for the
+        client keeps the ground it has, so that patch holds the change.
+        """
+        node["ground"] = held.get("ground")
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == cid and "ground" in op["f"]]:
+            del op["f"]["ground"]
+            if not op["f"] and not op.get("del"):
+                ops.remove(op)
 
     def beside(self, comp: K.Map, new: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
         """A motion's other texts (`comp.beside`) into its frames: a `set` of each where it changes, in `ops` there.
