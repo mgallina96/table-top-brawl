@@ -1720,8 +1720,9 @@ class EditorPresenter(Presenter):
                         tooltip="remove this step",
                     ),
                     classes="stephead",
+                    style=FM.STEPS,
                 )
-                blocks.append(K.Column(head, *rows, classes="stepblock", id=f"step-{name}-{i}"))
+                blocks.append(K.Column(head, *rows, classes="stepblock", id=f"step-{name}-{i}", style=FM.STEPS))
             opts = tuple((k, k) for k in PS.allowed_kinds(name, a))
             blocks.append(
                 K.Select(
@@ -1735,7 +1736,7 @@ class EditorPresenter(Presenter):
                     tooltip="add a step",
                 )
             )
-            lst = K.Column(*blocks, id=f"steps-{name}", classes="steplist")
+            lst = K.Column(*blocks, id=f"steps-{name}", classes="steplist", style=FM.STEPS)
             shown = PR.step_list_shown(a, name)
             out.append(self.section(f"sec-steps-{name}", heading, [lst], collapsed=name != "on_hit", shown=shown))
         return out
