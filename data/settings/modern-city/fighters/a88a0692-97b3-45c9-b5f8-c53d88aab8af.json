@@ -103,7 +103,8 @@
           "on": "self",
           "cond": "off_balance"
         }
-      ]
+      ],
+      "narration": "goes from single leg to double to trip without letting go"
     },
     {
       "id": "mp_wristlock",
