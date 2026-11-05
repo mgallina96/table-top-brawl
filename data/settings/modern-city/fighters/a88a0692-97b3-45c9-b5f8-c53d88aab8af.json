@@ -62,6 +62,7 @@
       "category": "grapple",
       "target": "opponent",
       "range": [
+        "striking",
         "clinch"
       ],
       "cost": 4,
