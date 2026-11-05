@@ -104,7 +104,7 @@
 
   async function onMessage(msg: ServerMessage): Promise<void> {
     if (msg.type === "play") {
-      maps.get(msg.id)?.play(msg.frames, msg.after);
+      maps.get(msg.id)?.play(msg.frames, msg.after, msg.effects ?? []);
       return;
     }
     if (msg.type === "copy") {
