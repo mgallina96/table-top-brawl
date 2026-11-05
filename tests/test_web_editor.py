@@ -298,3 +298,44 @@ def test_the_painter_in_chromium(chromium, data):
         poll(page, lambda: doc.data["rows"][4][6] != "#")
         assert doc.data["rows"][y0][x0] == "#"
         assert page.url.startswith(url)
+
+
+def test_the_step_lists_as_tall_as_their_steps(data):
+    """The jab's step lists, a step's block and its title line are `height: auto`: a Column's default 1fr inside a
+    section is no height at all in the browser (the steps unseen) and the rest of the screen in Textual."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "jab")
+    p.handle(H.EV.NodeHighlighted("tree", f"action:{o.key}:jab"))
+    nodes = shown(s.resend())
+    for nid in ("steps-on_hit", "step-on_hit-0", "step-on_hit-0/0"):
+        assert nodes[nid]["style"]["height"] == "auto", nid
+
+
+@pytest.mark.web
+def test_the_step_sections_in_chromium(chromium, data):
+    """The jab in Chromium: its open On success section shows its damage step, and Always, opened by a click on its
+    title, shows its `+ step` picker (both had no height in the page)."""
+    from test_web_fight import poll
+    from web_browser import serving
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 2000, "height": 1100})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "?cols=200&rows=50")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        p = next(iter(server.sessions.by_id.values())).presenter
+        o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "jab")
+        p.handle(EP.EV.NodeHighlighted("tree", f"action:{o.key}:jab"))
+        page.keyboard.press("F")  # a key: the frame with the jab's form reaches the page
+        poll(page, lambda: p.focused == "form")
+        page.wait_for_selector("[data-id=steptitle-on_hit-0]", state="visible", timeout=15000)
+        assert "Damage" in page.inner_text("[data-id=steptitle-on_hit-0]")
+        assert page.locator("[data-id=steps-on_hit]").bounding_box()["height"] > 0
+        page.click("[data-id=sec-steps-always] .ctitle")
+        poll(page, lambda: p.opened.get("sec-steps-always") is True)
+        page.wait_for_selector("[data-id=stepadd-always]", state="visible", timeout=15000)
+        assert not errors
