@@ -84,7 +84,13 @@ An action's five step lists (Before the roll, Always (hit or miss), On success (
 drawn as in Textual: a block per step titled with what it does, its `x`, a row per param, the margin row only where a
 roll decides, and a "+ step" choice offering the step types that list and action allow. Adding a step SHALL put it
 where the engine plays it, removing one SHALL keep its values for adding it back, and a list left empty SHALL be
-removed from the action.
+removed from the action. A block's title SHALL fold and open it on a click, Enter or Space, as the `editor` spec's
+"A step's title folds its fields" says.
+
+#### Scenario: A step folded in the browser
+
+- **WHEN** the jab is open in Chromium and its On success damage step's title is clicked, then clicked again
+- **THEN** the step's fields are hidden after the first click and shown after the second, and nothing is unsaved
 
 #### Scenario: A push for the jab
 

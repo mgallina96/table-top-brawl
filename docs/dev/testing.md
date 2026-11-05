@@ -357,7 +357,7 @@ holds these rows to the collection, the earlier tables to their own numbers):
 | `test_editor_arcs.py` | 4 | 0 | 4 | 0 |
 | `test_editor_night.py` | 3 | 0 | 3 | 0 |
 | `test_editor_roam.py` | 2 | 0 | 2 | 0 |
-| `test_editor_adapter.py` | 9 | 0 | 0 | 11 |
+| `test_editor_adapter.py` | 9 | 0 | 0 | 12 |
 
 Every form is the presenter's in Textual too, so they need no Textual app: the views `app.scenario_form`,
 `tournament_form`, `campaign_form` and `world_form` (`fights.ui.editor.views.AreaView` kinds, a placer's MapState
@@ -367,7 +367,7 @@ selection list takes `select()` and `toggle()`, and `until()` stops at a worker'
 (what a Textual test saw while the worker ran). What changed in the bodies: `make_app(` to `editor_app(`, the
 screens' classes to the harness's stand-ins, a widget's old `name` to its id. `tui_editor` holds what only Textual
 shows: the adapter's tests (`test_editor_adapter.py`: a form of each kind drawn from the view, no native form or
-hook left, a drag on the placer, the world form's `scroll_to()`), the parity tests, the table seen whole, the tool
+hook left, a drag on the placer, the world form's `scroll_to()`, Enter folding a step), the parity tests, the table seen whole, the tool
 buttons' alignment, the folders' and the tree's Textual checks, and `test_select.py`'s one.
 
 ## Benchmarks

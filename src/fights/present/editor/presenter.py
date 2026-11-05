@@ -159,6 +159,8 @@ TOOLS_ROW = (
 )
 STEP_ADD = "stepadd-"  # a step list's "+ step" choice: `stepadd-<list>`
 STEP_DEL = "stepdel-"  # a step block's x: `stepdel-<list>-<index>`
+STEP_TITLE = "steptitle-"  # a step block's title, its fold switch: `steptitle-<list>-<index>`
+STEP_FOLD_KEYS = (KY.Binding("enter,space", "fold_step", "Fold or open the step", show=False),)  # on a step's title
 
 
 def editor_title() -> str:
@@ -237,6 +239,7 @@ class EditorPresenter(Presenter):
         self.fields: dict[str, FM.FieldState] = {}  # the open record's fields, by path
         self.steps: dict[str, list[dict[str, FM.FieldState]]] = {}  # the action's step blocks' fields, per list
         self.step_stash: dict[str, dict[str, dict]] = {}  # a step removed this session, per list
+        self.folded_steps: dict[str, set[int]] = {}  # the open action's folded step blocks, per list (never saved)
         self.index = FM.FormIndex(self.opened)
         self.refs: dict[str, tuple] = {}  # each tree node's record
         self.problems = Text()
@@ -325,6 +328,7 @@ class EditorPresenter(Presenter):
         m.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
         m.mode, m.char, m.map, m.new_kind = "action", None, None, "action"
         m.stash = {}
+        self.folded_steps = {}
         self.fields = {
             f.path: FM.field_state(f, get_path(a, f.path), FM.slug(f.path), self.templates())
             for _, fs in SECTIONS
@@ -903,8 +907,9 @@ class EditorPresenter(Presenter):
         if a is None:
             return
         items = list(a.get(name) or [])
-        PS.add_step(items, self.step_stash.setdefault(name, {}), kind, name)
+        _, at = PS.add_step(items, self.step_stash.setdefault(name, {}), kind, name)
         PS.write_list(a, name, items)
+        self.folded_steps[name] = PS.shift_folds(self.folded_steps.get(name, set()), at, 1)
         self.load_steps()
         self.steps_changed()
 
@@ -916,8 +921,26 @@ class EditorPresenter(Presenter):
         items = list(a[name])
         PS.remove_step(items, self.step_stash.setdefault(name, {}), items[i])
         PS.write_list(a, name, items)
+        self.folded_steps[name] = PS.shift_folds(self.folded_steps.get(name, set()), i, -1)
         self.load_steps()
         self.steps_changed()
+
+    def fold_step(self, cid: str) -> bool:
+        """Fold or open the step block whose title is `cid` (the view's state only: never saved); whether it was one."""
+        name, _, i = cid.removeprefix(STEP_TITLE).rpartition("-")
+        if not cid.startswith(STEP_TITLE) or name not in PS.LIST_TITLES or not i.isdigit():
+            return False
+        folded = self.folded_steps.setdefault(name, set())
+        folded.symmetric_difference_update({int(i)})
+        return True
+
+    def on_click(self, event: EV.Click) -> None:
+        """A click on a step's title folds or opens its block."""
+        self.fold_step(event.target)
+
+    def action_fold_step(self) -> None:
+        """Enter or Space on a step's title: its block folded or opened."""
+        self.fold_step(self.focused or "")
 
     def steps_changed(self) -> None:
         """A step list changed: the action is unsaved, the JSON and lint follow."""
@@ -1704,14 +1727,29 @@ class EditorPresenter(Presenter):
                 if i >= len(items):
                     break
                 step = items[i]
+                folded = i in self.folded_steps.get(name, ())
                 rows = [
                     FM.field_row(
-                        st, self.index, None, shown=path != "min_margin" or PS.margin_shown(step, name, rolled=rolled)
+                        st,
+                        self.index,
+                        None,
+                        shown=not folded and (path != "min_margin" or PS.margin_shown(step, name, rolled=rolled)),
                     )
                     for path, st in block.items()
                 ]
+                tid = f"{STEP_TITLE}{name}-{i}"
                 head = K.Row(
-                    K.Static(PS.step_title(step, name, a), classes="steptitle", id=f"steptitle-{name}-{i}"),
+                    K.Static(
+                        PS.step_heading(step, name, a, folded=folded),
+                        classes="steptitle",
+                        id=tid,
+                        can_focus=True,
+                        clickable=True,
+                        bindings=STEP_FOLD_KEYS,
+                        tooltip="fold or open this step (Enter)",
+                        style=FM.STEP_TITLE,
+                        focus_style=FM.STEP_TITLE_FOCUS if self.focused == tid else {},
+                    ),
                     K.Button(
                         id=f"{STEP_DEL}{name}-{i}",
                         label="x",
@@ -1720,7 +1758,7 @@ class EditorPresenter(Presenter):
                         tooltip="remove this step",
                     ),
                     classes="stephead",
-                    style=FM.STEPS,
+                    style=FM.STEP_HEAD,
                 )
                 blocks.append(K.Column(head, *rows, classes="stepblock", id=f"step-{name}-{i}", style=FM.STEPS))
             opts = tuple((k, k) for k in PS.allowed_kinds(name, a))

@@ -220,12 +220,14 @@ class Static(Component):
     """Text: Rich `Text`, or a plain string (read as Textual markup, as a Static reads it).
 
     `can_focus`: it takes the focus (a Static subclass with `can_focus=True`, the world map); `bindings`: keys.Binding
-    rows that act while it has the focus (the widget's own BINDINGS: the world map's arrows).
+    rows that act while it has the focus (the widget's own BINDINGS: the world map's arrows); `clickable`: a click on
+    it is a `Click` for the presenter in every host (an editor step's title, which folds the step).
     """
 
     text: Text | str = ""
     can_focus: bool = False
     bindings: tuple = ()
+    clickable: bool = False
 
     @property
     def focusable(self) -> bool:

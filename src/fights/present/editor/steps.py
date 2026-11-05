@@ -3,7 +3,9 @@
 The lists' titles, the nested params, a new step's defaults, each step type's fields (`step_fields()`) and the
 types a list may hold (`allowed_kinds()`); a list's state as data: a step added at the slot the engine plays it
 (`add_step()`, a step removed this session coming back with its values from the stash), removed, the list written
-back, a block's title and whether its margin shows, and a step read back from its rows (`collect_step()`).
+back, a block's title (`step_title()`, and `step_heading()`: the title as the fold switch draws it) and whether its
+margin shows, and a step read back from its rows (`collect_step()`); a list's folded blocks follow its steps when one
+is added or removed (`shift_folds()`).
 
 Moved out of `fights.ui.editor.steps` (which keeps the widgets, `StepBlock` and `StepList`, and re-exports every name).
 """
@@ -11,6 +13,8 @@ Moved out of `fights.ui.editor.steps` (which keeps the widgets, `StepBlock` and 
 from __future__ import annotations
 
 import copy
+
+from rich.text import Text
 
 from fights.engine import resolve as R
 from fights.engine import schema as S
@@ -142,6 +146,25 @@ def step_title(step: dict, where: str, a: dict | None) -> str:
     kind = step.get("step", "?")
     lines = ST.STEPS[kind].describe(step, ST.View(None, None, a or {}, where)) if kind in ST.STEPS else []
     return f"{kind}: " + "; ".join(lines) if lines else kind
+
+
+FOLDED, OPEN = "▶", "▼"  # a step title's mark, as a section title's (Collapsible's `▶` and `▼`)
+
+
+def step_heading(step: dict, where: str, a: dict | None, *, folded: bool) -> Text:
+    """A step block's title as its fold switch: `▼` (open) or `▶` (folded), the type in bold, what it does muted."""
+    title = step_title(step, where, a)
+    kind, sep, rest = title.partition(": ")
+    out = Text(f"{FOLDED if folded else OPEN} ")
+    out.append(kind, style="bold")
+    if sep:
+        out.append(f": {rest}", style="dim")
+    return out
+
+
+def shift_folds(folded: set[int], at: int, by: int) -> set[int]:
+    """A list's folded block indices after a block was added at `at` (`by` 1) or removed from it (`by` -1)."""
+    return {i + by if i >= at else i for i in folded if not (by < 0 and i == at)}
 
 
 def new_step(kind: str, stash: dict[str, dict]) -> dict:

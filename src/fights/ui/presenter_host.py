@@ -198,18 +198,30 @@ def pane_titles(root: K.Root) -> dict[str, tuple[str, str]]:
 
 SCOPED = "scoped"  # the screen's action a pane's own binding runs: the presenter's action, by name
 _PANE_CLASSES: dict[tuple[bool, tuple], type[Widget]] = {}
-_STATIC_CLASSES: dict[tuple[bool, tuple], type[Static]] = {}
+_STATIC_CLASSES: dict[tuple[bool, tuple, bool], type[Static]] = {}
+
+
+def static_clicked(self: Static, event: events.Click) -> None:
+    """A click on a clickable static: a `Click` for the presenter (its screen's deliver())."""
+    deliver = getattr(self.screen, "deliver", None)
+    if deliver is not None and self.id:
+        event.stop()
+        deliver(EV.Click(self.id))
 
 
 def static_class(c: K.Static) -> type[Static]:
-    """The Static a static is drawn as: Textual's, or one that takes the focus (`can_focus`) with its own bindings."""
-    key = (c.can_focus, tuple(c.bindings))
-    if key == (False, ()):
+    """The Static a static is drawn as: Textual's, or one that takes the focus (`can_focus`) with its own bindings,
+    and whose click is the presenter's (`clickable`).
+    """  # noqa: D205  the summary is one sentence over two lines
+    key = (c.can_focus, tuple(c.bindings), c.clickable)
+    if key == (False, (), False):
         return Static
     if key not in _STATIC_CLASSES:
         bindings = [textual_binding(b, f"screen.{SCOPED}({b.action!r})") for b in c.bindings]
         name = f"FocusStatic{len(_STATIC_CLASSES)}"
         attrs = {"BINDINGS": bindings, "can_focus": c.can_focus, "__module__": __name__, "__qualname__": name}
+        if c.clickable:
+            attrs["on_click"] = static_clicked
         _STATIC_CLASSES[key] = type(name, (Static,), attrs)
     return _STATIC_CLASSES[key]
 

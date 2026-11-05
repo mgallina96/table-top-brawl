@@ -21,6 +21,7 @@ from test_editor_records import obj_row, open_object
 from tui import click, drag, press, settled, tree_to, until
 
 pytestmark = pytest.mark.tui_editor
+STEP_TITLE, STEP_DICE = "steptitle-on_hit-0", "row-on_hit-0-dice"  # the haymaker's damage step
 
 
 def test_a_form_of_each_record_kind(data):
@@ -253,3 +254,22 @@ def test_the_world_forms_scroll_to(data):
         assert form.region.y <= box.region.y < form.region.bottom
 
     drive(make_app(data), test, size=(160, 30))
+
+
+def test_enter_folds_a_step_in_textual(data):
+    """In the Textual editor, Enter on the focused title hides the step's fields and a second Enter shows them."""
+
+    async def test(app, pilot):
+        await pick(app, pilot, "haymaker")
+        title = app.main.query_one(f"#{STEP_TITLE}")
+        title.focus()
+        await settled(pilot)
+        dice = app.main.query_one(f"#{STEP_DICE}")
+        assert dice.display
+        await press(pilot, "enter")
+        await until(pilot, lambda: not app.main.query_one(f"#{STEP_DICE}").display)
+        assert "▶" in str(app.main.query_one(f"#{STEP_TITLE}").render())
+        await press(pilot, "enter")
+        await until(pilot, lambda: app.main.query_one(f"#{STEP_DICE}").display)
+
+    drive(make_app(data), test)

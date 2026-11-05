@@ -44,6 +44,12 @@ TICKS = {"grid-size": "4", "grid-gutter": "0 1", "height": "auto", "width": "1fr
 COND_LIST = {"width": "1fr", "height": "auto"}  # .condlist
 STEPS = {"height": "auto"}  # .steplist, .stepblock, .stephead: a section's step list as tall as its steps (a Column's
 # 1fr is no height at all inside a section in the browser, and the rest of the screen in Textual)
+STEP_HEAD = STEPS | {"background": "$boost"}  # .stephead: a step's title line, a faint band over its fields
+STEP_TITLE = {"width": "1fr"}  # .steptitle: the rest of its line, the x after it (auto would leave the x no room)
+STEP_TITLE_FOCUS = {  # .steptitle:focus: a section title's focused look (CollapsibleTitle:focus)
+    "background": "$block-cursor-background",
+    "color": "$block-cursor-foreground",
+}
 COND_ROW = {"height": "1"}  # .condrow
 COND_SELECT = {"width": "22"}  # .condrow Select
 COND_INPUT = {"width": "12", "margin": "0 0 0 1"}  # .condrow Input.small

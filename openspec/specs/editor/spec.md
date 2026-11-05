@@ -1213,6 +1213,44 @@ place in the order steps apply.
 - **WHEN** a step is added to the `on_miss` list of the haymaker
 - **THEN** the type picker offers only `condition` (on the actor), not `damage` or `push`
 
+### Requirement: A step's title folds its fields
+
+A step block's title line SHALL read as a fold switch, in Textual and in the browser: `▼` while the block is open or
+`▶` while it is folded (a section title's marks), then the step's type in bold and what it does muted, on a faint
+band over the fields. A click on the title (anywhere but its `x`), or Enter or Space while it has the focus, SHALL
+fold the block (only its title line shown) or open it again; the `x` SHALL still remove the step and fold nothing.
+Every step SHALL start open when an action is opened. The fold SHALL be the editor's view state only: never written to
+the action, never marking it unsaved; it SHALL be kept through a redraw and an edit of another step, and SHALL stay
+with its step when a step is added or removed before it. The title SHALL follow the step's fields as they change.
+
+#### Scenario: Folding a step and opening it again
+
+- **WHEN** the haymaker is open and its On success damage step's title is clicked
+- **THEN** the title starts with `▶` and the step's fields are hidden, the condition step after it still open, and
+  nothing is unsaved
+- **WHEN** the title is clicked again
+- **THEN** it starts with `▼` and the fields are shown
+
+#### Scenario: Enter on the title
+
+- **WHEN** the damage step's title has the focus and Enter is pressed (Space in the browser and the harness too)
+- **THEN** the block folds, and a second press opens it
+
+#### Scenario: The x still removes
+
+- **WHEN** the `x` on the damage step's title line is pressed
+- **THEN** the step is removed and the condition step after it is open
+
+#### Scenario: The fold kept through edits
+
+- **WHEN** the damage step's dice are set to `2d6`, the step folded, and the condition step's margin set to 4
+- **THEN** the folded title says `2d6` and the damage step is still folded
+
+#### Scenario: The fold follows its step
+
+- **WHEN** the haymaker's condition step is folded, the damage step before it removed and a damage step added back
+- **THEN** the condition step, now second again, is still folded and the new damage step is open
+
 ### Requirement: Old-format files open migrated
 
 The system SHALL open a file holding old-format actions (common actions, creatures, sheets) with its actions

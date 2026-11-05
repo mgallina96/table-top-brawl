@@ -29,7 +29,9 @@ from fights.present.editor import steps as PS
 from fights.present.editor.steps import (
     LIST_TITLES,
     NESTED,
+    FOLDED,
     NEW_STEP,
+    OPEN,
     PATH_KINDS,
     add_step,
     allowed_kinds,
@@ -39,9 +41,11 @@ from fights.present.editor.steps import (
     model_paths,
     new_step,
     remove_step,
+    shift_folds,
     rolled,
     slot_index,
     step_fields,
+    step_heading,
     step_title,
     write_list,
 )
