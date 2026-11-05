@@ -438,7 +438,7 @@ def test_the_fields(tmp_path):
     assert map_node(s)["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d"]]  # "Their own colour on the wire"
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     assert n["cells"][2][2] == bare[2][2]
-    assert n["mark_style"] == {"opacity": 0.65, "blood": "#6a0d0d", "scorch": "#060403"}
+    assert n["mark_style"] == {"opacity": 0.65, "blood": "#6a0d0d", "scorch": "#060403", "paths": MD.PATH_COLORS}
     assert n["fog"] is None
     assert n["raised"] and all(R.blocking(fp.grid, m.window.to_cell(x, y)) for x, y in n["raised"])
     living = {m.window.from_cell(R.position(c)) for c in fp.chars if R.on_grid(c)}
@@ -457,7 +457,7 @@ def test_an_old_client(tmp_path):
     bare = map_node(s)
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     n = map_node(s)
-    assert not {"ground", "raised", "living", "lying", "fog", "mark_style"} & set(n)
+    assert not {"ground", "raised", "living", "lying", "fog", "mark_style", "paths"} & set(n)
     x, y = m.window.from_cell((4, 3))
     assert n["cells"][y][x] != bare["cells"][y][x]
     assert not any(cell[3] & 16 for row in n["cells"] for cell in row)  # noqa: PLR2004  FLOOR
@@ -1043,3 +1043,86 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         now, flat = square(lying, w, h), square(upright, w, h)
         assert apart(now, flat) > 0
         assert apart(now, rotated_left(upright, w, h)) < apart(now, flat) / 2
+
+
+# =========================================================================== move previews as lines (web-path-lines)
+
+
+def previewing(
+    tmp_path, *fighters: tuple[str, tuple[int, int]], layers: bool = True, **pick: object
+) -> tuple[H.Session, dict]:
+    """A web fight in the open room with `fighters` (the first acts), `pick` set on the screen (dest, action_id,
+    target_id, then): its map node."""
+    s = fire_fight(tmp_path, *fighters, layers=layers)
+    fp = s.presenter
+    assert fp.actor["name"] == fighters[0][0].split("@")[0]
+    for k, v in pick.items():
+        setattr(fp, k, v)
+    fp.actions.rebuild_actions()
+    fp.board.refresh_map()
+    return s, map_node(s)
+
+
+def cell_text(s: H.Session, n: dict, cell: tuple[int, int]) -> str:
+    """The glyph of map cell `cell` in the map node `n`."""
+    x, y = node_cell(s, cell)
+    return n["cells"][y][x][0]
+
+
+def bottle_sheet(tmp_path) -> str:
+    """Aida Grassi holding a beer bottle (a throwable), as a name@path."""
+    import json
+
+    sheet = json.loads((R.FIGHTERS_PATH / "aida_grassi.json").read_text(encoding="utf-8"))
+    sheet.setdefault("current", {})["holding"] = {"name": "beer bottle", "tags": ["light", "throwable", "breakable"]}
+    path = tmp_path / "Aida.json"
+    path.write_text(json.dumps(sheet), encoding="utf-8")
+    return f"Aida Grassi@{path}"
+
+
+def test_a_move_previewed(tmp_path):
+    """Scenario "A move previewed": the actor at 2,2, the destination 5,3 (the path 3,2, 4,3, 5,3): `paths` holds the
+    move from 2,2 in the node's cells, and none of those cells' text is `∙ `."""
+    s, n = previewing(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (12, 8)), dest=(5, 3))
+    cells = [(2, 2), (3, 2), (4, 3), (5, 3)]
+    assert n["paths"] == [{"kind": "move", "cells": [node_cell(s, c) for c in cells]}]
+    assert n["mark_style"]["paths"] == {"move": "#d0dce8", "then": "#9fd8a8", "line": "#e0b050"}
+    assert all(cell_text(s, n, c) != MD.PATH_MARK[0] for c in cells[1:])
+
+
+def test_the_move_after_the_action(tmp_path):
+    """Scenario "The move after the action": a guard from the action cell 4,3, then a move to 6,3: a `then` path
+    from 4,3 to 6,3."""
+    s, n = previewing(
+        tmp_path, ("Aida Grassi", (3, 3)), ("Zoie Ross", (12, 8)), dest=(4, 3), action_id="guard", then=(6, 3)
+    )
+    then = next(p["cells"] for p in n["paths"] if p["kind"] == "then")
+    assert then[0] == node_cell(s, (4, 3)) and then[-1] == node_cell(s, (6, 3))
+    assert all(cell_text(s, n, s.presenter.maps["map"].window.to_cell(*c)) != MD.THEN_MARK[0] for c in then[1:])
+
+
+def test_a_throws_line(tmp_path):
+    """Scenario "A throw's line": the actor at 2,2 aims a throw at a target at 7,2 with a clear line: `paths` holds
+    the line [2,2] to [7,2] and no step of it is a `∙ ` mark in the cells."""
+    s, n = previewing(
+        tmp_path, (bottle_sheet(tmp_path), (2, 2)), ("Zoie Ross", (7, 2)), action_id="throw_object", target_id=B_ID
+    )
+    assert n["paths"] == [{"kind": "line", "cells": [node_cell(s, (2, 2)), node_cell(s, (7, 2))]}]
+    assert all(cell_text(s, n, (x, 2)) != MD.LINE_MARK[0] for x in range(3, 7))
+
+
+def test_a_push_keeps_its_arrow(tmp_path):
+    """Scenario "A push keeps its arrow": a shove from 5,4 at a target at 6,4: the arrow's glyph is in the cell it
+    drives them over."""
+    s, n = previewing(
+        tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (6, 4)), action_id="shove", target_id=B_ID
+    )
+    assert cell_text(s, n, (7, 4)) == "→ "
+
+
+def test_an_old_client_keeps_the_marks(tmp_path):
+    """Scenario "An old client": a session whose hello has no `layers` previews a move: no `paths`, and the path's
+    cells hold `∙ `."""
+    s, n = previewing(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (12, 8)), layers=False, dest=(5, 3))
+    assert "paths" not in n
+    assert all(cell_text(s, n, c) == MD.PATH_MARK[0] for c in [(3, 2), (4, 3)])  # 5,3: the destination's mark
