@@ -852,6 +852,9 @@ class Placement(FightDialog):
                 zone=self.zone_shown(c),
                 tileset=f.tileset,
                 marks=self.footprint(c),
+                ground_marks=f.session.state.marks,
+                fog=f.board.map_fog(),
+                fog_phase=view.fog_phase,
             )
             foot = legend_text(
                 f.grid,

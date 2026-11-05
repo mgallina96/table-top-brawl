@@ -1487,6 +1487,28 @@ LightRadius = Annotated[int, PlainValidator(_light_radius)]
 LightColour = Annotated[str, PlainValidator(_light_colour)]
 
 
+def _fog_density(v: object) -> float:
+    if type(v) not in (int, float) or not 0 < v <= 1:
+        fail("must be a number over 0, at most 1")
+    return float(v)
+
+
+class Fog(Strict):
+    """A map's or a scenario's fog (display only): its `density` in (0, 1] and its `color` (default #b8c2ca)."""
+
+    density: Annotated[float, PlainValidator(_fog_density)]
+    color: LightColour | None = None
+
+
+def _scenario_fog(v: object) -> object:
+    """A scenario's `fog`: a Fog, or false (no fog, whatever its map has)."""
+    if v is False:
+        return v
+    if not isinstance(v, dict):
+        fail('must be a fog ({"density": ...}) or false')
+    return Fog.model_validate(v).model_dump(exclude_none=True)
+
+
 class LegendEntry(Strict):
     """A map legend entry: a cell kind's name, tags, blocking, cost, sight, effects and look."""
 
@@ -1652,6 +1674,7 @@ class Map(Strict):
     risk: list[str] | None = None  # an overworld map's chance of an encounter per cell: a digit (x 10%) or `.`
     areas: MapAreas | None = None  # an overworld map's painted areas, each with its encounter table
     encounters: list[EncounterEntry] = []  # an overworld map's default encounter table
+    fog: Fog | None = None  # drawn over the map, drifting (map-effects); no rule reads it
 
     @model_validator(mode="after")
     def _grid(self) -> Self:
@@ -1748,6 +1771,24 @@ class OverviewColours(Strict):
     feature: Colour | None = None
 
 
+MARK_KINDS = ("drip", "blood", "spray", "pool", "scorch", "singe")  # marks.KINDS (schema imports no engine module)
+
+
+def _opacity(v: object) -> float:
+    if type(v) not in (int, float) or not 0 <= v <= 1:
+        fail("must be a number from 0 to 1")
+    return float(v)
+
+
+class TileMarks(Strict):
+    """How a tileset draws the ground marks: `opacity`, the `blood` and `scorch` colours, the `glyphs` per kind."""
+
+    opacity: Annotated[float, PlainValidator(_opacity)] | None = None
+    blood: LightColour | None = None
+    scorch: LightColour | None = None
+    glyphs: dict[Literal[MARK_KINDS], Annotated[list[CellGlyph], AfterValidator(_not_empty)]] | None = None
+
+
 class Tileset(Strict):
     """A tileset (<setting>/tiles/*.json; `_`-prefixed keys are notes).
 
@@ -1765,6 +1806,7 @@ class Tileset(Strict):
     side_sample: Literal["label", "square"] = "label"
     braille: bool = True
     overview: OverviewColours | None = None
+    marks: TileMarks | None = None  # the ground marks' look (map-effects); a key left out keeps its default
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -2025,6 +2067,7 @@ class Scenario(Strict):
     waves: list[Wave] = []
     party_zone: Zone = None  # where a random encounter places the party (worlds), [x1, y1, x2, y2(, level)]
     triggers: list[Annotated[object, PlainValidator(_peace_trigger)]] = []  # peace-mode: zones that start the fight
+    fog: Annotated[object, PlainValidator(_scenario_fog)] = None  # over its map's (false: none), display only
 
 
 def scenario_errors(data: object) -> list[str]:

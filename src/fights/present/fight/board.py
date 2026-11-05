@@ -26,6 +26,7 @@ from fights.present.map.draw import (
     OVERLAYS,
     Viewport,
     callout_specs,
+    fog_of,
     framed,
     legend_text,
     map_text,
@@ -325,9 +326,18 @@ class Board:
         self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
         view.update(text)
         view.border_title = title_with_key(MAP, title=self.map_title(view))  # the map's name and its key (m)
+        view.fog_clock(on=self.fog_shown(view))
         if live and (shown is not None or self.fight.roster_flashed):
             self.fight.roster.refresh_roster_text()  # the target's lines flash with the frame's flash on their cell
         view.border_subtitle = self._map_subtitle(view, actor, win, note)
+
+    def map_fog(self) -> dict | None:
+        """The fog the fight's map is drawn with (fog_of()): its scenario's over its map's."""
+        return fog_of(self.fight.grid, self.fight.scenario_record())
+
+    def fog_shown(self, view: MapState) -> bool:
+        """The map has fog and shows (the pane or the big map): its clock runs."""
+        return bool(self.map_fog()) and view.display and (self.fight.expanded or self.fight.pane_shown())
 
     def map_title(self, view: MapState) -> str:
         """The map pane's title: the map's name, and on a map with levels the level shown ("Loft · the mezzanine")."""
@@ -400,6 +410,9 @@ class Board:
             callouts=place_callouts(view.shown_callouts(), self.fight.grid, win)
             if scene is None or shown is not None
             else None,
+            ground_marks=self.fight.session.state.marks,
+            fog=self.map_fog(),
+            fog_phase=view.fog_phase,
         )
         if view.ruler != (0, 0) and win is not None:
             text = ruled(text, win)

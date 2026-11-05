@@ -241,6 +241,22 @@ class FightLogic:
         self.roster_lines: list = []  # the fighter each line of the roster is about (None: the header)
         self.roster_text = Text()
 
+    def scenario_record(self) -> dict | None:
+        """The scenario file the fight started from, as written (None: none, or it can't be read); read once."""
+        path = getattr(self, "scenario", None)
+        cached = getattr(self, "_scenario_rec", None)
+        if cached is not None and cached[0] == path:
+            return cached[1]
+        rec = None
+        if path:
+            try:
+                data = json.loads(Path(path).read_text(encoding="utf-8"))
+            except OSError, ValueError:
+                data = None
+            rec = data if isinstance(data, dict) else None
+        self._scenario_rec = (path, rec)
+        return rec
+
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict:
         """This fight's settings: the sheets in it, lethality and attitude overrides, scene tags, auto fighters."""

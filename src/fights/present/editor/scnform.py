@@ -24,6 +24,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import map as PM
+from fights.present.editor import fog as FG
 from fights.present.editor import forms as FM
 from fights.present.editor import maps as MP
 from fights.present.editor import records as PR
@@ -74,6 +75,10 @@ MLABEL = {"width": "8", "color": "$text-muted"}
 ELABEL = {"width": "10", "color": "$text-muted"}  # #entry-fields .mapline Label
 MINPUT = {"width": "1fr"}
 MSELECT = {"width": "1fr"}
+FOG_MODE = {"width": "18"}
+FOG_CHOICE = {"width": "16"}
+FOG_COLOUR = {"width": "10"}
+FOG_FIELDS = ("scn-fog-mode", "scn-fog", "scn-fog-color")
 BRIEFING = {"height": "4", "border": "round $secondary"}
 BRIEFING_FOCUS = {"border": "round $warning"}
 STATUS = {"height": "1", "color": "$text-muted"}
@@ -104,6 +109,9 @@ FIELD_TIPS = {
     "scn-tags": "scene tags added to the map's (requires.env_tag), comma separated",
     "scn-map": "the map, one of the editor's: written relative to the maps folder (else to the project, else absolute)",
     "scn-ratefor": "the right panel rates the scenario's difficulty for them (not saved in the scenario)",
+    "scn-fog-mode": FG.MODE_TIP,
+    "scn-fog": FG.DENSITY_TIP,
+    "scn-fog-color": FG.COLOUR_TIP,
     "scn-briefing": 'the briefing: what the log says after "Scenario: <name>" when the fight starts',
     "add-objective": "a new objective (the first met wins)",
     "add-wave": "a new wave of reinforcements (w on the placer)",
@@ -245,7 +253,7 @@ class ScenarioArea:
     def forget_fields(self) -> None:
         """The typed values of the scenario's and the entry's fields forgotten: they show the data again."""
         self.sides = None
-        for k in (*TEXT_FIELDS, *CHOICES):
+        for k in (*TEXT_FIELDS, *CHOICES, *FOG_FIELDS):
             self.ed.values.pop(k, None)
         self.ed.selected.pop("ob-who", None)
         self.ed.selected.pop("ent-auto", None)
@@ -325,6 +333,17 @@ class ScenarioArea:
             classes="mapline",
             style=MAPLINE,
         )
+        own = data.get("fog") if FG.mode_of(data) == FG.OWN else None
+        line3 = K.Row(
+            K.Static("fog", style=MLABEL),
+            self.choice("scn-fog-mode", list(FG.MODES), FG.mode_of(data), "fog", allow_blank=False, style=FOG_MODE),
+            self.choice(
+                "scn-fog", FG.density_options(), FG.density_of(own), "density", allow_blank=False, style=FOG_CHOICE
+            ),
+            self.field("scn-fog-color", v.get("scn-fog-color", FG.colour_of(own)), "#b8c2ca", style=FOG_COLOUR),
+            classes="mapline",
+            style=MAPLINE,
+        )
         brief = data.get("briefing") if isinstance(data.get("briefing"), str) else ""
         briefing = K.Pane(
             title=BRIEFING_PANEL.title,
@@ -360,7 +379,7 @@ class ScenarioArea:
                      style=STACKED if stacked else BODY)  # fmt: skip
         return K.Pane(
             id=FORM_ID,
-            body=(line1, line2, briefing, status, body),
+            body=(line1, line2, line3, briefing, status, body),
             classes="",
             style=FORM_STYLE,
             bindings=FORM_BINDINGS,
@@ -704,7 +723,7 @@ class ScenarioArea:
     IDS = frozenset(
         {
             PLACER, "entries", "entry-fields", "entry-buttons", "add-objective", "add-wave", "ent-up", "ent-down",
-            "ent-remove", "ent-auto", "ob-who", "scn-briefing", "scn-ratefor", *TEXT_FIELDS, *CHOICES,
+            "ent-remove", "ent-auto", "ob-who", "scn-briefing", "scn-ratefor", *TEXT_FIELDS, *CHOICES, *FOG_FIELDS,
         }
     )  # fmt: skip
 
@@ -721,6 +740,8 @@ class ScenarioArea:
             self.scenario_field(cid, value)
         elif cid in ("scn-name", "scn-tags", "scn-map"):
             self.scenario_field(cid, value)
+        elif cid in FOG_FIELDS:
+            self.fog_changed(cid, value)
         elif cid in ("ent-side", "ent-label", "ent-id", "ent-lethal", "ent-attitude", "ent-night"):
             self.entry_field(cid, None if value == K.BLANK else value)
         elif cid in ("ent-greet", "ent-answers"):
@@ -839,6 +860,40 @@ class ScenarioArea:
             self.colors = {}
             self.refresh_placer(refit=True)
         self.edited(entries=cid == "scn-map")
+
+    def fog_changed(self, cid: str, value: object) -> None:
+        """The fog's mode, density or colour: no key (as the map), `false` (no fog) or the scenario's own fog."""
+        doc = self.doc
+        if doc is None:
+            return
+        data = doc.data
+        old = data.get("fog")
+        own = old if isinstance(old, dict) else None
+        colour = (
+            FG.blank_or(value) if cid == "scn-fog-color" else self.ed.values.get("scn-fog-color", FG.colour_of(own))
+        )
+        if cid != "scn-fog-color":
+            self.ed.values.pop(cid, None)
+        mode = FG.blank_or(value) if cid == "scn-fog-mode" else FG.mode_of(data)
+        new: dict | bool | None
+        if cid == "scn-fog-mode":
+            new = None  # as the map: no key
+            if mode == FG.OWN:
+                new = own or FG.fog_record(FG.DEFAULT_DENSITY, colour)
+            elif mode == FG.CLEAR:
+                new = False
+        elif cid == "scn-fog":
+            new = FG.fog_record(value, colour)
+        else:  # the colour: only an own fog has one
+            new = FG.fog_record(FG.density_of(own), colour) if own is not None else old
+        if new == old and ("fog" in data) == (new is not None):
+            return
+        doc.snapshot()
+        if new is None:
+            data.pop("fog", None)
+        else:
+            data["fog"] = new
+        self.edited(entries=False)
 
     def selected_entry(self) -> dict | None:
         """The selected entry, or None."""

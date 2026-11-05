@@ -29,6 +29,9 @@ if TYPE_CHECKING:
 
 WARNING, INFO = "warning", "information"  # a notice's severity, as Textual names them
 MOTION, FRAME, HOLD = "motion", "frame", "hold"  # the timers a map asks for: the whole motion, one frame, the hold
+FOG = "fog"  # ... and the fog's clock
+FOG_STEP = 0.4  # how far the fog drifts (cells of the noise) at each tick ...
+FOG_TICK_S = 1.0  # ... every this many seconds, while a map with fog shows (whatever the OS says of reduced motion)
 ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+wheel on the web), 1 the terminal's
 
 # MapView's keys (Textual's names and descriptions): the keys screen's Map group and the manual's key reference read
@@ -113,6 +116,8 @@ class MapState:
         self.drawn_frames: tuple | None = None  # (motion, its frames drawn): fights.present.map.view keeps them
         self.held: tuple = ()  # callouts (callout_specs() entries) held over the real state after a turn
         self.hold_timer: object | None = None
+        self.fog_phase = 0.0  # how far the fog has drifted (map_text(fog_phase=))
+        self.fog_timer: object | None = None  # the fog's clock, while it runs (fog_clock())
         self.keep_cursor = False
         self.drags = False
         self.anchor: tuple | None = None  # where a shape or a zone being drawn starts (dropped on a level change)
@@ -151,6 +156,21 @@ class MapState:
         elif kind == HOLD:
             self.hold_timer = None
             self.clear_callouts()
+        elif kind == FOG:
+            self.fog_timer = None
+            self.fog_phase = round(self.fog_phase + FOG_STEP, 6)
+            self.redraw()  # the owner's drawing runs fog_clock() again while the fog still shows
+
+    def fog_clock(self, *, on: bool) -> None:
+        """Run the fog's clock while `on` (a map with fog showing: one tick of FOG_STEP every FOG_TICK_S), else stop it.
+
+        The owner calls it each time it draws the map; a tick redraws, so the clock goes on while the fog shows.
+        """
+        if on and self.fog_timer is None:
+            self.fog_timer = self.timer(FOG_TICK_S, FOG)
+        elif not on and self.fog_timer is not None:
+            self.stop(self.fog_timer)
+            self.fog_timer = None
 
     @staticmethod
     def stop(handle: object | None) -> None:

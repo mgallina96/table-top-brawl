@@ -19,7 +19,7 @@ from fights.engine import events as EV
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from fights.engine.state import Command, FightState
 
@@ -105,10 +105,16 @@ def fiery(state: FightState, actor: str, action: object) -> bool:
 
 
 class _Marks:
-    """The marks being made for one turn: each kept unless its cell blocks or is off the map."""
+    """The marks one turn makes (`made`), from the states before and after it, its outcome and its command.
 
-    def __init__(self, grid: dict, no: int) -> None:
-        self.grid, self.no = grid, no
+    A mark on a blocking cell or off the map is not made.
+    """
+
+    def __init__(self, before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None) -> None:
+        self.before, self.after, self.outcome, self.command = before, after, outcome, command
+        self.grid = after.defs.grid
+        self.no = after.turns.no if after.turns is not None else 0
+        self.areas = [e for e in outcome.events if isinstance(e, EV.AreaStruck)]
         self.made: list[dict] = []
 
     def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> None:
@@ -120,83 +126,99 @@ class _Marks:
         flat = R.from_cell(cell, self.grid)
         self.made.append({"at": cell, "kind": kind, "seed": seed_of(self.no, flat, kind), **extra})
 
+    def where(self, fid: str) -> tuple | None:
+        return _where(self.before, self.after, fid)
 
-def _area_origins(outcome: EV.Outcome) -> list[EV.AreaStruck]:
-    return [e for e in outcome.events if isinstance(e, EV.AreaStruck)]
+    def attacker_cell(self) -> tuple | None:
+        """Where the actor struck from: the end of their move before the action, else their cell before the turn."""
+        actor = self.outcome.actor
+        moved = next(
+            (e for e in self.outcome.events if isinstance(e, EV.Moved) and e.who == actor and e.phase == "before"), None
+        )
+        return tuple(moved.to) if moved is not None else _cell(_status(self.before, actor))
 
-
-def _attacker_cell(before: FightState, outcome: EV.Outcome, attacker: str | None) -> tuple | None:
-    """Where the attacker struck from: the end of their move before the action, else their cell before the turn."""
-    moved = next(
-        (e for e in outcome.events if isinstance(e, EV.Moved) and e.who == attacker and e.phase == "before"), None
-    )
-    if moved is not None:
-        return tuple(moved.to)
-    return _cell(_status(before, attacker))
-
-
-def _spray(m: _Marks, before: FightState, after: FightState, outcome: EV.Outcome, target: str) -> None:
-    """A spray behind `target`, away from the attacker (an area's origin): on their own cell when that one blocks."""
-    at = _cell(_status(before, target)) or _where(before, after, target)
-    if at is None:
-        return
-    areas = [a for a in _area_origins(outcome) if target in a.caught]
-    frm = tuple(areas[0].origin) if areas else _attacker_cell(before, outcome, outcome.actor)
-    d = _direction(frm, at)
-    behind = (at[0] + d[0], at[1] + d[1])
-    m.add("spray", at if R.blocking(m.grid, behind) else behind, dir=d)
+    def spray(self, target: str) -> None:
+        """A spray behind `target`, away from the attacker (an area's origin): on their own cell when that blocks."""
+        at = _cell(_status(self.before, target)) or self.where(target)
+        if at is None:
+            return
+        areas = [a for a in self.areas if target in a.caught]
+        d = _direction(tuple(areas[0].origin) if areas else self.attacker_cell(), at)
+        behind = (at[0] + d[0], at[1] + d[1])
+        self.add("spray", at if R.blocking(self.grid, behind) else behind, dir=d)
 
 
-def _walked(m: _Marks, before: FightState, e: EV.Moved) -> None:
-    s = _status(before, e.who)
-    kinds = [k for k, on in (("drip", _bleeding(s)), ("singe", _burning(s))) if on]
+def _moved(m: _Marks, e: EV.Moved) -> None:
+    """A bleeding walker's drips, a burning one's singes, on each cell walked."""
+    s = _status(m.before, e.who)
     prev = tuple(e.frm)
-    for cell in e.path:
-        cell = tuple(cell)
-        for k in kinds:
-            if k == "drip":
-                m.add(k, cell, dir=_direction(prev, cell))
-            else:
-                m.add(k, cell)
+    for step in e.path:
+        cell = tuple(step)
+        if _bleeding(s):
+            m.add("drip", cell, dir=_direction(prev, cell))
+        if _burning(s):
+            m.add("singe", cell)
         prev = cell
 
 
-def _event_marks(
-    m: _Marks, before: FightState, after: FightState, outcome: EV.Outcome, command: Command | None, e: EV.Event
-) -> None:
-    """The marks one event leaves."""
-    if isinstance(e, EV.Moved):
-        _walked(m, before, e)
-    elif isinstance(e, EV.Damaged):
-        if e.cause == "bleeding":
-            m.add("blood", _where(before, after, e.who))
-        elif e.cause == FIRE:
-            m.add("singe", _where(before, after, e.who))
-        elif e.cause == "hit" and e.amount * HEAVY_SHARE >= e.max_hp > 0:
-            _spray(m, before, after, outcome, e.who)
-    elif isinstance(e, EV.Attacked) and e.result == "crit":
-        _spray(m, before, after, outcome, e.target)
-    elif isinstance(e, EV.Died):
-        died = _status(after, e.who).get("died_at")
-        m.add("pool", died if died else _where(before, after, e.who))
-    elif isinstance(e, EV.AreaStruck):
-        if command is not None and fiery(before, e.actor, command.action):
-            origin = tuple(e.origin)
-            for cell in e.cells:
-                m.add("scorch", cell, origin=origin)
-    elif isinstance(e, EV.ObjectThrown):
-        held = _status(before, e.by).get("holding")
-        burns = isinstance(held, dict) and FIRE in (held.get("inflicts") or ())
-        if burns and e.to is not None and not _area_origins(outcome):  # an area's own burst has its scorch
-            m.add("scorch", e.to)
-    elif isinstance(e, EV.ConditionApplied) and e.condition == FIRE:
-        m.add("singe", _where(before, after, e.who))
-    elif isinstance(e, EV.TerrainEffect) and FIRE in e.conditions and e.at is not None:
+def _damaged(m: _Marks, e: EV.Damaged) -> None:
+    """Bleeding: blood; burning: a singe; a heavy hit: a spray."""
+    if e.cause == "bleeding":
+        m.add("blood", m.where(e.who))
+    elif e.cause == FIRE:
+        m.add("singe", m.where(e.who))
+    elif e.cause == "hit" and e.amount * HEAVY_SHARE >= e.max_hp > 0:
+        m.spray(e.who)
+
+
+def _attacked(m: _Marks, e: EV.Attacked) -> None:
+    if e.result == "crit":
+        m.spray(e.target)
+
+
+def _died(m: _Marks, e: EV.Died) -> None:
+    died = _status(m.after, e.who).get("died_at")
+    m.add("pool", died if died else m.where(e.who))
+
+
+def _area(m: _Marks, e: EV.AreaStruck) -> None:
+    """A fiery area's scorch on each of its cells, with its origin."""
+    if m.command is not None and fiery(m.before, e.actor, m.command.action):
+        for cell in e.cells:
+            m.add("scorch", cell, origin=tuple(e.origin))
+
+
+def _thrown(m: _Marks, e: EV.ObjectThrown) -> None:
+    """A burning bottle's scorch where it landed (an area's own burst has its scorch already)."""
+    held = _status(m.before, e.by).get("holding")
+    if isinstance(held, dict) and FIRE in (held.get("inflicts") or ()) and e.to is not None and not m.areas:
+        m.add("scorch", e.to)
+
+
+def _caught_fire(m: _Marks, e: EV.ConditionApplied) -> None:
+    if e.condition == FIRE:
+        m.add("singe", m.where(e.who))
+
+
+def _terrain(m: _Marks, e: EV.TerrainEffect) -> None:
+    if FIRE in e.conditions and e.at is not None:
         m.add("singe", e.at)
 
 
+SOURCES: dict[type, Callable] = {  # the events that may leave a mark, and how
+    EV.Moved: _moved,
+    EV.Damaged: _damaged,
+    EV.Attacked: _attacked,
+    EV.Died: _died,
+    EV.AreaStruck: _area,
+    EV.ObjectThrown: _thrown,
+    EV.ConditionApplied: _caught_fire,
+    EV.TerrainEffect: _terrain,
+}
+
+
 def merged(marks: Iterable[dict], new: Iterable[dict]) -> tuple[dict, ...]:
-    """`marks` with `new` added in order: one of the same kind on a cell is replaced (the new one last), then the cap."""
+    """`marks` with `new` added in order: one of the same kind on a cell replaced (the new one last), then the cap."""
     out = list(marks)
     for mark in new:
         out = [o for o in out if not (o["at"] == mark["at"] and o["kind"] == mark["kind"])]
@@ -209,10 +231,10 @@ def stain(before: FightState, after: FightState, outcome: EV.Outcome, command: C
 
     `command` is the turn's (None for an upkeep): an area action's scorch needs its action.
     """
-    no = after.turns.no if after.turns is not None else 0
-    m = _Marks(after.defs.grid, no)
+    m = _Marks(before, after, outcome, command)
     for e in outcome.events:
-        _event_marks(m, before, after, outcome, command, e)
+        if (source := SOURCES.get(type(e))) is not None:
+            source(m, e)
     if not m.made:
         return after.marks
     return merged(after.marks, m.made)

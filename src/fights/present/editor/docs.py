@@ -444,6 +444,7 @@ UNDO_KEYS = (
     "levels",
     "ground_name",
     "dark",
+    "fog",
     "risk",
     "areas",
     "encounters",

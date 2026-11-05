@@ -88,3 +88,27 @@ def forget(path: str | Path) -> None:
         if k in names or _FROM.get(k) == key or (kp.suffix == ".json" and kp.resolve() == key):
             del _TILESETS[k]
             _FROM.pop(k, None)
+
+
+MARKS_OPACITY = 0.65  # how strongly the ground marks are drawn (map-effects), unless a tileset's `marks` says otherwise
+MARK_COLOURS = {"blood": "#6a0d0d", "scorch": "#060403"}  # what a mark's tint mixes toward
+MARK_GLYPHS = {  # a mark's glyph on bare floor, picked by its seed (a scorch's first one at its area's origin)
+    "drip": [", ", " ."],
+    "spray": [", "],
+    "blood": ["░ "],
+    "pool": [],
+    "scorch": ["∴ ", ": "],
+    "singe": [". "],
+}
+
+
+def marks_of(tileset: dict) -> dict:
+    """A tileset's look of the ground marks: `opacity`, `blood`, `scorch`, `glyphs` (a key left out: its default)."""
+    own = tileset.get("marks") or {}
+    opacity = own.get("opacity")
+    return {
+        "opacity": MARKS_OPACITY if opacity is None else float(opacity),
+        "blood": own.get("blood") or MARK_COLOURS["blood"],
+        "scorch": own.get("scorch") or MARK_COLOURS["scorch"],
+        "glyphs": {**MARK_GLYPHS, **(own.get("glyphs") or {})},
+    }

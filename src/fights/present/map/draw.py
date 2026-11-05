@@ -23,10 +23,10 @@ from fights.engine import ai as AI
 from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.steps import query as Q
-from fights.engine.tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # re-exported
+from fights.engine.tilesets import TILES_PATH, TILESETS, load_tileset, marks_of, tile_name  # re-exported
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
 
 def standing(c: dict) -> bool:
@@ -329,6 +329,9 @@ def map_text(
     marks: dict | None = None,
     frame: Frame | None = None,
     callouts: list[Callout] | None = None,
+    ground_marks: Iterable[dict] = (),
+    fog: Mapping | None = None,
+    fog_phase: float = 0.0,
 ) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell().
 
@@ -354,7 +357,9 @@ def map_text(
     its own shows the level below through it, dimmed (seen_below(), BELOW_SHARE); a cell with solid floor above it
     has a faint ceiling shade where no overlay says otherwise (with_ceiling()); with a `window` (one level shown) a
     fighter on a level above marks the cell under them with ↑ (overhead()). `window` None on such a map draws every
-    level, one under the other.
+    level, one under the other. `ground_marks` (a state's `marks`, engine cells, the newest last): each cell's newest
+    tints its background (after the light, before the overlay) and, on bare floor, shows its glyph (ground_stains()).
+    `fog` ({density, color}: fog_of()) veils every cell last, at `fog_phase` (fog_share()), under the selection.
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
@@ -407,6 +412,8 @@ def map_text(
         lit=lit,
         leveled=leveled,
         parts=parts,
+        stains=ground_stains(ground_marks, ts),
+        fog=(float(fog["density"]), fog.get("color") or FOG_COLOR, fog_phase) if fog else None,
     )
     for y in ys:
         if y != ys.start:
@@ -439,6 +446,8 @@ class _Cells(NamedTuple):
     lit: Collection
     leveled: bool
     parts: Collection = ()  # the cells of a big fighter's footprint but its top-left (their label is there)
+    stains: Mapping | None = None  # {cell: Stain}: the newest ground mark of each cell (ground_stains())
+    fog: tuple | None = None  # (density, colour, phase): the fog drawn over every cell (fog_share())
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -478,6 +487,12 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         return _through(ctx, below, sel)
     stair = stair_below(cell, ctx.grid, ctx.rows) if ctx.leveled else None
     shown = stair or cell
+    bare = content is None and ctx.rows[shown[1]][shown[0]] == FLOOR_GLYPH
+    veil = None
+    if ctx.fog is not None:
+        density, colour, phase = ctx.fog
+        person = c is not None or cell in ctx.spots[4]  # a fighter's label or a body's
+        veil = Veil(fog_share(density, cell, phase), colour, person=person)
     return draw_cell(
         ctx.grid,
         cell,
@@ -491,6 +506,9 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         light=ctx.lights.get(cell),
         mark_bg=mark_bg,
         unlit=cell not in ctx.lit,
+        ground_mark=ctx.stains.get(cell) if ctx.stains else None,
+        bare=bare,
+        fog=veil,
     )
 
 
@@ -645,6 +663,9 @@ def draw_cell(
     mark_bg: str | None = None,
     unlit: bool = False,
     tile_cell: tuple[int, int] | None = None,
+    ground_mark: Stain | None = None,
+    bare: bool = False,
+    fog: Veil | None = None,
 ) -> tuple[str, str]:
     """(text, style) of one cell, composed in order from the tile to the content.
 
@@ -655,7 +676,9 @@ def draw_cell(
     path mark), whose glyph and foreground win while the background stays the composed one (a dimming Look dims the
     content too). `hidden`: the editor's look of a hidden cell (HIDDEN_STYLE). `unlit`: a cell of a dark map no light
     reaches, its tile darker by UNLIT_SHARE (unlit_look()). `tile_cell`: the cell whose tile is drawn (default `cell`;
-    a stair's landing draws the stair below it: stair_below()).
+    a stair's landing draws the stair below it: stair_below()). `ground_mark` (a Stain): mixed into the background
+    after the light and the unlit dimming, before the overlay, its glyph drawn when the cell is `bare` (floor with no
+    content). `fog` (a Veil): the last pass, over the content, under the selection (draw_fog()).
     """
     tc = tile_cell or cell
     text, fg, bg = tile_look(grid, tc, tile_at(tc), glyph, tile_at)
@@ -663,6 +686,7 @@ def draw_cell(
         bg = _mix(bg, light[0], light[1])
     if unlit:
         fg, bg = unlit_look(fg, bg)
+    bg, stained = _stained(bg, ground_mark, bare=bare)
     style = HIDDEN_STYLE if hidden else fg or ""
     dim = 0.0
     if overlay is not None and (o := overlay(cell)):
@@ -681,12 +705,140 @@ def draw_cell(
                 style = f"dim {style}".strip()
     if mark_bg:
         bg = mark_bg
+    content = content or stained
     if content is not None:
         text, style = content
         if dim:
             style = f"dim {style}".strip()
+    text, style, bg = draw_fog(fog, text, style, bg, bare=bare)
     back = sel or (f"on {bg}" if bg else "")
     return text, f"{style} {back}".strip()
+
+
+# ---------------------------------------------------------------------------- ground marks and fog (map-effects)
+
+MARK_SHARES = {"blood": 0.55, "drip": 0.55, "spray": 0.55, "pool": 0.75, "scorch": 0.9, "singe": 0.7}  # at opacity 1
+BLOOD_KINDS = frozenset({"blood", "drip", "spray", "pool"})  # tinted with the tileset's blood; the rest its scorch
+BLOOD_GLYPH = "#b02020"  # a blood glyph's colour, mixed half with the blood colour
+BLOOD_GLYPH_SHARE = 0.5
+EMBER_DARK, EMBER = "#4a2410", "#c0501a"  # a scorch glyph's colour: mixed from the first toward the second ...
+EMBER_SHARE, EMBER_ORIGIN = 0.25, 0.6  # ... by this much, at an area's origin by this much
+FOG_COLOR = "#b8c2ca"  # a fog's colour when its record names none
+FOG_BG, FOG_FG, FOG_PERSON = 0.6, 0.8, 0.35  # of a cell's fog share: on its background, its glyph, a label's glyph
+FOG_THICK = 0.55  # a bare floor cell whose fog share is over this shows FOG_GLYPH
+FOG_GLYPH, FOG_GLYPH_COLOR, FOG_GLYPH_SHARE = "░░", "#e6ecf0", 0.35
+FOG_LOW, FOG_SPAN = 0.3, 0.45  # the noise's ramp: under FOG_LOW the thinnest, over FOG_LOW + FOG_SPAN the thickest
+FOG_FLOOR = 0.25  # the thinnest fog: this share of the density
+FOG_Y = 1.6  # the noise is stretched along the rows (a cell is twice as tall as a character is wide)
+
+
+class Stain(NamedTuple):
+    """A ground mark as draw_cell() draws it: `tint` mixed into the background by `share`, `glyph` in `fg`."""
+
+    tint: str
+    share: float
+    glyph: str | None
+    fg: str
+    opacity: float
+
+
+class Veil(NamedTuple):
+    """The fog on one cell, as draw_cell() draws it: its `share` (fog_share()), its `colour`, a `person`'s label."""
+
+    share: float
+    colour: str
+    person: bool = False
+
+
+def stain_of(mark: Mapping, look: Mapping) -> Stain:
+    """How one ground mark is drawn with a tileset's mark look (tilesets.marks_of()); its seed picks the glyph."""
+    kind, seed = mark["kind"], int(mark.get("seed", 0))
+    blood = kind in BLOOD_KINDS
+    tint = look["blood"] if blood else look["scorch"]
+    glyphs = list(look["glyphs"].get(kind) or ())
+    origin = kind == "scorch" and mark.get("origin") is not None and tuple(mark["origin"]) == tuple(mark["at"])
+    if kind == "scorch" and len(glyphs) > 1:  # the first one at the area's origin, the rest elsewhere
+        glyphs = glyphs[:1] if origin else glyphs[1:]
+    glyph = glyphs[seed % len(glyphs)] if glyphs else None
+    if blood:
+        fg = _mix(tint, BLOOD_GLYPH, BLOOD_GLYPH_SHARE)
+    else:
+        fg = _mix(EMBER_DARK, EMBER, EMBER_ORIGIN if origin else EMBER_SHARE)
+    return Stain(tint, MARK_SHARES[kind] * look["opacity"], glyph, fg, look["opacity"])
+
+
+def ground_stains(ground_marks: Iterable[dict], tileset: str | dict | None = None) -> dict:
+    """{cell: Stain} of each cell's newest mark (the last in the list); none at all with the tileset's opacity at 0."""
+    look = marks_of(load_tileset(tileset))
+    if look["opacity"] <= 0:
+        return {}
+    newest = {tuple(m["at"]): m for m in ground_marks if m.get("kind") in MARK_SHARES}
+    return {cell: stain_of(m, look) for cell, m in newest.items()}
+
+
+def _clamp01(v: float) -> float:
+    return min(1.0, max(0.0, v))
+
+
+def noise(x: float, y: float) -> float:
+    """A fixed, smooth noise in [0, 1]: a sum of sines (the prototype's), the same for the same cell and phase."""
+    v = math.sin(x * 0.45 + y * 0.2) + math.sin(x * 0.17 - y * 0.6 + 1.3) + 0.6 * math.sin(x * 0.9 + y * 0.8 + 2.1)
+    return _clamp01(0.5 + v / 4.4)
+
+
+def smoothstep(n: float) -> float:
+    """The fog's ramp over the noise: 0 under FOG_LOW, 1 over FOG_LOW + FOG_SPAN, smooth in between."""
+    t = _clamp01((n - FOG_LOW) / FOG_SPAN)
+    return t * t * (3 - 2 * t)
+
+
+def fog_share(density: float, cell: Sequence[int], phase: float = 0.0) -> float:
+    """How much fog a cell takes: density x (FOG_FLOOR + (1 - FOG_FLOOR) x smoothstep(noise(x + phase, y x FOG_Y)))."""
+    return density * (FOG_FLOOR + (1 - FOG_FLOOR) * smoothstep(noise(cell[0] + phase, cell[1] * FOG_Y)))
+
+
+def fog_of(grid: Mapping, scenario: Mapping | None = None) -> dict | None:
+    """The fog a fight's map is drawn with: the scenario's `fog` over its map's (`false`: none), else the map's."""
+    if scenario is not None and scenario.get("fog") is not None:
+        return dict(scenario["fog"]) if scenario["fog"] else None
+    own = grid.get("fog")
+    return dict(own) if own else None
+
+
+def _hex(colour: Color | None) -> str | None:
+    """A rich colour as #rrggbb (None: the terminal's default)."""
+    if colour is None or colour.is_default:
+        return None
+    r, g, b = colour.get_truecolor()
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def _stained(bg: str | None, mark: Stain | None, *, bare: bool) -> tuple[str | None, tuple | None]:
+    """draw_cell()'s ground mark: the background with its tint, and its glyph on `bare` floor (None: no glyph)."""
+    if mark is None:
+        return bg, None
+    bg = _mix(bg or BASE_BG, mark.tint, mark.share)
+    return bg, (mark.glyph, _mix(bg, mark.fg, mark.opacity)) if bare and mark.glyph else None
+
+
+def draw_fog(veil: Veil | None, text: str, style: str, bg: str | None, *, bare: bool) -> tuple[str, str, str | None]:
+    """A cell's (text, style, background) under fog: both colours mixed toward its colour, thick fog on bare floor.
+
+    The background takes FOG_BG of the share, the glyph FOG_FG (a label FOG_PERSON, so a fighter stays readable); a
+    bare floor cell over FOG_THICK shows FOG_GLYPH. A style with no colour of its own keeps it. No veil (or none of
+    it): as it was.
+    """
+    if veil is None or veil.share <= 0:
+        return text, style, bg
+    bg = _mix(bg or BASE_BG, veil.colour, veil.share * FOG_BG)
+    if veil.share > FOG_THICK and bare:
+        return FOG_GLYPH, _mix(bg, FOG_GLYPH_COLOR, FOG_GLYPH_SHARE), bg
+    parsed = Style.parse(style) if style else Style()
+    fg = _hex(parsed.color)
+    if fg is not None:
+        fg = _mix(fg, veil.colour, veil.share * (FOG_PERSON if veil.person else FOG_FG))
+        style = str(parsed + Style(color=fg))
+    return text, style, bg
 
 
 def unlit_look(fg: str | None, bg: str | None) -> tuple[str | None, str | None]:
