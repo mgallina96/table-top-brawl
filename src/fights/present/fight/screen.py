@@ -468,7 +468,9 @@ class FightPresenter(FightLogic, Presenter):
         frames, roster = ((), ()) if overview else self.motion_frames()
         grid, foot, n, (px, py) = self.map_cut(overview=overview)
         shown = m.display and (self.expanded or self.pane_shown())
-        height = "1fr" if self.expanded else str(sizes["map"])
+        # the big map and the tall one fill the column: a fixed height left the browser's spare fraction of a row
+        # (its rows are the window's height floored) as a gap above the strip or the log (the work row took it)
+        height = "1fr" if self.expanded or self.map_tall else str(sizes["map"])
         layers = None if overview else self.board.map_layers(m, self.chars)
         return K.Pane(
             title=self.title_of(m.border_title),

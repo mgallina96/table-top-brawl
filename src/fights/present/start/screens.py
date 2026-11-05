@@ -194,8 +194,10 @@ class Home(Picker):
         home = K.Column(
             K.Static(RN.TITLE_ART, id="hometitle", style={"width": "auto", "color": "$warning", "text-style": "bold"}),
             K.Row(
-                K.Button(id="home-new", label="New", variant="primary", style=button),
-                K.Button(id="home-resume", label="Resume", style=button),
+                *(  # the focused button alone in the primary colour (a fixed primary New read as a second focus)
+                    K.Button(id=bid, label=label, variant="primary" if self.focused == bid else "default", style=button)
+                    for bid, label in (("home-new", "New"), ("home-resume", "Resume"))
+                ),
                 id="homebuttons",
                 style={"width": "100%", "height": "auto", "margin": "2 0 0 0", "align": "center top"},
             ),

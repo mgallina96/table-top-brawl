@@ -445,6 +445,19 @@ def test_the_big_map_and_back(tmp_path):
     assert not fp.expanded and "display" not in h.find("side").style
 
 
+def test_the_tall_map_fills_its_column(tmp_path):
+    """The tall map's pane fills the right column (1fr), as the big map's does: a fixed height left the browser's
+    spare fraction of a row as a line above the log; back in its pane it has its fixed rows again."""
+    fp = FightPresenter(setup_of(tmp_path))
+    h = Harness(fp, SIZE)
+    fixed = h.find("mappane").style["height"]
+    h.press("m", "m")
+    assert fp.map_tall and h.find("work").style["display"] == "none"
+    assert h.find("mappane").style["height"] == "1fr"
+    h.press("m", "m")
+    assert not fp.map_tall and h.find("mappane").style["height"] == fixed != "1fr"
+
+
 def test_a_resize_lays_it_out_again(tmp_path):
     """A narrow screen hides the map (as the Textual screen does under MAP_MIN_ROWS rows)."""
     fp = FightPresenter(setup_of(tmp_path))
@@ -588,6 +601,33 @@ def test_a_turn_in_chromium(chromium, tmp_path):
         page.keyboard.press("Control+c")
         poll(page, lambda: session.toasts and session.toasts[-1].text == "Copied")
         assert fp.text_selected["log"] == both
+
+
+@pytest.mark.web
+def test_no_line_under_the_tall_map_in_chromium(chromium, tmp_path):
+    """fight-screen, "No line left under the tall map": a window a fraction of a row taller than its rows (the
+    client floors them), `m` twice: the map pane's box reaches the log pane's, with or without a target picked."""
+    from fights.web import server as SV
+    from web_browser import serving
+
+    server = SV.Server(lambda: FightProgram(setup_of(tmp_path, "--motion", "off", "--callouts", "off")))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 910})
+        page.goto(url)
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        session = next(iter(server.sessions.by_id.values()))
+        fp = session.presenter
+        for keys in (("m", "m"), ("t", "m", "m")):
+            for k in keys:  # t: the next target picked first
+                page.keyboard.press(k)
+            poll(page, lambda: fp.map_tall)
+            page.wait_for_function(
+                "Math.abs(document.querySelector('[data-id=mappane]').getBoundingClientRect().bottom"
+                " - document.querySelector('[data-id=logpane]').getBoundingClientRect().top) < 1",
+                timeout=15000,
+            )
+            page.keyboard.press("m")  # hidden again
+            poll(page, lambda: not fp.map_tall)
 
 
 def cell_size(page) -> tuple[float, float]:
