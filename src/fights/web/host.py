@@ -50,6 +50,10 @@ MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "zoom", "leave"})
+# the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
+# the GIL for the whole interval each time the loop's thread gave it up for a system call, so a frame of a few
+# hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)
+WORKER_SWITCH = 0.0002
 WORKER_GRACE = 0.15  # seconds a frame waits for a worker just started (a quick AI pick: one update, not two)
 
 
@@ -364,6 +368,8 @@ class Session:
                 result, error = None, e
             presenter.handle(EV.WorkerDone(name, result, error))
             return None
+        if sys.getswitchinterval() > WORKER_SWITCH:
+            sys.setswitchinterval(WORKER_SWITCH)
         future = loop.run_in_executor(self.pool, fn)
         self.running.add(future)
         self.fresh_until = loop.time() + WORKER_GRACE
@@ -567,6 +573,16 @@ class Session:
 
     # ------------------------------------------------------------------ the mouse
 
+    def close_choices(self, view: K.Component, cid: str) -> bool:
+        """A press away from an open choice closes it, as its overlay losing the focus does in Textual; whether any.
+
+        A click on another component, or a press on a map, used to leave the list open over the screen.
+        """
+        open_ = [c.id for c in K.walk(view) if isinstance(c, K.Select) and c.expanded and c.id and c.id != cid]
+        for sid in open_:
+            self.presenter.handle(EV.NodeToggled(sid, "", expanded=False))
+        return bool(open_)
+
     def click(self, cid: str, option: object) -> bool:
         """A click on component `cid` (on its option): the focus moves there, then its events (Textual's answers).
 
@@ -576,6 +592,11 @@ class Session:
         comp = K.find(view, cid)
         if comp is None:
             return False
+        if self.close_choices(view, cid):
+            view = self.presenter.view()
+            comp = K.find(view, cid)
+            if comp is None:
+                return True
         if comp.focusable and not (isinstance(comp, K.Log) and comp.selectable):
             self.presenter.handle(EV.Focused(cid))
         opt = None if option is None else str(option)
@@ -602,6 +623,7 @@ class Session:
             self.cut_short = self.cut_short or self.playing()
             self.presenter.input_seen()  # a press ends a running motion first, as on the fight screen
             self.press_at = cid
+            self.close_choices(self.presenter.view(), cid)
             comp = K.find(self.presenter.view(), cid)
             if comp is not None and comp.focusable:
                 self.presenter.handle(EV.Focused(cid))

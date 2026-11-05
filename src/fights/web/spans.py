@@ -25,11 +25,11 @@ from typing import TYPE_CHECKING
 
 
 from rich.console import Console
+from rich.style import Style
 from rich.terminal_theme import MONOKAI
 
 if TYPE_CHECKING:
     from rich.color import Color
-    from rich.style import Style
     from rich.text import Text
 
 DIM_FACTOR = 0.66  # Textual's default (textual.constants.DIM_FACTOR): dim = 66% of the way from background to colour
@@ -91,8 +91,12 @@ def resolve(style: Style, fg: str, bg: str) -> dict:
 
 @cache
 def _style(style: str | Style) -> Style:
-    """A span's style parsed (Rich's own parser, as rendering would)."""
-    return CONSOLE.get_style(style) if isinstance(style, str) else style
+    """A span's style parsed (Rich's own parser, as rendering would: a name it doesn't know is no style).
+
+    A str label read as markup makes a bracketed word a style (a preset's "[mech]"): Rich and Textual draw it as
+    nothing, where get_style() without a default raised and the screen never reached the tab.
+    """
+    return CONSOLE.get_style(style, default=Style.null()) if isinstance(style, str) else style
 
 
 def _chars(text: Text) -> list[tuple[str, Style]]:

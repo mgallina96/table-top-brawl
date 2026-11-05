@@ -667,3 +667,22 @@ def test_a_quick_worker_is_one_update(slow, shown):
         return sent
 
     assert said(asyncio.run(go())) == shown
+
+
+def test_a_worker_leaves_the_loop_its_turns(monkeypatch):
+    """A worker's start sets the GIL's switch interval to WORKER_SWITCH: beside a CPU-bound worker (a scenario's
+    rating) each system call of the loop's thread waited Python's 5 ms for the GIL, and a click opening a choice on
+    the scenario form took seconds."""
+    monkeypatch.setattr(sys, "getswitchinterval", lambda: 0.005)
+    set_to = []
+    monkeypatch.setattr(sys, "setswitchinterval", set_to.append)
+
+    async def go():
+        s = H.Session(One(Thinker(0.0)), SIZE)
+        s.send = lambda _msg: None
+        s.frame()
+        s.handle({"type": "key", "key": "t"})
+        await asyncio.sleep(H.WORKER_GRACE + 0.2)
+
+    asyncio.run(go())
+    assert set_to == [H.WORKER_SWITCH]

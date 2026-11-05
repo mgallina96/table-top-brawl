@@ -339,3 +339,122 @@ def test_the_step_sections_in_chromium(chromium, data):
         poll(page, lambda: p.opened.get("sec-steps-always") is True)
         page.wait_for_selector("[data-id=stepadd-always]", state="visible", timeout=15000)
         assert not errors
+
+
+def test_a_click_away_closes_an_open_choice(data):
+    """A click on another component while a choice's list is open closes it, as its overlay losing the focus does in
+    Textual (it stayed open over the screen), and the click still lands: the tree takes the focus."""
+    s = session(data)
+    s.frame()
+    p = s.presenter
+    o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "jab")
+    p.handle(H.EV.NodeHighlighted("tree", f"action:{o.key}:jab"))
+    s.frame()
+    s.handle({"type": "click", "id": "f-category"})
+    assert p.opened.get("f-category") is True
+    s.handle({"type": "click", "id": "tree"})
+    assert not p.opened.get("f-category")
+    assert p.focused == "tree"
+
+
+def test_an_unknown_style_in_a_label_draws_nothing():
+    """A str label is markup: a bracketed id ("[mech]", a preset's) is a style Rich doesn't know, drawn as no style
+    (as Rich and Textual draw it) instead of failing the whole screen (Foundry Floor's never reached the tab)."""
+    from fights.present.style import as_text
+    from fights.web import spans as SP
+
+    lines = SP.text_lines(as_text("Preset: Siege mech 1 [mech] (factory) 27,3"))
+    assert "".join(piece[0] for line in lines for piece in line).startswith("Preset: Siege mech 1 ")
+
+
+OPTION_BOXES = """(() => {
+  const o = document.querySelector('.k-selover');
+  if (!o) return null;
+  const r = o.getBoundingClientRect();
+  const boxes = [...o.querySelectorAll('.opt')].map(e => e.getBoundingClientRect());
+  const shown = boxes.filter(q => q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5);
+  return {
+    list: [r.left, r.top, r.right, r.bottom], view: [innerWidth, innerHeight],
+    tops: boxes.map(q => [q.top, q.bottom, q.height]),
+    onTop: shown.map(q => {
+      const at = document.elementFromPoint(q.left + 4, (q.top + q.bottom) / 2);
+      return !!at && o.contains(at);
+    }),
+  };
+})()"""
+
+HIGHLIGHT_SHOWN = """(() => {
+  const o = document.querySelector('.k-selover');
+  const h = o && o.querySelector('.-hl');
+  if (!h) return false;
+  const r = o.querySelector('.in').getBoundingClientRect();
+  const q = h.getBoundingClientRect();
+  return q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5;
+})()"""
+
+
+def option_boxes(page) -> dict:
+    """The open list's box, its options' boxes, whether the point on each shown one is that option."""
+    boxes = page.evaluate(OPTION_BOXES)
+    assert boxes is not None
+    left, top, _, bottom = boxes["list"]
+    assert top >= 0
+    assert bottom <= boxes["view"][1] + 0.5  # on the screen
+    assert boxes["onTop"]
+    assert all(boxes["onTop"])  # over the form, not under its next rows
+    return boxes
+
+
+@pytest.mark.web
+def test_a_choice_in_chromium(chromium, data):
+    """The jab's category in Chromium: a click opens its list under the value, its options one under another (each
+    box below the one before, a line high), over the form (the point on each option is the option: the next rows
+    were drawn over it and took its clicks) and on the screen; a click on "grapple" sets it and closes the list.
+    Then the `+ step` picker near the bottom of a short window: on the screen, the highlight kept in view by the
+    keys, Escape closes it; no page error."""
+    from test_web_fight import cell_size, poll
+    from web_browser import serving
+
+    server = SV.Server(lambda: EP.EditorProgram(make_model(data)))
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "?cols=160&rows=45")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        p = next(iter(server.sessions.by_id.values())).presenter
+        o = next(o for o in p.model.owners for a in o.actions if a.get("id") == "jab")
+        p.handle(EP.EV.NodeHighlighted("tree", f"action:{o.key}:jab"))
+        page.keyboard.press("F")
+        poll(page, lambda: p.focused == "form")
+        page.wait_for_selector("[data-id=f-category]", state="visible", timeout=15000)
+        _, line = cell_size(page)
+        page.click("[data-id=f-category] .k-selcur")
+        poll(page, lambda: p.opened.get("f-category") is True)
+        page.wait_for_selector(".k-selover .opt[data-opt=grapple]", state="visible", timeout=15000)
+        boxes = option_boxes(page)
+        value = page.locator("[data-id=f-category] .k-selcur").bounding_box()
+        assert abs(boxes["list"][1] - (value["y"] + value["height"])) < 1  # under the value
+        tops = boxes["tops"]
+        assert len(tops) >= 5  # noqa: PLR2004  the categories
+        assert all(abs(h - line) < 1 for _, _, h in tops)
+        assert all(nxt[0] >= prev[1] - 0.5 for prev, nxt in zip(tops, tops[1:], strict=False))
+        page.click(".k-selover .opt[data-opt=grapple]")
+        poll(page, lambda: p.model.action.get("category") == "grapple" and not p.opened.get("f-category"))
+        page.wait_for_selector(".k-selover", state="detached", timeout=15000)
+        assert page.inner_text("[data-id=f-category] .sellabel") == "grapple"
+
+        page.set_viewport_size({"width": 1600, "height": 560})  # the `+ step` picker near the bottom
+        page.locator("[data-id=stepadd-on_hit] .k-selcur").scroll_into_view_if_needed()
+        page.click("[data-id=stepadd-on_hit] .k-selcur")
+        poll(page, lambda: p.opened.get("stepadd-on_hit") is True)
+        page.wait_for_selector(".k-selover .opt", state="visible", timeout=15000)
+        count = len(option_boxes(page)["tops"])
+        for _ in range(count - 1):
+            page.keyboard.press("ArrowDown")
+        poll(page, lambda: p.highlighted.get("stepadd-on_hit") == count - 1)
+        page.wait_for_function(HIGHLIGHT_SHOWN, timeout=15000)
+        page.keyboard.press("Escape")
+        poll(page, lambda: not p.opened.get("stepadd-on_hit"))
+        page.wait_for_selector(".k-selover", state="detached", timeout=15000)
+        assert not errors

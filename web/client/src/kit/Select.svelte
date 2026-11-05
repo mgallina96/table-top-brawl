@@ -2,6 +2,8 @@
   // A choice: its current value (the prompt muted while blank) with `▼`, and, open, its overlay list under it (the
   // prompt first, dim; the highlight the presenter holds), drawn over the screen as Textual's overlay is.
   import { hex, inkOn, over, parse } from "../colour";
+  import { placeUnder, toTopLayer } from "../overlay";
+  import { reveal } from "../reveal";
   import { ui } from "../store.svelte";
   import { box as layoutBox, COMPACT_CURRENT, inkOf, PARTS, rulesOf, TINT, type Rules } from "../style";
   import { spanCss } from "../text";
@@ -42,12 +44,42 @@
     return { fg: over(bg, parse("$block-cursor-foreground")!), bg };
   });
 
+  // Open, the list is in the top layer (overlay.ts), under the current value and kept on the screen; it follows the
+  // value when a form scrolls or the window resizes, and keeps the highlight in view.
   let current: HTMLElement | undefined = $state();
+  let list: HTMLElement | undefined = $state();
+  let listInner: HTMLElement | undefined = $state();
   let place = $state("");
-  $effect(() => {
-    if (!open || !current) return;
+  function follow(): void {
+    if (!current || !list) return;
     const r = current.getBoundingClientRect();
-    place = `left:${r.left}px;top:${r.bottom}px;width:${r.width}px`;
+    const at = placeUnder(r, list.offsetHeight, window.innerHeight);
+    place = `left:${at.left}px;top:${at.top}px;width:${at.width}px`;
+  }
+  $effect(() => {
+    if (!open || !current || !list) return;
+    list.setAttribute("popover", "manual");
+    toTopLayer(list);
+    follow();
+    const again = () => follow();
+    window.addEventListener("scroll", again, true);
+    window.addEventListener("resize", again);
+    const sized = new ResizeObserver(again);
+    sized.observe(list);
+    sized.observe(current);
+    return () => {
+      window.removeEventListener("scroll", again, true);
+      window.removeEventListener("resize", again);
+      sized.disconnect();
+    };
+  });
+  $effect(() => {
+    const hl = n.hl as number | null;
+    void ui.generation;
+    void items;
+    if (!open || hl === null || hl === undefined || !listInner) return;
+    const el = listInner.querySelectorAll<HTMLElement>(".opt")[hl];
+    if (el) reveal(listInner, el);
   });
 </script>
 
@@ -58,7 +90,7 @@
     >
   </Frame>
   {#if open}
-    <Frame b={overlay} id={n.id} kind="selover" part click extra=";position:fixed;z-index:20;{place}">
+    <Frame b={overlay} id={n.id} kind="selover" part click bind:el={list} bind:inner={listInner} extra=";position:fixed;{place}">
       {#each items as [value, label, prompt], i (value + ":" + i)}
         {@const on = i === n.hl}
         <div class="opt" class:-hl={on} data-opt={value} style={on ? `background-color:${hex(lit.bg)};color:${inkOn(lit.bg, lit.fg)};font-weight:700` : ""}>

@@ -23,7 +23,8 @@ and the `web-mapview` spec (the map on a canvas, `play`, the mouse on a map). Th
   `colour.ts` (Textual's colour arithmetic over the generated theme.json), `border.ts` (Textual's border kinds in
   CSS), `text.ts` (a span's CSS, a tree's lines, a suggestion), `sizes.ts` (the sizes the browser reports),
   `input.ts` and `keys.ts` (key names, the field's own keys), `grid.ts` and `player.ts` (a map's canvas and its
-  motions), `code.ts` (CodeMirror), `clipboard.ts`, `timing.ts`, `protocol.ts`, `theme.css` (generated);
+  motions), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
+  `theme.css` (generated);
   `web/client/public/fonts/` (Fira Code 6.2 and its licence), `web/client/test/` (Vitest).
 
 ## Building the client
@@ -302,6 +303,13 @@ the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
   (the font's lines left a mark where two characters met). A character not in LINES is the font's.
 - An option of two lines (Resume's runs) is a flex item of a scrolling column: unless it is `flex: 0 0 auto` the
   browser shrinks every option to its one line's minimum and the lines overlap.
+- Every component's content element is `position: relative; z-index: 1`, a stacking context: a choice's open list inside
+  one was painted under the form's later rows whatever its own z-index (its options looked overlapped, and the rows took
+  their clicks). The list is a manual popover in the top layer (`overlay.ts`), still in the DOM where it was, so the
+  page's clicks, keys and CSS variables reach it.
+- A CPU-bound worker in a thread (a scenario's rating) kept the GIL a whole switch interval after every system call of
+  the loop's thread: a frame's path lookups took seconds. The host lowers the interval to `WORKER_SWITCH` when a worker
+  starts.
 - A `play` lasts only while nothing redraws the map whole: the Map component draws again only when its cells, offset,
   cell width, background or frame really change (values, not the node), so a `set` of another field (a tooltip)
   leaves the frames going. A presenter whose map plays a motion gives the `K.Map` its `frames` and `motion` (the

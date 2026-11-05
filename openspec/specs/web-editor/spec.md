@@ -641,3 +641,26 @@ four and these six), the parity table's two editor rows SHALL be one "editor" ro
 - **THEN** they are the adapter's tests and `tests/test_select.py`'s marker test only, and every test name the map side
   had before `web-editor-maps` is collected from the harness
 
+### Requirement: A choice's list in the browser
+
+An open choice's list SHALL be drawn over everything on the screen (the browser's top layer), under its value and as
+wide, moved up only as far as it must to stay on the screen (Textual's `constrain: none inside`), following its value
+when the form scrolls, its options one line each one under another and the highlight kept in view. A click on an
+option SHALL pick it and close the list; Escape SHALL close it; a click on another component SHALL close it, as the
+overlay losing the focus does in Textual, and still land there.
+
+#### Scenario: A choice picked with the mouse
+
+- **WHEN** the jab's category is clicked in Chromium at 160x45
+- **THEN** its list sits under the value, each option a line high below the one before, the point on every option is
+  that option and the list is on the screen; a click on "grapple" sets the category and the list is gone
+
+#### Scenario: A choice near the bottom of the screen
+
+- **WHEN** the jab's `+ step` picker is opened in a window 560 pixels high and `down` is pressed to its last option
+- **THEN** the list is on the screen, the highlighted option is in its view, and Escape closes it
+
+#### Scenario: A click away closes a choice
+
+- **WHEN** the jab's category is open and the tree is clicked
+- **THEN** the category's list is closed and the tree has the focus

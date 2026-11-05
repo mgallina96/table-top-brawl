@@ -287,6 +287,18 @@ button.k {
   white-space: pre;
 }
 
+/* a choice's open list in the top layer (overlay.ts): none of the browser's popover look, placed by its inline style */
+.k-selover[popover] {
+  inset: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  background-color: transparent;
+  max-width: none;
+}
+
 /* a log's lines: never narrower than its min_width */
 .logc {
   box-sizing: border-box;
