@@ -67,6 +67,11 @@ moves any pick moves `tests/test_frozen_ai.py`.
 - **Sides and lethality.** `side_of()` (the fight's override, the sheet, the template's pack, else alone) and
   `lethality_of()` decide who is a foe and when to stop; a harmful move on an enemy who is `done_with` costs
   `DONE_PENALTY`, so the AI turns elsewhere. Scenario objectives may override both per fight.
+- **No attack on an ally, by filter.** `options()` never offers an action `attacks()` says is an attack on an ally
+  (the same test `victims()` makes for enemies). Signing alone isn't enough: a grab or a trip on an ally changes
+  nothing the signed parts see, so its score is only the move's own terms (a flank, a cell), and in a stall, where
+  idle moves pay `stall_pressure()`, it beat waiting. Help is category `recovery`, so a new helping action needs that
+  category (or no harmful step) to be offered on an ally.
 - **Fixtures are scenery**, hazards not goals (`SCENERY`): a blade trap or turret is avoided, broken only for the
   threat it removes (`TRAP_PART`). A hidden trap the fighter can't see doesn't count (`cells_harm()`).
 - **Control is a threat.** `threat_of()` counts the `HARM` of `CONTROL` conditions an action gives, plus a snare's

@@ -1050,3 +1050,27 @@ class TestControlThreat:
         clinch(a, ch)  # snared
         free = next(x for x in R.all_actions(a) if x["id"] == "break_free")
         assert AI.value(free, a, ch, None, [a, ch]) > -AI.stamina_cost(a, free["cost"])
+
+
+class TestPackmates:
+    """Copies of one creature template are a pack (side_of()): the AI never attacks a packmate."""
+
+    def test_no_attack_on_a_packmate_in_a_stall(self, make_char):
+        w1 = make_char("Woman 1", creature="woman")
+        w2 = make_char("Woman 2", creature="woman")
+        foe = make_char("Zoya")
+        scene = put([w1, w2, foe], (2, 2), (3, 2), (8, 7))  # the enemy far out of reach; the packmate next to her
+        assert AI.allied(w1, w2) and not AI.allied(w1, foe)
+        ranked = AI.suggest(w1, scene, ENV, stall=6)  # a long stall: idle moves cost more
+        on_mate = [r["action"]["id"] for r in ranked if r["target"] is w2]
+        assert not any(AI.attacks(r["action"], w1, w2, scene) for r in ranked if r["target"] is w2), on_mate
+        assert ranked[0]["target"] is not w2, AI.explain(ranked[0])
+
+    def test_help_on_a_packmate_is_still_offered(self, make_char):
+        w1 = make_char("Woman 1", creature="woman")
+        w2 = make_char("Woman 2", creature="woman", current={"hp": 0, "conditions": {"down": None}})
+        foe = make_char("Zoya")
+        scene = put([w1, w2, foe], (2, 2), (3, 2), (8, 7))
+        moves = AI.moves(w1, scene, R.all_actions(w1), ENV, scene)
+        assert any(m.action["id"] == "help" and m.target is w2 for m in moves)
+        assert not any(m.action["id"] == "grab" and m.target is w2 for m in moves)

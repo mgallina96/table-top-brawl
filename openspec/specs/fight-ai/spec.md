@@ -64,13 +64,23 @@ crit odds from the current state, conditions weighted by `HARM`, disarm, a hold,
 helpful conditions count negative, each as the change it makes to the target's trouble or as its strategy override)
 and add it for an enemy and subtract it for an ally. The actor's own costs and gains (stamina, conditions on a miss,
 self conditions, self damage, escaping a pin, range changes) SHALL count whoever the target is. The score SHALL come
-with labelled parts that add up to it.
+with labelled parts that add up to it. The AI SHALL NOT offer an attack on an ally (an action of category strike,
+grapple, dirty or improvised, or a movement that shoves, drags or gives a harmful condition), whatever the stall or
+the position would add; help (recovery actions, a helpful condition), getting away (`break_free`, `back_off`,
+`flee`) and closing in stay on offer. The rules still let a player do it.
 
 #### Scenario: Never attacks an ally
 
 - **WHEN** a fighter has an ally and an enemy within reach
 - **THEN** no strike on the ally ranks above a strike on the enemy, and the parts of every suggestion add up to its
   score
+
+#### Scenario: No attack on a packmate in a stall
+
+- **WHEN** two copies of one creature template stand side by side, their enemy is out of reach and the fight has
+  stalled
+- **THEN** no move the AI ranks for one of them attacks the other (no grab, no strike), and `help` on the packmate is
+  still offered when she is down
 
 #### Scenario: Helps a downed ally up
 

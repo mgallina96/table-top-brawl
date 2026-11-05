@@ -430,16 +430,27 @@ def victims(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = No
     t = m.target
     if t is None or t is actor or a.get("target", "opponent") == "self" or allied(actor, t, sides):
         return []
+    return [t] if attacks(a, actor, t, scene, sides) else []
+
+
+def attacks(a: dict, actor: dict, t: dict, scene: Sequence[dict], sides: dict | None = None) -> bool:
+    """Whether opponent action `a` on `t` is an attack, whichever side `t` is on.
+
+    An attack: category strike, grapple, dirty or improvised, or a movement that shoves, drags or gives a harmful
+    condition (a trip, a press). Breaking free, backing off, fleeing, pulling someone off an ally of the actor and
+    help (recovery: helping up, patching up, a consumable used on them, a buff) are not. victims() counts it on an
+    enemy; options() never offers it on an ally.
+    """
     if a["id"] in ESCAPES:
-        return []
+        return False
     if Q.interrupt(a) and any(_holds_ally(actor, t, o, sides) for o in scene):
-        return []  # pulling someone off an ally is a rescue
+        return False  # pulling someone off an ally is a rescue
     cat = a.get("category")
     if cat in HARMFUL_CATEGORIES:
-        return [t]
+        return True
     shoves = Q.push(a) or Q.drag(a)
     hurts = any(harm_of(e.cond) > 0 for slot in ("on_hit", "on_crit") for e in Q.conditions(a, slot))
-    return [t] if cat == "movement" and (shoves or hurts) else []
+    return cat == "movement" and bool(shoves or hurts)
 
 
 def _holds_ally(actor: dict, holder: dict, o: dict, sides: dict | None) -> bool:
@@ -1647,8 +1658,8 @@ def options(
             named = [actor] + [c for c in targets if c is not actor and not R.dead(c)]
         objs = pack_choices(actor) if Q.takes_item(a) else [None]
         for t in targets:
-            if t is actor or R.dead(t):
-                continue
+            if t is actor or R.dead(t) or (allied(actor, t, sides) and attacks(a, actor, t, scene, sides)):
+                continue  # an attack on an ally is the player's call, never the AI's
             for ct in named:
                 for obj in objs:
                     if legal(
