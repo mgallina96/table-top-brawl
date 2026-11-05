@@ -126,12 +126,14 @@ export type ServerMessage =
   | ErrorMessage;
 
 /** A detail-view `Map` node's ground layers, for a client whose hello said `layers` (web-ground-layers): the marks
- * (ground.ts's GroundMark, the newest last, each with its `fresh`), the raised cells, the living fighters' cells, all in the node's own
- * cells, the fog and the tileset's look of the marks. The node's cells then hold neither the marks nor the fog. */
+ * (ground.ts's GroundMark, the newest last, each with its `fresh`), the raised cells, the living fighters' cells with
+ * their keys, the lying fighters' label cells with their keys and sides (lying.ts, web-lying-labels), all in the node's
+ * own cells, the fog and the tileset's look of the marks. The node's cells then hold neither the marks nor the fog. */
 export interface MapLayers {
   ground?: [number, number, string, number, number, number, number, number, number, string?][]; // ..., fresh (1/0), blood
   raised?: [number, number][];
-  living?: [number, number][];
+  living?: [number, number, string?][]; // col, row, the fighter's key
+  lying?: [number, number, string, number][]; // col, row, the fighter's key, side (1 right, -1 left)
   fog?: { density: number; color: string } | null;
   mark_style?: { opacity: number; blood: string; scorch: string };
 }
