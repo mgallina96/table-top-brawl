@@ -23,7 +23,7 @@ and the `web-mapview` spec (the map on a canvas, `play`, the mouse on a map). Th
   `colour.ts` (Textual's colour arithmetic over the generated theme.json), `border.ts` (Textual's border kinds in
   CSS), `text.ts` (a span's CSS, a tree's lines, a suggestion), `sizes.ts` (the sizes the browser reports),
   `input.ts` and `keys.ts` (key names, the field's own keys), `grid.ts` and `player.ts` (a map's canvas and its
-  motions), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
+  motions), `ground.ts`, `fog.ts` and `fire.ts` (the ground layers and the flames), `code.ts` (CodeMirror), `clipboard.ts`, `overlay.ts` (a choice's open list), `timing.ts`, `protocol.ts`,
   `theme.css` (generated);
   `web/client/public/fonts/` (Fira Code 6.2 and its licence), `web/client/test/` (Vitest).
 
@@ -179,7 +179,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   the patch and keeps the client's in the tree held for it, so the patch the motion's end brings holds the change:
   the walk plays, then the drips land (the state has them as soon as the turn resolves).
 - **Per-run layers, newest on top** (`ground.ts`): the shapes are built per mark from mulberry32 of its seed, in cell
-  units; an area's scorch (consecutive scorch marks with one origin) is one burst round the origin. A run of
+  units; an area's scorch (consecutive scorch marks with one origin) is one stain over the run's own cells (web-fire-areas),
+  darker toward the origin, clipped to the cells feathered by a quarter cell: a round burst round a cone's origin
+  charred the floor behind and beside the dragon. A run of
   consecutive shapes of one layer (blood: drip, spray, blood, pool; soot: scorch, singe) is drawn into a scratch
   canvas, so its drops merge, cut away on `raised` with `destination-out`, then laid on the under-image at the
   tileset's opacity (blood × 0.92). A tileset's `blood` and `scorch` shift the prototype's colours by their distance
@@ -193,6 +195,20 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   document.visibilityState is `hidden`. A fresh burst's glow (Ground.glows()) lights it.
 - **No reduced motion on purpose.** The client never reads `prefers-reduced-motion` (`matchMedia`): the user's Windows
   has animation effects off and they still want these. `ground.test.ts` checks the sources never call it.
+- **Fire effects (web-fire-areas).** A turn's fiery areas (`marks.fire_areas()`: each `AreaStruck` whose action
+  `marks.fiery()` calls fiery, its aim from the command) go into `build_animation()` (its `fire`) only for a layers session:
+  a Frame of FIRE_MS carrying them follows the move before the action and a throw's flight, so the server's motion
+  clock, and the `ground` held back until its end, wait for the flames. `layers.fire_effects()` turns the frames into
+  the `kit.Map`'s `effects` (`at` the ms of the frames before, cells in the node's grid, one cell round the window
+  kept) and the host puts them on the `play`. The TUI and an old client get neither the effects nor the hold: a hold
+  for flames nobody draws only slowed the turn.
+- **The effects canvas** (`fire.ts`'s FireLayer) sits between the map's canvas and the fog's (`pointer-events: none`,
+  `mix-blend-mode: screen`, so the additive flames light the map under them); it runs its own display-frame clock
+  while an effect burns and is cleared when the last dies down. The player starts the effects at the first frame's
+  paint and drops them when a finish comes well before the frames' end (a key's cut, CUT_SLACK_MS); the motion's own
+  end lets them die down. The flames are clipped to the effect's exact cells (no feather): the cells an area leaves out
+  are the ones behind a wall it stopped at and the attacker's own, and a glow spilling there read as fire through the
+  wall. The burning cells light the fog over them (FogLayer.glows).
 - **Testing the shapes.** Vitest draws them on a real canvas, `@napi-rs/canvas` (a dev dependency, prebuilt Skia):
   `ground.ts` and `fog.ts` take a canvas maker (MakeCanvas), so the tests read pixels back.
 
