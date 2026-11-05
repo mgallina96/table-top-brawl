@@ -2688,7 +2688,7 @@ class TestAutoplay:
 
         async def t(app, pilot):
             await until(pilot, lambda: app.auto_paused)
-            assert any("the AI failed for A: boom" in line for line in app.logged)
+            assert any("the AI failed for A: RuntimeError: boom" in line for line in app.logged)
             assert not app.thinking and not app.query_one("#act", Button).disabled
 
         self.run(duo, t, auto={"A"})

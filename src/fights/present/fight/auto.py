@@ -297,7 +297,8 @@ class AutoPlay:
     def _apply_thought(self, name: str, turn: int, got: list[dict] | Exception, then: str) -> None:
         """thought(): this turn's pick taken, checked, and played now (`then` "play") or after the delay."""
         if isinstance(got, Exception):
-            return self.pause_auto(f"the AI failed for {name}: {got}")
+            # the error's kind too: a bare KeyError says only its key ("4513792576", an id)
+            return self.pause_auto(f"the AI failed for {name}: {type(got).__name__}: {got}")
         best = self.take_pick(got, quiet=True)
         if best is None and R.fixed(self.fight.actor):  # a fixture has no wait: its turn passes
             return self.fight.pass_turn()

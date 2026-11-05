@@ -1627,7 +1627,8 @@ def options(
 
     Every legal (action, target, object, compel_target) for the actor; `targets` is whoever they may aim at
     (one opponent in a duel, everyone else in a fight). A pick-up is offered once per kind of object on the
-    ground, a "choose" compulsion once per character it may name (the actor first). `free` ignores a compulsion
+    ground, a "choose" compulsion once per character of `targets` it may name (the actor first: not one of `scene`
+    beyond them, whom a lookahead among them couldn't play). `free` ignores a compulsion
     the actor is under (what they would do without it). `sides` (the fight's) decide zones of control, `grid` is
     the map. Moves are judged from where the actor stands (dash and disengage go to their default destination):
     moves() adds the destinations. `skip_base`: `acts` passed usable() already (what doesn't depend on the cell).
@@ -1642,8 +1643,8 @@ def options(
             continue
         spec = Q.compel(a)
         named = [None]
-        if spec and spec["target"] == "choose":
-            named = [actor] + [c for c in scene if c is not actor and not R.dead(c)]
+        if spec and spec["target"] == "choose":  # whom it may name: those it is aimed among (the playouts' members)
+            named = [actor] + [c for c in targets if c is not actor and not R.dead(c)]
         objs = pack_choices(actor) if Q.takes_item(a) else [None]
         for t in targets:
             if t is actor or R.dead(t):

@@ -259,6 +259,19 @@ def test_choose_sends_them_after_their_own(make_char):
         assert sics[0]["compel_target"]["name"] in ("C", "D") and sics[0]["compel_target"] is not sics[0]["target"]
 
 
+def test_choose_names_only_those_it_is_aimed_among(make_char):
+    """A "choose" compulsion names only the actor and `targets` (the fighters a big fight's playouts are played with),
+    never someone of the wider `scene` beyond them: a lookahead among the members had no copy of them (KeyError on
+    their id: "the AI failed for Succubus: 4513792576")."""
+    a = make_char("A", side="bar", stats={"WIT": 9}, actions=[SIC])
+    c, d, e = make_char("C", side="gang"), make_char("D", side="gang"), make_char("E", side="gang")
+    for x, y in ((a, c), (a, d), (c, d)):
+        R.set_range_scene(x, y, "striking")
+    opts = AI.options(a, [a, c, d], [SIC], set(), [a, c, d, e])
+    named = {o[3]["name"] for o in opts if o[0]["id"] == "sic_them"}
+    assert named and "E" not in named and named <= {"A", "C", "D"}
+
+
 def test_compelling_the_compelled_is_worth_little(make_char):
     """The fear spam: a compulsion replaces the one running, so only the turns beyond it count."""
 
