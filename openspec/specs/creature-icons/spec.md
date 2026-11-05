@@ -1,0 +1,55 @@
+# creature-icons Specification
+
+## Purpose
+TBD - created by archiving change creature-icons. Update Purpose after archive.
+## Requirements
+### Requirement: Sheets and creatures can name an icon
+
+A fighter sheet and a creature template SHALL accept an optional `icon`, a snake_case name of an icon of the setting;
+a creature's SHALL go onto every sheet spawned from it (`resolve.creature_sheet()`). `balance.lint_sheet()` and
+`lint_creature()` SHALL report an `icon` the setting's chain has no valid file for, naming the icon.
+
+#### Scenario: A creature passes its icon on
+
+- **WHEN** a template with `"icon": "dragon"` spawns a sheet
+- **THEN** the sheet has `"icon": "dragon"`
+
+#### Scenario: An unknown icon
+
+- **WHEN** a sheet sets `"icon": "unicorn"` and the setting has no `icons/unicorn.svg`
+- **THEN** `lint_sheet()` reports it, naming `unicorn`
+
+### Requirement: Icon files
+
+An icon SHALL be the file `icons/<name>.svg` of the first setting along the chain that has it. `icons.load(name)`
+SHALL read it as the root `svg` with `viewBox="0 0 100 100"` and, in document order and through any `g` without a
+transform, `path` (`d`), `circle` (`cx`, `cy`, `r`), `ellipse` (`cx`, `cy`, `rx`, `ry`) and `rect` (`x`, `y`,
+`width`, `height`, optional `rx`) elements, each with exactly one class of `body`, `shade`, `line`, `cut`; and
+return them as `(class, tag, attrs)`. Any other element or attribute, a transform, a style or a script, or a missing
+or unknown class SHALL be an error naming the file and the element.
+
+#### Scenario: A valid icon
+
+- **WHEN** a fixture icon holds a `body` circle and a `cut` rect
+- **THEN** `icons.load()` returns `(("body", "circle", {cx, cy, r}), ("cut", "rect", {x, y, width, height}))`
+
+#### Scenario: A script in an icon
+
+- **WHEN** an icon file holds a `<script>` element
+- **THEN** `icons.load()` raises an error naming the file and `script`
+
+#### Scenario: A shape without a class
+
+- **WHEN** an icon file holds a `path` with no class
+- **THEN** `icons.load()` raises an error naming the file and `path`
+
+### Requirement: The shipped icons
+
+The base setting SHALL ship `dragon`, `drake`, `cyclops` and `siege_mech` (the prototype's designs), and its Dragon,
+Drake, Cyclops and Siege mech templates SHALL name them. Every shipped icon SHALL load.
+
+#### Scenario: Shipped icons load
+
+- **WHEN** `test_shipped_data.py` loads every icon of every setting
+- **THEN** each loads, and each shipped template's `icon` is found
+
