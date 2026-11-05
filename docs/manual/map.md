@@ -158,6 +158,33 @@ useful with `--place` and `--zone`.
 Lights are part of the map: a fireplace or a lamp brightens the cells it sees, fading with distance. They are only
 drawn; they change no rule.
 
+## Marks on the ground
+
+A fight leaves its traces on the floor, and they stay until the fight ends:
+
+- a bleeding fighter leaves drips along the cells they walk, and blood where they stand when they bleed;
+- a critical hit, or a hit that takes a quarter of the target's health or more, sprays blood on the cell behind them,
+  away from the attacker (on their own cell when a wall or the bar is there);
+- a death leaves a pool under the body;
+- a firebomb (or any action that sets people on fire) scorches the cells it bursts on, and a bottle that misses
+  scorches the cell it lands on;
+- a burning fighter singes the cells they walk and the cell they burn on.
+
+A mark tints the cell's floor (dark red for blood, soot black for a scorch) and, on bare floor, shows a faint glyph
+(`, ` `░ ` for blood, `∴ ` at the middle of a burst, `: ` `. ` for scorch). A cell shows its newest mark; a fighter,
+a body, an object, a path or the cursor is drawn over it, and a bleeding or burning fighter keeps their marker. A wall,
+a table or the bar never gets a mark. Marks are only drawn: they change no rule, and undo takes them back with the
+turn. A tileset can draw them fainter or not at all ([Maps](maps.md#tiles-and-tilesets)).
+
+## Fog
+
+A map or a scenario can have fog ([Maps](maps.md#a-map-file), [Scenarios](scenarios.md#the-fields)): a pale veil
+over the whole map, thicker in some places than others, that drifts slowly while the map shows. Thick patches show
+`░░` on bare floor; a fighter's label keeps most of its colour so you can still read it, and the cursor and the
+destination stay clear on top. Fog is only drawn: it hides nobody, and it changes no rule and no line of sight.
+
+![Blood, scorch and fog after a short fight](images/ground-marks.svg)
+
 ## Motion and callouts
 
 With motion on (the default), each turn is animated on the map before the next one: the mover walks their path, a

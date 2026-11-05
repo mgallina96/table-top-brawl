@@ -54,6 +54,10 @@ The arena:
 - `legend`: what each character means. `.` is floor when the legend doesn't say otherwise.
 - `name`: what the screens call it. `tags` (optional): scene tags the whole map has, added to the fight's own (`--env`).
 - `dark` (optional): `true` for a dark map, where only the legend's lights light anything ([Darkness](#darkness)).
+- `fog` (optional): fog drawn over the map, `{"density": 0.4}` (over 0, at most 1) with an optional `"color"`
+  (`#rrggbb`, default a cold grey `#b8c2ca`). It drifts slowly while the map shows and is only drawn: it hides nobody
+  and changes no rule ([Fog](map.md#fog)). A scenario can give its own or none. The editor's map form has the
+  density (0, no fog, to 1 in steps of 0.05) and the colour beside the dark tick.
 
 ## Legend entries
 
@@ -273,6 +277,11 @@ A tileset is a JSON file too: `--tiles NAME` loads your own by its `name`, `--ti
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
 `light`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
 objects are drawn, by tag), and optional side colours. The `dark` tileset is the reference.
+
+A tileset's optional `marks` styles the [marks on the ground](map.md#marks-on-the-ground): `opacity` (0 to 1, default
+0.65; 0 draws none), the `blood` and `scorch` colours (`#rrggbb`) and `glyphs`, a kind (`drip`, `blood`, `spray`,
+`pool`, `scorch`, `singe`) to a list of two-character glyphs picked from per mark (a scorch's first one is drawn at the
+middle of a burst). A key left out keeps its default: `"marks": {"opacity": 0.4}` only draws them fainter.
 
 The editor's **Tilesets** group edits them: every tile drawn in its own look with its fields, the rules, the colours
 and a preview. A new tile can go into every tileset at once (a pool table needs a look in dark and in light), and a

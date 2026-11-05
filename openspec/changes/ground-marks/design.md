@@ -162,3 +162,48 @@ the key.
 ## Open Questions
 
 None. The look and the defaults were settled with the prototype.
+
+## What changed in practice
+
+Decided while implementing, where the artifacts left a gap:
+
+- **`map_text(ground_marks=)`, not `marks=`.** `map_text()` already had a `marks` parameter (the turn's path marks,
+  `preview_marks()`), so the state's marks go in as `ground_marks`, with `fog` and `fog_phase` beside them.
+- **Cells.** In a state a mark's `at` and `origin` are engine cells (tuples, like the ground's) and `dir` a tuple;
+  `fight.state` writes them as files do (`marks.record()`, read back by `marks.from_record()`). The seed hashes the
+  file cell's x and y. `marks.KINDS`, the record's keys and the tileset's `marks` key are as the specs say, for
+  `web-ground-layers`.
+- **Who clears them.** A map change (the `map` entry) and a reset (`reset`) clear the marks: their cells mean
+  nothing on another map or in a fresh fight. `ai_view()` strips them, and `Scene.freeze()` copies the origin's
+  through (like `turns`), so the rules' own states keep them unread. The frozen AI snapshots didn't change.
+- **The sources, precisely.** A spray starts from the target's cell before the turn and points away from where the
+  attacker struck from (the end of their move before the action, else their cell before the turn), the 8-way sign of
+  the difference; on the area's origin it has `dir` (0, 0) and lands on the target's own cell. A heavy hit is
+  `amount * HEAVY_SHARE >= max_hp` with `HEAVY_SHARE = 4`. An `ObjectThrown` scorches only when the turn has no
+  `AreaStruck` (a lobbed bottle's burst already scorches its cells, and its landing would replace the origin's
+  record). "Fiery" walks the action's steps (not its `requires`) for `burning` under `cond`, `condition`,
+  `conditions` or `inflicts`. A move the engine records as a jump (`how: "over"`, a path of its end cell only) leaves
+  one drip: the marks follow the events.
+- **The look, from the prototype's `tuiCell()`.** The fog's share takes 0.6 on the background and 0.8 on the glyph
+  (a label 0.35, so the spec's 0.6 share mixes a fighter's label by 0.21); `smoothstep()` includes the prototype's
+  ramp (`(n - 0.3) / 0.45`, then 3t² - 2t³). Thick fog's `░░` is drawn in `#e6ecf0` mixed 0.35 into the fogged
+  background. A body's label counts as a person's. A style with no colour of its own (the ascii tileset's) keeps it
+  under fog; a cell with no background mixes from `BASE_BG`. A pool has no glyph (the prototype draws none); the
+  scorch's glyph list is "the first at an area's origin, the rest elsewhere" (`["∴ ", ": "]`). A blood glyph's colour
+  follows the tileset's `blood` (half way to `#b02020`); a scorch glyph's is the prototype's ember, fixed. The mark's
+  glyph is drawn by `draw_cell()` when the cell is bare floor with no content, which is the lowest entry of the
+  content as `_ground_content()` would give it.
+- **The fight's fog.** `Board.map_fog()` is `fog_of(grid, scenario)` with the scenario file the fight started from
+  (`FightLogic.scenario_record()`, read once from its saved path), so a resumed fight has the same fog. A peaceful
+  place or a world scene gets its scenario's fog when that file sets one, else its map's.
+- **The clock.** `MapState.fog_clock(on=)` is one timer at a time (`FOG`), re-armed by each redraw while
+  `Board.fog_shown()` holds (the map has fog, is displayed, the pane or the big map shows), so it stops by itself.
+  The placement screen draws the marks and the fog at the map's phase but runs no clock of its own.
+- **The editor.** The density is a choice of 21 values (0 for no fog, then 0.05 to 1); the colour a text field whose
+  text is written only once it is a whole `#rrggbb`. The scenario's "fog" mode starts at density 0.5, and a density
+  of 0 there goes back to "as the map". The map's undo keeps `fog`. The helpers both forms share are
+  `src/fights/present/editor/fog.py`.
+- **The tileset key.** `marks.glyphs` takes only the six kinds, each a non-empty list of two-character glyphs.
+- **The screenshot.** The `ground-marks` recipe plays its turns through the session with scripted dice (forced, at
+  set cells: a bleeding walk, a crit, a lobbed firebomb) and shoots the big map; it stops the fog's clock and the
+  reach's shading first, so the shot doesn't depend on the run's timing.

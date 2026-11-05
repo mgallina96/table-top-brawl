@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
 from fights import editor as E  # noqa: E402
 from fights import fight as F  # noqa: E402
 from fights.engine import campaign as C  # noqa: E402  after tests/ is on the path, like the others
+from fights.engine import dice as D  # noqa: E402
 from fights.engine import difficulty as DF  # noqa: E402
 from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
@@ -178,6 +179,52 @@ def by_name(name: str, folder: Path) -> str:
 def sheet(name: str) -> str:
     """The path of the sheet of fighters/ named `name`."""
     return by_name(name, R.FIGHTERS_PATH)
+
+
+FOGGY_ALLEY_FOG = {"density": 0.45}  # the ground-marks shot's fog over Night Alley
+
+
+def foggy_alley(work: Path) -> F.FightApp:
+    """Aida Grassi and Zoie Ross in Night Alley with fog over it (a copy of the map in the scratch folder)."""
+    src = Path(by_name("Night Alley", R.MAPS_PATH))
+    rec = json.loads(src.read_text(encoding="utf-8"))
+    path = work / "foggy_alley.json"
+    path.write_text(json.dumps({**rec, "fog": FOGGY_ALLEY_FOG}), encoding="utf-8")
+    folder = work / "fight"
+    session = R.open_fight(folder)
+    chars = [session.join(R.load(sheet(s))) for s in ("Aida Grassi", "Zoie Ross")]
+    return F.FightApp(chars, "", SEED, None, folder, delay=0, map_path=str(path), tiles="dark", motion=False,
+                      callouts=False, fold_blocked=True)  # fmt: skip
+
+
+def a_bloody_minute(app: F.FightApp) -> None:
+    """Zoie bleeds across the alley, Aida lands a crit on her and lobs a firebomb past her (scripted dice).
+
+    The fog's clock is stopped first, so the shot doesn't depend on how long the run took, and the turn's reach isn't
+    shaded, so the marks under it show.
+    """
+    fight = fight_of(app)
+    fight.board.fog_shown = lambda _view: False
+    fight.board.shade_cells = set
+    fight.part("map").fog_clock(on=False)
+    session = fight.session
+    aida, zoie = (next(c for c in fight.chars if c["name"] == n) for n in ("Aida Grassi", "Zoie Ross"))
+    session.place(zoie, (4, 7))
+    session.place(aida, (12, 7))
+    session.set_status(zoie, {**zoie.status, "conditions": {**zoie.status["conditions"], "bleeding": [3]}})
+    any_die = D.Scripted({}, otherwise=1)
+    for who, to in ((zoie, (7, 7)), (zoie, (10, 7)), (aida, (11, 7))):
+        session.act(R.Command(actor=who, action="wait", others=(), to=to), any_die, forced=SHOT)
+    jab = R.Command(actor=aida, action="jab", target=zoie, others=())
+    session.act(jab, D.Scripted({"attack": 10, "defense": 1}, otherwise=2), forced=SHOT)
+    bottle = next(o for o in R.common_objects() if o["name"] == "molotov")
+    session.set_status(aida, {**aida.status, "holding": dict(bottle)})
+    lob = R.Command(actor=aida, action="lob_firebomb", aim=(16, 8), others=())
+    session.act(lob, D.Scripted({"attack": 9}, otherwise=1), forced=SHOT)
+    fight.board.refresh_map()
+
+
+SHOT = "the manual's shot"  # why a_bloody_minute()'s acts are played whatever their legality
 
 
 def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
@@ -872,6 +919,12 @@ RECIPES = [
         "O: the threat overlay on the bar",
         free_fight("The Bar", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Wait(users_turn, "the first turn"), Press("O")],
+    ),
+    Recipe(
+        "ground-marks",
+        "blood, a crit's spray and a firebomb's scorch on Night Alley, under fog",
+        foggy_alley,
+        steps=[Wait(users_turn, "the first turn"), Do(a_bloody_minute), Press("M")],
     ),
     Recipe(
         "keys",

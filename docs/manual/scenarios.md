@@ -90,6 +90,10 @@ take (ctrl+z brings them back).
 ## The fields
 
 - `name` (required), `briefing` (shown in the picker and logged at the start) and `tags` (scene tags).
+- `fog` (optional): the scenario's own fog over its map, `{"density": 0.6, "color": "#9aa4ac"}` as a map writes it
+  ([Maps](maps.md#a-map-file)), or `false` for none even when the map has fog (a clear night in a foggy alley).
+  Without it the fight has the map's fog. The editor's scenario form picks "as the map", "fog" (with its density and
+  colour) or "no fog".
 - `map` (required): a map's file, found in `data/settings/modern-city/maps/`, then in `data/` and the project folder (so `"alley.json"`
   is `data/settings/modern-city/maps/alley.json`). The shipped and editor-made maps have uuid file names, so the link is one
   (`"c9bd7732-....json"`); a link you write by hand may name any file, readable or not. The editor's map field picks
