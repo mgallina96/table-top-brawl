@@ -186,8 +186,10 @@ function lobes(r: () => number, c: [number, number], n: number, wide: number, hi
   return (g: G, a: number) => {
     const p = 1 - Math.pow(1 - clamp01(a / grow), 3);
     const sp = n > 6 ? 0.4 + 0.6 * p : p;
-    g.fillStyle = ink.rim(a);
-    for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, (rr + rim) * p);
+    if (rim > 0) {
+      g.fillStyle = ink.rim(a);
+      for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, (rr + rim) * p);
+    }
     g.fillStyle = ink.blood(a);
     for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, rr * p);
   };
@@ -360,7 +362,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
     else if (kind === "spray") out.push({ layer: "blood", keys, ...spray(r, c, dir, ink) });
     else if (kind === "pool") {
       const at: [number, number] = [c[0], row + 0.55];
-      const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S, 0.05);
+      const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S, 0); // borderless, as the other splats
       out.push({
         layer: "blood",
         keys,
