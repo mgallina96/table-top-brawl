@@ -3,7 +3,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MapCanvas } from "../src/grid";
-import { DOT_R, RING_R, drawPaths, type PathColours, type PathEntry } from "../src/paths";
+import { DOT_R, arrows, RING_R, drawPaths, type PathColours, type PathEntry } from "../src/paths";
 import type { Cell } from "../src/protocol";
 import mapSource from "../src/kit/Map.svelte?raw";
 
@@ -87,5 +87,24 @@ describe("the paths, on a real canvas", () => {
     expect(drawPaths(lines, place, [{ kind: "move", cells: [[1, 1], [2, 1]] }], undefined)).toBe(false);
     expect(mapSource).toContain("drawPaths(lines, canvas.place(), pathList, pathColours)");
     expect(mapSource).toMatch(/void \[pathList, pathColours, layered\];\s+untrack\(repaint\)/);
+  });
+});
+
+describe("arrows along the paths", () => {
+  const row = (n: number): [number, number][] => Array.from({ length: n + 1 }, (_, i) => [i * 10 + 5, 5]);
+
+  it("A long move: a chevron in the middle of every third step from the second, pointing the way it goes", () => {
+    const got = arrows(row(7), true, 10);
+    expect(got.map(([x]) => x)).toEqual([20, 50]); // steps 1 and 4 (of 0..6), at their middles
+    expect(got.every(([, , dx, dy]) => dx === 1 && dy === 0)).toBe(true);
+  });
+
+  it("A short move gets one, never on a dot; a line one per three cells", () => {
+    expect(arrows(row(1), true, 10).map(([x]) => x)).toEqual([10]);
+    expect(arrows(row(2), true, 10).map(([x]) => x)).toEqual([20]);
+    expect(arrows([[5, 5], [95, 5]], false, 10).map(([x]) => x)).toEqual([20, 50, 80]);
+    expect(arrows([[5, 5], [15, 5]], false, 10)).toHaveLength(1);
+    const left = arrows([[95, 5], [5, 5]], false, 10);
+    expect(left[0][2]).toBe(-1); // a line drawn the other way points the other way
   });
 });

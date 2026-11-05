@@ -553,7 +553,10 @@ cells SHALL then hold none of those paths' `∙ ` marks; a push's arrow SHALL st
 The client SHALL draw the paths on the map's over-canvas, above every glyph but the active fighter's label (a
 LABEL cell that is a path's first cell, which is drawn over them), `line` first and `move` last: each a dark
 outline stroke and then a stroke in its colour, through the cells' centres in order; for `move` and `then` a dot on
-each cell but the first and a ring on the last. A session without `layers` SHALL get no `paths`, and its cells, like
+each cell but the first and a ring on the last. Chevrons pointing the way the path goes SHALL be drawn along it,
+stroked like it: on a `move` or `then` path at the middle of every third step from the second (one on the middle
+step of a path of one or two steps), on a `line` one per three cells of its length, evenly spread. A session without
+`layers` SHALL get no `paths`, and its cells, like
 the terminal's, SHALL hold the `∙ ` marks as before.
 
 #### Scenario: A move previewed
@@ -604,3 +607,9 @@ the terminal's, SHALL hold the `∙ ` marks as before.
 - **WHEN** a lying label is drawn on a cell twice as wide as tall
 - **THEN** its ink stays inside the cell, its length and height halved; and a callout's glyph on a lying fighter's cell
   (no LABEL flag) stays upright
+
+#### Scenario: Arrows along a long move
+
+- **WHEN** a `move` path has seven steps in a row
+- **THEN** chevrons are drawn at the middles of its second and fifth steps, pointing along it; a line nine cells long
+  gets three
