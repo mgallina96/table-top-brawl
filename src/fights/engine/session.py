@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import dice as D
+from fights.engine import marks as MK
 from fights.engine import resolve as R
 from fights.engine.state import Command, Defs, FightState, Fighter, Traps, Turns, copy_status
 
@@ -179,6 +180,8 @@ def state_record(state: FightState, seq: int = 0) -> dict:
         out["turns"] = state.turns.record()
     if state.scenario is not None:
         out["scenario"] = copy.deepcopy(dict(state.scenario))
+    if state.marks:
+        out["marks"] = MK.record(state.marks, grid)
     if R.leveled(grid) and grid.get("path"):
         out["map"] = grid["path"]
     return out
@@ -207,6 +210,7 @@ def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -
         env=frozenset(rec.get("env", [])),
         turns=Turns.from_record(rec["turns"]) if isinstance(rec.get("turns"), dict) else None,
         scenario=copy.deepcopy(rec["scenario"]) if isinstance(rec.get("scenario"), dict) else None,
+        marks=MK.from_record(rec.get("marks"), grid),
     )
 
 
@@ -477,7 +481,7 @@ class Session:
         rec = RecordingDice(dice)
         play = R.step if cleanup else R.resolve
         new, ev = play(self.state, command, rec)
-        new = _acted(new)
+        new = stained(self.state, _acted(new), ev, command)
         record = command.record(self.grid)
         if not isinstance(command.action, str):  # an action of the actor's pool is logged by its id
             pool = self.state.defs.library.pool(self.state.defs.sheets[command.actor])
@@ -504,7 +508,7 @@ class Session:
         fid = actor if isinstance(actor, str) else actor["_id"]
         rec = RecordingDice(dice)
         new, ev = R.upkeep(self.state, fid, rec)
-        self._commit({"op": "upkeep", "id": fid, "dice": rec.rolls}, _acted(new))
+        self._commit({"op": "upkeep", "id": fid, "dice": rec.rolls}, stained(self.state, _acted(new), ev))
         return ev
 
     def turn(
@@ -791,7 +795,15 @@ def _reset(state: FightState, ids: Iterable[str]) -> FightState:
         else:
             fighters.pop(i, None)
     kept = tuple(g for g in state.grapples if not {g["holder"], g["held"]} & set(ids))
-    return state.replace(fighters=fighters, ground=(), grapples=kept, traps=Traps(), turns=None, scenario=None)
+    return state.replace(
+        fighters=fighters, ground=(), grapples=kept, traps=Traps(), turns=None, scenario=None, marks=()
+    )
+
+
+def stained(before: FightState, after: FightState, outcome: Outcome, command: Command | None = None) -> FightState:
+    """`after` with the ground marks the turn left (marks.stain()): the play path and OPS both call it."""
+    marks = MK.stain(before, after, outcome, command)
+    return after if marks is after.marks else after.replace(marks=marks)
 
 
 def _acted(state: FightState) -> FightState:
@@ -834,7 +846,7 @@ def _moved(state: FightState, grid: dict) -> FightState:
     ground = [copy.deepcopy(o) for o in state.ground]
     R.place_pool(ground, grid, missing=False)
     return state.replace(
-        defs=state.defs.with_grid(grid), fighters=fighters, ground=tuple(ground), grapples=(), traps=Traps()
+        defs=state.defs.with_grid(grid), fighters=fighters, ground=tuple(ground), grapples=(), traps=Traps(), marks=()
     )
 
 
@@ -844,7 +856,13 @@ def _op_grid(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
 
 def _op_act(state: FightState, e: Mapping, dice: D.Dice) -> FightState:
     command = Command.from_record(e["command"], state.defs.grid)
-    return _acted((R.resolve if e.get("cleanup") is False else R.step)(state, command, dice)[0])
+    new, ev = (R.resolve if e.get("cleanup") is False else R.step)(state, command, dice)
+    return stained(state, _acted(new), ev, command)
+
+
+def _op_upkeep(state: FightState, e: Mapping, dice: D.Dice) -> FightState:
+    new, ev = R.upkeep(state, e["id"], dice)
+    return stained(state, _acted(new), ev)
 
 
 def _op_join(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
@@ -899,7 +917,7 @@ def _op_map(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
 
 OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
     "act": _op_act,
-    "upkeep": lambda s, e, d: _acted(R.upkeep(s, e["id"], d)[0]),
+    "upkeep": _op_upkeep,
     "turn": lambda s, e, _d: _turned(s, e),
     "say": lambda s, _e, _d: s,
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
