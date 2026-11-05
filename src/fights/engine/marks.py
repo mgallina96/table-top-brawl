@@ -116,6 +116,7 @@ class _Marks:
         self.no = after.turns.no if after.turns is not None else 0
         self.areas = [e for e in outcome.events if isinstance(e, EV.AreaStruck)]
         self.made: list[dict] = []
+        self.crits: set[str] = set()  # the targets of this turn's crits (their damage sprays, _damaged())
 
     def add(self, kind: str, cell: Sequence[int] | None, **extra: object) -> None:
         if cell is None:
@@ -162,18 +163,19 @@ def _moved(m: _Marks, e: EV.Moved) -> None:
 
 
 def _damaged(m: _Marks, e: EV.Damaged) -> None:
-    """Bleeding: blood; burning: a singe; a heavy hit: a spray."""
+    """Bleeding: blood; burning: a singe; a heavy hit, or a crit's hit that does damage: a spray."""
     if e.cause == "bleeding":
         m.add("blood", m.where(e.who))
     elif e.cause == FIRE:
         m.add("singe", m.where(e.who))
-    elif e.cause == "hit" and e.amount * HEAVY_SHARE >= e.max_hp > 0:
+    elif e.cause == "hit" and e.amount > 0 and (e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0):
         m.spray(e.who)
 
 
 def _attacked(m: _Marks, e: EV.Attacked) -> None:
+    """A crit sprays only through the damage it does (_damaged()): a perfect back-off or a crit grab draws no blood."""
     if e.result == "crit":
-        m.spray(e.target)
+        m.crits.add(e.target)
 
 
 def _died(m: _Marks, e: EV.Died) -> None:

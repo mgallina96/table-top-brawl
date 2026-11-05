@@ -70,7 +70,11 @@ class TestKept:
         put(fight, open_room, (a, (2, 2)))
         fight.act(walk(a, (5, 2)), ScriptedDice(otherwise=1))
         drips = [m for m in fight.state.marks if m["kind"] == "drip"]
-        assert [(tuple(m["at"]), tuple(m["dir"])) for m in drips] == [((3, 2), (1, 0)), ((4, 2), (1, 0)), ((5, 2), (1, 0))]
+        assert [(tuple(m["at"]), tuple(m["dir"])) for m in drips] == [
+            ((3, 2), (1, 0)),
+            ((4, 2), (1, 0)),
+            ((5, 2), (1, 0)),
+        ]
         last_moves = [m for m in fight.state.marks if m["kind"] in {"drip", "singe"}]
         assert last_moves[-3:] == drips
 
@@ -150,10 +154,22 @@ class TestSources:
         """Scenario "A crit": A on 3,5 crits B on 4,5, 5,5 is floor: a spray at 5,5 with dir [1, 0]."""
         a, b = make_char("A"), make_char("B")
         put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
-        out = fight.act(R.Command(actor=a, action=action(**STRIKE), target=b, others=()), ScriptedDice(CRIT, otherwise=1))
+        out = fight.act(
+            R.Command(actor=a, action=action(**STRIKE), target=b, others=()), ScriptedDice(CRIT, otherwise=1)
+        )
         assert out.first(EV.Attacked).result == "crit"
         sprays = [m for m in fight.state.marks if m["kind"] == "spray"]
         assert [(tuple(m["at"]), tuple(m["dir"])) for m in sprays] == [((5, 5), (1, 0))]
+
+    def test_a_crit_that_does_no_damage(self, make_char, fight, open_room):
+        """Scenario "A crit that does no damage": a perfect back-off from B leaves no spray."""
+        a, b = make_char("A"), make_char("B")
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        perfect = ScriptedDice({"attack": 10, "defense": 1}, otherwise=1)
+        out = fight.act(R.Command(actor=a, action=common("back_off"), target=b, others=()), perfect)
+        assert out.first(EV.Attacked).result == "crit"
+        assert not out.has(EV.Damaged)
+        assert fight.state.marks == ()
 
     def test_a_death(self, make_char, fight, open_room):
         """Scenario "A death": B dies on 7,7: a pool at 7,7."""
@@ -161,8 +177,7 @@ class TestSources:
         b = make_char("B", current={"hp": 1})
         put(fight, open_room, (a, (6, 7)), (b, (7, 7)))
         out = fight.act(
-            R.Command(actor=a, action=action(**KILLER), target=b, others=()),
-            ScriptedDice(KILL, otherwise=1),
+            R.Command(actor=a, action=action(**KILLER), target=b, others=()), ScriptedDice(KILL, otherwise=1)
         )
         assert out.has(EV.Died, who="B")
         assert ("pool", (7, 7)) in kinds(fight)
@@ -179,7 +194,9 @@ class TestSources:
         a, b = make_char("A"), make_char("B")
         put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
         before = fight.state.marks
-        out = fight.act(R.Command(actor=a, action=common("jab"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 9}))
+        out = fight.act(
+            R.Command(actor=a, action=common("jab"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 9})
+        )
         assert out.first(EV.Attacked).result == "miss"
         assert fight.state.marks == before == ()
 
@@ -193,10 +210,7 @@ def bleed_and_die(make_char, fight, grid):
     b = make_char("B", current={"hp": 1})
     put(fight, grid, (a, (2, 7)), (b, (7, 7)))
     fight.act(walk(a, (6, 7)), ScriptedDice(otherwise=1))
-    fight.act(
-        R.Command(actor=a, action=action(**KILLER), target=b, others=()),
-        ScriptedDice(KILL, otherwise=1),
-    )
+    fight.act(R.Command(actor=a, action=action(**KILLER), target=b, others=()), ScriptedDice(KILL, otherwise=1))
     return a, b
 
 

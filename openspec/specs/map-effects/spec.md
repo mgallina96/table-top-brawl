@@ -47,7 +47,8 @@ The system SHALL keep a fight's ground marks in `FightState.marks`.
 
 - **`drip`:** on each cell of a `Moved.path` walked by someone bleeding in `before`, with `dir` the step.
 - **`blood`:** on the fighter's cell (in `after`, else in `before`) for `Damaged` with cause `bleeding`.
-- **`spray`:** for an `Attacked` with result `crit`, or a `Damaged` with cause `hit` and `amount * 4 >= max_hp`. It
+- **`spray`:** for a `Damaged` with cause `hit` and an `amount` over 0 that is a crit's (its target had an `Attacked`
+  with result `crit` in the same outcome) or has `amount * 4 >= max_hp`. A crit that does no damage SHALL leave none. It
   goes on the target's cell plus the direction away from the attacker (an area's `origin` for an area action), or on
   the target's own cell when that cell blocks or is off the map, with `dir` that direction.
 - **`pool`:** on the `died_at` cell for `Died`.
@@ -72,6 +73,11 @@ The system SHALL keep a fight's ground marks in `FightState.marks`.
 
 - **WHEN** A on 3,5 lands a crit on B on 4,5, and 5,5 is floor
 - **THEN** the marks gain a `spray` at 5,5 with `"dir": [1, 0]`
+
+#### Scenario: A crit that does no damage
+
+- **WHEN** A, next to B, backs off from B and the back-off is a crit (no damage)
+- **THEN** the marks are unchanged
 
 #### Scenario: A death
 
