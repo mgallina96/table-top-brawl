@@ -188,6 +188,25 @@ the next key or mouse press.
 - **WHEN** a turn ends with a "hit" callout held and the clock passes `CALLOUT_HOLD`
 - **THEN** a patch clears the callout's cells back to the map
 
+### Requirement: Zoom
+
+Ctrl+wheel (a trackpad's pinch) over a zoomable map SHALL send a `zoom` map action that steps its zoom through
+`ZOOMS` (wheel up: in), and its owner SHALL fit the window to the pane at that zoom (fewer, bigger cells in the same
+room); the client SHALL draw every character of the map that many times bigger and turn the mouse into the place on
+the map's text through it. The fight's map SHALL be zoomable, its subtitle naming a zoom other than 100%. A map that
+isn't zoomable SHALL ignore it; the terminal draws every map at 100%.
+
+#### Scenario: Zoomed in
+
+- **WHEN** the user turns the wheel up with ctrl over the fight's map
+- **THEN** the zoom is 125%, the window holds fewer cells, the map's box is no taller than before and the subtitle
+  says "zoom 125%"
+
+#### Scenario: Not zoomable
+
+- **WHEN** ctrl+wheel reaches a map whose owner doesn't fit it to a zoom
+- **THEN** its zoom stays 100%
+
 ### Requirement: The map's speed measured
 
 `tests/bench_ui.py` SHALL measure the map on the fixture fight at 160×45, the web against the Textual fight screen,

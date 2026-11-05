@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 WARNING, INFO = "warning", "information"  # a notice's severity, as Textual names them
 MOTION, FRAME, HOLD = "motion", "frame", "hold"  # the timers a map asks for: the whole motion, one frame, the hold
+ZOOMS = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0)  # a zoomable map's zooms (ctrl+wheel on the web), 1 the terminal's
 
 # MapView's keys (Textual's names and descriptions): the keys screen's Map group and the manual's key reference read
 # them through MapView.BINDINGS; the arrows first, then the letters (the keys screen shows one row in this order)
@@ -118,6 +119,8 @@ class MapState:
         self.pressed: tuple | None = None  # the cell the mouse went down on, while a drag marks a zone
         self.dragged = False  # a drag was just applied: the click after its release is swallowed
         self.whole_motion = False
+        self.zoom = 1.0  # how big a host that can scale draws the cells (ZOOMS; the owner fits the window to it)
+        self.zoomable = False  # its owner fits the window to `zoom` (MapZoomed): ctrl+wheel zooms it
         self.outbox: list[EV.Event] = []
         self.emit: Callable[[EV.Event], None] = self.outbox.append
         self.redraw: Callable[[], None] = lambda: None
@@ -523,6 +526,18 @@ class MapState:
             self.window.pan(0, step)
         self.follow = False
         self.redraw()
+
+    def zoom_step(self, step: int) -> bool:
+        """One ZOOMS step in (`step` 1) or out (-1) on a zoomable map, MapZoomed to its owner; False: none."""
+        if not self.zoomable or self.overview:
+            return False
+        i = min(range(len(ZOOMS)), key=lambda k: abs(ZOOMS[k] - self.zoom))
+        j = max(0, min(len(ZOOMS) - 1, i + (1 if step > 0 else -1)))
+        if j == i:
+            return False
+        self.zoom = ZOOMS[j]
+        self.emit(EV.MapZoomed(self.id, self.zoom))
+        return True
 
     def press(self, cell: tuple | None) -> None:
         """The mouse down on `cell`: the first corner of a zone, kept until the release, while `drags`."""

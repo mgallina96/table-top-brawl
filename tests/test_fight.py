@@ -23,6 +23,7 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
+from fights.present.fight.log import STRIP_BORDER  # the strip's box: a row over and one under its lines
 from fights.present.fight import screens as FD
 from fights.present import kit as K
 from fights.present import scenario as FSC
@@ -3241,8 +3242,10 @@ class TestMapPane:
             assert not view.display  # under 100 columns: hidden
             await press(pilot, "m")
             assert view.display and app.focused == "map"
+            await press(pilot, "m")  # the tall map: the turn panel and the details give it their rows
+            assert view.display and app.map_tall and app.focused == "map"
             await press(pilot, "m")
-            assert not view.display and app.focused == "actions"
+            assert not view.display and not app.map_tall and app.focused == "actions"
 
         run_app(app, t, size=(90, 50))
 
@@ -4310,7 +4313,7 @@ class TestMapWindow:
             for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows, and one more for its top border
-            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - 1) and app.query_one(
+            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS - STRIP_BORDER) and app.query_one(
                 "#mappane"
             ).size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
@@ -4498,13 +4501,32 @@ class TestLayout:
             await settled(pilot)
             await choose(app, pilot, "wait")
             text = str(app.query_one("#detail", Static).render())
-            await press(pilot, "m", "m")  # focus, then hide
+            await press(pilot, "m", "m", "m")  # focus, the tall map, then hide
             assert not mapv(app).display and outer(app, "#work") == (144, 42)
             assert text == str(app.query_one("#detail", Static).render())  # the same details, never moved
             await press(pilot, "m")
             assert app.focused == "map" and outer(app, "#map") == (144, 13)
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
+
+    def test_the_tall_map(self, make_char):
+        """m on the focused map: the turn panel and the details hidden, the map pane takes their rows (a bigger
+        window), the map keeps the focus; m again hides it, and shown again it is back over the work row."""
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await settled(pilot)
+            assert (view.window.cols, view.window.rows) == (50, 21)
+            await press(pilot, "m", "m")
+            assert app.map_tall and app.focused == "map" and app.sizes["work"] == 0
+            assert K.find(fight_of(app).view(), "work").style["display"] == "none"
+            assert view.window.cols == 50 and view.window.rows > 21
+            await press(pilot, "m")
+            assert not view.display and not app.map_tall
+            await press(pilot, "m")
+            assert view.display and (view.window.cols, view.window.rows) == (50, 21) and app.sizes["work"] > 0
+
+        run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
     def test_a_resize(self, make_char):
         async def t(app, pilot):
@@ -6110,7 +6132,7 @@ class TestStrip:
             await press(pilot, "b")
             assert strip(app).size.height == 8 and view.window.rows == rows - 4  # its border is not in .size
             await press(pilot, "b")
-            assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + 1
+            assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS + STRIP_BORDER
             await press(pilot, "b")
             assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
             assert (

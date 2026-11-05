@@ -136,6 +136,12 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 
 ![The big map and its log strip](images/big-map.svg)
 
+### Zoom (in the browser)
+
+In the browser, ctrl+wheel over the map (or a trackpad's pinch) zooms it, from 50% to 300%: zoomed in, the cells are
+drawn bigger and the window holds fewer of them; zoomed out, more of the map fits. The line under the map says the
+zoom when it isn't 100%. The terminal has no zoom: its overview (`z`) shows a big map whole instead.
+
 ## Overlays
 
 `O` cycles the map through: no overlay, **threat**, **sight**, threat and sight.

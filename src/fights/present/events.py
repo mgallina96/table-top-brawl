@@ -3,7 +3,8 @@
 Key names are Textual's (`enter`, `ctrl+q`, `question_mark`, a letter as itself), so a screen's binding table carries
 over as data. `target` is a component's id. A component's own events (`Highlighted`, `Selected`, `Toggled`,
 `Pressed`, `Changed`) come from its widget in Textual, from `fights.present.behave` in the other hosts; a map's
-(`MapPicked`, `MapCleared`, `FighterClicked`, `ZoneMarked`, `CellHovered`, `MotionDone`) from its `MapState`.
+(`MapPicked`, `MapCleared`, `FighterClicked`, `ZoneMarked`, `CellHovered`, `MapZoomed`, `MotionDone`) from its
+`MapState`.
 """
 
 from __future__ import annotations
@@ -184,6 +185,14 @@ class ZoneMarked:
 
 
 @dataclass(frozen=True)
+class MapZoomed:
+    """Map `target`: its zoom changed (ctrl+wheel on the web); its owner fits the window to it again."""
+
+    target: str
+    zoom: float
+
+
+@dataclass(frozen=True)
 class CellHovered:
     """Map `target`: the mouse is now over `cell` (None: it left the map's cells)."""
 
@@ -228,7 +237,7 @@ class Attached:
     on: bool
 
 
-MapEvent = MapPicked | MapCleared | FighterClicked | ZoneMarked | CellHovered | MotionDone
+MapEvent = MapPicked | MapCleared | FighterClicked | ZoneMarked | CellHovered | MapZoomed | MotionDone
 
 Event = (
     Key

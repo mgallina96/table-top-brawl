@@ -270,6 +270,7 @@ class Presenter:
                 | EV.FighterClicked()
                 | EV.ZoneMarked()
                 | EV.CellHovered()
+                | EV.MapZoomed()
                 | EV.MotionDone()
             ):
                 self.on_map(event)
@@ -370,7 +371,7 @@ class Presenter:
         """A click on a component the host has no behaviour for (a map's cell)."""
 
     def on_map(self, event: EV.MapEvent) -> None:
-        """A map's event (MapPicked, MapCleared, FighterClicked, ZoneMarked, CellHovered, MotionDone)."""
+        """A map's event (MapPicked, MapCleared, FighterClicked, ZoneMarked, CellHovered, MapZoomed, MotionDone)."""
 
     def on_submitted(self, event: EV.Submitted) -> None:
         """Enter in a text field: by default the presenter's own binding on `enter`, as before `Submitted` existed."""

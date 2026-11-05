@@ -564,14 +564,21 @@ it. A penalized pick's log line SHALL say the penalty.
 The fight screen SHALL show the map with 2 characters per cell: features with their glyph or tile, fighters as
 2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, the dead on the cell
 where they fell (see "The dead on the map"), as a window on the map, in the map pane at the top of the right column.
-Under 100 columns or 30 rows the pane SHALL start hidden; `m` SHALL show and focus it, and hide it again when it has
-the focus. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
+Under 100 columns or 30 rows the pane SHALL start hidden. `m` SHALL show and focus it; on the focused map it SHALL make
+the map tall (the turn panel and the details hidden, the map pane taking their rows, the window fitted to it, the
+focus kept); on the tall map it SHALL hide it, and shown again it SHALL be back over the turn panel. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
 screen).
 
 #### Scenario: Fighters on the map
 
 - **WHEN** Marco (side bar) stands at 2,3 and Dario (side street) at 5,3
 - **THEN** the pane shows "Ma" and "Da" at those cells in two different colors
+
+#### Scenario: The tall map
+
+- **WHEN** the map has the focus and the user presses `m`
+- **THEN** the turn panel and the details are hidden, the map pane takes their rows and shows more rows of the map,
+  and the next `m` hides the map
 
 #### Scenario: A fighter outside the window
 
@@ -1424,7 +1431,8 @@ show none.
 The expanded map SHALL show a strip of the latest log lines across its bottom, the narrator's lines by default and the
 full log after `B`; `b` SHALL cycle its height through 4 lines, 8 lines and hidden; it SHALL follow the newest line
 until scrolled up, then hold its place and show "↓ N new" until scrolled back to the bottom. It SHALL not be shown
-outside the expanded map. `b` and `B` SHALL be in the Map group, not in the footer.
+outside the expanded map. It SHALL be boxed as the log pane is (a round border, its title "Log (N)" on top). `b` and
+`B` SHALL be in the Map group, not in the footer.
 
 #### Scenario: Following
 

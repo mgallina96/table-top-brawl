@@ -579,7 +579,8 @@ def map_mouse(
     `at`: the mouse's place in the map's content (characters, lines; None: off it), turned into a map cell as
     MapView.cell_at() does. `move` hovers the cell (CellHovered when it changed), `leave` clears it, `down` / `up` a
     press and its release (a drag marks a zone while the state's `drags`), `click` picks the cell (the click after a
-    drag swallowed), `wheel` pans WHEEL rows (`shift`: columns) in `direction` (1 down, -1 up).
+    drag swallowed), `wheel` pans WHEEL rows (`shift`: columns) in `direction` (1 down, -1 up), `zoom` steps a
+    zoomable map's zoom (`direction` -1, the wheel up: in).
     """
     from fights.present.map import draw as MD  # noqa: PLC0415  map.state imports keys, which imports this
 
@@ -596,4 +597,6 @@ def map_mouse(
         state.click(cell)
     elif action == "wheel":
         state.wheel(direction * MD.WHEEL, shift=shift)
+    elif action == "zoom":
+        state.zoom_step(-direction)
     return state.take()

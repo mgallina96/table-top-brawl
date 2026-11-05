@@ -227,6 +227,7 @@ class FightLogic:
         self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
+        self.map_tall = False  # m's step: the map takes the turn panel's and the details' rows (both hidden)
         self.expanded = False  # M: the map takes the whole screen
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
         self.strip_mode = "summary"
@@ -622,7 +623,9 @@ class FightLogic:
         map window (cells). Shares are of the space between header and footer.
         """
         w, h = self.screen_size()
-        return screen_layout(w, h, pane=self.pane_shown(), grid_h=self.grid["h"], rulers=self.rulers)  # one level shown
+        pane = self.pane_shown()
+        tall = pane and self.map_tall
+        return screen_layout(w, h, pane=pane, grid_h=self.grid["h"], rulers=self.rulers, tall=tall)  # one level shown
 
     def fit_map(self) -> None:
         """Lay the screen out for the terminal (layout()).
@@ -652,7 +655,10 @@ class FightLogic:
         self.roster.next_status_order()
 
     def action_map(self) -> None:
-        """m: show and focus the map; on the focused map, hide it (the big map: back and hidden)."""
+        """m: show and focus the map; focused, the tall map; tall, hide it (the big map: back and hidden).
+
+        The tall map takes the turn panel's and the details' rows (both hidden; Board.set_tall()).
+        """
         view = self.board.map_view()
         if view is None:
             return
@@ -664,11 +670,13 @@ class FightLogic:
         if not view.display:
             self.board.show_map(on=True)
             view.focus()
-        elif self.has_focus("map"):
+        elif not self.has_focus("map"):
+            view.focus()
+        elif not self.map_tall:
+            self.board.set_tall(on=True)
+        else:
             self.board.show_map(on=False)
             self.part("actions").focus()
-        else:
-            view.focus()
 
     def action_where_away(self) -> None:
         """w: pick on the map where the selected slipping-away action ends."""

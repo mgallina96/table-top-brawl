@@ -10,6 +10,8 @@ fights.present.fight.screens, pushed through the context.
 
 from __future__ import annotations
 
+import math
+
 from typing import TYPE_CHECKING, ClassVar
 
 from rich.errors import MarkupError
@@ -102,6 +104,7 @@ class FightPresenter(FightLogic, Presenter):
         self.pending_jobs: dict[str, Callable[[object], None]] = {}
         self.tooltip: str | None = None
         state = self.add_map("map", MapState("map"))
+        state.zoomable = True  # the window is fitted to its zoom (Board.fit_window(), MapZoomed)
         self.parts = {
             "targets": SelectorPart(self, "targets", "Target", "t"),
             "pool": SelectorPart(self, "pool", "Object", "o"),
@@ -357,6 +360,8 @@ class FightPresenter(FightLogic, Presenter):
                     m.pick_fighter(cell)
             case EV.CellHovered(_, cell):
                 self.tooltip = m.describe(cell) if m.describe is not None and cell is not None else None
+            case EV.MapZoomed():
+                self.board.zoomed()
 
     @property
     def focused(self) -> str | None:
@@ -431,7 +436,7 @@ class FightPresenter(FightLogic, Presenter):
                 style={"height": "1", "color": "$warning", "padding": "0 1"}
                 | ({} if p["stripnote"].display else {"display": "none"}),
             ),
-            self.work(sizes, hide),
+            self.work(sizes, {"display": "none"} if self.map_tall and not big else hide),
             id="right",
             style={"width": "1fr", "height": "1fr"},
         )
@@ -476,8 +481,9 @@ class FightPresenter(FightLogic, Presenter):
                     frames=frames,
                     beside=(("status", roster),) if frames else (),
                     motion=m.motion if frames else 0,
+                    zoom=1.0 if overview else m.zoom,
                     id="map",
-                    style={"height": str(max(1, n))},
+                    style={"height": str(max(1, math.ceil(n * (1.0 if overview else m.zoom))))},
                 ),
                 K.Static(foot, id="mapfoot", style={"height": "auto"}),
             ),
@@ -534,10 +540,8 @@ class FightPresenter(FightLogic, Presenter):
             body=(K.Log(buffer=s.buffer, wrap=True, follow=K.FOLLOW_BOTTOM, id="strip", style={"height": "1fr"}),),
             id="strippane",
             style={
-                "height": str(s.rows or 5),
+                **pane_style("1fr", str(s.rows or 5), "$secondary", "0 1"),  # boxed as the log pane it stands for
                 "background": "$surface",
-                "padding": "0 1",
-                "border-top": "solid $secondary",
                 **({} if shown else {"display": "none"}),
             },
             classes="",

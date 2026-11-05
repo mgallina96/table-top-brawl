@@ -49,7 +49,7 @@ DEFAULT_SIZE = (160, 45)
 MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
-MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "leave"})
+MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "zoom", "leave"})
 WORKER_GRACE = 0.15  # seconds a frame waits for a worker just started (a quick AI pick: one update, not two)
 
 

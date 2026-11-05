@@ -83,7 +83,9 @@ fighter's cell gets a coloured background (the first of those that applies).
 - The line under the map counts the fighters outside the window, by direction and side colour ("← 2 ■").
 
 Big maps scroll; [The map in play](map.md) explains moving around, the levels, the overview and the big map. Under 100 columns or
-30 rows the map pane starts hidden: `m` shows it.
+30 rows the map pane starts hidden: `m` shows it. `m` cycles: it shows and focuses the map, then on the focused map
+makes it tall (the turn panel and the details hidden, the map taking their rows: the fighters and the log stay), then
+hides it.
 
 ## The turn panel
 

@@ -48,7 +48,7 @@ STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRI
 
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
 
-STRIP_BORDER = 1  # the strip's top border, which carries its title: a row on top of the lines of STRIP_SIZES
+STRIP_BORDER = 2  # the strip's box (its top border carries its title): a row over and one under STRIP_SIZES's lines
 STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
 
 NARRATION_FILE = "narration.txt"  # the narrator lines only, by round, beside it

@@ -742,6 +742,7 @@ class Map(Component):
     as Textual's tooltip at the mouse. `frames`: while a motion plays (`motion` counts them), each frame's drawn text
     and its milliseconds; `text` is then the state after the last. `beside`: other components' text at each of
     those frames ((a Static's id, a text per frame)), painted with the frame (the roster's flash on the map's hit).
+    `zoom`: the host draws each character that many times bigger (the web's; the terminal draws them as they are).
     A focused map takes its keys first (`fights.present.behave.map_key()`).
     """
 
@@ -750,6 +751,7 @@ class Map(Component):
     offset: tuple[int, int] = (0, 0)
     frames: tuple[tuple[Text, int], ...] = ()
     beside: tuple[tuple[str, tuple[Text, ...]], ...] = ()
+    zoom: float = 1.0  # how big a host that can scale draws its cells (the text holds the cells at that zoom)
     motion: int = 0
     can_focus: bool = True
     bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)

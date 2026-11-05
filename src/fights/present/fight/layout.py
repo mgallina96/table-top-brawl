@@ -26,13 +26,14 @@ DETAIL_STACKED = 0.4  # the details' share of the work row's height when they ar
 MAP_MIN = (8, 6)  # the smallest map window (cells) the pane shows
 
 
-def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: bool) -> dict:
+def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: bool, tall: bool = False) -> dict:
     """The screen's sizes for a `width` x `height` terminal (columns and rows).
 
     The screen's sizes for the terminal (columns and rows): the sidebar's (the roster's) width, the log's
     height, the map pane's and the work row's (turn panel and details) heights, the turn panel's width and the
     map window (cells). Shares are of the space between header and footer. `pane`: the map pane shows; `grid_h`:
-    the map's height (cells); `rulers`: the map's rulers are on.
+    the map's height (cells); `rulers`: the map's rulers are on; `tall`: the map takes the work row's rows too (m's
+    step between the map focused and hidden: the turn panel and the details hidden).
     """
     w, h = width, height
     body = max(1, h - 2)
@@ -40,7 +41,9 @@ def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: b
     main = max(1, body - log)
     side = max(SIDE_MIN, min(SIDE_MAX, int(SIDE_SHARE * w + 0.5)))
     right = max(1, w - side)
-    if pane:
+    if pane and tall:
+        work, map_h = 0, main
+    elif pane:
         work = max(WORK_MIN, int(WORK_SHARE * main + 0.5))
         map_h = max(MAP_MIN[1] + 3 + LEGEND_LINES, main - work)  # the map, shown, keeps its smallest window
         work = max(0, main - map_h)

@@ -29,12 +29,14 @@
   const cw = $derived((n.cw as number) ?? 2);
   const offX = $derived((n.offset as [number, number] | undefined)?.[0] ?? 0);
   const offY = $derived((n.offset as [number, number] | undefined)?.[1] ?? 0);
+  // a zoomed map (the server fitted its window to it): every character drawn `zoom` times bigger
+  const zoom = $derived((n.zoom as number | undefined) ?? 1);
   const bg = $derived(hex(b.ink.bg));
   // an `auto` size on an axis is the cells' (the canvas is what gives the box its size there)
   const autoW = $derived(rules.width === "auto");
   const autoH = $derived(rules.height === "auto");
-  const needW = $derived(offX + cw * cells.reduce((w, row) => Math.max(w, row.length), 0));
-  const needH = $derived(offY + cells.length);
+  const needW = $derived((offX + cw * cells.reduce((w, row) => Math.max(w, row.length), 0)) * zoom);
+  const needH = $derived((offY + cells.length) * zoom);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -43,11 +45,18 @@
   let canvas: MapCanvas | null = null;
   let player: Player | null = null;
 
+  /** The page's metrics at the map's zoom (a character's box and the font, `zoom` times bigger). */
+  function zoomed(): typeof metrics {
+    if (zoom === 1) return metrics;
+    const z = zoom;
+    return { ...metrics, cw: metrics.cw * z, lh: metrics.lh * z, ascent: metrics.ascent * z, fontSize: metrics.fontSize * z };
+  }
+
   function drawAll(): void {
     if (!canvas || !canvasEl) return;
     const w = autoW ? Math.max(frame[0], needW) : frame[0];
     const h = autoH ? Math.max(frame[1], needH) : frame[1];
-    canvas.setup(metrics, w, h, [offX, offY], bg, cw);
+    canvas.setup(zoomed(), Math.ceil(w / zoom), Math.ceil(h / zoom), [offX, offY], bg, cw);
     canvas.drawAll(grid);
   }
 
@@ -78,7 +87,7 @@
   // the cells whole (a view, a new shape) and the frame's size: drawn again
   $effect(() => {
     const whole = cells;
-    void [offX, offY, cw, bg, frame, autoW, autoH];
+    void [offX, offY, cw, bg, frame, autoW, autoH, zoom];
     player?.finish();
     grid.set(whole);
     drawAll();
@@ -112,7 +121,8 @@
 
   function at(ev: MouseEvent): [number, number] {
     const r = inner!.getBoundingClientRect();
-    return [Math.floor((ev.clientX - r.left) / metrics.cw), Math.floor((ev.clientY - r.top) / metrics.lh)];
+    const m = zoomed(); // the place on the map's text, whose characters are drawn at the zoom
+    return [Math.floor((ev.clientX - r.left) / m.cw), Math.floor((ev.clientY - r.top) / m.lh)];
   }
 
   let lastMove = "";
@@ -133,6 +143,11 @@
     ev.stopPropagation();
     const [x, y] = at(ev);
     const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
+    if (ev.ctrlKey || ev.metaKey) {
+      // ctrl+wheel (a trackpad's pinch comes as one): the map's zoom, not the page's
+      send({ type: "map", id: n.id, action: "zoom", x, y, dy });
+      return;
+    }
     send({ type: "map", id: n.id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) });
   }
 </script>

@@ -211,6 +211,40 @@ def test_a_new_turn_scrolls_the_roster_to_the_actor(tmp_path):
     assert want in session.take_plays()
 
 
+def test_ctrl_wheel_zooms_the_map(tmp_path):
+    """web-mapview, "Zoom": ctrl+wheel up over the fight's map zooms in a step (fewer, bigger cells: the window fitted
+    to the pane at that zoom, the map's box no taller than before), the client told the zoom, its subtitle says it;
+    down twice is back past 100% to 75%."""
+    from fights.present import kit as K
+    from fights.present.map.state import ZOOMS
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.view_message()
+    fp = session.presenter
+    m = fp.parts["map"]
+    cols, rows = m.frame
+    height = K.find(fp.view(), "map").style["height"]
+    patch = session.handle({"type": "map", "id": "map", "action": "zoom", "x": 2, "y": 2, "dy": -1})
+    z = ZOOMS[ZOOMS.index(1.0) + 1]
+    assert m.zoom == z and m.frame == (int(cols / z), int(rows / z))
+    assert int(K.find(fp.view(), "map").style["height"]) <= int(height)
+    assert any(op["id"] == "map" and op.get("f", {}).get("zoom") == z for op in patch["ops"] if op["op"] == "set")
+    assert m.border_subtitle.startswith(f"zoom {round(z * 100)}%")
+    for _ in range(2):
+        session.handle({"type": "map", "id": "map", "action": "zoom", "x": 2, "y": 2, "dy": 1})
+    assert m.zoom == ZOOMS[ZOOMS.index(1.0) - 1] and m.frame[0] > cols
+
+
+def test_a_map_that_isnt_zoomable_stays(tmp_path):
+    """A map whose owner doesn't fit it to a zoom (not `zoomable`): ctrl+wheel leaves it as it is."""
+    from fights.present.map.state import MapState
+
+    state = MapState("m")
+    assert not state.zoom_step(1) and state.zoom == 1.0 and state.take() == []
+    state.zoomable = True
+    assert state.zoom_step(1) and state.zoom > 1 and [type(e).__name__ for e in state.take()] == ["MapZoomed"]
+
+
 def test_the_summary_in_the_browser(tmp_path):
     """web-fight, "The summary in the browser": `s` after a jab sends a `copy` of that turn's summary."""
     session = WH.Session(FightProgram(setup_of(tmp_path, "--motion", "off")), SIZE)

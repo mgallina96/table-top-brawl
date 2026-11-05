@@ -105,7 +105,7 @@ describe("the motion player", () => {
       (c) => log.push(`cells ${c.length ? c[0][0] : "-"}`),
       d.schedule,
       () => {},
-      (ops) => log.push(...ops.map((o) => `set ${(o as { f: { text: string } }).f.text}`)),
+      (ops) => log.push(...ops.map((o) => `set ${(o as unknown as { f: { text: string } }).f.text}`)),
     );
     p.play(
       [

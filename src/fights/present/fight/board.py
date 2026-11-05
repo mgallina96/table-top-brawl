@@ -484,6 +484,8 @@ class Board:
             sub = ""
         if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
             sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
+        if view.zoom != 1 and not view.overview:
+            sub = f"zoom {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
         return sub
 
     def describe_cell(self, cell: tuple[int, int], *, short: bool = False) -> str | None:
@@ -685,9 +687,28 @@ class Board:
         self.refresh_map()
 
     def show_map(self, *, on: bool) -> None:
-        """m: the map pane shown or hidden; the layout follows (the details fold or come back under it)."""
+        """m: the map pane shown or hidden; the layout follows (the details fold or come back under it).
+
+        Hidden, it isn't tall any more: shown again it comes back in its pane, the work row under it.
+        """
         self.fight.map_shown = on
+        if not on:
+            self.fight.map_tall = False
         self.fight.fit_map()
+
+    def set_tall(self, *, on: bool) -> None:
+        """M's step: the map takes the work row's rows (the turn panel and the details hidden), or gives them back.
+
+        The window is fitted to the taller pane, the destination or the cursor kept in view.
+        """
+        view = self.map_view()
+        if view is None or self.fight.map_tall == on:
+            return
+        self.fight.map_tall = on
+        self.fight.fit_map()
+        if view.window is not None and (cell := self.fight.dest or view.cursor or self.actor_cell()) is not None:
+            view.reveal(cell)
+        self.refresh_map()
 
     def follow_actor(self) -> None:
         """At the start of a turn the window centres on the actor.
@@ -772,10 +793,11 @@ class Board:
             self.fight.rulers and self.fight.board.ruler_room()
         )  # the rulers take a cell column (2 characters) and a line
         view.ruler = (2 * rw, rw)
+        z = view.zoom  # a zoomed map: fewer, bigger cells in the same room (the web draws them `z` times bigger)
         if self.fight.expanded:
             cols, rows = (
-                max(1, (w - 4) // 2),
-                max(1, h - 4 - self.fight.log_strip.strip_rows()),
+                max(1, int((w - 4) // 2 / z)),
+                max(1, int((h - 4 - self.fight.log_strip.strip_rows()) / z)),
             )  # header, footer, border, strip
             width = max(2 * min(cols, self.fight.grid["w"]), 24)
             lines = legend_text(
@@ -795,11 +817,22 @@ class Board:
             view.frame, view.pad = None, (0, 0)
         else:
             cols, rows = self.window_size()
+            cols, rows = max(1, int(cols / z)), max(1, int(rows / z))
             view.window.fit(self.fight.grid, cols - rw, rows - rw)
             view.budget = (2 * cols, rows)
             view.frame = (cols, rows)
             view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
         return (view.window.key(), view.frame, view.pad, view.ruler) != before
+
+    def zoomed(self) -> None:
+        """The map's zoom changed (MapZoomed): its window fitted again, the cursor (else the actor) kept in view."""
+        view = self.map_view()
+        if view is None or view.window is None:
+            return
+        self.fit_window()
+        if (cell := view.cursor or self.fight.dest or self.actor_cell()) is not None:
+            view.window.centre_on(cell)
+        self.refresh_map()
 
     def input_seen(self) -> None:
         """A key or a click (the host tells): a running animation finishes and the turn's callouts go."""
