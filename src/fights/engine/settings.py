@@ -38,6 +38,7 @@ KINDS = {
     "fighters": "fighters",
     "maps": "maps",
     "tiles": "tiles",
+    "icons": "icons",
     "scenarios": "scenarios",
     "tournaments": "tournaments",
     "campaigns": "campaigns",
@@ -50,7 +51,8 @@ FIELD_HELP = {  # a setting.json's fields, for the manual (docs/manual/generate.
     "this setting has an item with the same key (it replaces it) or hides it. Empty: a setting of its own.",
     "hide": "Inherited items this setting (and every setting built on it) leaves out, each `<kind>/<key>`: kinds "
     "`actions`, `objects`, `creatures` (key: the id, an object's name) and `fighters`, `maps`, `tiles`, `scenarios`, "
-    "`tournaments`, `campaigns`, `worlds` (key: the file name without `.json`).",
+    "`tournaments`, `campaigns`, `worlds` (key: the file name without `.json`), `icons` (key: the name without "
+    "`.svg`).",
     "currency": 'The money\'s words, `{"one": "dollar", "many": "dollars"}`: screens say "37 dollars", the '
     'narrator "some dollars". Absent: the parent\'s, and coin/coins when no setting of the chain names one.',
 }
@@ -68,6 +70,7 @@ TARGETS = (
     ("fights.engine.resolve", "CAMPAIGNS_PATH", "campaigns"),
     ("fights.engine.resolve", "WORLDS_PATH", "worlds"),
     ("fights.engine.tilesets", "TILES_PATH", "tiles"),
+    ("fights.engine.icons", "ICONS_PATH", "icons"),
     ("fights.ui.mapview", "TILES_PATH", "tiles"),
     ("fights.fight", "FIGHTERS_PATH", "fighters"),
     ("fights.editor", "FIGHTERS_PATH", "fighters"),
@@ -334,6 +337,7 @@ def _default(kind: str) -> Path:
         "fighters": paths.FIGHTERS,
         "maps": paths.MAPS,
         "tiles": paths.TILES,
+        "icons": paths.ICONS,
         "scenarios": paths.SCENARIOS,
         "tournaments": paths.TOURNAMENTS,
         "campaigns": paths.CAMPAIGNS,
@@ -350,7 +354,7 @@ def activate(setting: Setting, known: dict[str, Setting] | None = None) -> None:
     """
     if known is None:
         known = read_settings(setting.folder.parent.parent) if setting.id != DEFAULT_ID else {setting.id: setting}
-    from fights.engine import resolve, tilesets  # noqa: PLC0415  imported so their constants are set now
+    from fights.engine import icons, resolve, tilesets  # noqa: PLC0415  imported so their constants are set now
 
     for module, attr, kind in TARGETS:
         if (m := sys.modules.get(module)) is None:

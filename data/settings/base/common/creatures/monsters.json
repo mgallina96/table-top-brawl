@@ -87,6 +87,7 @@
         },
         {
             "id": "cyclops",
+            "icon": "cyclops",
             "name": "Cyclops",
             "creature_type": "humanoid",
             "description": "a towering one-eyed humanoid, its skin tough and its single eye glaring",
@@ -400,6 +401,7 @@
         },
         {
             "id": "drake",
+            "icon": "drake",
             "name": "Drake",
             "creature_type": "beast",
             "description": "a small dragon the size of a horse, scaled in soot-black and ember-red, smoke curling from its nostrils",
@@ -489,6 +491,7 @@
         },
         {
             "id": "dragon",
+            "icon": "dragon",
             "name": "Dragon",
             "creature_type": "beast",
             "description": "an ancient dragon the size of a barn, armoured in scales like hammered bronze, a furnace glow behind its teeth and eyes that have watched cities burn",

@@ -240,6 +240,7 @@
     },
     {
       "id": "siege_mech",
+      "icon": "siege_mech",
       "name": "Siege mech",
       "creature_type": "construct",
       "blood": "#10121a",

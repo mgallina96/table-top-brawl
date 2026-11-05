@@ -58,6 +58,7 @@ FIGHTERS = _in_chain(HOME, "fighters")
 MAPS = _in_chain(HOME, "maps")
 SCENARIOS = _in_chain(HOME, "scenarios")
 TILES = _in_chain(HOME, "tiles")
+ICONS = _in_chain(HOME, "icons")  # the fighters' icons (icons.py, creature-icons): restricted SVG files
 TOURNAMENTS = _in_chain(
     HOME, "tournaments"
 )  # knockout tournaments (schema.Tournament): participants and one scenario per round
