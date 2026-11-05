@@ -235,6 +235,19 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   check is what keeps a fighter who fell off-screen from falling again when panned to. MapCanvas's `tilts`
   (`"col,row"` to radians) turn a non-FLOOR glyph about the cell's centre, clipped to the cell; the map repaints every
   display frame while `Lying.moving()`. The terminal and a session without `layers` draw lying fighters as before.
+- **Move previews as lines (web-path-lines).** `ground_layers(paths=)` sends the board's previews as `paths`,
+  `[{kind, cells}]` (`move`, `then`, `line`), each from its start cell; `Board.previews()` works them out once
+  (`draw.Previews`), and `Previews.marks(arrow_only=)` gives the text a `layers` session draws: only a push's arrow,
+  which stays a glyph. A path is sent whole, never cut to the window: a line leaving it still points the right way
+  (the canvas clips it). A line goes to the target when it is in sight (`R.sees()`), else to the last cell of
+  `sight_line()` (where it stops at what blocks sight). None while a motion plays (the turn is over). Their colours
+  are the terminal marks' (`draw.PATH_COLORS`, from `PATH_MARK`, `THEN_MARK`, `LINE_MARK`), sent in
+  `mark_style.paths`, so the client has no copy. On the client `paths.ts` draws them on an image of their own, not on
+  the ground's over-image: MapCanvas adds that one `lighter`, which would wash out the lines' dark outline; the paths'
+  image is laid with `source-over` after it, in each cell's slice like the others, so a patched cell keeps its piece
+  of the line. Sizes are in a cell's smaller side, so the dots and the ring stay round on a cell that isn't square.
+  A node with paths and no marks still gets `canvas.ground` (an empty under-image): the layered passes look the same
+  as the plain ones then.
 
 ## The host
 

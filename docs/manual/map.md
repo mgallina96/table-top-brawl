@@ -191,6 +191,11 @@ and run out over the cells it caught, in the attack's direction, then die down a
 area, darkest near where it started. The flames never cross a wall the area stopped at. The turn waits for them (a
 little under a second; a key cuts it short).
 
+The way you plan is drawn as a line there, over everything on the map: from the fighter through each step, with a dot
+on every step and a ring on the destination, in the colours of the terminal's `∙` (pale for the move, green for the
+move after the action). A throw's or a shot's line is one straight amber line from where you throw to the target (or
+to where something blocks it). A shove's arrow stays an arrow.
+
 Fighters on the ground lie on their side there: a prone, downed or unconscious fighter, a sleeper, and a body have
 their label turned a quarter. A fighter knocked down falls away from whoever put them down (to the left when the
 attacker stands to their right, and the other way round); one who drops or falls on their own, or who was already
