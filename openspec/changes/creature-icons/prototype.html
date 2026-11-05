@@ -1,0 +1,349 @@
+<title>Creature Icons</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* Layout: the map as the browser draws it, a strip of controls above, notes below. One dark look, like the game. */
+:root {
+  --page: #15171a;
+  --panel: #1d2024;
+  --line: #2e333a;
+  --fg: #d6dbe1;
+  --muted: #8a939e;
+  --floor: #24272b;
+  --floor-alt: #282b30;
+  --floor-dot: #3c434c;
+  --wall: #4b5058;
+  --cut: #16181b;
+  --red: #e0605a;
+  --blue: #5aa2e0;
+  --green: #6cc283;
+  --amber: #e0b050;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  color-scheme: dark;
+}
+body { background: var(--page); color: var(--fg); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 24px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; }
+h1 { font: 600 22px/1.2 var(--sans); margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); margin: 4px 0 0; max-width: 68ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.bar label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; color: var(--fg); font-size: 14px; }
+select { font: 13px var(--sans); color: var(--fg); background: #2a2f36; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+button { font: 600 13px var(--sans); color: var(--fg); background: #2a2f36; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+button:hover { background: #333944; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mapbox { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--floor); }
+.map { position: relative; font: 400 20px/34px var(--mono); }
+.row { display: flex; height: 34px; }
+.cell { width: 32px; height: 34px; flex: none; display: grid; place-items: center; color: var(--floor-dot); white-space: pre; }
+.cell.alt { background: var(--floor-alt); }
+.cell.wall { background: var(--wall); color: transparent; }
+.cell.label { font-weight: 700; color: var(--page); }
+.cell.foot { font-size: 20px; }
+.creature { position: absolute; cursor: pointer; display: grid; place-items: center; }
+.creature svg { width: 94%; height: 94%; overflow: visible; }
+.creature:focus-visible { outline: 2px dashed var(--fg); outline-offset: 2px; }
+.name { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font: 600 11px var(--sans); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; pointer-events: none; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.note { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.note h2 { font: 600 13px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+.note p { margin: 0; font-size: 14px; }
+.swatches { display: inline-flex; gap: 4px; }
+.sw { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+.sw[aria-pressed="true"] { border-color: var(--fg); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Creature icons on the map</h1>
+    <p class="lede">The four big creatures drawn as icons over their footprint, in their side's colour, with no label. Click a creature to knock it down or get it up: it tips over with the same motion as the lying labels. The cyclops and the dragon fall to the left, the others to the right.</p>
+  </header>
+
+  <div class="bar" role="group" aria-label="Prototype controls">
+    <label><input type="checkbox" id="old"> Today's look (label and ▒ blocks)</label>
+    <label><input type="checkbox" id="outline" checked> Outline (the paths' rim)</label>
+    <label><input type="checkbox" id="shade" checked> Shading inside</label>
+    <label>Design <select id="design"><option value="v3">new</option><option value="v2">previous</option></select></label>
+    <button type="button" id="all">Everyone down / up</button>
+    <span style="color:var(--muted);font-size:13px">Dragon's side:</span>
+    <span class="swatches" id="sides"></span>
+  </div>
+
+  <div class="mapbox"><div class="map" id="map"></div></div>
+
+  <div class="notes">
+    <div class="note"><h2>Footprint</h2><p>Huge creatures (dragon, siege mech) fill 3×3 cells, large ones (drake, cyclops) 2×2. The icon is scaled to the footprint with a small margin, so floor shows round it.</p></div>
+    <div class="note"><h2>Medium fighters</h2><p>The small icon at the bottom right is a medium fighter with an icon in its single cell: it shows how far a one-cell icon stays readable.</p></div>
+    <div class="note"><h2>Colour</h2><p>The silhouette takes the side's colour, shaded underneath; the eyes, the cockpit and the vents are cut out in the floor's dark. The outline is the move paths' own rim, the same width in pixels at every size.</p></div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="dragon_v2" viewBox="0 0 100 100">
+      <path class="body" d="M58 42 L63 11 L80 2 Q75 13 85 18 Q76 22 89 30 Q75 31 67 46 Z"/>
+      <path class="shade" d="M58 42 L63 11 L80 2 Q75 13 85 18 Q76 22 89 30 Q75 31 67 46 Z"/>
+      <path class="body" d="M52 45 L44 12 L21 4 Q26 16 13 20 Q22 27 5 36 Q20 41 9 51 Q30 50 46 56 Z"/>
+      <path class="line" d="M44 12 L13 20 M44 12 L5 36 M45 14 L9 51"/>
+      <path class="body" d="M43 70 C31 78 22 86 10 88 L3 83 L7 93 L14 91 C27 91 37 85 47 75 Z"/>
+      <path class="body" d="M39 58 C41 46 55 39 64 43 C72 47 73 61 65 70 C57 77 44 75 39 68 Z"/>
+      <path class="body" d="M61 47 C63 36 69 28 75 23 L82 28 C76 32 72 40 70 51 Z"/>
+      <path class="body" d="M74 22 L84 15 L97 19 L90 22.5 L98 26 L86 28 L79 30 Z"/>
+      <path class="body" d="M80 17 L73 6 L85 14 Z M64 40 L61 33 L67 37 Z M69 31 L68 25 L72 29 Z"/>
+      <path class="body" d="M44 65 C37 69 37 80 44 84 L39 93 L53 93 L50 87 C55 80 55 71 50 67 Z"/>
+      <path class="body" d="M62 61 L71 71 L76 71 L74 77 L66 76 L57 67 Z"/>
+      <path class="shade" d="M42 70 C49 66 58 66 65 61 C61 72 50 75 42 70 Z M44 84 C46 80 50 79 52 82 L50 87 Z"/>
+      <path class="cut" d="M86 19.6 L90 20.4 L86 21.4 Z"/>
+    </symbol>
+    <symbol id="drake_v2" viewBox="0 0 100 100">
+      <path class="body" d="M30 66 L35 75 L32 82 L40 82 L40 76 L36 64 Z M52 66 L50 76 L46 82 L54 82 L56 75 L58 65 Z"/>
+      <path class="shade" d="M30 66 L35 75 L32 82 L40 82 L40 76 L36 64 Z M52 66 L50 76 L46 82 L54 82 L56 75 L58 65 Z"/>
+      <path class="body" d="M27 60 C17 60 8 67 2 77 C10 73 18 71 29 67 Z"/>
+      <path class="body" d="M24 59 C30 50 50 48 64 52 C72 54 76 58 76 62 C66 67 40 68 26 64 Z"/>
+      <path class="body" d="M70 54 C76 51 82 53 86 57 L97 59 L90 62 L96 65 L84 66 C78 66 74 64 72 62 Z"/>
+      <path class="body" d="M37 52 L49 29 L53 39 L62 33 L60 52 Z"/>
+      <path class="line" d="M49 29 L44 51 M53 39 L52 52"/>
+      <path class="body" d="M28 63 L22 72 L18 81 L28 81 L27 76 L35 66 Z M60 63 L65 73 L61 81 L71 81 L70 73 L66 61 Z"/>
+      <path class="body" d="M30 52 L33 46 L36 51 Z M40 50 L43 44 L46 50 Z M64 52 L67 47 L69 53 Z M74 53 L77 49 L78 55 Z"/>
+      <path class="shade" d="M26 64 C40 69 62 67 76 62 C64 66 42 67 26 64 Z M70 61 C76 63 82 64 88 63 L84 66 C78 66 74 64 70 61 Z"/>
+      <path class="cut" d="M84 57 L88 57.6 L84 58.6 Z"/>
+    </symbol>
+    <symbol id="cyclops" viewBox="0 0 100 100">
+      <path class="body" d="M79 56 L91 23 Q95 16 98 23 L86 60 Z"/>
+      <path class="body" d="M30 38 L17 62 L24 65 L35 47 Z M70 38 L84 57 L79 61 L66 47 Z"/>
+      <path class="body" d="M29 36 Q50 29 71 36 L74 67 L26 67 Z"/>
+      <path class="body" d="M34 66 L31 93 L44 93 L47 66 Z M53 66 L56 93 L69 93 L66 66 Z"/>
+      <circle class="body" cx="50" cy="21" r="13"/>
+      <path class="shade" d="M30 58 L70 58 L72 67 L28 67 Z"/>
+      <circle class="cut" cx="50" cy="20" r="5.5"/>
+      <circle class="body" cx="51" cy="20.5" r="2.3"/>
+    </symbol>
+    <symbol id="mech_v2" viewBox="0 0 100 100">
+      <path class="body" d="M60 56 L67 70 L61 80 L65 94 L79 94 L71 80 L73 70 L67 56 Z"/>
+      <path class="shade" d="M60 56 L67 70 L61 80 L65 94 L79 94 L71 80 L73 70 L67 56 Z"/>
+      <path class="body" d="M34 30 L31 17 L37 29 Z"/>
+      <path class="body" d="M28 40 L14 44 L10 56 L16 58 L18 50 L27 50 Z M10 56 L5 63 L14 60 Z"/>
+      <path class="body" d="M30 30 L66 28 L74 36 L72 56 L34 58 L26 48 Z"/>
+      <path class="body" d="M58 24 L76 23 L83 34 L70 38 Z"/>
+      <path class="body" d="M70 38 L92 36 L92 45 L70 47 Z M91 34 L97 34 L97 47 L91 47 Z"/>
+      <path class="body" d="M37 56 L29 70 L37 80 L28 94 L43 94 L45 80 L41 70 L47 58 Z"/>
+      <path class="shade" d="M27 48 L72 46 L72 56 L34 58 Z M58 24 L76 23 L83 34 L70 38 Z M37 80 L45 80 L43 94 L28 94 Z"/>
+      <path class="line" d="M47 29 L48 57 M74 40 L92 39 M41 70 L37 80 M73 70 L71 80"/>
+      <path class="cut" d="M35 35 L57 34 L57 39 L35 40 Z"/>
+      <path class="cut" d="M60 47 h8 v2 h-8 Z M60 51 h8 v2 h-8 Z"/>
+    </symbol>
+    <symbol id="dragon_v3" viewBox="0 0 100 100">
+      <path class="body" d="M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z"/>
+      <path class="shade" d="M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z"/>
+      <path class="body" d="M56 70 L58 80 L54 89 L63 89 L62 80 L63 70 Z M44 70 L44 80 L40 89 L49 89 L48 80 L51 70 Z"/>
+      <path class="shade" d="M56 70 L58 80 L54 89 L63 89 L62 80 L63 70 Z M44 70 L44 80 L40 89 L49 89 L48 80 L51 70 Z"/>
+      <path class="body" d="M47 45 L40 14 L16 2 Q20 12 7 14 Q16 22 2 28 Q16 34 4 43 Q24 42 43 53 Z"/>
+      <path class="line" d="M40 14 L7 14 M40 14 L2 28 M41 16 L4 43"/>
+      <path class="body" d="M33 66 C21 70 13 78 9 88 L2 86 L6 96 L13 92 C19 82 27 77 37 72 Z"/>
+      <path class="body" d="M29 60 C29 48 48 42 62 46 C72 49 77 58 72 68 C64 76 40 77 31 70 Z"/>
+      <path class="body" d="M64 50 C67 40 72 34 76 29 L84 34 C80 38 76 46 74 58 Z"/>
+      <path class="body" d="M76 29 C78 23 86 21 92 25 L99 29 L92 31.5 L98 36 L88 37 C84 38 80 36 78 34 Z"/>
+      <path class="body" d="M82 24 L77 12 L88 22 Z M69 44 L69 37 L74 41 Z M73 35 L74 29 L78 33 Z"/>
+      <path class="body" d="M64 65 L71 78 L66 89 L77 89 L75 84 L77 78 L71 63 Z M34 65 C27 71 27 80 34 82 L30 90 L43 90 L41 84 C45 78 45 71 42 67 Z"/>
+      <path class="shade" d="M31 69 C42 73 60 74 72 67 C64 76 42 77 31 69 Z M84 33 L98 36 L88 37 Z"/>
+      <path class="cut" d="M87 25.5 L91 26.3 L87 27.4 Z"/>
+    </symbol>
+    <symbol id="drake_v3" viewBox="0 0 100 100">
+      <path class="body" d="M52 64 L54 76 L50 85 L59 85 L58 76 L59 64 Z M36 66 L36 76 L32 85 L41 85 L40 76 L42 66 Z"/>
+      <path class="shade" d="M52 64 L54 76 L50 85 L59 85 L58 76 L59 64 Z M36 66 L36 76 L32 85 L41 85 L40 76 L42 66 Z"/>
+      <path class="body" d="M24 60 C12 62 6 70 4 80 C2 87 9 89 10 82 C12 74 18 68 28 66 Z"/>
+      <path class="body" d="M21 58 C25 48 48 46 62 50 C70 52 73 60 68 66 C56 71 34 71 23 66 Z"/>
+      <path class="body" d="M59 53 C61 42 66 34 72 29 L80 34 C74 38 70 46 70 58 Z"/>
+      <path class="body" d="M70 30 C72 24 80 21 86 24 L97 29 L95 32.5 L84 34 C80 36 74 36 72 34 Z M80 34 L95 36 L86 39 L77 37 Z"/>
+      <path class="body" d="M76 25 L67 15 L80 22 Z M81 23 L78 11 L86 22 Z"/>
+      <path class="body" d="M61 46 L59 39 L65 43 Z M65 37 L65 31 L69 35 Z M29 50 L32 42 L36 49 Z M39 48 L43 40 L46 48 Z M50 48 L53 41 L56 49 Z"/>
+      <path class="body" d="M58 64 L64 74 L60 85 L71 85 L69 80 L71 74 L64 62 Z M27 64 L23 74 L17 85 L30 85 L30 80 L34 70 L36 66 Z"/>
+      <path class="shade" d="M23 66 C36 71 56 71 68 66 C58 72 34 72 23 66 Z M77 37 L95 36 L86 39 Z"/>
+      <path class="cut" d="M81 26.5 L85 27.3 L81 28.4 Z"/>
+    </symbol>
+    <symbol id="mech_v3" viewBox="0 0 100 100">
+      <path class="body" d="M67 11 L87 11 L87 25 L67 25 Z"/>
+      <path class="body" d="M41 13 L59 13 L61 26 L39 26 Z"/>
+      <path class="body" d="M16 25 L35 23 L37 39 L19 41 Z M65 23 L85 25 L83 41 L63 39 Z"/>
+      <path class="body" d="M31 27 L69 27 L73 40 L67 58 L33 58 L27 40 Z"/>
+      <path class="body" d="M20 40 L29 40 L29 54 L20 54 Z M15 53 L31 53 L31 62 L15 62 Z M17 62 h4 v15 h-4 Z M23 62 h4 v15 h-4 Z"/>
+      <path class="body" d="M71 40 L80 40 L82 55 L73 55 Z M71 55 L85 55 L85 67 L71 67 Z"/>
+      <path class="body" d="M38 58 L62 58 L60 64 L40 64 Z"/>
+      <path class="body" d="M35 64 L48 64 L46 76 L36 76 Z M33 76 L47 76 L46 80 L34 80 Z M34 80 L46 80 L47 90 L33 90 Z M27 90 L48 90 L48 96 L27 96 Z"/>
+      <path class="body" d="M52 64 L65 64 L64 76 L54 76 Z M53 76 L67 76 L66 80 L54 80 Z M54 80 L66 80 L67 90 L53 90 Z M52 90 L73 90 L73 96 L52 96 Z"/>
+      <path class="shade" d="M30 49 L70 49 L67 58 L33 58 Z M16 25 L35 23 L36 31 L17 33 Z M65 23 L85 25 L84 33 L64 31 Z M15 58 L31 58 L31 62 L15 62 Z M33 76 L47 76 L46 80 L34 80 Z M53 76 L67 76 L66 80 L54 80 Z M27 93 L48 93 L48 96 L27 96 Z M52 93 L73 93 L73 96 L52 96 Z"/>
+      <path class="line" d="M50 28 L50 48 M38 34 L46 34 M54 34 L62 34"/>
+      <path class="cut" d="M44 17 L56 17 L55 20.5 L45 20.5 Z"/>
+      <circle class="cut" cx="50" cy="42" r="3.4"/>
+      <circle class="cut" cx="72" cy="18" r="2"/><circle class="cut" cx="77" cy="18" r="2"/><circle class="cut" cx="82" cy="18" r="2"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script>
+const COLS = 28, ROWS = 14, CW = 32, CH = 34;
+const SIDES = { red: "var(--red)", blue: "var(--blue)", green: "var(--green)", amber: "var(--amber)" };
+const creatures = [
+  { id: "dragon", name: "Dragon", icon: "dragon", at: [3, 3], size: 3, side: "red", fall: -1, label: "Dr" },
+  { id: "mech", name: "Siege mech", icon: "mech", at: [19, 2], size: 3, side: "blue", fall: 1, label: "Si" },
+  { id: "drake", name: "Drake", icon: "drake", at: [11, 8], size: 2, side: "green", fall: 1, label: "Dk" },
+  { id: "cyclops", name: "Cyclops", icon: "cyclops", at: [22, 9], size: 2, side: "amber", fall: -1, label: "Cy" },
+  { id: "small", name: "1 cell", icon: "drake", at: [16, 11], size: 1, side: "green", fall: 1, label: "Wo" },
+];
+const walls = new Set();
+for (let x = 0; x < COLS; x++) { walls.add(`${x},0`); walls.add(`${x},${ROWS - 1}`); }
+for (let y = 0; y < ROWS; y++) { walls.add(`0,${y}`); walls.add(`${COLS - 1},${y}`); }
+for (let y = 3; y < 8; y++) walls.add(`14,${y}`);
+
+const map = document.getElementById("map");
+const old = document.getElementById("old");
+const outline = document.getElementById("outline");
+const shade = document.getElementById("shade");
+const design = document.getElementById("design");
+
+function occupant(x, y) {
+  return creatures.find((c) => x >= c.at[0] && x < c.at[0] + c.size && y >= c.at[1] && y < c.at[1] + c.size);
+}
+
+function drawGrid() {
+  map.querySelectorAll(".row").forEach((r) => r.remove());
+  for (let y = 0; y < ROWS; y++) {
+    const row = document.createElement("div");
+    row.className = "row";
+    for (let x = 0; x < COLS; x++) {
+      const cell = document.createElement("div");
+      cell.className = "cell" + ((x + y) % 2 ? " alt" : "");
+      const c = old.checked ? occupant(x, y) : null;
+      if (walls.has(`${x},${y}`)) { cell.classList.add("wall"); cell.textContent = "  "; }
+      else if (c && x === c.at[0] && y === c.at[1]) {
+        cell.classList.add("label");
+        cell.style.background = SIDES[c.side];
+        cell.style.opacity = c.down ? 0.55 : 1;
+        cell.textContent = c.label;
+      } else if (c) {
+        cell.classList.add("foot");
+        cell.style.color = SIDES[c.side];
+        cell.textContent = "▒▒";
+      } else cell.textContent = "· ";
+      row.appendChild(cell);
+    }
+    map.insertBefore(row, map.firstChild ? map.querySelector(".creature") : null);
+  }
+}
+
+const RIM = 0.06; // the paths' outline rim, a share of a cell (paths.ts: (OUTLINE_W - LINE_W) / 2)
+function styleIcon(el, c) {
+  el.style.color = SIDES[c.side];
+  const parts = [...el.querySelectorAll(".body")];
+  if (outline.checked) {
+    // the rim: every body shape stroked under the fills, as one group at 60%, so overlaps don't darken it twice
+    const rim = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    rim.setAttribute("opacity", "0.6");
+    for (const p of parts) {
+      const q = p.cloneNode();
+      q.setAttribute("class", "");
+      q.setAttribute("fill", "#000");
+      q.setAttribute("stroke", "#000");
+      q.setAttribute("stroke-width", String((2 * RIM * 100) / c.size / 0.94));
+      q.setAttribute("stroke-linejoin", "round");
+      rim.appendChild(q);
+    }
+    el.insertBefore(rim, el.firstChild);
+  }
+  parts.forEach((p) => p.setAttribute("fill", "currentColor"));
+  el.querySelectorAll(".shade").forEach((p) => { p.setAttribute("fill", "rgba(0,0,0,.3)"); p.style.display = shade.checked ? "" : "none"; });
+  el.querySelectorAll(".line").forEach((p) => {
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "rgba(0,0,0,.35)");
+    p.setAttribute("stroke-width", "1.2");
+    p.setAttribute("stroke-linecap", "round");
+    p.style.display = shade.checked ? "" : "none";
+  });
+  el.querySelectorAll(".cut").forEach((p) => p.setAttribute("fill", "var(--cut)"));
+}
+
+function drawCreatures() {
+  map.querySelectorAll(".creature").forEach((n) => n.remove());
+  if (old.checked) return;
+  for (const c of creatures) {
+    const box = document.createElement("div");
+    box.className = "creature";
+    box.tabIndex = 0;
+    box.setAttribute("role", "button");
+    box.setAttribute("aria-label", `${c.name}: ${c.down ? "get up" : "knock down"}`);
+    Object.assign(box.style, { left: `${c.at[0] * CW}px`, top: `${c.at[1] * CH}px`, width: `${c.size * CW}px`, height: `${c.size * CH}px` });
+    box.innerHTML = `<svg viewBox="0 0 100 100"><use href="#${c.icon}"/></svg>`;
+    const svg = box.querySelector("svg");
+    // <use> can't be styled per part from outside: inline the symbol's shapes instead
+    const sym = document.getElementById(`${c.icon}_${design.value}`) || document.getElementById(c.icon);
+    svg.innerHTML = sym.innerHTML;
+    styleIcon(svg, c);
+    svg.style.transform = angle(c, c.down ? 1 : 0);
+    if (c.size > 1) {
+      const n = document.createElement("div");
+      n.className = "name";
+      n.textContent = c.name;
+      box.appendChild(n);
+    }
+    box.addEventListener("click", () => toggle(c, svg));
+    box.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(c, svg); } });
+    map.appendChild(box);
+    c.svg = svg;
+  }
+}
+
+function angle(c, share) {
+  // a footprint is a little taller than wide: the turned icon is scaled to stay inside it
+  const w = c.size * CW, h = c.size * CH;
+  const t = (c.fall * Math.PI / 2) * share;
+  const [co, si] = [Math.abs(Math.cos(t)), Math.abs(Math.sin(t))];
+  const fit = Math.min(1, w / (w * co + h * si), h / (w * si + h * co));
+  return `rotate(${t}rad) scale(${fit})`;
+}
+
+function toggle(c, svg) {
+  const from = c.down ? 1 : 0;
+  c.down = !c.down;
+  const to = c.down ? 1 : 0;
+  // the lying labels' motion: speed up, swing 8% past, settle back (0.3 s)
+  svg.animate(
+    [
+      { transform: angle(c, from) },
+      { transform: angle(c, to + (to - from) * 0.08), offset: 0.75 },
+      { transform: angle(c, to) },
+    ],
+    { duration: 300, easing: "cubic-bezier(.45,0,.55,1)", fill: "forwards" },
+  );
+  if (old.checked) drawGrid();
+}
+
+function drawSides() {
+  const host = document.getElementById("sides");
+  host.innerHTML = "";
+  const dragon = creatures[0];
+  for (const [name, col] of Object.entries(SIDES)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "sw";
+    b.style.background = col;
+    b.setAttribute("aria-label", `${name} side`);
+    b.setAttribute("aria-pressed", String(dragon.side === name));
+    b.addEventListener("click", () => { dragon.side = name; drawSides(); redraw(); });
+    host.appendChild(b);
+  }
+}
+
+function redraw() { drawGrid(); drawCreatures(); }
+old.addEventListener("change", redraw);
+outline.addEventListener("change", redraw);
+shade.addEventListener("change", redraw);
+design.addEventListener("change", redraw);
+document.getElementById("all").addEventListener("click", () => {
+  const down = !creatures.every((c) => c.down);
+  for (const c of creatures) if (c.down !== down && c.svg && !old.checked) toggle(c, c.svg); else c.down = down;
+  if (old.checked) drawGrid();
+});
+drawSides();
+redraw();
+</script>
