@@ -51,8 +51,6 @@ const BLOOD_BASE: RGB = [0x6a, 0x0d, 0x0d];
 const SCORCH_BASE: RGB = [0x06, 0x04, 0x03];
 const FRESH: RGB = [150, 14, 22];
 const DRIED: RGB = [78, 8, 12];
-const RIM_FRESH: RGB = [96, 6, 12];
-const RIM_DRIED: RGB = [48, 4, 7];
 export const DRY_FROM_S = 0.5; // blood starts drying half a second in, dried 7 s later
 export const DRY_S = 7;
 export const POOL_S = 2.4;
@@ -88,21 +86,19 @@ function between(a: RGB, b: RGB, k: number): RGB {
   return a.map((v, i) => Math.round(v + (b[i] - v) * k)) as RGB;
 }
 
-/** The colours of one style: blood fresh and dried (and their rims), the soot's. */
+/** The colours of one style: blood, fresh to dried, and the soot's. */
 interface Inks {
   blood(age: number): string;
-  rim(age: number): string;
   soot: RGB;
 }
 
 function inks(style: MarkStyle): Inks {
   const b = rgbOf(style.blood).map((v, i) => v - BLOOD_BASE[i]) as RGB;
   const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
-  const [fresh, dried, rimFresh, rimDried] = [FRESH, DRIED, RIM_FRESH, RIM_DRIED].map((c) => shifted(c, b));
+  const [fresh, dried] = [FRESH, DRIED].map((c) => shifted(c, b));
   const dry = (age: number) => clamp01((age - DRY_FROM_S) / DRY_S);
   return {
     blood: (age) => rgb(between(fresh, dried, dry(age))),
-    rim: (age) => rgb(between(rimFresh, rimDried, dry(age))),
     soot: shifted([8, 5, 3], s),
   };
 }
@@ -164,8 +160,6 @@ function spray(r: () => number, c: [number, number], dir: [number, number], ink:
     under(g, a) {
       const q = ease(clamp01(a / 0.25));
       const q2 = ease(clamp01(a / 0.15));
-      g.fillStyle = ink.rim(a);
-      for (const [dx, dy, rr] of main) circ(g, c[0] + dx, c[1] + dy, (rr + 0.035) * q2);
       g.fillStyle = ink.blood(a);
       for (const [dx, dy, rr] of main) circ(g, c[0] + dx, c[1] + dy, rr * q2);
       for (const [an, dist, rr, st] of drops) {
@@ -181,15 +175,11 @@ function spray(r: () => number, c: [number, number], dir: [number, number], ink:
   };
 }
 
-function lobes(r: () => number, c: [number, number], n: number, wide: number, high: number, size: number, ink: Inks, grow: number, rim: number) {
+function lobes(r: () => number, c: [number, number], n: number, wide: number, high: number, size: number, ink: Inks, grow: number) {
   const ls = Array.from({ length: n }, () => [(r() - 0.5) * wide + (n > 6 ? 0.12 : 0), (r() - 0.5) * high, size + r() * size]);
   return (g: G, a: number) => {
     const p = 1 - Math.pow(1 - clamp01(a / grow), 3);
     const sp = n > 6 ? 0.4 + 0.6 * p : p;
-    if (rim > 0) {
-      g.fillStyle = ink.rim(a);
-      for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, (rr + rim) * p);
-    }
     g.fillStyle = ink.blood(a);
     for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, rr * p);
   };
@@ -362,7 +352,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
     else if (kind === "spray") out.push({ layer: "blood", keys, ...spray(r, c, dir, ink) });
     else if (kind === "pool") {
       const at: [number, number] = [c[0], row + 0.55];
-      const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S, 0); // borderless, as the other splats
+      const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S);
       out.push({
         layer: "blood",
         keys,
@@ -375,7 +365,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
       });
     } else if (kind === "blood") {
       const at: [number, number] = [c[0] + (r() - 0.5) * 0.2, c[1] + (r() - 0.5) * 0.2];
-      out.push({ layer: "blood", keys, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6, 0.04) });
+      out.push({ layer: "blood", keys, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) });
     }
   }
   return out;

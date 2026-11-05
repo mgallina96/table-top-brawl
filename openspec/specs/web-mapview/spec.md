@@ -277,7 +277,7 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
   | `drip` | an ellipse along `dir` |
   | `spray` | a fan of droplets round `dir` |
   | `blood` | lobes |
-  | `pool` | lobes with a darker rim |
+  | `pool` | lobes, borderless like every blood shape |
   | `scorch` | a soft charred stain with streaks, flecks and ash, drawn once per origin as a radial burst |
   | `singe` | a small soft stain |
 
