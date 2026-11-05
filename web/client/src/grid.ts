@@ -164,9 +164,12 @@ export interface GroundImages {
 /** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
  *
  * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); any other glyph;
- * its slice of the marks' light. Without `ground`, its background then its glyph. */
+ * its slice of the marks' light. Without `ground`, its background then its glyph. A cell in `tilts` (web-lying-labels:
+ * "col,row" to an angle in radians, clockwise) has its other glyph, a lying fighter's label, turned about the cell's
+ * centre and kept inside the cell. */
 export class MapCanvas {
   ground: GroundImages | null = null;
+  tilts: Map<string, number> = new Map();
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
   private ctx: CanvasRenderingContext2D;
@@ -240,19 +243,40 @@ export class MapCanvas {
     this.ctx.fillStyle = bg;
     this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     const ground = this.ground;
+    const tilt = flags & FLOOR ? 0 : (this.tilts.get(`${x},${y}`) ?? 0);
     if (!ground) {
-      this.drawGlyph(x, x0, y0, x1, y1, cell);
+      this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
       return;
     }
     const slice = (img: CanvasImageSource) => this.ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     if (flags & FLOOR) this.drawGlyph(x, x0, y0, x1, y1, cell);
     slice(ground.under);
-    if (!(flags & FLOOR)) this.drawGlyph(x, x0, y0, x1, y1, cell);
+    if (!(flags & FLOOR)) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
     if (ground.over) {
       this.ctx.globalCompositeOperation = "lighter";
       slice(ground.over);
       this.ctx.globalCompositeOperation = "source-over";
     }
+  }
+
+  /** drawGlyph() turned by `tilt` radians about the box's centre and clipped to it (0: as it is). */
+  private drawLabel(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell, tilt: number): void {
+    if (!tilt) {
+      this.drawGlyph(x, x0, y0, x1, y1, cell);
+      return;
+    }
+    const g = this.ctx;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    g.save();
+    g.beginPath();
+    g.rect(x0, y0, x1 - x0, y1 - y0);
+    g.clip();
+    g.translate(cx, cy);
+    g.rotate(tilt);
+    g.translate(-cx, -cy);
+    this.drawGlyph(x, x0, y0, x1, y1, cell);
+    g.restore();
   }
 
   /** Column `x`'s glyph over the box from (x0, y0) to (x1, y1): blocks, shades and lines as shapes, the rest the font's. */

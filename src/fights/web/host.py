@@ -50,6 +50,7 @@ MIN_SIZE = (20, 6)
 MODIFIERS = ("shift", "ctrl", "alt")
 PAGE_KEYS = frozenset({"pageup", "pagedown"})
 MAP_ACTIONS = frozenset({"down", "up", "move", "wheel", "zoom", "leave"})
+HELD_LAYERS = frozenset({"ground", "lying"})  # a map's fields held back while its motion plays (hold_ground())
 # the GIL's switch interval while a worker runs (Python's is 0.005): a CPU-bound worker (a scenario's rating) kept
 # the GIL for the whole interval each time the loop's thread gave it up for a system call, so a frame of a few
 # hundred path lookups took seconds (a click opening a choice on the scenario form: 13 s)
@@ -779,14 +780,17 @@ class Session:
 
     @staticmethod
     def hold_ground(cid: str, node: dict, held: dict, ops: list[dict]) -> None:
-        """A playing map's `ground` held back (web-ground-layers): the client's kept, its `set` out of the patch.
+        """A playing map's `ground` and `lying` held back (web-ground-layers): the client's kept, their `set` out.
 
-        The marks a turn left land in the patch the motion's end brings, after the walk: the tree held for the
-        client keeps the ground it has, so that patch holds the change.
+        The marks a turn left land in the patch the motion's end brings, after the walk, and a fighter it laid tips
+        over then, after the blow (web-lying-labels): the tree held for the client keeps the fields it has, so that
+        patch holds the change.
         """
-        node["ground"] = held.get("ground")
-        for op in [op for op in ops if op["op"] == "set" and op["id"] == cid and "ground" in op["f"]]:
-            del op["f"]["ground"]
+        for name in HELD_LAYERS:
+            node[name] = held.get(name)
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == cid and HELD_LAYERS & set(op["f"])]:
+            for name in HELD_LAYERS & set(op["f"]):
+                del op["f"][name]
             if not op["f"] and not op.get("del"):
                 ops.remove(op)
 

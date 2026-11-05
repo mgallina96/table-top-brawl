@@ -4,13 +4,15 @@
   // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window). A node with
   // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
   // canvas over the map's (fog.ts), both on the client's own clock. A motion's fire effects (web-fire-areas) burn on
-  // the effects canvas between the two (fire.ts).
+  // the effects canvas between the two (fire.ts). Its `lying` fighters' labels are drawn on their side, tipping over
+  // and getting up on the client's clock too (lying.ts, web-lying-labels).
   import { untrack } from "svelte";
   import { modifiers } from "../input";
   import { CellGrid, MapCanvas } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
+  import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { metrics, send } from "../net";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
@@ -48,7 +50,8 @@
   const layered = $derived(Array.isArray(n.ground));
   const marks = $derived((n.ground as GroundMark[] | undefined) ?? []);
   const raised = $derived((n.raised as [number, number][] | undefined) ?? []);
-  const living = $derived((n.living as [number, number][] | undefined) ?? []);
+  const living = $derived((n.living as LivingEntry[] | undefined) ?? []);
+  const lyingList = $derived((n.lying as LyingEntry[] | undefined) ?? []);
   const fogData = $derived((n.fog as FogData | null | undefined) ?? null);
   const markStyle = $derived((n.mark_style as MarkStyle | undefined) ?? { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" });
 
@@ -63,6 +66,7 @@
   let fireEl: HTMLCanvasElement | undefined = $state();
   let fire: FireLayer | null = null;
   const ground = new Ground();
+  const lying = new Lying();
   let under: HTMLCanvasElement | null = null;
   let over: HTMLCanvasElement | null = null;
   let ticking = false;
@@ -89,21 +93,33 @@
     canvas.ground = { under, over: lit ? over : null };
   }
 
-  /** Every cell painted again with the marks as they are now. */
+  /** The lying labels' angles at `now` on the canvas (none without `ground`). */
+  function tilt(now: number): void {
+    if (canvas) canvas.tilts = layered ? lying.angles(now) : new Map();
+  }
+
+  /** Every cell painted again with the marks and the lying labels as they are now. */
   function repaint(): void {
     if (!canvas) return;
-    compose(performance.now());
+    const now = performance.now();
+    compose(now);
+    tilt(now);
     canvas.drawAll(grid);
   }
 
-  /** Repaint on every display frame while a mark is young (its arrival), then only on a change. */
+  /** Something moves on its own at `now`: a young mark (its arrival) or a label turning. */
+  function busy(now: number): boolean {
+    return ground.young(now) || lying.moving(now);
+  }
+
+  /** Repaint on every display frame while something moves, then only on a change. */
   function animate(): void {
-    if (ticking || !ground.young(performance.now())) return;
+    if (ticking || !busy(performance.now())) return;
     ticking = true;
     const tick = () => {
       if (gone) return;
       repaint();
-      if (ground.young(performance.now())) requestAnimationFrame(tick);
+      if (busy(performance.now())) requestAnimationFrame(tick);
       else ticking = false;
     };
     requestAnimationFrame(tick);
@@ -132,7 +148,8 @@
     if (!fog || !fogEl || !canvasEl || !canvas) return;
     overlay(fogEl, canvas.size);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
-    fog.set(layered ? fogData : null, living, { ...canvas.place(), cols, rows: grid.rows.length });
+    const around = living.map(([c, r]) => [c, r] as [number, number]);
+    fog.set(layered ? fogData : null, around, { ...canvas.place(), cols, rows: grid.rows.length });
   }
 
   /** The page's metrics at the map's zoom (a character's box and the font, `zoom` times bigger). */
@@ -148,7 +165,9 @@
     const h = autoH ? Math.max(frame[1], needH) : frame[1];
     canvas.setup(zoomed(), Math.ceil(w / zoom), Math.ceil(h / zoom), [offX, offY], bg, cw);
     untrack(() => {
-      compose(performance.now());
+      const now = performance.now();
+      compose(now);
+      tilt(now);
       canvas!.drawAll(grid);
       placeFog();
     });
@@ -224,6 +243,21 @@
     void [raised, layered];
     untrack(() => {
       timings.arrivals += ground.update(list, style, performance.now());
+      repaint();
+      animate();
+    });
+  });
+
+  // the lying labels: a fighter the node drew standing tips over, one getting up turns back (a fighter lying at the
+  // first draw, or coming into the window lying, is drawn lying at once)
+  $effect(() => {
+    const down = lyingList;
+    const up = living;
+    void layered;
+    untrack(() => {
+      const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
+      const inView = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < grid.rows.length;
+      lying.update(layered ? down : [], layered ? up : [], performance.now(), inView);
       repaint();
       animate();
     });

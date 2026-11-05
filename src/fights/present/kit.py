@@ -750,7 +750,9 @@ class Map(Component):
     `ground` (web-ground-layers: a host that draws the marks and the fog as layers of its own, None otherwise): the
     marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, fresh, blood]` in the
     text's own cells, the newest last (`fresh` 1: made by the change shown; `blood`: the bleeder's own colour, "":
-    the style's); then `raised` (the blocking cells), `living` (the living fighters' cells), `fog` ({density, color}
+    the style's); then `raised` (the blocking cells), `living` (the living fighters' cells, `[col, row, key]` with
+    their fighter id as the key), `lying` (web-lying-labels: the label cells of the fighters lying down in the window
+    and one cell round it, `[col, row, key, side]`, `side` 1 to the right, -1 to the left), `fog` ({density, color}
     or None) and `mark_style` ({opacity, blood, scorch}).
     `fights.present.map.layers.ground_layers()` fills them; the text then holds neither the marks nor the fog.
     `effects` (web-fire-areas): while a motion plays, its fiery areas' flames (`{at, kind, origin, cells, aim}`,
@@ -770,6 +772,7 @@ class Map(Component):
     ground: tuple | None = None  # the ground layers' marks (None: the text holds the marks and the fog)
     raised: tuple = ()
     living: tuple = ()
+    lying: tuple = ()
     fog: dict | None = None
     mark_style: dict | None = None
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`

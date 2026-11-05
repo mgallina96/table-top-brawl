@@ -191,6 +191,13 @@ and run out over the cells it caught, in the attack's direction, then die down a
 area, darkest near where it started. The flames never cross a wall the area stopped at. The turn waits for them (a
 little under a second; a key cuts it short).
 
+Fighters on the ground lie on their side there: a prone, downed or unconscious fighter, a sleeper, and a body have
+their label turned a quarter. A fighter knocked down falls away from whoever put them down (to the left when the
+attacker stands to their right, and the other way round); one who drops or falls on their own, or who was already
+down when the fight was opened, lies to the right. When a fighter goes down while the map shows, their label tips
+over (after the blow lands); when they get back up, it turns upright again. Big fighters turn the label on their
+first cell.
+
 ![Blood, scorch and fog after a short fight](images/ground-marks.svg)
 
 ## Motion and callouts

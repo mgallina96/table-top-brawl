@@ -442,7 +442,7 @@ def test_the_fields(tmp_path):
     assert n["fog"] is None
     assert n["raised"] and all(R.blocking(fp.grid, m.window.to_cell(x, y)) for x, y in n["raised"])
     living = {m.window.from_cell(R.position(c)) for c in fp.chars if R.on_grid(c)}
-    assert {tuple(c) for c in n["living"]} == living
+    assert {tuple(c[:2]) for c in n["living"]} == living
     flags = {(x, y): cell[3] for y, row in enumerate(n["cells"]) for x, cell in enumerate(row)}
     assert any(f & SP.FLOOR for f in flags.values())
     assert all(not flags[c] & SP.FLOOR for c in living if c in flags)
@@ -457,7 +457,7 @@ def test_an_old_client(tmp_path):
     bare = map_node(s)
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     n = map_node(s)
-    assert not {"ground", "raised", "living", "fog", "mark_style"} & set(n)
+    assert not {"ground", "raised", "living", "lying", "fog", "mark_style"} & set(n)
     x, y = m.window.from_cell((4, 3))
     assert n["cells"][y][x] != bare["cells"][y][x]
     assert not any(cell[3] & 16 for row in n["cells"] for cell in row)  # noqa: PLR2004  FLOOR
@@ -838,3 +838,208 @@ def test_out_and_back_in_chromium(chromium, tmp_path):
         page.wait_for_timeout(500)
         assert page.evaluate(arrivals) == seen
 
+
+# =========================================================================== lying labels (web-lying-labels)
+
+A_ID, B_ID = "aida_grassi", "zoie_ross"
+
+
+def motion_end(s: H.Session) -> list[dict]:
+    """The map's motion ends: the ops of the patch it brings."""
+    fp = s.presenter
+    fp.maps["map"].on_timer("motion")
+    fp.drain_maps()
+    return ops_of(s.frame(), "map")
+
+
+def tripped(tmp_path) -> tuple[H.Session, list[dict]]:
+    """A (Aida) at 5,4 trips B (Zoie) at 4,4 in a `layers` session, the trip landing: its plays."""
+    from fights.engine import dice as D
+
+    s = fire_fight(tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (4, 4)))
+    fp = s.presenter
+    assert fp.actor["name"] == "Aida Grassi"
+    fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+    plays = act(s, "trip")
+    assert R.has(by_name(fp.chars, "Zoie Ross"), "prone")
+    return s, plays
+
+
+def test_knocked_down_to_the_left(tmp_path):
+    """Scenario "Knocked down to the left": A at 5,4 trips B at 4,4: `lying` holds B's label cell with side -1, and A
+    is in `living` with key "A"."""
+    s, _plays = tripped(tmp_path)
+    motion_end(s)
+    n = map_node(s)
+    assert n["lying"] == [[*node_cell(s, (4, 4)), B_ID, -1]]
+    assert [*node_cell(s, (5, 4)), A_ID] in n["living"]
+    assert [*node_cell(s, (4, 4)), B_ID] in n["living"]  # lying, still living
+
+
+def test_dropping_prone(tmp_path):
+    """Scenario "Dropping prone": B, standing and burning, drops prone on their own turn (put_out): side 1, though A
+    stands to their right."""
+    import copy
+
+    from fights.engine import dice as D
+
+    s = fire_fight(tmp_path, ("Zoie Ross", (4, 4)), ("Aida Grassi", (5, 4)))
+    fp = s.presenter
+    assert fp.actor["name"] == "Zoie Ross"
+    st = fp.session.state
+    status = copy.deepcopy(dict(st.fighters[B_ID]))
+    status["conditions"] = {**status["conditions"], "burning": [2]}
+    fp.session.state = st.with_status(B_ID, status)
+    fp.dice = D.Scripted({}, otherwise=5, spare=True)
+    act(s, "put_out")
+    assert R.has(by_name(fp.chars, "Zoie Ross"), "prone")
+    motion_end(s)
+    assert map_node(s)["lying"] == [[*node_cell(s, (4, 4)), B_ID, 1]]
+
+
+def test_still_on_their_side_after_a_crawl(tmp_path):
+    """Scenario "Still on their side after a crawl": B, knocked to the left, moves one cell while prone (the rules
+    have no crawl: placed there, as a drag would): their entry keeps side -1, at the new cell."""
+    s, _plays = tripped(tmp_path)
+    motion_end(s)
+    fp = s.presenter
+    fp.session.place(B_ID, (3, 4))
+    fp.board.refresh_map()
+    assert map_node(s)["lying"] == [[*node_cell(s, (3, 4)), B_ID, -1]]
+
+
+def test_asleep_and_dead(tmp_path):
+    """Scenario "Asleep and dead": a sleeper C and a dead D with `died_at` 7,7: `lying` holds C's cell with key C and
+    7,7 with key D (no change made them lie: the default side)."""
+    import copy
+
+    s = fire_fight(tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (2, 2)), ("Pete Rammer", (9, 2)))
+    fp = s.presenter
+    st = fp.session.state
+    c_id, d_id = B_ID, "pete_rammer"
+    sleeper = copy.deepcopy(dict(st.fighters[c_id]))
+    sleeper["asleep"] = True
+    sleeper["conditions"] = {**sleeper["conditions"], "prone": None}
+    dead = copy.deepcopy(dict(st.fighters[d_id]))
+    dead.update(hp=-dead["max_hp"], position=None, died_at=(7, 7))
+    fp.session.state = st.with_status(c_id, sleeper).with_status(d_id, dead)
+    fp.session.history.clear()  # as a resumed fight's: they lay there before any change shown
+    fp.board.refresh_map()
+    n = map_node(s)
+    assert sorted(n["lying"]) == sorted([[*node_cell(s, (2, 2)), c_id, 1], [*node_cell(s, (7, 7)), d_id, 1]])
+
+
+def test_lying_held_back_during_a_motion(tmp_path):
+    """Scenario "Held back during a motion": the patches while the trip's motion plays hold no `lying` change; the
+    one its end brings holds B's entry."""
+    s, plays = tripped(tmp_path)
+    assert [p["id"] for p in plays] == ["map"]
+    assert node(s.sent.screens[-1], "map")["lying"] == []  # the tree held for the client: B still standing
+    assert not any("lying" in op.get("f", {}) for op in ops_of(s.frame(), "map"))
+    lyings = [op["f"]["lying"] for op in motion_end(s) if "lying" in op.get("f", {})]
+    assert lyings == [[[*node_cell(s, (4, 4)), B_ID, -1]]]
+
+
+def test_an_old_client_gets_no_lying(tmp_path):
+    """Scenario "An old client": a session whose hello has no `layers` shows a prone fighter: no `lying`."""
+    s = fire_fight(tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (4, 4)), layers=False)
+    fp = s.presenter
+    st = fp.session.state
+    fp.session.state = st.with_status(B_ID, {**st.fighters[B_ID], "conditions": {"prone": None}})
+    fp.board.refresh_map()
+    assert "lying" not in map_node(s)
+
+
+def test_the_replay_remembers_the_side(tmp_path, loop):
+    """The replay viewer: stepping onto the trip lays B to the left; a jump back onto it starts with no sides (B
+    lies on the default side)."""
+    s, _plays = tripped(tmp_path)
+    motion_end(s)
+    folder = s.presenter.session.folder
+    data = RP.ReplayData.load(folder)
+    trip = next(i for i, e in enumerate(data.entries, 1) if e["op"] == "act")
+    r = H.Session(RP.ReplayProgram(data), SIZE, loop=loop)
+    r.set_layers(on=True)
+    r.presenter.show(trip - 1)
+    r.resend()
+    r.presenter.action_step(1)
+    sides = {e[2]: e[3] for e in node(r.resend(), MAP)["lying"]}
+    assert sides == {B_ID: -1}
+    r.presenter.show(0)
+    r.resend()
+    r.presenter.show(data.count)
+    assert {e[2]: e[3] for e in node(r.resend(), MAP)["lying"]} == {B_ID: 1}
+
+
+def rotated_left(px: list[int], w: int, h: int) -> list[list[float]]:
+    """The central square of an RGBA region `w` x `h`, its brightness per pixel, turned a quarter anticlockwise."""
+    side = min(w, h)
+    ox, oy = (w - side) // 2, (h - side) // 2
+    lum = [[sum(px[((oy + y) * w + ox + x) * 4 + k] for k in range(3)) / 3 for x in range(side)] for y in range(side)]
+    return [[lum[x][side - 1 - y] for x in range(side)] for y in range(side)]
+
+
+def square(px: list[int], w: int, h: int) -> list[list[float]]:
+    """The central square of an RGBA region `w` x `h`, its brightness per pixel."""
+    side = min(w, h)
+    ox, oy = (w - side) // 2, (h - side) // 2
+    return [[sum(px[((oy + y) * w + ox + x) * 4 + k] for k in range(3)) / 3 for x in range(side)] for y in range(side)]
+
+
+def apart(a: list[list[float]], b: list[list[float]]) -> float:
+    """The mean brightness difference of two squares, their outer pixel left out (the edges' rounding)."""
+    n = len(a)
+    cells = [(x, y) for y in range(1, n - 1) for x in range(1, n - 1)]
+    return sum(abs(a[y][x] - b[y][x]) for x, y in cells) / len(cells)
+
+
+@pytest.mark.web
+def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
+    """Scenario "A label on its side in a real browser": A trips B in Chromium; after the motion B's label cell, read
+    back from the canvas, differs from its upright drawing (the same cell with no `lying`, B got up on the client) and
+    matches it turned a quarter to the left."""
+    import test_web_fight as WF
+    from fights.engine import dice as D
+    from fights.present.map import layers as LY
+    from fights.web import server as SV
+    from web_browser import serving
+
+    made = fire_fight(tmp_path, ("Aida Grassi", (5, 4)), ("Zoie Ross", (4, 4)))
+    server = SV.Server(lambda: made.program)
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url + "?cols=160&rows=45")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        s = next(iter(server.sessions.by_id.values()))
+        fp = s.presenter
+        m = fp.maps["map"]
+        assert s.layers
+        cw, lh = WF.cell_size(page)
+        page.wait_for_function("document.querySelector('canvas[data-map=map]').width > 0", timeout=15000)
+        page.wait_for_timeout(300)
+
+        def cell_pixels() -> tuple[list[int], int, int]:
+            x, y = m.window.from_cell((4, 4))
+            x, y = m.pad[0] + m.ruler[0] + 2 * x, m.pad[1] + m.ruler[1] + y
+            k = page.evaluate("(() => { const c = document.querySelector('canvas[data-map=map]'); "
+                              "return c.width / c.getBoundingClientRect().width; })()")  # fmt: skip
+            l, t, r, b = (round(v * k) for v in (x * cw, y * lh, (x + 2) * cw, (y + 1) * lh))
+            return page.evaluate(PIXELS_JS, [x * cw, y * lh, (x + 2) * cw, (y + 1) * lh]), r - l, b - t
+
+        fp.dice = D.Scripted({"attack": 10, "defense": 1}, otherwise=5, spare=True)
+        fp.action_id = "trip"
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        WF.poll(page, lambda: R.has(by_name(fp.chars, "Zoie Ross"), "prone"))
+        WF.poll(page, lambda: not m.playing)
+        page.wait_for_timeout(600)
+        lying, w, h = cell_pixels()
+        monkeypatch.setattr(LY, "lying_cells", lambda _grid, _chars: {})  # B up on the client, the cell the same
+        s.running_loop().call_soon_threadsafe(s.changed)  # a frame from the server: it brings `lying` empty
+        WF.poll(page, lambda: node(s.sent.screens[-1], "map")["lying"] == [])
+        page.wait_for_timeout(800)
+        upright, w2, h2 = cell_pixels()
+        assert (w, h) == (w2, h2)
+        now, flat = square(lying, w, h), square(upright, w, h)
+        assert apart(now, flat) > 0
+        assert apart(now, rotated_left(upright, w, h)) < apart(now, flat) / 2

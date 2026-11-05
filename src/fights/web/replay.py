@@ -53,7 +53,7 @@ from fights.present.map import (
     place_callouts,
     side_color,
 )
-from fights.present.map.layers import ground_layers
+from fights.present.map.layers import ground_layers, remember_sides
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
@@ -165,6 +165,7 @@ class Replay(Presenter):
         self.calls: list = []  # the callouts of the turn being animated (held once its motion is done)
         self.frame_shade: set = set()  # the shading the client shows when a motion starts (its frames keep it)
         self.map_at: tuple | None = None  # the entry and size the map's state was set for
+        self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
         self.add_map(MAP_ID, MapState())
         self.give_colours()
 
@@ -420,6 +421,7 @@ class Replay(Presenter):
                 tileset=TILESET,
                 anim=m.anim if m.playing else (),
                 before=self.data.states[self.entry - 1].marks if self.entry else None,  # fresh: the step's marks
+                sides=self.lying_sides(chars),
             )
             if self.layers
             else None
@@ -495,8 +497,21 @@ class Replay(Presenter):
     # ------------------------------------------------------------------ keys
 
     def show(self, entry: int) -> None:
-        """Show `entry` (clamped to the opening and the last entry)."""
-        self.entry = max(0, min(self.data.count, entry))
+        """Show `entry` (clamped to the opening and the last entry).
+
+        A jump past the next or the previous entry starts with no remembered sides (web-lying-labels: whoever lies
+        there lies on the default side).
+        """
+        was, self.entry = self.entry, max(0, min(self.data.count, entry))
+        if abs(self.entry - was) > 1:
+            self.sides = {}
+
+    def lying_sides(self, chars: list) -> dict[str, int]:
+        """The side each lying fighter falls to at the entry shown (layers.remember_sides(), from the step's actor)."""
+        n = self.entry
+        actor = self.data.entries[n - 1].get("command", {}).get("actor") if n else None
+        self.sides = remember_sides(self.sides, chars, lambda: self.data.states[n - 1].scene() if n else None, actor)
+        return self.sides
 
     def resize(self, cols: int, rows: int) -> None:
         """Lay the screen out for `cols` x `rows` cells (at least MIN_SIZE)."""

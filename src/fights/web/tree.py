@@ -335,6 +335,7 @@ class Serializer:
                         "ground": [list(m) for m in c.ground],
                         "raised": [list(x) for x in c.raised],
                         "living": [list(x) for x in c.living],
+                        "lying": [list(x) for x in c.lying],
                         "fog": dict(c.fog) if c.fog else None,
                         "mark_style": dict(c.mark_style or {}),
                     }

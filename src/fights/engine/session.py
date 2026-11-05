@@ -401,11 +401,20 @@ class Session:
         those, web-mapview). A `say` or `turn` entry after an act is bookkeeping of the same change, so it is skipped.
         None when there is no such entry, or its state isn't kept in memory (a resumed session's earlier entries).
         """
+        before, _entry = self.last_change()
+        return tuple(before.marks) if before is not None else None
+
+    def last_change(self) -> tuple[FightState | None, dict | None]:
+        """The newest entry that isn't bookkeeping (BOOKKEEPING) and the state before it.
+
+        (None, the entry) when its state isn't kept in memory (a resumed session's earlier entries); (None, None)
+        with no such entry. marks_before() and the web's lying labels (web-lying-labels) read the change shown.
+        """
         offset = len(self.entries) - len(self.history)
         last = next((i for i in range(len(self.entries) - 1, -1, -1) if self.entries[i]["op"] not in BOOKKEEPING), None)
-        if last is None or last < offset:
-            return None
-        return tuple(self.history[last - offset].marks)
+        if last is None:
+            return None, None
+        return (self.history[last - offset] if last >= offset else None), self.entries[last]
 
     def fighter(self, fid: str) -> LiveFighter:
         """The live view of fighter `fid` (KeyError when the state has no sheet for them)."""

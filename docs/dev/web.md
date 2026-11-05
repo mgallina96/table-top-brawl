@@ -217,6 +217,24 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   wall. The burning cells light the fog over them (FogLayer.glows).
 - **Testing the shapes.** Vitest draws them on a real canvas, `@napi-rs/canvas` (a dev dependency, prebuilt Skia):
   `ground.ts` and `fog.ts` take a canvas maker (MakeCanvas), so the tests read pixels back.
+- **Lying labels (web-lying-labels).** `ground_layers()` also gives `lying`, `[col, row, key, side]` per fighter
+  lying down (`layers.lying_cells()`: the prone, which counts the down and the unconscious, the asleep, and the bodies
+  `draw.bodies()` draws unless a fighter stands on one), and `living` entries carry the fighter id as a third element:
+  the client needs it to find a fighter who stood up. The key is the fighter id, never the cell, so a lying fighter
+  moved (a drag, a push) doesn't fall again, and a fighter dying while down (prone, then a body, maybe on another
+  cell) keeps their angle. The side is worked out on the server, not stored: `layers.remember_sides()` keeps
+  `{fighter id: side}` on the fight board (`Board.sides`) and on the replay viewer (`Replay.sides`, cleared by
+  a jump of more than one entry); a fighter lying with no side yet who wasn't lying before the change shown
+  (`Session.last_change()`, the state before the newest entry that isn't bookkeeping) falls away from that entry's
+  command actor, and everyone else on 1. A resumed fight, whose earlier states aren't in memory, lays everyone on 1.
+  `lying` is held back during a motion with `ground` (`HELD_LAYERS` in `host.py`), so a fighter tips over after the
+  blow. On the client, `lying.ts`'s `Lying` turns keys: one the node drew standing in its cells (in `living`, inside
+  the grid) tips over in TIP_S (an accelerating swing OVERSHOOT past the rest, then a settle back), one leaving
+  `lying` for `living` in view turns back upright and is forgotten, and anything else (the first draw, a pan, a
+  level) is at rest at once; `living` holds the fighters of the level's rows whatever their column, so the in-grid
+  check is what keeps a fighter who fell off-screen from falling again when panned to. MapCanvas's `tilts`
+  (`"col,row"` to radians) turn a non-FLOOR glyph about the cell's centre, clipped to the cell; the map repaints every
+  display frame while `Lying.moving()`. The terminal and a session without `layers` draw lying fighters as before.
 
 ## The host
 

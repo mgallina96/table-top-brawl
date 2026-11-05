@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
-from fights.present.map.draw import FOG_COLOR, MS_PER_S
+from fights.present.map.draw import FOG_COLOR, MS_PER_S, bodies
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -24,6 +24,7 @@ NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` 
 MARK_FIELDS = ("kind", "seed", "at", "dir", "origin")  # what tells marks apart (fresh_flags())
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
 FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
+RIGHT, LEFT = 1, -1  # the side a lying fighter's label falls to (web-lying-labels): clockwise, anticlockwise
 
 
 def ground_layers(
@@ -37,13 +38,15 @@ def ground_layers(
     ruler: Sequence[int] = (0, 0),
     anim: Sequence[Frame] = (),
     before: Iterable[Mapping] | None = None,
+    sides: Mapping[str, int] | None = None,
 ) -> dict:
-    """The `kit.Map` fields of the ground layers: `ground`, `raised`, `living`, `fog`, `mark_style`, `effects`.
+    """The `kit.Map` fields of the ground layers: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`.
 
     `marks`: a state's marks (engine cells, the newest last); `window`: the cells drawn (None: the whole map, its
     first level's rows when it has levels); `ruler`: the characters and lines the rulers take before the first cell;
     `anim`: the motion playing (its frames' fiery areas become `effects`, fire_effects()); `before`: the marks before
-    the change shown (a mark beyond them is `fresh`, 1, and the client animates it; None: none is, fresh_flags()).
+    the change shown (a mark beyond them is `fresh`, 1, and the client animates it; None: none is, fresh_flags());
+    `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -82,10 +85,15 @@ def ground_layers(
         for x in range(win_x, win_x + cols)
         if (x, y) in grid["cells"] and R.blocking(grid, (x, y))
     )
+    chars = tuple(chars)
     living = tuple(
-        (p[0] + dx0, p[1] + dy0)
+        (p[0] + dx0, p[1] + dy0, R.fid(c))
         for c in chars
         if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
+    )
+    sides = sides or {}
+    lying = tuple(
+        (x + dx0, y + dy0, f, sides.get(f, RIGHT)) for f, (x, y) in lying_cells(grid, chars).items() if near((x, y))
     )
     look = marks_of(load_tileset(tileset))
     return {
@@ -93,9 +101,77 @@ def ground_layers(
         "ground": tuple(ground),
         "raised": raised,
         "living": living,
+        "lying": lying,
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {"opacity": look["opacity"], "blood": look["blood"], "scorch": look["scorch"]},
     }
+
+
+def lying_cells(grid: dict, chars: Iterable[dict]) -> dict[str, tuple[int, int]]:
+    """{fighter id: label cell} of the fighters lying down (web-lying-labels), in engine cells.
+
+    The prone (R.has(), which counts the down and the unconscious) and the asleep on the grid, at their position (a
+    big fighter's top-left cell); the dead whose body bodies() draws, at their `died_at`, unless a fighter on the
+    grid stands on it (their label or footprint is what is drawn there).
+    """
+    chars = tuple(chars)
+    out: dict[str, tuple[int, int]] = {}
+    taken = set()
+    for c in chars:
+        if R.on_grid(c) and (p := R.position(c)) is not None:
+            taken.update(R.cells_of(c))
+            if R.has(c, "prone") or R.st(c).get("asleep"):
+                out[R.fid(c)] = p
+    for cell, c in bodies(grid, chars).items():
+        if cell not in taken:
+            out[R.fid(c)] = (cell[0], cell[1])
+    return out
+
+
+def is_lying(c: dict) -> bool:
+    """`c` lies down: prone (down and unconscious count), asleep, or dead with a `died_at` cell."""
+    if R.dead(c):
+        return bool(R.st(c).get("died_at"))
+    return R.position(c) is not None and (R.has(c, "prone") or bool(R.st(c).get("asleep")))
+
+
+def remember_sides(
+    sides: Mapping[str, int], chars: Iterable[dict], before: Callable[[], Iterable[dict] | None], actor: str | None
+) -> dict[str, int]:
+    """The side each fighter lying in `chars` falls to (web-lying-labels): `sides` kept, the new ones worked out.
+
+    `sides`: the sides remembered so far (a fighter no longer lying is dropped); `before`: the fighters before the
+    change shown (called only when a fighter lies with no side yet; None: not known, as a resumed fight's); `actor`:
+    that change's actor (None: no turn). A fighter lying now who didn't before falls away from the actor: the sign of
+    their column minus the actor's; RIGHT when that is 0, with no actor, when they are the actor, or when `before`
+    isn't known (they were lying already when the screen opened).
+    """
+    chars = tuple(chars)
+    now = {R.fid(c): c for c in chars if is_lying(c)}
+    out = {f: sides[f] for f in now if f in sides}
+    new = [f for f in now if f not in out]
+    if not new:
+        return out
+    was = before()
+    was_lying = {R.fid(c) for c in was if is_lying(c)} if was is not None else None
+    by_id = {R.fid(c): c for c in chars}
+    ax = _column(by_id.get(actor)) if actor is not None else None
+    for f in new:
+        side = RIGHT
+        if was_lying is not None and f not in was_lying and ax is not None and actor != f:
+            fx = _column(now[f])
+            if fx is not None and fx != ax:
+                side = RIGHT if fx > ax else LEFT
+        out[f] = side
+    return out
+
+
+def _column(c: dict | None) -> int | None:
+    """The column of `c`'s label cell: their position's, a body's `died_at`; None: neither."""
+    if c is None:
+        return None
+    p = R.position(c) or R.st(c).get("died_at")
+    return int(p[0]) if p else None
 
 
 def _mark_key(m: Mapping) -> tuple:
