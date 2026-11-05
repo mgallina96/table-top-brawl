@@ -370,6 +370,7 @@ class Board:
             before=self.fight.session.marks_before(),
             sides=self.lying_sides(chars),
             paths=() if view.playing else self.previews().paths(),
+            look=(self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset)),
         )
 
     def lying_sides(self, chars: list) -> dict[str, int]:
