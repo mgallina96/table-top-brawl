@@ -1,0 +1,28 @@
+{
+  "name": "Discount brawl",
+  "map": "8bee649b-61ad-46f4-98e3-576a92efa81d.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "woman", "at": [2, 2], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [3, 1], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [4, 2], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [5, 1], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [6, 2], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [19, 2], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [20, 1], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [21, 2], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [22, 1], "side": "customers", "attitude": "aggressive"},
+    {"creature": "woman", "at": [23, 2], "side": "customers", "attitude": "aggressive"}
+  ],
+  "objects": [
+    {"name": "pistol", "at": [10, 11]}
+  ],
+  "slots": [
+    {"label": "Slot 1", "at": [12, 12], "side": "party"},
+    {"label": "Slot 2", "at": [13, 12], "side": "party"}
+  ],
+  "objectives": [
+    {"type": "last_side", "side": "customers"},
+    {"type": "last_side", "side": "party"}
+  ]
+}

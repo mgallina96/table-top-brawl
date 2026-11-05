@@ -1,0 +1,38 @@
+{
+  "name": "Dragon's brawl",
+  "briefing": "The tunnel opens on a cavern lit red by the lava. On a slope of gold at the far end something the size of a barn lifts its head.",
+  "map": "6aca36c3-cc95-4636-9f8b-3568591fd236.json",
+  "tags": [],
+  "fighters": [
+    {"id": "dragon", "creature": "dragon", "at": [28, 3], "side": "lair", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [11, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [12, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [13, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [14, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [15, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [16, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [17, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [18, 1], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [11, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [10, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [12, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [13, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [14, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [15, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"},
+    {"creature": "woman", "at": [16, 2], "side": "mob", "lethality": "dead", "attitude": "aggressive"}
+  ],
+  "objects": [
+    {"name": "greatsword", "at": [5, 8]},
+    {"name": "hunting bow", "at": [7, 17]},
+    {"name": "field dressing", "at": [12, 18]},
+    {"name": "water bucket", "at": [9, 13]}
+  ],
+  "slots": [
+    {"label": "Lead", "side": "lair", "zone": [9, 19, 10, 22]}
+  ],
+  "objectives": [
+    {"type": "defeat", "side": "mob", "who": ["dragon"], "text": "the dragon lies still on its gold"},
+    {"type": "last_side", "side": "lair", "text": "the lair keeps their bones"}
+  ],
+  "waves": []
+}
