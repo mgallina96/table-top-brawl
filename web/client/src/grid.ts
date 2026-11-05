@@ -159,12 +159,13 @@ export interface Metrics {
 export interface GroundImages {
   under: CanvasImageSource; // the marks, between the floor glyphs and the others
   over: CanvasImageSource | null; // the glow, the sparks and the sheen, added over everything
+  paths?: CanvasImageSource | null; // the move previews' lines (paths.ts, web-path-lines), laid over all of it
 }
 
 /** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
  *
  * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); any other glyph;
- * its slice of the marks' light. Without `ground`, its background then its glyph. A cell in `tilts` (web-lying-labels:
+ * its slice of the marks' light; its slice of the paths' lines. Without `ground`, its background then its glyph. A cell in `tilts` (web-lying-labels:
  * "col,row" to an angle in radians, clockwise) has its other glyph, a lying fighter's label, turned about the cell's
  * centre and kept inside the cell. */
 export class MapCanvas {
@@ -257,6 +258,7 @@ export class MapCanvas {
       slice(ground.over);
       this.ctx.globalCompositeOperation = "source-over";
     }
+    if (ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
   }
 
   /** drawGlyph() turned by `tilt` radians about the box's centre and clipped to it (0: as it is). */

@@ -5,7 +5,8 @@
   // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
   // canvas over the map's (fog.ts), both on the client's own clock. A motion's fire effects (web-fire-areas) burn on
   // the effects canvas between the two (fire.ts). Its `lying` fighters' labels are drawn on their side, tipping over
-  // and getting up on the client's clock too (lying.ts, web-lying-labels).
+  // and getting up on the client's clock too (lying.ts, web-lying-labels). Its `paths`, the move previews, are lines
+  // over everything, drawn again when they change (paths.ts, web-path-lines).
   import { untrack } from "svelte";
   import { modifiers } from "../input";
   import { CellGrid, MapCanvas } from "../grid";
@@ -13,6 +14,7 @@
   import { FireLayer, type FireEffect } from "../fire";
   import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
+  import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { metrics, send } from "../net";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
@@ -54,6 +56,8 @@
   const lyingList = $derived((n.lying as LyingEntry[] | undefined) ?? []);
   const fogData = $derived((n.fog as FogData | null | undefined) ?? null);
   const markStyle = $derived((n.mark_style as MarkStyle | undefined) ?? { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" });
+  const pathList = $derived((n.paths as PathEntry[] | undefined) ?? []);
+  const pathColours = $derived((n.mark_style as { paths?: PathColours } | undefined)?.paths);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -69,6 +73,7 @@
   const lying = new Lying();
   let under: HTMLCanvasElement | null = null;
   let over: HTMLCanvasElement | null = null;
+  let lines: HTMLCanvasElement | null = null;
   let ticking = false;
   let gone = false;
   const make: MakeCanvas = (w, h) => {
@@ -78,19 +83,20 @@
     return c;
   };
 
-  /** The marks' images for the canvas's cells at `now` (none without `ground`). */
+  /** The marks' and the paths' images for the canvas's cells at `now` (none without `ground`). */
   function compose(now: number): void {
     if (!canvas) return;
     const [w, h] = canvas.size;
     // a canvas not sized yet (its box not measured): no slices, a 0 x 0 image in drawImage() throws and the effect
     // that threw leaves the map blank
-    if (!layered || ground.empty || !w || !h) {
+    if (!layered || (ground.empty && !pathList.length) || !w || !h) {
       canvas.ground = null;
       return;
     }
-    if (!under || !over || under.width !== w || under.height !== h) [under, over] = [make(w, h), make(w, h)];
+    if (!under || !over || !lines || under.width !== w || under.height !== h) [under, over, lines] = [make(w, h), make(w, h), make(w, h)];
     const lit = ground.compose(under, over, canvas.place(), raised, (c, r) => canvas!.cellRect(c, r), now, make);
-    canvas.ground = { under, over: lit ? over : null };
+    const lined = drawPaths(lines, canvas.place(), pathList, pathColours);
+    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null };
   }
 
   /** The lying labels' angles at `now` on the canvas (none without `ground`). */
@@ -261,6 +267,12 @@
       repaint();
       animate();
     });
+  });
+
+  // the move previews: drawn again when they change (no clock of their own)
+  $effect(() => {
+    void [pathList, pathColours, layered];
+    untrack(repaint);
   });
 
   // the fog: its density and colour, the fighters it thins round
