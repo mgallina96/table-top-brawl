@@ -21,7 +21,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.present.fight.keys import MAP
 from fights.present.map.describe import describe_cell
-from fights.present.map.layers import ground_layers
+from fights.present.map.layers import ground_layers, remember_sides
 from fights.present.fight.text import is_self
 from fights.present.map.draw import (
     OVERLAYS,
@@ -72,6 +72,7 @@ class Board:
         """Set up the map pane's logic for `fight` (the app holds the fight and the selection)."""
         self.fight = fight
         self.dest_only = False  # shade_cells_for_dest(): the free move's reach, not an aim
+        self.sides: dict[str, int] = {}  # web-lying-labels: {fighter id: the side they fell to}, while they lie
 
     def setup_view(self) -> None:
         """The map pane on the fight's map, its window whole (fit_window() sizes it), its hooks wired."""
@@ -363,7 +364,18 @@ class Board:
             ruler=view.ruler,
             anim=view.anim if view.playing else (),
             before=self.fight.session.marks_before(),
+            sides=self.lying_sides(chars),
         )
+
+    def lying_sides(self, chars: list) -> dict[str, int]:
+        """The side each lying fighter falls to (layers.remember_sides()), kept for as long as the screen shows.
+
+        The change shown is the session's last (Session.last_change()): its actor the command's, when it played one.
+        """
+        before, entry = self.fight.session.last_change()
+        actor = (entry or {}).get("command", {}).get("actor")
+        self.sides = remember_sides(self.sides, chars, lambda: before.scene() if before is not None else None, actor)
+        return self.sides
 
     def map_title(self, view: MapState) -> str:
         """The map pane's title: the map's name, and on a map with levels the level shown ("Loft · the mezzanine")."""
