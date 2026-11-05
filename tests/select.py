@@ -80,6 +80,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/steps/*", BOTH),  # how an action reads: both screens' action forms and details
     ("src/fights/engine/dice.py", frozenset({FIGHT})),  # the fight screen rolls initiative and every turn
     ("src/fights/engine/objectives.py", frozenset({FIGHT})),
+    ("src/fights/engine/marks.py", frozenset({FIGHT})),  # the ground marks the session writes, the map draws
     # the test files whose tests carry tui_fight (tests/test_select.py checks the list against the markers)
     ("tests/test_fight.py", frozenset({FIGHT})),
     ("tests/test_fight_adapter.py", frozenset({FIGHT})),  # the fight's screens under the adapter

@@ -6,6 +6,7 @@ Every test but the adapter's runs a `MapFixture` (tests/map_fixture.py) in the h
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -14,11 +15,14 @@ import textwrap
 import pytest
 
 from fights import fight as F
+from fights.engine import dice as D
 from fights.present import events as EV
 from fights.present import map as PM
 from fights.present.map import draw as MD
+from fights.present.map import state as MS
 from fights.ui import mapview as MV
 from fights.web import replay as RP
+from fight_harness import fight_app, run_fight, start
 from map_fixture import MapApp, MapFixture, fixture_map
 from present import Harness
 from web_fight import dogs_fight
@@ -318,3 +322,51 @@ def test_a_map_in_textual(alley):
             assert view.shown is not None and view.shown.text.plain == p.detail(None).plain
 
     asyncio.run(go())
+
+
+# =========================================================================== the fog's drift (map-effects)
+
+
+def _fight_on(tmp_path, make_char, **map_extra):
+    """A fight of A and B on a small room (with `map_extra`: its fog), on the harness, not started yet."""
+    room = tmp_path / "foggy.json"
+    rows = ["#########", "#.......#", "#.......#", "#.......#", "#########"]
+    legend = {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}
+    room.write_text(json.dumps({"name": "Yard", "rows": rows, "legend": legend, **map_extra}), encoding="utf-8")
+    app = fight_app([make_char("A"), make_char("B")], "", None, map_path=str(room))
+    app.dice = D.Scripted({"initiative:A": 1, "initiative:B": 1})
+    return app
+
+
+def _fog_timers(app) -> list:
+    return [t for t in app.harness.timers if t.name.endswith(f":{MS.FOG}")]
+
+
+def test_one_step_of_the_fog(tmp_path, make_char):
+    """Scenario "One step": a fight on a foggy map, its timers stepped by one second: the phase is 0.4, the pane
+    redrawn."""
+    app = _fight_on(tmp_path, make_char, fog={"density": 0.6})
+
+    async def test(app, pilot):
+        await start(app, pilot)
+        view = app.part("map")
+        before = list(view.text.spans)
+        assert view.fog_phase == 0 and len(_fog_timers(app)) == 1
+        pilot.harness.advance(MS.FOG_TICK_S)
+        assert view.fog_phase == pytest.approx(MS.FOG_STEP) == pytest.approx(0.4)
+        assert list(view.text.spans) != before  # drawn again, the fog moved
+        assert len(_fog_timers(app)) == 1  # and the clock goes on
+
+    run_fight(app, test)
+
+
+def test_no_fog_no_timer(tmp_path, make_char):
+    """Scenario "No fog, no timer": a fight on a map without fog starts no fog timer."""
+    app = _fight_on(tmp_path, make_char)
+
+    async def test(app, pilot):
+        await start(app, pilot)
+        assert _fog_timers(app) == []
+        assert app.part("map").fog_phase == 0
+
+    run_fight(app, test)

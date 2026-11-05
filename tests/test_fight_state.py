@@ -392,6 +392,23 @@ class TestTurns:
         assert session.state.turns is None and session.state.scenario is None
         assert "turns" not in state_of(tmp_path / "x") and "scenario" not in state_of(tmp_path / "x")
 
+    def test_marks_are_kept(self, tmp_path):
+        """Scenario "Marks are kept": B dies on 7,7, the session is opened again: fight.state's marks end with B's
+        pool, and the reopened state holds the same marks."""
+        session = R.open_fight(tmp_path / "x")
+        a = session.join(R.load(str(write_sheet(tmp_path, "a", lethality="dead"))))
+        b = session.join(R.load(str(write_sheet(tmp_path, "b"))))
+        session.place(a, (6, 7))
+        session.place(b, (7, 7))
+        session.set_status(b, {**session.fighter("b").status, "hp": 1})
+        killer = action(damage="3d6")
+        session.act(R.Command(actor=a, action=killer, target=b, others=()), ScriptedDice({"attack": 7, "defense": 6, "damage": 18}, otherwise=1))
+        data = state_of(tmp_path / "x")
+        assert data["marks"][-1]["at"] == [7, 7] and data["marks"][-1]["kind"] == "pool"
+        again = R.open_fight(tmp_path / "x", sheets=[session.fighter("a")["_path"], session.fighter("b")["_path"]])
+        assert again.state.marks == session.state.marks
+        assert again.state == session.state
+
     def test_a_replay_with_turn_and_say_entries_equals_the_state(self, tmp_path):
         session, (a, b) = fight_of(tmp_path, "a", "b")
         session.set_range(a, b, "striking")

@@ -44,6 +44,13 @@ Reasons, invariants, pitfalls and recipes for the rules. Behaviour is in the spe
 - Opening a folder whose `fight.state` is behind the log catches up. Refused runs (a bad sheet set) write nothing.
 - `read_state()` migrates older records in memory and an older record keeps its command log; `fights-uuid-names`
   rewrites ids in the fight files as text so layout survives.
+- **Ground marks are the session's, not the rules'.** `marks.stain()` runs in `session.stained()`, which both the
+  play path (`Session._play()`, `Session.upkeep()`) and the `act` / `upkeep` operations of `OPS` call, so a replay,
+  an undo (a replay from the opening) and a fork rebuild the same marks: a mark made anywhere else would be lost or
+  doubled on replay. `resolve()` never writes them, so the AI's playouts don't carry display data and the frozen
+  snapshots never see them; `ai_view()` strips them besides. `Scene.freeze()` copies the origin's marks through, like
+  `turns`. A map change (`_moved()`) and a reset clear them: their cells mean nothing on another map. The record's
+  shape (`at`, `kind`, `seed`, `dir`, `origin`) is read by the web's drawing too, so change it with both.
 
 ## Dice
 

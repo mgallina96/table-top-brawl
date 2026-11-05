@@ -278,6 +278,7 @@ class Scene:
             hide_unrevealed=origin.hide_unrevealed,
             turns=origin.turns,
             scenario=origin.scenario,
+            marks=origin.marks,
         )
 
 
@@ -359,7 +360,8 @@ class FightState:
     `sides` the fight's override of each fighter's side, `env` the scene tags and `hide_unrevealed` the AI's view
     (unrevealed hidden cells don't fire). `defs` is what it is played with (`Defs`). `turns` and
     `scenario` (the fight screen's `ScenarioState.to_json()`, the round included) are carried for the screen and
-    never read by the rules; None outside it.
+    never read by the rules; None outside it. `marks` is the ground's marks (blood, scorch: marks.py), the newest last,
+    written by the session after a turn and never read by the rules either (the AI's view carries none).
     """
 
     defs: Defs
@@ -373,6 +375,7 @@ class FightState:
     hide_unrevealed: bool = False
     turns: Turns | None = None
     scenario: Mapping | None = None
+    marks: tuple[dict, ...] = ()
 
     def _fields(self) -> tuple:
         return (
@@ -386,6 +389,7 @@ class FightState:
             self.hide_unrevealed,
             self.turns,
             self.scenario,
+            self.marks,
         )
 
     def __eq__(self, other: object) -> bool:
@@ -412,6 +416,7 @@ class FightState:
             self.hide_unrevealed,
             self.turns,
             copy.deepcopy(self.scenario),
+            copy.deepcopy(self.marks),
         )
 
     def ids(self) -> list[str]:
@@ -432,8 +437,10 @@ class FightState:
         return self.replace(fighters={**self.fighters, fid: status})
 
     def ai_view(self) -> FightState:
-        """This state as the AI sees it: unrevealed hidden cells don't fire."""
-        return self if self.hide_unrevealed else self.replace(hide_unrevealed=True)
+        """This state as the AI sees it: unrevealed hidden cells don't fire, and no ground marks."""
+        if self.hide_unrevealed and not self.marks:
+            return self
+        return self.replace(hide_unrevealed=True, marks=())
 
     def _scene(self, ids: Iterable[str] | None, *, copy_it: bool) -> Scene:
         scene = Scene()

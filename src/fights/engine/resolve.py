@@ -1981,6 +1981,7 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         "legend_names": _legend_names(legend),
         "floor_kind": kinds["."],  # what an unrevealed hidden cell looks like (shown_entry())
         "dark": bool(data.get("dark", False)),  # only the legend's lights light it (lit_cells(), in_the_dark())
+        "fog": data.get("fog"),  # drawn over the map, display only: no rule reads it (map-effects)
         "risk": data.get("risk"),  # an overworld map's layers (rest.py reads them; a fight never does)
         "areas": data.get("areas"),
         "encounters": data.get("encounters") or [],

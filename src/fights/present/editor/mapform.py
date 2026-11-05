@@ -26,6 +26,7 @@ from fights.present import events as EV
 from fights.present import keys as KY
 from fights.present import kit as K
 from fights.present import map as PM
+from fights.present.editor import fog as FG
 from fights.present.editor import forms as FM
 from fights.present.editor import layers as LY
 from fights.present.editor import maps as MP
@@ -63,6 +64,8 @@ MAPLINE = {"height": "1"}
 MLABEL = {"width": "8", "color": "$text-muted"}
 MINPUT = {"width": "1fr"}
 MSMALL = {"width": "8", "margin": "0 2 0 0"}
+FOG_CHOICE = {"width": "16"}
+FOG_COLOUR = {"width": "10"}
 STATUS = {"height": "1", "color": "$text-muted"}
 BODY = {"height": "1fr"}
 PAINT_COL = {"width": "1fr", "height": "1fr"}
@@ -130,6 +133,8 @@ FIELD_TIPS = {
     "map-h": f"1-{MP.MAX_SIDE}, applied on Enter: rows are added (floor) or cropped at the bottom",
     "map-dark": "a dark map: only the legend's lights light it (their cells within reach and in sight); a throw or a "
     "shot from 2 or more cells at someone on an unlit cell is harder (+2 to the defense)",
+    "map-fog": FG.DENSITY_TIP,
+    "map-fog-color": FG.COLOUR_TIP,
     "map-encounters": MP.TABLE_HELP,
     "area-name": "the selected area's name",
     "area-table": MP.TABLE_HELP,
@@ -220,6 +225,7 @@ class MapArea:
         if self.glyph not in ([".", *self.legend()]):
             self.glyph = "."
         self.painter.anchor = self.tool = None
+        self.ed.values.pop("map-fog-color", None)
         self.show(doc.data)
         self.ed.sub_title = f"map: {doc.source.rel}"
         self.ed.show_json()
@@ -310,6 +316,7 @@ class MapArea:
                 style={"background": "transparent"},
                 tooltip=FIELD_TIPS["map-dark"],
             ),
+            *self.fog_fields(data),
             classes="mapline",
             style=MAPLINE,
         )
@@ -321,6 +328,34 @@ class MapArea:
             classes="",
             style=FORM_STYLE,
             bindings=FORM_BINDINGS,
+        )
+
+    def fog_fields(self, data: dict) -> tuple[K.Component, ...]:
+        """The map's fog: its density (0: none) and its colour (empty: the default)."""
+        fog = data.get("fog")
+        return (
+            K.Static("fog", style=MLABEL),
+            K.Select(
+                id="map-fog",
+                expanded=self.ed.opened.get("map-fog", False),
+                options=tuple(FG.density_options()),
+                value=FG.density_of(fog),
+                prompt="fog",
+                allow_blank=False,
+                compact=True,
+                parts=FM.CHOICE,
+                style=FOG_CHOICE,
+                tooltip=FIELD_TIPS["map-fog"],
+            ),
+            K.Input(
+                id="map-fog-color",
+                value=self.ed.values.get("map-fog-color", FG.colour_of(fog)),
+                placeholder="#b8c2ca",
+                compact=True,
+                parts=FM.PLACEHOLDER,
+                style=FOG_COLOUR,
+                tooltip=FIELD_TIPS["map-fog-color"],
+            ),
         )
 
     def layer_bar(self) -> K.Row:
@@ -735,7 +770,8 @@ class MapArea:
 
     IDS = frozenset(
         {
-            "map-name", "map-tags", "map-w", "map-h", "map-dark", "map-encounters", "area-name", "area-table",
+            "map-name", "map-tags", "map-w", "map-h", "map-dark", "map-fog", "map-fog-color", "map-encounters",
+            "area-name", "area-table",
             "area-add", "legend-add", PALETTE, PAINTER, "lv-add", "lv-edit", *LEGEND_TIPS,
             *(f"layer-{x}" for x in LY.LAYERS), "lg-more",
         }
@@ -753,6 +789,8 @@ class MapArea:
         if cid in ("map-name", "map-tags"):
             self.ed.values.pop(cid, None)
             self.field_changed(cid, value)
+        elif cid in ("map-fog", "map-fog-color"):
+            self.fog_changed(cid, value)
         elif cid == "area-name":
             self.area_name_changed(value)
         elif cid.startswith("lg-"):
@@ -1126,6 +1164,24 @@ class MapArea:
         else:
             doc.data.pop("dark", None)
         self.after_edit()
+
+    def fog_changed(self, cid: str, value: object) -> None:
+        """The fog's density or colour: `"fog": {"density": d, "color": c}`, no key at 0 (one undo step a change)."""
+        doc = self.doc
+        if doc is None:
+            return
+        old = doc.data.get("fog")
+        density = value if cid == "map-fog" else FG.density_of(old)
+        colour = value if cid == "map-fog-color" else self.ed.values.get("map-fog-color", FG.colour_of(old))
+        new = FG.fog_record(density, colour)
+        if new == old:
+            return
+        doc.snapshot()
+        if new is None:
+            doc.data.pop("fog", None)
+        else:
+            doc.data["fog"] = new
+        self.after_edit(rows=False)
 
     def apply_size(self) -> None:
         """Width / height on Enter: grow with floor on the right and at the bottom, crop there (asking first)."""
