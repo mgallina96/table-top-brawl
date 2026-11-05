@@ -301,7 +301,9 @@ def test_back_is_not_animated(data, loop):
     win = s.presenter.maps[MAP].window
     a = R.position(by_name(data.states[3].scene(), "Aida Grassi"))
     b = R.position(by_name(data.states[4].scene(), "Aida Grassi"))
-    assert {win.from_cell(a), win.from_cell(b)} <= {(x, y) for op in ops_of(patch, MAP) for x, y, *_ in op.get("cells", ())}
+    assert {win.from_cell(a), win.from_cell(b)} <= {
+        (x, y) for op in ops_of(patch, MAP) for x, y, *_ in op.get("cells", ())
+    }
 
 
 # =========================================================================== the browser
@@ -339,8 +341,10 @@ def test_the_map_in_the_browser(chromium, data, loop):
         page.keyboard.press("ArrowRight")
         page.wait_for_function("document.querySelector('[data-id=map]').textContent.includes('go to')")
         box = page.locator(f"canvas[data-map={MAP}]").bounding_box()
-        cw, lh = page.evaluate("[parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')),"
-                               " parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--line'))]")
+        cw, lh = page.evaluate(
+            "[parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell')),"
+            " parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--line'))]"
+        )
         page.mouse.move(box["x"] + (aida[0] + 1) * cw, box["y"] + (aida[1] + 0.5) * lh)
         page.wait_for_selector(".tooltip", timeout=15000)
         assert "Aida Grassi" in page.inner_text(".tooltip")
@@ -350,6 +354,7 @@ def test_the_map_in_the_browser(chromium, data, loop):
         page.keyboard.press("ArrowRight")
         page.wait_for_function("window.__fights.frames.length >= 1", timeout=15000)
         page.wait_for_function("document.querySelector('.k-header').textContent.includes('entry 4 of 4')")
+
 
 # =========================================================================== ground layers (web-ground-layers)
 
@@ -487,6 +492,63 @@ def test_the_replay_map_carries_its_ground(data, loop):
     assert isinstance(n["ground"], list) and "raised" in n and "mark_style" in n
     s.set_layers(on=False)
     assert "ground" not in node(s.resend(), MAP)
+
+
+PIXELS_JS = """([x0, y0, x1, y1]) => {
+  const c = document.querySelector('canvas[data-map=map]');
+  const k = c.width / c.getBoundingClientRect().width;  // device pixels a CSS pixel
+  const [l, t] = [Math.round(x0 * k), Math.round(y0 * k)];
+  return Array.from(c.getContext('2d').getImageData(l, t, Math.round(x1 * k) - l, Math.round(y1 * k) - t).data);
+}"""
+
+
+@pytest.mark.web
+def test_a_walk_on_pools_in_chromium(chromium, tmp_path):
+    """Scenarios "Marks at the first draw" and "Drawn again after a motion", in Chromium: a fight whose state has pools
+    round the actor is drawn at once (a canvas not sized yet doesn't throw on the marks), and after a walk the map
+    drawn again from its node's cells (the box resized) shows what the frames left, not the cells before the walk."""
+    import test_web_fight as WF
+    from fights.web import server as SV
+    from web_browser import serving
+
+    made = layered_fight(tmp_path, "--callouts", "off", "--place", "Zoie Ross=6,6", "--place", "Aida Grassi=9,6")
+    fp = made.presenter
+    pools = [
+        {"at": (6 + dx, 6 + dy), "kind": "pool", "seed": 5 + 7 * dx + dy} for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+    ]
+    fp.session.state = fp.session.state.replace(marks=tuple(pools))
+    server = SV.Server(lambda: made.program)
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        errors: list = []
+        page.on("pageerror", lambda e: errors.append(e))
+        page.goto(url + "?cols=160&rows=45")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        s = next(iter(server.sessions.by_id.values()))
+        fp = s.presenter
+        m = fp.maps["map"]
+        cw, lh = WF.cell_size(page)
+
+        def box(cell: tuple[int, int]) -> list[float]:  # a window cell's box on the canvas, in CSS pixels
+            x, y = m.pad[0] + m.ruler[0] + 2 * cell[0], m.pad[1] + m.ruler[1] + cell[1]
+            return [x * cw, y * lh, (x + 2) * cw, (y + 1) * lh]
+
+        page.wait_for_function("document.querySelector('canvas[data-map=map]').width > 0", timeout=15000)
+        page.wait_for_timeout(300)
+        assert not errors
+        fp.dest = (6, 9)
+        fp.actions.rebuild_actions()
+        page.keyboard.press("x")
+        WF.poll(page, lambda: R.position(fp.chars[0]) == (6, 9) or R.position(fp.chars[1]) == (6, 9))
+        page.wait_for_function("window.__fights.frames.length >= 3", timeout=15000)
+        WF.poll(page, lambda: not m.playing)
+        page.wait_for_timeout(500)
+        whole = box((0, 0))[:2] + box((12, m.window.rows - 1))[2:]
+        drawn = page.evaluate(PIXELS_JS, whole)
+        page.evaluate("document.querySelector('canvas[data-map=map]').parentElement.style.width = 'calc(100% - 30px)'")
+        page.wait_for_timeout(500)
+        assert page.evaluate(PIXELS_JS, whole) == drawn
+        assert not errors
 
 
 @pytest.mark.web

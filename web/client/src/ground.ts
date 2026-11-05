@@ -436,7 +436,7 @@ export class Ground {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, w, h);
     }
-    if (this.empty) return false;
+    if (this.empty || !w || !h) return false; // a canvas not sized yet: drawImage() of a 0 x 0 scratch throws
     if (!this.scratch || this.scratch.width !== w || this.scratch.height !== h) this.scratch = make(w, h);
     const sc = this.scratch.getContext("2d")!;
     const age = (p: Placed) => (now - p.born) / 1000;
