@@ -201,6 +201,56 @@ class TestSources:
         assert fight.state.marks == before == ()
 
 
+# =========================================================================== a sheet's own blood colour
+
+GREEN = "#0d5a0d"
+
+
+class TestOwnBlood:
+    def test_their_own_blood(self, make_char, fight, open_room):
+        """Scenario "Their own blood": B's sheet has blood #0d5a0d; A crits B: the spray carries "blood": "#0d5a0d"."""
+        a, b = make_char("A"), make_char("B", blood=GREEN)
+        put(fight, open_room, (a, (3, 5)), (b, (4, 5)))
+        fight.act(R.Command(actor=a, action=action(**STRIKE), target=b, others=()), ScriptedDice(CRIT, otherwise=1))
+        assert [m.get("blood") for m in fight.state.marks if m["kind"] == "spray"] == [GREEN]
+
+    def test_every_blood_mark_and_no_scorch(self, make_char, fight, open_room):
+        """A green bleeder's drips and pool carry their colour; another fighter's marks and the scorch carry none."""
+        a = make_char("A", current={"conditions": {"bleeding": [3], "burning": 3}}, lethality="dead", blood=GREEN)
+        b = make_char("B", current={"hp": 1})
+        put(fight, open_room, (a, (2, 7)), (b, (7, 7)))
+        fight.act(walk(a, (6, 7)), ScriptedDice(otherwise=1))
+        fight.act(R.Command(actor=a, action=action(**KILLER), target=b, others=()), ScriptedDice(KILL, otherwise=1))
+        by_kind = {}
+        for m in fight.state.marks:
+            by_kind.setdefault(m["kind"], set()).add(m.get("blood"))
+        assert by_kind["drip"] == {GREEN}
+        assert by_kind["singe"] == {None}
+        assert by_kind["pool"] == {None}  # B's: no colour of their own
+
+    def test_kept_in_the_record(self, make_char, fight, open_room):
+        """The colour survives fight.state: written by record(), read back by from_record()."""
+        a = make_char("A", current=BLEEDING, blood=GREEN)
+        put(fight, open_room, (a, (2, 2)))
+        fight.act(walk(a, (4, 2)), ScriptedDice(otherwise=1))
+        recs = MK.record(fight.state.marks, open_room)
+        assert {r.get("blood") for r in recs} == {GREEN}
+        assert MK.from_record(json.loads(json.dumps(recs)), open_room) == fight.state.marks
+
+    def test_a_bad_colour(self, make_char):
+        """Scenario "A bad colour": a sheet with blood "green" is refused, naming blood."""
+        from fights.engine import schema as S
+
+        sheet = {"name": "X", "stats": dict.fromkeys(R.STATS, 5), "actions": [], "starting_status": {}, "blood": "green"}
+        with pytest.raises(Exception, match="blood"):
+            S.LoadSheet.model_validate(sheet)
+
+    def test_a_creature_passes_it_on(self):
+        """A creature template's blood goes onto every sheet spawned from it."""
+        tpl = {"id": "slime", "name": "Slime", "stats": dict.fromkeys(R.STATS, 5), "blood": GREEN}
+        assert R.creature_sheet(tpl, "Slime 1")["blood"] == GREEN
+
+
 # =========================================================================== replay, undo, older fights
 
 

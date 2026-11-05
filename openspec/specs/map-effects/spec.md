@@ -173,6 +173,29 @@ isn't two single-width characters.
 - **WHEN** a tileset sets `"marks": {"opacity": 2}`
 - **THEN** `lint_tileset()` reports it, naming `marks.opacity`
 
+### Requirement: A fighter's own blood colour
+
+A fighter sheet and a creature template SHALL be able to set `blood`, a colour `#rrggbb`: the colour of the blood
+they leave, in the place of the tileset's `marks.blood` (left out: the tileset's). A creature's SHALL go onto every
+sheet spawned from it. A `drip`, `blood`, `spray` or `pool` mark of a fighter whose sheet sets it SHALL carry
+`"blood": colour`, kept in `fight.state`; a scorch or a singe never carries one. The drawing SHALL tint a mark that
+carries one with it, and draw its glyph in that colour made brighter (black oil stays black, green blood green). The schema SHALL refuse a `blood` that isn't `#rrggbb`. It is only drawn: no rule reads it.
+
+#### Scenario: Their own blood
+
+- **WHEN** B's sheet sets `"blood": "#0d5a0d"` and A crits B
+- **THEN** the spray carries `"blood": "#0d5a0d"`
+
+#### Scenario: Their own colour
+
+- **WHEN** a cell's newest mark is a `blood` mark carrying `"blood": "#0d5a0d"`
+- **THEN** its background is the floor's mixed toward #0d5a0d (not the tileset's blood) by 0.55 × the opacity
+
+#### Scenario: A bad colour
+
+- **WHEN** a sheet sets `"blood": "green"`
+- **THEN** the schema refuses it, naming `blood`
+
 ### Requirement: Fog on maps and scenarios
 
 The system SHALL accept `fog` on a map and on a scenario: `{"density": d, "color": "#rrggbb"}`, where `density` is

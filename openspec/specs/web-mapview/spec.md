@@ -232,8 +232,10 @@ The client SHALL send `layers: 1` in its `hello`, and the server SHALL keep it o
 - **The node's fields:** a detail-view `Map` node SHALL carry, in its own cell grid (the window's first cell at 0,0,
   the offset aside):
   - `ground`: the marks in the window and one cell round it, each `[col, row, kind, seed, dx, dy, ocol, orow,
-    fresh]`, newest last. `fresh` SHALL be 1 for a mark the state change shown made (the fight's last change, its
-    `say` and `turn` entries aside; the replay viewer's last step) and 0 for every other;
+    fresh, blood]`, newest last. `fresh` SHALL be 1 for a mark the state change shown made (the fight's last change,
+    its `say` and `turn` entries aside; the replay viewer's last step) and 0 for every other; `blood` SHALL be the
+    mark's own colour (`map-effects`: the bleeder's sheet's) or "" for none, and the client SHALL draw a mark that
+    has one with it in the place of `mark_style.blood`;
   - `raised`: the window's blocking cells;
   - `living`: the cells of the living fighters on the shown level;
   - `fog`: `{density, color}` or null;
@@ -251,8 +253,14 @@ A session without `layers` SHALL get none of these fields, and its cells SHALL h
 
 - **WHEN** a session with `layers: 1` shows a fight whose state has a `drip` at 4,3 with `dir` [1, 0], and the window
   starts at map cell 2,1
-- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0]`, and its cells at column 2, row 2
-  hold no mark's tint
+- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0, ""]`, and its cells at column 2,
+  row 2 hold no mark's tint
+
+#### Scenario: Their own colour on the wire
+
+- **WHEN** that drip carries `"blood": "#0d5a0d"`
+- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0, "#0d5a0d"]`, and the client draws a
+  pool with it greener than red where one without is redder than green
 
 #### Scenario: Fresh marks
 

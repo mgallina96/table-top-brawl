@@ -358,6 +358,11 @@ ATTITUDE_HELP = (
     "when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next "
     "to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight."
 )
+BLOOD_HELP = (
+    "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). "
+    "Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). "
+    "Only drawn: it changes no rule."
+)
 FIXED_HELP = (
     "Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never "
     "moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a "
@@ -452,6 +457,7 @@ SHEET_SECTIONS = [
                 "style plays neutral. Strength ratings ignore it.",
                 R.STYLES,
             ),
+            Field("blood", "text", "blood", BLOOD_HELP),
             Field("notes", "text", "notes", "Free notes for the narrator."),
         ],
     ),
@@ -546,6 +552,7 @@ CREATURE_SECTIONS = [
                 R.SIZES,
             ),
             Field("description", "text", "description", "What it is, for the narrator."),
+            Field("blood", "text", "blood", BLOOD_HELP),
             Field(
                 "willing_to_yield",
                 "flag",

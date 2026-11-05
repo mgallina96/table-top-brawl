@@ -96,6 +96,8 @@ action with the id of a common one replaces it for this character. [Actions](act
 - `creature_type`: `humanoid` (the default), `beast` or `construct`; beasts don't get the hand, object and speech moves.
 - `willing_to_yield`: `false` for someone who never gives up.
 - `fixed`: a fixture that never moves (see [Creatures](creatures.md#traps-and-turrets)).
+- `blood`: the colour of the blood they leave on the floor, `#rrggbb` (green for a monster, `#0a0a0a` for a robot's
+  oil); left out, the tileset's dark red ([The map](map.md#marks-on-the-ground)). Only drawn.
 - `notes`: anything for the narrator.
 
 The full list, with the editor's help for each field, is at the end of this page.
@@ -162,6 +164,7 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | `lethality` | one of: unconscious, down, dead | How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight. |
 | `attitude` | one of: aggressive, defensive, passive, avoiding, follow | How the AI plays them: aggressive = goes after the enemy (the default), defensive = holds its ground and hits back only at someone in reach or who attacked them, passive = never attacks (covers up, steps away, gives up when cornered and hit), avoiding = never attacks and heads for the exit, follow = never attacks and stays next to the nearest aggressive or defensive ally (avoiding without one). The fight screen can change it for one fight. |
 | AI style (`ai_style`) | one of: brawler, grappler, dodger, trickster, tank | How the AI plays them, when it should differ from the style: brawler (more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays neutral. Strength ratings ignore it. |
+| `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
 | `notes` | text | Free notes for the narrator. |
 
 ### Stats

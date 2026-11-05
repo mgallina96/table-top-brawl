@@ -129,7 +129,7 @@ export type ServerMessage =
  * (ground.ts's GroundMark, the newest last, each with its `fresh`), the raised cells, the living fighters' cells, all in the node's own
  * cells, the fog and the tileset's look of the marks. The node's cells then hold neither the marks nor the fog. */
 export interface MapLayers {
-  ground?: [number, number, string, number, number, number, number, number, number][]; // ..., fresh (1/0) last
+  ground?: [number, number, string, number, number, number, number, number, number, string?][]; // ..., fresh (1/0), blood
   raised?: [number, number][];
   living?: [number, number][];
   fog?: { density: number; color: string } | null;

@@ -7,9 +7,10 @@
 // (openspec/changes/archive/2026-11-05-web-ground-layers/prototype.html).
 // prefers-reduced-motion is never read: the user wants the effects whatever the system says.
 
-/** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none) and `fresh`
- * (1: made by the state change shown, 0: older; an old server's eight-element mark counts as fresh). */
-export type GroundMark = [number, number, string, number, number, number, number, number, number];
+/** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none), `fresh`
+ * (1: made by the state change shown, 0: older; an old server's eight-element mark counts as fresh) and `blood` (a
+ * blood mark's own colour, the bleeder's sheet's: lighter fresh, darker dried; "" or missing: the style's). */
+export type GroundMark = [number, number, string, number, number, number, number, number, number, string?];
 /** The tileset's look of the marks: the layers' opacity and the colours the blood and the soot shift toward. */
 export interface MarkStyle {
   opacity: number;
@@ -56,6 +57,10 @@ const BLOOD_BASE: RGB = [0x6a, 0x0d, 0x0d];
 const SCORCH_BASE: RGB = [0x06, 0x04, 0x03];
 const FRESH: RGB = [150, 14, 22];
 const DRIED: RGB = [78, 8, 12];
+// a sheet's own blood: fresh and dried are that colour scaled by these (the prototype's FRESH and DRIED over its base,
+// in brightness), so black oil stays black and green blood green
+const OWN_FRESH = 1.41;
+const OWN_DRIED = 0.74;
 export const DRY_FROM_S = 0.5; // blood starts drying half a second in, dried 7 s later
 export const DRY_S = 7;
 export const POOL_S = 2.4;
@@ -97,10 +102,12 @@ interface Inks {
   soot: RGB;
 }
 
-function inks(style: MarkStyle): Inks {
+/** The inks of `style`; with `own` (a sheet's blood colour) the blood is that colour, lighter fresh, darker dried. */
+function inks(style: MarkStyle, own?: string): Inks {
   const b = rgbOf(style.blood).map((v, i) => v - BLOOD_BASE[i]) as RGB;
   const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
-  const [fresh, dried] = [FRESH, DRIED].map((c) => shifted(c, b));
+  const scaled = (k: number) => rgbOf(own!).map((v) => Math.min(255, Math.round(v * k))) as RGB;
+  const [fresh, dried] = own ? [scaled(OWN_FRESH), scaled(OWN_DRIED)] : [FRESH, DRIED].map((c) => shifted(c, b));
   const dry = (age: number) => clamp01((age - DRY_FROM_S) / DRY_S);
   return {
     blood: (age) => rgb(between(fresh, dried, dry(age))),
@@ -439,11 +446,19 @@ const freshOf = (m: GroundMark) => m[8] !== 0;
 
 /** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch. */
 export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
-  const ink = inks(style);
+  const base = inks(style);
+  const own = new Map<string, Inks>(); // the inks of each sheet's own blood colour
+  const inkOf = (blood?: string) => {
+    if (!blood) return base;
+    let k = own.get(blood);
+    if (!k) own.set(blood, (k = inks(style, blood)));
+    return k;
+  };
   const out: Shape[] = [];
   for (let i = 0; i < ground.length; i++) {
     const m = ground[i];
     const [col, row, kind, seed, dx, dy, ocol, orow] = m;
+    const ink = inkOf(m[9]);
     const r = rng(seed);
     const c: [number, number] = [col + 0.5, row + 0.5];
     const dir: [number, number] = DIRECTED.has(kind) ? [dx, dy] : [0, 0];

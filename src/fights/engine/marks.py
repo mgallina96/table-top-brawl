@@ -5,7 +5,8 @@ The session calls it after every `act` and `upkeep`, on the play path and in its
 undone or forked fight has the same marks. The rules never read them.
 
 A mark is a record `{"at": cell, "kind": k, "seed": n}`, plus `"dir": (dx, dy)` for a `drip` or a `spray` and
-`"origin": cell` for an area's `scorch`. In a state the cells are the engine's (tuples, `R.to_cell()`); in
+`"origin": cell` for an area's `scorch`, and `"blood": "#rrggbb"` for a blood mark of a fighter whose sheet names their
+blood's colour (`blood_of()`; none: the tileset's). In a state the cells are the engine's (tuples, `R.to_cell()`); in
 `fight.state` they are as files write them (`record()`, `from_record()`). The list is in the order the marks were made,
 the newest last.
 """
@@ -45,6 +46,13 @@ def _direction(frm: Sequence[int] | None, to: Sequence[int] | None) -> tuple[int
     if frm is None or to is None:
         return (0, 0)
     return (_sign(to[0] - frm[0]), _sign(to[1] - frm[1]))
+
+
+def blood_of(state: FightState, fid: str | None) -> dict:
+    """The `blood` a mark of `fid`'s blood carries: {"blood": colour} when their sheet names one, else {}."""
+    sheet = state.defs.sheets.get(fid) if fid is not None else None
+    colour = sheet.get("blood") if isinstance(sheet, dict) else None
+    return {"blood": colour} if isinstance(colour, str) and colour else {}
 
 
 def _status(state: FightState, fid: str | None) -> Mapping:
@@ -177,7 +185,10 @@ class _Marks:
         areas = [a for a in self.areas if target in a.caught]
         d = _direction(tuple(areas[0].origin) if areas else self.attacker_cell(), at)
         behind = (at[0] + d[0], at[1] + d[1])
-        self.add("spray", at if R.blocking(self.grid, behind) else behind, dir=d)
+        self.add("spray", at if R.blocking(self.grid, behind) else behind, dir=d, **self.blood(target))
+
+    def blood(self, fid: str) -> dict:
+        return blood_of(self.after, fid) or blood_of(self.before, fid)
 
 
 def _moved(m: _Marks, e: EV.Moved) -> None:
@@ -187,7 +198,7 @@ def _moved(m: _Marks, e: EV.Moved) -> None:
     for step in e.path:
         cell = tuple(step)
         if _bleeding(s):
-            m.add("drip", cell, dir=_direction(prev, cell))
+            m.add("drip", cell, dir=_direction(prev, cell), **m.blood(e.who))
         if _burning(s):
             m.add("singe", cell)
         prev = cell
@@ -196,7 +207,7 @@ def _moved(m: _Marks, e: EV.Moved) -> None:
 def _damaged(m: _Marks, e: EV.Damaged) -> None:
     """Bleeding: blood; burning: a singe; a heavy hit, or a crit's hit that does damage: a spray."""
     if e.cause == "bleeding":
-        m.add("blood", m.where(e.who))
+        m.add("blood", m.where(e.who), **m.blood(e.who))
     elif e.cause == FIRE:
         m.add("singe", m.where(e.who))
     elif e.cause == "hit" and e.amount > 0 and (e.who in m.crits or e.amount * HEAVY_SHARE >= e.max_hp > 0):
@@ -211,7 +222,7 @@ def _attacked(m: _Marks, e: EV.Attacked) -> None:
 
 def _died(m: _Marks, e: EV.Died) -> None:
     died = _status(m.after, e.who).get("died_at")
-    m.add("pool", died if died else m.where(e.who))
+    m.add("pool", died if died else m.where(e.who), **m.blood(e.who))
 
 
 def _area(m: _Marks, e: EV.AreaStruck) -> None:
@@ -301,5 +312,7 @@ def from_record(recs: object, grid: dict) -> tuple[dict, ...]:
             mark["origin"] = R.to_cell(rec["origin"], grid)
         if "dir" in rec:
             mark["dir"] = tuple(rec["dir"])
+        if not isinstance(mark.get("blood", ""), str):
+            del mark["blood"]
         out.append(mark)
     return tuple(out)

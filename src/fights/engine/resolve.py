@@ -687,7 +687,7 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         sheet["size"] = size(tpl)
     if tpl.get("tags"):
         sheet["tags"] = list(tpl["tags"])
-    for key in ("side", "lethality", "attitude"):
+    for key in ("side", "lethality", "attitude", "blood"):
         if tpl.get(key):
             sheet[key] = tpl[key]
     if fixed(tpl):

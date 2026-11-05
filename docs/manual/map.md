@@ -170,7 +170,8 @@ A fight leaves its traces on the floor, and they stay until the fight ends:
   scorches the cell it lands on;
 - a burning fighter singes the cells they walk and the cell they burn on.
 
-A mark tints the cell's floor (dark red for blood, soot black for a scorch) and, on bare floor, shows a faint glyph
+A mark tints the cell's floor (dark red for blood, unless the fighter's sheet gives their blood a colour of its own,
+`blood`: green for a monster, black for a robot's oil; soot black for a scorch) and, on bare floor, shows a faint glyph
 (`, ` `░ ` for blood, `∴ ` at the middle of a burst, `: ` `. ` for scorch). A cell shows its newest mark; a fighter,
 a body, an object, a path or the cursor is drawn over it, and a bleeding or burning fighter keeps their marker. A wall,
 a table or the bar never gets a mark. Marks are only drawn: they change no rule, and undo takes them back with the

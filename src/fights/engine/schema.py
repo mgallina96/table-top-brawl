@@ -1342,6 +1342,7 @@ class CreatureTemplate(Strict):
     attitude: Attitude = None
     fixed: bool = False  # a fixture (a trap, a turret): own actions only, never moves, no grapples (R.fixed())
     pack: Annotated[list, PlainValidator(_pack)] = []  # what each one spawned carries (money, a bandage)
+    blood: LightColour = None  # the colour of the blood they leave on the ground (a sheet's `blood`)
 
     @model_validator(mode="after")
     def _fixed_acts(self) -> Self:
@@ -1405,6 +1406,7 @@ class LoadSheet(BaseModel):
     ai_style: AiStyle = None
     speed: Annotated[int, _at_least(1)] = None
     fixed: bool = False
+    blood: LightColour = None  # the colour of the blood they leave on the ground (map-effects); absent: the tileset's
 
 
 class Sheet(LoadSheet):

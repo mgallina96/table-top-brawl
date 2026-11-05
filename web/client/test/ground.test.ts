@@ -246,3 +246,27 @@ describe("new marks arrive animated", () => {
     for (const source of [groundSource, fogSource, mapSource]) expect(source).not.toContain("matchMedia");
   });
 });
+
+describe("a sheet's own blood colour", () => {
+  /** The summed red and green of a mark's under-image. */
+  function hue(m: GroundMark): [number, number] {
+    const d = data(images([m], 50_000).under);
+    let [r, g] = [0, 0];
+    for (let i = 0; i < d.length; i += 4) [r, g] = [r + d[i], g + d[i + 1]];
+    return [r, g];
+  }
+
+  it("Their own colour: a pool with blood #0d5a0d draws green where the style's is red; a blank one is the style's", () => {
+    const [r, g] = hue([...pool(), "#0d5a0d"]);
+    expect(g).toBeGreaterThan(r);
+    const [r0, g0] = hue(pool());
+    expect(r0).toBeGreaterThan(g0);
+    expect(hue([...pool(), ""])).toEqual([r0, g0]);
+  });
+
+  it("Black oil stays black: a pool with blood #0a0a0a has about as much red as green, and far less than the red's", () => {
+    const [r, g] = hue([...pool(), "#0a0a0a"]);
+    expect(r).toBeLessThan(g * 1.2);
+    expect(r).toBeLessThan(hue(pool())[0] / 4);
+  });
+});

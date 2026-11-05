@@ -748,9 +748,10 @@ class Map(Component):
     A focused map takes its keys first (`fights.present.behave.map_key()`).
 
     `ground` (web-ground-layers: a host that draws the marks and the fog as layers of its own, None otherwise): the
-    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, fresh]` in the text's own
-    cells, the newest last (`fresh` 1: made by the change shown); then `raised` (the blocking cells), `living` (the
-    living fighters' cells), `fog` ({density, color} or None) and `mark_style` ({opacity, blood, scorch}).
+    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow, fresh, blood]` in the
+    text's own cells, the newest last (`fresh` 1: made by the change shown; `blood`: the bleeder's own colour, "":
+    the style's); then `raised` (the blocking cells), `living` (the living fighters' cells), `fog` ({density, color}
+    or None) and `mark_style` ({opacity, blood, scorch}).
     `fights.present.map.layers.ground_layers()` fills them; the text then holds neither the marks nor the fog.
     `effects` (web-fire-areas): while a motion plays, its fiery areas' flames (`{at, kind, origin, cells, aim}`,
     layers.fire_effects()), sent with the motion's `play`.

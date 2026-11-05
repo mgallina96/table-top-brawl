@@ -119,6 +119,19 @@ class TestMarksDrawn:
         assert bg == MD._mix(FLOOR_BG, "#6a0d0d", 0.55 * 0.65)  # noqa: SLF001
 
 
+    def test_their_own_colour(self, tmp_path):
+        """Scenario "Their own colour": a blood mark with "blood": "#0d5a0d" mixes the floor toward it, not #6a0d0d;
+        its glyph's is that colour brighter; a scorch is never tinted by it."""
+        g = room(tmp_path)
+        own = mark((3, 2), "blood", blood="#0d5a0d")
+        text = MD.map_text(g, [], tileset=plain(), ground_marks=[own])
+        _, fg, bg = look(text, g, (3, 2))
+        assert bg == MD._mix(FLOOR_BG, "#0d5a0d", 0.55 * 0.65)  # noqa: SLF001
+        stain = MD.stain_of(own, MD.marks_of(plain()))
+        assert stain.fg == MD._mix("#0d5a0d", "#169516", MD.BLOOD_GLYPH_SHARE)  # noqa: SLF001  #0d5a0d x 1.66
+        assert MD.stain_of(mark((3, 2), "scorch", blood="#0d5a0d"), MD.marks_of(plain())).tint == "#060403"
+
+
 # =========================================================================== tilesets style the marks
 
 

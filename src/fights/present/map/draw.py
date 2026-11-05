@@ -738,6 +738,7 @@ def draw_cell(
 MARK_SHARES = {"blood": 0.55, "drip": 0.55, "spray": 0.55, "pool": 0.75, "scorch": 0.9, "singe": 0.7}  # at opacity 1
 BLOOD_KINDS = frozenset({"blood", "drip", "spray", "pool"})  # tinted with the tileset's blood; the rest its scorch
 BLOOD_GLYPH = "#b02020"  # a blood glyph's colour, mixed half with the blood colour
+OWN_GLYPH_LIFT = 1.66  # a sheet's own blood: its glyph is that colour this much brighter (#6a0d0d -> about #b02020)
 BLOOD_GLYPH_SHARE = 0.5
 EMBER_DARK, EMBER = "#4a2410", "#c0501a"  # a scorch glyph's colour: mixed from the first toward the second ...
 EMBER_SHARE, EMBER_ORIGIN = 0.25, 0.6  # ... by this much, at an area's origin by this much
@@ -769,17 +770,22 @@ class Veil(NamedTuple):
 
 
 def stain_of(mark: Mapping, look: Mapping) -> Stain:
-    """How one ground mark is drawn with a tileset's mark look (tilesets.marks_of()); its seed picks the glyph."""
+    """How one ground mark is drawn with a tileset's mark look (tilesets.marks_of()); its seed picks the glyph.
+
+    A blood mark with its own `blood` (the bleeder's sheet's colour) is tinted with it, and its glyph is that colour
+    OWN_GLYPH_LIFT times brighter (so black oil stays black, green blood green).
+    """
     kind, seed = mark["kind"], int(mark.get("seed", 0))
     blood = kind in BLOOD_KINDS
-    tint = look["blood"] if blood else look["scorch"]
+    own = mark.get("blood") if blood else None
+    tint = own or (look["blood"] if blood else look["scorch"])
     glyphs = list(look["glyphs"].get(kind) or ())
     origin = kind == "scorch" and mark.get("origin") is not None and tuple(mark["origin"]) == tuple(mark["at"])
     if kind == "scorch" and len(glyphs) > 1:  # the first one at the area's origin, the rest elsewhere
         glyphs = glyphs[:1] if origin else glyphs[1:]
     glyph = glyphs[seed % len(glyphs)] if glyphs else None
     if blood:
-        fg = _mix(tint, BLOOD_GLYPH, BLOOD_GLYPH_SHARE)
+        fg = _mix(tint, _scale(own, OWN_GLYPH_LIFT) if own else BLOOD_GLYPH, BLOOD_GLYPH_SHARE)
     else:
         fg = _mix(EMBER_DARK, EMBER, EMBER_ORIGIN if origin else EMBER_SHARE)
     return Stain(tint, MARK_SHARES[kind] * look["opacity"], glyph, fg, look["opacity"])
@@ -2153,6 +2159,11 @@ def braille_scale(grid: dict, cols: int, rows: int) -> int:
     while (math.ceil(w / (2 * s)) > cols or math.ceil(h / (4 * s)) > rows) and s < max(w, h):
         s += 1
     return s
+
+
+def _scale(col: str, k: float) -> str:
+    """`col` with each channel times `k` (clamped to 255)."""
+    return "#" + "".join(f"{min(255, round(int(col[i : i + 2], 16) * k)):02x}" for i in (1, 3, 5))
 
 
 def _mix(col: str, other: str, share: float) -> str:

@@ -419,7 +419,7 @@ def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
 
 def test_the_fields(tmp_path):
     """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0], the window starting at map
-    cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
+    cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0, ""] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
     floor cells carry FLOOR, the fighters' don't."""
     from fights.web import spans as SP
 
@@ -433,7 +433,10 @@ def test_the_fields(tmp_path):
     with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     n = map_node(s)
     assert (m.window.x0, m.window.y0) == (2, 1) and m.ruler == (0, 0)
-    assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0]]
+    assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, ""]]
+    with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0), "blood": "#0d5a0d"})
+    assert map_node(s)["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1, 0, "#0d5a0d"]]  # "Their own colour on the wire"
+    with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
     assert n["cells"][2][2] == bare[2][2]
     assert n["mark_style"] == {"opacity": 0.65, "blood": "#6a0d0d", "scorch": "#060403"}
     assert n["fog"] is None

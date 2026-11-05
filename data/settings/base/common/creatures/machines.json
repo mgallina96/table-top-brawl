@@ -4,6 +4,7 @@
       "id": "android",
       "name": "Android",
       "creature_type": "humanoid",
+      "blood": "#10121a",
       "description": "a synthetic human with a smooth, expressionless face, moving with tireless mechanical precision",
       "stats": {
         "STR": 7,
@@ -100,6 +101,7 @@
       "id": "swarm_bot",
       "name": "Swarm bot",
       "creature_type": "beast",
+      "blood": "#10121a",
       "description": "a palm-sized robot on skittering legs, one of many, its sensor light blinking in time with the others",
       "stats": {
         "STR": 1,
@@ -240,6 +242,7 @@
       "id": "siege_mech",
       "name": "Siege mech",
       "creature_type": "construct",
+      "blood": "#10121a",
       "description": "a three-storey war machine of riveted plate and hissing hydraulics, a chaingun on one arm, a rocket pod on its shoulder and a cockpit glowing red behind armoured glass",
       "stats": {
         "STR": 13,

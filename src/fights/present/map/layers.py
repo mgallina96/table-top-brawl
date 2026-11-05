@@ -62,7 +62,20 @@ def ground_layers(
         d = m.get("dir") or (0, 0)
         origin = m.get("origin")
         ox, oy = (origin[0] + dx0, origin[1] + dy0) if origin is not None else (NO_ORIGIN, NO_ORIGIN)
-        ground.append((at[0] + dx0, at[1] + dy0, m["kind"], int(m.get("seed", 0)), int(d[0]), int(d[1]), ox, oy, fresh))
+        ground.append(
+            (
+                at[0] + dx0,
+                at[1] + dy0,
+                m["kind"],
+                int(m.get("seed", 0)),
+                int(d[0]),
+                int(d[1]),
+                ox,
+                oy,
+                fresh,
+                m.get("blood") or "",
+            )
+        )
     raised = tuple(
         (x + dx0, y + dy0)
         for y in range(win_y, win_y + rows)
