@@ -1,12 +1,15 @@
 // The ground marks as shapes (web-ground-layers): a map node's `ground` drawn as seeded shapes in cell units, a run
 // of marks of one layer (blood or soot) into one offscreen image, cut away on the raised cells, laid on the map's
 // under-image at the tileset's opacity in list order (the newest on top); the glow and the sheen on an over-image.
-// A mark the node hadn't before arrives animated on the client's clock (`Ground.update()`); the marks there at the
-// first draw show as they are. The shapes are the prototype's (openspec/changes/web-ground-layers/prototype.html).
+// A mark the server calls fresh (made by the change shown) whose key the node has never drawn arrives animated on the
+// client's clock (`Ground.update()`); the marks there at the first draw, a mark scrolled back into the window or shown
+// again on another level, and one made earlier off-screen show as they are. The shapes are the prototype's
+// (openspec/changes/archive/2026-11-05-web-ground-layers/prototype.html).
 // prefers-reduced-motion is never read: the user wants the effects whatever the system says.
 
-/** A mark on the wire: its column and row in the node's cells, kind, seed, direction and origin (-1: none). */
-export type GroundMark = [number, number, string, number, number, number, number, number];
+/** A mark on the wire: its column and row in the node's cells, kind, seed, direction, origin (-1: none) and `fresh`
+ * (1: made by the state change shown, 0: older; an old server's eight-element mark counts as fresh). */
+export type GroundMark = [number, number, string, number, number, number, number, number, number];
 /** The tileset's look of the marks: the layers' opacity and the colours the blood and the soot shift toward. */
 export interface MarkStyle {
   opacity: number;
@@ -32,6 +35,7 @@ type Layer = "blood" | "soot";
 interface Shape {
   layer: Layer;
   keys: string[];
+  fresh: boolean[]; // per key: the server calls that mark fresh
   under(g: G, age: number): void;
   over?(g: G, age: number): void;
   light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
@@ -40,6 +44,7 @@ interface Placed extends Shape {
   born: number; // ms on the client's clock; -Infinity: there at the first draw
 }
 
+export const SEEN_MAX = 4096; // the mark keys a node remembers having drawn (the state keeps 400 marks at most)
 export const YOUNG_S = 10; // a map repaints on every display frame while a mark is younger than this
 export const GLOW_S = 4; // a glow's last second
 export const BLOOD_OPACITY = 0.92; // blood's layer over the tileset's opacity
@@ -258,6 +263,7 @@ function burst(r: () => number, c: [number, number], rad: number, ink: Inks, spa
   return {
     layer: "soot",
     keys: [],
+    fresh: [],
     light: sparks ? [c[0], c[1], rad * 2.2] : undefined,
     under(g, a) {
       const p = ease(clamp01(a / 0.35));
@@ -312,6 +318,7 @@ function singe(r: () => number, cell: [number, number], ink: Inks): Shape {
   return {
     layer: "soot",
     keys: [],
+    fresh: [],
     under(g, a) {
       const p = ease(clamp01(a / 0.3));
       scorchCore(g, c, rad * p, 0.82, s);
@@ -365,6 +372,7 @@ function areaScorch(r: () => number, cells: [number, number][], origin: [number,
   return {
     layer: "soot",
     keys: [],
+    fresh: [],
     light: [mid[0], mid[1], extent * 0.9 + 1],
     under(g, a) {
       const p = ease(clamp01(a / 0.35));
@@ -427,6 +435,7 @@ const FEATHER = 0.25; // an area's scorch reaches this far (cells) past its cell
 const LONE_SCORCH_RAD = 0.9; // a scorch with no origin (a bottle's landing)
 
 const keyOf = (m: GroundMark) => `${m[2]}:${m[3]}`;
+const freshOf = (m: GroundMark) => m[8] !== 0;
 
 /** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch. */
 export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
@@ -442,20 +451,22 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
       const run = [m]; // the area's cells, together in the list: one stain over them, darkest at the origin
       while (i + 1 < ground.length && ground[i + 1][2] === "scorch" && ground[i + 1][6] === ocol && ground[i + 1][7] === orow) run.push(ground[++i]);
       const cells = run.map(([x, y]) => [x, y] as [number, number]);
-      out.push({ ...areaScorch(r, cells, [ocol, orow], ink), keys: run.map(keyOf) });
+      out.push({ ...areaScorch(r, cells, [ocol, orow], ink), keys: run.map(keyOf), fresh: run.map(freshOf) });
       continue;
     }
     const keys = [keyOf(m)];
-    if (kind === "scorch") out.push({ ...burst(r, c, LONE_SCORCH_RAD, ink, false, 0.7), keys });
-    else if (kind === "singe") out.push({ ...singe(r, c, ink), keys });
-    else if (kind === "drip") out.push({ layer: "blood", keys, under: drip(r, c, dir, ink) });
-    else if (kind === "spray") out.push({ layer: "blood", keys, ...spray(r, c, dir, ink) });
+    const fresh = [freshOf(m)];
+    if (kind === "scorch") out.push({ ...burst(r, c, LONE_SCORCH_RAD, ink, false, 0.7), keys, fresh });
+    else if (kind === "singe") out.push({ ...singe(r, c, ink), keys, fresh });
+    else if (kind === "drip") out.push({ layer: "blood", keys, fresh, under: drip(r, c, dir, ink) });
+    else if (kind === "spray") out.push({ layer: "blood", keys, fresh, ...spray(r, c, dir, ink) });
     else if (kind === "pool") {
       const at: [number, number] = [c[0], row + 0.55];
       const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S);
       out.push({
         layer: "blood",
         keys,
+        fresh,
         under,
         over(g, a) {
           const p = 1 - Math.pow(1 - clamp01(a / POOL_S), 3);
@@ -465,7 +476,7 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
       });
     } else if (kind === "blood") {
       const at: [number, number] = [c[0] + (r() - 0.5) * 0.2, c[1] + (r() - 0.5) * 0.2];
-      out.push({ layer: "blood", keys, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) });
+      out.push({ layer: "blood", keys, fresh, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6) });
     }
   }
   return out;
@@ -474,26 +485,41 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
 /** A map node's marks on the client's clock: their shapes, when each arrived, and the two images they make. */
 export class Ground {
   private placed: Placed[] = [];
-  private born = new Map<string, number[]>(); // each mark's key: when its copies arrived, in list order
+  // every mark key the node has drawn, for its life: when its copies arrived, in list order (-Infinity: shown as it
+  // is). A key drawn once never arrives again, so a mark scrolled out and back, or on a level shown again, doesn't.
+  private born = new Map<string, number[]>();
   private first = true;
   private scratch: HTMLCanvasElement | null = null;
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
-  /** Take the node's `ground` at `now` (ms): a mark not in the last one arrives now; at the first, all are there. */
-  update(ground: GroundMark[], style: MarkStyle, now: number): void {
+  /**
+   * Take the node's `ground` at `now` (ms): a fresh mark whose key (its copy of it) the node never drew arrives now;
+   * one it drew keeps its arrival; a mark not fresh, or any at the first draw, is there as it is. Returns how many
+   * marks arrived now.
+   */
+  update(ground: GroundMark[], style: MarkStyle, now: number): number {
     this.style = style;
-    const seen = new Map<string, number[]>();
-    const bornOf = (key: string) => {
-      const list = seen.get(key) ?? [];
-      const before = this.born.get(key)?.[list.length];
-      const at = before ?? (this.first ? -Infinity : now);
-      list.push(at);
-      seen.set(key, list);
-      return at;
+    let arrived = 0;
+    const copies = new Map<string, number>();
+    const bornOf = (key: string, fresh: boolean) => {
+      const n = copies.get(key) ?? 0;
+      copies.set(key, n + 1);
+      let list = this.born.get(key);
+      if (!list) this.born.set(key, (list = []));
+      if (n >= list.length) {
+        const animated = fresh && !this.first;
+        if (animated) arrived++;
+        list.push(animated ? now : -Infinity);
+      }
+      return list[n];
     };
-    this.placed = shapes(ground, style).map((s) => ({ ...s, born: Math.max(...s.keys.map(bornOf)) }));
-    this.born = seen;
+    this.placed = shapes(ground, style).map((s) => ({ ...s, born: Math.max(...s.keys.map((k, i) => bornOf(k, s.fresh[i]))) }));
+    for (const key of this.born.keys()) {
+      if (this.born.size <= SEEN_MAX) break;
+      if (!copies.has(key)) this.born.delete(key); // the oldest keys not shown now go first
+    }
     this.first = false;
+    return arrived;
   }
 
   /** Whether a mark is still young at `now` (the map repaints every display frame while one is). */

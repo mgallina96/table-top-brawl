@@ -6,7 +6,8 @@
 // - keyFrames: the same keys to the start of that frame (the requestAnimationFrame callback, before it is painted);
 // - resizes: a resize to the full relayout drawn;
 // - views / patches: how many of each arrived;
-// - frames: a motion's frames painted, as the intervals between two (the first of a motion starts none).
+// - frames: a motion's frames painted, as the intervals between two (the first of a motion starts none);
+// - arrivals: the ground marks the maps started animating (Ground.update(): fresh, never drawn by their node).
 
 export interface Timings {
   firstPaint: number | null;
@@ -17,6 +18,7 @@ export interface Timings {
   patches: number;
   entry: number | null;
   frames: number[];
+  arrivals: number;
 }
 
 declare global {
@@ -34,6 +36,7 @@ export const timings: Timings = {
   patches: 0,
   entry: null,
   frames: [],
+  arrivals: 0,
 };
 
 let lastFrame: number | null = null;

@@ -187,9 +187,15 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   tileset's opacity (blood × 0.92). A tileset's `blood` and `scorch` shift the prototype's colours by their distance
   from the defaults.
 - **Arrivals** are keyed `kind:seed` (counted, for two copies): the seed hashes the map cell, so panning shifts every
-  column and replays nothing, and the window's place isn't needed. The marks at a component's first draw are there
-  from the start (born at -Infinity). While one is younger than YOUNG_S (10 s) the component repaints on every display
-  frame. Showing another level shows its marks arriving: they are new to that node.
+  column and the window's place isn't needed. Only the window's marks are sent, so a `Ground` remembers every key it
+  has drawn for the component's life (SEEN_MAX keys, the oldest not shown dropped first), not just the last list: a
+  mark scrolled out and back, or a level shown again, keeps its first arrival. And a key arrives (born now) only when
+  its mark is `fresh`, the `ground` entry's ninth element: `layers.fresh_flags()` sets it for the marks beyond the
+  ones before the change shown (`Session.marks_before()`: the state before the newest entry that isn't a `say` or a
+  `turn`; the replay viewer's entry before), so a mark made off-screen turns ago is there as it is when first scrolled
+  to. The marks at a component's first draw are there from the start (born at -Infinity). While one is younger than
+  YOUNG_S (10 s) the component repaints on every display frame; `window.__fights.arrivals` counts the marks that
+  arrived.
 - **The fog** is `fog.ts`'s FogLayer on a second canvas absolutely placed over the map's (`pointer-events: none`),
   sized to it and clipped to the cells; it draws on display frames while there is fog and skips frames while
   document.visibilityState is `hidden`. A fresh burst's glow (Ground.glows()) lights it.

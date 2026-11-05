@@ -126,10 +126,10 @@ export type ServerMessage =
   | ErrorMessage;
 
 /** A detail-view `Map` node's ground layers, for a client whose hello said `layers` (web-ground-layers): the marks
- * (ground.ts's GroundMark, the newest last), the raised cells, the living fighters' cells, all in the node's own
+ * (ground.ts's GroundMark, the newest last, each with its `fresh`), the raised cells, the living fighters' cells, all in the node's own
  * cells, the fog and the tileset's look of the marks. The node's cells then hold neither the marks nor the fog. */
 export interface MapLayers {
-  ground?: [number, number, string, number, number, number, number, number][];
+  ground?: [number, number, string, number, number, number, number, number, number][]; // ..., fresh (1/0) last
   raised?: [number, number][];
   living?: [number, number][];
   fog?: { density: number; color: string } | null;

@@ -18,7 +18,7 @@
   import { applyOps, keepCells, ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
   import { hex } from "../colour";
-  import { framePainted } from "../timing";
+  import { framePainted, timings } from "../timing";
   import { maps } from "../maps";
   import Frame from "./Frame.svelte";
   import type { KitProps } from "./props";
@@ -217,13 +217,13 @@
     drawAll();
   });
 
-  // the marks: a new list (a mark it hadn't is an arrival, animated), the raised cells, the tileset's look
+  // the marks: a new list (a fresh mark the node never drew is an arrival, animated), the raised cells, the tileset's look
   $effect(() => {
     const list = marks;
     const style = markStyle;
     void [raised, layered];
     untrack(() => {
-      ground.update(list, style, performance.now());
+      timings.arrivals += ground.update(list, style, performance.now());
       repaint();
       animate();
     });

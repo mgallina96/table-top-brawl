@@ -362,6 +362,7 @@ class Board:
             tileset=self.fight.tileset,
             ruler=view.ruler,
             anim=view.anim if view.playing else (),
+            before=self.fight.session.marks_before(),
         )
 
     def map_title(self, view: MapState) -> str:

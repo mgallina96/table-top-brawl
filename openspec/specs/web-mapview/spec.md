@@ -231,8 +231,9 @@ The client SHALL send `layers: 1` in its `hello`, and the server SHALL keep it o
 
 - **The node's fields:** a detail-view `Map` node SHALL carry, in its own cell grid (the window's first cell at 0,0,
   the offset aside):
-  - `ground`: the marks in the window and one cell round it, each `[col, row, kind, seed, dx, dy, ocol, orow]`,
-    newest last;
+  - `ground`: the marks in the window and one cell round it, each `[col, row, kind, seed, dx, dy, ocol, orow,
+    fresh]`, newest last. `fresh` SHALL be 1 for a mark the state change shown made (the fight's last change, its
+    `say` and `turn` entries aside; the replay viewer's last step) and 0 for every other;
   - `raised`: the window's blocking cells;
   - `living`: the cells of the living fighters on the shown level;
   - `fog`: `{density, color}` or null;
@@ -250,8 +251,18 @@ A session without `layers` SHALL get none of these fields, and its cells SHALL h
 
 - **WHEN** a session with `layers: 1` shows a fight whose state has a `drip` at 4,3 with `dir` [1, 0], and the window
   starts at map cell 2,1
-- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1]`, and its cells at column 2, row 2 hold
-  no mark's tint
+- **THEN** the map node's `ground` holds `[2, 2, "drip", seed, 1, 0, -1, -1, 0]`, and its cells at column 2, row 2
+  hold no mark's tint
+
+#### Scenario: Fresh marks
+
+- **WHEN** a fight with a `pool` on the ground plays a turn whose blow makes new marks
+- **THEN** the map node's `ground` holds the new marks with `fresh` 1 and the pool with `fresh` 0
+
+#### Scenario: A pan is no change
+
+- **WHEN** the window of a fight whose state has marks pans with no turn played
+- **THEN** every mark of the map node's `ground` has `fresh` 0
 
 #### Scenario: An old client
 
@@ -326,13 +337,15 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
 
 ### Requirement: New marks arrive animated
 
-The client SHALL animate a mark it hasn't drawn before on that node:
+The client SHALL animate a mark only when it is `fresh` and the node has never drawn it (a node remembers every mark
+it has drawn, for its life in the tab):
 - blood spreads, and dries from `rgb(150,14,22)` to `rgb(78,8,12)` over 7 seconds;
 - a pool grows over 2.4 seconds;
 - a scorch with an origin flashes a glow, with sparks for up to 2.8 seconds, which also lights the fog over it.
 
-A mark is identified by its kind, its map cell and its seed, so panning the window doesn't replay it. The marks
-present at a node's first draw SHALL show fully arrived. The animations SHALL run whatever `prefers-reduced-motion`
+A mark is identified by its kind and its seed (which hashes its map cell), so panning the window, a mark scrolled
+out and back in, or a level shown again replays nothing, and a mark made off-screen in an earlier turn shows fully
+arrived when first scrolled to. The marks present at a node's first draw SHALL show fully arrived. The animations SHALL run whatever `prefers-reduced-motion`
 says.
 
 #### Scenario: A death in the browser
@@ -349,6 +362,16 @@ says.
 
 - **WHEN** the window pans one cell and every mark's column shifts by one
 - **THEN** no mark is animated
+
+#### Scenario: Out and back
+
+- **WHEN** a fresh pool arrives, leaves the window and comes back into it
+- **THEN** it isn't animated again, and the map runs no repaint loop for it
+
+#### Scenario: Made earlier, off-screen
+
+- **WHEN** a `ground` adds a mark the node never drew with `fresh` 0
+- **THEN** it is drawn fully arrived, and a scorch's glow doesn't light the fog
 
 #### Scenario: Reduced motion
 

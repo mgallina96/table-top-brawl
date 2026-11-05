@@ -419,6 +419,7 @@ class Replay(Presenter):
                 fog=fog_of(state.defs.grid),
                 tileset=TILESET,
                 anim=m.anim if m.playing else (),
+                before=self.data.states[self.entry - 1].marks if self.entry else None,  # fresh: the step's marks
             )
             if self.layers
             else None

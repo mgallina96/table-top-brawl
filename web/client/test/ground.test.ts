@@ -17,18 +17,18 @@ const place = { w: CELL, h: CELL, ox: 0, oy: 0 };
 const rect: CellRect = (c, r) => [c * CELL, r * CELL, (c + 1) * CELL, (r + 1) * CELL];
 const STYLE = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
-const pool = (col = 10, row = 11, seed = 4242): GroundMark => [col, row, "pool", seed, 0, 0, -1, -1];
-const scorch = (col = 10, row = 11, seed = 99): GroundMark => [col, row, "scorch", seed, 0, 0, col, row];
+const pool = (col = 10, row = 11, seed = 4242, fresh = 1): GroundMark => [col, row, "pool", seed, 0, 0, -1, -1, fresh];
+const scorch = (col = 10, row = 11, seed = 99, fresh = 1): GroundMark => [col, row, "scorch", seed, 0, 0, col, row, fresh];
 const EVERY: GroundMark[] = [
-  [3, 3, "drip", 11, 1, 0, -1, -1],
-  [4, 3, "drip", 12, 1, 0, -1, -1],
-  [6, 6, "spray", 13, -1, 1, -1, -1],
-  [8, 4, "blood", 14, 0, 0, -1, -1],
+  [3, 3, "drip", 11, 1, 0, -1, -1, 1],
+  [4, 3, "drip", 12, 1, 0, -1, -1, 1],
+  [6, 6, "spray", 13, -1, 1, -1, -1, 1],
+  [8, 4, "blood", 14, 0, 0, -1, -1, 1],
   pool(),
-  [12, 4, "scorch", 15, 0, 0, 12, 4],
-  [13, 4, "scorch", 16, 0, 0, 12, 4],
-  [12, 5, "scorch", 17, 0, 0, 12, 4],
-  [2, 10, "singe", 18, 0, 0, -1, -1],
+  [12, 4, "scorch", 15, 0, 0, 12, 4, 1],
+  [13, 4, "scorch", 16, 0, 0, 12, 4, 1],
+  [12, 5, "scorch", 17, 0, 0, 12, 4, 1],
+  [2, 10, "singe", 18, 0, 0, -1, -1, 1],
 ];
 
 /** The two images of `ground` at `now` (ms), the marks arriving at `born` (undefined: there at the first draw). */
@@ -97,7 +97,7 @@ describe("marks drawn as shapes", () => {
     const origin: [number, number] = [3, 5];
     const cone: [number, number][] = [];
     for (let dx = 1; dx <= 5; dx++) for (let dy = -dx; dy <= dx; dy++) if (origin[1] + dy >= 0) cone.push([origin[0] + dx, origin[1] + dy]);
-    const marks: GroundMark[] = cone.map(([c, r], i) => [c, r, "scorch", 1000 + i, 0, 0, origin[0], origin[1]]);
+    const marks: GroundMark[] = cone.map(([c, r], i) => [c, r, "scorch", 1000 + i, 0, 0, origin[0], origin[1], 1]);
     const { under } = images(marks, 50_000);
     const inCone = new Set(cone.map(([c, r]) => `${c},${r}`));
     for (let c = 0; c < origin[0]; c++) for (let r = 0; r < ROWS; r++) expect(inked(under, rect(c, r))).toBe(0); // west of the origin
@@ -197,6 +197,32 @@ describe("new marks arrive animated", () => {
     g.update([pool(6, 5), scorch(9, 8)], STYLE, 1000);
     expect(g.young(1000)).toBe(false);
     expect(g.glows(1100)).toEqual([]);
+  });
+
+  it("Scrolled out and back: a pool that leaves the window and comes back is no arrival again", () => {
+    const g = new Ground();
+    g.update([], STYLE, 0);
+    g.update([pool(5, 5, 7), scorch(8, 8, 9)], STYLE, 1000); // arrived, animated
+    g.update([], STYLE, 20_000); // scrolled away
+    g.update([pool(4, 5, 7), scorch(7, 8, 9)], STYLE, 30_000); // back, still fresh on the wire
+    expect(g.young(30_000)).toBe(false);
+    expect(g.glows(30_100)).toEqual([]);
+  });
+
+  it("Not fresh: a key the node never drew, made earlier off-screen, is there as it is", () => {
+    const g = new Ground();
+    g.update([], STYLE, 0);
+    g.update([pool(5, 5, 7, 0), scorch(8, 8, 9, 0)], STYLE, 1000);
+    expect(g.young(1000)).toBe(false);
+    expect(g.glows(1100)).toEqual([]); // the scorch's glow doesn't light the fog either
+  });
+
+  it("Fresh: a fresh key the node never drew arrives animated, its glow lighting the fog", () => {
+    const g = new Ground();
+    g.update([pool(2, 2, 3, 0)], STYLE, 0);
+    g.update([pool(2, 2, 3, 0), scorch(8, 8, 9, 1)], STYLE, 1000);
+    expect(g.young(1000)).toBe(true);
+    expect(g.glows(1100).length).toBe(1);
   });
 
   it("Reduced motion: with the browser asking for it, a new scorch's glow and sparks play", () => {

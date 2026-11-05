@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then one entry per change
 COMMANDS_FORMAT = 1
+BOOKKEEPING = frozenset({"say", "turn"})  # entries that change no marks: marks_before() looks past them
 
 
 class ReplayError(Exception):
@@ -392,6 +393,19 @@ class Session:
         if self._view is None or self._view[0] is not self.state:
             self._view = (self.state, self.state.view())
         return self._view[1]
+
+    def marks_before(self) -> tuple[dict, ...] | None:
+        """The ground marks before the last change: the state before the newest entry that isn't bookkeeping.
+
+        The marks the current state has beyond these are the ones that change made (a web client animates only
+        those, web-mapview). A `say` or `turn` entry after an act is bookkeeping of the same change, so it is skipped.
+        None when there is no such entry, or its state isn't kept in memory (a resumed session's earlier entries).
+        """
+        offset = len(self.entries) - len(self.history)
+        last = next((i for i in range(len(self.entries) - 1, -1, -1) if self.entries[i]["op"] not in BOOKKEEPING), None)
+        if last is None or last < offset:
+            return None
+        return tuple(self.history[last - offset].marks)
 
     def fighter(self, fid: str) -> LiveFighter:
         """The live view of fighter `fid` (KeyError when the state has no sheet for them)."""
