@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
-from fights.present.map.draw import FOG_COLOR, MS_PER_S, bodies
+from fights.present.map.draw import FOG_COLOR, MS_PER_S, PATH_COLORS, bodies
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -39,14 +39,17 @@ def ground_layers(
     anim: Sequence[Frame] = (),
     before: Iterable[Mapping] | None = None,
     sides: Mapping[str, int] | None = None,
+    paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
 ) -> dict:
-    """The `kit.Map` fields of the ground layers: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`.
+    """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
     `marks`: a state's marks (engine cells, the newest last); `window`: the cells drawn (None: the whole map, its
     first level's rows when it has levels); `ruler`: the characters and lines the rulers take before the first cell;
     `anim`: the motion playing (its frames' fiery areas become `effects`, fire_effects()); `before`: the marks before
     the change shown (a mark beyond them is `fresh`, 1, and the client animates it; None: none is, fresh_flags());
-    `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT).
+    `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT); `paths`: the turn's
+    previews ((kind, engine cells), draw.Previews.paths()), each sent whole even where it leaves the window (the client
+    clips it, and a line leaving the window still points the right way; web-path-lines).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -103,7 +106,13 @@ def ground_layers(
         "living": living,
         "lying": lying,
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
-        "mark_style": {"opacity": look["opacity"], "blood": look["blood"], "scorch": look["scorch"]},
+        "mark_style": {
+            "opacity": look["opacity"],
+            "blood": look["blood"],
+            "scorch": look["scorch"],
+            "paths": dict(PATH_COLORS),
+        },
+        "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
     }
 
 

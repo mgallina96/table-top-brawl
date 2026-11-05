@@ -1210,6 +1210,46 @@ def preview_marks(
     return out
 
 
+# the paths' colours for a client that draws them as lines (web-path-lines): the marks' own
+PATH_COLORS = {
+    kind: mark[1].split()[-1] for kind, mark in (("move", PATH_MARK), ("then", THEN_MARK), ("line", LINE_MARK))
+}
+
+
+class Previews(NamedTuple):
+    """The turn's previews (Board.previews()), each path with its start cell (web-path-lines).
+
+    `move`: the mover's cell then each cell of the move's path; `then`: the action cell then the move after the
+    action; `line`: the cells a throw's or shot's line is drawn on (sight_line(), strictly between), from `line_from`;
+    `line_to`: where it is drawn to (the target, or the line's last cell when it stops at what blocks sight; None: no
+    line); `arrow`: a push's (cells, (dx, dy)). Each is empty (or None) when there is no such preview.
+    """
+
+    move: tuple = ()
+    then: tuple = ()
+    line: tuple = ()
+    line_from: tuple | None = None
+    line_to: tuple | None = None
+    arrow: tuple | None = None
+
+    def marks(self, *, arrow_only: bool = False) -> dict:
+        """preview_marks() of them (the paths' marks left out with `arrow_only`: a client draws those as lines)."""
+        if arrow_only:
+            return preview_marks(arrow=self.arrow)
+        return preview_marks(self.move[1:], self.line, self.arrow, then=self.then[1:])
+
+    def paths(self) -> list[tuple[str, list]]:
+        """(kind, cells) of each path, in drawing order (line, then, move); a line as its two ends."""
+        out: list[tuple[str, list]] = []
+        if self.line_from is not None and self.line_to is not None:
+            out.append(("line", [tuple(self.line_from), tuple(self.line_to)]))
+        if len(self.then) > 1:
+            out.append(("then", [tuple(c) for c in self.then]))
+        if len(self.move) > 1:
+            out.append(("move", [tuple(c) for c in self.move]))
+        return out
+
+
 def ruled(text: Text, window: Viewport) -> Text:
     """`text` (the map's lines, a window's worth) with coordinate rulers.
 

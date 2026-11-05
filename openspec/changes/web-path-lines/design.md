@@ -55,3 +55,11 @@ None: display only; the bundle is rebuilt and committed.
 ## Open Questions
 
 None; small gaps (the exact widths, clipping) are the implementer's, recorded in the tasks.
+
+## What changed in practice
+
+- The paths are drawn on an image of their own (`GroundImages.paths` in `grid.ts`), sliced per cell after the ground's
+  over-image with `source-over`, not on the over-image itself: that image is composited `lighter`, under which the dark
+  outline would vanish and the colour would be added to the cell's. It is still above every glyph and the glow.
+- Widths and radii are shares of the cell's smaller side, in device pixels, so the dots and ring stay round; the dots
+  and the ring carry the outline too.

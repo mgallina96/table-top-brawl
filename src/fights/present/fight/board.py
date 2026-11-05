@@ -38,7 +38,7 @@ from fights.present.map.draw import (
     overview_text,
     palette_of,
     place_callouts,
-    preview_marks,
+    Previews,
     push_cells,
     ruled,
     seen_cells,
@@ -351,7 +351,11 @@ class Board:
         return bool(getattr(self.fight, "layers", False))
 
     def map_layers(self, view: MapState, chars: list) -> dict | None:
-        """The map's ground layers (ground_layers()) for a host that draws them, else None."""
+        """The map's ground layers (ground_layers()) for a host that draws them, else None.
+
+        Their `paths` are the turn's previews (previews()), none while a motion plays: the text then holds only a
+        push's arrow of them (web-path-lines).
+        """
         if not self.layers():
             return None
         return ground_layers(
@@ -365,6 +369,7 @@ class Board:
             anim=view.anim if view.playing else (),
             before=self.fight.session.marks_before(),
             sides=self.lying_sides(chars),
+            paths=() if view.playing else self.previews().paths(),
         )
 
     def lying_sides(self, chars: list) -> dict[str, int]:
@@ -443,7 +448,7 @@ class Board:
             window=win,
             tileset=self.fight.tileset,
             overlay=self.map_overlay(actor, chars),
-            marks=None if scene is not None else self.map_marks(),
+            marks=None if scene is not None else self.previews().marks(arrow_only=self.layers()),
             frame=shown,
             callouts=place_callouts(view.shown_callouts(), self.fight.grid, win)
             if scene is None or shown is not None
@@ -592,16 +597,20 @@ class Board:
         return overlay_for(self.fight.overlays, threat, seen)
 
     def map_marks(self) -> dict:
-        """What the map previews of the turn as selected (mapview.preview_marks()).
+        """The marks of what the map previews of the turn as selected (previews(), Previews.marks())."""
+        return self.previews().marks()
 
-        What the map previews of the turn as selected (mapview.preview_marks()): the path to the destination (the
+    def previews(self) -> Previews:
+        """What the map previews of the turn as selected, each path from its start cell (draw.Previews).
+
+        What the map previews of the turn as selected: the path to the destination (the
         free move's, a movement action's or a drag's, the way the engine walks it), the line to
         the target of an action used from 2+ cells away (not a move or a closing step, which go there), stopping at
         what blocks sight, and a push's arrow on the cells it drives the defender over (on the cell beyond them
         when it can't move them: into the wall).
         """
         if self.fight.over or not self.fight.order or not self.fight.turn_no or not R.on_grid(self.fight.actor):
-            return {}
+            return Previews()
         actor, a, t = self.fight.actor, self.fight.selected_action(), self.fight.selected_target()
         start = R.position(actor)
         t_ok = t is not None and t is not actor and R.on_grid(t)
@@ -615,12 +624,14 @@ class Board:
             else:  # the way the move will take (R.move_way(): the straightest of the cheapest)
                 path = R.move_way(a, actor, self.fight.dest, self.fight.chars, self.fight.grid, sides=self.fight.sides)
         line: list = []
-        arrow = None
+        line_from = line_to = arrow = None
         if a and t_ok and not is_self(a) and not Q.move(a) and not Q.drag(a):
             end = self.to_for(a) or start
             tp = R.position(t)
             if not Q.closing(a) and R.cell_dist(end, tp) >= APART_CELLS:
                 line = sight_line(end, tp, self.fight.grid)
+                # drawn to the target, or to where it stops at what blocks sight (web-path-lines)
+                line_from, line_to = end, tp if R.sees(end, tp, self.fight.grid) else (line[-1] if line else None)
             if Q.push(a) and end != tp:
                 others = [c for c in self.fight.chars if c is not actor] if end != start else self.fight.chars
                 cells = push_cells(end, t, others, self.fight.grid, Q.push(a))
@@ -632,7 +643,14 @@ class Board:
         if a and (then := self.then_for(a)) is not None and then != self.action_cell(a):
             copies, me, left, _ = self.then_now(a)  # the way after the action, from the action cell
             then_path = R.move_path(me, then, copies, self.fight.grid, self.fight.sides, budget=left) or []
-        return preview_marks(path, line, arrow, then=then_path)
+        return Previews(
+            move=(start, *path) if path else (),
+            then=(self.action_cell(a), *then_path) if then_path else (),
+            line=tuple(line),
+            line_from=line_from if line_to is not None else None,
+            line_to=line_to,
+            arrow=arrow,
+        )
 
     def aiming(self) -> bool:
         """The map picks an aim: an aimed area action is highlighted (no away cell or second destination picked)."""
