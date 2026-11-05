@@ -21,6 +21,7 @@ from fights.engine import resolve as R
 from fights.engine.steps import query as Q
 from fights.present.fight.keys import MAP
 from fights.present.map.describe import describe_cell
+from fights.present.map.layers import ground_layers
 from fights.present.fight.text import is_self
 from fights.present.map.draw import (
     OVERLAYS,
@@ -336,8 +337,31 @@ class Board:
         return fog_of(self.fight.grid, self.fight.scenario_record())
 
     def fog_shown(self, view: MapState) -> bool:
-        """The map has fog and shows (the pane or the big map): its clock runs."""
+        """The map has fog and shows (the pane or the big map): its clock runs.
+
+        Never for a host that draws the fog itself (`layers`): its client moves it on its own clock.
+        """
+        if self.layers():
+            return False
         return bool(self.map_fog()) and view.display and (self.fight.expanded or self.fight.pane_shown())
+
+    def layers(self) -> bool:
+        """The host's client draws the marks and the fog as layers of its own (web-ground-layers)."""
+        return bool(getattr(self.fight, "layers", False))
+
+    def map_layers(self, view: MapState, chars: list) -> dict | None:
+        """The map's ground layers (ground_layers()) for a host that draws them, else None."""
+        if not self.layers():
+            return None
+        return ground_layers(
+            self.fight.grid,
+            chars,
+            self.fight.session.state.marks,
+            view.window,
+            fog=self.map_fog(),
+            tileset=self.fight.tileset,
+            ruler=view.ruler,
+        )
 
     def map_title(self, view: MapState) -> str:
         """The map pane's title: the map's name, and on a map with levels the level shown ("Loft · the mezzanine")."""
@@ -410,9 +434,10 @@ class Board:
             callouts=place_callouts(view.shown_callouts(), self.fight.grid, win)
             if scene is None or shown is not None
             else None,
-            ground_marks=self.fight.session.state.marks,
-            fog=self.map_fog(),
+            ground_marks=() if self.layers() else self.fight.session.state.marks,
+            fog=None if self.layers() else self.map_fog(),
             fog_phase=view.fog_phase,
+            floor_flag=self.layers(),
         )
         if view.ruler != (0, 0) and win is not None:
             text = ruled(text, win)

@@ -330,6 +330,14 @@ class Serializer:
                 out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
                 if c.zoom != 1:
                     out["zoom"] = c.zoom  # the client draws the cells that many times bigger
+                if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw
+                    out |= {
+                        "ground": [list(m) for m in c.ground],
+                        "raised": [list(x) for x in c.raised],
+                        "living": [list(x) for x in c.living],
+                        "fog": dict(c.fog) if c.fog else None,
+                        "mark_style": dict(c.mark_style or {}),
+                    }
             case K.MapCells():
                 out |= {"cells": c.cells, "cw": SP.CELL, "offset": list(c.offset)}
 

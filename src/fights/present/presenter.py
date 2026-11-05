@@ -195,6 +195,15 @@ class Presenter:
         """Take the context the host gives (before `mounted()`)."""
         self.ctx = ctx
 
+    @property
+    def layers(self) -> bool:
+        """Whether the host's client draws a map's ground marks and fog as layers of its own (web-ground-layers).
+
+        Its maps are then drawn with neither, and carry them as fields (fights.present.map.layers). A context that
+        doesn't say (Textual's, the harness's) draws them in the cells.
+        """
+        return bool(getattr(self.ctx, "layers", False))
+
     def mounted(self) -> None:
         """The screen is up: what needs the context at the start (a note on the message line, a timer)."""
 

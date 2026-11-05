@@ -183,6 +183,9 @@ over the whole map, thicker in some places than others, that drifts slowly while
 `░░` on bare floor; a fighter's label keeps most of its colour so you can still read it, and the cursor and the
 destination stay clear on top. Fog is only drawn: it hides nobody, and it changes no rule and no line of sight.
 
+In the browser (`fight --web`) the marks are drawn as shapes (drops, sprays, pools, charred bursts that flash as they
+land) and the fog drifts smoothly over the map, thinner round the fighters.
+
 ![Blood, scorch and fog after a short fight](images/ground-marks.svg)
 
 ## Motion and callouts

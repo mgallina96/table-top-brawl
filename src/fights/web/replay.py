@@ -43,6 +43,7 @@ from fights.present.map import (
     callout_frames,
     callout_specs,
     describe_cell,
+    fog_of,
     map_text,
     offscreen,
     offscreen_text,
@@ -51,6 +52,7 @@ from fights.present.map import (
     place_callouts,
     side_color,
 )
+from fights.present.map.layers import ground_layers
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
 from fights.present.fight.keys import ACTIONS, DETAILS, LOG, MAP, SIDE
@@ -256,7 +258,8 @@ class Replay(Presenter):
     ) -> tuple[Text, Viewport]:
         """The state shown drawn in the window (the layout's, by default), the actor's free move shaded.
 
-        With the map focused, its cursor; a motion's `frame`: that frame, without the shading, with its callouts.
+        With the map focused, its cursor; a motion's `frame`: that frame, without the shading, with its callouts. The
+        state's ground marks and the map's fog (still: the viewer runs no fog clock), unless the client draws them.
         """
         state = self.state()
         grid = state.defs.grid
@@ -279,6 +282,9 @@ class Replay(Presenter):
                 tileset=TILESET,
                 frame=frame,  # type: ignore[arg-type]
                 callouts=place_callouts(calls, grid, win) if calls else None,
+                ground_marks=() if self.layers else state.marks,
+                fog=None if self.layers else fog_of(grid),
+                floor_flag=self.layers,
             )
         return text, win
 
@@ -402,7 +408,15 @@ class Replay(Presenter):
                 tileset=TILESET,
             )
 
-        comp = map_component(m, detail, overview, focused=focused, tooltip=self.tooltip, style={"height": str(rows)})
+        state = self.state()
+        layers = (
+            ground_layers(state.defs.grid, chars, state.marks, m.window, fog=fog_of(state.defs.grid), tileset=TILESET)
+            if self.layers
+            else None
+        )
+        comp = map_component(
+            m, detail, overview, focused=focused, tooltip=self.tooltip, style={"height": str(rows)}, layers=layers
+        )
         counts = offscreen(m.window, chars, self.state().sides, actor)
         foot = offscreen_text(counts, self.colors, 2 * cols) if counts else Text("")
         return K.Pane(

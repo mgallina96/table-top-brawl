@@ -332,6 +332,7 @@ def map_text(
     ground_marks: Iterable[dict] = (),
     fog: Mapping | None = None,
     fog_phase: float = 0.0,
+    floor_flag: bool = False,
 ) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell().
 
@@ -360,6 +361,8 @@ def map_text(
     level, one under the other. `ground_marks` (a state's `marks`, engine cells, the newest last): each cell's newest
     tints its background (after the light, before the overlay) and, on bare floor, shows its glyph (ground_stains()).
     `fog` ({density, color}: fog_of()) veils every cell last, at `fog_phase` (fog_share()), under the selection.
+    `floor_flag` (web-ground-layers): a cell showing its tile's own floor glyph with no content gets FLOOR_META in its
+    style, which the web host sends as the cell's FLOOR flag.
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
@@ -414,6 +417,7 @@ def map_text(
         parts=parts,
         stains=ground_stains(ground_marks, ts),
         fog=(float(fog["density"]), fog.get("color") or FOG_COLOR, fog_phase) if fog else None,
+        floors=set() if floor_flag else None,
     )
     for y in ys:
         if y != ys.start:
@@ -424,8 +428,19 @@ def map_text(
                 out.append(SEPARATOR * 2)
                 continue
             text, style = over[cell] if cell in over else _cell_look(ctx, cell)
+            if ctx.floors is not None and cell in ctx.floors and cell not in over:
+                style = floor_style(style)
             out.append(text, style=style)
     return out
+
+
+FLOOR_META = "floor"  # the style meta key of a bare floor cell (map_text(floor_flag=)): its glyph is floor texture
+
+
+def floor_style(style: str | Style) -> Style:
+    """`style` with FLOOR_META set (map_text(floor_flag=)'s bare floor cells)."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={FLOOR_META: 1})
 
 
 class _Cells(NamedTuple):
@@ -448,6 +463,7 @@ class _Cells(NamedTuple):
     parts: Collection = ()  # the cells of a big fighter's footprint but its top-left (their label is there)
     stains: Mapping | None = None  # {cell: Stain}: the newest ground mark of each cell (ground_stains())
     fog: tuple | None = None  # (density, colour, phase): the fog drawn over every cell (fog_share())
+    floors: set | None = None  # the bare floor cells drawn so far, while map_text(floor_flag=) asks for them
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -488,6 +504,8 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     stair = stair_below(cell, ctx.grid, ctx.rows) if ctx.leveled else None
     shown = stair or cell
     bare = content is None and ctx.rows[shown[1]][shown[0]] == FLOOR_GLYPH
+    if bare and ctx.floors is not None and stair is None:
+        ctx.floors.add(cell)
     veil = None
     if ctx.fog is not None:
         density, colour, phase = ctx.fog

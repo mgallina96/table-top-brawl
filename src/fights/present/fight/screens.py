@@ -852,9 +852,10 @@ class Placement(FightDialog):
                 zone=self.zone_shown(c),
                 tileset=f.tileset,
                 marks=self.footprint(c),
-                ground_marks=f.session.state.marks,
-                fog=f.board.map_fog(),
+                ground_marks=() if f.board.layers() else f.session.state.marks,
+                fog=None if f.board.layers() else f.board.map_fog(),
                 fog_phase=view.fog_phase,
+                floor_flag=f.board.layers(),
             )
             foot = legend_text(
                 f.grid,
@@ -879,18 +880,20 @@ class Placement(FightDialog):
     def view(self) -> K.Root:
         """The header, the map (its cells over the legend) and the message line."""
         c = self.current
+        layers = None
         if c is None:
             cells, foot, head = Text(""), Text(""), ""
         else:
             cells, foot = self.drawn(c)
             head = self.head(c)
+            layers = self.fight.board.map_layers(self.map, self.fight.chars)
         return K.Root(
             K.Column(
                 K.Static(Text(head), id="placehead", style={"width": "auto", "max-width": "70"}),
                 K.Pane(
                     title=self.map_title() if c is not None else "",
                     body=(
-                        K.Map(text=cells, id=PLACE_MAP, style={"width": "auto", "height": "auto"}),
+                        K.Map(text=cells, id=PLACE_MAP, style={"width": "auto", "height": "auto"}, **(layers or {})),
                         K.Static(foot, id="placefoot", style={"width": "auto", "height": "auto"}),
                     ),
                     id="placepane",

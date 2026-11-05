@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 DIM_FACTOR = 0.66  # Textual's default (textual.constants.DIM_FACTOR): dim = 66% of the way from background to colour
 CELL = 2  # characters per map cell (map_text())
 FLAG_BITS = {"b": 1, "i": 2, "u": 4, "s": 8}  # a map cell's flags: bold, italic, underline, strike
+FLOOR = 16  # a map cell's flag: its glyph is bare floor texture (web-ground-layers: drawn under the marks)
+FLOOR_META = "floor"  # the style meta that sets it (fights.present.map.draw.FLOOR_META)
 THEME_JSON = Path(__file__).resolve().parent / "theme.json"
 
 CONSOLE = Console(file=io.StringIO(), color_system="truecolor", width=100_000, legacy_windows=False)
@@ -182,24 +184,27 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
     """The map's `text` (map_text(): two characters per cell) as rows of `[glyph, fg, bg, flags]`.
 
     A cell takes the style of its first character (map_text() styles a cell's two characters alike); `width`: the
-    characters a cell holds (1 in the overview).
+    characters a cell holds (1 in the overview). A style whose meta has FLOOR_META (map_text(floor_flag=)) adds the
+    FLOOR flag.
     """
     fg = fg or theme()["foreground"]
     bg = bg or theme()["background"]
     rows: list[list[list]] = [[]]
     pending = ""  # the cell's characters so far
     first: dict | None = None
+    floor = 0
     for chunk, style in _chars(text):
         wire = resolve(style, fg, bg) if style is not None else {"fg": fg, "bg": bg}
+        bare = FLOOR if style is not None and style.meta.get(FLOOR_META) else 0
         for ch in chunk:
             if ch == "\n":
                 rows.append([])
                 pending, first = "", None
                 continue
             if not pending:
-                first = wire
+                first, floor = wire, bare
             pending += ch
             if len(pending) == width:
-                rows[-1].append([pending, first["fg"], first["bg"], flags_of(first)])
+                rows[-1].append([pending, first["fg"], first["bg"], flags_of(first) | floor])
                 pending = ""
     return rows

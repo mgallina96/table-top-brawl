@@ -350,3 +350,178 @@ def test_the_map_in_the_browser(chromium, data, loop):
         page.keyboard.press("ArrowRight")
         page.wait_for_function("window.__fights.frames.length >= 1", timeout=15000)
         page.wait_for_function("document.querySelector('.k-header').textContent.includes('entry 4 of 4')")
+
+# =========================================================================== ground layers (web-ground-layers)
+
+
+def layered_fight(tmp_path, *extra: str, layers: bool = True, fog: float | None = None) -> H.Session:
+    """The web fight of tests/test_web_fight.py on the alley (with `fog` of that density), its hello's `layers`."""
+    import json
+
+    import test_web_fight as WF
+    from fights.present.fight.screen import FightProgram
+
+    args: tuple[str, ...] = extra
+    if fog is not None:
+        grid = json.loads((R.MAPS_PATH / "alley.json").read_text(encoding="utf-8"))
+        grid["fog"] = {"density": fog}
+        path = tmp_path / "foggy.json"
+        path.write_text(json.dumps(grid), encoding="utf-8")
+        args = ("--map", str(path), *extra)
+    s = H.Session(FightProgram(WF.setup_of(tmp_path, *args)), SIZE)
+    s.set_layers(on=layers)
+    return s
+
+
+def with_marks(s: H.Session, *marks: dict) -> None:
+    """The fight's state given `marks` (engine cells), the map drawn again."""
+    fp = s.presenter
+    fp.session.state = fp.session.state.replace(marks=tuple(marks))
+    fp.board.refresh_map()
+
+
+def map_node(s: H.Session) -> dict:
+    """The fight map's node in a whole view."""
+    return node(s.resend(), "map")
+
+
+def looks(cells: list) -> list:
+    """Map cells without the FLOOR flag (which Textual has no use for)."""
+    from fights.web import spans as SP
+
+    return [[[g, fg, bg, flags & ~SP.FLOOR] for g, fg, bg, flags in row] for row in cells]
+
+
+def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
+    """Scenario "Layers leave the marks out of the cells": a fight on the alley with fog of density 0.5 and a pool
+    at 7,7, for a `layers` session: its map cells equal Textual's drawing of the map with no marks and no fog, and
+    the fog's clock doesn't run."""
+    s = layered_fight(tmp_path, fog=0.5)
+    with_marks(s, {"at": (7, 7), "kind": "pool", "seed": 5})
+    fp = s.presenter
+    layered = map_node(s)
+    assert fp.maps["map"].fog_timer is None
+    assert layered["fog"] == {"density": 0.5, "color": MD.FOG_COLOR}
+    s.set_layers(on=False)  # Textual's drawing of the map, with no marks and no fog
+    with_marks(s)
+    monkeypatch.setattr(type(fp.board), "map_fog", lambda _self: None)
+    fp.board.refresh_map()
+    plain = map_node(s)
+    assert "ground" not in plain
+    assert looks(layered["cells"]) == looks(plain["cells"])
+
+
+def test_the_fields(tmp_path):
+    """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0], the window starting at map
+    cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1] and the cell at column 2, row 2 holds no tint; bare
+    floor cells carry FLOOR, the fighters' don't."""
+    from fights.web import spans as SP
+
+    s = layered_fight(tmp_path)
+    fp = s.presenter
+    m = fp.maps["map"]
+    m.window = MD.Viewport(2, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
+    m.follow = False
+    with_marks(s)
+    bare = map_node(s)["cells"]
+    with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
+    n = map_node(s)
+    assert (m.window.x0, m.window.y0) == (2, 1) and m.ruler == (0, 0)
+    assert n["ground"] == [[2, 2, "drip", 77, 1, 0, -1, -1]]
+    assert n["cells"][2][2] == bare[2][2]
+    assert n["mark_style"] == {"opacity": 0.65, "blood": "#6a0d0d", "scorch": "#060403"}
+    assert n["fog"] is None
+    assert n["raised"] and all(R.blocking(fp.grid, m.window.to_cell(x, y)) for x, y in n["raised"])
+    living = {m.window.from_cell(R.position(c)) for c in fp.chars if R.on_grid(c)}
+    assert {tuple(c) for c in n["living"]} == living
+    flags = {(x, y): cell[3] for y, row in enumerate(n["cells"]) for x, cell in enumerate(row)}
+    assert any(f & SP.FLOOR for f in flags.values())
+    assert all(not flags[c] & SP.FLOOR for c in living if c in flags)
+
+
+def test_an_old_client(tmp_path):
+    """Scenario "An old client": a session whose hello has no `layers`: the map node has no `ground` and its cells
+    hold the drip's tint."""
+    s = layered_fight(tmp_path, layers=False)
+    m = s.presenter.maps["map"]
+    with_marks(s)
+    bare = map_node(s)
+    with_marks(s, {"at": (4, 3), "kind": "drip", "seed": 77, "dir": (1, 0)})
+    n = map_node(s)
+    assert not {"ground", "raised", "living", "fog", "mark_style"} & set(n)
+    x, y = m.window.from_cell((4, 3))
+    assert n["cells"][y][x] != bare["cells"][y][x]
+    assert not any(cell[3] & 16 for row in n["cells"] for cell in row)  # noqa: PLR2004  FLOOR
+
+
+def test_the_walk_plays_first(tmp_path):
+    """Scenario "The walk plays first": a bleeding fighter's move in a `layers` session: the patch with the `play`
+    holds no `ground` change; the patch the motion's end brings holds the new drips."""
+    s = layered_fight(tmp_path, "--callouts", "off")
+    s.view_message()
+    fp = s.presenter
+    actor = R.fid(fp.actor)
+    fp.session.state = fp.session.state.with_status(
+        actor, {**fp.session.state.fighters[actor], "conditions": {"bleeding": [3]}}
+    )
+    fp.board.refresh_map()
+    fp.action_id = "back_off"
+    fp.actions.rebuild_actions()
+    patch = key(s, "x")
+    assert [p["id"] for p in s.take_plays() if p["type"] == "play"] == ["map"]
+    assert not any("ground" in op.get("f", {}) for op in ops_of(patch, "map"))
+    assert any(m["kind"] == "drip" for m in fp.session.state.marks)  # the state has them already
+    fp.maps["map"].on_timer("motion")  # the motion's end
+    fp.drain_maps()
+    end = s.frame()
+    grounds = [op["f"]["ground"] for op in ops_of(end, "map") if "ground" in op.get("f", {})]
+    assert grounds and any(g[2] == "drip" for g in grounds[0])
+
+
+def test_the_replay_map_carries_its_ground(data, loop):
+    """The replay viewer's map in a `layers` session carries the entry's marks as `ground`; without, it has none."""
+    s = H.Session(RP.ReplayProgram(data), SIZE, loop=loop)
+    s.set_layers(on=True)
+    s.presenter.show(3)
+    n = node(s.resend(), MAP)
+    assert isinstance(n["ground"], list) and "raised" in n and "mark_style" in n
+    s.set_layers(on=False)
+    assert "ground" not in node(s.resend(), MAP)
+
+
+@pytest.mark.web
+def test_the_fog_in_chromium(chromium, tmp_path):
+    """Scenarios "It drifts" and "Clicks go through": a foggy map in Chromium (the client's hello has `layers`): its
+    fog canvas differs a second later with no message to or from the server, and a press on a fogged cell south of
+    the actor reaches the map (the destination)."""
+    import test_web_fight as WF
+    from fights.web import server as SV
+    from web_browser import serving
+
+    made = layered_fight(tmp_path, "--motion", "off", "--callouts", "off", fog=0.6, layers=False)
+    server = SV.Server(lambda: made.program)
+    with serving(server.app()) as url:
+        page = chromium.new_page(viewport={"width": 1600, "height": 900})
+        page.goto(url + "?cols=160&rows=45")
+        page.wait_for_function("window.__fights && window.__fights.firstPaint !== null", timeout=15000)
+        s = next(iter(server.sessions.by_id.values()))
+        assert s.layers
+        page.wait_for_timeout(300)
+        shot = "document.querySelector('canvas.fog').toDataURL()"
+        count = "window.__fights.patches + window.__fights.views"
+        used, seen = s.used, page.evaluate(count)
+        first = page.evaluate(shot)
+        page.wait_for_timeout(1000)
+        assert page.evaluate(shot) != first
+        assert s.used == used
+        assert page.evaluate(count) == seen
+        fp = s.presenter
+        m = fp.maps["map"]
+        ax, ay = R.position(fp.actor)
+        wx, wy = m.window.from_cell((ax, ay + 1))
+        cw, lh = WF.cell_size(page)
+        box = page.locator("canvas[data-map=map]").bounding_box()
+        x, y = m.pad[0] + m.ruler[0] + 2 * wx, m.pad[1] + m.ruler[1] + wy
+        page.mouse.click(box["x"] + (x + 1) * cw, box["y"] + (y + 0.5) * lh)
+        WF.poll(page, lambda: fp.dest is not None)
+        assert fp.dest == (ax, ay + 1)

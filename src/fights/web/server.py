@@ -119,6 +119,7 @@ class Server:
         sid = sid or secrets.token_hex(8)
         size = (hello.get("cols") or H.DEFAULT_SIZE[0], hello.get("rows") or H.DEFAULT_SIZE[1])
         session = self.sessions.get(sid, H.Session.clamp(size))
+        session.set_layers(on=bool(hello.get("layers")))  # the tab's bundle draws the ground layers itself
         if "cols" in hello and "rows" in hello:
             session.resize(hello["cols"], hello["rows"])
         return sid, session

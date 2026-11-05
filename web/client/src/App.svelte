@@ -12,7 +12,7 @@
   import Text from "./kit/Text.svelte";
   import { maps } from "./maps";
   import { metrics, setSender } from "./net";
-  import { BAD_TOKEN, type ServerMessage } from "./protocol";
+  import { BAD_TOKEN, LAYERS, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
   import { remeasure } from "./sizes";
   import { applyOps, setFocus, setView, ui } from "./store.svelte";
@@ -162,6 +162,7 @@
         token: params.get("token"),
         cols: size[0],
         rows: size[1],
+        layers: LAYERS,
       });
     };
     ws.onmessage = (ev) => void onMessage(JSON.parse(ev.data) as ServerMessage);

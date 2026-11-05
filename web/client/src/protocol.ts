@@ -14,7 +14,8 @@
 export type SpanStyle = { fg?: string; bg?: string; b?: 1; i?: 1; u?: 1; s?: 1; d?: 1; r?: 1 };
 export type Span = [string, SpanStyle];
 export type Line = Span[];
-/** A map cell: its characters, fg, bg and the flags as a bit mask (1 bold, 2 italic, 4 underline, 8 strike). */
+/** A map cell: its characters, fg, bg and the flags as a bit mask (1 bold, 2 italic, 4 underline, 8 strike, 16
+ * FLOOR: the glyph is bare floor texture, painted under the ground marks). */
 export type Cell = [string, string, string, number];
 /** A changed map cell: its column and row in the map, then the cell. */
 export type CellPatch = [number, number, string, string, string, number];
@@ -121,5 +122,17 @@ export type ServerMessage =
   | ExitMessage
   | ErrorMessage;
 
+/** A detail-view `Map` node's ground layers, for a client whose hello said `layers` (web-ground-layers): the marks
+ * (ground.ts's GroundMark, the newest last), the raised cells, the living fighters' cells, all in the node's own
+ * cells, the fog and the tileset's look of the marks. The node's cells then hold neither the marks nor the fog. */
+export interface MapLayers {
+  ground?: [number, number, string, number, number, number, number, number][];
+  raised?: [number, number][];
+  living?: [number, number][];
+  fog?: { density: number; color: string } | null;
+  mark_style?: { opacity: number; blood: string; scorch: string };
+}
+
 export const PROTOCOL = "2.0";
+export const LAYERS = 1; // the hello's `layers`: this client draws the ground marks and the fog itself
 export const BAD_TOKEN = 4401; // the server closes a hello without the LAN token with this code

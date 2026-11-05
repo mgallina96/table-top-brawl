@@ -744,6 +744,12 @@ class Map(Component):
     those frames ((a Static's id, a text per frame)), painted with the frame (the roster's flash on the map's hit).
     `zoom`: the host draws each character that many times bigger (the web's; the terminal draws them as they are).
     A focused map takes its keys first (`fights.present.behave.map_key()`).
+
+    `ground` (web-ground-layers: a host that draws the marks and the fog as layers of its own, None otherwise): the
+    marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow]` in the text's own cells,
+    the newest last; then `raised` (the blocking cells), `living` (the living fighters' cells), `fog` ({density,
+    color} or None) and `mark_style` ({opacity, blood, scorch}). `fights.present.map.layers.ground_layers()` fills
+    them; the text then holds neither the marks nor the fog.
     """
 
     text: Text | str = ""
@@ -756,6 +762,11 @@ class Map(Component):
     can_focus: bool = True
     bindings: tuple = ()  # keys.Binding rows tried before MAP_BINDINGS while it has the focus (a MapView subclass's)
     fit: bool = False  # its window fitted to its content size (FittedMap.fit()), refitted when that changes
+    ground: tuple | None = None  # the ground layers' marks (None: the text holds the marks and the fog)
+    raised: tuple = ()
+    living: tuple = ()
+    fog: dict | None = None
+    mark_style: dict | None = None
 
     @property
     def focusable(self) -> bool:
