@@ -1,0 +1,652 @@
+<title>Ground Marks Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout: one column; the map is the stage, the options in a strip above it, what each layer is below. */
+  :root {
+    --ground: #0e1012;
+    --panel: #171a1d;
+    --line: #2a2f35;
+    --ink: #dde1e4;
+    --muted: #8d959c;
+    --ember: #d9772f;
+    --ember-ink: #1a0d04;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, "Courier New", monospace;
+    color-scheme: dark;
+  }
+  html, body { background: var(--ground); color: var(--ink); }
+  body { font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+  .wrap {
+    max-width: 1040px; margin: 0 auto; display: grid; gap: 16px;
+    padding-block: 28px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  header { display: grid; gap: 4px; }
+  header h1 { font-size: 1.5rem; margin: 0; font-weight: 600; text-wrap: balance; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); max-width: 65ch; }
+  .bar {
+    display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button {
+    font: 500 13px var(--sans); color: var(--muted); background: transparent; border: 0;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--line); color: var(--ink); }
+  .opt { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; cursor: pointer; }
+  .opt:has(input:disabled) { opacity: 0.45; cursor: default; }
+  .opt output { font-family: var(--mono); font-size: 12px; color: var(--ink); min-width: 3ch; font-variant-numeric: tabular-nums; }
+  input[type="checkbox"], input[type="range"] { accent-color: var(--ember); }
+  input[type="range"] { width: 110px; }
+  .opt select { font: 500 13px var(--sans); background: var(--ground); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+  .grow { flex: 1 1 auto; }
+  .btns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font: 600 13px var(--sans); border-radius: 6px; padding: 7px 14px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--ink);
+  }
+  .btn.act { background: var(--ember); border-color: var(--ember); color: var(--ember-ink); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  .stage { background: #141414; border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+  .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .layers { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
+  .layers canvas { display: block; }
+  #fog { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .ticker { font-family: var(--mono); font-size: 13px; color: var(--ink); min-height: 1.5em; }
+  .ticker::before { content: "▸ "; color: var(--ember); }
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 28px; padding-top: 4px; }
+  .notes section { min-width: 0; }
+  .notes h2 { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+  .notes p { margin: 0; color: #c3c8cc; font-size: 14px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Ground marks and fog on the web map</h1>
+    <p>The Dive Bar as the fight screen draws it today, with blood, scorch and fog drawn on the canvas in layers.
+      Switch to the terminal cells to compare with what the TUI can show.</p>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Map options">
+    <div class="seg" role="group" aria-label="Look">
+      <button id="lk-canvas" aria-pressed="true">Web canvas</button>
+      <button id="lk-tui" aria-pressed="false">Terminal cells</button>
+    </div>
+    <label class="opt"><input type="checkbox" id="o-blood" checked> Blood</label>
+    <label class="opt"><input type="checkbox" id="o-scorch" checked> Scorch</label>
+    <label class="opt"><input type="checkbox" id="o-fog" checked> Fog</label>
+    <label class="opt">Density <input type="range" id="o-density" min="0.1" max="1" step="0.05" value="0.45"> <output id="o-dval">0.45</output></label>
+    <label class="opt">Marks <input type="range" id="o-op" min="0" max="1" step="0.05" value="0.65"> <output id="o-opval">0.65</output></label>
+    <label class="opt"><input type="checkbox" id="o-clear" checked> Thinner round fighters</label>
+    <label class="opt"><input type="checkbox" id="o-under" checked> Hidden under raised cells</label>
+    <label class="opt"><input type="checkbox" id="o-extra" checked> More overlaps</label>
+    <label class="opt">Order <select id="o-order"><option value="time" selected>Newest on top</option><option value="kind">Blood over scorch</option></select></label>
+    <span class="grow"></span>
+    <div class="btns">
+      <button class="btn" id="b-seed">New shapes</button>
+      <button class="btn act" id="b-play">Play the fight</button>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="caption"><span>Dive Bar · modern-city · dark tileset</span><span>26 × 14 cells</span></div>
+    <div class="layers">
+      <canvas id="map" aria-label="The Dive Bar map with ground marks"></canvas>
+      <canvas id="fog" aria-hidden="true"></canvas>
+    </div>
+    <div class="ticker" id="ticker" aria-live="polite"></div>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>Blood</h2>
+      <p>Drops along the path a bleeding fighter walked, a spray behind a heavy hit, a pool under a body. Fresh blood
+        darkens to a dried red over a few seconds and then stays for the rest of the fight.</p>
+    </section>
+    <section>
+      <h2>Scorch</h2>
+      <p>A charred stain with streaks, flecks and ash. The glow and sparks play once when the fire lands; after that
+        only the stain is left.</p>
+    </section>
+    <section>
+      <h2>Fog</h2>
+      <p>A second canvas over the map: two noise layers drifting at different speeds, thinner round living fighters
+        so they stay readable. The terminal look moves its fog one step a second.</p>
+    </section>
+    <section>
+      <h2>Raised cells</h2>
+      <p>A cell whose map entry blocks (the bar, the tables, the walls) sits above the floor, so a mark under it is
+        hidden and shows again on the floor past it. The maps already say which cells block.</p>
+    </section>
+    <section>
+      <h2>Overlaps</h2>
+      <p>Blood over scorch keeps one layer per kind: blood always reads on top and overlapping drops merge. Newest on
+        top stacks each mark in turn order, so the second fire chars the pool it lands on.</p>
+    </section>
+    <section>
+      <h2>Same shapes everywhere</h2>
+      <p>Every shape comes from a seed made of the cell and the turn, so a reload, a replay or another viewer draws
+        the same marks. “New shapes” only changes the seed for this page.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+const ROWS = [[["╔═","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["═ ","#a0645a","#735539",0],["‡ ","#ffd27a","#76694e",0],["══","#a0645a","#735539",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["═ ","#a0645a","#714426",0],["▒▒","#ff4fd8","#75402f",0],["▒▒","#ff4fd8","#75402f",0],["══","#a0645a","#714426",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["═ ","#a0645a","#735539",0],["‡ ","#ffd27a","#76694e",0],["══","#a0645a","#735539",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["╗ ","#a0645a","#3a221e",0]],[["║ ","#a0645a","#3a221e",0],["▬▬","#c08850","#2e2216",0],["▬▬","#c08850","#2e2216",0],["· ","#46505a","#4c4331",0],["· ","#46505a","#5d523c",0],["· ","#46505a","#594e37",0],[" .","#46505a","#5d523c",0],["π ","#a07a50","#141414",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["· ","#46505a","#4a3827",0],["  ","#46505a","#573c24",0],["· ","#46505a","#5a4129",0],["  ","#46505a","#573c24",0],["  ","#46505a","#5a4129",0],["  ","#46505a","#463322",0],[" .","#46505a","#1a1e22",0],["· ","#46505a","#15181b",0],["π ","#a07a50","#141414",0],["  ","#46505a","#594e37",0],["· ","#46505a","#5d523c",0],["  ","#46505a","#594e37",0],["  ","#46505a","#4f4837",0],["▬▬","#c08850","#2e2216",0],["▬▬","#c08850","#2e2216",0],["║ ","#a0645a","#3a221e",0]],[["║ ","#a0645a","#3a221e",0],["▬▬","#c08850","#463722",0],["▬▬","#c08850","#534128",0],["  ","#46505a","#4f4837",0],[" .","#46505a","#4c4331",0],["~ ","#5a8ab0","#141414",0],[" .","#46505a","#4c4331",0],["· ","#46505a","#4f4837",0],["  ","#46505a","#3e392c",0],["  ","#46505a","#3a2f26",0],["· ","#46505a","#463322",0],["· ","#46505a","#4a3827",0],["  ","#46505a","#463322",0],["  ","#46505a","#4a3827",0],[" .","#46505a","#463322",0],[" .","#46505a","#4a3827",0],["  ","#46505a","#362a20",0],[" .","#46505a","#423e31",0],["  ","#46505a","#4c4331",0],["  ","#46505a","#4f4837",0],["~ ","#5a8ab0","#141414",0],["  ","#46505a","#4f4837",0],["  ","#46505a","#4c4331",0],["▬▬","#c08850","#534128",0],["▬▬","#c08850","#463722",0],["║ ","#a0645a","#3a221e",0]],[["║ ","#a0645a","#452c23",0],["  ","#46505a","#302e26",0],[" .","#46505a","#423e31",0],[" .","#46505a","#3e392c",0],["  ","#46505a","#423e31",0],["  ","#46505a","#3e392c",0],["  ","#46505a","#423e31",0],["π ","#a07a50","#141414",0],["┏━","#d09a5c","#5d4626",0],["━━","#d09a5c","#56381a",0],["━━","#d09a5c","#56381a",0],["━ ","#d09a5c","#56381a",0],["  ","#46505a","#3a2f26",0],["  ","#46505a","#362a20",0],["━━","#d09a5c","#56381a",0],["━━","#d09a5c","#56381a",0],["━━","#d09a5c","#56381a",0],["┓ ","#d09a5c","#5d4626",0],["π ","#a07a50","#141414",0],["· ","#46505a","#3e392c",0],["  ","#46505a","#423e31",0],["· ","#46505a","#3e392c",0],["· ","#46505a","#423e31",0],["  ","#46505a","#3e392c",0],["  ","#46505a","#35332c",0],["║ ","#a0645a","#452c23",0]],[["║ ","#a0645a","#452c23",0],["· ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["· ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["┃ ","#d09a5c","#523c20",0],["  ","#46505a","#35332c",0],["· ","#46505a","#25211d",0],["  ","#46505a","#2a2724",0],["  ","#46505a","#25211d",0],["  ","#46505a","#2a2724",0],["  ","#46505a","#25211d",0],["  ","#46505a","#2a2724",0],[" .","#46505a","#302e26",0],["┃ ","#d09a5c","#523c20",0],[" .","#46505a","#302e26",0],["· ","#46505a","#35332c",0],["· ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["║ ","#a0645a","#452c23",0]],[["║ ","#a0645a","#452c23",0],["· ","#46505a","#232321",0],["  ","#46505a","#272827",0],["▒▒","#3a9a5a","#1d341e",0],["▒▒","#3a9a5a","#1d341e",0],["  ","#46505a","#232321",0],["  ","#46505a","#272827",0],["π ","#a07a50","#141414",0],["┃ ","#d09a5c","#46321a",0],["  ","#46505a","#232321",0],["· ","#46505a","#272827",0],[" .","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],[" .","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["  ","#46505a","#232321",0],["· ","#46505a","#272827",0],["┃ ","#d09a5c","#46321a",0],["π ","#a07a50","#141414",0],["· ","#46505a","#232321",0],["· ","#46505a","#272827",0],["▒▒","#3a9a5a","#1d341e",0],["▒▒","#3a9a5a","#1d341e",0],["  ","#46505a","#232321",0],["  ","#46505a","#272827",0],["║ ","#a0645a","#452c23",0]],[["║ ","#a0645a","#3a221e",0],["  ","#46505a","#1a1e22",0],["· ","#46505a","#15181b",0],["▒▒","#3a9a5a","#0f2a18",0],["▒▒","#3a9a5a","#0f2a18",0],["~ ","#5a8ab0","#141414",0],["  ","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["┃ ","#d09a5c","#3b2814",0],[" .","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["∴ ","#9fd8ee","#141414",0],["  ","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],["∴ ","#9fd8ee","#141414",0],[" .","#46505a","#1a1e22",0],["Pe","#56b4e9","#15181b",1],["┃ ","#d09a5c","#3b2814",0],[" .","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],["~ ","#5a8ab0","#141414",0],["▒▒","#3a9a5a","#0f2a18",0],["▒▒","#3a9a5a","#0f2a18",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["║ ","#a0645a","#3a221e",0]],[["║ ","#a0645a","#3a221e",0],["· ","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["▒▒","#3a9a5a","#0f2a18",0],["▒▒","#3a9a5a","#0f2a18",0],[" .","#46505a","#15181b",0],["Ma","#e8743b","#1a1e22",1],["· ","#46505a","#15181b",0],["┃ ","#d09a5c","#3b2814",0],[" .","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["· ","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["┃ ","#d09a5c","#3b2814",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["▒▒","#3a9a5a","#0f2a18",0],["▒▒","#3a9a5a","#0f2a18",0],["  ","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["║ ","#a0645a","#3a221e",0]],[["║ ","#a0645a","#452c23",0],["  ","#46505a","#272827",0],["· ","#46505a","#232321",0],["▒▒","#3a9a5a","#1d341e",0],["▒▒","#3a9a5a","#1d341e",0],["  ","#46505a","#272827",0],["  ","#46505a","#232321",0],["π ","#a07a50","#141414",0],["┃ ","#d09a5c","#46321a",0],["  ","#46505a","#272827",0],[" .","#46505a","#232321",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["  ","#46505a","#272827",0],["· ","#46505a","#232321",0],["┃ ","#d09a5c","#46321a",0],["π ","#a07a50","#141414",0],["· ","#46505a","#272827",0],["  ","#46505a","#232321",0],["▒▒","#3a9a5a","#1d341e",0],["▒▒","#3a9a5a","#1d341e",0],["· ","#46505a","#272827",0],["  ","#46505a","#232321",0],["║ ","#a0645a","#452c23",0]],[["║ ","#a0645a","#452c23",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["· ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["┃ ","#d09a5c","#523c20",0],["  ","#46505a","#302e26",0],["  ","#46505a","#272827",0],[" .","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#232321",0],["  ","#46505a","#35332c",0],["┃ ","#d09a5c","#523c20",0],["· ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["· ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["  ","#46505a","#302e26",0],["  ","#46505a","#35332c",0],["║ ","#a0645a","#452c23",0]],[["║ ","#a0645a","#452c23",0],["  ","#46505a","#35332c",0],["  ","#46505a","#3e392c",0],[" .","#46505a","#423e31",0],[" .","#46505a","#3e392c",0],["· ","#46505a","#423e31",0],[" .","#46505a","#3e392c",0],["π ","#a07a50","#141414",0],["┗━","#d09a5c","#5d4626",0],["━━","#d09a5c","#523c20",0],["━━","#d09a5c","#46321a",0],["━ ","#d09a5c","#3b2814",0],["· ","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["━━","#d09a5c","#3b2814",0],["━━","#d09a5c","#46321a",0],["━━","#d09a5c","#523c20",0],["┛ ","#d09a5c","#5d4626",0],["π ","#a07a50","#141414",0],["  ","#46505a","#423e31",0],["  ","#46505a","#3e392c",0],["· ","#46505a","#423e31",0],["  ","#46505a","#3e392c",0],["  ","#46505a","#423e31",0],["· ","#46505a","#302e26",0],["║ ","#a0645a","#452c23",0]],[["║ ","#a0645a","#3a221e",0],["▬▬","#c08850","#463722",0],["▬▬","#c08850","#534128",0],["  ","#46505a","#4c4331",0],["· ","#46505a","#4f4837",0],["  ","#46505a","#4c4331",0],["· ","#46505a","#4f4837",0],[" .","#46505a","#4c4331",0],["  ","#46505a","#423e31",0],["~ ","#5a8ab0","#141414",0],["Lu","#9e9e9e","#1a1e22",2],["  ","#46505a","#15181b",0],["· ","#46505a","#1a1e22",0],["· ","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["~ ","#5a8ab0","#141414",0],["  ","#46505a","#3e392c",0],["· ","#46505a","#4f4837",0],["  ","#46505a","#4c4331",0],["· ","#46505a","#4f4837",0],["· ","#46505a","#4c4331",0],[" .","#46505a","#4f4837",0],["▬▬","#c08850","#534128",0],["▬▬","#c08850","#463722",0],["║ ","#a0645a","#3a221e",0]],[["║ ","#a0645a","#3a221e",0],["▬▬","#c08850","#2e2216",0],["▬▬","#c08850","#2e2216",0],["  ","#46505a","#4f4837",0],[" .","#46505a","#594e37",0],["  ","#46505a","#5d523c",0],["  ","#46505a","#594e37",0],[" .","#46505a","#4f4837",0],[" .","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],["  ","#46505a","#1a1e22",0],[" .","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["  ","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["· ","#46505a","#15181b",0],[" .","#46505a","#1a1e22",0],["  ","#46505a","#4c4331",0],["· ","#46505a","#5d523c",0],[" .","#46505a","#594e37",0],["· ","#46505a","#5d523c",0],["· ","#46505a","#4c4331",0],["▬▬","#c08850","#2e2216",0],["▬▬","#c08850","#2e2216",0],["║ ","#a0645a","#3a221e",0]],[["╚═","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["═ ","#a0645a","#735539",0],["‡ ","#ffd27a","#76694e",0],["══","#a0645a","#735539",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["═ ","#a0645a","#3a221e",0],["▯ ","#f0b64a","#3d2c12",0],["▯ ","#f0b64a","#3d2c12",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["═ ","#a0645a","#735539",0],["‡ ","#ffd27a","#76694e",0],["══","#a0645a","#735539",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["══","#a0645a","#3a221e",0],["╝ ","#a0645a","#3a221e",0]]];
+const W = ROWS[0].length, H = ROWS.length;
+const FOG = "#b8c2ca";
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const S = { look: "canvas", blood: true, scorch: true, fog: true, density: 0.45, clear: true, seed: 7, op: 0.65, under: true, extra: true, order: "time" };
+
+const TRAIL = [[13, 12], [13, 11], [13, 10], [14, 9], [15, 8], [15, 7], [16, 6]];
+const STEPS = [[9, 9], [9, 10], [10, 10]];
+const POOL = [10, 11];
+const LIVING = [[6, 7], [16, 6]];
+const FLOOR = new Set(["· ", "  ", " ."]);
+// the cells whose map entry blocks (the bar, the tables, the walls): above the floor, so a mark under them is hidden
+const RAISED = [[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[9,0],[10,0],[11,0],[12,0],[13,0],[14,0],[15,0],[16,0],[17,0],[18,0],[19,0],[20,0],[21,0],[22,0],[23,0],[24,0],[25,0],[0,1],[1,1],[2,1],[23,1],[24,1],[25,1],[0,2],[1,2],[2,2],[23,2],[24,2],[25,2],[0,3],[8,3],[9,3],[10,3],[11,3],[14,3],[15,3],[16,3],[17,3],[25,3],[0,4],[8,4],[17,4],[25,4],[0,5],[3,5],[4,5],[8,5],[17,5],[21,5],[22,5],[25,5],[0,6],[3,6],[4,6],[8,6],[17,6],[21,6],[22,6],[25,6],[0,7],[3,7],[4,7],[8,7],[17,7],[21,7],[22,7],[25,7],[0,8],[3,8],[4,8],[8,8],[17,8],[21,8],[22,8],[25,8],[0,9],[8,9],[17,9],[25,9],[0,10],[8,10],[9,10],[10,10],[11,10],[14,10],[15,10],[16,10],[17,10],[25,10],[0,11],[1,11],[2,11],[23,11],[24,11],[25,11],[0,12],[1,12],[2,12],[23,12],[24,12],[25,12],[0,13],[1,13],[2,13],[3,13],[4,13],[5,13],[6,13],[7,13],[8,13],[9,13],[10,13],[11,13],[14,13],[15,13],[16,13],[17,13],[18,13],[19,13],[20,13],[21,13],[22,13],[23,13],[24,13],[25,13]];
+const RAISED_KEYS = new Set(RAISED.map(([x, y]) => x + "," + y));
+const TRAIL2 = [[16, 6], [15, 5], [14, 4], [13, 3], [12, 2], [12, 1]];
+const STORY = [
+  [0, "A bottle of fire bursts by the bar."],
+  [0.7, "Someone on fire staggers across the ring."],
+  [1.9, "Marie-Claire takes a heavy hit and blood sprays behind her."],
+  [2.7, "Pete, bleeding, walks across the ring."],
+  [5.0, "Luz goes down and stays down."],
+  [6.2, "Pete stumbles on through the scorched floor.", true],
+  [7.4, "A second bottle lands next to Luz's body.", true],
+  [9.5, "Every mark stays for the rest of the fight."],
+];
+
+// ---------------------------------------------------------------- helpers
+const TAU = Math.PI * 2;
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+function rgbOf(h) { h = h.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); }
+function mix(a, b, t) {
+  const A = rgbOf(a), B = rgbOf(b);
+  return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash(...n) { let h = 2166136261; for (const v of n) { h ^= v; h = Math.imul(h, 16777619); } return h >>> 0; }
+function circ(g, x, y, r) { if (r <= 0) return; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+function oval(g, x, y, rx, ry, rot) { if (rx <= 0 || ry <= 0) return; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); }
+function bloodCol(a) {
+  const k = clamp01((a - 0.5) / 7);
+  const f = [150, 14, 22], d = [78, 8, 12];
+  return `rgb(${f.map((v, i) => Math.round(v + (d[i] - v) * k)).join(",")})`;
+}
+function rimCol(a) {
+  const k = clamp01((a - 0.5) / 7);
+  const f = [96, 6, 12], d = [48, 4, 7];
+  return `rgb(${f.map((v, i) => Math.round(v + (d[i] - v) * k)).join(",")})`;
+}
+
+// ---------------------------------------------------------------- canvases
+const stage = document.getElementById("stage");
+const cv = document.getElementById("map"), fogCv = document.getElementById("fog");
+const ctx = cv.getContext("2d"), fctx = fogCv.getContext("2d");
+const blood = document.createElement("canvas"), bctx = blood.getContext("2d");
+const sootCv = document.createElement("canvas"), sctx = sootCv.getContext("2d");
+let cs = 28, dpr = 1, dirty = true;
+
+function resize() {
+  const avail = stage.clientWidth - 26;
+  cs = Math.max(10, Math.min(40, Math.floor(avail / W)));
+  dpr = window.devicePixelRatio || 1;
+  for (const c of [cv, fogCv, blood, sootCv]) { c.width = Math.round(W * cs * dpr); c.height = Math.round(H * cs * dpr); }
+  for (const c of [cv, fogCv]) { c.style.width = W * cs + "px"; c.style.height = H * cs + "px"; }
+  dirty = true;
+}
+
+// ---------------------------------------------------------------- cells (the client's own look: lines and shades as shapes)
+const LINE = {
+  "━": ["h", 1, 1, 0, 0], "┃": ["h", 0, 0, 1, 1], "┏": ["h", 0, 1, 0, 1], "┓": ["h", 1, 0, 0, 1],
+  "┗": ["h", 0, 1, 1, 0], "┛": ["h", 1, 0, 1, 0],
+  "═": ["d", 1, 1, 0, 0], "║": ["d", 0, 0, 1, 1], "╔": ["d", 0, 1, 0, 1], "╗": ["d", 1, 0, 0, 1],
+  "╚": ["d", 0, 1, 1, 0], "╝": ["d", 1, 0, 1, 0],
+};
+function lineSet(g, x0, y0, cw, l, r, u, d, o, w) {
+  const cx = x0 + cw / 2, cy = y0 + cs / 2, right = x0 + cw, bottom = y0 + cs;
+  const hz = (xa, xb, y) => g.fillRect(Math.min(xa, xb), y - w / 2, Math.abs(xb - xa), w);
+  const vt = (x, ya, yb) => g.fillRect(x - w / 2, Math.min(ya, yb), w, Math.abs(yb - ya));
+  if (l && r && !u && !d) { if (o) { hz(x0, right, cy - o); hz(x0, right, cy + o); } else hz(x0, right, cy); return; }
+  if (u && d && !l && !r) { if (o) { vt(cx - o, y0, bottom); vt(cx + o, y0, bottom); } else vt(cx, y0, bottom); return; }
+  const hx = r ? 1 : -1, vy = d ? 1 : -1, ex = hx > 0 ? right : x0, ey = vy > 0 ? bottom : y0;
+  if (!o) { hz(cx - (hx * w) / 2, ex, cy); vt(cx, cy - (vy * w) / 2, ey); return; }
+  for (const s of [-1, 1]) {
+    hz(cx + s * hx * o - (hx * w) / 2, ex, cy + s * vy * o);
+    vt(cx + s * hx * o, cy + s * vy * o - (vy * w) / 2, ey);
+  }
+}
+function shade(g, x0, y0, cw, step) {
+  const d = Math.max(1, Math.round(cs / 14)), s = d * step;
+  for (let py = Math.ceil(y0 / s) * s; py + d <= y0 + cs + 0.01; py += s) {
+    const row = Math.round(py / s), shift = row % 2 ? s / 2 : 0;
+    for (let px = Math.floor(x0 / s) * s + shift; px < x0 + cw; px += s) {
+      if (px >= x0 && px + d <= x0 + cw + 0.01) g.fillRect(px, py, d, d);
+    }
+  }
+}
+function drawChar(g, ch, x0, y0, fg, bold) {
+  if (ch === " ") return;
+  const cw = cs / 2;
+  g.fillStyle = fg;
+  const L = LINE[ch];
+  if (L) {
+    const [kind, l, r, u, d] = L;
+    if (kind === "h") lineSet(g, x0, y0, cw, l, r, u, d, 0, Math.max(1.5, cs * 0.09));
+    else lineSet(g, x0, y0, cw, l, r, u, d, cs * 0.1, Math.max(1, cs * 0.05));
+    return;
+  }
+  if (ch === "▒") return shade(g, x0, y0, cw, 2);
+  if (ch === "░") return shade(g, x0, y0, cw, 3);
+  if (ch === "▬") { const h = cs * 0.2; g.fillRect(x0 + cw * 0.06, y0 + cs / 2 - h / 2, cw * 0.88, h); return; }
+  g.font = `${bold ? 700 : 400} ${Math.round(cs * 0.72)}px "JetBrains Mono", Consolas, monospace`;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(ch, x0 + cw / 2, y0 + cs / 2 + cs * 0.03);
+}
+function drawGlyphs(g, x, y, cell) {
+  const [txt, fg, , f] = cell;
+  for (let i = 0; i < 2; i++) drawChar(g, txt[i] || " ", x * cs + (i * cs) / 2, y * cs, fg, f & 1);
+  if (f & 2) { g.fillStyle = fg; g.fillRect(x * cs + cs * 0.06, y * cs + cs / 2, cs * 0.88, Math.max(1, cs * 0.05)); }
+}
+
+// ---------------------------------------------------------------- marks as shapes (cell units; one seed per mark)
+function scorchCore(g, c, rad, al) {
+  if (rad <= 0) return;
+  const gr = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], rad);
+  gr.addColorStop(0, `rgba(4,3,2,${al})`);
+  gr.addColorStop(0.5, `rgba(6,4,3,${al * 0.85})`);
+  gr.addColorStop(0.85, `rgba(10,6,4,${al * 0.35})`);
+  gr.addColorStop(1, "rgba(10,6,4,0)");
+  g.fillStyle = gr; circ(g, c[0], c[1], rad);
+}
+function softBlob(g, x, y, r, al) {
+  if (r <= 0) return;
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(8,5,3,${al})`); gr.addColorStop(0.6, `rgba(8,5,3,${al * 0.6})`); gr.addColorStop(1, "rgba(8,5,3,0)");
+  g.fillStyle = gr; circ(g, x, y, r);
+}
+function glow(g, c, R, a, k) {
+  if (a > 4) return;
+  const I = (a < 0.15 ? a / 0.15 : Math.exp(-(a - 0.15) * 1.3)) * k;
+  const gr = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], R);
+  gr.addColorStop(0, `rgba(255,170,70,${I})`);
+  gr.addColorStop(0.45, `rgba(255,100,25,${0.45 * I})`);
+  gr.addColorStop(1, "rgba(255,60,10,0)");
+  g.globalCompositeOperation = "lighter"; g.fillStyle = gr; circ(g, c[0], c[1], R);
+  g.globalCompositeOperation = "source-over";
+}
+function soot(r, c, rad, n) {
+  return Array.from({ length: n }, () => {
+    const a = r() * TAU, dd = rad * (0.55 + r() * 0.5);
+    return [Math.cos(a) * dd, Math.sin(a) * dd, 0.08 + r() * 0.26 * rad, 0.25 + r() * 0.3];
+  });
+}
+
+function build(seed) {
+  const els = [];
+  const R = (k) => rng(hash(seed, k));
+
+  // a fire burst (the bottle by the bar, and the second one by Luz)
+  const burst = (r, c, rad, t0, extra) => {
+    const blobs = soot(r, c, rad, 46);
+    const rays = Array.from({ length: 14 }, () => [r() * TAU, rad * (0.3 + r() * 0.2), rad * (1.05 + r() * 0.6), 0.03 + r() * 0.06]);
+    const flecks = Array.from({ length: 16 }, () => { const a = r() * TAU, dd = rad * (1.1 + r() * 0.9); return [c[0] + Math.cos(a) * dd, c[1] + Math.sin(a) * dd, 0.04 + r() * 0.09]; });
+    const ash = Array.from({ length: 70 }, () => { const a = r() * TAU, dd = rad * Math.sqrt(r()) * 0.95; return [c[0] + Math.cos(a) * dd, c[1] + Math.sin(a) * dd, 0.015 + r() * 0.03, r() < 0.45]; });
+    const embers = Array.from({ length: 9 }, () => { const a = r() * TAU, dd = rad * Math.sqrt(r()) * 0.6; return [c[0] + Math.cos(a) * dd, c[1] + Math.sin(a) * dd, 0.02 + r() * 0.025]; });
+    const sparks = Array.from({ length: 34 }, () => [r() * TAU, 0.5 + r() * 1.6, 0.6 + r() * 2.2, r() * TAU]);
+    els.push({
+      kind: "scorch", t0, extra,
+      under(g, a) {
+        const p = ease(clamp01(a / 0.35));
+        scorchCore(g, c, rad * p, 0.9);
+        for (const [x, y, rr, al] of blobs) softBlob(g, c[0] + x * p, c[1] + y * p, rr * p * 1.5, al * p);
+        g.globalAlpha = 0.5 * p; g.strokeStyle = "rgb(10,6,4)"; g.lineCap = "round";
+        for (const [an, r0, r1, w] of rays) {
+          g.lineWidth = w; g.beginPath();
+          g.moveTo(c[0] + Math.cos(an) * r0 * p, c[1] + Math.sin(an) * r0 * p);
+          g.lineTo(c[0] + Math.cos(an) * r1 * p, c[1] + Math.sin(an) * r1 * p); g.stroke();
+        }
+        g.globalAlpha = 0.7 * p; g.fillStyle = "rgb(10,7,5)";
+        for (const [x, y, rr] of flecks) circ(g, x, y, rr);
+        for (const [x, y, rr, light] of ash) {
+          g.fillStyle = light ? "rgb(110,100,90)" : "rgb(40,30,22)"; g.globalAlpha = (light ? 0.35 : 0.6) * p; circ(g, x, y, rr);
+        }
+        g.fillStyle = "rgb(120,44,14)"; g.globalAlpha = 0.6 * p;
+        for (const [x, y, rr] of embers) circ(g, x, y, rr);
+        g.globalAlpha = 1;
+      },
+      over(g, a) {
+        glow(g, c, rad * 2.2, a, 1);
+        g.globalCompositeOperation = "lighter";
+        for (const [an, sp, life, ph] of sparks) {
+          if (a > life) continue;
+          const k = a / life, fl = 0.5 + 0.5 * Math.sin(a * 25 + ph);
+          const x = c[0] + Math.cos(an) * sp * Math.sqrt(k) * 1.2, y = c[1] + Math.sin(an) * sp * Math.sqrt(k) * 1.2 - k * 0.6;
+          g.fillStyle = `rgba(255,${140 + Math.round(80 * fl)},60,${(1 - k) * 0.9})`; circ(g, x, y, 0.03 + 0.03 * fl);
+        }
+        g.globalCompositeOperation = "source-over";
+      },
+    });
+  };
+  burst(R(1), [12.5, 3.5], 1.6, 0, false);
+  burst(R(2), [11.4, 11.9], 1.15, 7.4, true);
+
+  // a burning fighter's steps
+  STEPS.forEach((cell, i) => {
+    const r = R(10 + i), c = [cell[0] + 0.5 + (r() - 0.5) * 0.3, cell[1] + 0.5 + (r() - 0.5) * 0.3], rad = 0.42 + r() * 0.12;
+    const blobs = soot(r, c, rad, 9);
+    els.push({
+      kind: "scorch", t0: 0.7 + i * 0.35,
+      under(g, a) {
+        const p = ease(clamp01(a / 0.3));
+        scorchCore(g, c, rad * p, 0.82);
+        for (const [x, y, rr, al] of blobs) softBlob(g, c[0] + x * p, c[1] + y * p, rr * p * 1.5, al * p);
+      },
+      over(g, a) { glow(g, c, 0.85, a, 0.55); },
+    });
+  });
+
+  // a heavy hit on Marie-Claire: a splat and a spray behind her
+  {
+    const r = R(20), o = [6.5, 7.5], base = Math.atan2(0.85, -0.55);
+    const main = Array.from({ length: 6 }, () => [(r() - 0.5) * 0.26, (r() - 0.5) * 0.26, 0.09 + r() * 0.11]);
+    const drops = Array.from({ length: 26 }, () => {
+      const an = base + (r() + r() + r() - 1.5) * 0.55, dist = 0.4 + Math.pow(r(), 1.6) * 1.7;
+      return [an, dist, 0.11 * (1 - dist / 2.4) + 0.02, 1 + dist * 0.8];
+    });
+    const mc = [o[0] + Math.cos(base) * 0.62, o[1] + Math.sin(base) * 0.62];
+    els.push({
+      kind: "blood", t0: 1.9,
+      under(g, a) {
+        const q = ease(clamp01(a / 0.25)), q2 = ease(clamp01(a / 0.15));
+        g.fillStyle = rimCol(a);
+        for (const [dx, dy, rr] of main) circ(g, mc[0] + dx, mc[1] + dy, (rr + 0.035) * q2);
+        g.fillStyle = bloodCol(a);
+        for (const [dx, dy, rr] of main) circ(g, mc[0] + dx, mc[1] + dy, rr * q2);
+        for (const [an, dist, rr, st] of drops) {
+          const d = dist * q; oval(g, o[0] + Math.cos(an) * d, o[1] + Math.sin(an) * d, rr * st, rr, an);
+        }
+      },
+      over(g, a) {
+        const q2 = ease(clamp01(a / 0.15));
+        g.fillStyle = "rgba(255,225,225,0.08)"; oval(g, mc[0] - 0.06, mc[1] - 0.07, 0.1 * q2, 0.04 * q2, -0.4);
+      },
+    });
+  }
+
+  // Pete's trail: drops along the cells he walked, bigger as he goes
+  const trail = (r, path, t0, dur, extra) => {
+    const pts = path.map(([x, y]) => [x + 0.5 + (r() - 0.5) * 0.3, y + 0.5 + (r() - 0.5) * 0.3]);
+    const segs = []; let L = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); segs.push([pts[i - 1], pts[i], L, l]); L += l; }
+    const drops = [];
+    for (let s = 0.15; s < L; s += 0.2 + r() * 0.36) {
+      const [a0, a1, s0, l] = segs.find(([, , s0, l]) => s <= s0 + l) || segs[segs.length - 1];
+      const k = (s - s0) / l, an = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]), j = (r() - 0.5) * 0.26;
+      const x = a0[0] + (a1[0] - a0[0]) * k - Math.sin(an) * j, y = a0[1] + (a1[1] - a0[1]) * k + Math.cos(an) * j;
+      const big = r() < 0.16, rr = (0.045 + r() * 0.045 + (s / L) * 0.03) * (big ? 1.9 : 1);
+      const sats = big ? Array.from({ length: 2 + Math.floor(r() * 2) }, () => [an + (r() - 0.5) * 1.2, rr + 0.06 + r() * 0.14, 0.018 + r() * 0.02]) : [];
+      drops.push({ x, y, an, rr, sats, dt: (s / L) * dur });
+    }
+    els.push({
+      kind: "blood", t0, extra,
+      under(g, a) {
+        for (const d of drops) {
+          const b = a - d.dt; if (b < 0) continue;
+          const q = ease(clamp01(b / 0.12)); g.fillStyle = bloodCol(b);
+          oval(g, d.x, d.y, d.rr * 1.35 * q, d.rr * q, d.an);
+          for (const [sa, sd, sr] of d.sats) circ(g, d.x + Math.cos(sa) * sd, d.y + Math.sin(sa) * sd, sr * q);
+        }
+      },
+    });
+  };
+  trail(R(30), TRAIL, 2.7, 1.9, false);
+  trail(R(32), TRAIL2, 6.2, 1.1, true);
+  {
+    // where he stands, still bleeding
+    const r2 = R(31), c = [16.5, 6.6];
+    const lobes = Array.from({ length: 6 }, () => [(r2() - 0.5) * 0.4, (r2() - 0.5) * 0.25, 0.14 + r2() * 0.14]);
+    els.push({
+      kind: "blood", t0: 4.6,
+      under(g, a) {
+        const p = 1 - Math.pow(1 - clamp01(a / 1.6), 3);
+        g.fillStyle = rimCol(a); for (const [dx, dy, rr] of lobes) circ(g, c[0] + dx * p, c[1] + dy * p, (rr + 0.04) * p);
+        g.fillStyle = bloodCol(a); for (const [dx, dy, rr] of lobes) circ(g, c[0] + dx * p, c[1] + dy * p, rr * p);
+      },
+    });
+  }
+
+  // the pool under Luz's body
+  {
+    const r = R(40), c = [POOL[0] + 0.5, POOL[1] + 0.55];
+    const lobes = Array.from({ length: 11 }, () => [(r() - 0.5) * 0.75 + 0.12, (r() - 0.5) * 0.45, 0.28 + r() * 0.3]);
+    els.push({
+      kind: "blood", t0: 5.0,
+      under(g, a) {
+        const p = 1 - Math.pow(1 - clamp01(a / 2.4), 3), sp = 0.4 + 0.6 * p;
+        g.fillStyle = rimCol(a); for (const [dx, dy, rr] of lobes) circ(g, c[0] + dx * sp, c[1] + dy * sp, (rr + 0.05) * p);
+        g.fillStyle = bloodCol(a); for (const [dx, dy, rr] of lobes) circ(g, c[0] + dx * sp, c[1] + dy * sp, rr * p);
+      },
+      over(g, a) {
+        const p = 1 - Math.pow(1 - clamp01(a / 2.4), 3);
+        g.fillStyle = "rgba(255,225,225,0.07)"; oval(g, c[0] - 0.12, c[1] - 0.12, 0.26 * p, 0.08 * p, -0.25);
+      },
+    });
+  }
+  return els;
+}
+let ELS = build(S.seed);
+
+// ---------------------------------------------------------------- the canvas look
+function markLayer(grp, age) {
+  const isBlood = grp[0].kind === "blood", lc = isBlood ? blood : sootCv, g = isBlood ? bctx : sctx;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W * cs, H * cs);
+  g.save(); g.scale(cs, cs);
+  for (const el of grp) el.under(g, age - el.t0);
+  g.restore();
+  if (S.under) {
+    g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
+    for (const [x, y] of RAISED) g.fillRect(x * cs, y * cs, cs, cs);
+    g.globalCompositeOperation = "source-over";
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = (isBlood ? 0.92 : 1) * S.op; ctx.drawImage(lc, 0, 0); ctx.restore();
+}
+function shown(el) { return el.kind === "blood" ? S.blood : S.scorch; }
+function drawCanvas(age) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = ROWS[y][x]; ctx.fillStyle = c[2]; ctx.fillRect(x * cs, y * cs, cs, cs);
+    if (FLOOR.has(c[0])) drawGlyphs(ctx, x, y, c);
+  }
+  const live = ELS.filter((el) => shown(el) && (S.extra || !el.extra) && age >= el.t0);
+  const groups = S.order === "time"
+    ? live.slice().sort((a, b) => a.t0 - b.t0).map((el) => [el])
+    : [live.filter((el) => el.kind === "scorch"), live.filter((el) => el.kind === "blood")];
+  for (const grp of groups) if (grp.length) markLayer(grp, age);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!FLOOR.has(ROWS[y][x][0])) drawGlyphs(ctx, x, y, ROWS[y][x]);
+  ctx.save(); ctx.scale(cs, cs);
+  for (const el of ELS) if (el.over && shown(el) && (S.extra || !el.extra) && age >= el.t0) { ctx.globalAlpha = el.kind === "blood" ? S.op : 1; el.over(ctx, age - el.t0); }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- fog
+function fogTex(seed) {
+  const s = 256, c = document.createElement("canvas"); c.width = c.height = s;
+  const g = c.getContext("2d"), r = rng(seed);
+  for (let i = 0; i < 80; i++) {
+    const x = r() * s, y = r() * s, rad = 18 + r() * 60, al = 0.04 + r() * 0.12;
+    for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+      gr.addColorStop(0, `rgba(196,205,212,${al})`); gr.addColorStop(1, "rgba(196,205,212,0)");
+      g.fillStyle = gr; g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+    }
+  }
+  return c;
+}
+const TEX = [fogTex(11), fogTex(29)];
+const PATS = TEX.map((t) => fctx.createPattern(t, "repeat"));
+function fogLayer(i, scale, ox, oy, alpha) {
+  const s = 256 * scale, w = W * cs, h = H * cs;
+  fctx.save(); fctx.globalAlpha = alpha;
+  fctx.translate((((ox % s) + s) % s) - s, (((oy % s) + s) % s) - s); fctx.scale(scale, scale);
+  fctx.fillStyle = PATS[i]; fctx.fillRect(0, 0, (w + 2 * s) / scale, (h + 2 * s) / scale);
+  fctx.restore();
+}
+function drawFog(t) {
+  fctx.setTransform(dpr, 0, 0, dpr, 0, 0); fctx.clearRect(0, 0, W * cs, H * cs);
+  if (!S.fog || S.look !== "canvas") return;
+  const d = S.density;
+  fctx.fillStyle = `rgba(184,194,202,${0.16 * d})`; fctx.fillRect(0, 0, W * cs, H * cs);
+  fogLayer(0, cs / 14, t * cs * 0.35, t * cs * 0.06, Math.min(1, d * 1.6));
+  fogLayer(1, cs / 24, -t * cs * 0.2, t * cs * 0.12, Math.min(1, d * 1.2));
+  const fa = performance.now() / 1000 - arrived;
+  if (fa >= 0 && fa < 4) {
+    const I = fa < 0.15 ? fa / 0.15 : Math.exp(-(fa - 0.15) * 1.3), cx = 12.5 * cs, cy = 3.5 * cs, R = 3.4 * cs;
+    const gr = fctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    gr.addColorStop(0, `rgba(255,140,50,${0.55 * I})`); gr.addColorStop(1, "rgba(255,100,30,0)");
+    fctx.globalCompositeOperation = "lighter"; fctx.fillStyle = gr; fctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    fctx.globalCompositeOperation = "source-over";
+  }
+  if (S.clear) {
+    fctx.globalCompositeOperation = "destination-out";
+    for (const [x, y] of LIVING) {
+      const cx = (x + 0.5) * cs, cy = (y + 0.5) * cs, R = 2.4 * cs;
+      const gr = fctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+      gr.addColorStop(0, "rgba(0,0,0,0.5)"); gr.addColorStop(0.5, "rgba(0,0,0,0.3)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+      fctx.fillStyle = gr; fctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    }
+    fctx.globalCompositeOperation = "source-over";
+  }
+}
+
+// ---------------------------------------------------------------- the terminal look (the TUI mockup's rules)
+function noise(x, y) {
+  const v = Math.sin(x * 0.45 + y * 0.2) + Math.sin(x * 0.17 - y * 0.6 + 1.3) + 0.6 * Math.sin(x * 0.9 + y * 0.8 + 2.1);
+  return clamp01(0.5 + v / 4.4);
+}
+function tuiMarks() {
+  const m = new Map(), list = [], add = (t, k, cells) => list.push([t, k, cells]);
+  if (S.scorch) {
+    const b = [];
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) b.push([[12 + dx, 3 + dy], dx || dy ? 0.75 : 1]);
+    for (const c of [[13, 1], [11, 5], [14, 3], [10, 3]]) b.push([c, 0.4]);
+    add(0, "scorch", b);
+    STEPS.forEach((c, i) => add(0.7 + i * 0.35, "scorch", [[c, 0.55]]));
+    if (S.extra) add(7.4, "scorch", [[[11, 12], 1], [[10, 12], 0.75], [[12, 12], 0.75], [[11, 11], 0.75], [[10, 11], 0.6], [[12, 11], 0.6]]);
+  }
+  if (S.blood) {
+    add(1.9, "blood", [[[5, 8], 0.9], [[4, 9], 0.5], [[5, 9], 0.4]]);
+    add(2.7, "blood", TRAIL.map((c, i) => [c, 0.35 + 0.1 * i]));
+    add(5.0, "blood", [[POOL, 1, "pool"], [[11, 11], 0.7], [[10, 12], 0.5]]);
+    if (S.extra) add(6.2, "blood", TRAIL2.slice(1).map((c, i) => [c, 0.5 + 0.1 * i]));
+  }
+  const rank = (e) => (S.order === "time" ? e[0] : (e[1] === "blood" ? 100 : 0) + e[0]);
+  list.sort((a, b) => rank(a) - rank(b));
+  for (const [, k, cells] of list) for (const [c, st, kk] of cells) {
+    const key = c[0] + "," + c[1];
+    if (!(S.under && RAISED_KEYS.has(key))) m.set(key, [kk || k, st]);
+  }
+  return m;
+}
+function tuiCell(x, y, cell, marks, fog, phase) {
+  let [g, fg, bg, f] = cell;
+  const empty = FLOOR.has(g), m = marks.get(x + "," + y);
+  if (m && S.op > 0) {
+    const bg0 = bg;
+    const [k, s] = m;
+    if (k === "blood") {
+      bg = mix(bg, "#6a0d0d", 0.55 * s);
+      if (empty) { g = s > 0.7 ? "░ " : s > 0.4 ? ", " : " ."; fg = mix("#6a0d0d", "#b02020", 0.5); }
+    } else if (k === "pool") bg = mix(bg, "#6a0d0d", 0.75);
+    else {
+      bg = mix(bg, "#060403", 0.55 + 0.35 * s);
+      if (empty || s > 0.9) { g = s > 0.9 ? "∴ " : s > 0.6 ? ": " : ". "; fg = mix("#4a2410", "#c0501a", s > 0.9 ? 0.6 : 0.25); }
+    }
+    bg = mix(bg0, bg, S.op); if (g !== cell[0]) fg = mix(bg, fg, S.op);
+  }
+  if (fog) {
+    let n = noise(x + phase, y * 1.6); n = clamp01((n - 0.3) / 0.45);
+    const d = fog * (0.25 + 0.75 * n * n * (3 - 2 * n)), person = /[A-Z]/.test(g[0]) || f & 2;
+    fg = mix(fg, FOG, d * (person ? 0.35 : 0.8)); bg = mix(bg, FOG, d * 0.6);
+    if (d > 0.55 && empty) { g = "░░"; fg = mix(bg, "#e6ecf0", 0.35); }
+  }
+  return [g, fg, bg, f];
+}
+function drawTui(phase) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const marks = tuiMarks(), fog = S.fog ? S.density : 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = tuiCell(x, y, ROWS[y][x], marks, fog, phase);
+    ctx.fillStyle = c[2]; ctx.fillRect(x * cs, y * cs, cs, cs); drawGlyphs(ctx, x, y, c);
+  }
+}
+
+// ---------------------------------------------------------------- the loop and the controls
+const ticker = document.getElementById("ticker");
+let arrived = -1e9, lastPhase = -1, lastLine = "";
+function tickerLine(age) {
+  if (S.look !== "canvas") return "Terminal look: one glyph and two colours per cell, as the TUI draws it.";
+  if (age > 11) return "All marks shown. Play the fight to watch them land." + (reduced && S.fog ? " The fog holds still: your system asks for reduced motion." : "");
+  let line = STORY[0][1];
+  for (const [t, text, extra] of STORY) if (age >= t && (S.extra || !extra)) line = text;
+  return line;
+}
+function tick() {
+  const t = performance.now() / 1000, age = t - arrived;
+  if (S.look === "canvas") {
+    if (dirty || age < 12) { drawCanvas(age); dirty = false; }
+    drawFog(reduced ? 0 : t);
+  } else {
+    const ph = S.fog && !reduced ? Math.floor(t) * 0.4 : 0;
+    if (dirty || ph !== lastPhase) { drawTui(ph); lastPhase = ph; dirty = false; }
+  }
+  const line = tickerLine(age);
+  if (line !== lastLine) { ticker.textContent = line; lastLine = line; }
+  requestAnimationFrame(tick);
+}
+
+function setLook(look) {
+  S.look = look;
+  document.getElementById("lk-canvas").setAttribute("aria-pressed", look === "canvas");
+  document.getElementById("lk-tui").setAttribute("aria-pressed", look === "tui");
+  for (const id of ["o-clear", "b-seed", "b-play"]) document.getElementById(id).disabled = look !== "canvas";
+  fctx.setTransform(1, 0, 0, 1, 0, 0); fctx.clearRect(0, 0, fogCv.width, fogCv.height);
+  dirty = true;
+}
+document.getElementById("lk-canvas").onclick = () => setLook("canvas");
+document.getElementById("lk-tui").onclick = () => setLook("tui");
+for (const k of ["blood", "scorch", "fog", "clear", "under", "extra"]) {
+  document.getElementById("o-" + k).onchange = (e) => { S[k] = e.target.checked; dirty = true; };
+}
+document.getElementById("o-density").oninput = (e) => {
+  S.density = +e.target.value; document.getElementById("o-dval").textContent = S.density.toFixed(2); dirty = true;
+};
+document.getElementById("o-order").onchange = (e) => { S.order = e.target.value; dirty = true; };
+document.getElementById("o-op").oninput = (e) => {
+  S.op = +e.target.value; document.getElementById("o-opval").textContent = S.op.toFixed(2); dirty = true;
+};
+document.getElementById("b-seed").onclick = () => { S.seed += 1; ELS = build(S.seed); dirty = true; };
+document.getElementById("b-play").onclick = () => { arrived = performance.now() / 1000; dirty = true; };
+
+new ResizeObserver(resize).observe(stage);
+resize();
+if (document.fonts) document.fonts.ready.then(() => { dirty = true; });
+requestAnimationFrame(tick);
+</script>

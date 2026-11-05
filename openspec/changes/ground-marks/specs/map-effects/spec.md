@@ -1,0 +1,238 @@
+## ADDED Requirements
+
+### Requirement: Marks on the ground are kept in the fight state
+
+The system SHALL keep a fight's ground marks in `FightState.marks`.
+
+- **What a mark is:** a tuple of records `{"at": [x, y], "kind": k, "seed": n}`, plus `"dir": [dx, dy]` for a `drip`
+  or `spray` and `"origin": [x, y]` for an area's `scorch`, in the order they were made (the newest last). The kinds
+  are `drip`, `blood`, `spray`, `pool`, `scorch` and `singe`.
+- **Who writes them:** the session, after every `act` and `upkeep`, through `marks.stain()`. The rules SHALL never
+  read them, and the AI's views and playouts SHALL carry none.
+- **Where they can't go:** a mark SHALL NOT be made on a blocking cell or off the map.
+- **Same kind on a cell:** a new mark on a cell that holds one of the same kind SHALL replace it and become the
+  newest.
+- **The cap:** past `MARKS_MAX` (400) records, the oldest SHALL be dropped.
+- **Never fading:** marks SHALL never fade or be removed by time.
+- **The seed:** `seed` SHALL be `zlib.crc32` of `"{no}:{x}:{y}:{kind}"`, where `no` is the state's `turns.no`, or 0
+  without turns.
+
+#### Scenario: A bleeding walk
+
+- **WHEN** A, bleeding, moves from 2,2 to 5,2 in one act
+- **THEN** the state's marks end with three `drip` records at 3,2, 4,2 and 5,2, each with `"dir": [1, 0]`
+
+#### Scenario: Standing and bleeding
+
+- **WHEN** A, bleeding on 4,4, takes bleeding damage in two upkeeps in a row
+- **THEN** the marks hold one `blood` record at 4,4, the one from the second upkeep
+
+#### Scenario: Not on the bar
+
+- **WHEN** a fighter bleeding next to a blocking counter at 6,3 is hit by a crit from the far side, so the spray
+  would land on 6,3
+- **THEN** the `spray` record is on the fighter's own cell, and no mark is on 6,3
+
+#### Scenario: The cap
+
+- **WHEN** a state holding 400 marks gets one more
+- **THEN** it holds 400, the first record is gone and the new one is last
+
+### Requirement: What leaves a mark
+
+`marks.stain(before, after, outcome, command)` SHALL add these marks, in the order of the outcome's events:
+
+- **`drip`:** on each cell of a `Moved.path` walked by someone bleeding in `before`, with `dir` the step.
+- **`blood`:** on the fighter's cell (in `after`, else in `before`) for `Damaged` with cause `bleeding`.
+- **`spray`:** for an `Attacked` with result `crit`, or a `Damaged` with cause `hit` and `amount * 4 >= max_hp`. It
+  goes on the target's cell plus the direction away from the attacker (an area's `origin` for an area action), or on
+  the target's own cell when that cell blocks or is off the map, with `dir` that direction.
+- **`pool`:** on the `died_at` cell for `Died`.
+- **`scorch`:** on every cell of an `AreaStruck` whose action is fiery, with `origin` the area's origin; and on the
+  `to` of an `ObjectThrown` whose item inflicts `burning`. An action is fiery when its steps give `burning`, or the
+  object the actor holds in `before` inflicts `burning`.
+- **`singe`:** on each cell of a `Moved.path` walked by someone burning in `before`; on the fighter's cell for
+  `Damaged` with cause `burning` and for `ConditionApplied` with condition `burning`; and on the `at` of a
+  `TerrainEffect` whose conditions hold `burning`.
+
+#### Scenario: A firebomb lobbed into a crowd
+
+- **WHEN** A lobs a firebomb (`lob_firebomb`, burst of size 1) at 10,5 and it lands
+- **THEN** the marks gain a `scorch` on each non-blocking cell of the burst round 10,5, each with `"origin": [10, 5]`
+
+#### Scenario: A thrown firebomb that misses
+
+- **WHEN** A throws a firebomb (`throw_firebomb`) at B on 8,4 and misses, and the bottle lands on 8,4
+- **THEN** the marks gain a `scorch` at 8,4
+
+#### Scenario: A crit
+
+- **WHEN** A on 3,5 lands a crit on B on 4,5, and 5,5 is floor
+- **THEN** the marks gain a `spray` at 5,5 with `"dir": [1, 0]`
+
+#### Scenario: A death
+
+- **WHEN** B dies on 7,7
+- **THEN** the marks gain a `pool` at 7,7
+
+#### Scenario: Walking while on fire
+
+- **WHEN** A, burning, moves from 1,1 to 1,3
+- **THEN** the marks gain a `singe` at 1,2 and 1,3
+
+#### Scenario: Nothing happened
+
+- **WHEN** A jabs B, the jab misses, and nobody bleeds or burns
+- **THEN** the marks are unchanged
+
+### Requirement: Marks replay with the fight
+
+The marks SHALL be part of the state that replay, undo and forks rebuild:
+
+- `R.replay(folder)` SHALL rebuild the same marks as `fight.state`;
+- `Session.undo()` SHALL take back the marks that the undone entry made;
+- a `fight.state` without `marks` SHALL read as no marks.
+
+#### Scenario: Replayed marks
+
+- **WHEN** a fight in which A bleeds across the map and B dies is replayed from its folder
+- **THEN** the replayed state's marks equal those in `fight.state`
+
+#### Scenario: Undoing a death
+
+- **WHEN** the act in which B died is undone
+- **THEN** the marks no longer hold B's `pool`
+
+#### Scenario: An older fight
+
+- **WHEN** a `fight.state` written before this change (no `marks` key) is opened
+- **THEN** the fight opens with no marks
+
+### Requirement: Marks drawn on the map
+
+`map_text()` SHALL draw the marks it is given as a layer of each cell.
+
+- **Which mark:** a cell SHALL show its newest mark only.
+- **Its colour:** the mark's colour SHALL be mixed into the cell's background after the light and the unlit
+  dimming and before the overlay. The share is the kind's share (blood, drip and spray 0.55, pool 0.75, scorch
+  0.9, singe 0.7) times the tileset's `marks.opacity` (default 0.65).
+- **Its glyph:** on a floor cell with no other content (no fighter, body, object, path mark or marker), the mark's
+  glyph SHALL be drawn, picked by its seed. A body, an object, a path mark, the selection, the cursor and a fighter's
+  condition marker SHALL be drawn over a mark.
+- **Where it is drawn:** the fight's map pane, the expanded map and the placement screen SHALL draw the fight's
+  marks. The editor's painter SHALL draw none.
+
+#### Scenario: Blood on the floor
+
+- **WHEN** a floor cell with background `#2a2a2a` holds a `blood` mark, drawn with the default tileset opacity
+- **THEN** its background is `#2a2a2a` mixed toward `#6a0d0d` by 0.55 × 0.65, and its glyph is a blood glyph
+
+#### Scenario: The newest on top
+
+- **WHEN** a cell holds a `scorch` and then a `drip`
+- **THEN** the cell is drawn with the drip's colour and glyph
+
+#### Scenario: A fighter on a stain
+
+- **WHEN** a fighter who isn't bleeding stands on a cell holding a `pool`
+- **THEN** the fighter's label is drawn on the pool's tinted background
+
+#### Scenario: A bleeding fighter keeps their marker
+
+- **WHEN** a bleeding fighter stands on a cell holding a `blood` mark
+- **THEN** the cell's background is `BLEED_BG`
+
+#### Scenario: Opacity off
+
+- **WHEN** the tileset sets `"marks": {"opacity": 0}`
+- **THEN** a cell holding a mark is drawn exactly as without it
+
+### Requirement: Tilesets style the marks
+
+A tileset SHALL be able to set `marks`: `opacity` (0 to 1), `blood` and `scorch` (colours `#rrggbb`), and `glyphs`
+(a kind to a list of two-character, single-width glyphs). A key left out SHALL keep its default.
+`balance.lint_tileset()` SHALL report an opacity outside 0 to 1, a colour that isn't `#rrggbb`, and a glyph that
+isn't two single-width characters.
+
+#### Scenario: A lighter stain
+
+- **WHEN** the dark tileset sets `"marks": {"opacity": 0.4}`
+- **THEN** a `blood` mark's share is 0.55 × 0.4
+
+#### Scenario: A bad opacity
+
+- **WHEN** a tileset sets `"marks": {"opacity": 2}`
+- **THEN** `lint_tileset()` reports it, naming `marks.opacity`
+
+### Requirement: Fog on maps and scenarios
+
+The system SHALL accept `fog` on a map and on a scenario: `{"density": d, "color": "#rrggbb"}`, where `density` is
+in (0, 1] and `color` is optional (default `#b8c2ca`).
+
+- **Which fog applies:** a scenario's `fog` SHALL win over its map's, and `"fog": false` in a scenario SHALL clear
+  the map's.
+- **Validation:** the schema SHALL reject a density outside (0, 1] and a colour that isn't `#rrggbb`.
+- **No rules:** fog SHALL change no rule, no sight (`R.sees()`), no AI decision and no narration.
+
+#### Scenario: A foggy map
+
+- **WHEN** `alley.json` has `"fog": {"density": 0.5}` and a fight starts on it
+- **THEN** the map is drawn with fog of density 0.5 in `#b8c2ca`
+
+#### Scenario: A clear night on a foggy map
+
+- **WHEN** a scenario on that map has `"fog": false`
+- **THEN** its fight's map has no fog
+
+#### Scenario: Bad density
+
+- **WHEN** a map has `"fog": {"density": 1.5}`
+- **THEN** loading it fails with a message naming `fog.density`
+
+#### Scenario: Fog doesn't hide anyone
+
+- **WHEN** A and B stand 5 cells apart in the open on a map with fog of density 1
+- **THEN** `R.sees()` gives the same answer as on the map without fog
+
+### Requirement: Fog drawn over the map
+
+`map_text()` SHALL draw a map's fog as the last pass of each cell, before the callouts:
+
+- **The mix:** the cell's foreground and background SHALL be mixed toward the fog's colour by
+  `density × (0.25 + 0.75 × smoothstep(noise(x + phase, y × 1.6)))`, where `noise` is fixed and deterministic.
+- **Fighters:** a fighter's label SHALL take 0.35 of that share on its foreground.
+- **Thick fog:** an empty floor cell whose share is over 0.55 SHALL show `░░`.
+- **Above the fog:** the cursor, the destination, the away cell and the selection backgrounds SHALL be drawn above
+  the fog.
+- **The phase:** `phase` SHALL be 0 unless given.
+
+#### Scenario: Veiled floor
+
+- **WHEN** a floor cell is drawn with fog of density 0.5 at phase 0
+- **THEN** its colours are mixed toward the fog colour by the share the formula gives for that cell
+
+#### Scenario: The cursor stays clear
+
+- **WHEN** the cursor is on a fogged cell
+- **THEN** the cell's background is `CURSOR_BG`
+
+#### Scenario: A readable fighter
+
+- **WHEN** a fighter stands on a cell whose fog share is 0.6
+- **THEN** their label's colour is mixed toward the fog by 0.21, not 0.6
+
+### Requirement: Fog drifts
+
+`MapState` SHALL move a showing map's fog: while the map has fog and is shown, a timer through the host's hook SHALL
+add `FOG_STEP` (0.4) to the phase every `FOG_TICK_S` (1) second and redraw. A map without fog SHALL start no timer.
+The drift SHALL run whatever the operating system's reduced-motion setting is.
+
+#### Scenario: One step
+
+- **WHEN** a fight on a foggy map is showing and its timers are stepped by one second
+- **THEN** the map's fog phase is 0.4 and the pane is redrawn
+
+#### Scenario: No fog, no timer
+
+- **WHEN** a fight on a map without fog is showing
+- **THEN** no fog timer is started
