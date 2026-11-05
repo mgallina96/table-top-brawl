@@ -13,7 +13,7 @@
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
   import { cellsOf } from "../sizes";
-  import { applyOps, ui } from "../store.svelte";
+  import { applyOps, keepCells, ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
   import { hex } from "../colour";
   import { framePainted } from "../timing";
@@ -73,11 +73,13 @@
   /** The marks' images for the canvas's cells at `now` (none without `ground`). */
   function compose(now: number): void {
     if (!canvas) return;
-    if (!layered || ground.empty) {
+    const [w, h] = canvas.size;
+    // a canvas not sized yet (its box not measured): no slices, a 0 x 0 image in drawImage() throws and the effect
+    // that threw leaves the map blank
+    if (!layered || ground.empty || !w || !h) {
       canvas.ground = null;
       return;
     }
-    const [w, h] = canvas.size;
     if (!under || !over || under.width !== w || under.height !== h) [under, over] = [make(w, h), make(w, h)];
     const lit = ground.compose(under, over, canvas.place(), raised, (c, r) => canvas!.cellRect(c, r), now, make);
     canvas.ground = { under, over: lit ? over : null };
@@ -139,7 +141,10 @@
     if (!canvasEl) return;
     canvas = new MapCanvas(canvasEl);
     player = new Player(
-      (cells) => canvas?.drawCells(grid, grid.apply(cells)),
+      (cells) => {
+        keepCells(box, cells); // the node's cells follow the frames: drawn again from them (a resize), the same
+        canvas?.drawCells(grid, grid.apply(cells));
+      },
       (fn) => requestAnimationFrame(fn),
       framePainted,
       applyOps,

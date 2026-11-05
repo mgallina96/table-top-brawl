@@ -65,6 +65,15 @@ export function setFocus(focus: string | null): void {
   ui.path = path;
 }
 
+/** A map node's cells written in place, with no redraw: a `cells` op's, and a motion's frames as the canvas paints
+ * them, so the node holds what the server holds for it (a canvas drawn again from it, after a resize, shows the last
+ * frame, not the cells from before the motion). */
+export function keepCells(box: NodeBox, cells: CellPatch[]): void {
+  const grid = box.n.cells as unknown[][] | undefined;
+  if (!grid) return;
+  for (const [x, y, ...cell] of cells) if (grid[y]) grid[y][x] = cell;
+}
+
 /** A patch's ops applied to the screens held. */
 export function applyOps(ops: Op[]): void {
   for (const op of ops) {
@@ -81,8 +90,7 @@ export function applyOps(ops: Op[]): void {
       const lines = (box.n.lines as unknown[]) ?? [];
       box.n = { ...box.n, lines: [...lines.slice(op.drop), ...op.add] };
     } else if (op.op === "cells") {
-      const grid = box.n.cells as unknown[][];
-      for (const [x, y, ...cell] of op.cells) if (grid[y]) grid[y][x] = cell;
+      keepCells(box, op.cells);
       box.onCells?.(op.cells);
     }
   }

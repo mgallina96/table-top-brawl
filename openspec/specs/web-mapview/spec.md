@@ -267,7 +267,8 @@ A session without `layers` SHALL get none of these fields, and its cells SHALL h
 ### Requirement: Marks drawn as shapes in the browser
 
 The client SHALL draw a `ground` list as seeded shapes between each cell's background and its glyph, with FLOOR glyphs
-under the shapes and every other glyph over them.
+under the shapes and every other glyph over them. A canvas not sized yet SHALL draw no marks (and not fail), and a
+map drawn again from its node's cells SHALL show what its motion's frames left.
 
 - **The shapes:**
 
@@ -306,6 +307,16 @@ under the shapes and every other glyph over them.
 
 - **WHEN** a cell with flag FLOOR and a cell holding a fighter's label each hold a `blood` mark
 - **THEN** the floor glyph is painted before the shape and the label after it
+
+#### Scenario: Marks at the first draw
+
+- **WHEN** a map whose node has `ground` is first drawn, before its box is measured
+- **THEN** no error is raised and the map is drawn once its box has a size
+
+#### Scenario: Drawn again after a motion
+
+- **WHEN** a map that played a walk is drawn again from its node's cells (its box resized)
+- **THEN** it shows what the walk's last frame and the patches after it left, not the cells from before the walk
 
 ### Requirement: New marks arrive animated
 

@@ -170,6 +170,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   no content: the cells `_cell_look()` calls bare); `spans.cells()` turns it into flag 16. The client paints a cell in
   passes (MapCanvas.drawCell() in `grid.ts`): the background, a FLOOR glyph, the cell's slice of the marks' image, any other
   glyph, the slice of the light image (added, `lighter`). Patches and `play` frames paint the same way.
+- **A map node's `cells` follow the frames.** The player writes each frame's cells into the node (keepCells() in
+  `store.svelte.ts`, as a `cells` op does), so the node holds what the server's held tree holds; a canvas drawn again
+  from it (the box resized, a zoom) used to bring back the cells from before the motion. A canvas not sized yet composes no marks
+  (drawImage() of a 0 x 0 image throws, and the effect that threw left the map blank).
 - **`ground` held back during a motion.** While a map's `frames` play, `Session.hold_ground()` takes `ground` out of
   the patch and keeps the client's in the tree held for it, so the patch the motion's end brings holds the change:
   the walk plays, then the drips land (the state has them as soon as the turn resolves).
