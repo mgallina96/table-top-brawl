@@ -361,7 +361,9 @@ def map_text(
     level, one under the other. `ground_marks` (a state's `marks`, engine cells, the newest last): each cell's newest
     tints its background (after the light, before the overlay) and, on bare floor, shows its glyph (ground_stains()).
     `fog` ({density, color}: fog_of()) veils every cell last, at `fog_phase` (fog_share()), under the selection.
-    `floor_flag` (web-ground-layers): a cell showing its tile's own floor glyph with no content gets FLOOR_META in its
+    `floor_flag` (web-ground-layers): a cell holding a fighter's label or a body gets LABEL_META in its style (the
+    web client turns a lying one and draws the paths under it); a cell showing its tile's own floor glyph with no
+    content gets FLOOR_META in its
     style, which the web host sends as the cell's FLOOR flag.
     """
     ts = load_tileset(tileset)
@@ -418,6 +420,7 @@ def map_text(
         stains=ground_stains(ground_marks, ts),
         fog=(float(fog["density"]), fog.get("color") or FOG_COLOR, fog_phase) if fog else None,
         floors=set() if floor_flag else None,
+        labels=set() if floor_flag else None,
     )
     for y in ys:
         if y != ys.start:
@@ -430,6 +433,8 @@ def map_text(
             text, style = over[cell] if cell in over else _cell_look(ctx, cell)
             if ctx.floors is not None and cell in ctx.floors and cell not in over:
                 style = floor_style(style)
+            elif ctx.labels is not None and cell in ctx.labels and cell not in over:
+                style = label_style(style)
             out.append(text, style=style)
     return out
 
@@ -441,6 +446,15 @@ def floor_style(style: str | Style) -> Style:
     """`style` with FLOOR_META set (map_text(floor_flag=)'s bare floor cells)."""
     base = Style.parse(style) if isinstance(style, str) else style
     return base + Style(meta={FLOOR_META: 1})
+
+
+LABEL_META = "label"  # the style meta key of a cell showing a fighter's label or a body (map_text(floor_flag=))
+
+
+def label_style(style: str | Style) -> Style:
+    """`style` with LABEL_META set (map_text(floor_flag=)'s cells holding a fighter's label or a body's)."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={LABEL_META: 1})
 
 
 class _Cells(NamedTuple):
@@ -464,6 +478,7 @@ class _Cells(NamedTuple):
     stains: Mapping | None = None  # {cell: Stain}: the newest ground mark of each cell (ground_stains())
     fog: tuple | None = None  # (density, colour, phase): the fog drawn over every cell (fog_share())
     floors: set | None = None  # the bare floor cells drawn so far, while map_text(floor_flag=) asks for them
+    labels: set | None = None  # the cells drawn so far holding a label or a body, while map_text(floor_flag=) asks
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -497,6 +512,9 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
             mark_bg = marker(c)
     else:
         content = _ground_content(cell, ctx.spots)
+    labelled = (c is not None and cell not in ctx.parts) or (c is None and cell in ctx.spots[4])
+    if ctx.labels is not None and cell not in ctx.flying and content is not None and labelled:
+        ctx.labels.add(cell)  # a fighter's label, a body's: the web client may turn it (web-lying-labels)
     if cell in ctx.flying:
         content = ctx.flying[cell]
     if ctx.leveled and content is None and (below := seen_below(cell, ctx.grid)) is not None:

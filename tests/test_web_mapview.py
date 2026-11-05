@@ -392,10 +392,10 @@ def map_node(s: H.Session) -> dict:
 
 
 def looks(cells: list) -> list:
-    """Map cells without the FLOOR flag (which Textual has no use for)."""
+    """Map cells without the FLOOR and LABEL flags (which Textual has no use for)."""
     from fights.web import spans as SP
 
-    return [[[g, fg, bg, flags & ~SP.FLOOR] for g, fg, bg, flags in row] for row in cells]
+    return [[[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL)] for g, fg, bg, flags in row] for row in cells]
 
 
 def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
@@ -446,6 +446,8 @@ def test_the_fields(tmp_path):
     flags = {(x, y): cell[3] for y, row in enumerate(n["cells"]) for x, cell in enumerate(row)}
     assert any(f & SP.FLOOR for f in flags.values())
     assert all(not flags[c] & SP.FLOOR for c in living if c in flags)
+    assert all(flags[c] & SP.LABEL for c in living if c in flags)  # a label: the one a lying fighter turns
+    assert not any(f & SP.LABEL and f & SP.FLOOR for f in flags.values())
 
 
 def test_an_old_client(tmp_path):

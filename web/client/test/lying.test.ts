@@ -3,7 +3,7 @@
 // canvas (@napi-rs/canvas, Skia), read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MapCanvas } from "../src/grid";
+import { LABEL, MapCanvas } from "../src/grid";
 import { Lying, OVERSHOOT, TIP_S, tipShare, type LivingEntry, type LyingEntry } from "../src/lying";
 import type { Cell } from "../src/protocol";
 import mapSource from "../src/kit/Map.svelte?raw";
@@ -102,7 +102,7 @@ describe("a label on its side, on a real canvas", () => {
     (globalThis as { document?: unknown }).document = real;
   });
 
-  const label: Cell = ["Zo", "#e0e0e0", "#1d1d1d", 1];
+  const label: Cell = ["Zo", "#e0e0e0", "#1d1d1d", 1 | LABEL];
   const SIZE = 24; // a cell: two characters of 12 by a line of 24 device pixels, square
 
   /** The cell's pixels drawn with `tilt` (radians; 0: upright). */
@@ -132,6 +132,66 @@ describe("a label on its side, on a real canvas", () => {
     let off = 0;
     for (let i = 0; i < want.length; i++) off = Math.max(off, Math.abs(want[i] - left[i]));
     expect(off).toBeLessThanOrEqual(8); // the font's anti-aliasing, resampled
+  });
+
+  it("Only a label turns: a callout's or a frame's other glyph on a lying fighter's cell stays upright", () => {
+    const c = make(SIZE, SIZE);
+    const mc = new MapCanvas(c);
+    mc.setup({ cw: SIZE / 2, lh: SIZE, ascent: 18, dpr: 1, font: "sans-serif", fontSize: 18 }, 2, 1, [0, 0], "#000000");
+    const callout: Cell = ["Zo", "#e0e0e0", "#1d1d1d", 1];
+    mc.drawCell(0, 0, callout);
+    const upright = Array.from(c.getContext("2d")!.getImageData(0, 0, SIZE, SIZE).data);
+    mc.tilts = new Map([["0,0", LEFT]]);
+    mc.drawCell(0, 0, callout);
+    expect(Array.from(c.getContext("2d")!.getImageData(0, 0, SIZE, SIZE).data)).toEqual(upright);
+  });
+
+  it("A turned label fits its cell: on a cell twice as wide as tall it is scaled by half, not cut", () => {
+    const [W, H] = [32, 16];
+    const c = make(W, H);
+    const mc = new MapCanvas(c);
+    mc.setup({ cw: W / 2, lh: H, ascent: 12, dpr: 1, font: "sans-serif", fontSize: 14 }, 2, 1, [0, 0], "#000000");
+    const wide: Cell = ["WW", "#ffffff", "#000000", 1 | LABEL];
+    /** The rows and the columns the label's ink takes, drawn with `tilt`. */
+    const extent = (tilt: number): [number, number] => {
+      mc.tilts = new Map([["0,0", tilt]]);
+      mc.drawCell(0, 0, wide);
+      const d = c.getContext("2d")!.getImageData(0, 0, W, H).data;
+      const [ys, xs] = [new Set<number>(), new Set<number>()];
+      for (let i = 0; i < d.length; i += 4)
+        if (d[i] > 128) {
+          ys.add(Math.floor(i / 4 / W));
+          xs.add((i / 4) % W);
+        }
+      return [ys.size, xs.size];
+    };
+    const [rows, cols] = extent(0);
+    const [lyingRows, lyingCols] = extent(LEFT);
+    expect(lyingRows).toBeLessThan(H); // not cut by the cell's top and bottom: it fits inside
+    expect(lyingRows).toBeLessThanOrEqual(Math.ceil(cols / 2) + 1); // its old width, halved
+    expect(lyingCols).toBeLessThanOrEqual(Math.ceil(rows / 2) + 1); // its old height, halved
+  });
+
+  it("The paths start under the active fighter's label and run over every other one, and over any other glyph", () => {
+    const c = make(SIZE, SIZE);
+    const mc = new MapCanvas(c);
+    mc.setup({ cw: SIZE / 2, lh: SIZE, ascent: 18, dpr: 1, font: "sans-serif", fontSize: 18 }, 2, 1, [0, 0], "#000000");
+    const paths = make(SIZE, SIZE);
+    const pg = paths.getContext("2d")!;
+    pg.fillStyle = "#ff0000";
+    pg.fillRect(0, 0, SIZE, SIZE);
+    mc.ground = { under: make(SIZE, SIZE), over: null, paths };
+    const light = (cell: Cell, start: boolean) => {
+      mc.pathStarts = new Set(start ? ["0,0"] : []);
+      mc.drawCell(0, 0, cell);
+      const d = c.getContext("2d")!.getImageData(0, 0, SIZE, SIZE).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 128) n++; // green: the label's ink, not the path's red
+      return n;
+    };
+    expect(light(label, true)).toBeGreaterThan(0); // the mover, on the path's first cell
+    expect(light(label, false)).toBe(0); // another fighter the path crosses
+    expect(light(["Zo", "#e0e0e0", "#1d1d1d", 1], true)).toBe(0); // not a label: a callout on that cell
   });
 
   it("a label at rest after the turn is drawn as Lying.angles() says", () => {

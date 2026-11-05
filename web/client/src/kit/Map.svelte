@@ -97,6 +97,7 @@
     const lit = ground.compose(under, over, canvas.place(), raised, (c, r) => canvas!.cellRect(c, r), now, make);
     const lined = drawPaths(lines, canvas.place(), pathList, pathColours);
     canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null };
+    canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));
   }
 
   /** The lying labels' angles at `now` on the canvas (none without `ground`). */

@@ -8,6 +8,7 @@ const ITALIC = 2;
 const UNDERLINE = 4;
 const STRIKE = 8;
 export const FLOOR = 16; // the glyph is bare floor texture: painted under the ground marks (web-ground-layers)
+export const LABEL = 32; // the glyph is a fighter's label or a body: a lying one turns; the mover's is over the paths
 const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE; // the flags a glyph's bitmap depends on
 
 // The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
@@ -165,12 +166,14 @@ export interface GroundImages {
 /** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
  *
  * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); any other glyph;
- * its slice of the marks' light; its slice of the paths' lines. Without `ground`, its background then its glyph. A cell in `tilts` (web-lying-labels:
- * "col,row" to an angle in radians, clockwise) has its other glyph, a lying fighter's label, turned about the cell's
- * centre and kept inside the cell. */
+ * its slice of the marks' light; its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, before
+ * its glyph: the paths start under the active fighter and run over everything else). Without `ground`, its background then its glyph. A LABEL cell in `tilts`
+ * (web-lying-labels: "col,row" to an angle in radians, clockwise) has its label turned about the cell's centre and
+ * scaled to fit inside the cell. */
 export class MapCanvas {
   ground: GroundImages | null = null;
   tilts: Map<string, number> = new Map();
+  pathStarts: Set<string> = new Set(); // "col,row" of each path's first cell: the active fighter's label is over it
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
   private ctx: CanvasRenderingContext2D;
@@ -244,7 +247,8 @@ export class MapCanvas {
     this.ctx.fillStyle = bg;
     this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     const ground = this.ground;
-    const tilt = flags & FLOOR ? 0 : (this.tilts.get(`${x},${y}`) ?? 0);
+    const label = (flags & LABEL) !== 0;
+    const tilt = label ? (this.tilts.get(`${x},${y}`) ?? 0) : 0; // a callout or a frame's other glyph never turns
     if (!ground) {
       this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
       return;
@@ -252,16 +256,18 @@ export class MapCanvas {
     const slice = (img: CanvasImageSource) => this.ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     if (flags & FLOOR) this.drawGlyph(x, x0, y0, x1, y1, cell);
     slice(ground.under);
+    const under = label && this.pathStarts.has(`${x},${y}`); // the mover's label: the paths start under it
+    if (under && ground.paths) slice(ground.paths);
     if (!(flags & FLOOR)) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
     if (ground.over) {
       this.ctx.globalCompositeOperation = "lighter";
       slice(ground.over);
       this.ctx.globalCompositeOperation = "source-over";
     }
-    if (ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
+    if (!under && ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
   }
 
-  /** drawGlyph() turned by `tilt` radians about the box's centre and clipped to it (0: as it is). */
+  /** drawGlyph() turned by `tilt` radians about the box's centre, scaled so the turned box fits in it (0: as it is). */
   private drawLabel(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell, tilt: number): void {
     if (!tilt) {
       this.drawGlyph(x, x0, y0, x1, y1, cell);
@@ -274,8 +280,12 @@ export class MapCanvas {
     g.beginPath();
     g.rect(x0, y0, x1 - x0, y1 - y0);
     g.clip();
+    const [w, h] = [x1 - x0, y1 - y0];
+    const [c, s] = [Math.abs(Math.cos(tilt)), Math.abs(Math.sin(tilt))];
+    const fit = Math.min(1, w / (w * c + h * s), h / (w * s + h * c)); // the turned box's bounds inside the cell
     g.translate(cx, cy);
     g.rotate(tilt);
+    g.scale(fit, fit);
     g.translate(-cx, -cy);
     this.drawGlyph(x, x0, y0, x1, y1, cell);
     g.restore();

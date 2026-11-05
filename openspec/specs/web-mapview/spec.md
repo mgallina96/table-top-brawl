@@ -480,8 +480,10 @@ actor's column, and 1 when that is 0, when the turn has no actor, or when the ac
 presenter SHALL keep it for as long as they lie, and a fighter already lying when the screen opens SHALL lie on 1.
 A change of `lying` while a motion plays SHALL be held back and sent with the patch the motion's end brings.
 
-The client SHALL draw a lying fighter's label turned `side × 90°` about its cell's centre (clockwise for 1), and
-nothing else in the cell differently. A key that appears in `lying` after the node's first draw, whose fighter the
+The client SHALL draw a lying fighter's label turned `side × 90°` about its cell's centre (clockwise for 1), scaled so
+the turned label fits inside the cell, and nothing else in the cell differently. Only a cell whose flags hold 32
+(LABEL: the server sets it on a cell showing a fighter's label or a body, never on a callout's or another glyph)
+SHALL turn. A key that appears in `lying` after the node's first draw, whose fighter the
 node had drawn standing, SHALL tip over from upright in 0.3 s; a key that leaves `lying` for `living` SHALL turn
 back upright in 0.3 s. A key lying at the node's first draw, or coming back into the window lying, SHALL be drawn
 lying with no animation. The map SHALL repaint every display frame while a label turns. A session without `layers`
@@ -548,7 +550,8 @@ line's last cell), in the node's own cells, a path sent whole even where it leav
 previews nothing. `mark_style` SHALL carry `paths: {move: "#d0dce8", then: "#9fd8a8", line: "#e0b050"}`. The node's
 cells SHALL then hold none of those paths' `∙ ` marks; a push's arrow SHALL stay in the cells.
 
-The client SHALL draw the paths on the map's over-canvas, above every glyph, `line` first and `move` last: each a dark
+The client SHALL draw the paths on the map's over-canvas, above every glyph but the active fighter's label (a
+LABEL cell that is a path's first cell, which is drawn over them), `line` first and `move` last: each a dark
 outline stroke and then a stroke in its colour, through the cells' centres in order; for `move` and `then` a dot on
 each cell but the first and a ring on the last. A session without `layers` SHALL get no `paths`, and its cells, like
 the terminal's, SHALL hold the `∙ ` marks as before.
@@ -590,3 +593,14 @@ the terminal's, SHALL hold the `∙ ` marks as before.
 - **WHEN** a `line` and a `move` path cross on a cell
 - **THEN** that cell's centre on the over-canvas has the move's colour
 
+
+#### Scenario: Under the mover, over the rest
+
+- **WHEN** a `move` path starts on the active fighter's LABEL cell and crosses another fighter's LABEL cell
+- **THEN** the active fighter's label is drawn over the path, and the other fighter's under it
+
+#### Scenario: A turned label fits its cell
+
+- **WHEN** a lying label is drawn on a cell twice as wide as tall
+- **THEN** its ink stays inside the cell, its length and height halved; and a callout's glyph on a lying fighter's cell
+  (no LABEL flag) stays upright
