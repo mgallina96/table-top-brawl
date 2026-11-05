@@ -143,3 +143,44 @@ None. A bundle without `layers` keeps the old behaviour, and the server rebuilds
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+Decided while implementing, where the artifacts left a gap:
+
+- **`ground_marks=`, not `marks=`** (ground-marks' own name): a layers map is drawn with
+  `map_text(ground_marks=(), fog=None, floor_flag=True)`.
+- **The hello comes after the first screen.** A session pushes its first presenter when it is made, before the
+  server reads the hello's `layers`, so `Session.set_layers()` draws every map of the stack again when the flag
+  changes. Presenters read it as `Presenter.layers` (the context's `layers`; Textual's and the harness's contexts
+  have none, so they draw the marks in the cells).
+- **Which maps carry layers:** the fight's map, the placement map and the replay viewer's map (the only maps that
+  draw marks or fog). The editor's maps draw neither, so they send no layers.
+- **The replay viewer** now passes the state's marks and the map's fog (`fog_of(grid)`: the viewer keeps no
+  scenario) to its cells for an old client, still (no fog clock), and sends layers for a new one. It was a small step
+  on the same path.
+- **Rulers:** the node's cell grid includes them, so the window's first cell is at column `ruler[0] // 2`, row
+  `ruler[1]` (0, 0 without rulers, as the spec's example).
+- **No origin is -1, -1** as specified; an area's origin exactly one cell up and left of the window reads as none, and
+  that burst is then drawn per cell. Accepted: it is a corner case of a corner case.
+- **Arrival keys are `kind:seed`, counted** (two copies of a key arrive in order), not shifted by the window's
+  offset: the seed already hashes the mark's map cell, so panning replays nothing and the client needs no map
+  coordinates. Showing another level shows its marks arriving (they are new to the node).
+- **"A run of one kind" is a run of one layer:** blood (drip, spray, blood, pool) or soot (scorch, singe), as the
+  prototype groups them, so a pool and the drips round it merge; the newest run is on top.
+- **The shapes per kind** (the prototype drew a story, not kinds): a drip is two or three drops along `dir` in its
+  cell; a spray flies from the struck fighter's side (half a cell back along `dir`), all round with no `dir`; a scorch
+  without an origin (a bottle's landing) is a smaller burst (0.9 cells) with a glow and no sparks; a singe is the
+  prototype's burning step with its small glow. An area's burst has the radius of the design (1.6 × extent) and
+  lights the fog with a glow of 2.2 × its radius.
+- **Tileset colours:** `mark_style.blood` and `scorch` shift the prototype's colours by their distance from the
+  defaults (`#6a0d0d`, `#060403`), so the default tileset draws exactly the prototype's.
+- **The light image** (glows, sparks, the sheen on blood) is composed apart and added to each cell's slice with
+  `lighter`, after the glyph; the marks' image is cut on raised cells, the light isn't.
+- **The fog canvas** is placed at the map canvas's offset in its box (the box is `position: relative`) and clipped to
+  the node's cells, so a small map's padding stays clear.
+- **Client tests on a real canvas:** `@napi-rs/canvas` is a new dev dependency; `ground.ts` and `fog.ts` take a canvas
+  maker so Vitest reads pixels back. "Reduced motion" is tested with `matchMedia` stubbed to report it, and a check
+  that the sources never call `matchMedia`.
+- **`RULES` unchanged:** the new pytest tests are in `tests/test_web_mapview.py`, a core file that every selection
+  runs, and the new client tests are Vitest's (`npm test`), which pytest doesn't select.
