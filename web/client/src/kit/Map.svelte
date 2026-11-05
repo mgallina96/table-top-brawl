@@ -3,11 +3,13 @@
   // them from the map's text, patched cell by cell, its motions played (player.ts); the mouse sent as its place on
   // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window). A node with
   // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
-  // canvas over the map's (fog.ts), both on the client's own clock.
+  // canvas over the map's (fog.ts), both on the client's own clock. A motion's fire effects (web-fire-areas) burn on
+  // the effects canvas between the two (fire.ts).
   import { untrack } from "svelte";
   import { modifiers } from "../input";
   import { CellGrid, MapCanvas } from "../grid";
   import { FogLayer, type FogData } from "../fog";
+  import { FireLayer, type FireEffect } from "../fire";
   import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { metrics, send } from "../net";
   import { Player } from "../player";
@@ -58,6 +60,8 @@
   let player: Player | null = null;
   let fogEl: HTMLCanvasElement | undefined = $state();
   let fog: FogLayer | null = null;
+  let fireEl: HTMLCanvasElement | undefined = $state();
+  let fire: FireLayer | null = null;
   const ground = new Ground();
   let under: HTMLCanvasElement | null = null;
   let over: HTMLCanvasElement | null = null;
@@ -105,15 +109,28 @@
     requestAnimationFrame(tick);
   }
 
+  /** A canvas laid over the map's: its size and place. */
+  function overlay(el: HTMLCanvasElement, [w, h]: [number, number]): void {
+    if (!canvasEl) return;
+    if (el.width !== w || el.height !== h) [el.width, el.height] = [w, h];
+    el.style.width = canvasEl.style.width;
+    el.style.height = canvasEl.style.height;
+    el.style.left = `${canvasEl.offsetLeft}px`;
+    el.style.top = `${canvasEl.offsetTop}px`;
+  }
+
+  /** The effects' canvas over the map's (its size and place), the flames told where the cells are. */
+  function placeFire(): void {
+    if (!fire || !fireEl || !canvasEl || !canvas) return;
+    overlay(fireEl, canvas.size);
+    fire.setPlace(canvas.place(), (c, r) => canvas!.cellRect(c, r));
+  }
+
   /** The fog's canvas over the map's (its size and place), showing the node's fog. */
   function placeFog(): void {
+    placeFire();
     if (!fog || !fogEl || !canvasEl || !canvas) return;
-    const [w, h] = canvas.size;
-    if (fogEl.width !== w || fogEl.height !== h) [fogEl.width, fogEl.height] = [w, h];
-    fogEl.style.width = canvasEl.style.width;
-    fogEl.style.height = canvasEl.style.height;
-    fogEl.style.left = `${canvasEl.offsetLeft}px`;
-    fogEl.style.top = `${canvasEl.offsetTop}px`;
+    overlay(fogEl, canvas.size);
     const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
     fog.set(layered ? fogData : null, living, { ...canvas.place(), cols, rows: grid.rows.length });
   }
@@ -148,10 +165,15 @@
       (fn) => requestAnimationFrame(fn),
       framePainted,
       applyOps,
+      (effects, start) => {
+        placeFire();
+        fire?.start(effects, start);
+      },
+      () => fire?.drop(),
     );
     const mine = id;
     maps.set(mine, {
-      play: (frames: PlayFrame[], after: CellPatch[]) => player?.play(frames, after),
+      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[]) => player?.play(frames, after, layered ? (effects ?? []) : []),
       settle: () => player?.finish(),
     });
     box.onCells = (cells) => {
@@ -165,9 +187,19 @@
   });
 
   $effect(() => {
+    if (!fireEl) return;
+    const layer = new FireLayer(fireEl, make);
+    fire = layer;
+    return () => {
+      layer.drop();
+      fire = null;
+    };
+  });
+
+  $effect(() => {
     if (!fogEl) return;
     const layer = new FogLayer(fogEl, make);
-    layer.glows = (now) => ground.glows(now); // a fresh burst lights the fog over it
+    layer.glows = (now) => [...ground.glows(now), ...(fire?.glows(now) ?? [])]; // a fresh burst, the flames: lit fog
     fog = layer;
     return () => {
       gone = true;
@@ -293,5 +325,6 @@
     }}
     onwheel={wheel}
   ></canvas>
+  <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
 </Frame>

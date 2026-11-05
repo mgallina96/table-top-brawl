@@ -20,6 +20,7 @@ from rich.text import Text
 from fights.engine import ai as AI
 from fights.engine import dice as D
 from fights.engine import events as EV
+from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import objectives as OB
 from fights.engine import playout as PO
@@ -1485,8 +1486,9 @@ class FightLogic:
             return self.board.refresh_map(after.view().fighters, "dry run: where they would end up")
         ev = self.session.act(command, self.dice)
         before = None if not self.board.animates() else state.view().fighters
+        fire = M.fire_areas(state, ev, command) if before is not None and self.board.layers() else ()
         self._log_action(ev, actor, dry=False)
-        return self._finish_action(ev, actor, a, fp, before)
+        return self._finish_action(ev, actor, a, fp, before, fire=fire)
 
     def _log_action(self, ev: Outcome, actor: dict, *, dry: bool) -> None:
         """do_action(): the turn in the log: the beat, the moves, the rolls, the checks and the flags."""
@@ -1516,8 +1518,13 @@ class FightLogic:
         for f in N.flags(ev):
             self.log_line(f"   ! {f}", "red")
 
-    def _finish_action(self, ev: Outcome, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None) -> None:
-        """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn()."""
+    def _finish_action(
+        self, ev: Outcome, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None, *, fire: tuple = ()
+    ) -> None:
+        """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn().
+
+        `fire`: the turn's fiery areas (marks.fire_areas()) for a host that draws their flames (web-fire-areas).
+        """
         self.memory.record(R.fid(actor), a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
@@ -1527,7 +1534,9 @@ class FightLogic:
         for _i, note in ev.cleanup:
             self.log_line(note, "dim")
         anim = (
-            build_animation(ev, before, self.chars, self.grid, tileset=self.tileset, objects=self.session.state.ground)
+            build_animation(
+                ev, before, self.chars, self.grid, tileset=self.tileset, objects=self.session.state.ground, fire=fire
+            )
             if before is not None
             else []
         )

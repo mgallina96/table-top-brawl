@@ -323,12 +323,112 @@ function singe(r: () => number, cell: [number, number], ink: Inks): Shape {
   };
 }
 
-const BURST_RAD = 1.6; // an area's scorch: this times max(1, its cells' farthest from the origin)
+/**
+ * An area's scorch (web-fire-areas): one stain over the area's own `cells`, darker toward `origin` (1 - distance /
+ * (extent + 1)), its streaks pointing away from the origin, clipped to the cells feathered by FEATHER; a glow over
+ * the cells, with sparks, that lights the fog.
+ */
+function areaScorch(r: () => number, cells: [number, number][], origin: [number, number], ink: Inks): Shape {
+  const s = ink.soot;
+  const dist = (c: [number, number]) => Math.max(Math.abs(c[0] - origin[0]), Math.abs(c[1] - origin[1]));
+  const extent = Math.max(1, ...cells.map(dist));
+  const o: [number, number] = [origin[0] + 0.5, origin[1] + 0.5];
+  const per = cells.map((cell) => {
+    const c: [number, number] = [cell[0] + 0.5, cell[1] + 0.5];
+    const k = 1 - dist(cell) / (extent + 1);
+    const away = cell[0] === origin[0] && cell[1] === origin[1] ? r() * TAU : Math.atan2(c[1] - o[1], c[0] - o[0]);
+    const blobs = Array.from({ length: 6 }, () => [c[0] + (r() - 0.5) * 0.9, c[1] + (r() - 0.5) * 0.9, 0.45 + r() * 0.35, 0.22 + r() * 0.28]);
+    const streaks = Array.from({ length: r() < 0.7 ? 2 : 1 }, () => {
+      const an = away + (r() - 0.5) * 0.5;
+      const x = c[0] + (r() - 0.5) * 0.6;
+      const y = c[1] + (r() - 0.5) * 0.6;
+      const len = 0.35 + r() * 0.55;
+      return [x, y, x + Math.cos(an) * len, y + Math.sin(an) * len, 0.03 + r() * 0.05];
+    });
+    const ash = Array.from({ length: 5 }, () => [c[0] + (r() - 0.5) * 0.9, c[1] + (r() - 0.5) * 0.9, 0.015 + r() * 0.03, r() < 0.45 ? 1 : 0]);
+    const ember = r() < 0.3 ? [c[0] + (r() - 0.5) * 0.6, c[1] + (r() - 0.5) * 0.6, 0.02 + r() * 0.025] : null;
+    return { c, k, blobs, streaks, ash, ember };
+  });
+  const sparked = Array.from({ length: Math.min(40, 6 + cells.length) }, () => {
+    const cell = cells[Math.floor(r() * cells.length)];
+    return [cell[0] + 0.2 + r() * 0.6, cell[1] + 0.2 + r() * 0.6, r() * TAU, 0.3 + r() * 0.9, 0.6 + r() * 2.2, r() * TAU];
+  });
+  const mid: [number, number] = [
+    cells.reduce((sum, c) => sum + c[0] + 0.5, 0) / cells.length,
+    cells.reduce((sum, c) => sum + c[1] + 0.5, 0) / cells.length,
+  ];
+  const clip = (g: G) => {
+    g.beginPath();
+    for (const [x, y] of cells) g.rect(x - FEATHER, y - FEATHER, 1 + 2 * FEATHER, 1 + 2 * FEATHER);
+    g.clip();
+  };
+  return {
+    layer: "soot",
+    keys: [],
+    light: [mid[0], mid[1], extent * 0.9 + 1],
+    under(g, a) {
+      const p = ease(clamp01(a / 0.35));
+      if (p <= 0) return;
+      g.save();
+      clip(g);
+      for (const { c, k, blobs } of per) {
+        scorchCore(g, c, 0.8, 0.45 * k * p, s);
+        for (const [x, y, rr, al] of blobs) softBlob(g, x, y, rr, al * k * p, s);
+      }
+      g.strokeStyle = rgb(s);
+      g.lineCap = "round";
+      for (const { k, streaks } of per) {
+        g.globalAlpha = 0.5 * k * p;
+        for (const [x0, y0, x1, y1, w] of streaks) {
+          g.lineWidth = w;
+          g.beginPath();
+          g.moveTo(x0, y0);
+          g.lineTo(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p);
+          g.stroke();
+        }
+      }
+      for (const { k, ash, ember } of per) {
+        for (const [x, y, rr, light] of ash) {
+          g.fillStyle = light ? "rgb(110,100,90)" : "rgb(40,30,22)";
+          g.globalAlpha = (light ? 0.35 : 0.6) * p * (0.5 + 0.5 * k);
+          circ(g, x, y, rr);
+        }
+        if (ember) {
+          g.fillStyle = "rgb(120,44,14)";
+          g.globalAlpha = 0.6 * p;
+          circ(g, ember[0], ember[1], ember[2]);
+        }
+      }
+      g.globalAlpha = 1;
+      g.restore();
+    },
+    over(g, a) {
+      if (a > GLOW_S) return; // the glow and the sparks are over
+      g.save();
+      clip(g);
+      for (const { c, k } of per) glow(g, c, 0.95, a, 0.5 * (0.4 + 0.6 * k));
+      g.globalCompositeOperation = "lighter";
+      for (const [x0, y0, an, sp, life, ph] of sparked) {
+        if (a > life) continue;
+        const t = a / life;
+        const fl = 0.5 + 0.5 * Math.sin(a * 25 + ph);
+        const x = x0 + Math.cos(an) * sp * Math.sqrt(t) * 0.5;
+        const y = y0 + Math.sin(an) * sp * Math.sqrt(t) * 0.5 - t * 0.5;
+        g.fillStyle = `rgba(255,${140 + Math.round(80 * fl)},60,${(1 - t) * 0.9})`;
+        circ(g, x, y, 0.03 + 0.03 * fl);
+      }
+      g.globalCompositeOperation = "source-over";
+      g.restore();
+    },
+  };
+}
+
+const FEATHER = 0.25; // an area's scorch reaches this far (cells) past its cells, no farther
 const LONE_SCORCH_RAD = 0.9; // a scorch with no origin (a bottle's landing)
 
 const keyOf = (m: GroundMark) => `${m[2]}:${m[3]}`;
 
-/** The shapes of a node's `ground`, in its order: one per mark, one burst per run of an area's scorch. */
+/** The shapes of a node's `ground`, in its order: one per mark, one stain over its cells per run of an area's scorch. */
 export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
   const ink = inks(style);
   const out: Shape[] = [];
@@ -339,10 +439,10 @@ export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
     const c: [number, number] = [col + 0.5, row + 0.5];
     const dir: [number, number] = DIRECTED.has(kind) ? [dx, dy] : [0, 0];
     if (kind === "scorch" && (ocol !== NO_ORIGIN || orow !== NO_ORIGIN)) {
-      const run = [m]; // the area's cells, together in the list: one burst round the origin
+      const run = [m]; // the area's cells, together in the list: one stain over them, darkest at the origin
       while (i + 1 < ground.length && ground[i + 1][2] === "scorch" && ground[i + 1][6] === ocol && ground[i + 1][7] === orow) run.push(ground[++i]);
-      const extent = Math.max(1, ...run.map(([x, y]) => Math.max(Math.abs(x - ocol), Math.abs(y - orow))));
-      out.push({ ...burst(r, [ocol + 0.5, orow + 0.5], BURST_RAD * extent, ink, true, 1), keys: run.map(keyOf) });
+      const cells = run.map(([x, y]) => [x, y] as [number, number]);
+      out.push({ ...areaScorch(r, cells, [ocol, orow], ink), keys: run.map(keyOf) });
       continue;
     }
     const keys = [keyOf(m)];

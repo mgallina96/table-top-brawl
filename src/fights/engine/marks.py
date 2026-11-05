@@ -13,7 +13,7 @@ the newest last.
 from __future__ import annotations
 
 import zlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import events as EV
 from fights.engine import resolve as R
@@ -102,6 +102,37 @@ def fiery(state: FightState, actor: str, action: object) -> bool:
         except SystemExit:
             return False
     return isinstance(a, dict) and _names_fire({k: v for k, v in a.items() if k != "requires"})
+
+
+class FireArea(NamedTuple):
+    """A fiery area a turn struck (fire_areas()): its shape, origin and cells (engine cells), and its aim.
+
+    `aim` is the cell a cone or a line was aimed at (the direction its flames run), None for a burst or an `around`.
+    """
+
+    shape: str
+    origin: tuple
+    cells: tuple
+    aim: tuple | None
+
+
+AIMED_SHAPES = ("cone", "line")  # the shapes whose flames run along the aim (the others burn outward)
+
+
+def fire_areas(before: FightState, outcome: EV.Outcome, command: Command | None) -> tuple[FireArea, ...]:
+    """The fiery areas of a turn (web-fire-areas): each `AreaStruck` whose action is fiery (fiery(), on `before`).
+
+    `before` is the state the turn was played from (a lobbed bottle is held only there); `command` the turn's (None:
+    an upkeep, which strikes no area).
+    """
+    if command is None:
+        return ()
+    out = []
+    for e in outcome.events:
+        if isinstance(e, EV.AreaStruck) and fiery(before, e.actor, command.action):
+            aim = tuple(command.aim) if e.shape in AIMED_SHAPES and command.aim is not None else None
+            out.append(FireArea(e.shape, tuple(e.origin), tuple(tuple(c) for c in e.cells), aim))
+    return tuple(out)
 
 
 class _Marks:

@@ -92,6 +92,23 @@ describe("marks drawn as shapes", () => {
     expect(before).not.toBe(after); // list order, not one layer per kind
   });
 
+  it("A cone's scorch is a wedge: no soot behind the Dragon or beside the cone, darker near the origin", () => {
+    // the Dragon's 2 x 2 at columns 2-3, rows 5-6, its cone (size 5) aimed east from 3,5
+    const origin: [number, number] = [3, 5];
+    const cone: [number, number][] = [];
+    for (let dx = 1; dx <= 5; dx++) for (let dy = -dx; dy <= dx; dy++) if (origin[1] + dy >= 0) cone.push([origin[0] + dx, origin[1] + dy]);
+    const marks: GroundMark[] = cone.map(([c, r], i) => [c, r, "scorch", 1000 + i, 0, 0, origin[0], origin[1]]);
+    const { under } = images(marks, 50_000);
+    const inCone = new Set(cone.map(([c, r]) => `${c},${r}`));
+    for (let c = 0; c < origin[0]; c++) for (let r = 0; r < ROWS; r++) expect(inked(under, rect(c, r))).toBe(0); // west of the origin
+    for (let c = 0; c < COLS; c++)
+      for (let r = 0; r < ROWS; r++) {
+        const near = [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => inCone.has(`${c + dx},${r + dy}`)));
+        if (!near) expect(inked(under, rect(c, r))).toBe(0); // outside the cone (a quarter cell's feather aside)
+      }
+    expect(brightness(under, 4, 5)).toBeLessThan(brightness(under, 8, 5));
+  });
+
   it("Opacity 0 draws nothing", () => {
     const g = new Ground();
     g.update(EVERY, { ...STYLE, opacity: 0 }, 0);

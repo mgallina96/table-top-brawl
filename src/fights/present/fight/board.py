@@ -361,6 +361,7 @@ class Board:
             fog=self.map_fog(),
             tileset=self.fight.tileset,
             ruler=view.ruler,
+            anim=view.anim if view.playing else (),
         )
 
     def map_title(self, view: MapState) -> str:

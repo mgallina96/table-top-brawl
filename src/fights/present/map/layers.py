@@ -12,15 +12,16 @@ from typing import TYPE_CHECKING
 
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
-from fights.present.map.draw import FOG_COLOR
+from fights.present.map.draw import FOG_COLOR, MS_PER_S
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from fights.present.map.draw import Viewport
+    from fights.present.map.draw import Frame, Viewport
 
 NO_ORIGIN = -1  # a mark's `ocol`, `orow` when it has no origin (its `dx`, `dy` are 0 without a direction)
 SPILL = 1  # the cells round the window whose marks are sent too: their shapes spill over its edge
+FIRE = "fire"  # a fiery area's effect kind (web-fire-areas)
 
 
 def ground_layers(
@@ -32,11 +33,13 @@ def ground_layers(
     fog: Mapping | None,
     tileset: str | dict | None,
     ruler: Sequence[int] = (0, 0),
+    anim: Sequence[Frame] = (),
 ) -> dict:
-    """The `kit.Map` fields of the ground layers: `ground`, `raised`, `living`, `fog`, `mark_style`.
+    """The `kit.Map` fields of the ground layers: `ground`, `raised`, `living`, `fog`, `mark_style`, `effects`.
 
     `marks`: a state's marks (engine cells, the newest last); `window`: the cells drawn (None: the whole map, its
-    first level's rows when it has levels); `ruler`: the characters and lines the rulers take before the first cell.
+    first level's rows when it has levels); `ruler`: the characters and lines the rulers take before the first cell;
+    `anim`: the motion playing (its frames' fiery areas become `effects`, fire_effects()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -68,9 +71,40 @@ def ground_layers(
     )
     look = marks_of(load_tileset(tileset))
     return {
+        "effects": fire_effects(anim, (dx0, dy0), near),
         "ground": tuple(ground),
         "raised": raised,
         "living": living,
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {"opacity": look["opacity"], "blood": look["blood"], "scorch": look["scorch"]},
     }
+
+
+def fire_effects(
+    anim: Sequence[Frame], shift: Sequence[int], near: Callable[[Sequence[int]], bool]
+) -> tuple[dict, ...]:
+    """The flames of a motion's fiery areas (web-fire-areas), each `{at, kind, origin, cells, aim}` for the client.
+
+    `at` is the milliseconds of the frames before the one that carries the area (as the frames' own ms round them);
+    `origin`, `cells` and `aim` are in the node's cells (`shift` added to the engine's), the cells kept only in the
+    window and one round it (`near`; an area all off it is left out); `aim` None for a burst.
+    """
+    out: list[dict] = []
+    at = 0
+    dx, dy = int(shift[0]), int(shift[1])
+    for frame in anim:
+        for area in frame.fire:
+            cells = [[c[0] + dx, c[1] + dy] for c in area.cells if near(c)]
+            if not cells:  # all of it off the window: nothing to show
+                continue
+            out.append(
+                {
+                    "at": at,
+                    "kind": FIRE,
+                    "origin": [area.origin[0] + dx, area.origin[1] + dy],
+                    "cells": cells,
+                    "aim": [area.aim[0] + dx, area.aim[1] + dy] if area.aim is not None else None,
+                }
+            )
+        at += round(frame.duration * MS_PER_S)
+    return tuple(out)

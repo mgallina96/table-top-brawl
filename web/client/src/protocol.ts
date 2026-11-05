@@ -9,6 +9,8 @@
 // with their version, the mouse on a map as its place on the map's text, the sizes it measured, the window's size,
 // and a code editor's edits and focus.
 
+import type { FireEffect } from "./fire";
+
 /** A span's own style: the colours it sets (`#rrggbb`) and its flags (bold, italic, underline, strike, dim,
  * reverse); what it doesn't set is the element's. */
 export type SpanStyle = { fg?: string; bg?: string; b?: 1; i?: 1; u?: 1; s?: 1; d?: 1; r?: 1 };
@@ -84,6 +86,7 @@ export interface PlayMessage {
   id: string;
   frames: PlayFrame[];
   after: CellPatch[];
+  effects?: FireEffect[]; // web-fire-areas: a layers client's flames, each at its ms from the first frame's paint
 }
 
 export interface ExitMessage {
