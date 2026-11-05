@@ -168,7 +168,7 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   changes. The editor's maps draw neither marks nor fog, so they send no layers.
 - **The FLOOR flag.** `map_text(floor_flag=True)` puts `FLOOR_META` in a bare floor cell's style (its tile's own glyph,
   no content: the cells `_cell_look()` calls bare); `spans.cells()` turns it into flag 16. The client paints a cell in
-  passes (`MapCanvas.drawCell()`): the background, a FLOOR glyph, the cell's slice of the marks' image, any other
+  passes (MapCanvas.drawCell() in `grid.ts`): the background, a FLOOR glyph, the cell's slice of the marks' image, any other
   glyph, the slice of the light image (added, `lighter`). Patches and `play` frames paint the same way.
 - **`ground` held back during a motion.** While a map's `frames` play, `Session.hold_ground()` takes `ground` out of
   the patch and keeps the client's in the tree held for it, so the patch the motion's end brings holds the change:
@@ -181,15 +181,15 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   from the defaults.
 - **Arrivals** are keyed `kind:seed` (counted, for two copies): the seed hashes the map cell, so panning shifts every
   column and replays nothing, and the window's place isn't needed. The marks at a component's first draw are there
-  from the start (born at -Infinity). While one is younger than `YOUNG_S` the component repaints on every display
+  from the start (born at -Infinity). While one is younger than YOUNG_S (10 s) the component repaints on every display
   frame. Showing another level shows its marks arriving: they are new to that node.
-- **The fog** is `fog.ts`'s `FogLayer` on a second canvas absolutely placed over the map's (`pointer-events: none`),
+- **The fog** is `fog.ts`'s FogLayer on a second canvas absolutely placed over the map's (`pointer-events: none`),
   sized to it and clipped to the cells; it draws on display frames while there is fog and skips frames while
-  `document.visibilityState` is `hidden`. A fresh burst's glow (`Ground.glows()`) lights it.
+  document.visibilityState is `hidden`. A fresh burst's glow (Ground.glows()) lights it.
 - **No reduced motion on purpose.** The client never reads `prefers-reduced-motion` (`matchMedia`): the user's Windows
   has animation effects off and they still want these. `ground.test.ts` checks the sources never call it.
 - **Testing the shapes.** Vitest draws them on a real canvas, `@napi-rs/canvas` (a dev dependency, prebuilt Skia):
-  `ground.ts` and `fog.ts` take a `MakeCanvas`, so the tests read pixels back.
+  `ground.ts` and `fog.ts` take a canvas maker (MakeCanvas), so the tests read pixels back.
 
 ## The host
 
