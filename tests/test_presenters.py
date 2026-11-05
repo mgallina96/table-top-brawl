@@ -351,6 +351,16 @@ def test_a_click_presses_a_button(tmp_path):
     assert isinstance(h.presenter, PS.FighterPick)
 
 
+def test_only_the_focused_home_button_is_lit(tmp_path):
+    """fight-screen, "One button lit": the focused button alone is primary (a fixed primary New read as a second
+    focus once Resume had it)."""
+    h = Harness(start_menu(tmp_path), SIZE)
+    assert (h.find("home-new").variant, h.find("home-resume").variant) == ("primary", "default")
+    h.press("right")
+    assert h.presenter.focused == "home-resume"
+    assert (h.find("home-new").variant, h.find("home-resume").variant) == ("default", "primary")
+
+
 # =========================================================================== the Textual adapter
 
 
@@ -396,6 +406,21 @@ def test_the_highlight_follows_the_presenter(tmp_path):
     assert shown["home"] == ("HomeScreen", RN.TITLE_ART[:5])
     assert shown["textual"] == shown["presenter"] == 1  # the second run
     assert "Aida Grassi, Zoie Ross" in shown["detail"] and shown["sub"] == "resume"
+
+
+@pytest.mark.tui_fight
+def test_the_lit_home_button_follows_the_focus_in_textual(tmp_path):
+    """fight-screen, "One button lit", in Textual: right moves the primary variant to Resume with the focus."""
+    shown = {}
+
+    async def look(app, pilot):
+        await press(pilot, "right")
+        await until(pilot, lambda: app.screen.focused is not None and app.screen.focused.id == "home-resume")
+        await settled(pilot)
+        shown["variants"] = tuple(app.screen.query_one(f"#{b}").variant for b in ("home-new", "home-resume"))
+
+    run_start(tmp_path, look)
+    assert shown["variants"] == ("default", "primary")
 
 
 @pytest.mark.tui_fight

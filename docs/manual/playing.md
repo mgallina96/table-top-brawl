@@ -11,7 +11,7 @@ lists them all).
 
 ![The start menu](images/start-menu.svg)
 
-It opens on its home: the **TTBrawl** title over two buttons, **New** and **Resume** (Enter presses the focused one,
+It opens on its home: the **TTBrawl** title over two buttons, **New** and **Resume** (the focused one is lit; Enter presses it,
 the arrow keys move between them, `n` and `r` press them from anywhere on the home).
 
 - **New** lists **New fight**, **New scenario**, **New tournament**, **New campaign** (see

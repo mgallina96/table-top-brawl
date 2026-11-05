@@ -580,6 +580,11 @@ screen).
 - **THEN** the turn panel and the details are hidden, the map pane takes their rows and shows more rows of the map,
   and the next `m` hides the map
 
+#### Scenario: No line left under the tall map
+
+- **WHEN** the map is tall in a browser whose window is a fraction of a row taller than its rows
+- **THEN** the map pane reaches down to the log pane, no line left between them
+
 #### Scenario: A fighter outside the window
 
 - **WHEN** a fighter stands outside the window
@@ -1881,8 +1886,9 @@ paused, a match SHALL start paused, and SHALL wait for Enter after its outcome b
 
 `fight.py` with no sheets, no `--creature`, no `--resume`, no `--scenario` and no `--tournament` SHALL open a start
 menu in the fight screen's frame (the header `TTBrawl`, rounded titled panes lit when focused, the footer). It SHALL
-open on its home: the title "TTBrawl" in ASCII art above two buttons, New and Resume (New focused; Enter or a click
-presses the focused one, left and right move between them, `n` and `r` press them), and under them the active
+open on its home: the title "TTBrawl" in ASCII art above two buttons, New and Resume (New focused; only the focused one
+in the primary colour, the other plain; Enter or a click presses the focused one, left and right move between them,
+`n` and `r` press them), and under them the active
 setting's name. `s` SHALL open a list of the settings (each with its name and the chain it extends) with the active one
 highlighted; Enter SHALL make the highlighted one active for the rest of the run, so New offers its library, and Esc
 SHALL go back to the home unchanged. New SHALL open a list of "New fight", "New scenario", "New tournament" and "New campaign" (and "New world",
@@ -1897,6 +1903,11 @@ SHALL skip the menu and behave as before.
 - **WHEN** the player runs `uv run fight` with no arguments
 - **THEN** the start menu opens on its home: the TTBrawl title over the New and Resume buttons, New focused, and the
   default setting's name under them
+
+#### Scenario: One button lit
+
+- **WHEN** the player presses right on the home
+- **THEN** Resume is focused and in the primary colour, and New is plain
 
 #### Scenario: New
 
