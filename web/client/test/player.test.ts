@@ -130,3 +130,54 @@ describe("the mouse's modifiers", () => {
     expect(modifiers({ shiftKey: false, ctrlKey: false, altKey: false })).toEqual({});
   });
 });
+
+describe("a motion's effects", () => {
+  const fx = { at: 0, kind: "fire", origin: [3, 5] as [number, number], cells: [[4, 5]] as [number, number][], aim: null };
+  const frames: PlayFrame[] = [
+    { ms: 50, cells: [cell(1)] },
+    { ms: 900, cells: [cell(2)] },
+  ];
+
+  function player(clock: { now: number }) {
+    const d = display();
+    const started: [unknown[], number][] = [];
+    let dropped = 0;
+    const p = new Player(
+      () => {},
+      d.schedule,
+      () => {},
+      () => {},
+      (effects, start) => started.push([effects, start]),
+      () => dropped++,
+      () => clock.now,
+    );
+    return { d, p, started, dropped: () => dropped };
+  }
+
+  it("start from the first frame's paint", () => {
+    const { d, p, started } = player({ now: 0 });
+    p.play(frames, [], [fx]);
+    expect(started).toEqual([]);
+    d.frame(40);
+    expect(started).toEqual([[[fx], 40]]);
+    d.frame(100);
+    expect(started.length).toBe(1);
+  });
+
+  it("are dropped when a key ends the motion, left to die down at its natural end", () => {
+    const clock = { now: 0 };
+    const cut = player(clock);
+    cut.p.play(frames, [], [fx]);
+    cut.d.frame(0);
+    clock.now = 200;
+    cut.p.finish();
+    expect(cut.dropped()).toBe(1);
+    const ends = player(clock);
+    ends.p.play(frames, [], [fx]);
+    ends.d.frame(1000);
+    ends.d.frame(1050);
+    clock.now = 1900; // the patch the motion's end brings, a little before this display's clock got there
+    ends.p.finish();
+    expect(ends.dropped()).toBe(0);
+  });
+});

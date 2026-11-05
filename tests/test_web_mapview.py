@@ -587,3 +587,149 @@ def test_the_fog_in_chromium(chromium, tmp_path):
         page.mouse.click(box["x"] + (x + 1) * cw, box["y"] + (y + 0.5) * lh)
         WF.poll(page, lambda: fp.dest is not None)
         assert fp.dest == (ax, ay + 1)
+
+
+# =========================================================================== fiery areas (web-fire-areas)
+
+OPEN_ROOM = ["." * 16] * 10
+FIRST = "5"  # the seed whose initiative gives the first turn to the first fighter named (checked by each test)
+
+
+def fire_fight(tmp_path, *fighters: tuple[str, tuple[int, int]], layers: bool = True) -> H.Session:
+    """A web fight in an open room (16 x 10) with `fighters` (a name, or name@sheet path, and a cell), seed FIRST."""
+    import json
+
+    from fights import fight as F
+    from fights.present.fight import setup as FS
+    from fights.present.fight.screen import FightProgram
+
+    room = tmp_path / "room.json"
+    room.write_text(json.dumps({"name": "Room", "rows": OPEN_ROOM, "legend": {}}), encoding="utf-8")
+    places = [a for name, (x, y) in fighters for a in ("--place", f"{name.split('@')[0]}={x},{y}")]
+    names = [name.split("@")[-1] for name, _ in fighters]
+    p = F.parser()
+    args = p.parse_args(
+        [*names, "--map", str(room), *places, "--logs", str(tmp_path / "logs"), "--seed", FIRST, "--callouts", "off"]
+    )
+    F.apply_setting(p, args)
+    F._apply_paths(p, args)
+    s = H.Session(FightProgram(FS.fight_setup(p, args)), SIZE)
+    s.set_layers(on=layers)
+    s.view_message()
+    return s
+
+
+def dragon_sheet(tmp_path) -> str:
+    """A Dragon: the fixture Drake, its fire breath made `dragonfire`, a cone of size 5 (the shipped Dragon's)."""
+    import json
+
+    drake = R.creature_sheet(R.creature_template("drake"), "Dragon")
+    sheet = {k: v for k, v in drake.items() if k != "_id"}
+    breath = next(a for a in sheet["actions"] if a["id"] == "fire_breath")
+    breath.update(id="dragonfire", name="dragonfire", area={"shape": "cone", "size": 5})
+    path = tmp_path / "Dragon.json"
+    path.write_text(json.dumps(sheet), encoding="utf-8")
+    return f"Dragon@{path}"
+
+
+def node_cell(s: H.Session, cell) -> list[int]:
+    """Map cell `cell` in the map node's own cells (the window's first cell after the rulers)."""
+    m = s.presenter.maps["map"]
+    return [m.ruler[0] // 2 + cell[0] - m.window.x0, m.ruler[1] + cell[1] - m.window.y0]
+
+
+def act(s: H.Session, action: str, aim: tuple[int, int] | None = None) -> list[dict]:
+    """The actor plays `action` (aimed at `aim`): the `play` messages it sent."""
+    fp = s.presenter
+    fp.action_id = action
+    fp.actions.rebuild_actions()
+    fp.aim = aim
+    key(s, "x")
+    return [p for p in s.take_plays() if p["type"] == "play"]
+
+
+def breathe(tmp_path, *, layers: bool = True) -> tuple[H.Session, list[dict]]:
+    """The Dragon at 2,4 (2 x 2 cells) breathes `dragonfire` east, aimed at 9,4, Zoie at 8,4: its plays."""
+    s = fire_fight(tmp_path, (dragon_sheet(tmp_path), (2, 4)), ("Zoie Ross", (8, 4)), layers=layers)
+    assert s.presenter.actor["name"] == "Dragon"
+    return s, act(s, "dragonfire", (9, 4))
+
+
+def test_the_dragon_breathes(tmp_path):
+    """Scenario "The dragon breathes": one `fire` effect, the cone's cells, the Dragon's cell nearest the aim as its
+    origin, the aimed cell as its aim, and the motion lasting at least FIRE_MS after its `at`."""
+    s, plays = breathe(tmp_path)
+    fp = s.presenter
+    struck = fp.session.state  # the cone as the rules make it, from where the Dragon stood
+    dragon = next(c for c in fp.chars if c["name"] == "Dragon")
+    a = next(x for x in R.all_actions(dragon) if x["id"] == "dragonfire")
+    cells = R.area_cells(dragon, a, (9, 4), struck.defs.grid)
+    origin = R.area_origin(dragon, a, (9, 4))
+    assert origin == (3, 4)
+    effects = [e for p in plays for e in p.get("effects", [])]
+    assert len(effects) == 1
+    (fx,) = effects
+    assert fx["kind"] == "fire"
+    assert fx["origin"] == node_cell(s, origin)
+    assert fx["aim"] == node_cell(s, (9, 4))
+    assert sorted(map(tuple, fx["cells"])) == sorted(tuple(node_cell(s, c)) for c in cells)
+    (play,) = [p for p in plays if p.get("effects")]
+    assert sum(f["ms"] for f in play["frames"]) - fx["at"] >= MD.FIRE_MS
+
+
+def test_the_scorch_waits_for_the_flames(tmp_path):
+    """The marks the breath leaves are held back while its flames play: they come with the motion's end."""
+    s, _plays = breathe(tmp_path)
+    fp = s.presenter
+    assert any(m["kind"] == "scorch" for m in fp.session.state.marks)
+    assert not any(m[2] == "scorch" for m in node(s.sent.screens[-1], "map")["ground"])
+    fp.maps["map"].on_timer("motion")
+    fp.drain_maps()
+    end = s.frame()
+    grounds = [op["f"]["ground"] for op in ops_of(end, "map") if "ground" in op.get("f", {})]
+    assert grounds and any(g[2] == "scorch" for g in grounds[0])
+
+
+def test_a_firebombs_burst(tmp_path):
+    """Scenario "A firebomb's burst": A lobs a firebomb that bursts at 10,5: a `fire` effect with origin 10,5, the
+    burst's cells and a null aim."""
+    import copy
+
+    s = fire_fight(tmp_path, ("Aida Grassi", (5, 5)), ("Zoie Ross", (10, 5)))
+    fp = s.presenter
+    assert fp.actor["name"] == "Aida Grassi"
+    actor = R.fid(fp.actor)
+    molotov = {"name": "molotov", "tags": ["light", "throwable", "breakable", "molotov"], "damage": "1d4",
+               "inflicts": ["burning"]}  # fmt: skip
+    fp.session.state = fp.session.state.with_status(
+        actor, {**fp.session.state.fighters[actor], "holding": copy.deepcopy(molotov)}
+    )
+    fp.board.refresh_map()
+    s.frame()
+    plays = act(s, "lob_firebomb", (10, 5))
+    effects = [e for p in plays for e in p.get("effects", [])]
+    assert len(effects) == 1
+    (fx,) = effects
+    burst = {(x, y) for x in (9, 10, 11) for y in (4, 5, 6)}
+    assert fx["origin"] == node_cell(s, (10, 5))
+    assert fx["aim"] is None
+    assert {tuple(c) for c in fx["cells"]} == {tuple(node_cell(s, c)) for c in burst}
+
+
+def test_not_fiery_no_flames(tmp_path):
+    """Scenario "Not fiery, no flames": a sweep (an area that sets nothing burning) in a layers session: its `play`
+    holds no effect."""
+    s = fire_fight(tmp_path, ("Aida Grassi", (5, 5)), ("Zoie Ross", (6, 5)))
+    assert s.presenter.actor["name"] == "Aida Grassi"
+    plays = act(s, "sweep")
+    assert s.presenter.actor["name"] == "Zoie Ross"  # the sweep was played: her turn now
+    assert not any(p.get("effects") for p in plays)
+
+
+def test_an_old_client_sees_no_flames(tmp_path):
+    """Scenario "An old client": the Dragon breathes in a session whose hello has no `layers`: no `play` has
+    `effects`, and its motion has no hold for flames it doesn't draw."""
+    s, plays = breathe(tmp_path, layers=False)
+    assert any(m["kind"] == "scorch" for m in s.presenter.session.state.marks)  # the breath was played
+    assert not any("effects" in p for p in plays)
+    assert not any(f.fire for f in s.presenter.maps["map"].anim)

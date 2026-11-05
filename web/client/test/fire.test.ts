@@ -1,0 +1,124 @@
+// A fiery area's flames (web-fire-areas): drawn on a real canvas (@napi-rs/canvas, Skia) at chosen times, read back.
+import { createCanvas } from "@napi-rs/canvas";
+import { describe, expect, it } from "vitest";
+import { cellHeat, FireLayer, FIRE_MS, lasts, type FireEffect } from "../src/fire";
+import type { CellRect, MakeCanvas } from "../src/ground";
+
+const make: MakeCanvas = (w, h) => createCanvas(w, h) as unknown as HTMLCanvasElement;
+const CELL = 20;
+const COLS = 16;
+const ROWS = 12;
+const rect: CellRect = (c, r) => [c * CELL, r * CELL, (c + 1) * CELL, (r + 1) * CELL];
+const DRAGON: [number, number][] = [
+  [2, 5],
+  [3, 5],
+  [2, 6],
+  [3, 6],
+];
+
+/** A cone of `size` aimed east from 3,5 (the Dragon's cell nearest the aim), less the cells `out` keeps out. */
+function cone(size: number, out: (c: [number, number]) => boolean = () => false): FireEffect {
+  const cells: [number, number][] = [];
+  for (let dx = 1; dx <= size; dx++)
+    for (let dy = -dx; dy <= dx; dy++) {
+      const c: [number, number] = [3 + dx, 5 + dy];
+      if (c[1] >= 0 && c[1] < ROWS && !out(c)) cells.push(c);
+    }
+  return { at: 0, kind: "fire", origin: [3, 5], cells, aim: [9, 5] };
+}
+
+/** A layer on its own canvas whose clock the test runs (draw() at the times it picks). */
+function layer() {
+  const canvas = make(COLS * CELL, ROWS * CELL);
+  const f = new FireLayer(canvas, make, () => {});
+  f.setPlace({ w: CELL, h: CELL, ox: 0, oy: 0 }, rect);
+  return { canvas, f };
+}
+
+function count(c: HTMLCanvasElement, x0 = 0, y0 = 0, x1 = c.width, y1 = c.height): number {
+  const d = c.getContext("2d")!.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+  return n;
+}
+
+const lit = (c: HTMLCanvasElement, [col, row]: [number, number]) => count(c, ...rect(col, row));
+
+describe("the flames of a fiery area", () => {
+  it("The fire spreads from the mouth: a cell next to the origin burns before one five cells away", () => {
+    const fx = cone(5);
+    const { canvas, f } = layer();
+    f.start([fx], 0);
+    f.draw(100);
+    expect(lit(canvas, [4, 5])).toBeGreaterThan(0);
+    expect(lit(canvas, [8, 5])).toBe(0);
+    expect(cellHeat(fx, [4, 5], 100)).toBeGreaterThan(0);
+    expect(cellHeat(fx, [8, 5], 100)).toBe(0);
+    f.draw(420);
+    expect(lit(canvas, [8, 5])).toBeGreaterThan(0); // the front got there
+    expect(lasts(fx)).toBeLessThanOrEqual(FIRE_MS);
+  });
+
+  it("Not behind the wall: no flame pixel behind the wall the cone stopped at, nor behind the Dragon", () => {
+    // a wall at column 6, rows 4 to 6: the cone's cells behind it (the same rows, east of it) are not in the effect
+    const behind = (c: [number, number]) => c[0] >= 6 && c[1] >= 4 && c[1] <= 6;
+    const fx = cone(5, behind);
+    const { canvas, f } = layer();
+    f.start([fx], 0);
+    const outside: [number, number][] = [];
+    for (let c = 0; c < COLS; c++)
+      for (let r = 0; r < ROWS; r++) if (!fx.cells.some(([x, y]) => x === c && y === r)) outside.push([c, r]);
+    let seen = 0;
+    for (const t of [40, 120, 250, 400, 600]) {
+      f.draw(t);
+      seen += count(canvas);
+      for (const c of outside) expect(lit(canvas, c)).toBe(0);
+      for (const c of DRAGON) expect(lit(canvas, c)).toBe(0);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it("is clear once the effect has died down, and its clock stops", () => {
+    const fx = cone(5);
+    const { canvas, f } = layer();
+    f.start([fx], 100);
+    expect(f.draw(300)).toBe(true);
+    expect(count(canvas)).toBeGreaterThan(0);
+    expect(f.draw(100 + lasts(fx) + 1)).toBe(false);
+    expect(count(canvas)).toBe(0);
+    expect(f.active(100 + lasts(fx) + 1)).toBe(false);
+  });
+
+  it("starts at its `at`, and a drop clears it at once", () => {
+    const fx = { ...cone(3), at: 200 };
+    const { canvas, f } = layer();
+    f.start([fx], 0);
+    f.draw(150);
+    expect(count(canvas)).toBe(0); // not yet
+    f.draw(300);
+    expect(count(canvas)).toBeGreaterThan(0);
+    f.drop();
+    expect(count(canvas)).toBe(0);
+    expect(f.draw(320)).toBe(false);
+  });
+
+  it("is the same fire every time (seeded from the effect)", () => {
+    const a = layer();
+    const b = layer();
+    a.f.start([cone(5)], 0);
+    b.f.start([cone(5)], 0);
+    a.f.draw(250);
+    b.f.draw(250);
+    const da = a.canvas.getContext("2d")!.getImageData(0, 0, a.canvas.width, a.canvas.height).data;
+    const db = b.canvas.getContext("2d")!.getImageData(0, 0, b.canvas.width, b.canvas.height).data;
+    expect(Array.prototype.every.call(da, (v: number, i: number) => v === db[i])).toBe(true);
+  });
+
+  it("lights the fog over the burning cells", () => {
+    const { f } = layer();
+    f.start([cone(5)], 0);
+    expect(f.glows(100).length).toBeGreaterThan(0);
+    expect(f.glows(100).every(([x]) => x > 3)).toBe(true);
+    expect(f.glows(5000)).toEqual([]);
+  });
+});
