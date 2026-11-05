@@ -126,6 +126,7 @@ class MapState:
         self.whole_motion = False
         self.zoom = 1.0  # how big a host that can scale draws the cells (ZOOMS; the owner fits the window to it)
         self.zoomable = False  # its owner fits the window to `zoom` (MapZoomed): ctrl+wheel zooms it
+        self.fitted = False  # the zoom is the owner's fit of the whole map (or level) to the pane, kept on a resize
         self.outbox: list[EV.Event] = []
         self.emit: Callable[[EV.Event], None] = self.outbox.append
         self.redraw: Callable[[], None] = lambda: None
@@ -552,10 +553,13 @@ class MapState:
         if not self.zoomable or self.overview:
             return False
         i = min(range(len(ZOOMS)), key=lambda k: abs(ZOOMS[k] - self.zoom))
+        if self.fitted and (ZOOMS[i] - self.zoom) * step > 0:  # from a fit between two steps: the next one that way
+            i -= 1 if step > 0 else -1
         j = max(0, min(len(ZOOMS) - 1, i + (1 if step > 0 else -1)))
         if j == i:
             return False
         self.zoom = ZOOMS[j]
+        self.fitted = False
         self.emit(EV.MapZoomed(self.id, self.zoom))
         return True
 

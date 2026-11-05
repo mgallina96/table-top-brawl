@@ -48,6 +48,7 @@ from fights.present.map.draw import (
 )
 from fights.present.fight.layout import LEGEND_LINES  # re-exported (the layout reads it)
 from fights.present.keys import title_with_key
+from fights.present.map.state import ZOOMS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -62,6 +63,8 @@ APART_CELLS = PO.APART_CELLS  # cells: fighters this far apart (or farther) are 
 
 SIGHT_MEMO = 64  # sight overlays the map pane remembers (emptied when it holds more)
 
+FIT_MIN = 0.25  # the smallest zoom z (fit) goes to: a map bigger than the pane even there is drawn at it, scrolled
+FIT_STEP = 0.05  # the zooms a fit tries, in steps of this
 RULER_MIN = (12, 8)  # the smallest window (cells) the rulers (R) are drawn on
 
 
@@ -541,7 +544,9 @@ class Board:
             sub = ""
         if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
             sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
-        if view.zoom != 1 and not view.overview:
+        if view.fitted and not view.overview:
+            sub = f"zoom fit {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
+        elif view.zoom != 1 and not view.overview:
             sub = f"zoom {round(view.zoom * 100)}%" + (f" · {sub}" if sub else "")
         return sub
 
@@ -857,6 +862,8 @@ class Board:
         view = self.fight.board.map_view()
         if view is None or view.grid is None or view.window is None or not self.fight.screen_size()[0]:
             return False
+        if view.fitted and not self.fitting:
+            view.zoom = self.fit_zoom(view)
         w, h = self.fight.screen_size()
         before = (view.window.key(), view.frame, view.pad, view.ruler)
         rw = int(
@@ -893,6 +900,31 @@ class Board:
             view.frame = (cols, rows)
             view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
         return (view.window.key(), view.frame, view.pad, view.ruler) != before
+
+    fitting = False  # fit_zoom() is trying zooms through fit_window()
+
+    def fit_zoom(self, view: MapState) -> float:
+        """The biggest zoom (FIT_MIN to ZOOMS' last, in FIT_STEP) at which the window holds the whole map (or level)."""
+
+        def whole(z: float) -> bool:
+            view.zoom = z
+            self.fit_window()
+            return view.window.cols >= view.grid["w"] and view.window.rows >= view.window.h
+
+        def at(k: int) -> float:
+            return round(k * FIT_STEP, 2)
+
+        was, self.fitting = view.zoom, True
+        try:
+            lo, hi = round(FIT_MIN / FIT_STEP), round(ZOOMS[-1] / FIT_STEP)
+            if whole(at(hi)):
+                return at(hi)
+            while hi - lo > 1:  # whole(lo) is taken as true: a map too big even at FIT_MIN is drawn at FIT_MIN
+                mid = (lo + hi) // 2
+                lo, hi = (mid, hi) if whole(at(mid)) else (lo, mid)
+            return at(lo)
+        finally:
+            view.zoom, self.fitting = was, False
 
     def zoomed(self) -> None:
         """The map's zoom changed (MapZoomed): its window fitted again, the cursor (else the actor) kept in view."""

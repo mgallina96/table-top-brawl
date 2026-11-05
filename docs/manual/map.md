@@ -140,7 +140,9 @@ holds its place and counts the new lines ("↓ 2 new") until you scroll down aga
 
 In the browser, ctrl+wheel over the map (or a trackpad's pinch) zooms it, from 50% to 300%: zoomed in, the cells are
 drawn bigger and the window holds fewer of them; zoomed out, more of the map fits. The line under the map says the
-zoom when it isn't 100%. The terminal has no zoom: its overview (`z`) shows a big map whole instead.
+zoom when it isn't 100%. `0` zooms to fit: the whole map (the level shown) in the pane, as big as it can be, and
+kept fitted when the window is resized ("zoom fit" under the map); `0` again goes back to 100%, and ctrl+wheel steps
+on from the fit. The terminal has no zoom: its overview (`z`) shows a big map whole instead.
 
 ## Overlays
 

@@ -76,6 +76,13 @@ KEY_GROUPS: list[tuple[str, list[KY.Binding]]] = [
         [
             KY.Binding("m", "map", "Map"),
             KY.Binding("M", "expand", "Big map", show=False),
+            KY.Binding(
+                "0",
+                "zoom_fit",
+                "Zoom to fit",
+                tooltip="The whole map in the pane (the browser only); 0 again: 100%",
+                show=False,
+            ),
             KY.Binding("v", "status_order", "Order fighters", show=False),
             KY.Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
             KY.Binding("R", "rulers", "Rulers", show=False),

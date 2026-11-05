@@ -235,6 +235,49 @@ def test_ctrl_wheel_zooms_the_map(tmp_path):
     assert m.zoom == ZOOMS[ZOOMS.index(1.0) - 1] and m.frame[0] > cols
 
 
+def test_zoom_to_fit(tmp_path):
+    """0 in the browser: the map zoomed so the whole map fits the pane (the biggest such zoom, a FIT_STEP more
+    doesn't), the subtitle says "zoom fit"; a resize keeps it fitted; ctrl+wheel leaves the fit for the next step;
+    0 again is 100%."""
+    from fights.present.fight import board as BD
+    from fights.present.map.state import ZOOMS
+
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.set_layers(on=True)
+    session.view_message()
+    fp = session.presenter
+    m = fp.parts["map"]
+    grid = fp.grid
+    assert (m.window.cols, m.window.rows) != (grid["w"], grid["h"])  # the warehouse is bigger than the pane
+    session.handle({"type": "key", "key": "0"})
+    z = m.zoom
+    assert m.fitted and z < 1 and (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
+    assert m.border_subtitle.startswith(f"zoom fit {round(z * 100)}%")
+    assert fp.board.fit_zoom(m) == z  # the same again, and the biggest: one step more and it no longer fits
+    m.fitted, m.zoom = False, round(z + BD.FIT_STEP, 2)
+    fp.board.fit_window()
+    assert (m.window.cols, m.window.rows) != (grid["w"], grid["h"])
+    m.fitted, m.zoom = True, z
+    fp.board.fit_window()
+    session.resize(SIZE[0] + 40, SIZE[1] + 10)  # a bigger pane: fitted again, at a bigger zoom
+    assert m.fitted and m.zoom > z and (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
+    session.handle({"type": "key", "key": "0"})
+    assert not m.fitted and m.zoom == 1.0
+    session.handle({"type": "key", "key": "0"})
+    fit = m.zoom
+    session.handle({"type": "map", "id": "map", "action": "zoom", "x": 2, "y": 2, "dy": -1})
+    assert not m.fitted and m.zoom == min(s for s in ZOOMS if s > fit)  # the next step in from the fit
+
+
+def test_zoom_to_fit_in_the_terminal(tmp_path):
+    """0 without a client that scales the map (no `layers`): the zoom stays 100% and the user is told why."""
+    session = WH.Session(FightProgram(setup_of(tmp_path, "--map", str(R.MAPS_PATH / "warehouse.json"))), SIZE)
+    session.view_message()
+    fp = session.presenter
+    session.handle({"type": "key", "key": "0"})
+    assert fp.parts["map"].zoom == 1.0 and not fp.parts["map"].fitted
+
+
 def test_a_map_that_isnt_zoomable_stays(tmp_path):
     """A map whose owner doesn't fit it to a zoom (not `zoomable`): ctrl+wheel leaves it as it is."""
     from fights.present.map.state import MapState

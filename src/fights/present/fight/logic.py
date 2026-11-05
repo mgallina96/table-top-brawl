@@ -662,6 +662,22 @@ class FightLogic:
             self.board.refresh_map()
         self.roster.refresh_roster_text()
 
+    def action_zoom_fit(self) -> None:
+        """0: the map zoomed so the whole map (its level) fits the pane, kept fitted on a resize; 0 again: 100%.
+
+        Only a host that scales the map's characters (the browser's, a `layers` client) can: the terminal says so.
+        """
+        view = self.board.map_view()
+        if view is None or not view.zoomable:
+            return
+        if not self.layers:
+            self.notify("Zoom to fit works in the browser (fight --web)")
+            return
+        view.fitted = not view.fitted
+        if not view.fitted:
+            view.zoom = 1.0
+        self.board.zoomed()
+
     def action_expand(self) -> None:
         """M: the big map in, or back out unchanged."""
         if self.panes_up():

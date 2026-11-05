@@ -201,6 +201,23 @@ room); the client SHALL draw every character of the map that many times bigger a
 the map's text through it. The fight's map SHALL be zoomable, its subtitle naming a zoom other than 100%. A map that
 isn't zoomable SHALL ignore it; the terminal draws every map at 100%.
 
+`0` on the fight screen SHALL zoom the map to fit: the biggest zoom, in steps of 0.05 from 0.25 to the last of
+`ZOOMS`, at which the window holds the whole map (on a map with levels, the level shown), kept as the pane is
+resized, the subtitle saying "zoom fit" and the percentage. Ctrl+wheel from a fit SHALL step to the next of `ZOOMS`
+that way and end the fit; `0` again SHALL go back to 100%. Without a client that scales the map (no `layers`), `0`
+SHALL leave the zoom at 100% and say that it works in the browser.
+
+#### Scenario: Zoom to fit
+
+- **WHEN** the user presses `0` in the browser on a fight on the warehouse, bigger than the pane
+- **THEN** the window holds the whole map at the biggest such zoom, the subtitle says "zoom fit", a bigger pane fits it
+  again at a bigger zoom, and `0` again is 100%
+
+#### Scenario: Zoom to fit in the terminal
+
+- **WHEN** the user presses `0` without a client that scales the map
+- **THEN** the zoom stays 100%
+
 #### Scenario: Zoomed in
 
 - **WHEN** the user turns the wheel up with ctrl over the fight's map
