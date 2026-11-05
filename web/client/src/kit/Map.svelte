@@ -1,9 +1,14 @@
 <script lang="ts">
   // A map on a canvas inside its box (the pane's border and title are the pane's): its cells as the server cut
   // them from the map's text, patched cell by cell, its motions played (player.ts); the mouse sent as its place on
-  // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window).
+  // the map's text (the host turns it into a map cell), the wheel too (a map's wheel pans its window). A node with
+  // `ground` (web-ground-layers) has its marks drawn as shapes between its cells' passes (ground.ts) and its fog on a
+  // canvas over the map's (fog.ts), both on the client's own clock.
+  import { untrack } from "svelte";
   import { modifiers } from "../input";
   import { CellGrid, MapCanvas } from "../grid";
+  import { FogLayer, type FogData } from "../fog";
+  import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { metrics, send } from "../net";
   import { Player } from "../player";
   import type { Cell, CellPatch, PlayFrame } from "../protocol";
@@ -37,6 +42,13 @@
   const autoH = $derived(rules.height === "auto");
   const needW = $derived((offX + cw * cells.reduce((w, row) => Math.max(w, row.length), 0)) * zoom);
   const needH = $derived((offY + cells.length) * zoom);
+  // the ground layers: each field one raw value, swapped by a `set` (a motion's patch holds `ground` back)
+  const layered = $derived(Array.isArray(n.ground));
+  const marks = $derived((n.ground as GroundMark[] | undefined) ?? []);
+  const raised = $derived((n.raised as [number, number][] | undefined) ?? []);
+  const living = $derived((n.living as [number, number][] | undefined) ?? []);
+  const fogData = $derived((n.fog as FogData | null | undefined) ?? null);
+  const markStyle = $derived((n.mark_style as MarkStyle | undefined) ?? { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" });
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -44,6 +56,65 @@
   const grid = new CellGrid();
   let canvas: MapCanvas | null = null;
   let player: Player | null = null;
+  let fogEl: HTMLCanvasElement | undefined = $state();
+  let fog: FogLayer | null = null;
+  const ground = new Ground();
+  let under: HTMLCanvasElement | null = null;
+  let over: HTMLCanvasElement | null = null;
+  let ticking = false;
+  let gone = false;
+  const make: MakeCanvas = (w, h) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+
+  /** The marks' images for the canvas's cells at `now` (none without `ground`). */
+  function compose(now: number): void {
+    if (!canvas) return;
+    if (!layered || ground.empty) {
+      canvas.ground = null;
+      return;
+    }
+    const [w, h] = canvas.size;
+    if (!under || !over || under.width !== w || under.height !== h) [under, over] = [make(w, h), make(w, h)];
+    const lit = ground.compose(under, over, canvas.place(), raised, (c, r) => canvas!.cellRect(c, r), now, make);
+    canvas.ground = { under, over: lit ? over : null };
+  }
+
+  /** Every cell painted again with the marks as they are now. */
+  function repaint(): void {
+    if (!canvas) return;
+    compose(performance.now());
+    canvas.drawAll(grid);
+  }
+
+  /** Repaint on every display frame while a mark is young (its arrival), then only on a change. */
+  function animate(): void {
+    if (ticking || !ground.young(performance.now())) return;
+    ticking = true;
+    const tick = () => {
+      if (gone) return;
+      repaint();
+      if (ground.young(performance.now())) requestAnimationFrame(tick);
+      else ticking = false;
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** The fog's canvas over the map's (its size and place), showing the node's fog. */
+  function placeFog(): void {
+    if (!fog || !fogEl || !canvasEl || !canvas) return;
+    const [w, h] = canvas.size;
+    if (fogEl.width !== w || fogEl.height !== h) [fogEl.width, fogEl.height] = [w, h];
+    fogEl.style.width = canvasEl.style.width;
+    fogEl.style.height = canvasEl.style.height;
+    fogEl.style.left = `${canvasEl.offsetLeft}px`;
+    fogEl.style.top = `${canvasEl.offsetTop}px`;
+    const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
+    fog.set(layered ? fogData : null, living, { ...canvas.place(), cols, rows: grid.rows.length });
+  }
 
   /** The page's metrics at the map's zoom (a character's box and the font, `zoom` times bigger). */
   function zoomed(): typeof metrics {
@@ -57,7 +128,11 @@
     const w = autoW ? Math.max(frame[0], needW) : frame[0];
     const h = autoH ? Math.max(frame[1], needH) : frame[1];
     canvas.setup(zoomed(), Math.ceil(w / zoom), Math.ceil(h / zoom), [offX, offY], bg, cw);
-    canvas.drawAll(grid);
+    untrack(() => {
+      compose(performance.now());
+      canvas!.drawAll(grid);
+      placeFog();
+    });
   }
 
   $effect(() => {
@@ -84,6 +159,18 @@
     };
   });
 
+  $effect(() => {
+    if (!fogEl) return;
+    const layer = new FogLayer(fogEl, make);
+    layer.glows = (now) => ground.glows(now); // a fresh burst lights the fog over it
+    fog = layer;
+    return () => {
+      gone = true;
+      layer.stop();
+      fog = null;
+    };
+  });
+
   // the cells whole (a view, a new shape) and the frame's size: drawn again
   $effect(() => {
     const whole = cells;
@@ -91,6 +178,24 @@
     player?.finish();
     grid.set(whole);
     drawAll();
+  });
+
+  // the marks: a new list (a mark it hadn't is an arrival, animated), the raised cells, the tileset's look
+  $effect(() => {
+    const list = marks;
+    const style = markStyle;
+    void [raised, layered];
+    untrack(() => {
+      ground.update(list, style, performance.now());
+      repaint();
+      animate();
+    });
+  });
+
+  // the fog: its density and colour, the fighters it thins round
+  $effect(() => {
+    void [fogData, living, layered];
+    untrack(placeFog);
   });
 
   // a zoom changes the device pixels a cell takes (not always the cells): the canvas drawn again at the new ratio
@@ -183,4 +288,5 @@
     }}
     onwheel={wheel}
   ></canvas>
+  <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
 </Frame>

@@ -1,0 +1,474 @@
+// The ground marks as shapes (web-ground-layers): a map node's `ground` drawn as seeded shapes in cell units, a run
+// of marks of one layer (blood or soot) into one offscreen image, cut away on the raised cells, laid on the map's
+// under-image at the tileset's opacity in list order (the newest on top); the glow and the sheen on an over-image.
+// A mark the node hadn't before arrives animated on the client's clock (`Ground.update()`); the marks there at the
+// first draw show as they are. The shapes are the prototype's (openspec/changes/web-ground-layers/prototype.html).
+// prefers-reduced-motion is never read: the user wants the effects whatever the system says.
+
+/** A mark on the wire: its column and row in the node's cells, kind, seed, direction and origin (-1: none). */
+export type GroundMark = [number, number, string, number, number, number, number, number];
+/** The tileset's look of the marks: the layers' opacity and the colours the blood and the soot shift toward. */
+export interface MarkStyle {
+  opacity: number;
+  blood: string;
+  scorch: string;
+}
+/** A canvas of `w` x `h` device pixels (document.createElement in the page, another in the tests). */
+export type MakeCanvas = (w: number, h: number) => HTMLCanvasElement;
+/** Where the node's cells are on the canvas: a cell's size and the first cell's corner, in device pixels. */
+export interface Place {
+  w: number;
+  h: number;
+  ox: number;
+  oy: number;
+}
+/** A cell's box in device pixels, rounded as the map's cells are (MapCanvas.cellRect()). */
+export type CellRect = (col: number, row: number) => [number, number, number, number];
+/** A scorch's light for the fog over it: its centre and radius in cells, its strength now. */
+export type Glow = [number, number, number, number];
+
+type G = CanvasRenderingContext2D;
+type Layer = "blood" | "soot";
+interface Shape {
+  layer: Layer;
+  keys: string[];
+  under(g: G, age: number): void;
+  over?(g: G, age: number): void;
+  light?: [number, number, number]; // a burst's centre and glow radius, which lights the fog while it glows
+}
+interface Placed extends Shape {
+  born: number; // ms on the client's clock; -Infinity: there at the first draw
+}
+
+export const YOUNG_S = 10; // a map repaints on every display frame while a mark is younger than this
+export const GLOW_S = 4; // a glow's last second
+export const BLOOD_OPACITY = 0.92; // blood's layer over the tileset's opacity
+const TAU = Math.PI * 2;
+const DIRECTED = new Set(["drip", "spray"]);
+const NO_ORIGIN = -1;
+// the prototype's colours, for the tileset's default `blood` and `scorch`; another tileset's shift them alike
+const BLOOD_BASE: RGB = [0x6a, 0x0d, 0x0d];
+const SCORCH_BASE: RGB = [0x06, 0x04, 0x03];
+const FRESH: RGB = [150, 14, 22];
+const DRIED: RGB = [78, 8, 12];
+const RIM_FRESH: RGB = [96, 6, 12];
+const RIM_DRIED: RGB = [48, 4, 7];
+export const DRY_FROM_S = 0.5; // blood starts drying half a second in, dried 7 s later
+export const DRY_S = 7;
+export const POOL_S = 2.4;
+
+type RGB = [number, number, number];
+const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+
+/** mulberry32: a seeded stream of numbers in [0, 1). */
+export function rng(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rgbOf(hex: string): RGB {
+  const h = hex.replace("#", "");
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0) as RGB;
+}
+
+/** A colour of the prototype's shifted by how far the tileset's colour is from the default one. */
+function shifted(c: RGB, shift: RGB): RGB {
+  return c.map((v, i) => Math.max(0, Math.min(255, v + shift[i]))) as RGB;
+}
+
+const rgb = (c: RGB, alpha?: number) => (alpha === undefined ? `rgb(${c.join(",")})` : `rgba(${c.join(",")},${alpha})`);
+
+function between(a: RGB, b: RGB, k: number): RGB {
+  return a.map((v, i) => Math.round(v + (b[i] - v) * k)) as RGB;
+}
+
+/** The colours of one style: blood fresh and dried (and their rims), the soot's. */
+interface Inks {
+  blood(age: number): string;
+  rim(age: number): string;
+  soot: RGB;
+}
+
+function inks(style: MarkStyle): Inks {
+  const b = rgbOf(style.blood).map((v, i) => v - BLOOD_BASE[i]) as RGB;
+  const s = rgbOf(style.scorch).map((v, i) => v - SCORCH_BASE[i]) as RGB;
+  const [fresh, dried, rimFresh, rimDried] = [FRESH, DRIED, RIM_FRESH, RIM_DRIED].map((c) => shifted(c, b));
+  const dry = (age: number) => clamp01((age - DRY_FROM_S) / DRY_S);
+  return {
+    blood: (age) => rgb(between(fresh, dried, dry(age))),
+    rim: (age) => rgb(between(rimFresh, rimDried, dry(age))),
+    soot: shifted([8, 5, 3], s),
+  };
+}
+
+function circ(g: G, x: number, y: number, r: number): void {
+  if (r <= 0) return;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+}
+
+function oval(g: G, x: number, y: number, rx: number, ry: number, rot: number): void {
+  if (rx <= 0 || ry <= 0) return;
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, rot, 0, TAU);
+  g.fill();
+}
+
+// ------------------------------------------------------------------------------------------------ the shapes
+
+function drip(r: () => number, c: [number, number], dir: [number, number], ink: Inks): Shape["under"] {
+  const an = dir[0] || dir[1] ? Math.atan2(dir[1], dir[0]) : r() * TAU;
+  const n = 2 + Math.floor(r() * 2);
+  const drops = Array.from({ length: n }, (_, i) => {
+    const s = -0.35 + ((i + r() * 0.6) * 0.7) / n;
+    const j = (r() - 0.5) * 0.26;
+    const big = r() < 0.16;
+    const rr = (0.05 + r() * 0.05) * (big ? 1.9 : 1);
+    const sats = big
+      ? Array.from({ length: 2 + Math.floor(r() * 2) }, () => [an + (r() - 0.5) * 1.2, rr + 0.06 + r() * 0.14, 0.018 + r() * 0.02])
+      : [];
+    return { x: c[0] + Math.cos(an) * s - Math.sin(an) * j, y: c[1] + Math.sin(an) * s + Math.cos(an) * j, rr, sats, dt: i * 0.08 };
+  });
+  return (g, a) => {
+    for (const d of drops) {
+      const b = a - d.dt;
+      if (b < 0) continue;
+      const q = ease(clamp01(b / 0.12));
+      g.fillStyle = ink.blood(b);
+      oval(g, d.x, d.y, d.rr * 1.35 * q, d.rr * q, an);
+      for (const [sa, sd, sr] of d.sats) circ(g, d.x + Math.cos(sa) * sd, d.y + Math.sin(sa) * sd, sr * q);
+    }
+  };
+}
+
+function spray(r: () => number, c: [number, number], dir: [number, number], ink: Inks): Pick<Shape, "under" | "over"> {
+  const aimed = !!(dir[0] || dir[1]);
+  const base = aimed ? Math.atan2(dir[1], dir[0]) : r() * TAU;
+  const spread = aimed ? 0.55 : 2.2;
+  const len = Math.hypot(dir[0], dir[1]) || 1;
+  const o: [number, number] = aimed ? [c[0] - (dir[0] / len) * 0.62, c[1] - (dir[1] / len) * 0.62] : c; // the struck one
+  const main = Array.from({ length: 6 }, () => [(r() - 0.5) * 0.26, (r() - 0.5) * 0.26, 0.09 + r() * 0.11]);
+  const drops = Array.from({ length: 26 }, () => {
+    const an = base + (r() + r() + r() - 1.5) * spread;
+    const dist = (aimed ? 0.4 : 0.15) + Math.pow(r(), 1.6) * 1.7;
+    return [an, dist, 0.11 * (1 - dist / 2.4) + 0.02, 1 + dist * 0.8];
+  });
+  return {
+    under(g, a) {
+      const q = ease(clamp01(a / 0.25));
+      const q2 = ease(clamp01(a / 0.15));
+      g.fillStyle = ink.rim(a);
+      for (const [dx, dy, rr] of main) circ(g, c[0] + dx, c[1] + dy, (rr + 0.035) * q2);
+      g.fillStyle = ink.blood(a);
+      for (const [dx, dy, rr] of main) circ(g, c[0] + dx, c[1] + dy, rr * q2);
+      for (const [an, dist, rr, st] of drops) {
+        const d = dist * q;
+        oval(g, o[0] + Math.cos(an) * d, o[1] + Math.sin(an) * d, rr * st, rr, an);
+      }
+    },
+    over(g, a) {
+      const q2 = ease(clamp01(a / 0.15));
+      g.fillStyle = "rgba(255,225,225,0.08)";
+      oval(g, c[0] - 0.06, c[1] - 0.07, 0.1 * q2, 0.04 * q2, -0.4);
+    },
+  };
+}
+
+function lobes(r: () => number, c: [number, number], n: number, wide: number, high: number, size: number, ink: Inks, grow: number, rim: number) {
+  const ls = Array.from({ length: n }, () => [(r() - 0.5) * wide + (n > 6 ? 0.12 : 0), (r() - 0.5) * high, size + r() * size]);
+  return (g: G, a: number) => {
+    const p = 1 - Math.pow(1 - clamp01(a / grow), 3);
+    const sp = n > 6 ? 0.4 + 0.6 * p : p;
+    g.fillStyle = ink.rim(a);
+    for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, (rr + rim) * p);
+    g.fillStyle = ink.blood(a);
+    for (const [dx, dy, rr] of ls) circ(g, c[0] + dx * sp, c[1] + dy * sp, rr * p);
+  };
+}
+
+function scorchCore(g: G, c: [number, number], rad: number, al: number, s: RGB): void {
+  if (rad <= 0) return;
+  const gr = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], rad);
+  const lo = s.map((v) => Math.max(0, v - 4)) as RGB;
+  gr.addColorStop(0, rgb(lo, al));
+  gr.addColorStop(0.5, rgb(lo, al * 0.85));
+  gr.addColorStop(0.85, rgb(s, al * 0.35));
+  gr.addColorStop(1, rgb(s, 0));
+  g.fillStyle = gr;
+  circ(g, c[0], c[1], rad);
+}
+
+function softBlob(g: G, x: number, y: number, r: number, al: number, s: RGB): void {
+  if (r <= 0) return;
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, rgb(s, al));
+  gr.addColorStop(0.6, rgb(s, al * 0.6));
+  gr.addColorStop(1, rgb(s, 0));
+  g.fillStyle = gr;
+  circ(g, x, y, r);
+}
+
+/** A glow's strength `a` seconds in: up to 1 at GLOW_PEAK_S, then exp(-1.3 t). */
+export function glowAt(a: number): number {
+  if (a < 0 || a > GLOW_S) return 0;
+  return a < 0.15 ? a / 0.15 : Math.exp(-(a - 0.15) * 1.3);
+}
+
+function glow(g: G, c: [number, number], radius: number, a: number, k: number): void {
+  const strength = glowAt(a) * k;
+  if (strength <= 0) return;
+  const gr = g.createRadialGradient(c[0], c[1], 0, c[0], c[1], radius);
+  gr.addColorStop(0, `rgba(255,170,70,${strength})`);
+  gr.addColorStop(0.45, `rgba(255,100,25,${0.45 * strength})`);
+  gr.addColorStop(1, "rgba(255,60,10,0)");
+  g.globalCompositeOperation = "lighter";
+  g.fillStyle = gr;
+  circ(g, c[0], c[1], radius);
+  g.globalCompositeOperation = "source-over";
+}
+
+function soot(r: () => number, rad: number, n: number): number[][] {
+  return Array.from({ length: n }, () => {
+    const a = r() * TAU;
+    const dd = rad * (0.55 + r() * 0.5);
+    return [Math.cos(a) * dd, Math.sin(a) * dd, 0.08 + r() * 0.26 * rad, 0.25 + r() * 0.3];
+  });
+}
+
+/** A fire's burst round `c` of radius `rad`: soot, streaks, flecks, ash and embers; a glow, with `sparks`. */
+function burst(r: () => number, c: [number, number], rad: number, ink: Inks, sparks: boolean, k: number): Shape {
+  const s = ink.soot;
+  const blobs = soot(r, rad, 46);
+  const rays = Array.from({ length: 14 }, () => [r() * TAU, rad * (0.3 + r() * 0.2), rad * (1.05 + r() * 0.6), 0.03 + r() * 0.06]);
+  const flecks = Array.from({ length: 16 }, () => {
+    const a = r() * TAU;
+    const dd = rad * (1.1 + r() * 0.9);
+    return [c[0] + Math.cos(a) * dd, c[1] + Math.sin(a) * dd, 0.04 + r() * 0.09];
+  });
+  const ash = Array.from({ length: 70 }, () => {
+    const a = r() * TAU;
+    const dd = rad * Math.sqrt(r()) * 0.95;
+    return [c[0] + Math.cos(a) * dd, c[1] + Math.sin(a) * dd, 0.015 + r() * 0.03, r() < 0.45 ? 1 : 0];
+  });
+  const embers = Array.from({ length: 9 }, () => {
+    const a = r() * TAU;
+    const dd = rad * Math.sqrt(r()) * 0.6;
+    return [c[0] + Math.cos(a) * dd, c[1] + Math.sin(a) * dd, 0.02 + r() * 0.025];
+  });
+  const sparked = sparks ? Array.from({ length: 34 }, () => [r() * TAU, 0.5 + r() * 1.6, 0.6 + r() * 2.2, r() * TAU]) : [];
+  return {
+    layer: "soot",
+    keys: [],
+    light: sparks ? [c[0], c[1], rad * 2.2] : undefined,
+    under(g, a) {
+      const p = ease(clamp01(a / 0.35));
+      scorchCore(g, c, rad * p, 0.9, s);
+      for (const [x, y, rr, al] of blobs) softBlob(g, c[0] + x * p, c[1] + y * p, rr * p * 1.5, al * p, s);
+      g.globalAlpha = 0.5 * p;
+      g.strokeStyle = rgb(s);
+      g.lineCap = "round";
+      for (const [an, r0, r1, w] of rays) {
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(c[0] + Math.cos(an) * r0 * p, c[1] + Math.sin(an) * r0 * p);
+        g.lineTo(c[0] + Math.cos(an) * r1 * p, c[1] + Math.sin(an) * r1 * p);
+        g.stroke();
+      }
+      g.globalAlpha = 0.7 * p;
+      g.fillStyle = rgb(s);
+      for (const [x, y, rr] of flecks) circ(g, x, y, rr);
+      for (const [x, y, rr, light] of ash) {
+        g.fillStyle = light ? "rgb(110,100,90)" : "rgb(40,30,22)";
+        g.globalAlpha = (light ? 0.35 : 0.6) * p;
+        circ(g, x, y, rr);
+      }
+      g.fillStyle = "rgb(120,44,14)";
+      g.globalAlpha = 0.6 * p;
+      for (const [x, y, rr] of embers) circ(g, x, y, rr);
+      g.globalAlpha = 1;
+    },
+    over(g, a) {
+      glow(g, c, rad * 2.2, a, k);
+      if (!sparked.length) return;
+      g.globalCompositeOperation = "lighter";
+      for (const [an, sp, life, ph] of sparked) {
+        if (a > life) continue;
+        const t = a / life;
+        const fl = 0.5 + 0.5 * Math.sin(a * 25 + ph);
+        const x = c[0] + Math.cos(an) * sp * Math.sqrt(t) * 1.2;
+        const y = c[1] + Math.sin(an) * sp * Math.sqrt(t) * 1.2 - t * 0.6;
+        g.fillStyle = `rgba(255,${140 + Math.round(80 * fl)},60,${(1 - t) * 0.9})`;
+        circ(g, x, y, 0.03 + 0.03 * fl);
+      }
+      g.globalCompositeOperation = "source-over";
+    },
+  };
+}
+
+function singe(r: () => number, cell: [number, number], ink: Inks): Shape {
+  const c: [number, number] = [cell[0] + (r() - 0.5) * 0.3, cell[1] + (r() - 0.5) * 0.3];
+  const rad = 0.42 + r() * 0.12;
+  const blobs = soot(r, rad, 9);
+  const s = ink.soot;
+  return {
+    layer: "soot",
+    keys: [],
+    under(g, a) {
+      const p = ease(clamp01(a / 0.3));
+      scorchCore(g, c, rad * p, 0.82, s);
+      for (const [x, y, rr, al] of blobs) softBlob(g, c[0] + x * p, c[1] + y * p, rr * p * 1.5, al * p, s);
+    },
+    over(g, a) {
+      glow(g, c, 0.85, a, 0.55);
+    },
+  };
+}
+
+const BURST_RAD = 1.6; // an area's scorch: this times max(1, its cells' farthest from the origin)
+const LONE_SCORCH_RAD = 0.9; // a scorch with no origin (a bottle's landing)
+
+const keyOf = (m: GroundMark) => `${m[2]}:${m[3]}`;
+
+/** The shapes of a node's `ground`, in its order: one per mark, one burst per run of an area's scorch. */
+export function shapes(ground: GroundMark[], style: MarkStyle): Shape[] {
+  const ink = inks(style);
+  const out: Shape[] = [];
+  for (let i = 0; i < ground.length; i++) {
+    const m = ground[i];
+    const [col, row, kind, seed, dx, dy, ocol, orow] = m;
+    const r = rng(seed);
+    const c: [number, number] = [col + 0.5, row + 0.5];
+    const dir: [number, number] = DIRECTED.has(kind) ? [dx, dy] : [0, 0];
+    if (kind === "scorch" && (ocol !== NO_ORIGIN || orow !== NO_ORIGIN)) {
+      const run = [m]; // the area's cells, together in the list: one burst round the origin
+      while (i + 1 < ground.length && ground[i + 1][2] === "scorch" && ground[i + 1][6] === ocol && ground[i + 1][7] === orow) run.push(ground[++i]);
+      const extent = Math.max(1, ...run.map(([x, y]) => Math.max(Math.abs(x - ocol), Math.abs(y - orow))));
+      out.push({ ...burst(r, [ocol + 0.5, orow + 0.5], BURST_RAD * extent, ink, true, 1), keys: run.map(keyOf) });
+      continue;
+    }
+    const keys = [keyOf(m)];
+    if (kind === "scorch") out.push({ ...burst(r, c, LONE_SCORCH_RAD, ink, false, 0.7), keys });
+    else if (kind === "singe") out.push({ ...singe(r, c, ink), keys });
+    else if (kind === "drip") out.push({ layer: "blood", keys, under: drip(r, c, dir, ink) });
+    else if (kind === "spray") out.push({ layer: "blood", keys, ...spray(r, c, dir, ink) });
+    else if (kind === "pool") {
+      const at: [number, number] = [c[0], row + 0.55];
+      const under = lobes(r, at, 11, 0.75, 0.45, 0.28, ink, POOL_S, 0.05);
+      out.push({
+        layer: "blood",
+        keys,
+        under,
+        over(g, a) {
+          const p = 1 - Math.pow(1 - clamp01(a / POOL_S), 3);
+          g.fillStyle = "rgba(255,225,225,0.07)";
+          oval(g, at[0] - 0.12, at[1] - 0.12, 0.26 * p, 0.08 * p, -0.25);
+        },
+      });
+    } else if (kind === "blood") {
+      const at: [number, number] = [c[0] + (r() - 0.5) * 0.2, c[1] + (r() - 0.5) * 0.2];
+      out.push({ layer: "blood", keys, under: lobes(r, at, 6, 0.4, 0.25, 0.14, ink, 1.6, 0.04) });
+    }
+  }
+  return out;
+}
+
+/** A map node's marks on the client's clock: their shapes, when each arrived, and the two images they make. */
+export class Ground {
+  private placed: Placed[] = [];
+  private born = new Map<string, number[]>(); // each mark's key: when its copies arrived, in list order
+  private first = true;
+  private scratch: HTMLCanvasElement | null = null;
+  style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
+
+  /** Take the node's `ground` at `now` (ms): a mark not in the last one arrives now; at the first, all are there. */
+  update(ground: GroundMark[], style: MarkStyle, now: number): void {
+    this.style = style;
+    const seen = new Map<string, number[]>();
+    const bornOf = (key: string) => {
+      const list = seen.get(key) ?? [];
+      const before = this.born.get(key)?.[list.length];
+      const at = before ?? (this.first ? -Infinity : now);
+      list.push(at);
+      seen.set(key, list);
+      return at;
+    };
+    this.placed = shapes(ground, style).map((s) => ({ ...s, born: Math.max(...s.keys.map(bornOf)) }));
+    this.born = seen;
+    this.first = false;
+  }
+
+  /** Whether a mark is still young at `now` (the map repaints every display frame while one is). */
+  young(now: number): boolean {
+    return this.placed.some((p) => (now - p.born) / 1000 < YOUNG_S);
+  }
+
+  /** The bursts glowing at `now`: their centre and radius in cells and their strength, for the fog. */
+  glows(now: number): Glow[] {
+    const out: Glow[] = [];
+    for (const p of this.placed) {
+      const a = (now - p.born) / 1000;
+      if (p.light && glowAt(a) > 0) out.push([...p.light, glowAt(a)]);
+    }
+    return out;
+  }
+
+  /** Whether there is anything to draw. */
+  get empty(): boolean {
+    return !this.placed.length || this.style.opacity <= 0;
+  }
+
+  /**
+   * Draw the marks at `now` into `under` (the shapes, a run of one layer at a time, cut away on `raised`) and
+   * `over` (the glow, the sparks and the sheen), both the map canvas's size. Returns whether `over` holds anything.
+   */
+  compose(under: HTMLCanvasElement, over: HTMLCanvasElement, at: Place, raised: [number, number][], rect: CellRect, now: number, make: MakeCanvas): boolean {
+    const [w, h] = [under.width, under.height];
+    const u = under.getContext("2d")!;
+    const o = over.getContext("2d")!;
+    for (const g of [u, o]) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, w, h);
+    }
+    if (this.empty) return false;
+    if (!this.scratch || this.scratch.width !== w || this.scratch.height !== h) this.scratch = make(w, h);
+    const sc = this.scratch.getContext("2d")!;
+    const age = (p: Placed) => (now - p.born) / 1000;
+    for (let i = 0; i < this.placed.length; ) {
+      const layer = this.placed[i].layer;
+      sc.setTransform(1, 0, 0, 1, 0, 0);
+      sc.clearRect(0, 0, w, h);
+      sc.setTransform(at.w, 0, 0, at.h, at.ox, at.oy);
+      for (; i < this.placed.length && this.placed[i].layer === layer; i++) this.placed[i].under(sc, age(this.placed[i]));
+      sc.setTransform(1, 0, 0, 1, 0, 0);
+      sc.globalAlpha = 1;
+      sc.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it
+      sc.fillStyle = "#000";
+      for (const [col, row] of raised) {
+        const [x0, y0, x1, y1] = rect(col, row);
+        sc.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      sc.globalCompositeOperation = "source-over";
+      u.globalAlpha = (layer === "blood" ? BLOOD_OPACITY : 1) * this.style.opacity;
+      u.drawImage(this.scratch, 0, 0);
+      u.globalAlpha = 1;
+    }
+    let any = false;
+    o.setTransform(at.w, 0, 0, at.h, at.ox, at.oy);
+    for (const p of this.placed) {
+      if (!p.over) continue;
+      o.globalAlpha = p.layer === "blood" ? this.style.opacity : 1;
+      p.over(o, age(p));
+      any = true;
+    }
+    o.globalAlpha = 1;
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    return any;
+  }
+}

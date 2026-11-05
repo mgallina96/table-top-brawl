@@ -7,6 +7,8 @@ const BOLD = 1;
 const ITALIC = 2;
 const UNDERLINE = 4;
 const STRIKE = 8;
+export const FLOOR = 16; // the glyph is bare floor texture: painted under the ground marks (web-ground-layers)
+const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE; // the flags a glyph's bitmap depends on
 
 // The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
 // alpha), drawn exactly to the device pixels as Windows Terminal's builtin glyphs draw them: the font's own don't
@@ -153,8 +155,18 @@ export interface Metrics {
   fontSize: number;
 }
 
-/** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset. */
+/** The ground marks' images (ground.ts), the canvas's size: a cell paints its own slice of each. */
+export interface GroundImages {
+  under: CanvasImageSource; // the marks, between the floor glyphs and the others
+  over: CanvasImageSource | null; // the glow, the sparks and the sheen, added over everything
+}
+
+/** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
+ *
+ * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); any other glyph;
+ * its slice of the marks' light. Without `ground`, its background then its glyph. */
 export class MapCanvas {
+  ground: GroundImages | null = null;
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
   private ctx: CanvasRenderingContext2D;
@@ -196,19 +208,59 @@ export class MapCanvas {
     }
   }
 
-  /** One cell: its background, then its glyph from the cache. Edges are rounded to device pixels, so no seam. */
-  drawCell(x: number, y: number, cell: Cell): void {
-    const m = this.m;
-    if (!m) return;
-    const [glyph, fg, bg, flags] = cell;
+  /** Cell (`x`, `y`)'s box in device pixels [x0, y0, x1, y1], its edges rounded so neighbours meet with no seam. */
+  cellRect(x: number, y: number): [number, number, number, number] {
+    const m = this.m ?? { cw: 0, lh: 0, dpr: 1 };
     const col = this.offset[0] + x * this.width;
     const line = this.offset[1] + y;
-    const x0 = Math.round(col * m.cw * m.dpr);
-    const x1 = Math.round((col + this.width) * m.cw * m.dpr);
-    const y0 = Math.round(line * m.lh * m.dpr);
-    const y1 = Math.round((line + 1) * m.lh * m.dpr);
+    return [
+      Math.round(col * m.cw * m.dpr),
+      Math.round(line * m.lh * m.dpr),
+      Math.round((col + this.width) * m.cw * m.dpr),
+      Math.round((line + 1) * m.lh * m.dpr),
+    ];
+  }
+
+  /** Where the cells are, for the ground's shapes: a cell's size and the first cell's corner, in device pixels. */
+  place(): { w: number; h: number; ox: number; oy: number } {
+    const m = this.m ?? { cw: 0, lh: 0, dpr: 1 };
+    return { w: this.width * m.cw * m.dpr, h: m.lh * m.dpr, ox: this.offset[0] * m.cw * m.dpr, oy: this.offset[1] * m.lh * m.dpr };
+  }
+
+  /** The canvas's size in device pixels. */
+  get size(): [number, number] {
+    return [this.canvas.width, this.canvas.height];
+  }
+
+  /** One cell: its background, then its glyph from the cache, with the ground's slices between (the passes). */
+  drawCell(x: number, y: number, cell: Cell): void {
+    if (!this.m) return;
+    const [, , bg, flags] = cell;
+    const [x0, y0, x1, y1] = this.cellRect(x, y);
     this.ctx.fillStyle = bg;
     this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    const ground = this.ground;
+    if (!ground) {
+      this.drawGlyph(x, x0, y0, x1, y1, cell);
+      return;
+    }
+    const slice = (img: CanvasImageSource) => this.ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    if (flags & FLOOR) this.drawGlyph(x, x0, y0, x1, y1, cell);
+    slice(ground.under);
+    if (!(flags & FLOOR)) this.drawGlyph(x, x0, y0, x1, y1, cell);
+    if (ground.over) {
+      this.ctx.globalCompositeOperation = "lighter";
+      slice(ground.over);
+      this.ctx.globalCompositeOperation = "source-over";
+    }
+  }
+
+  /** Column `x`'s glyph over the box from (x0, y0) to (x1, y1): blocks, shades and lines as shapes, the rest the font's. */
+  private drawGlyph(x: number, x0: number, y0: number, x1: number, y1: number, cell: Cell): void {
+    const m = this.m!;
+    const [glyph, fg, bg, all] = cell;
+    const flags = all & LOOK;
+    const col = this.offset[0] + x * this.width; // the cell's first character's column
     const ink = inkHex(fg, bg); // legible on its cell, as the terminal draws it
     if (hasBlock(glyph)) {
       Array.from(glyph).forEach((ch, i) => {
