@@ -161,19 +161,24 @@ export interface GroundImages {
   under: CanvasImageSource; // the marks, between the floor glyphs and the others
   over: CanvasImageSource | null; // the glow, the sparks and the sheen, added over everything
   paths?: CanvasImageSource | null; // the move previews' lines (paths.ts, web-path-lines), laid over all of it
+  fallen?: CanvasImageSource | null; // the bodies drawn as their icon (icons.ts, creature-icons), under the glyphs
+  figures?: CanvasImageSource | null; // the living drawn as their icon, over the glyphs and under the paths
 }
 
 /** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
  *
- * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); any other glyph;
- * its slice of the marks' light; its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, before
- * its glyph: the paths start under the active fighter and run over everything else). Without `ground`, its background then its glyph. A LABEL cell in `tilts`
+ * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); its slice of the
+ * bodies' figures (creature-icons); any other glyph; its slice of the living figures; its slice of the marks' light;
+ * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
+ * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
+ * else). Without `ground`, its background then its glyph. A LABEL cell in `tilts`
  * (web-lying-labels: "col,row" to an angle in radians, clockwise) has its label turned about the cell's centre and
  * scaled to fit inside the cell. */
 export class MapCanvas {
   ground: GroundImages | null = null;
   tilts: Map<string, number> = new Map();
   pathStarts: Set<string> = new Set(); // "col,row" of each path's first cell: the active fighter's label is over it
+  underPaths: Set<string> = new Set(); // "col,row" of a figure's footprint a path starts in: the figure is over it
   private glyphs = new Map<string, HTMLCanvasElement>();
   private patterns = new Map<string, CanvasPattern | null>();
   private ctx: CanvasRenderingContext2D;
@@ -256,9 +261,12 @@ export class MapCanvas {
     const slice = (img: CanvasImageSource) => this.ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     if (flags & FLOOR) this.drawGlyph(x, x0, y0, x1, y1, cell);
     slice(ground.under);
-    const under = label && this.pathStarts.has(`${x},${y}`); // the mover's label: the paths start under it
+    if (ground.fallen) slice(ground.fallen);
+    const at = `${x},${y}`;
+    const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
     if (!(flags & FLOOR)) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
+    if (ground.figures) slice(ground.figures);
     if (ground.over) {
       this.ctx.globalCompositeOperation = "lighter";
       slice(ground.over);

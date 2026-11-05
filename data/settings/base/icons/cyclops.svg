@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <path class="body" d="M79 56 L91 23 Q95 16 98 23 L86 60 Z"/>
+  <path class="body" d="M30 38 L17 62 L24 65 L35 47 Z M70 38 L84 57 L79 61 L66 47 Z"/>
+  <path class="body" d="M29 36 Q50 29 71 36 L74 67 L26 67 Z"/>
+  <path class="body" d="M34 66 L31 93 L44 93 L47 66 Z M53 66 L56 93 L69 93 L66 66 Z"/>
+  <circle class="body" cx="50" cy="21" r="13"/>
+  <path class="shade" d="M30 58 L70 58 L72 67 L28 67 Z"/>
+  <circle class="cut" cx="50" cy="20" r="5.5"/>
+  <circle class="body" cx="51" cy="20.5" r="2.3"/>
+</svg>

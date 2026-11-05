@@ -248,6 +248,21 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   of the line. Sizes are in a cell's smaller side, so the dots and the ring stay round on a cell that isn't square.
   A node with paths and no marks still gets `canvas.ground` (an empty under-image): the layered passes look the same
   as the plain ones then.
+- **Figures (creature-icons).** A fighter whose sheet names a valid icon (`draw.has_figure()`) is, in a `layers`
+  session, no content in `map_text(floor_flag=True)` (their cells show what lies under them, keep markers and
+  selection, get no LABEL flag; the actor's are tinted by `FIGURE_TINT`) and a `figures` entry from
+  `layers.figures_of()`: `[col, row, size, key, icon, colour]`, the bodies first. `floor_flag` is what switches it
+  on, so every `map_text(floor_flag=)` caller must pass `ground_layers(look=)` too, or the fighter vanishes.
+  `icons` carries the shapes (`fights.engine.icons.load()`: a restricted SVG read with ElementTree after refusing a
+  DOCTYPE; the client never sees markup). A motion's frames get `figure_frames` (one list per frame, the frame's
+  `fighters` positions), which `Session.moving_figures()` turns into a `set` of `figures` in each frame's `ops`, so a
+  figure walks; the patch's own `figures` set goes, like `beside()`'s texts. The client tells a body from the living
+  by `living`: a body's figure is drawn on the ground images' fallen layer (under the glyphs: a fighter standing on a dead
+  dragon shows), the living on `figures` (over the glyphs, under the paths, except on `underPaths`: the footprint a
+  path starts in). A figure turns by its key's angle (lying.ts, by key); its key is left out of the label tilts
+  (`angles(now, skip)`), so a fighter standing on a dead figure's corner cell isn't turned. A dead figure stays in
+  `lying` even when someone stands on its cell (`lying_cells(figured=)`). Shapes are drawn in the file's order
+  (the cyclops's pupil is a `body` over a `cut`), after the rim, which is one scratch layer laid at 60%.
 
 ## The host
 

@@ -156,6 +156,24 @@ def test_every_shipped_file_loads_and_lints_without_errors(setting, monkeypatch)
     assert not errors, "\n".join(errors)
 
 
+@pytest.mark.parametrize("setting", shipped_settings())
+def test_shipped_icons_load(setting, monkeypatch):
+    """Scenario "Shipped icons load": every icon of every setting loads, and each shipped template's icon is found;
+    the base setting's four big creatures name theirs."""
+    from fights.engine import icons as I
+
+    use_setting(monkeypatch, paths.SHIPPED, setting)
+    for name in I.names():
+        assert I.load(name), name
+    for t in R.common_creatures():
+        if t.get("icon"):
+            assert I.find(t["icon"]) is not None, (t["id"], t["icon"])
+    named = {t["id"]: t.get("icon") for t in R.common_creatures()}
+    for creature in ("dragon", "drake", "cyclops", "siege_mech"):
+        if creature in named:
+            assert named[creature] == creature
+
+
 @pytest.mark.parametrize("path", kind_files(SET.default_id(paths.SHIPPED) or "", "campaigns"), ids=lambda p: p.stem)
 def test_every_shipped_campaign_loads(path):
     """A shipped campaign loads as the fight screen loads it (its steps' scenarios and sheets the setting's)."""

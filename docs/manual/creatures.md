@@ -45,6 +45,10 @@ The **size** (`size`: `small`, `medium` when left out, `large` or `huge`) is the
 2×2 square, huge 3×3 ([The map](map.md#big-fighters)), and nobody smaller can throw, drag, push, pin or hold it.
 Every spawned instance has its template's size.
 
+A template's `icon` (an icon of the setting, [Settings](settings.md#icons)) goes onto every instance: in the
+browser they are drawn as that picture over their footprint, with no label ([The map](map.md#marks-on-the-ground)).
+The shipped dragon, drake, cyclops and siege mech have one.
+
 A template's `attitude` (aggressive, defensive, passive, avoiding or follow; [The AI](ai.md#attitudes)) is how the AI
 plays every instance spawned from it; a scenario or the sides screen can change it for one fight. The shipped rats and the swarm bot are small, the cyclops, the
 devil and the drake large, the dragon and the siege mech huge; a big one is spawned only where its whole square is free ("no room for a large creature"). Older
@@ -115,6 +119,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | `size` | one of: small, medium (the default), large, huge | small, medium (the default: no key), large (2x2 cells on the map) or huge (3x3). Nobody can throw, drag, push, pin or hold someone bigger than themselves; size changes no roll. |
 | `description` | text | What it is, for the narrator. |
 | `blood` | text | The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). Like a tileset's marks blood, the colour a stain shifts toward: blank = the tileset's (#6a0d0d, dark red). Only drawn: it changes no rule. |
+| `icon` | one of the setting's icons (its `icons/` folder) | The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole footprint in their side's colour, with no label. Blank = their label, as in the terminal (which always shows the label). Only drawn: it changes no rule. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated. |

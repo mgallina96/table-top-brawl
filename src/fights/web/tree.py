@@ -339,6 +339,8 @@ class Serializer:
                         "fog": dict(c.fog) if c.fog else None,
                         "mark_style": dict(c.mark_style or {}),
                         "paths": [{"kind": k, "cells": [list(x) for x in cells]} for k, cells in c.paths],
+                        "figures": [list(f) for f in c.figures],  # creature-icons
+                        "icons": {n: [[cls, tag, dict(a)] for cls, tag, a in s] for n, s in (c.icons or {}).items()},
                     }
             case K.MapCells():
                 out |= {"cells": c.cells, "cw": SP.CELL, "offset": list(c.offset)}

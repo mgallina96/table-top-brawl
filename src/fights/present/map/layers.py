@@ -11,12 +11,13 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from fights.engine import icons as IC
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset, marks_of
-from fights.present.map.draw import FOG_COLOR, MS_PER_S, PATH_COLORS, bodies
+from fights.present.map.draw import FOG_COLOR, MS_PER_S, PATH_COLORS, bodies, figure_colour, has_figure
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 
     from fights.present.map.draw import Frame, Viewport
 
@@ -40,6 +41,7 @@ def ground_layers(
     before: Iterable[Mapping] | None = None,
     sides: Mapping[str, int] | None = None,
     paths: Iterable[tuple[str, Sequence[Sequence[int]]]] = (),
+    look: tuple | None = None,
 ) -> dict:
     """The ground layers' `kit.Map` fields: `ground`, `raised`, `living`, `lying`, `fog`, `mark_style`, `effects`...
 
@@ -49,7 +51,9 @@ def ground_layers(
     the change shown (a mark beyond them is `fresh`, 1, and the client animates it; None: none is, fresh_flags());
     `sides`: the side each lying fighter falls to (remember_sides(); one missing falls RIGHT); `paths`: the turn's
     previews ((kind, engine cells), draw.Previews.paths()), each sent whole even where it leaves the window (the client
-    clips it, and a line leaving the window still points the right way; web-path-lines).
+    clips it, and a line leaving the window still points the right way; web-path-lines); `look`: (sides, colors,
+    palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(), and per frame
+    of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons`.
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -95,11 +99,23 @@ def ground_layers(
         if R.on_grid(c) and (p := R.position(c)) is not None and win_y <= p[1] < win_y + rows
     )
     sides = sides or {}
+    figured = {R.fid(c) for c in chars if has_figure(c)} if look is not None else set()
     lying = tuple(
-        (x + dx0, y + dy0, f, sides.get(f, RIGHT)) for f, (x, y) in lying_cells(grid, chars).items() if near((x, y))
+        (x + dx0, y + dy0, f, sides.get(f, RIGHT))
+        for f, (x, y) in lying_cells(grid, chars, figured).items()
+        if near((x, y))
     )
-    look = marks_of(load_tileset(tileset))
+    figures: tuple = ()
+    frames: tuple = ()
+    if look is not None and figured:
+        figures = figures_of(grid, chars, look, (dx0, dy0), near)
+        frames = tuple(figures_of(grid, chars, look, (dx0, dy0), near, moved=frame.fighters) for frame in anim)
+    names = sorted({f[4] for f in (*figures, *(f for fr in frames for f in fr))})
+    style = marks_of(load_tileset(tileset))
     return {
+        "figures": figures,
+        "figure_frames": frames,
+        "icons": {n: tuple((cls, tag, dict(attrs)) for cls, tag, attrs in IC.load(n)) for n in names},
         "effects": fire_effects(anim, (dx0, dy0), near),
         "ground": tuple(ground),
         "raised": raised,
@@ -107,21 +123,22 @@ def ground_layers(
         "lying": lying,
         "fog": {"density": float(fog["density"]), "color": fog.get("color") or FOG_COLOR} if fog else None,
         "mark_style": {
-            "opacity": look["opacity"],
-            "blood": look["blood"],
-            "scorch": look["scorch"],
+            "opacity": style["opacity"],
+            "blood": style["blood"],
+            "scorch": style["scorch"],
             "paths": dict(PATH_COLORS),
         },
         "paths": tuple((kind, tuple((c[0] + dx0, c[1] + dy0) for c in cells)) for kind, cells in paths),
     }
 
 
-def lying_cells(grid: dict, chars: Iterable[dict]) -> dict[str, tuple[int, int]]:
+def lying_cells(grid: dict, chars: Iterable[dict], figured: Collection[str] = ()) -> dict[str, tuple[int, int]]:
     """{fighter id: label cell} of the fighters lying down (web-lying-labels), in engine cells.
 
     The prone (R.has(), which counts the down and the unconscious) and the asleep on the grid, at their position (a
     big fighter's top-left cell); the dead whose body bodies() draws, at their `died_at`, unless a fighter on the
-    grid stands on it (their label or footprint is what is drawn there).
+    grid stands on it (their label or footprint is what is drawn there) and they aren't in `figured` (the ids drawn
+    as a figure, creature-icons: their figure lies there whoever stands on it; the client turns only the figure).
     """
     chars = tuple(chars)
     out: dict[str, tuple[int, int]] = {}
@@ -132,9 +149,50 @@ def lying_cells(grid: dict, chars: Iterable[dict]) -> dict[str, tuple[int, int]]
             if R.has(c, "prone") or R.st(c).get("asleep"):
                 out[R.fid(c)] = p
     for cell, c in bodies(grid, chars).items():
-        if cell not in taken:
+        if cell not in taken or R.fid(c) in figured:
             out[R.fid(c)] = (cell[0], cell[1])
     return out
+
+
+def figures_of(
+    grid: dict,
+    chars: Iterable[dict],
+    look: tuple,
+    shift: Sequence[int],
+    near: Callable[[Sequence[int]], bool],
+    *,
+    moved: Mapping[str, Sequence[int]] | None = None,
+) -> tuple[tuple, ...]:
+    """The fighters drawn as their icon (creature-icons): `(col, row, size, key, icon, colour)` each, in node cells.
+
+    Every fighter with an icon (has_figure()) whose footprint touches the window or the cell round it (`near`): at
+    their position, a body at its `died_at` (as bodies() finds it) first so the living are drawn over it; `moved`
+    (an animation frame's `fighters`, {id: top-left cell}) puts the ones it names there instead, living. `col, row`
+    is the footprint's top-left plus `shift`, `size` its cells per side, `colour` figure_colour()'s.
+    """
+    chars = tuple(chars)
+    moved = moved or {}
+    dx, dy = int(shift[0]), int(shift[1])
+    dead_at = {R.fid(c): cell for cell, c in bodies(grid, [c for c in chars if R.fid(c) not in moved]).items()}
+    out: list[tuple[int, tuple]] = []
+    for c in chars:
+        if not has_figure(c):
+            continue
+        f = R.fid(c)
+        if f in moved:
+            top, alive = tuple(moved[f]), True
+        elif R.on_grid(c) and (p := R.position(c)) is not None:
+            top, alive = p, True
+        elif f in dead_at:
+            top, alive = dead_at[f], False
+        else:
+            continue
+        n = R.foot(c)
+        if not any(near((top[0] + i, top[1] + j)) for i in range(n) for j in range(n)):
+            continue
+        colour = figure_colour(c, look, moving=f in moved)
+        out.append((1 if alive else 0, (top[0] + dx, top[1] + dy, n, f, c["icon"], colour)))
+    return tuple(fig for _, fig in sorted(out, key=lambda x: x[0]))
 
 
 def is_lying(c: dict) -> bool:

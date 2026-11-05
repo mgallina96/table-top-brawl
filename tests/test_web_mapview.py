@@ -1036,7 +1036,7 @@ def test_a_label_on_its_side_in_chromium(chromium, tmp_path, monkeypatch):
         WF.poll(page, lambda: not m.playing)
         page.wait_for_timeout(600)
         lying, w, h = cell_pixels()
-        monkeypatch.setattr(LY, "lying_cells", lambda _grid, _chars: {})  # B up on the client, the cell the same
+        monkeypatch.setattr(LY, "lying_cells", lambda _grid, _chars, _figured=(): {})  # B up on the client, the cell the same
         s.running_loop().call_soon_threadsafe(s.changed)  # a frame from the server: it brings `lying` empty
         WF.poll(page, lambda: node(s.sent.screens[-1], "map")["lying"] == [])
         page.wait_for_timeout(800)
@@ -1128,3 +1128,150 @@ def test_an_old_client_keeps_the_marks(tmp_path):
     s, n = previewing(tmp_path, ("Aida Grassi", (2, 2)), ("Zoie Ross", (12, 8)), layers=False, dest=(5, 3))
     assert "paths" not in n
     assert all(cell_text(s, n, c) == MD.PATH_MARK[0] for c in [(3, 2), (4, 3)])  # 5,3: the destination's mark
+
+
+# =========================================================================== creature icons (creature-icons)
+
+
+def icon_sheet(tmp_path, name: str = "Wyrm", size: str = "huge", icon: str = "dragon") -> str:
+    """The fixture Drake as `name`, of `size`, with `icon` (the fixture data's dragon.svg by default): name@path."""
+    import json
+
+    drake = R.creature_sheet(R.creature_template("drake"), name)
+    sheet = {k: v for k, v in drake.items() if k != "_id"} | {"size": size, "icon": icon}
+    path = tmp_path / f"{name}.json"
+    path.write_text(json.dumps(sheet), encoding="utf-8")
+    return f"{name}@{path}"
+
+
+def icon_fight(tmp_path, *, size: str = "huge", layers: bool = True, at=(4, 3)) -> tuple[H.Session, dict]:
+    """A web fight with the Wyrm (an icon) at `at` and Zoie at 12,8, the window from 2,1: the session, the Wyrm."""
+    s = fire_fight(tmp_path, (icon_sheet(tmp_path, size=size), at), ("Zoie Ross", (12, 8)), layers=layers)
+    fp = s.presenter
+    m = fp.maps["map"]
+    m.window = MD.Viewport(2, 1, 12, 8, w=fp.grid["w"], h=fp.grid["h"])
+    m.follow = False
+    fp.board.refresh_map()
+    return s, by_name(fp.chars, "Wyrm")
+
+
+def figure_look(s: H.Session) -> tuple:
+    """The fight's (sides, colors, palette): what a figure's colour is worked out from."""
+    fp = s.presenter
+    return (fp.sides, fp.side_colors, MD.palette_of(fp.tileset))
+
+
+def footprint(s: H.Session, top: tuple[int, int], size: int) -> list[tuple[int, int]]:
+    """A footprint's cells in the map node's own cells."""
+    x, y = node_cell(s, top)
+    return [(x + i, y + j) for j in range(size) for i in range(size)]
+
+
+def test_a_dragon_on_the_wire(tmp_path):
+    """Scenario "A dragon on the wire": a huge fighter with "icon": "dragon" at map cell 4,3, the window from 2,1:
+    `figures` holds [2, 2, 3, id, "dragon", colour], `icons` holds dragon's shapes, and the nine cells of the
+    footprint hold no label, no ▒ and no LABEL flag."""
+    from fights.engine import icons as I
+    from fights.web import spans as SP
+
+    s, wyrm = icon_fight(tmp_path)
+    n = map_node(s)
+    colour = MD.figure_colour(wyrm, figure_look(s))
+    assert n["figures"] == [[2, 2, 3, R.fid(wyrm), "dragon", colour]]
+    assert n["icons"] == {"dragon": [[c, t, a] for c, t, a in I.load("dragon")]}
+    label = MD.label_of("Wyrm", [c["name"] for c in s.presenter.chars])
+    for x, y in footprint(s, (4, 3), 3):
+        glyph, _fg, _bg, flags = n["cells"][y][x]
+        assert label not in glyph and MD.FOOT_GLYPH not in glyph
+        assert not flags & SP.LABEL
+
+
+def test_an_icon_on_a_medium_fighter(tmp_path):
+    """Scenario "An icon on a medium fighter": `figures` holds them with size 1 and their cell holds no label."""
+    s, wyrm = icon_fight(tmp_path, size="medium")
+    n = map_node(s)
+    assert [f[:5] for f in n["figures"]] == [[2, 2, 1, R.fid(wyrm), "dragon"]]
+    (x, y) = footprint(s, (4, 3), 1)[0]
+    assert MD.label_of("Wyrm", [c["name"] for c in s.presenter.chars]) not in n["cells"][y][x][0]
+
+
+def test_the_active_fighter_tinted(tmp_path):
+    """Scenario "The active fighter tinted": the fighter with an icon is the actor: their footprint cells'
+    background is their colour at 25% over the cell's own."""
+    from rich.style import Style
+
+    s, wyrm = icon_fight(tmp_path)
+    fp = s.presenter
+    assert fp.actor is not None and R.fid(fp.actor) == R.fid(wyrm)
+    win = fp.maps["map"].window
+    look = figure_look(s)
+
+    def backs(actor) -> dict:
+        text = MD.map_text(
+            fp.grid, fp.chars, sides=fp.sides, colors=fp.side_colors, actor=actor, window=win,
+            tileset=fp.tileset, floor_flag=True,
+        )  # fmt: skip
+        out = {}
+        for y, line in enumerate(text.split("\n")):
+            for x in range(win.cols):
+                style = _style_at(line, 2 * x)
+                out[(win.x0 + x, win.y0 + y)] = Style.parse(str(style)).bgcolor.get_truecolor().hex
+        return out
+
+    own, tinted = backs(None), backs(wyrm)
+    colour = MD.figure_colour(wyrm, look)
+    for cell in R.cells_of(wyrm):
+        assert tinted[cell] == MD._mix(own[cell], colour, MD.FIGURE_TINT)
+    assert tinted[(12, 8)] == own[(12, 8)]
+
+
+def _style_at(line, offset: int):
+    """The style of the character at `offset` of a Rich Text line (its spans laid over its own style)."""
+    style = line.style
+    for span in line.spans:
+        if span.start <= offset < span.end:
+            style = span.style
+    return style
+
+
+def test_an_old_client_sees_labels(tmp_path):
+    """Scenario "An old client": a session without `layers` showing a fighter with an icon: the node has no
+    `figures` and their cells hold their label and ▒."""
+    s, _wyrm = icon_fight(tmp_path, layers=False)
+    n = map_node(s)
+    assert "figures" not in n and "icons" not in n
+    cells = [n["cells"][y][x][0] for x, y in footprint(s, (4, 3), 3)]
+    assert cells[0] == MD.label_of("Wyrm", [c["name"] for c in s.presenter.chars])
+    assert all(MD.FOOT_GLYPH in g for g in cells[1:])
+
+
+def test_a_figure_walks_with_the_frames(tmp_path):
+    """A motion's frames carry the figures where the frames draw the fighter (a walking figure walks); the patch
+    holds none of them."""
+    from fights.present.map import layers as L
+
+    s, wyrm = icon_fight(tmp_path)
+    fp = s.presenter
+    frames = [MD.Frame(0.1, fighters={R.fid(wyrm): (5, 3)}), MD.Frame(0.1, fighters={R.fid(wyrm): (6, 3)})]
+    got = L.ground_layers(
+        fp.grid, fp.chars, (), fp.maps["map"].window, fog=None, tileset=fp.tileset, anim=frames, look=figure_look(s)
+    )
+    assert [[f[:3] for f in fr] for fr in got["figure_frames"]] == [[(3, 2, 3)], [(4, 2, 3)]]
+    assert [f[:3] for f in got["figures"]] == [(2, 2, 3)]
+
+
+def test_a_figure_walks_in_the_play(tmp_path):
+    """The Wyrm walks two cells east: the `play`'s frames set the map's `figures` as it goes (the last at 6,3), the
+    patch with the `play` holds no `figures`, and the motion's end leaves them at the cell it stopped on."""
+    s, wyrm = icon_fight(tmp_path)
+    fp = s.presenter
+    s.view_message()
+    fp.dest = (6, 3)
+    fp.actions.rebuild_actions()
+    patch = key(s, "x")
+    (play,) = [p for p in s.take_plays() if p["type"] == "play" and p["id"] == "map"]
+    sets = [op["f"]["figures"] for f in play["frames"] for op in f.get("ops", []) if "figures" in op.get("f", {})]
+    assert sets and sets[-1][0][:2] == node_cell(s, (6, 3))
+    assert not any("figures" in op.get("f", {}) for op in ops_of(patch, "map"))
+    motion_end(s)
+    assert map_node(s)["figures"][0][:2] == node_cell(s, R.position(by_name(fp.chars, "Wyrm")))

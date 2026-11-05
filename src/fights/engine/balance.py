@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from fights.engine import dialogue as DL
 from fights.engine import objectives as OB
 from fights.engine import filenames as FN
+from fights.engine import icons as I
 from fights.engine import dice as D
 from fights.engine import events as EV
 from fights.engine import narration as N
@@ -46,7 +47,7 @@ from fights.engine import schema as S
 from fights.engine import settings as SET
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from types import ModuleType
 
     WhoIs = Callable[[dict, str], tuple[str, bool, str | None]]
@@ -2023,7 +2024,7 @@ def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str]
         return e, w
     w += fixed_warnings(c)
     stats, start = c["stats"], c["starting_status"]
-    e += pack_errors(c)
+    e += pack_errors(c) + icon_errors(c)
     if c.get("name") in other_names:
         w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
     if "current_status" in c:
@@ -2096,6 +2097,15 @@ def _derived_warnings(c: dict, stats: dict, start: dict) -> list[str]:
     return w
 
 
+def icon_errors(c: Mapping) -> list[str]:
+    """A sheet's or template's `icon` the setting's chain has no valid file for (icons.error()), naming it."""
+    name = c.get("icon")
+    if not name:
+        return []
+    why = I.error(name)
+    return [f"icon {name!r}: {why}"] if why else []
+
+
 def fixed_warnings(c: dict) -> list[str]:
     """A fixture's speed means nothing."""
     return ["speed is ignored: a fixed creature never moves"] if R.fixed(c) and c.get("speed") else []
@@ -2115,6 +2125,7 @@ def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str
     if t.get("id") in other_ids:
         e.append(f"another creature already has the id {t['id']!r}")
     if not e:
+        e += icon_errors(t)
         w += fixed_warnings(t)
         if not t.get("description"):
             w.append("no description")

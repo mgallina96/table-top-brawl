@@ -356,8 +356,10 @@ KINDS = {
 MANY_CHOICES = 10  # more choices than this: named ("the conditions"), not listed
 
 
-def kind_of(f: E.Field) -> str:
+def kind_of(f: E.Field) -> str:  # noqa: PLR0911  one return per kind of field
     """What kind of value a form field takes, in words (its choices listed when few)."""
+    if words := getattr(f.choices, "words", None):  # choices read from the data (the setting's icons)
+        return words
     choices = [c for c in f.choices if c]
     if f.kind == "flag":
         return f"yes / no (default {'yes' if f.default else 'no'})"

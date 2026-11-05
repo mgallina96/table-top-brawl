@@ -752,6 +752,7 @@ class Session:
                     out.append({"ms": ms, "cells": T.grid_diff(before, cells)})
                     before = cells
                 self.beside(comp, new, held, out, ops)
+                self.moving_figures(comp, node, held[cid], out, ops)
                 play: dict = {"type": "play", "id": cid, "frames": out, "after": []}
                 if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
                     play["effects"] = [dict(e) for e in comp.effects]
@@ -816,6 +817,27 @@ class Session:
                 del op["f"]["text"]
                 if not op["f"] and not op.get("del"):
                     ops.remove(op)
+
+    def moving_figures(self, comp: K.Map, node: dict, held: dict, out: list[dict], ops: list[dict]) -> None:
+        """A motion's figures (creature-icons: `comp.figure_frames`) into its frames, as beside() does the texts.
+
+        A `set` of the map's `figures` in each frame where they change, painted with its cells (a walking dragon
+        walks); the patch's own `set` of them goes and the tree held for the client takes the last frame's.
+        """
+        if not comp.figure_frames or len(comp.figure_frames) != len(out) or not comp.id:
+            return
+        s = len(self.sent.screens) - 1 if self.sent else 0
+        last = held.get("figures")
+        for frame, figures in zip(out, comp.figure_frames, strict=True):
+            now = [list(f) for f in figures]
+            if now != last:
+                frame.setdefault("ops", []).append({"op": "set", "s": s, "id": comp.id, "f": {"figures": now}})
+                last = now
+        node["figures"] = last
+        for op in [op for op in ops if op["op"] == "set" and op["id"] == comp.id and "figures" in op["f"]]:
+            del op["f"]["figures"]
+            if not op["f"] and not op.get("del"):
+                ops.remove(op)
 
     def view_message(self) -> dict:
         """A whole `view` of the screens shown now (the trees last made, or made now)."""

@@ -758,7 +758,11 @@ class Map(Component):
     cell, a line as its two ends, sent whole; the text then holds none of their marks, only a push's arrow).
     `fights.present.map.layers.ground_layers()` fills them; the text then holds neither the marks nor the fog.
     `effects` (web-fire-areas): while a motion plays, its fiery areas' flames (`{at, kind, origin, cells, aim}`,
-    layers.fire_effects()), sent with the motion's `play`.
+    layers.fire_effects()), sent with the motion's `play`. `figures` (creature-icons): the fighters with an icon in
+    the window and one cell round it, `(col, row, size, key, icon, colour)` (the footprint's top-left in the text's
+    cells, its cells per side, the fighter id, the icon's name, the colour their label would have), the bodies
+    first; `figure_frames` the same at each frame of `frames`; `icons` the shapes of the icons they name
+    (fights.engine.icons.load()). The text then draws those fighters as no content (map_text(floor_flag=)).
     """
 
     text: Text | str = ""
@@ -779,6 +783,9 @@ class Map(Component):
     mark_style: dict | None = None
     paths: tuple = ()
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
+    figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`
+    figure_frames: tuple = ()  # the figures at each of `frames` (a host paints them with the frame)
+    icons: dict | None = None  # {name: ((class, tag, attrs), ...)}: the shapes of the icons `figures` name
 
     @property
     def focusable(self) -> bool:
