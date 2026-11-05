@@ -1451,6 +1451,8 @@ SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
 ACT_BEAT = 0.3  # seconds the action's moment holds before the move after it (its effects and callouts read first)
 MOVE, ACT, AFTER = "move", "act", "after"  # a frame's phase: the move before the action, the action, what follows
 FRAME_MIN = 0.001  # Textual timers can't take 0
+MS_PER_S = 1000
+FIRE_MS = 900  # milliseconds a fiery area's flames hold the motion (web-fire-areas: a host that draws them)
 
 
 class Frame(NamedTuple):
@@ -1467,6 +1469,7 @@ class Frame(NamedTuple):
     flash: dict = {}  # noqa: RUF012  a NamedTuple field (ClassVar would drop it from the fields)
     calls: tuple = ()  # the callouts shown in this frame (callout_specs() entries, callout_frames())
     phase: str = ""  # MOVE (the move before the action), ACT (the action and its effects) or AFTER (what follows)
+    fire: tuple = ()  # the fiery areas (marks.FireArea) whose flames start with this frame (a host that draws them)
 
 
 class Animation(list):
@@ -1491,6 +1494,7 @@ def build_animation(
     *,
     tileset: str | dict | None = None,
     objects: Iterable[dict] = (),
+    fire: Sequence = (),
 ) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome), from `before` to `after`.
 
@@ -1505,7 +1509,9 @@ def build_animation(
     on that cell (the path ends there). The action's moment holds ACT_BEAT before a move after it (its effects and
     callouts read first, the fighter in position), and marks the action after a move before it that has no frame of
     its own (a miss). Each frame carries its phase (MOVE, ACT, AFTER). Only the outcome and the two states are read,
-    never the live scene beyond `after`; an empty Animation when nothing shows.
+    never the live scene beyond `after`; an empty Animation when nothing shows. `fire`: the turn's fiery areas
+    (marks.fire_areas()) for a host that draws their flames: a frame of FIRE_MS carrying them follows the move before
+    the action and a throw's flight, so the motion (and the marks its end brings) waits for the flames.
     """
     start = _start_cells(before)
     actor, target = ev.actor, ev.target
@@ -1523,6 +1529,8 @@ def build_animation(
         glyph = _flight_glyph(ev, tileset, objects)
         for cell in flew.cells:
             add(FLY_STEP, glyphs={tuple(cell): glyph})
+    if fire:
+        add(FIRE_MS / MS_PER_S, fire=tuple(fire))
     if target in cur and ev.result in ("hit", "crit"):
         colour = CRIT_BG if ev.result == "crit" else HIT_BG
         add(HIT_FLASH, flash={cur[target]: colour})

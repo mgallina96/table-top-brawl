@@ -751,7 +751,8 @@ class Map(Component):
     marks in the window and one cell round it, `[col, row, kind, seed, dx, dy, ocol, orow]` in the text's own cells,
     the newest last; then `raised` (the blocking cells), `living` (the living fighters' cells), `fog` ({density,
     color} or None) and `mark_style` ({opacity, blood, scorch}). `fights.present.map.layers.ground_layers()` fills
-    them; the text then holds neither the marks nor the fog.
+    them; the text then holds neither the marks nor the fog. `effects` (web-fire-areas): while a motion plays, its
+    fiery areas' flames (`{at, kind, origin, cells, aim}`, layers.fire_effects()), sent with the motion's `play`.
     """
 
     text: Text | str = ""
@@ -769,6 +770,7 @@ class Map(Component):
     living: tuple = ()
     fog: dict | None = None
     mark_style: dict | None = None
+    effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
 
     @property
     def focusable(self) -> bool:

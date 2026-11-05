@@ -751,7 +751,10 @@ class Session:
                     out.append({"ms": ms, "cells": T.grid_diff(before, cells)})
                     before = cells
                 self.beside(comp, new, held, out, ops)
-                self.plays.append({"type": "play", "id": cid, "frames": out, "after": []})
+                play: dict = {"type": "play", "id": cid, "frames": out, "after": []}
+                if comp.effects:  # web-fire-areas: a layers client's flames, on the motion's own clock
+                    play["effects"] = [dict(e) for e in comp.effects]
+                self.plays.append(play)
                 node["cells"] = [list(row) for row in before]  # what the client holds once the frames are painted
                 self.played[cid] = {(x, y) for f in out for x, y, *_ in f["cells"]}
                 ops[:] = [op for op in ops if not (op["op"] == "cells" and op["id"] == cid)]

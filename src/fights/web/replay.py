@@ -29,6 +29,7 @@ from pathlib import Path
 from rich.text import Text
 
 from fights.engine import dice as D
+from fights.engine import marks as M
 from fights.engine import narration as N
 from fights.engine import resolve as R
 from fights.engine import session as S
@@ -410,7 +411,15 @@ class Replay(Presenter):
 
         state = self.state()
         layers = (
-            ground_layers(state.defs.grid, chars, state.marks, m.window, fog=fog_of(state.defs.grid), tileset=TILESET)
+            ground_layers(
+                state.defs.grid,
+                chars,
+                state.marks,
+                m.window,
+                fog=fog_of(state.defs.grid),
+                tileset=TILESET,
+                anim=m.anim if m.playing else (),
+            )
             if self.layers
             else None
         )
@@ -508,7 +517,13 @@ class Replay(Presenter):
         chars = self.state().scene()
         grid = self.state().defs.grid
         m = self.sync_map(chars, self.actor(chars))
-        anim = build_animation(out, before, chars, grid, tileset=TILESET, objects=self.state().ground)
+        entry = self.data.entries[self.entry - 1]
+        fire = (
+            M.fire_areas(self.data.states[self.entry - 1], out, Command.from_record(entry["command"], grid))
+            if self.layers
+            else ()
+        )
+        anim = build_animation(out, before, chars, grid, tileset=TILESET, objects=self.state().ground, fire=fire)
         self.calls = self.turn_callouts(out, before, chars)
         self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only
         self.frame_shade = self.shade(before, self.actor(before))
