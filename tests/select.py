@@ -130,6 +130,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/schema.py", BOTH),
     ("src/fights/engine/vocab.py", BOTH),
     ("src/fights/engine/tilesets.py", BOTH),
+    ("src/fights/engine/icons.py", BOTH),  # the fighters' icons: the web fight map draws them, the editor picks one
     ("src/fights/engine/paths.py", BOTH),
     ("src/fights/engine/settings.py", BOTH),  # the active setting: both apps' folders and libraries
     ("src/fights/ui/panels.py", BOTH),  # the panel keys of both apps
