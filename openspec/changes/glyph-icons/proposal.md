@@ -14,8 +14,9 @@ background, like every other label.
   cell and 4 lines down it (the map's characters, a quarter the size), each a block or shade block drawn as
   rectangles, a quadrant block on a clean edge, or a braille cell (2 × 4 dots) on a thin part, a ragged edge or a
   shape marked `dots`. Shading and the paths' rim as on the prototype.
-- The figure is a glyph: its bottom sits on the bottom row's baseline (the descender band is left to the cell), and
-  when its label would be underlined (a fighter the AI plays) the footprint's bottom row is underlined there.
+- The figure is a glyph: at full size over the footprint, it stands on the bottom row's baseline as a letter does,
+  by its icon's own baseline (`data-baseline`, the bottom of its feet; parts below it hang into the descender band),
+  and when its label would be underlined (a fighter the AI plays) the footprint's bottom row is underlined there.
 - The footprint's cells get the look the fighter's label cell gets: its ink and background, reversed for the actor
   (lit background, dark figure), the hit and crit flashes, the bleeding / burning / poisoned / held background, the
   HP fade, dimmed when down, the dead body's grey. The figure is drawn in each cell's ink over its background. This
