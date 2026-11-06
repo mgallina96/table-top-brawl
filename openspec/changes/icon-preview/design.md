@@ -81,3 +81,37 @@ is the existing standalone program mode in `fights.web.server`.
   crash.
 - [The flash buttons depend on the animation code's shape] → reuse the function the fight screen uses for a damage
   event's flash; a test checks the motion's frames carry the flash style on the footprint.
+
+## What changed in practice
+
+- **A 4-cell size.** The engine's footprint table stops at 3 (`huge`), so "the size override sets the fighter's
+  size the way a creature's does" had nothing to set for 4. The preview lends the table a reserved size,
+  `iconlab.BIG` ("preview-4"), only while it builds and draws its state (`iconlab.footprints()`); no engine rule
+  or vocabulary changed.
+- **The icon is lent, not fed afterwards.** Feeding `icons`/`baselines` after `ground_layers()` wasn't enough:
+  `has_figure()` asks the setting's file, so a path outside the setting (or a broken save) drew the label instead.
+  `fights.engine.icons` gained `lent()`, a context that makes `load()`, `baseline()` and `error()` answer from given
+  shapes; the preview lends its last good read under the fighter's icon name (a path's file stem). Both a setting's
+  icon and a path are read with `icons.parse_icon()` (the same parser `load()` uses; the cache is not needed).
+- **Bleeding** is a `bleeding` condition of 3 turns (`R.bleeds()`, what `marker()` reads for BLEED_BG); **lying** is
+  `prone`; **dead** is HP at -max HP with `died_at` the cell and no position.
+- **The flash** is `build_animation()` of an `Outcome(actor=fighter, target=fighter, result="hit" | "crit")`: the
+  fight's own HIT_FLASH frame and its HIT_FADE frames, played on the main map's MapState as a turn's are.
+- **Layout.** Controls 34 cells wide (labels 9), the problems pane 7 lines, the zoom strip as tall as its biggest map
+  (the footprint plus a cell each side at x3) plus its border; the main map takes the rest. The main map shows a
+  window round the figure fitted to its pane at the wheel's zoom (ctrl+wheel); the strip's maps are fixed.
+- **One fighter control.** The fighter and the creature are one choice (creatures first, then sheets), its values
+  `creature:<id>` and `sheet:<path>`; with neither on the command line, the first creature with an icon by name.
+- **The colour** is a choice of the tileset palette's side colours (its blank option, "custom", when the colour
+  isn't one) and the `#rrggbb` field; picking a palette colour writes it into the field. `kit.Input` gained
+  `invalid` (the presenter's own check) so a malformed colour shows invalid.
+- **Always layers.** The preview draws with `floor_flag=True` and the layers fields whatever the hello said: a
+  client without layers isn't one the preview is for.
+- **The sheet's icon lint** (`balance.icon_errors()`) is listed only while no read has succeeded and none failed
+  (an icon the setting has no file for); a read's own error says the same thing better otherwise.
+- **The watch stops** when the session's last tab goes (`Attached`) and starts again when one comes back.
+- **No new fixture creature.** A `dragon` added to `tests/fixtures/data/` changed what a dozen other tests list as
+  the known creatures (and the golden steps' snapshot), so `tests/test_web_iconlab.py` lends the library a huge
+  Dragon (the drake with the fixture's `dragon` icon) and the Cyclops an icon written in tmp_path, by monkeypatch.
+- **The wheel's decision** moved out of `Map.svelte` into `input.ts`'s wheelMessage() so the client test can hold
+  "The wheel on a fixed map" without a DOM.

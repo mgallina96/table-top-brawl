@@ -60,6 +60,12 @@ down, grey when dead; reversed (lit cells, dark figure) on their turn; the bleed
 background, the hit and crit flashes over the whole footprint; underlined along the bottom row when the computer
 plays them.
 
+To see an icon while you edit it, run `uv run fights-web --icons --creature <id>` (or `--fighter NAME`, or
+`--icon PATH` for a file no sheet names yet; [The command line](command-line.md)): the page draws it on a map as a
+fight does and draws it again a moment after each save, with the zoom strip (the figure at five sizes), the guides
+(the cell grid and the line its baseline lands on) and a problems pane that says why a save is refused while the
+last good figure stays on the map.
+
 ### `setting.json`
 
 <!-- generated: setting-fields -->

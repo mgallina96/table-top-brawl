@@ -745,6 +745,35 @@ uv run fights-web --replay data/logs/2026-11-02_201500 --port 8765 --no-browser
 uv run fights-web --replay data/logs/2026-11-02_201500 --lan
 ```
 
+## The icon preview in the browser
+
+`uv run fights-web --icons` shows one fighter's icon in the browser exactly as a fight draws it (on a map, in their
+side's colour, with every look a label can have), and draws it again the moment its SVG file is saved: keep the
+page open beside your editor while you make or tune an icon ([Settings](settings.md), "Icons"). It never writes
+anything. `--replay` and `--icons` can't be given together.
+
+- `--map NAME` the map (a name or a file; default: the setting's first map by name); `--fighter NAME` a sheet or
+  `--creature ID` a common creature (default: the first creature with an icon); `--icon PATH` any SVG file, shown
+  instead of the sheet's own icon and watched the same way (a new icon before a sheet names it). A bad name or path
+  stops with the same words as `fight`.
+- The controls on the left change the same things: the map, the fighter, the icon file, the size (the sheet's, or
+  1 to 4 cells a side: a 4 is bigger than anything shipped), the side colour (one of the tileset's, or any `#rrggbb`
+  typed; a malformed one is shown invalid and the colour stays), and the states: Active (reversed, as on their
+  turn), AI-played (underlined), Bleeding, Lying, Dead (a body; Lying and Dead exclude each other). Hit and Crit
+  play the fight's flash on the figure. Guides draws the cell grid and the line each figure stands on (the bottom
+  row's baseline, where `data-baseline` lands) over every map.
+- Under the map, the zoom strip shows the figure and a cell round it at 0.75, 1, 1.5, 2 and 3 times the size, side by
+  side, so seams and rounding show at once; ctrl+wheel zooms the main map only.
+- The problems pane says what is wrong as you save: the loader's message (the file and the element), a fighter that
+  doesn't fit on the map, a fighter with no icon (the map then shows their label). While a save is broken the last
+  good figure stays, and the map's subtitle says "stale"; the next good save clears it ("reloaded" and the time).
+- `--port`, `--lan`, `--no-browser` and `--setting` as for the replay viewer.
+
+```bash
+uv run fights-web --icons --creature cyclops
+uv run fights-web --icons --map Arena --fighter "Aida Grassi" --icon ~/icons/aida.svg
+```
+
 ## File names
 
 Sheets, maps, scenarios, tournaments, campaigns and tilesets live in files named by a random id (a uuid, such as
