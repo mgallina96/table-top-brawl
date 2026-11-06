@@ -1,6 +1,6 @@
 // The map on a canvas, cell by cell: the grid of cells the server sent, patches applied cell by cell, a glyph cache.
 import { inkHex } from "./colour";
-import { paintFigureCell, type FigureLayer } from "./icons";
+import { baselineY, paintFigureCell, type FigureEntry, type FigureLayer } from "./icons";
 import type { Cell, CellPatch } from "./protocol";
 
 export const CELL_CHARS = 2; // characters per map cell (map_text()); the overview's cells are one
@@ -117,6 +117,39 @@ export function lineWidth(cw: number): number {
 }
 
 const hasBlock = (glyph: string) => Array.from(glyph).some((c) => c in BLOCKS || c in SHADES || c in LINES);
+
+export const GUIDE_GRID = "rgba(255, 255, 255, 0.35)"; // the guides' cell edges (icon-preview)
+export const GUIDE_BASELINE = "#ff00ff"; // a figure's baseline: a colour no tileset or side uses
+
+/** Where the cells are on a canvas, in device pixels: a cell's size and the first cell's corner. */
+export interface GuidePlace {
+  w: number;
+  h: number;
+  ox: number;
+  oy: number;
+}
+
+/** The guides over a map (icon-preview): a one-device-pixel line on every edge of the `cols` x `rows` cells (the
+ * last edges inside the cells), then each figure's bottom row's baseline across its footprint (baselineY(), where
+ * the icon's `data-baseline` lands). Drawn on a canvas of their own over the map's, cleared first. */
+export function drawGuides(g: CanvasRenderingContext2D, at: GuidePlace, cols: number, rows: number, figures: FigureEntry[], ascent: number): void {
+  g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  if (!cols || !rows) return;
+  const x0 = Math.round(at.ox);
+  const y0 = Math.round(at.oy);
+  const x1 = Math.round(at.ox + cols * at.w);
+  const y1 = Math.round(at.oy + rows * at.h);
+  g.fillStyle = GUIDE_GRID;
+  for (let c = 0; c <= cols; c++) g.fillRect(Math.min(Math.round(at.ox + c * at.w), x1 - 1), y0, 1, y1 - y0);
+  for (let r = 0; r <= rows; r++) g.fillRect(x0, Math.min(Math.round(at.oy + r * at.h), y1 - 1), x1 - x0, 1);
+  g.fillStyle = GUIDE_BASELINE;
+  for (const fig of figures) {
+    const [col, , size] = fig;
+    const y = Math.round(baselineY(at, fig, ascent));
+    const left = Math.round(at.ox + col * at.w);
+    g.fillRect(left, y, Math.round(at.ox + (col + size) * at.w) - left, 1);
+  }
+}
 
 /** The map's cells as the server last sent them (rows of cells), patched in place. */
 export class CellGrid {

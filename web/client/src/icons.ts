@@ -108,6 +108,13 @@ export function shiftOf(size: number, h: number, ascent: number, baseline: numbe
   return Math.round(((target - at) / (h / DOWN)) * SH);
 }
 
+/** Where a figure's bottom row's baseline is, in device pixels from the canvas's top: the line shiftOf() puts the
+ * icon's `data-baseline` on (icon-preview's guides). */
+export function baselineY(at: Place, fig: FigureEntry, ascent: number): number {
+  const [, row, size] = fig;
+  return at.oy + (row + size - 1) * at.h + ascent;
+}
+
 /** The icon's shapes rasterised over `cols` x `lines` characters, the view box on all of them moved `shift` samples
  * down: the silhouette S, the ink I and the dots mask M. */
 export function raster(shapes: IconShape[], cols: number, lines: number, shift: number, make: MakeCanvas): { W: number; S: Float32Array; I: Float32Array; M: Float32Array } {

@@ -96,6 +96,25 @@ export class MoveCoalescer {
   }
 }
 
+export interface WheelLike {
+  deltaX: number;
+  deltaY: number;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}
+
+/** What the wheel over map `id` at `at` (its text's characters, lines) sends: ctrl (or cmd) the map's zoom, else a
+ * pan; null for no move, and for the zoom on a map whose zoom is fixed (icon-preview's zoom strip). */
+export function wheelMessage(id: string, ev: WheelLike, at: [number, number], fixed: boolean): Record<string, unknown> | null {
+  if (!ev.deltaY && !ev.deltaX) return null;
+  const [x, y] = at;
+  const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
+  if (ev.ctrlKey || ev.metaKey) return fixed ? null : { type: "map", id, action: "zoom", x, y, dy };
+  return { type: "map", id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) };
+}
+
 /** The modifiers a mouse message carries (protocol 1.1): only those held, so a plain event stays as small. */
 export function modifiers(ev: { shiftKey: boolean; ctrlKey: boolean; altKey: boolean }): {
   shift?: true;
