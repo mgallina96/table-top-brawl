@@ -4,7 +4,6 @@
 // clock.
 import { createCanvas, Path2D as SkiaPath2D } from "@napi-rs/canvas";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { inkHex } from "../src/colour";
 import { FIGURE, MapCanvas } from "../src/grid";
 import { drawFigures, figureCentre, markOf, raster, startCells, type FigureEntry, type IconShape } from "../src/icons";
 import { Lying, TIP_S, type LivingEntry, type LyingEntry } from "../src/lying";
@@ -18,7 +17,7 @@ const ROWS = 5;
 const place = { w: CELL, h: CELL, ox: 0, oy: 0 };
 const FLOOR = "#303030";
 const RED = "#e03020";
-const INK = () => inkHex(RED, FLOOR); // a FIGURE cell's ink: its fg made legible on its bg, as a glyph's
+const INK = () => RED; // a FIGURE cell's ink: its fg as sent (not adjusted to its bg: one ink across the floor's checks)
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 const real = (globalThis as { document?: unknown }).document;

@@ -413,7 +413,14 @@ export function paintFigureCell(
   g.beginPath();
   g.rect(x0, y0, x1 - x0, y1 - y0);
   g.clip();
-  for (const p of parts) drawMarks(g, p.marks, p.x, p.y, p.cw, p.lh, ink ?? p.colour, 0);
+  for (const p of parts) {
+    if (!p.marks.length) continue;
+    // the cell's characters on its own (rounded) edges, not the footprint's fractional grid: at some zooms the two
+    // differ by a pixel, and the clip would leave a seam (the rim under it) along the cell's border
+    const [c0, r0] = [Math.floor(p.marks[0].col / ACROSS), Math.floor(p.marks[0].row / DOWN)];
+    const [cw, lh] = [(x1 - x0) / ACROSS, (y1 - y0) / DOWN];
+    drawMarks(g, p.marks, x0 - c0 * ACROSS * cw, y0 - r0 * DOWN * lh, cw, lh, ink ?? p.colour, 0);
+  }
   const bottom = parts.find((p) => p.bottom);
   if (underline && bottom) {
     g.fillStyle = ink ?? bottom.colour;
