@@ -101,6 +101,14 @@ the fight's flash for that hit as a motion.
 - **WHEN** Crit is pressed
 - **THEN** a `play` is sent whose frames carry the crit flash on the footprint cells
 
+### Requirement: The main map fitted
+The main map SHALL open fitted to its pane: the whole map (or as much as fits) at the biggest zoom between 0.5 and 3
+that fits the pane, until ctrl+wheel steps it from there.
+
+#### Scenario: A small map fills the pane
+- **WHEN** the preview opens on the Arena in a 160 x 45 screen
+- **THEN** the main map's zoom is over 1 and the whole Arena is in its window
+
 ### Requirement: The zoom strip
 The preview SHALL show, under the main map, the footprint and one cell round it at the zooms 0.75, 1, 1.5, 2 and 3,
 each its own map node with a fixed zoom, holding the same figure and icon as the main map.

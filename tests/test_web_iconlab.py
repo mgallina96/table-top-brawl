@@ -409,6 +409,17 @@ def test_a_hit_flash():
 # =========================================================================== the zoom strip and the guides
 
 
+def test_a_small_map_fills_the_pane():
+    """Scenario "A small map fills the pane": the Arena opens bigger than zoom 1, all of it in the window."""
+    s = session()
+    m = lab(s).maps[IL.MAP_ID]
+    lab(s).view()
+    grid = lab(s).built.state.defs.grid
+    assert m.fitted
+    assert m.zoom > 1
+    assert (m.window.cols, m.window.rows) == (grid["w"], grid["h"])
+
+
 def test_five_zooms():
     """Scenario "Five zooms": five strip maps at 0.75, 1, 1.5, 2 and 3, fixed, each with the fighter's figure."""
     s = session()

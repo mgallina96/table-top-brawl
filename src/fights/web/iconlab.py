@@ -42,6 +42,7 @@ from fights.present import events as EV
 from fights.present import kit as K
 from fights.present.editor import forms as FM
 from fights.present.map import MapState, Viewport, build_animation, map_text, palette_of
+from fights.present.map.state import ZOOMS
 from fights.present.map.layers import ground_layers
 from fights.present.map.view import map_component
 from fights.present.presenter import Presenter, Program
@@ -60,6 +61,7 @@ WATCH_S = 0.25  # seconds between two looks
 MAP_ID = "preview"  # the main map's id
 STRIP_ID = "zoom"  # the zoom strip's maps: zoom0 .. zoom4
 STRIP_ZOOMS = (0.75, 1.0, 1.5, 2.0, 3.0)
+TITLE_ROOM = 5  # a strip map's cells beyond its title: the title's 2 spaces + titleCss()'s 5, less the 2 borders
 CONTROLS_W = 34  # the controls column's width in cells
 PROBLEMS_H = 7  # the problems pane's height in lines (its border included)
 LABEL_W = 9  # a control's label width
@@ -253,6 +255,7 @@ class IconLab(Presenter):
         self.drawn: tuple | None = None  # (key, the preview's components) of the last view
         m = self.add_map(MAP_ID, MapState())
         m.zoomable = True
+        m.fitted = True  # the main map opens fitted to its pane; ctrl+wheel then steps from the fit
         self.rebuild()
 
     # ------------------------------------------------------------------ the fight built from the controls
@@ -528,6 +531,9 @@ class IconLab(Presenter):
         if state is None:
             return K.Pane(title=title, id="mappane", style=_pane(width, height), subtitle=subtitle)
         grid = state.defs.grid
+        if m.fitted:  # the whole map in the pane, as big as it fits (at most the biggest step)
+            fit = min((width - 4) / (2 * grid["w"]), (height - 2) / grid["h"])
+            m.zoom = max(ZOOMS[0], min(ZOOMS[-1], fit))
         zoom = m.zoom or 1.0
         win = Viewport.whole(grid).fit(grid, max(1, int((width - 4) / (2 * zoom))), max(1, int((height - 2) / zoom)))
         if (top := self.anchor()) is not None:
@@ -559,7 +565,9 @@ class IconLab(Presenter):
             win = self.strip_window(state.defs.grid)
             text, layers = self.draw(win)
             for i, z in enumerate(STRIP_ZOOMS):
-                w, h = math.ceil(2 * win.cols * z), math.ceil(win.rows * z)
+                title = f"x{z:g}"
+                # a pane holding one map is that map with a border: the map is as wide as the title needs
+                w, h = max(math.ceil(2 * win.cols * z), len(title) + TITLE_ROOM), math.ceil(win.rows * z)
                 comp = K.Map(
                     text=text,
                     zoom=z,
@@ -570,7 +578,8 @@ class IconLab(Presenter):
                     style={"width": str(w), "height": str(h)},
                     **layers,
                 )
-                items.append(K.Pane(title=f"x{z:g}", body=(comp,), id=f"{STRIP_ID}{i}pane", style=_strip_pane(w, h)))
+                pane = _strip_pane(w, h)
+                items.append(K.Pane(title=title, body=(comp,), id=f"{STRIP_ID}{i}pane", style=pane))
         return K.Row(*items, id="strip", style={"width": str(sizes["width"]), "height": str(sizes["strip"])})
 
     def problems_pane(self, width: int) -> K.Pane:
