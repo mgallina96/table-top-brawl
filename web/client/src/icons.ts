@@ -1,28 +1,76 @@
-// The fighters drawn as their icon (creature-icons): a map node's `figures`, each its icon's shapes (`icons`, data
-// the server read from a restricted SVG: never markup) scaled from 100 units to 94% of the footprint's box, centred,
-// and turned by the lying angle of its key like a lying label (fitted inside the footprint as drawLabel() fits a
-// label in its cell). Per figure: a rim (the `body` shapes filled and stroked black, twice the move paths' rim wide in
-// device pixels, laid at 60% as one layer so overlaps don't darken twice), then the shapes in the file's order: `body`
-// in the figure's colour, `shade` at 30% black, `line` strokes at 35% black, `cut` in the floor's dark. Bodies (figures whose key isn't
-// living) go on one image, drawn under the cells' glyphs; the living on another, over them (MapCanvas.drawCell()).
+// The fighters drawn as their icon (creature-icons, glyph-icons): a map node's `figures`, each its icon's shapes
+// (`icons`, data the server read from a restricted SVG: never markup) drawn as a mosaic of terminal characters, 8
+// across a cell and 4 lines down it: full and shade blocks and quadrant blocks for the body, braille cells (2 x 4
+// dots) for its thin parts, its ragged edges and the shapes marked `dots` (wings, weapons). The view box maps onto
+// the whole footprint, unscaled, shifted down or up so the icon's own baseline (`baselines`, view box units, 100 by
+// default: where its feet are) lands on the bottom row's baseline, `(size - 1) x lh + ascent` from the footprint's
+// top; what lies below it hangs into the bottom row's descender band, as a g's tail does, clipped to the footprint.
+// The mosaic is worked out once per icon, size and shift (mosaicOf(), cached): the shapes rasterised (8 x 16 samples a
+// character: the silhouette S, the ink I, the dots mask M), then each character's mark chosen from its quadrants
+// (markOf()).
+//
+// Drawing: a figure takes its label's look from its footprint's cells (the server gives them the label's style,
+// reverse and flashes and markers included, and the FIGURE flag): each cell draws its own characters in its own ink
+// (MapCanvas.drawCell() through paintFigureCell()), the shading scaling it; a cell without the flag draws the figure in
+// its `colour`. The rim (the paths' black rim, 60%, one layer) is an image every cell slices. A figure lying down
+// (its key in the lying angles) is drawn whole into that image instead: the standing figure's image as drawn (full
+// size, baseline shift included) turned about the footprint's centre, as a label turns, in its top-left cell's ink. Bodies (figures whose key isn't living) go on one layer, drawn
+// under the cells' glyphs; the living on another, over them.
 
 import type { MakeCanvas, Place } from "./ground";
-import { LINE_W, OUTLINE_W } from "./paths";
 
-/** One shape on the wire: its class, its tag and its attributes (`d` path data, the rest numbers). */
+/** One shape on the wire: its class, its tag, its attributes (`d` path data, the rest numbers), drawn in dots. */
 export type ShapeClass = "body" | "shade" | "line" | "cut";
-export type IconShape = [ShapeClass, "path" | "circle" | "ellipse" | "rect", Record<string, number | string>];
+export type IconShape = [ShapeClass, "path" | "circle" | "ellipse" | "rect", Record<string, number | string>, boolean?];
 /** A figure on the wire: its footprint's top-left in the node's cells, its cells per side, its key, its icon, its
  * colour. */
 export type FigureEntry = [number, number, number, string, string, string];
 
 export const VIEW = 100; // an icon's view box: 0 0 100 100
-export const BOX = 0.94; // the share of the footprint's box the view box takes, centred
-export const RIM = (OUTLINE_W - LINE_W) / 2; // the paths' outline rim round a line, in cells (paths.ts)
+export const BASELINE = 100; // an icon's baseline when it names none (view box units)
+export const ACROSS = 8; // mosaic characters across a cell
+export const DOWN = 4; // mosaic lines down a cell
+export const SW = 8; // raster samples across a character
+export const SH = 16; // and down it
+export const SHADE_ALPHA = 0.4; // a `shade` shape: black at this much over the body
+export const LINE_ALPHA = 0.85; // a `line` stroke: black at this much ...
+export const LINE_UNITS = 2.6; // ... this many view box units wide
+export const DOTS_OVER = 0.35; // a character more than this much in the dots mask is braille
+export const ON = 0.5; // a quadrant this much covered is on
+export const CLEAN_HI = 0.62; // a quadrant block only where every quadrant is over CLEAN_HI or under CLEAN_LO ...
+export const CLEAN_LO = 0.38; // ... (a clean edge); else braille
+export const TONES: [number, number][] = [
+  [0.82, 1], // █
+  [0.58, 0.78], // ▓
+  [0.35, 0.55], // ▒
+  [-Infinity, 0.32], // ░
+];
+export const CUT_TONE = 0.15; // a full character darker than this is drawn as nothing (a cut: eyes, visors)
+export const DOT_ON = 0.42; // a braille dot is on when its box's mean ink is over this
+export const DOT_R = 0.36; // a dot's radius: this much of the smaller dot pitch
+export const RIM = 0.06; // the rim: a block grown by this much of a cell ...
+export const DOT_RIM = 0.6; // ... a dot by this much of that
 export const RIM_ALPHA = 0.6;
-export const SHADE = "rgba(0, 0, 0, 0.3)";
-export const LINE = "rgba(0, 0, 0, 0.35)";
-export const LINE_UNITS = 1.2; // a `line` stroke's width in view box units
+export const SEAM = 0.4; // device pixels a quadrant is drawn wider and taller, so neighbours join with no seam
+
+/** A character of the mosaic: its column and line in the footprint, and what it draws. */
+export interface Mark {
+  col: number;
+  row: number;
+  /** blocks: upper left, upper right, lower left, lower right, each on or off, at `level` alpha */
+  quads?: boolean[];
+  level: number;
+  /** braille: the 2 x 4 dots, row by row */
+  dots?: boolean[];
+  tone: number; // the shading: the ink scaled by 0.5 + 0.5 x tone
+}
+
+/** A figure's mosaic: the footprint's characters (`cols` x `lines`) and their marks. */
+export interface Mosaic {
+  cols: number;
+  lines: number;
+  marks: Mark[];
+}
 
 const paths = new Map<string, Path2D>(); // a shape's Path2D, by its tag and attributes
 
@@ -53,91 +101,322 @@ export function shapePath(shape: IconShape): Path2D | null {
   return p;
 }
 
-/** Where a figure's view box goes: the footprint's box centre, the units' scale and the fit of the turned box. */
-export function figureBox(at: Place, fig: FigureEntry, tilt: number): { cx: number; cy: number; scale: number } {
+/** The view box's shift down, in raster samples, that puts `baseline` (view box units) of a footprint of `size` cells
+ * of height `h` on the bottom row's baseline (`ascent` device pixels below its top). */
+export function shiftOf(size: number, h: number, ascent: number, baseline: number): number {
+  const target = (size - 1) * h + ascent; // device pixels from the footprint's top
+  const at = (baseline / VIEW) * size * h;
+  return Math.round(((target - at) / (h / DOWN)) * SH);
+}
+
+/** The icon's shapes rasterised over `cols` x `lines` characters, the view box on all of them moved `shift` samples
+ * down: the silhouette S, the ink I and the dots mask M. */
+export function raster(shapes: IconShape[], cols: number, lines: number, shift: number, make: MakeCanvas): { W: number; S: Float32Array; I: Float32Array; M: Float32Array } {
+  const [W, H] = [cols * SW, lines * SH];
+  const cv = make(W, H);
+  const g = cv.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  const parts = shapes.map((s) => [s, shapePath(s)] as const).filter((p): p is [IconShape, Path2D] => p[1] !== null);
+  const place = () => {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.translate(0, shift);
+    g.scale(W / VIEW, H / VIEW);
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    g.lineWidth = LINE_UNITS;
+  };
+  place();
+  for (const [[cls], p] of parts) {
+    if (cls === "line") {
+      g.strokeStyle = `rgba(0, 0, 0, ${LINE_ALPHA})`;
+      g.stroke(p);
+      continue;
+    }
+    g.fillStyle = cls === "body" ? "#fff" : cls === "shade" ? `rgba(0, 0, 0, ${SHADE_ALPHA})` : "#000";
+    g.fill(p);
+  }
+  const d = g.getImageData(0, 0, W, H).data;
+  const [S, I, M] = [new Float32Array(W * H), new Float32Array(W * H), new Float32Array(W * H)];
+  for (let i = 0; i < W * H; i++) {
+    S[i] = d[i * 4 + 3] / 255;
+    I[i] = S[i] * (d[i * 4] / 255);
+  }
+  // the dots mask: the shapes marked `dots` white, the other body and cut shapes black, in order (a body drawn over a
+  // wing hides it); shade and line shapes not marked left out
+  place();
+  for (const [[cls, , , dots], p] of parts) {
+    if (dots) {
+      if (cls === "line") {
+        g.strokeStyle = "#fff";
+        g.stroke(p);
+      } else {
+        g.fillStyle = "#fff";
+        g.fill(p);
+      }
+    } else if (cls === "body" || cls === "cut") {
+      g.fillStyle = "#000";
+      g.fill(p);
+    }
+  }
+  const md = g.getImageData(0, 0, W, H).data;
+  for (let i = 0; i < W * H; i++) M[i] = (md[i * 4 + 3] / 255) * (md[i * 4] / 255);
+  return { W, S, I, M };
+}
+
+type Raster = ReturnType<typeof raster>;
+
+/** The sums of S and I over a box of samples of character (`col`, `row`). */
+function sums(r: Raster, col: number, row: number, x0: number, y0: number, w: number, h: number): { s: number; t: number } {
+  let [s, t] = [0, 0];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const k = (row * SH + y0 + y) * r.W + col * SW + x0 + x;
+      s += r.S[k];
+      t += r.I[k];
+    }
+  return { s, t };
+}
+
+/** Character (`col`, `row`) in braille: a dot on where its box's mean ink is over DOT_ON (null: none on). */
+function braille(r: Raster, col: number, row: number): Mark | null {
+  const dots: boolean[] = [];
+  let [tt, tn] = [0, 0];
+  const [w, h] = [SW / 2, SH / 4];
+  for (let j = 0; j < 4; j++)
+    for (let i = 0; i < 2; i++) {
+      const { s, t } = sums(r, col, row, i * w, j * h, w, h);
+      const on = t / (w * h) > DOT_ON;
+      dots.push(on);
+      if (on) {
+        tt += s > 0 ? t / s : 0;
+        tn++;
+      }
+    }
+  return tn ? { col, row, dots, level: 1, tone: tt / tn } : null;
+}
+
+/** Character (`col`, `row`)'s mark (design: a character's mark; the prototype's SETS[0].mark()), null: nothing. */
+export function markOf(r: Raster, col: number, row: number): Mark | null {
+  let m = 0;
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) m += r.M[(row * SH + y) * r.W + col * SW + x];
+  if (m / (SW * SH) > DOTS_OVER) return braille(r, col, row);
+  const [w, h] = [SW / 2, SH / 2];
+  const q = [0, 1, 2, 3].map((k) => {
+    const { s, t } = sums(r, col, row, (k % 2) * w, (k >> 1) * h, w, h);
+    return { s: s / (w * h), t: s > 0 ? t / s : 0 };
+  });
+  const on = q.map((v) => v.s > ON);
+  if (!on.some(Boolean)) return braille(r, col, row); // thin parts
+  if (!q.every((v) => v.s > CLEAN_HI || v.s < CLEAN_LO)) return braille(r, col, row); // a ragged edge
+  if (on.every(Boolean)) {
+    const t = q.reduce((a, v) => a + v.t, 0) / 4;
+    if (t < CUT_TONE) return null; // a cut
+    const level = TONES.find(([over]) => t > over)![1];
+    return { col, row, quads: [true, true, true, true], level, tone: 1 };
+  }
+  const t = q.filter((_, i) => on[i]).reduce((a, v) => a + v.t, 0) / on.filter(Boolean).length;
+  return { col, row, quads: on, level: 1, tone: t };
+}
+
+const mosaics = new Map<string, Mosaic>();
+const signatures = new WeakMap<IconShape[], string>();
+
+/** The mosaic of `shapes` on a footprint of `size` cells, the view box `shift` samples down (shiftOf()), cached per
+ * icon, size and shift. */
+export function mosaicOf(shapes: IconShape[], size: number, shift: number, make: MakeCanvas): Mosaic {
+  const [cols, lines] = [ACROSS * size, DOWN * size];
+  let sig = signatures.get(shapes);
+  if (sig === undefined) {
+    sig = JSON.stringify(shapes);
+    signatures.set(shapes, sig);
+  }
+  const key = `${size} ${shift} ${sig}`;
+  const had = mosaics.get(key);
+  if (had) return had;
+  const r = raster(shapes, cols, lines, shift, make);
+  const marks: Mark[] = [];
+  for (let row = 0; row < lines; row++)
+    for (let col = 0; col < cols; col++) {
+      const mk = markOf(r, col, row);
+      if (mk) marks.push(mk);
+    }
+  const out = { cols, lines, marks };
+  if (mosaics.size > 256) mosaics.clear();
+  mosaics.set(key, out);
+  return out;
+}
+
+/** `hex` (#rrggbb) scaled by the shading of `tone` (0.5 + 0.5 x tone). */
+export function shaded(hex: string, tone: number): string {
+  const k = 0.5 + 0.5 * Math.min(1, Math.max(0, tone));
+  const n = parseInt(hex.slice(1, 7), 16);
+  if (Number.isNaN(n)) return hex;
+  const ch = (s: number) => Math.round(((n >> s) & 255) * k);
+  return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
+}
+
+/** Draw `marks` with their character boxes from (`x`, `y`), `cw` x `lh` device pixels each: their rim in black,
+ * grown by `rim` pixels (`ink` null), or their ink in `ink` shaded. */
+export function drawMarks(g: CanvasRenderingContext2D, marks: Mark[], x: number, y: number, cw: number, lh: number, ink: string | null, rim: number): void {
+  const dr = Math.min(cw / 2, lh / 4) * DOT_R;
+  for (const m of marks) {
+    const [mx, my] = [x + m.col * cw, y + m.row * lh];
+    g.fillStyle = ink === null ? "#000" : shaded(ink, m.tone);
+    if (m.quads) {
+      if (ink !== null) g.globalAlpha = m.level;
+      m.quads.forEach((on, i) => {
+        if (!on) return;
+        const [qx, qy] = [mx + ((i % 2) * cw) / 2, my + ((i >> 1) * lh) / 2];
+        if (ink === null) g.fillRect(qx - rim, qy - rim, cw / 2 + 2 * rim, lh / 2 + 2 * rim);
+        else g.fillRect(qx, qy, cw / 2 + SEAM, lh / 2 + SEAM);
+      });
+      g.globalAlpha = 1;
+    } else if (m.dots) {
+      g.beginPath();
+      m.dots.forEach((on, k) => {
+        if (!on) return;
+        const [cx, cy] = [mx + (((k % 2) + 0.5) * cw) / 2, my + (((k >> 1) + 0.5) * lh) / 4];
+        const rr = ink === null ? dr + rim * DOT_RIM : dr;
+        g.moveTo(cx + rr, cy);
+        g.arc(cx, cy, rr, 0, 2 * Math.PI);
+      });
+      g.fill();
+    }
+  }
+}
+
+/** A footprint cell's share of a figure: its characters, where the footprint starts, the bottom row's or not. */
+export interface CellPart {
+  marks: Mark[];
+  x: number; // the footprint's left in device pixels
+  y: number; // and its top
+  cw: number; // a mosaic character's width
+  lh: number; // and height
+  colour: string; // the figure's own colour (a cell without the FIGURE flag draws it in this)
+  bottom: boolean; // the cell is on the footprint's bottom row (the underline's)
+}
+
+/** A layer of figures: the image every cell slices (the rims, the lying figures whole) and each cell's parts. */
+export interface FigureLayer {
+  image: HTMLCanvasElement;
+  cells: Map<string, CellPart[]>;
+}
+
+/** The centre a figure turns about: its footprint's, in device pixels. */
+export function figureCentre(at: Place, fig: FigureEntry): { cx: number; cy: number } {
   const [col, row, size] = fig;
-  const [w, h] = [size * at.w, size * at.h];
-  const [c, s] = [Math.abs(Math.cos(tilt)), Math.abs(Math.sin(tilt))];
-  const fit = tilt ? Math.min(1, w / (w * c + h * s), h / (w * s + h * c)) : 1; // drawLabel()'s
-  return { cx: at.ox + col * at.w + w / 2, cy: at.oy + row * at.h + h / 2, scale: ((Math.min(w, h) * BOX) / VIEW) * fit };
+  return { cx: at.ox + col * at.w + (size * at.w) / 2, cy: at.oy + row * at.h + (size * at.h) / 2 };
+}
+
+/** How drawFigures() places the figures: the cells (`at`), a glyph's ascent in device pixels, each icon's baseline. */
+export interface FigurePlace {
+  at: Place;
+  ascent: number;
+  baselines: Record<string, number>;
 }
 
 /**
- * Draw `figures` on `canvas` (cleared first) at `at`, each with its `icons` shapes, turned by `tilts` (key to radians,
- * clockwise), its cuts in `cut`; `scratch` makes the rim's layer. Returns whether anything was drawn.
+ * Lay out `figures` on `canvas` (cleared first), each its `icons` shapes as a mosaic: the rims on the image, the
+ * upright figures' characters per cell, a figure turned by `tilts` (key to radians, clockwise) drawn whole on the
+ * image in `inkAt(col, row)` of its top-left cell (null there: its colour). Returns the layer (null: nothing drawn).
  */
 export function drawFigures(
   canvas: HTMLCanvasElement,
-  at: Place,
+  where: FigurePlace,
   figures: FigureEntry[],
   icons: Record<string, IconShape[]>,
   tilts: Map<string, number>,
-  cut: string,
+  inkAt: (col: number, row: number) => string | null,
   make: MakeCanvas,
-): boolean {
+): FigureLayer | null {
+  const { at, ascent, baselines } = where;
   const g = canvas.getContext("2d")!;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, canvas.width, canvas.height);
-  if (!at.w || !at.h) return false;
+  if (!at.w || !at.h) return null;
+  const cells = new Map<string, CellPart[]>();
   let drawn = false;
-  let scratch: HTMLCanvasElement | null = null;
-  const rim = 2 * RIM * Math.min(at.w, at.h); // device pixels
+  const rim = RIM * at.w;
+  const pad = Math.ceil(2 * rim) + 1;
+  const [cw, lh] = [at.w / ACROSS, at.h / DOWN];
   for (const fig of figures) {
     const shapes = icons[fig[4]];
     if (!shapes?.length) continue;
-    const tilt = tilts.get(fig[3]) ?? 0;
-    const { cx, cy, scale } = figureBox(at, fig, tilt);
-    const place = (ctx: CanvasRenderingContext2D) => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.translate(cx, cy);
-      ctx.rotate(tilt);
-      ctx.scale(scale, scale);
-      ctx.translate(-VIEW / 2, -VIEW / 2);
-    };
-    const parts = shapes.map((s) => [s[0], shapePath(s)] as const).filter((p): p is [ShapeClass, Path2D] => p[1] !== null);
-    const bodies = parts.filter(([cls]) => cls === "body").map(([, p]) => p);
-    // the rim: one layer, so where two body shapes overlap it isn't darker
-    if (!scratch || scratch.width !== canvas.width || scratch.height !== canvas.height) scratch = make(canvas.width, canvas.height);
-    const r = scratch.getContext("2d")!;
-    r.setTransform(1, 0, 0, 1, 0, 0);
-    r.clearRect(0, 0, scratch.width, scratch.height);
-    place(r);
-    r.fillStyle = "#000";
-    r.strokeStyle = "#000";
-    r.lineJoin = "round";
-    r.lineWidth = rim / scale;
-    for (const p of bodies) {
-      r.fill(p);
-      r.stroke(p);
+    const [col, row, size, key, icon, colour] = fig;
+    const tilt = tilts.get(key) ?? 0;
+    const base = Number(baselines[icon] ?? BASELINE);
+    const mo = mosaicOf(shapes, size, shiftOf(size, at.h, ascent, Number.isFinite(base) ? base : BASELINE), make);
+    // the figure on its own canvas, the footprint plus a margin for the rim: the rim one layer, at 60%
+    const [fw, fh] = [Math.ceil(size * at.w) + 2 * pad, Math.ceil(size * at.h) + 2 * pad];
+    const own = make(fw, fh);
+    drawMarks(own.getContext("2d")!, mo.marks, pad, pad, cw, lh, null, rim);
+    const one = make(fw, fh);
+    const u = one.getContext("2d")!;
+    u.globalAlpha = RIM_ALPHA;
+    u.drawImage(own, 0, 0);
+    u.globalAlpha = 1;
+    const [x0, y0] = [at.ox + col * at.w, at.oy + row * at.h];
+    if (tilt) {
+      drawMarks(u, mo.marks, pad, pad, cw, lh, inkAt(col, row) ?? colour, rim);
+      const { cx, cy } = figureCentre(at, fig);
+      g.save();
+      g.beginPath();
+      g.rect(x0, y0, size * at.w, size * at.h);
+      g.clip();
+      g.translate(cx, cy);
+      g.rotate(tilt); // the standing image as it is, turned like a label: no refit
+      g.drawImage(one, -fw / 2, -fh / 2);
+      g.restore();
+    } else {
+      const [ox, oy] = [Math.round(x0) - pad, Math.round(y0) - pad];
+      g.save();
+      g.beginPath();
+      g.rect(x0 - pad, y0 - pad, size * at.w + 2 * pad, size * at.h + pad); // nothing below the footprint
+      g.clip();
+      g.drawImage(one, ox, oy);
+      g.restore();
+      const parts = new Map<string, CellPart>();
+      const partOf = (c: number, r: number) => {
+        const k = `${c},${r}`;
+        let part = parts.get(k);
+        if (!part) {
+          part = { marks: [], x: ox + pad, y: oy + pad, cw, lh, colour, bottom: r === row + size - 1 };
+          parts.set(k, part);
+          const list = cells.get(k) ?? [];
+          list.push(part);
+          cells.set(k, list);
+        }
+        return part;
+      };
+      for (const m of mo.marks) partOf(col + Math.floor(m.col / ACROSS), row + Math.floor(m.row / DOWN)).marks.push(m);
+      for (let i = 0; i < size; i++) partOf(col + i, row + size - 1); // the bottom row carries the underline
     }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = RIM_ALPHA;
-    g.drawImage(scratch, 0, 0);
-    g.globalAlpha = 1;
-    place(g);
-    for (const [cls, p] of parts) {
-      // in the file's order (a cyclops's pupil is a body shape over its eye's cut)
-      if (cls === "body") {
-        g.fillStyle = fig[5];
-        g.fill(p);
-      } else if (cls === "shade") {
-        g.fillStyle = SHADE;
-        g.fill(p);
-      } else if (cls === "line") {
-        g.strokeStyle = LINE;
-        g.lineWidth = LINE_UNITS;
-        g.lineCap = "round";
-        g.lineJoin = "round";
-        g.stroke(p);
-      } else if (cls === "cut") {
-        g.fillStyle = cut;
-        g.fill(p);
-      }
-    }
-    g.setTransform(1, 0, 0, 1, 0, 0);
     drawn = true;
   }
-  return drawn;
+  return drawn ? { image: canvas, cells } : null;
+}
+
+/** Draw a cell's `parts` of the figures in `ink` (null: each figure's colour) clipped to its `box`; `underline` (the
+ * cell's flag on): a glyph's underline, `thick` pixels at `y`, on a bottom-row part's cell. */
+export function paintFigureCell(
+  g: CanvasRenderingContext2D,
+  parts: CellPart[],
+  ink: string | null,
+  box: [number, number, number, number],
+  underline: { y: number; thick: number } | null,
+): void {
+  const [x0, y0, x1, y1] = box;
+  g.save();
+  g.beginPath();
+  g.rect(x0, y0, x1 - x0, y1 - y0);
+  g.clip();
+  for (const p of parts) drawMarks(g, p.marks, p.x, p.y, p.cw, p.lh, ink ?? p.colour, 0);
+  const bottom = parts.find((p) => p.bottom);
+  if (underline && bottom) {
+    g.fillStyle = ink ?? bottom.colour;
+    g.fillRect(x0, underline.y, x1 - x0, underline.thick);
+  }
+  g.restore();
 }
 
 /** The cells of `figures`' footprints ("col,row") whose footprint holds one of `starts` (a path starting under them). */

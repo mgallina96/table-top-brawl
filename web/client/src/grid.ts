@@ -1,5 +1,6 @@
 // The map on a canvas, cell by cell: the grid of cells the server sent, patches applied cell by cell, a glyph cache.
 import { inkHex } from "./colour";
+import { paintFigureCell, type FigureLayer } from "./icons";
 import type { Cell, CellPatch } from "./protocol";
 
 export const CELL_CHARS = 2; // characters per map cell (map_text()); the overview's cells are one
@@ -9,6 +10,7 @@ const UNDERLINE = 4;
 const STRIKE = 8;
 export const FLOOR = 16; // the glyph is bare floor texture: painted under the ground marks (web-ground-layers)
 export const LABEL = 32; // the glyph is a fighter's label or a body: a lying one turns; the mover's is over the paths
+export const FIGURE = 64; // a blank cell of a figure's footprint in its label's look: the figure is drawn in its ink
 const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE; // the flags a glyph's bitmap depends on
 
 // The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
@@ -161,8 +163,8 @@ export interface GroundImages {
   under: CanvasImageSource; // the marks, between the floor glyphs and the others
   over: CanvasImageSource | null; // the glow, the sparks and the sheen, added over everything
   paths?: CanvasImageSource | null; // the move previews' lines (paths.ts, web-path-lines), laid over all of it
-  fallen?: CanvasImageSource | null; // the bodies drawn as their icon (icons.ts, creature-icons), under the glyphs
-  figures?: CanvasImageSource | null; // the living drawn as their icon, over the glyphs and under the paths
+  fallen?: FigureLayer | null; // the bodies drawn as their icon (icons.ts, glyph-icons), under the glyphs
+  figures?: FigureLayer | null; // the living drawn as their icon, over the glyphs and under the paths
 }
 
 /** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
@@ -171,7 +173,9 @@ export interface GroundImages {
  * bodies' figures (creature-icons); any other glyph; its slice of the living figures; its slice of the marks' light;
  * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
  * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
- * else). Without `ground`, its background then its glyph. A LABEL cell in `tilts`
+ * else). A figure's pass is its layer's slice (the rims, a lying figure) then the cell's own mosaic characters, in the
+ * cell's ink on a FIGURE cell (glyph-icons: its label's look), else in the figure's colour; a FIGURE cell draws no
+ * glyph, and its underline only on a figure's bottom row. Without `ground`, its background then its glyph. A LABEL cell in `tilts`
  * (web-lying-labels: "col,row" to an angle in radians, clockwise) has its label turned about the cell's centre and
  * scaled to fit inside the cell. */
 export class MapCanvas {
@@ -261,18 +265,42 @@ export class MapCanvas {
     const slice = (img: CanvasImageSource) => this.ctx.drawImage(img, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
     if (flags & FLOOR) this.drawGlyph(x, x0, y0, x1, y1, cell);
     slice(ground.under);
-    if (ground.fallen) slice(ground.fallen);
     const at = `${x},${y}`;
+    const figure = (flags & FIGURE) !== 0;
+    const standing = ground.figures?.cells.get(at);
+    if (ground.fallen) {
+      slice(ground.fallen.image);
+      const parts = ground.fallen.cells.get(at);
+      // a body under a living figure's cell keeps its own colour: that cell's look is the living one's
+      if (parts) this.paintFigure(parts, figure && !standing ? cell : null, x0, y0, x1, y1);
+    }
     const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
-    if (!(flags & FLOOR)) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
-    if (ground.figures) slice(ground.figures);
+    if (!(flags & FLOOR) && !figure) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
+    if (ground.figures) {
+      slice(ground.figures.image);
+      if (standing) this.paintFigure(standing, figure ? cell : null, x0, y0, x1, y1);
+    }
     if (ground.over) {
       this.ctx.globalCompositeOperation = "lighter";
       slice(ground.over);
       this.ctx.globalCompositeOperation = "source-over";
     }
     if (!under && ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
+  }
+
+  /** A cell's `parts` of the figures in `cell`'s ink (null: each figure's colour), with its underline if it has one. */
+  private paintFigure(parts: Parameters<typeof paintFigureCell>[1], cell: Cell | null, x0: number, y0: number, x1: number, y1: number): void {
+    const m = this.m!;
+    const ink = cell ? inkHex(cell[1], cell[2]) : null;
+    const thick = Math.max(1, Math.round(m.dpr));
+    const underline = cell && cell[3] & UNDERLINE ? { y: Math.round(y0 + (m.ascent + 1) * m.dpr), thick } : null;
+    paintFigureCell(this.ctx, parts, ink, [x0, y0, x1, y1], underline);
+  }
+
+  /** The device pixels from a line's top to its baseline (a figure stands on the bottom row's: icons.ts). */
+  get ascent(): number {
+    return this.m ? this.m.ascent * this.m.dpr : 0;
   }
 
   /** drawGlyph() turned by `tilt` radians about the box's centre, scaled so the turned box fits in it (0: as it is). */

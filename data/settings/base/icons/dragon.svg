@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <path class="body" d="M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z"/>
-  <path class="shade" d="M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-baseline="90">
+  <path class="body dots" d="M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z"/>
+  <path class="shade dots" d="M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z"/>
   <path class="body" d="M56 70 L58 80 L54 89 L63 89 L62 80 L63 70 Z M44 70 L44 80 L40 89 L49 89 L48 80 L51 70 Z"/>
   <path class="shade" d="M56 70 L58 80 L54 89 L63 89 L62 80 L63 70 Z M44 70 L44 80 L40 89 L49 89 L48 80 L51 70 Z"/>
-  <path class="body" d="M47 45 L40 14 L16 2 Q20 12 7 14 Q16 22 2 28 Q16 34 4 43 Q24 42 43 53 Z"/>
-  <path class="line" d="M40 14 L7 14 M40 14 L2 28 M41 16 L4 43"/>
+  <path class="body dots" d="M47 45 L40 14 L16 2 Q20 12 7 14 Q16 22 2 28 Q16 34 4 43 Q24 42 43 53 Z"/>
+  <path class="line dots" d="M40 14 L7 14 M40 14 L2 28 M41 16 L4 43"/>
   <path class="body" d="M33 66 C21 70 13 78 9 88 L2 86 L6 96 L13 92 C19 82 27 77 37 72 Z"/>
   <path class="body" d="M29 60 C29 48 48 42 62 46 C72 49 77 58 72 68 C64 76 40 77 31 70 Z"/>
   <path class="body" d="M64 50 C67 40 72 34 76 29 L84 34 C80 38 76 46 74 58 Z"/>

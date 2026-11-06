@@ -206,9 +206,11 @@ over (after the blow lands); when they get back up, it turns upright again. Big 
 first cell.
 
 A fighter whose sheet names an `icon` (the shipped dragon, drake, cyclops and siege mech) is drawn there as that
-picture over their whole footprint instead of a label and `▒` blocks: in their side's colour, faded as they get hurt,
-greyed when they're down or dead, with a dark outline. The fighter whose turn it is has their cells tinted with their
-colour. They walk with the turn's motion, and lie down and get up as the labels do: the whole picture turns on its
+picture over their whole footprint instead of a label and `▒` blocks, made of block and braille characters and
+standing on the bottom row's baseline like a letter ([Settings](settings.md#icons)). It looks as their label would:
+in their side's colour, faded as they get hurt, dimmed when they're down, grey when dead, underlined when the computer
+plays them; on their turn the whole footprint is reversed, and a hit's flash or a bleeding fighter's background
+covers all of it. They walk with the turn's motion, and lie down and get up as the labels do: the whole picture turns on its
 side. A fighter standing on a dead one's picture is drawn over it.
 
 ![Blood, scorch and fog after a short fight](images/ground-marks.svg)

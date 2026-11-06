@@ -53,7 +53,8 @@ def ground_layers(
     previews ((kind, engine cells), draw.Previews.paths()), each sent whole even where it leaves the window (the client
     clips it, and a line leaving the window still points the right way; web-path-lines); `look`: (sides, colors,
     palette), map_text()'s, for the `figures` (creature-icons: the fighters with an icon, figures_of(), and per frame
-    of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons`.
+    of `anim` as `figure_frames`; None: none, as map_text() without `floor_flag` draws them) and their `icons` and
+    `baselines` (glyph-icons: each icon's baseline in view box units, icons.baseline()).
     """
     win_x, win_y, cols, rows = (
         (window.x0, window.y0, window.cols, window.rows) if window is not None else (0, 0, grid["w"], grid["h"])
@@ -115,7 +116,8 @@ def ground_layers(
     return {
         "figures": figures,
         "figure_frames": frames,
-        "icons": {n: tuple((cls, tag, dict(attrs)) for cls, tag, attrs in IC.load(n)) for n in names},
+        "icons": {n: tuple((cls, tag, dict(attrs), dots) for cls, tag, attrs, dots in IC.load(n)) for n in names},
+        "baselines": {n: IC.baseline(n) for n in names},
         "effects": fire_effects(anim, (dx0, dy0), near),
         "ground": tuple(ground),
         "raised": raised,

@@ -2,10 +2,14 @@
 
 A sheet or creature template's `icon` names one; the web client draws it over the fighter's footprint in a `layers`
 session (`fights.present.map.layers.ground_layers()`). Only the root `svg` (`viewBox="0 0 100 100"`), `g` without
-attributes, and `path` / `circle` / `ellipse` / `rect` shapes with exactly one class of SHAPE_CLASSES are read: the
-fill and stroke come from the class, never from the file, and no markup ever reaches the client (only the shapes'
+attributes, and `path` / `circle` / `ellipse` / `rect` shapes with exactly one class of SHAPE_CLASSES, optionally
+followed by DOTS (glyph-icons: the browser draws what the shape covers in braille dots), are read: the fill and stroke
+come from the class, never from the file, and no markup ever reaches the client (only the shapes'
 numbers and path data). The file is parsed by the standard library's XML parser after refusing a DOCTYPE (so no
 entity is ever expanded and nothing external is fetched).
+
+The root may carry BASELINE_ATTR (glyph-icons): the icon's own baseline in view box units, 0 to 100 (where its feet
+are; DEFAULT_BASELINE when absent), which the browser puts on the bottom row's baseline (baseline()).
 
 Display only, engine side (no Textual): `balance` lints a sheet's icon with it.
 """
@@ -21,7 +25,9 @@ from fights.engine import paths
 ICONS_PATH = paths.ICONS  # settings.activate() points it at the active setting's layers
 SUFFIX = ".svg"
 VIEW_BOX = "0 0 100 100"
+VIEW_SIZE = 100  # the view box's side
 SHAPE_CLASSES = ("body", "shade", "line", "cut")  # silhouette, darker inside, panel lines, holes in the floor
+DOTS = "dots"  # the optional second class token: the shape is drawn in braille dots (glyph-icons)
 SHAPES = {  # a shape's tag -> its required and optional attributes (besides `class`)
     "path": (("d",), ()),
     "circle": (("cx", "cy", "r"), ()),
@@ -31,9 +37,11 @@ SHAPES = {  # a shape's tag -> its required and optional attributes (besides `cl
 SVG_NS = "{http://www.w3.org/2000/svg}"
 PATH_DATA = re.compile(r"[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*")  # what a path's `d` may hold: commands and numbers
 NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?")
-_CACHE: dict[tuple[str, int], tuple] = {}  # (file, mtime) -> its shapes
+BASELINE_ATTR = "data-baseline"  # the root's optional attribute: the icon's baseline (glyph-icons)
+DEFAULT_BASELINE = 100.0  # an icon's baseline when its root names none: the view box's bottom
+_CACHE: dict[tuple[str, int], tuple] = {}  # (file, mtime) -> (its shapes, its baseline)
 
-Shape = tuple[str, str, dict]  # (class, tag, attributes: `d` a string, the rest numbers)
+Shape = tuple[str, str, dict, bool]  # (class, tag, attributes: `d` a string, the rest numbers; drawn in dots)
 
 
 class IconError(ValueError):
@@ -71,7 +79,7 @@ def names() -> list[str]:
 
 
 def load(name: str) -> tuple[Shape, ...]:
-    """Icon `name`'s shapes, in document order: `(class, tag, attrs)` (see the module). IconError: none or invalid."""
+    """Icon `name`'s shapes, in document order: `(class, tag, attrs, dots)` (the module). IconError: none or invalid."""
     path = find(name)
     if path is None:
         msg = f"no icon {name!r} (icons/{name}{SUFFIX} along the setting's chain)"
@@ -79,8 +87,21 @@ def load(name: str) -> tuple[Shape, ...]:
     return read(path)
 
 
+def baseline(name: str) -> float:
+    """Icon `name`'s baseline in view box units (BASELINE_ATTR, DEFAULT_BASELINE without it). IconError: as load()."""
+    path = find(name)
+    if path is None:
+        load(name)  # raises the not-found error
+    return _read(path)[1]
+
+
 def read(path: str | Path) -> tuple[Shape, ...]:
     """The shapes of the icon file at `path` (cached while the file is unchanged). IconError: invalid."""
+    return _read(path)[0]
+
+
+def _read(path: str | Path) -> tuple[tuple[Shape, ...], float]:
+    """The shapes and the baseline of the icon file at `path`, cached while the file is unchanged."""
     path = Path(path)
     try:
         key = (str(path.resolve()), path.stat().st_mtime_ns)
@@ -88,7 +109,7 @@ def read(path: str | Path) -> tuple[Shape, ...]:
         msg = f"{path}: can't read the icon ({e})"
         raise IconError(msg) from e
     if key not in _CACHE:
-        _CACHE[key] = parse(path.read_bytes(), str(path))
+        _CACHE[key] = parse_icon(path.read_bytes(), str(path))
     return _CACHE[key]
 
 
@@ -103,6 +124,11 @@ def error(name: str) -> str | None:
 
 def parse(data: bytes | str, where: str = "icon") -> tuple[Shape, ...]:
     """An icon file's content as shapes; `where` names it in the errors."""
+    return parse_icon(data, where)[0]
+
+
+def parse_icon(data: bytes | str, where: str = "icon") -> tuple[tuple[Shape, ...], float]:
+    """An icon file's content as (shapes, baseline); `where` names it in the errors."""
     text = data.decode("utf-8", errors="replace") if isinstance(data, bytes) else data
     if re.search(r"<!(DOCTYPE|ENTITY)", text, re.IGNORECASE):
         msg = f"{where}: a DOCTYPE or an entity is not allowed"
@@ -115,16 +141,24 @@ def parse(data: bytes | str, where: str = "icon") -> tuple[Shape, ...]:
     if _tag(root) != "svg":
         msg = f"{where}: the root is <{_tag(root)}>, not <svg>"
         raise IconError(msg)
-    extra = set(root.attrib) - {"viewBox"}
+    extra = set(root.attrib) - {"viewBox", BASELINE_ATTR}
     if extra:
-        msg = f"{where}: <svg> has {_names(extra)} (only viewBox)"
+        msg = f"{where}: <svg> has {_names(extra)} (only viewBox and {BASELINE_ATTR})"
         raise IconError(msg)
     if " ".join(root.attrib.get("viewBox", "").split()) != VIEW_BOX:
         msg = f'{where}: <svg> needs viewBox="{VIEW_BOX}"'
         raise IconError(msg)
+    base = root.attrib.get(BASELINE_ATTR)
+    if base is None:
+        line = DEFAULT_BASELINE
+    elif NUMBER.fullmatch(base.strip()) and 0 <= float(base) <= VIEW_SIZE:
+        line = float(base)
+    else:
+        msg = f"{where}: <svg> {BASELINE_ATTR}={base!r} is not a number from 0 to {VIEW_SIZE}"
+        raise IconError(msg)
     out: list[Shape] = []
     _children(root, where, out)
-    return tuple(out)
+    return tuple(out), line
 
 
 def _tag(el: ET.Element) -> str:
@@ -163,15 +197,15 @@ def _children(parent: ET.Element, where: str, out: list[Shape]) -> None:
 
 
 def _shape(el: ET.Element, tag: str, where: str) -> Shape:
-    """One shape element as (class, tag, attrs), checked."""
+    """One shape element as (class, tag, attrs, dots), checked."""
     if len(el) or (el.text or "").strip():
         msg = f"{where}: <{tag}> holds something"
         raise IconError(msg)
     need, may = SHAPES[tag]
     attrs = dict(el.attrib)
     cls = attrs.pop("class", "").split()
-    if len(cls) != 1 or cls[0] not in SHAPE_CLASSES:
-        msg = f"{where}: <{tag}> needs exactly one class of {', '.join(SHAPE_CLASSES)}"
+    if not cls or cls[0] not in SHAPE_CLASSES or cls[1:] not in ([], [DOTS]):
+        msg = f"{where}: <{tag}> needs exactly one class of {', '.join(SHAPE_CLASSES)}, optionally then {DOTS}"
         raise IconError(msg)
     if "transform" in attrs:
         msg = f"{where}: <{tag}> has a transform"
@@ -194,4 +228,4 @@ def _shape(el: ET.Element, tag: str, where: str) -> Shape:
         else:
             msg = f"{where}: <{tag}> {a}={v!r} is not a number"
             raise IconError(msg)
-    return (cls[0], tag, out)
+    return (cls[0], tag, out, cls[1:] == [DOTS])

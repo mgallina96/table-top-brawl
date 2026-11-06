@@ -248,9 +248,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   of the line. Sizes are in a cell's smaller side, so the dots and the ring stay round on a cell that isn't square.
   A node with paths and no marks still gets `canvas.ground` (an empty under-image): the layered passes look the same
   as the plain ones then.
-- **Figures (creature-icons).** A fighter whose sheet names a valid icon (`draw.has_figure()`) is, in a `layers`
-  session, no content in `map_text(floor_flag=True)` (their cells show what lies under them, keep markers and
-  selection, get no LABEL flag; the actor's are tinted by `FIGURE_TINT`) and a `figures` entry from
+- **Figures (creature-icons, glyph-icons).** A fighter whose sheet names a valid icon (`draw.has_figure()`) is, in a
+  `layers` session, blank cells in their label's look in `map_text(floor_flag=True)` (the label's style plus the
+  label cell's flash, marker and selection spread to the whole footprint by `_feet()` and `_spread_flash()`; FIGURE
+  flag, no LABEL flag) and a `figures` entry from
   `layers.figures_of()`: `[col, row, size, key, icon, colour]`, the bodies first. `floor_flag` is what switches it
   on, so every `map_text(floor_flag=)` caller must pass `ground_layers(look=)` too, or the fighter vanishes.
   `icons` carries the shapes (`fights.engine.icons.load()`: a restricted SVG read with ElementTree after refusing a
@@ -262,7 +263,15 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   path starts in). A figure turns by its key's angle (lying.ts, by key); its key is left out of the label tilts
   (`angles(now, skip)`), so a fighter standing on a dead figure's corner cell isn't turned. A dead figure stays in
   `lying` even when someone stands on its cell (`lying_cells(figured=)`). Shapes are drawn in the file's order
-  (the cyclops's pupil is a `body` over a `cut`), after the rim, which is one scratch layer laid at 60%.
+  (the cyclops's pupil is a `body` over a `cut`) into a raster the mosaic is read from.
+- **The mosaic (glyph-icons).** Why the ink is per cell: the server already resolves `reverse`, flashes and markers
+  into each cell's fg/bg, so the client draws each cell's own mosaic characters in that cell's ink in
+  MapCanvas.drawCell() (icons.ts, paintFigureCell()), and every label effect comes free; only the rim (colour-blind) and a
+  lying figure (one ink: the top-left cell's) are an image the cells slice. A body uses a FIGURE cell's ink only when
+  no living figure covers that cell. mosaicOf() caches the marks per icon (its shapes' JSON), size and shift (the
+  shift depends on the ascent, so a zoom or a font change makes a new entry; the cache is cleared past 256). The
+  raster is shifted, not the character grid: the characters stay on the cells, so a cell owns its characters
+  exactly. The tests read a FIGURE cell's ink through inkHex(), which may lift a dark red on a dark floor.
 
 ## The host
 
