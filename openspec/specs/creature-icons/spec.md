@@ -24,14 +24,34 @@ a creature's SHALL go onto every sheet spawned from it (`resolve.creature_sheet(
 An icon SHALL be the file `icons/<name>.svg` of the first setting along the chain that has it. `icons.load(name)`
 SHALL read it as the root `svg` with `viewBox="0 0 100 100"` and, in document order and through any `g` without a
 transform, `path` (`d`), `circle` (`cx`, `cy`, `r`), `ellipse` (`cx`, `cy`, `rx`, `ry`) and `rect` (`x`, `y`,
-`width`, `height`, optional `rx`) elements, each with exactly one class of `body`, `shade`, `line`, `cut`; and
-return them as `(class, tag, attrs)`. Any other element or attribute, a transform, a style or a script, or a missing
-or unknown class SHALL be an error naming the file and the element.
+`width`, `height`, optional `rx`) elements, each with a class of exactly one of `body`, `shade`, `line`, `cut`,
+optionally followed by `dots` (`class="body dots"`: the browser draws what the shape covers in braille dots); and
+return them as `(class, tag, attrs, dots)`, `dots` a bool. The root MAY carry `data-baseline`, the icon's baseline in
+view box units (where its feet are), a number from 0 to 100, 100 when absent, which `icons.baseline(name)` SHALL
+return. Any other element or attribute, a transform, a style or a script, a missing, unknown or extra class token, or
+a `data-baseline` that isn't a number from 0 to 100 SHALL be an error naming the file (and the element).
 
 #### Scenario: A valid icon
 
 - **WHEN** a fixture icon holds a `body` circle and a `cut` rect
-- **THEN** `icons.load()` returns `(("body", "circle", {cx, cy, r}), ("cut", "rect", {x, y, width, height}))`
+- **THEN** `icons.load()` returns `(("body", "circle", {cx, cy, r}, False), ("cut", "rect", {x, y, width, height},
+  False))`
+
+#### Scenario: A shape in dots
+
+- **WHEN** a fixture icon holds a `path` with `class="body dots"`
+- **THEN** `icons.load()` returns it as `("body", "path", {d}, True)`
+
+#### Scenario: An icon's baseline
+
+- **WHEN** a fixture icon's root has `data-baseline="90"`, another's none, and a third's `data-baseline="120"`
+- **THEN** `icons.baseline()` returns 90 and 100 for the first two, and loading the third raises an error naming the
+  file
+
+#### Scenario: A bad class token
+
+- **WHEN** an icon file holds a `path` with `class="body wings"`
+- **THEN** `icons.load()` raises an error naming the file and `path`
 
 #### Scenario: A script in an icon
 
@@ -45,11 +65,19 @@ or unknown class SHALL be an error naming the file and the element.
 
 ### Requirement: The shipped icons
 
-The base setting SHALL ship `dragon`, `drake`, `cyclops` and `siege_mech` (the prototype's designs), and its Dragon,
-Drake, Cyclops and Siege mech templates SHALL name them. Every shipped icon SHALL load.
+The base setting SHALL ship `dragon`, `drake`, `cyclops` and `siege_mech`, and its Dragon, Drake, Cyclops and Siege
+mech templates SHALL name them. The dragon's two wings (their `body`, `shade` and `line` shapes), the cyclops's club
+and the siege mech's missile pod SHALL be marked `dots`. Their baselines SHALL be the bottoms of their standing feet:
+dragon 90, siege_mech 90, drake 85, cyclops 93. Every shipped icon SHALL load.
 
 #### Scenario: Shipped icons load
 
 - **WHEN** `test_shipped_data.py` loads every icon of every setting
 - **THEN** each loads, and each shipped template's `icon` is found
+
+#### Scenario: The dragon's wings in dots
+
+- **WHEN** the base `dragon` icon is loaded
+- **THEN** exactly four of its shapes have `dots` true, and the cyclops's and the siege mech's have one each; the four
+  icons' baselines are 90, 90, 85 and 93
 
