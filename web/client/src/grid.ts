@@ -293,8 +293,8 @@ export class MapCanvas {
   private paintFigure(parts: Parameters<typeof paintFigureCell>[1], cell: Cell | null, x0: number, y0: number, x1: number, y1: number): void {
     const m = this.m!;
     const ink = cell ? inkHex(cell[1], cell[2]) : null;
-    const thick = Math.max(1, Math.round(m.dpr));
-    const underline = cell && cell[3] & UNDERLINE ? { y: Math.round(y0 + (m.ascent + 1) * m.dpr), thick } : null;
+    // where and as thick as glyph() draws a glyph's underline (one CSS pixel, not rounded to device pixels)
+    const underline = cell && cell[3] & UNDERLINE ? { y: y0 + (m.ascent + 1) * m.dpr, thick: m.dpr } : null;
     paintFigureCell(this.ctx, parts, ink, [x0, y0, x1, y1], underline);
   }
 

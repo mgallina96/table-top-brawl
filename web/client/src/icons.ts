@@ -51,7 +51,6 @@ export const DOT_R = 0.36; // a dot's radius: this much of the smaller dot pitch
 export const RIM = 0.06; // the rim: a block grown by this much of a cell ...
 export const DOT_RIM = 0.6; // ... a dot by this much of that
 export const RIM_ALPHA = 0.6;
-export const SEAM = 0.4; // device pixels a quadrant is drawn wider and taller, so neighbours join with no seam
 
 /** A character of the mosaic: its column and line in the footprint, and what it draws. */
 export interface Mark {
@@ -268,7 +267,11 @@ export function drawMarks(g: CanvasRenderingContext2D, marks: Mark[], x: number,
         if (!on) return;
         const [qx, qy] = [mx + ((i % 2) * cw) / 2, my + ((i >> 1) * lh) / 2];
         if (ink === null) g.fillRect(qx - rim, qy - rim, cw / 2 + 2 * rim, lh / 2 + 2 * rim);
-        else g.fillRect(qx, qy, cw / 2 + SEAM, lh / 2 + SEAM);
+        else {
+          // on whole device pixels: neighbours share their edge exactly, with no anti-aliased seam or overlap
+          const [x0, y0] = [Math.round(qx), Math.round(qy)];
+          g.fillRect(x0, y0, Math.round(qx + cw / 2) - x0, Math.round(qy + lh / 2) - y0);
+        }
       });
       g.globalAlpha = 1;
     } else if (m.dots) {
