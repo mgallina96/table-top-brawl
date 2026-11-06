@@ -327,27 +327,34 @@ class Serializer:
                 out["keys"] = [[KY.key_display(b), b.description, b.keys[0]] for b in rows]
                 out["palette"] = 1 if self.program.PALETTE else 0
             case K.Map():
-                out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
-                if c.zoom != 1:
-                    out["zoom"] = c.zoom  # the client draws the cells that many times bigger
-                if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw
-                    out |= {
-                        "ground": [list(m) for m in c.ground],
-                        "raised": [list(x) for x in c.raised],
-                        "living": [list(x) for x in c.living],
-                        "lying": [list(x) for x in c.lying],
-                        "fog": dict(c.fog) if c.fog else None,
-                        "mark_style": dict(c.mark_style or {}),
-                        "paths": [{"kind": k, "cells": [list(x) for x in cells]} for k, cells in c.paths],
-                        "figures": [list(f) for f in c.figures],  # creature-icons
-                        "icons": {
-                            n: [[cls, tag, dict(a), bool(d)] for cls, tag, a, d in s]
-                            for n, s in (c.icons or {}).items()
-                        },
-                        "baselines": {n: float(b) for n, b in (c.baselines or {}).items()},  # glyph-icons
-                    }
+                self.map_fields(c, out)
             case K.MapCells():
                 out |= {"cells": c.cells, "cw": SP.CELL, "offset": list(c.offset)}
+
+    def map_fields(self, c: K.Map, out: dict) -> None:
+        """A map: its cells, their width and offset, its zoom (fixed or not), its guides, its ground layers."""
+        out |= {"cells": map_cells(c.text, c.cell_width), "cw": c.cell_width, "offset": list(c.offset)}
+        if c.zoom != 1:
+            out["zoom"] = c.zoom  # the client draws the cells that many times bigger
+        if c.fixed_zoom:
+            out["fixed_zoom"] = True  # icon-preview: the wheel leaves the zoom alone
+        if c.guides:
+            out["guides"] = True  # icon-preview: the grid and the baselines over the map
+        if c.ground is not None:  # web-ground-layers: the marks and the fog, for the client to draw
+            out |= {
+                "ground": [list(m) for m in c.ground],
+                "raised": [list(x) for x in c.raised],
+                "living": [list(x) for x in c.living],
+                "lying": [list(x) for x in c.lying],
+                "fog": dict(c.fog) if c.fog else None,
+                "mark_style": dict(c.mark_style or {}),
+                "paths": [{"kind": k, "cells": [list(x) for x in cells]} for k, cells in c.paths],
+                "figures": [list(f) for f in c.figures],  # creature-icons
+                "icons": {
+                    n: [[cls, tag, dict(a), bool(d)] for cls, tag, a, d in s] for n, s in (c.icons or {}).items()
+                },
+                "baselines": {n: float(b) for n, b in (c.baselines or {}).items()},  # glyph-icons
+            }
 
     def field(self, c: K.Input, out: dict) -> None:
         """A text field: its value and version, placeholder, type, limits, suggestions, validity and selection."""

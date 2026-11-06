@@ -11,16 +11,23 @@ entity is ever expanded and nothing external is fetched).
 The root may carry BASELINE_ATTR (glyph-icons): the icon's own baseline in view box units, 0 to 100 (where its feet
 are; DEFAULT_BASELINE when absent), which the browser puts on the bottom row's baseline (baseline()).
 
-Display only, engine side (no Textual): `balance` lints a sheet's icon with it.
+Display only, engine side (no Textual): `balance` lints a sheet's icon with it. While `lent()` is open, the icons it
+lends stand for the setting's files of those names (icon-preview: the last good read of a file being edited).
 """
 
 from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fights.engine import paths
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
 
 ICONS_PATH = paths.ICONS  # settings.activate() points it at the active setting's layers
 SUFFIX = ".svg"
@@ -42,6 +49,9 @@ DEFAULT_BASELINE = 100.0  # an icon's baseline when its root names none: the vie
 _CACHE: dict[tuple[str, int], tuple] = {}  # (file, mtime) -> (its shapes, its baseline)
 
 Shape = tuple[str, str, dict, bool]  # (class, tag, attributes: `d` a string, the rest numbers; drawn in dots)
+_LENT: ContextVar[Mapping[str, tuple] | None] = ContextVar(
+    "icons_lent", default=None
+)  # lent(): name -> (shapes, baseline)
 
 
 class IconError(ValueError):
@@ -78,8 +88,24 @@ def names() -> list[str]:
     return sorted(seen)
 
 
+@contextmanager
+def lent(icons: Mapping[str, tuple[tuple[Shape, ...], float]]) -> Iterator[None]:
+    """While open, `icons` ({name: (shapes, baseline)}) stand for the setting's files of those names.
+
+    load(), baseline() and error() answer from them (icon-preview: a file being edited, its last good read kept
+    while a save is broken, or an SVG outside any setting).
+    """
+    token = _LENT.set({**(_LENT.get() or {}), **icons})
+    try:
+        yield
+    finally:
+        _LENT.reset(token)
+
+
 def load(name: str) -> tuple[Shape, ...]:
     """Icon `name`'s shapes, in document order: `(class, tag, attrs, dots)` (the module). IconError: none or invalid."""
+    if (got := (_LENT.get() or {}).get(name)) is not None:
+        return got[0]
     path = find(name)
     if path is None:
         msg = f"no icon {name!r} (icons/{name}{SUFFIX} along the setting's chain)"
@@ -89,6 +115,8 @@ def load(name: str) -> tuple[Shape, ...]:
 
 def baseline(name: str) -> float:
     """Icon `name`'s baseline in view box units (BASELINE_ATTR, DEFAULT_BASELINE without it). IconError: as load()."""
+    if (got := (_LENT.get() or {}).get(name)) is not None:
+        return got[1]
     path = find(name)
     if path is None:
         load(name)  # raises the not-found error
