@@ -146,7 +146,7 @@ OBJECT_GLYPH = "∘ "  # an object lying on a cell (no fighter there): the ascii
 OBJECT_COLOR = "#c9a14a"
 DEAD_STYLE = "dim strike #9e9e9e"  # a body where it fell (grey whatever the side) and its legend sample
 DEAD_COLOR = "#9e9e9e"  # DEAD_STYLE's grey (a body's figure, creature-icons)
-FIGURE_TINT = 0.25  # the actor's footprint under their figure: their colour this much over the cell (creature-icons)
+FIGURE_BODY_STYLE = "dim #9e9e9e"  # a body drawn as its icon: its footprint's look (DEAD_STYLE's grey, glyph-icons)
 FIGURE_DIM = 0.66  # a figure of a fighter down: this much of the way from BASE_BG to their colour (`dim`'s share)
 
 
@@ -369,9 +369,11 @@ def map_text(
     web client turns a lying one and draws the paths under it); a cell showing its tile's own floor glyph with no
     content gets FLOOR_META in its
     style, which the web host sends as the cell's FLOOR flag; and a fighter with an icon (has_figure(); creature-icons)
-    is drawn as no content on their footprint, since the client draws their figure there: their cells show what lies
-    under them (the floor, a body, the marks), keep their background (a marker, the selection, a flash) and get no
-    LABEL_META, and the actor's are tinted with their figure's colour by FIGURE_TINT. Their body is left out too.
+    is drawn as blank cells on their whole footprint in their label's look (glyph-icons: the client draws their
+    figure there in each cell's ink): the label's style (reversed for the actor, underlined when the AI plays them,
+    faded, dimmed) and the label cell's background effects spread to the footprint (a marker, a flash on any of its
+    cells, the selection of any of its cells), with FIGURE_META and no LABEL_META. A body with an icon is left out of
+    the bodies: its footprint's cells with nothing else on them are blank in FIGURE_BODY_STYLE, with FIGURE_META.
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
@@ -385,13 +387,10 @@ def map_text(
     parts = {x for x, c in at.items() if R.foot(c) > 1 and x != _top_of(c, frame)}  # drawn as a block, no label
     lying = _lying(objects)
     figured = frozenset(R.fid(c) for c in chars if has_figure(c)) if floor_flag else frozenset()
-    dead_at = {
-        cell: d
-        for cell, d in bodies(grid, [c for c in chars if R.fid(c) not in moved]).items()
-        if R.fid(d) not in figured
-    }
+    dead = bodies(grid, [c for c in chars if R.fid(c) not in moved])
+    dead_at = {cell: d for cell, d in dead.items() if R.fid(d) not in figured}
     flying = frame.glyphs if frame is not None else {}
-    flash = frame.flash if frame is not None else {}
+    feet, fallen, flash = _figure_cells(at, dead, figured, frame)
     lights = {} if author else light_map(grid, ts)
     lit = R.lit_cells(grid) if grid.get("dark") and not author else grid["cells"]  # a dark map: the rest is dimmer
     marks = marks or {}
@@ -434,6 +433,9 @@ def map_text(
         floors=set() if floor_flag else None,
         labels=set() if floor_flag else None,
         figures=figured,
+        feet=feet,
+        fallen=fallen,
+        figure_cells=set() if floor_flag else None,
     )
     for y in ys:
         if y != ys.start:
@@ -448,6 +450,8 @@ def map_text(
                 style = floor_style(style)
             elif ctx.labels is not None and cell in ctx.labels and cell not in over:
                 style = label_style(style)
+            elif ctx.figure_cells is not None and cell in ctx.figure_cells and cell not in over:
+                style = figure_style(style)
             out.append(text, style=style)
     return out
 
@@ -468,6 +472,50 @@ def label_style(style: str | Style) -> Style:
     """`style` with LABEL_META set (map_text(floor_flag=)'s cells holding a fighter's label or a body's)."""
     base = Style.parse(style) if isinstance(style, str) else style
     return base + Style(meta={LABEL_META: 1})
+
+
+FIGURE_META = "figure"  # the style meta key of a cell of a figure's footprint (map_text(floor_flag=), glyph-icons)
+
+
+def figure_style(style: str | Style) -> Style:
+    """`style` with FIGURE_META set (map_text(floor_flag=)'s blank cells of a figure's footprint, in its look)."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={FIGURE_META: 1})
+
+
+def _feet(at: Mapping, figured: Collection[str], frame: Frame | None) -> dict[str, tuple]:
+    """{id: footprint cells} of the figured fighters in `at` (map_text()'s), their label's cell first."""
+    feet: dict[str, list] = {}
+    tops: dict[str, tuple | None] = {}
+    for x, c in at.items():
+        f = R.fid(c)
+        if f in figured:
+            feet.setdefault(f, []).append(x)
+            tops.setdefault(f, _top_of(c, frame))
+    return {f: tuple(sorted(cells, key=lambda x, t=tops[f]: (x != t, x[1], x[0]))) for f, cells in feet.items()}
+
+
+def _figure_cells(at: Mapping, dead: Mapping, figured: Collection[str], frame: Frame | None) -> tuple[dict, dict, dict]:
+    """map_text()'s figures' cells: (_feet(), {cell: the body with an icon whose free footprint holds it}, the flash).
+
+    The flash is `frame`'s, spread over each figure's footprint (_spread_flash()).
+    """
+    flash = frame.flash if frame is not None else {}
+    feet = _feet(at, figured, frame)
+    if flash and feet:
+        flash = _spread_flash(flash, feet)
+    fallen = {p: d for cell, d in dead.items() if R.fid(d) in figured for p in R.square(cell, R.foot(d)) if p not in at}
+    return feet, fallen, flash
+
+
+def _spread_flash(flash: Mapping, feet: Mapping[str, tuple]) -> dict:
+    """`flash` with a flash on a figure's footprint (its label's cell first, else any of its cells) on all of it."""
+    out = dict(flash)
+    for cells in feet.values():
+        hit = next((flash[p] for p in cells if p in flash), None)
+        if hit is not None:
+            out.update(dict.fromkeys(cells, hit))
+    return out
 
 
 class _Cells(NamedTuple):
@@ -493,6 +541,9 @@ class _Cells(NamedTuple):
     floors: set | None = None  # the bare floor cells drawn so far, while map_text(floor_flag=) asks for them
     labels: set | None = None  # the cells drawn so far holding a label or a body, while map_text(floor_flag=) asks
     figures: Collection = frozenset()  # the ids of the fighters the web client draws as their icon (creature-icons)
+    feet: Mapping | None = None  # {id: a figure's footprint cells, the label's first} (_feet(), glyph-icons)
+    fallen: Mapping | None = None  # {cell: the body drawn as its icon whose footprint holds it} (glyph-icons)
+    figure_cells: set | None = None  # the cells drawn so far in a figure's look, while map_text(floor_flag=) asks
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -514,24 +565,23 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     if isinstance(fading := ctx.flash.get(cell), tuple):
         return _cell_look(ctx._replace(flash={**ctx.flash, cell: _faded(ctx, cell, *fading)}), cell)
     sel = _selection(cell, ctx.picks)
+    c = ctx.at.get(cell)
+    figure = c is not None and R.fid(c) in ctx.figures  # the web client draws them: blank cells in the label's look
+    if figure and not sel and ctx.feet:  # the selection of any cell of the footprint, the label's first, on all of it
+        sel = next((s for p in ctx.feet.get(R.fid(c), ()) if (s := _selection(p, ctx.picks))), "")
     if cell in ctx.flash:
         sel = f"on {ctx.flash[cell]}"
-    c = ctx.at.get(cell)
-    figure = c is not None and R.fid(c) in ctx.figures  # the web client draws them: their cells show what's under
     mark_bg = None
     if c is not None and not sel:
         mark_bg = marker(c)
-    if c is not None and not figure:
-        content = _fighter_content(c, ctx.look)
-        if cell in ctx.parts:
-            content = (FOOT_GLYPH * len(content[0]), content[1])
-    else:
-        content = _ground_content(cell, ctx.spots)
+    content, figure_look = _content_of(ctx, cell, c, figure=figure)
     labelled = (c is not None and not figure and cell not in ctx.parts) or (
         (c is None or figure) and cell in ctx.spots[4]
     )
     if ctx.labels is not None and cell not in ctx.flying and content is not None and labelled:
         ctx.labels.add(cell)  # a fighter's label, a body's: the web client may turn it (web-lying-labels)
+    if ctx.figure_cells is not None and cell not in ctx.flying and figure_look:
+        ctx.figure_cells.add(cell)  # blank in a figure's look: the web client draws the figure in its ink
     if cell in ctx.flying:
         content = ctx.flying[cell]
     if ctx.leveled and content is None and not figure and (below := seen_below(cell, ctx.grid)) is not None:
@@ -544,9 +594,9 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
     veil = None
     if ctx.fog is not None:
         density, colour, phase = ctx.fog
-        person = c is not None or cell in ctx.spots[4]  # a fighter's label or a body's
+        person = c is not None or cell in ctx.spots[4] or figure_look  # a fighter's label or a body's
         veil = Veil(fog_share(density, cell, phase), colour, person=person)
-    looks = draw_cell(
+    return draw_cell(
         ctx.grid,
         cell,
         ctx.rows[shown[1]][shown[0]],
@@ -563,9 +613,25 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         bare=bare,
         fog=veil,
     )
-    if figure and c is ctx.look[4]:  # the actor's footprint: their figure's colour laid over the cell's background
-        return looks[0], tint_back(looks[1], figure_colour(c, ctx.look), FIGURE_TINT)
-    return looks
+
+
+def _content_of(ctx: _Cells, cell: tuple[int, int], c: dict | None, *, figure: bool) -> tuple[tuple | None, bool]:
+    """_cell_look()'s content of `cell` (`c` on it, drawn as a `figure` or not), and whether it is in a figure's look.
+
+    A fighter's label (a big one's other cells FOOT_GLYPH); blank in the label's style on a figure's footprint; else
+    what lies on the ground, or blank in FIGURE_BODY_STYLE on the free footprint of a body with an icon.
+    """
+    if c is not None:
+        content = _fighter_content(c, ctx.look)
+        if figure:
+            return (" " * len(content[0]), content[1]), True
+        if cell in ctx.parts:
+            content = (FOOT_GLYPH * len(content[0]), content[1])
+        return content, False
+    content = _ground_content(cell, ctx.spots)
+    if content is None and ctx.fallen and cell in ctx.fallen:
+        return ("  ", FIGURE_BODY_STYLE), True
+    return content, False
 
 
 def has_figure(c: Mapping) -> bool:
@@ -590,13 +656,6 @@ def figure_colour(c: dict, look: tuple, *, moving: bool = False) -> str:
     if not standing(c):
         return _mix(col, BASE_BG, 1 - FIGURE_DIM)
     return fade(c, col)
-
-
-def tint_back(style: str | Style, colour: str, share: float) -> Style:
-    """`style` with its background (BASE_BG when it has none) mixed toward `colour` by `share`."""
-    s = Style.parse(style) if isinstance(style, str) else style
-    back = s.bgcolor.get_truecolor().hex if s.bgcolor is not None else BASE_BG
-    return s + Style(bgcolor=_mix(back, colour, share))
 
 
 def _faded(ctx: _Cells, cell: tuple[int, int], colour: str, share: float) -> str:

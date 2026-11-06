@@ -762,7 +762,9 @@ class Map(Component):
     the window and one cell round it, `(col, row, size, key, icon, colour)` (the footprint's top-left in the text's
     cells, its cells per side, the fighter id, the icon's name, the colour their label would have), the bodies
     first; `figure_frames` the same at each frame of `frames`; `icons` the shapes of the icons they name
-    (fights.engine.icons.load()). The text then draws those fighters as no content (map_text(floor_flag=)).
+    (fights.engine.icons.load(): `[class, tag, attrs, dots]`), `baselines` their baselines (icons.baseline()). The
+    text then draws those fighters' footprints as blank cells in their label's look (map_text(floor_flag=),
+    glyph-icons).
     """
 
     text: Text | str = ""
@@ -785,7 +787,8 @@ class Map(Component):
     effects: tuple = ()  # the playing motion's effects (the flames of its fiery areas), sent with its `play`
     figures: tuple = ()  # creature-icons: the fighters drawn as their icon, `(col, row, size, key, icon, colour)`
     figure_frames: tuple = ()  # the figures at each of `frames` (a host paints them with the frame)
-    icons: dict | None = None  # {name: ((class, tag, attrs), ...)}: the shapes of the icons `figures` name
+    icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
+    baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
 
     @property
     def focusable(self) -> bool:

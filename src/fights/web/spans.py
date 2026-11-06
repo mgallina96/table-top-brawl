@@ -41,6 +41,8 @@ LABEL = (
     32  # a map cell's flag: its glyph is a fighter's label or a body (web-lying-labels: the one a lying fighter turns)
 )
 LABEL_META = "label"  # the style meta that sets it (fights.present.map.draw.LABEL_META)
+FIGURE = 64  # a map cell's flag: a blank cell of a figure's footprint in its label's look (glyph-icons)
+FIGURE_META = "figure"  # the style meta that sets it (fights.present.map.draw.FIGURE_META)
 THEME_JSON = Path(__file__).resolve().parent / "theme.json"
 
 CONSOLE = Console(file=io.StringIO(), color_system="truecolor", width=100_000, legacy_windows=False)
@@ -193,7 +195,7 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
 
     A cell takes the style of its first character (map_text() styles a cell's two characters alike); `width`: the
     characters a cell holds (1 in the overview). A style whose meta has FLOOR_META (map_text(floor_flag=)) adds the
-    FLOOR flag, LABEL_META the LABEL flag.
+    FLOOR flag, LABEL_META the LABEL flag, FIGURE_META the FIGURE flag.
     """
     fg = fg or theme()["foreground"]
     bg = bg or theme()["background"]
@@ -205,6 +207,7 @@ def cells(text: Text, fg: str | None = None, bg: str | None = None, width: int =
         wire = resolve(style, fg, bg) if style is not None else {"fg": fg, "bg": bg}
         bare = FLOOR if style is not None and style.meta.get(FLOOR_META) else 0
         bare |= LABEL if style is not None and style.meta.get(LABEL_META) else 0
+        bare |= FIGURE if style is not None and style.meta.get(FIGURE_META) else 0
         for ch in chunk:
             if ch == "\n":
                 rows.append([])

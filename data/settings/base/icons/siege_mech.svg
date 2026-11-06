@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <path class="body" d="M67 11 L87 11 L87 25 L67 25 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-baseline="90">
+  <path class="body dots" d="M67 11 L87 11 L87 25 L67 25 Z"/>
   <path class="body" d="M41 13 L59 13 L61 26 L39 26 Z"/>
   <path class="body" d="M16 25 L35 23 L37 39 L19 41 Z M65 23 L85 25 L83 41 L63 39 Z"/>
   <path class="body" d="M31 27 L69 27 L73 40 L67 58 L33 58 L27 40 Z"/>

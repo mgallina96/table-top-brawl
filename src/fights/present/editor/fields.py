@@ -388,8 +388,9 @@ class SettingIcons(Sequence):
 
 ICON_HELP = (
     "The icon the browser draws them as on the map: an icon of the setting (icons/<name>.svg), over their whole "
-    "footprint in their side's colour, with no label. Blank = their label, as in the terminal (which always shows "
-    "the label). Only drawn: it changes no rule."
+    "footprint as block and braille characters in their label's look (side colour, reversed on their turn, "
+    "flashing when hit), with no label. Blank = their label, as in the terminal (which always shows the label). "
+    "Only drawn: it changes no rule."
 )
 BLOOD_HELP = (
     "The colour of the blood they leave on the ground, '#rrggbb' (green for a monster, '#0a0a0a' for a robot's oil). "
