@@ -1,0 +1,374 @@
+<title>Terminal Creatures</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* Layout: one band per character set, the four creatures on map floor at their footprint's size, a fighter's label for scale. */
+:root {
+  --page: #121416;
+  --panel: #1b1e21;
+  --line: #2c3137;
+  --fg: #d4dae0;
+  --muted: #858f99;
+  --floor: #1f2225;
+  --floor-alt: #23272a;
+  --red: #e0605a;
+  --blue: #5aa2e0;
+  --green: #6cc283;
+  --amber: #e0b050;
+  --mono: "Fira Code", ui-monospace, Consolas, monospace;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  color-scheme: dark;
+}
+body { background: var(--page); color: var(--fg); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 1100px; margin: 0 auto; padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+h1 { font: 600 22px/1.2 var(--sans); margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); margin: 4px 0 0; max-width: 72ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.bar label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+select { font: 13px var(--sans); color: var(--fg); background: #262b31; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+select:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.band { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: start; border-top: 1px solid var(--line); padding-top: 14px; }
+.band h3 { font: 600 15px var(--sans); margin: 0; }
+.band .tag { display: inline-block; font: 600 11px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
+.band .tag.ok { color: var(--green); }
+.band p { color: var(--muted); margin: 4px 0 0; font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 22px 18px; align-items: flex-end; min-width: 0; }
+.cell { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.cell canvas { display: block; border-radius: 3px; }
+.cell .cap { font: 600 10px var(--sans); color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+pre.chars { margin: 0; font: 9px/1.15 var(--mono); color: var(--muted); max-width: 100%; overflow-x: auto; }
+@media (max-width: 640px) { .band { grid-template-columns: 1fr; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Terminal creatures</h1>
+    <p class="lede">The four shipped creature icons turned into terminal characters, on map floor at their footprint's size (3×3 cells for the dragon and the siege mech, 2×2 for the drake and the cyclops). A map cell holds two characters on one line. At 2 characters per cell, the terminal could draw exactly what you see. Denser settings shrink the text, which only the browser can do. The last tile in each row is an ordinary fighter's label, for scale.</p>
+  </header>
+
+  <div class="bar" role="group" aria-label="View">
+    <label>Zoom <select id="zoom"><option value="1">100%</option><option value="1.5">150%</option><option value="2" selected>200%</option><option value="3">300%</option></select></label>
+    <label>Characters per cell <select id="dense"><option value="2">2 (the map's own text)</option><option value="4">4</option><option value="6" selected>6</option><option value="8">8</option></select></label>
+    <label>Colours <select id="palette"><option value="sides">one side each</option><option value="red">all red</option><option value="blue">all blue</option></select></label>
+    <label><input type="checkbox" id="wings" checked> Wings and weapons in dots</label>
+    <label><input type="checkbox" id="shade" checked> Shading</label>
+    <label><input type="checkbox" id="rim" checked> Rim</label>
+    <label><input type="checkbox" id="text"> Show the characters</label>
+  </div>
+
+  <section id="sets" aria-live="polite"></section>
+</div>
+
+<script>
+const SVGS = {"cyclops": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">\n  <path class=\"body\" d=\"M79 56 L91 23 Q95 16 98 23 L86 60 Z\"/>\n  <path class=\"body\" d=\"M30 38 L17 62 L24 65 L35 47 Z M70 38 L84 57 L79 61 L66 47 Z\"/>\n  <path class=\"body\" d=\"M29 36 Q50 29 71 36 L74 67 L26 67 Z\"/>\n  <path class=\"body\" d=\"M34 66 L31 93 L44 93 L47 66 Z M53 66 L56 93 L69 93 L66 66 Z\"/>\n  <circle class=\"body\" cx=\"50\" cy=\"21\" r=\"13\"/>\n  <path class=\"shade\" d=\"M30 58 L70 58 L72 67 L28 67 Z\"/>\n  <circle class=\"cut\" cx=\"50\" cy=\"20\" r=\"5.5\"/>\n  <circle class=\"body\" cx=\"51\" cy=\"20.5\" r=\"2.3\"/>\n</svg>\n", "dragon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">\n  <path class=\"body\" d=\"M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z\"/>\n  <path class=\"shade\" d=\"M56 42 L66 10 L84 3 Q80 14 90 18 Q82 22 95 28 Q80 30 70 46 Z\"/>\n  <path class=\"body\" d=\"M56 70 L58 80 L54 89 L63 89 L62 80 L63 70 Z M44 70 L44 80 L40 89 L49 89 L48 80 L51 70 Z\"/>\n  <path class=\"shade\" d=\"M56 70 L58 80 L54 89 L63 89 L62 80 L63 70 Z M44 70 L44 80 L40 89 L49 89 L48 80 L51 70 Z\"/>\n  <path class=\"body\" d=\"M47 45 L40 14 L16 2 Q20 12 7 14 Q16 22 2 28 Q16 34 4 43 Q24 42 43 53 Z\"/>\n  <path class=\"line\" d=\"M40 14 L7 14 M40 14 L2 28 M41 16 L4 43\"/>\n  <path class=\"body\" d=\"M33 66 C21 70 13 78 9 88 L2 86 L6 96 L13 92 C19 82 27 77 37 72 Z\"/>\n  <path class=\"body\" d=\"M29 60 C29 48 48 42 62 46 C72 49 77 58 72 68 C64 76 40 77 31 70 Z\"/>\n  <path class=\"body\" d=\"M64 50 C67 40 72 34 76 29 L84 34 C80 38 76 46 74 58 Z\"/>\n  <path class=\"body\" d=\"M76 29 C78 23 86 21 92 25 L99 29 L92 31.5 L98 36 L88 37 C84 38 80 36 78 34 Z\"/>\n  <path class=\"body\" d=\"M82 24 L77 12 L88 22 Z M69 44 L69 37 L74 41 Z M73 35 L74 29 L78 33 Z\"/>\n  <path class=\"body\" d=\"M64 65 L71 78 L66 89 L77 89 L75 84 L77 78 L71 63 Z M34 65 C27 71 27 80 34 82 L30 90 L43 90 L41 84 C45 78 45 71 42 67 Z\"/>\n  <path class=\"shade\" d=\"M31 69 C42 73 60 74 72 67 C64 76 42 77 31 69 Z M84 33 L98 36 L88 37 Z\"/>\n  <path class=\"cut\" d=\"M87 25.5 L91 26.3 L87 27.4 Z\"/>\n</svg>\n", "drake": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">\n  <path class=\"body\" d=\"M52 64 L54 76 L50 85 L59 85 L58 76 L59 64 Z M36 66 L36 76 L32 85 L41 85 L40 76 L42 66 Z\"/>\n  <path class=\"shade\" d=\"M52 64 L54 76 L50 85 L59 85 L58 76 L59 64 Z M36 66 L36 76 L32 85 L41 85 L40 76 L42 66 Z\"/>\n  <path class=\"body\" d=\"M24 60 C12 62 6 70 4 80 C2 87 9 89 10 82 C12 74 18 68 28 66 Z\"/>\n  <path class=\"body\" d=\"M21 58 C25 48 48 46 62 50 C70 52 73 60 68 66 C56 71 34 71 23 66 Z\"/>\n  <path class=\"body\" d=\"M59 53 C61 42 66 34 72 29 L80 34 C74 38 70 46 70 58 Z\"/>\n  <path class=\"body\" d=\"M70 30 C72 24 80 21 86 24 L97 29 L95 32.5 L84 34 C80 36 74 36 72 34 Z M80 34 L95 36 L86 39 L77 37 Z\"/>\n  <path class=\"body\" d=\"M76 25 L67 15 L80 22 Z M81 23 L78 11 L86 22 Z\"/>\n  <path class=\"body\" d=\"M61 46 L59 39 L65 43 Z M65 37 L65 31 L69 35 Z M29 50 L32 42 L36 49 Z M39 48 L43 40 L46 48 Z M50 48 L53 41 L56 49 Z\"/>\n  <path class=\"body\" d=\"M58 64 L64 74 L60 85 L71 85 L69 80 L71 74 L64 62 Z M27 64 L23 74 L17 85 L30 85 L30 80 L34 70 L36 66 Z\"/>\n  <path class=\"shade\" d=\"M23 66 C36 71 56 71 68 66 C58 72 34 72 23 66 Z M77 37 L95 36 L86 39 Z\"/>\n  <path class=\"cut\" d=\"M81 26.5 L85 27.3 L81 28.4 Z\"/>\n</svg>\n", "siege_mech": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">\n  <path class=\"body\" d=\"M67 11 L87 11 L87 25 L67 25 Z\"/>\n  <path class=\"body\" d=\"M41 13 L59 13 L61 26 L39 26 Z\"/>\n  <path class=\"body\" d=\"M16 25 L35 23 L37 39 L19 41 Z M65 23 L85 25 L83 41 L63 39 Z\"/>\n  <path class=\"body\" d=\"M31 27 L69 27 L73 40 L67 58 L33 58 L27 40 Z\"/>\n  <path class=\"body\" d=\"M20 40 L29 40 L29 54 L20 54 Z M15 53 L31 53 L31 62 L15 62 Z M17 62 h4 v15 h-4 Z M23 62 h4 v15 h-4 Z\"/>\n  <path class=\"body\" d=\"M71 40 L80 40 L82 55 L73 55 Z M71 55 L85 55 L85 67 L71 67 Z\"/>\n  <path class=\"body\" d=\"M38 58 L62 58 L60 64 L40 64 Z\"/>\n  <path class=\"body\" d=\"M35 64 L48 64 L46 76 L36 76 Z M33 76 L47 76 L46 80 L34 80 Z M34 80 L46 80 L47 90 L33 90 Z M27 90 L48 90 L48 96 L27 96 Z\"/>\n  <path class=\"body\" d=\"M52 64 L65 64 L64 76 L54 76 Z M53 76 L67 76 L66 80 L54 80 Z M54 80 L66 80 L67 90 L53 90 Z M52 90 L73 90 L73 96 L52 96 Z\"/>\n  <path class=\"shade\" d=\"M30 49 L70 49 L67 58 L33 58 Z M16 25 L35 23 L36 31 L17 33 Z M65 23 L85 25 L84 33 L64 31 Z M15 58 L31 58 L31 62 L15 62 Z M33 76 L47 76 L46 80 L34 80 Z M53 76 L67 76 L66 80 L54 80 Z M27 93 L48 93 L48 96 L27 96 Z M52 93 L73 93 L73 96 L52 96 Z\"/>\n  <path class=\"line\" d=\"M50 28 L50 48 M38 34 L46 34 M54 34 L62 34\"/>\n  <path class=\"cut\" d=\"M44 17 L56 17 L55 20.5 L45 20.5 Z\"/>\n  <circle class=\"cut\" cx=\"50\" cy=\"42\" r=\"3.4\"/>\n  <circle class=\"cut\" cx=\"72\" cy=\"18\" r=\"2\"/>\n  <circle class=\"cut\" cx=\"77\" cy=\"18\" r=\"2\"/>\n  <circle class=\"cut\" cx=\"82\" cy=\"18\" r=\"2\"/>\n</svg>\n"};
+const CREATURES = [
+  { key: "dragon", name: "Dragon", size: 3, side: "red" },
+  { key: "siege_mech", name: "Siege mech", size: 3, side: "blue" },
+  { key: "drake", name: "Drake", size: 2, side: "green" },
+  { key: "cyclops", name: "Cyclops", size: 2, side: "amber" },
+];
+const MAP = { cw: 9.6, lh: 19.7, ascent: 15, font: 16 }; // the map's character at 100%
+const SW = 8, SH = 16; // samples per character
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const $ = (id) => document.getElementById(id);
+
+// ---- the icon as a raster: alpha is the silhouette, the grey value its tone (body 1, shade darker, lines and cuts dark)
+const RASTER_STYLE = "<style>.body{fill:#fff}.shade{fill:#000;fill-opacity:.4}.line{fill:none;stroke:#000;stroke-opacity:.85;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.cut{fill:#000}</style>";
+const rasters = new Map();
+async function raster(key, W, H) {
+  const id = `${key}:${W}x${H}`;
+  if (rasters.has(id)) return rasters.get(id);
+  const svg = SVGS[key].replace("<svg ", `<svg width="${W}" height="${H}" preserveAspectRatio="none" `).replace(/(<svg[^>]*>)/, `$1${RASTER_STYLE}`);
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  await img.decode();
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  const S = new Float32Array(W * H), I = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) { const a = d[i * 4 + 3] / 255; S[i] = a; I[i] = a * (d[i * 4] / 255); }
+  // edges of the ink, for the outline sets
+  const E = new Float32Array(W * H);
+  const at = (x, y) => I[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const gx = at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1);
+    const gy = at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1);
+    E[y * W + x] = Math.hypot(gx, gy) > 0.9 ? 1 : 0;
+  }
+  // thicken the edges by a sample, so a character's stroke can cover them
+  const E2 = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const yy = y + j, xx = x + i; if (yy >= 0 && yy < H && xx >= 0 && xx < W) v = Math.max(v, E[yy * W + xx]); }
+    E2[y * W + x] = v;
+  }
+  E.set(E2);
+  // the mask of the parts drawn in dots (wings, weapons): those shapes white, the rest black, in the file's order
+  const doc = new DOMParser().parseFromString(SVGS[key], "image/svg+xml");
+  [...doc.documentElement.children].filter((e) => e.getAttribute("class")).forEach((e, i) => {
+    const cls = e.getAttribute("class"), dot = (DOTTED[key] || []).includes(i);
+    e.removeAttribute("class");
+    if (dot) e.setAttribute("style", cls === "line" ? "fill:none;stroke:#fff;stroke-width:2.6" : "fill:#fff");
+    else e.setAttribute("style", cls === "body" || cls === "cut" ? "fill:#000" : "display:none");
+  });
+  doc.documentElement.setAttribute("width", W); doc.documentElement.setAttribute("height", H);
+  doc.documentElement.setAttribute("preserveAspectRatio", "none");
+  const mimg = new Image();
+  mimg.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(doc));
+  await mimg.decode();
+  g.clearRect(0, 0, W, H);
+  g.drawImage(mimg, 0, 0, W, H);
+  const md = g.getImageData(0, 0, W, H).data, M = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) M[i] = (md[i * 4 + 3] / 255) * (md[i * 4] / 255);
+  const r = { W, H, S, I, E, M };
+  rasters.set(id, r);
+  return r;
+}
+
+// ---- glyph banks: each character drawn in the map's font into SW x SH samples, then pooled 2 x 2
+const PW = SW / 2, PH = SH / 2;
+function pool(get) {
+  const out = new Float32Array(PW * PH);
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) out[(y >> 1) * PW + (x >> 1)] += get(x, y) / 4;
+  return out;
+}
+const banks = new Map();
+function bank(chars) {
+  if (banks.has(chars)) return banks.get(chars);
+  const K = 4, cv = document.createElement("canvas");
+  cv.width = SW * K; cv.height = SH * K;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  const fs = (SH * K * MAP.font) / MAP.lh;
+  const list = [];
+  for (const ch of chars) {
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.fillStyle = "#fff";
+    g.font = `${fs}px ${css("--mono")}`;
+    g.textBaseline = "alphabetic";
+    g.fillText(ch, 0, (SH * K * MAP.ascent) / MAP.lh);
+    const d = g.getImageData(0, 0, cv.width, cv.height).data;
+    const px = (x, y) => { let s = 0; for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) s += d[((y * K + j) * cv.width + x * K + i) * 4 + 3]; return s / (K * K * 255); };
+    list.push({ ch, G: pool(px) });
+  }
+  const gmax = Math.max(...list.map((b) => b.G.reduce((a, v) => a + v, 0) / b.G.length));
+  const r = { list, gmax };
+  banks.set(chars, r);
+  return r;
+}
+function best(bk, T, k) {
+  let pick = " ", low = Infinity;
+  for (const { ch, G } of bk.list) {
+    let c = 0;
+    for (let i = 0; i < G.length; i++) { const d = T[i] * k - G[i]; c += d * d; }
+    if (c < low) { low = c; pick = ch; }
+  }
+  return pick;
+}
+
+// ---- the sets: each turns one character's box of the raster into a mark
+function cellOf(r, col, row, F) {
+  return pool((x, y) => F[(row * SH + y) * r.W + col * SW + x]);
+}
+function stats(r, col, row) {
+  let s = 0, t = 0;
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) { const i = (row * SH + y) * r.W + col * SW + x; s += r.S[i]; t += r.I[i]; }
+  const n = SW * SH;
+  return { cover: s / n, tone: s > 0 ? t / s : 0, ink: t / n };
+}
+const ASCII = " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ovVY";
+const ASCII_LINES = " _-|/\\()<>^v.,'`:;=~";
+const BOX_LINES = " ─│╱╲╳┌┐└┘╭╮╯╰├┤┬┴┼╴╶╵╷";
+const RAMP = " .:-=+*#%@";
+
+// the shapes (by their order among the icon's shapes) the mixed set draws in dots
+const DOTTED = { dragon: [0, 1, 4, 5], siege_mech: [0], cyclops: [0], drake: [] };
+
+const SETS = [
+  {
+    name: "Blocks with braille details", text: "The body in blocks and shades. Thin parts (horns, claws, tails, antennae), edges a quadrant block can't follow, and the wings and weapons go in braille dots.",
+    kind: "mixed",
+    mark(r, col, row) {
+      const dots = () => { const d = byName("Braille dots").mark(r, col, row); return d && { ...d, kind: "dots" }; };
+      let m = 0;
+      for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) m += r.M[(row * SH + y) * r.W + col * SW + x];
+      if ($("wings").checked && m / (SW * SH) > 0.35) return dots();
+      const b = byName("Blocks and shades").mark(r, col, row);
+      if (!b) return dots();
+      if (b.q.every((v) => v.s > 0.62 || v.s < 0.38)) return { ...b, kind: "blocks" };
+      return dots();
+    },
+  },
+  {
+    name: "ASCII art", text: "ASCII's symbols (no letters or digits, which read as words), each box filled with the one whose shape fits best: the classic look of text-mode art.",
+    kind: "text",
+    mark(r, col, row) { const st = stats(r, col, row); if (st.cover < 0.06) return null; const bk = bank(ASCII); return { ch: best(bk, cellOf(r, col, row, r.I), bk.gmax * 1.6), tone: st.tone }; },
+  },
+  {
+    name: "ASCII density", text: "One character per box by how much of it the creature covers, from . to @. The plainest image-to-text conversion.",
+    kind: "text",
+    mark(r, col, row) { const st = stats(r, col, row); if (st.cover < 0.06) return null; return { ch: RAMP[Math.min(RAMP.length - 1, Math.round(st.ink * (RAMP.length - 1) + 0.2))], tone: st.tone }; },
+  },
+  {
+    name: "Blocks and shades", text: "Quadrant blocks (▘ ▚ ▙) on the silhouette's edge, full and shade blocks (█ ▓ ▒ ░) inside by tone. Drawn as rectangles, the way the map client draws block characters.",
+    kind: "blocks",
+    mark(r, col, row) {
+      const q = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => {
+        let s = 0, t = 0;
+        for (let y = 0; y < SH / 2; y++) for (let x = 0; x < SW / 2; x++) { const k = (row * SH + j * SH / 2 + y) * r.W + col * SW + i * SW / 2 + x; s += r.S[k]; t += r.I[k]; }
+        return { s: s / (SW * SH / 4), t: s > 0 ? t / s : 0 };
+      });
+      const on = q.map((v) => v.s > 0.5);
+      if (!on.some(Boolean)) return null;
+      if (on.every(Boolean)) {
+        const t = q.reduce((a, v) => a + v.t, 0) / 4;
+        if (t < 0.15) return { ch: " ", quads: [0, 0, 0, 0], level: 0, tone: t, q };
+        const ch = t > 0.82 ? "█" : t > 0.58 ? "▓" : t > 0.35 ? "▒" : "░";
+        return { ch, quads: [1, 1, 1, 1], level: { "█": 1, "▓": 0.78, "▒": 0.55, "░": 0.32 }[ch], tone: 1, q };
+      }
+      const QUAD = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█";
+      const t = q.filter((v, i) => on[i]).reduce((a, v) => a + v.t, 0) / on.filter(Boolean).length;
+      return { ch: QUAD[on[0] | (on[1] << 1) | (on[2] << 2) | (on[3] << 3)], quads: on.map(Number), level: 1, tone: t, q };
+    },
+  },
+  {
+    name: "Braille dots", text: "Each character is a grid of 2 by 4 dots (⣿ ⡇ ⠛), the sharpest picture text can hold. Drawn as dots, since few fonts carry braille.",
+    kind: "dots",
+    mark(r, col, row) {
+      const dots = [];
+      let any = false, tt = 0, tn = 0;
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) {
+        let s = 0, t = 0;
+        for (let y = 0; y < SH / 4; y++) for (let x = 0; x < SW / 2; x++) { const k = (row * SH + j * SH / 4 + y) * r.W + col * SW + i * SW / 2 + x; s += r.S[k]; t += r.I[k]; }
+        const n = (SW / 2) * (SH / 4), on = t / n > 0.42;
+        dots.push(on); if (on) { any = true; tt += s > 0 ? t / s : 0; tn++; }
+      }
+      if (!any) return null;
+      const bits = [0, 3, 1, 4, 2, 5, 6, 7]; // dot order in the braille block
+      let code = 0; dots.forEach((on, idx) => { if (on) code |= 1 << bits[idx]; });
+      return { ch: String.fromCodePoint(0x2800 + code), dots, tone: tt / tn };
+    },
+  },
+];
+const byName = (name) => SETS.find((s) => s.name === name);
+
+// ---- drawing
+function colourOf(c) {
+  const p = $("palette").value;
+  return css(`--${p === "sides" ? c.side : p}`);
+}
+function shadeOf(hex, tone) {
+  if (!$("shade").checked) return hex;
+  const k = 0.5 + 0.5 * Math.min(1, Math.max(0, tone));
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (s) => Math.round(((n >> s) & 255) * k);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+function floor(g, cells, cellW, cellH) {
+  for (let y = 0; y < cells; y++) for (let x = 0; x < cells; x++) {
+    g.fillStyle = (x + y) % 2 ? css("--floor-alt") : css("--floor");
+    g.fillRect(x * cellW, y * cellH, cellW, cellH);
+  }
+}
+function canvasOf(W, H) {
+  const dpr = window.devicePixelRatio || 1, cv = document.createElement("canvas");
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  Object.assign(cv.style, { width: `${W}px`, height: `${H}px` });
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  return [cv, g];
+}
+
+async function drawCreature(set, c, z, n) {
+  const cols = c.size * n, rows = (c.size * n) / 2;
+  const r = await raster(c.key, cols * SW, rows * SH);
+  const cellW = 2 * MAP.cw * z, cellH = MAP.lh * z;
+  const [cv, g] = canvasOf(c.size * cellW, c.size * cellH);
+  floor(g, c.size, cellW, cellH);
+  const cw = cellW / n, lh = cellH / (n / 2), rim = $("rim").checked ? 0.06 * cellW : 0;
+  const marks = [];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+    const m = set.mark(r, col, row);
+    if (m) marks.push({ ...m, col, row });
+  }
+  const base = colourOf(c);
+  const lines = Array.from({ length: rows }, () => Array(cols).fill(" "));
+  for (const m of marks) lines[m.row][m.col] = m.ch;
+  for (const pass of rim ? ["rim", "ink"] : ["ink"]) {
+    for (const m of marks) {
+      const x = m.col * cw, y = m.row * lh, fill = shadeOf(base, m.tone), kind = m.kind || set.kind;
+      if (kind === "text") {
+        g.font = `${(MAP.font * lh) / MAP.lh}px ${css("--mono")}`;
+        g.textBaseline = "alphabetic";
+        const by = y + (MAP.ascent * lh) / MAP.lh;
+        if (pass === "rim") { g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = 2 * rim; g.lineJoin = "round"; g.strokeText(m.ch, x, by); }
+        else { g.fillStyle = fill; g.fillText(m.ch, x, by); }
+      } else if (kind === "blocks") {
+        m.quads.forEach((on, i) => {
+          if (!on) return;
+          const qx = x + (i % 2) * cw / 2, qy = y + (i >> 1) * lh / 2;
+          if (pass === "rim") { g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(qx - rim, qy - rim, cw / 2 + 2 * rim, lh / 2 + 2 * rim); }
+          else { g.globalAlpha = m.level; g.fillStyle = fill; g.fillRect(qx, qy, cw / 2 + 0.4, lh / 2 + 0.4); g.globalAlpha = 1; }
+        });
+      } else {
+        const dr = Math.min(cw / 2, lh / 4) * 0.36;
+        m.dots.forEach((on, idx) => {
+          if (!on) return;
+          const i = idx % 2, j = idx >> 1, cx = x + (i + 0.5) * cw / 2, cy = y + (j + 0.5) * lh / 4;
+          g.beginPath();
+          if (pass === "rim") { g.fillStyle = "rgba(0,0,0,.6)"; g.arc(cx, cy, dr + rim * 0.6, 0, 7); }
+          else { g.fillStyle = fill; g.arc(cx, cy, dr, 0, 7); }
+          g.fill();
+        });
+      }
+    }
+  }
+  return { cv, text: lines.map((l) => l.join("").trimEnd()).join("\n") };
+}
+
+function label(z) {
+  const cellW = 2 * MAP.cw * z, cellH = MAP.lh * z;
+  const [cv, g] = canvasOf(cellW, cellH);
+  floor(g, 1, cellW, cellH);
+  g.font = `600 ${MAP.font * z}px ${css("--mono")}`;
+  g.textBaseline = "alphabetic";
+  g.fillStyle = css("--blue");
+  g.fillText("Ai", 0, MAP.ascent * z);
+  return cv;
+}
+
+let drawing = 0;
+async function redraw() {
+  const ticket = ++drawing;
+  const z = Number($("zoom").value), n = Number($("dense").value);
+  const host = document.createElement("div");
+  host.style.display = "grid"; host.style.gap = "20px";
+  for (const set of SETS) {
+    const band = document.createElement("div");
+    band.className = "band";
+    const tag = n === 2 && set.kind !== "dots" && set.kind !== "mixed" ? '<span class="tag ok">terminal can draw it</span>' : '<span class="tag">browser only</span>';
+    band.innerHTML = `<div><h3>${set.name}${tag}</h3><p>${set.text}</p></div><div class="row"></div>`;
+    const row = band.querySelector(".row");
+    for (const c of CREATURES) {
+      const { cv, text } = await drawCreature(set, c, z, n);
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      cell.appendChild(cv);
+      const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = c.name;
+      cell.appendChild(cap);
+      if ($("text").checked) { const pre = document.createElement("pre"); pre.className = "chars"; pre.textContent = text; cell.appendChild(pre); }
+      row.appendChild(cell);
+    }
+    const lc = document.createElement("div"); lc.className = "cell";
+    lc.appendChild(label(z));
+    const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = "A fighter"; lc.appendChild(cap);
+    row.appendChild(lc);
+    host.appendChild(band);
+  }
+  if (ticket === drawing) $("sets").replaceChildren(...host.children);
+}
+
+for (const id of ["zoom", "dense", "palette", "wings", "shade", "rim", "text"]) $(id).addEventListener("change", redraw);
+document.fonts.load(`16px "Fira Code"`).then(() => document.fonts.load(`600 16px "Fira Code"`)).finally(redraw);
+</script>
