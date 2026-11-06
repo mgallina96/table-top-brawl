@@ -70,6 +70,7 @@ ONE_PANEL = {
     "Talk": "one list, the choices",
     "ViewModal": "the base of the dialogs' screens drawn from a presenter (each one's table is its presenter's)",
     "Replay": "the web replay viewer: it only steps through a log, nothing to focus",
+    "IconLab": "the icon preview: one column of controls (Tab moves through them), the maps take no keys",
     "ScenarioApp": "its screens carry the keys (ScenarioPickScreen); the slot screen has the slots only",
     "SlotScreen": "one focusable panel, the slots (the card and the map can't take the focus)",
     "StartApp": "a frame for the home, menu and picker screens, which carry the keys",

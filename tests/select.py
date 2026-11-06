@@ -122,6 +122,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/present.py", frozenset({FIGHT})),
     # the web replay viewer: its presenter calls the fight screen's drawing functions (roster_text(), map_text())
     ("src/fights/web/*", frozenset({FIGHT})),
+    ("src/fights/web/iconlab.py", frozenset()),  # the icon preview: its tests (test_web_iconlab.py) are core
     ("tests/web_fight.py", frozenset({FIGHT})),
     # the browser tests' Chromium and server
     ("tests/web_browser.py", frozenset({FIGHT})),

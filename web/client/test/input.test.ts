@@ -1,6 +1,6 @@
 // The keyboard and the mouse as the client sends them: Textual's key names, typed text, cells, coalesced moves.
 import { describe, expect, it } from "vitest";
-import { GUARDED, KEPT, MoveCoalescer, cellAt, keyMessage } from "../src/input";
+import { GUARDED, KEPT, MoveCoalescer, cellAt, keyMessage, wheelMessage } from "../src/input";
 
 type Mods = Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; code: string }>;
 const press = (key: string, mods: Mods = {}) =>
@@ -61,5 +61,28 @@ describe("the mouse", () => {
     moves.move([3, 1]);
     frames.shift()!();
     expect(sent).toEqual([[3, 1]]);
+  });
+});
+
+describe("the wheel over a map", () => {
+  const wheel = (mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}, deltaY = -100) => ({
+    deltaX: 0,
+    deltaY,
+    shiftKey: false,
+    ctrlKey: false,
+    altKey: false,
+    metaKey: false,
+    ...mods,
+  });
+
+  it("zooms with ctrl, pans without", () => {
+    expect(wheelMessage("map", wheel({ ctrlKey: true }), [4, 2], false)).toEqual({ type: "map", id: "map", action: "zoom", x: 4, y: 2, dy: -1 });
+    expect(wheelMessage("map", wheel({}, 100), [4, 2], false)).toEqual({ type: "map", id: "map", action: "wheel", x: 4, y: 2, dy: 1 });
+  });
+
+  it('Scenario "The wheel on a fixed map": the zoom modifier sends nothing (its zoom is the presenter\'s)', () => {
+    expect(wheelMessage("zoom0", wheel({ ctrlKey: true }), [4, 2], true)).toBeNull();
+    expect(wheelMessage("zoom0", wheel({ metaKey: true }), [4, 2], true)).toBeNull();
+    expect(wheelMessage("zoom0", wheel({}, 100), [4, 2], true)?.action).toBe("wheel"); // a pan is still a pan
   });
 });
