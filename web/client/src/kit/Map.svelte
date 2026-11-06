@@ -7,10 +7,11 @@
   // the effects canvas between the two (fire.ts). Its `lying` fighters' labels are drawn on their side, tipping over
   // and getting up on the client's clock too (lying.ts, web-lying-labels). Its `paths`, the move previews, are lines
   // over everything, drawn again when they change (paths.ts, web-path-lines). Its `figures`, the fighters with an
-  // icon, are drawn as it over their footprint, lying as their labels would (icons.ts, creature-icons).
+  // icon, are drawn as it over their footprint as a mosaic of characters in their cells' ink, standing on the bottom
+  // row's baseline, lying as their labels would (icons.ts, glyph-icons).
   import { untrack } from "svelte";
   import { modifiers } from "../input";
-  import { CellGrid, MapCanvas } from "../grid";
+  import { CellGrid, FIGURE, MapCanvas } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
@@ -23,7 +24,7 @@
   import { cellsOf } from "../sizes";
   import { applyOps, keepCells, ui } from "../store.svelte";
   import { box as layoutBox, rulesOf } from "../style";
-  import { hex } from "../colour";
+  import { hex, inkHex } from "../colour";
   import { framePainted, timings } from "../timing";
   import { maps } from "../maps";
   import Frame from "./Frame.svelte";
@@ -62,6 +63,7 @@
   const pathColours = $derived((n.mark_style as { paths?: PathColours } | undefined)?.paths);
   const figureList = $derived((n.figures as FigureEntry[] | undefined) ?? []);
   const iconShapes = $derived((n.icons as Record<string, IconShape[]> | undefined) ?? {});
+  const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? {});
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -108,9 +110,14 @@
     const turns = lying.keyAngles(now);
     const up = figureList.filter((f) => alive.has(f[3]));
     const down = figureList.filter((f) => !alive.has(f[3]));
-    const drewDown = drawFigures(fallen, canvas.place(), down, iconShapes, turns, bg, make);
-    const drewUp = drawFigures(standing, canvas.place(), up, iconShapes, turns, bg, make);
-    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown ? fallen : null, figures: drewUp ? standing : null };
+    const where = { at: canvas.place(), ascent: canvas.ascent, baselines };
+    const inkAt = (c: number, r: number) => {
+      const cell = grid.at(c, r);
+      return cell && cell[3] & FIGURE ? inkHex(cell[1], cell[2]) : null;
+    };
+    const drewDown = drawFigures(fallen, where, down, iconShapes, turns, inkAt, make);
+    const drewUp = drawFigures(standing, where, up, iconShapes, turns, inkAt, make);
+    canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp };
     canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));
     canvas.underPaths = startCells(up, canvas.pathStarts);
   }
@@ -293,7 +300,7 @@
 
   // the figures: drawn again when they change (a frame of a motion moves one; a lying one turns on the labels' clock)
   $effect(() => {
-    void [figureList, iconShapes, layered];
+    void [figureList, iconShapes, baselines, layered];
     untrack(repaint);
   });
 
