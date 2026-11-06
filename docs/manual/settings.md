@@ -33,17 +33,32 @@ with the same name replaces theirs. The base setting ships `dragon`, `drake`, `c
 
 An icon is a small SVG on a 100 × 100 view box (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">`),
 made only of `path` (`d`), `circle` (`cx cy r`), `ellipse` (`cx cy rx ry`) and `rect` (`x y width height`, and `rx`)
-shapes, optionally grouped in `g` elements with no attributes. Every shape has exactly one class, which decides how
-it is drawn (the file never sets a colour):
+shapes, optionally grouped in `g` elements with no attributes. Every shape has one class, which decides how it is
+drawn (the file never sets a colour):
 
-- `body`: the silhouette, in the fighter's side colour (faded when hurt), with a dark outline round it;
-- `shade`: darker parts inside it (30% black over what is under it);
-- `line`: panel and bone lines, drawn as thin dark strokes;
-- `cut`: holes in the floor's dark (eyes, a cockpit, vents).
+- `body`: the silhouette;
+- `shade`: darker parts inside it;
+- `line`: panel and bone lines, darker strokes;
+- `cut`: holes (eyes, a cockpit, vents), where the cell's background shows.
+
+A class may be followed by `dots` (`class="body dots"`): that shape is drawn in braille dots instead of blocks (the
+dragon's wings, the cyclops's club, the mech's missile pod). The root may carry `data-baseline="90"`: the height, in
+view box units from the top, where the icon stands (the bottom of its feet; 100 when it names none). The shipped
+ones: dragon 90, siege mech 90, drake 85, cyclops 93.
 
 Shapes are drawn in the file's order, so a `body` shape after a `cut` sits in it (the cyclops's pupil). Anything
-else (another element or attribute, a `style`, a `transform`, a script, a missing or unknown class) makes the icon
-invalid: the lint reports it and nothing is drawn.
+else (another element or attribute, a `style`, a `transform`, a script, a missing or unknown class, a second class
+other than `dots`, a `data-baseline` that isn't a number from 0 to 100) makes the icon invalid: the lint reports it
+and nothing is drawn.
+
+The browser draws an icon as text would: a mosaic of characters, 8 across a cell and 4 lines down it, the body in
+full, shade and quadrant blocks (`█ ▓ ▒ ░ ▙`), thin parts, ragged edges and the `dots` shapes in braille dots, with
+a dark rim round it. The icon covers the whole footprint and stands on the bottom row's baseline as a letter does:
+what is below its `data-baseline` (a dragon's tail) hangs into the space under the line, as the tail of a `g` does.
+It takes the look its fighter's label would have: their side's colour, faded as they get hurt, dimmed when they're
+down, grey when dead; reversed (lit cells, dark figure) on their turn; the bleeding, burning, poisoned or held
+background, the hit and crit flashes over the whole footprint; underlined along the bottom row when the computer
+plays them.
 
 ### `setting.json`
 
