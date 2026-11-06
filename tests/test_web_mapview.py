@@ -1205,15 +1205,16 @@ def test_an_icon_on_a_medium_fighter(tmp_path):
     assert MD.figure_colour(wyrm, figure_look(s)) in (fg, bg)
 
 
-def footprint_styles(s: H.Session, *, actor: dict | None = None, frame: MD.Frame | None = None) -> dict:
-    """{map cell: Style} of the window's cells as map_text(floor_flag=True) draws them for the fight `s`."""
+def footprint_styles(s: H.Session, *, actor: dict | None = None, frame: MD.Frame | None = None, **kw) -> dict:
+    """{map cell: Style} of the window's cells as map_text(floor_flag=True) draws them for the fight `s` (`kw`: more of
+    map_text()'s arguments, the cursor, a destination)."""
     from rich.style import Style
 
     fp = s.presenter
     win = fp.maps["map"].window
     text = MD.map_text(
         fp.grid, fp.chars, sides=fp.sides, colors=fp.side_colors, actor=actor, window=win,
-        tileset=fp.tileset, floor_flag=True, frame=frame,
+        tileset=fp.tileset, floor_flag=True, frame=frame, **kw,
     )  # fmt: skip
     out = {}
     for y, line in enumerate(text.split("\n")):
@@ -1236,6 +1237,17 @@ def test_the_active_fighter_reversed(tmp_path):
         assert acting[cell].bgcolor == own[(4, 3)].bgcolor  # the label cell's: the figure's one ink
         assert acting[cell].meta.get(MD.FIGURE_META) and not acting[cell].meta.get(MD.LABEL_META)
     assert not acting[(12, 8)].reverse
+
+
+def test_the_cursor_behind_the_actor(tmp_path):
+    """The move's cursor and destination on the reversed Wyrm's footprint don't light their figure up: every footprint
+    cell keeps the label cell's own background (the figure's ink), not CURSOR_BG or DEST_BG."""
+    s, wyrm = icon_fight(tmp_path)
+    own = footprint_styles(s)
+    for picked in ({"cursor": (5, 4)}, {"dest": (4, 3)}, {"cursor": (6, 5), "dest": (5, 4)}):
+        acting = footprint_styles(s, actor=wyrm, **picked)
+        for cell in R.cells_of(wyrm):
+            assert acting[cell].reverse and acting[cell].bgcolor == own[(4, 3)].bgcolor, (picked, cell)
 
 
 def test_a_hit_flashes_the_whole_footprint(tmp_path):

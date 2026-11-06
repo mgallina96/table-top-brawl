@@ -457,21 +457,25 @@ def map_text(
     return out
 
 
+NO_PICKS = (None, None, None, None, frozenset(), frozenset())  # _selection()'s picks with nothing selected
+
+
 def _one_ink(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict) -> str | Style:
     """A reversed figure's cell `style` with its label cell's background: the figure's ink, one across the footprint.
 
     Reversed, a cell's background is the ink the web client draws the figure in; the footprint's cells may differ (a
-    check of the floor, a light, a highlight), which would split the figure into differently inked cells. `tops`
-    caches each label cell's style.
+    check of the floor, a light, a highlight), which would split the figure into differently inked cells. The label
+    cell's background is taken without the selection (NO_PICKS): the cursor or a move's destination passing behind
+    the actor doesn't light their figure up (a flash and a marker still show). `tops` caches each label cell's style.
     """
     s = Style.parse(style) if isinstance(style, str) else style
     c = ctx.at.get(cell)
     cells = ctx.feet.get(R.fid(c)) if c is not None and ctx.feet else None
-    if not s.reverse or not cells or cells[0] == cell:
+    if not s.reverse or not cells:
         return style
     top = cells[0]
     if top not in tops:
-        got = _cell_look(ctx, top)[1]
+        got = _cell_look(ctx._replace(picks=NO_PICKS), top)[1]
         tops[top] = Style.parse(got) if isinstance(got, str) else got
     back = tops[top].bgcolor
     return s if back is None else s + Style(bgcolor=back)
