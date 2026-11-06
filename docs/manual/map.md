@@ -36,7 +36,8 @@ cell. The map draws them as a block in their side's colour with their label in t
 of their cells makes them the target. Their cell (in the details, the files, `fights-resolve`) is the top-left one.
 
 - **Room.** Every cell of the square must be free and walkable to stand, move or be put there, so a 2×2 creature
-  can't pass a gap one cell wide: the shaded cells of its move are the top-left cells it can reach. The placement
+  can't pass a gap one cell wide: the shaded cells of its move are the top-left cells it can reach, and the cursor
+  (and the destination once set) lights the whole square where it would land. The placement
   screen shows the square under the cursor, green where it fits and red where it doesn't, and Enter on a red one says
   why ("cell 8,3 blocks (the wall)").
 - **Distance** is from the nearest cells: four people can stand round a cyclops, each next to a different part of it,

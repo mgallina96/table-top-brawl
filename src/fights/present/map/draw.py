@@ -337,13 +337,15 @@ def map_text(
     fog: Mapping | None = None,
     fog_phase: float = 0.0,
     floor_flag: bool = False,
+    foot: int = 1,
 ) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell().
 
     The map, 2 characters per cell, each composed by draw_cell(): the cell's tile (tile_of(); `tileset`, None = ascii:
     floor `· `, features their glyph doubled), its texture, `overlay` (a function cell -> style or None: a background
     tint, `dim`), the selection backgrounds (`shade` cells, the `cursor`, `dest`, `away`, `zone` cells of a deploy zone
-    being placed, `anchor` where the map editor's shape starts), then the content: fighters their label (label_of()) in
+    being placed, `anchor` where the map editor's shape starts; the cursor, `dest` and `away` light a `foot` x `foot`
+    square from their cell: a big mover's landing), then the content: fighters their label (label_of()) in
     their side's color (the tileset's palette), the actor reversed, AI-played ones underlined, down and unconscious ones
     dimmed; an empty destination `[]`, an empty away cell `<>`, `ghost` (the label of whoever is being placed) at the
     cursor; the dead on their `died_at` cell (bodies()) in DEAD_STYLE, under fighters and markers, over `objects` (the
@@ -417,7 +419,7 @@ def map_text(
         rows=rows,
         tile_at=tile_at,
         at=at,
-        picks=(cursor, dest, anchor, away, zone, shade),
+        picks=(_landing(cursor, foot), _landing(dest, foot), anchor, _landing(away, foot), zone, shade),
         spots=(cursor, ghost, dest, away, dead_at, lying, marks, ts, names),
         look=look,
         flash=flash,
@@ -457,7 +459,12 @@ def map_text(
     return out
 
 
-NO_PICKS = (None, None, None, None, frozenset(), frozenset())  # _selection()'s picks with nothing selected
+NO_PICKS = (frozenset(), frozenset(), None, frozenset(), frozenset(), frozenset())  # _selection()'s, nothing selected
+
+
+def _landing(cell: tuple[int, int] | None, foot: int) -> frozenset:
+    """The cells map_text() highlights for a cursor, a destination or an away cell: the mover's footprint there."""
+    return frozenset() if cell is None else frozenset(R.square(cell, max(1, foot)))
 
 
 def _one_ink(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict) -> str | Style:
@@ -745,15 +752,18 @@ def _lying(objects: Iterable[dict]) -> dict:
 
 
 def _selection(cell: tuple[int, int], picks: tuple) -> str:
-    """map_text()'s selection background of `cell`; `picks` = (cursor, dest, anchor, away, zone, shade)."""
+    """map_text()'s selection background of `cell`; `picks` = (cursor, dest, anchor, away, zone, shade).
+
+    The cursor, the destination and the away cell are each the cells they light (_landing(): a big mover's footprint).
+    """
     cursor, dest, anchor, away, zone, shade = picks
     return (
         CURSOR_BG
-        if cell == cursor
+        if cell in cursor
         else DEST_BG
-        if cell in (dest, anchor)
+        if cell in dest or cell == anchor
         else AWAY_BG
-        if cell == away
+        if cell in away
         else ZONE_BG
         if cell in zone
         else SHADE_BG

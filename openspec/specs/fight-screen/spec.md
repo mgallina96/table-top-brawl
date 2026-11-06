@@ -2445,7 +2445,9 @@ the start menu SHALL come back.
 The fight map SHALL draw a big fighter on every cell of its footprint in its side's colour, with its label on the
 top-left cell, and the cursor on any of its cells SHALL select it as a target. The placement screen SHALL place a big
 fighter by its top-left cell, showing the whole footprint under the cursor and refusing a cell with
-`place_problem()`'s reason. The move preview SHALL shade the top-left cells a big fighter can reach.
+`place_problem()`'s reason. The move preview SHALL shade the top-left cells a big fighter can reach, and the map's
+cursor, the turn's destination and the away cell SHALL light the mover's whole footprint where it would land (an aim
+for a throw or a shot stays one cell).
 
 #### Scenario: The cyclops on the map
 
@@ -2456,6 +2458,11 @@ fighter by its top-left cell, showing the whole footprint under the cursor and r
 
 - **WHEN** the placement screen's cursor is on 7,2 for a cyclops and 8,3 is a wall
 - **THEN** the footprint is shown refused, and Enter says "cell 8,3 blocks (the wall)"
+
+#### Scenario: Where a big mover lands
+
+- **WHEN** a huge fighter at 4,3 picks where to move and the cursor is on 5,3
+- **THEN** cells 5,3 to 7,5 are lit as the cursor (7,3 to 7,5 beyond their own footprint), and 8,4 isn't
 
 ### Requirement: Gear on the fight screen
 

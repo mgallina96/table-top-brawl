@@ -461,6 +461,7 @@ class Board:
             fog=None if self.layers() else self.map_fog(),
             fog_phase=view.fog_phase,
             floor_flag=self.layers(),
+            foot=R.foot(actor) if actor is not None and not self.aiming() else 1,  # where a big mover lands, whole
         )
         if view.ruler != (0, 0) and win is not None:
             text = ruled(text, win)

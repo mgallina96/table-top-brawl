@@ -1250,6 +1250,33 @@ def test_the_cursor_behind_the_actor(tmp_path):
             assert acting[cell].reverse and acting[cell].bgcolor == own[(4, 3)].bgcolor, (picked, cell)
 
 
+def test_the_landing_footprint_lit(tmp_path):
+    """The cursor and the destination light the big mover's whole footprint where they land: the Wyrm (3 x 3 at 4,3)
+    one cell to the right lights 7,3 to 7,5 past their own footprint, nothing beyond; a medium mover lights one cell."""
+    from rich.color import Color
+
+    s, wyrm = icon_fight(tmp_path)
+    cursor, dest = Color.parse(MD.CURSOR_BG[3:]), Color.parse(MD.DEST_BG[3:])
+    for picked, colour in (({"cursor": (5, 3)}, cursor), ({"dest": (5, 3)}, dest)):
+        lit = footprint_styles(s, actor=wyrm, foot=3, **picked)
+        assert all(lit[(7, y)].bgcolor == colour for y in (3, 4, 5)), picked
+        assert lit[(8, 4)].bgcolor != colour and lit[(7, 6)].bgcolor != colour
+    one = footprint_styles(s, cursor=(9, 6))
+    assert one[(9, 6)].bgcolor == cursor and one[(10, 6)].bgcolor != cursor
+
+
+def test_the_board_lights_the_movers_footprint(tmp_path, monkeypatch):
+    """The fight's map is drawn with the actor's footprint for the cursor (`foot`: the Wyrm's 3)."""
+    from fights.present.fight import board as BD
+
+    s, wyrm = icon_fight(tmp_path)
+    seen = []
+    real = BD.map_text
+    monkeypatch.setattr(BD, "map_text", lambda *a, **kw: seen.append(kw.get("foot")) or real(*a, **kw))
+    s.presenter.board.refresh_map()
+    assert seen and seen[-1] == 3
+
+
 def test_a_hit_flashes_the_whole_footprint(tmp_path):
     """Scenario "A hit flashes the whole footprint": a hit's flash on the Wyrm's cell (their top-left, where the
     motion puts it): all nine footprint cells have the flash's background; a cell beside them doesn't."""
