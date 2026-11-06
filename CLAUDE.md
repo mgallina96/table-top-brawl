@@ -54,6 +54,7 @@ uv run fights-resolve act A jab B [--to 4,5] [--seed N]    # one action, outcome
 uv run fights-rating "Aida Grassi" -n 30               # strength rating;   fights-balance: lint and action figures
 uv run fight --web                                     # the start menu in the browser (the screens moved so far)
 uv run fights-web --replay DIR                         # a fight folder replayed in the browser
+uv run fights-web --icons --creature cyclops            # an icon as a fight draws it, redrawn on every save
 uv run python tests/select.py --run                    # the tests the branch's changed paths need
 uv run ruff format . && uv run ruff check --fix .      # before every commit
 ```

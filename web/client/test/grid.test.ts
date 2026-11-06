@@ -1,6 +1,7 @@
 // The map's cell grid: a whole map taken, patches applied cell by cell.
 import { describe, expect, it } from "vitest";
-import { BLOCKS, CellGrid, LINES, MapCanvas, SHADES, dotSize, lineWidth, shadeLit } from "../src/grid";
+import { BLOCKS, CellGrid, GUIDE_BASELINE, LINES, MapCanvas, SHADES, dotSize, drawGuides, lineWidth, shadeLit } from "../src/grid";
+import { baselineY, type FigureEntry } from "../src/icons";
 import type { Cell } from "../src/protocol";
 
 const floor: Cell = ["· ", "#3e444a", "#1d1d1d", 0];
@@ -123,5 +124,35 @@ describe("box-drawing lines as rectangles (walls, a joined counter)", () => {
     expect(v[2] - v[0]).toBe(2 * light);
     expect(h[0]).toBe(v[0]); // the horizontal starts at the vertical's outer edge
     expect(v[1]).toBe(h[1]); // the vertical starts at the horizontal's top
+  });
+});
+
+describe("guides over a map (icon-preview)", () => {
+  it('Scenario "The grid and a baseline": the cell edges and one baseline across a size-2 figure at its bottom row\'s', async () => {
+    const { createCanvas } = await import("@napi-rs/canvas");
+    const [W, H, ASCENT] = [20, 24, 18]; // a cell's device pixels and a line's baseline from its top
+    const [cols, rows] = [4, 3];
+    const canvas = createCanvas(cols * W, rows * H);
+    const g = canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
+    const fig: FigureEntry = [1, 0, 2, "wyrm", "dragon", "#e03020"];
+    drawGuides(g, { w: W, h: H, ox: 0, oy: 0 }, cols, rows, [fig], ASCENT);
+    const at = (x: number, y: number) => Array.from(canvas.getContext("2d").getImageData(x, y, 1, 1).data);
+    const lit = (x: number, y: number) => at(x, y)[3] > 0;
+    const magenta = (x: number, y: number) => {
+      const [r, gr, b, a] = at(x, y);
+      return a === 255 && r === 255 && gr === 0 && b === 255;
+    };
+    // the grid: every cell edge (the last ones inside the canvas), nothing inside a cell
+    for (const x of [0, W, 2 * W, 3 * W, cols * W - 1]) expect(lit(x, 5)).toBe(true);
+    for (const y of [0, H, 2 * H, rows * H - 1]) expect(lit(5, y)).toBe(true);
+    expect(lit(W / 2, H / 2)).toBe(false);
+    // the baseline: the bottom row's (row 1), its ascent down, across the footprint's two cells only
+    const y = H + ASCENT;
+    expect(y).toBe(Math.round(baselineY({ w: W, h: H, ox: 0, oy: 0 }, fig, ASCENT)));
+    for (const x of [W + 3, 2 * W + 5, 3 * W - 2]) expect(magenta(x, y)).toBe(true);
+    expect(magenta(W - 3, y)).toBe(false);
+    expect(magenta(3 * W + 3, y)).toBe(false);
+    expect(magenta(W + 3, y - 1) || magenta(W + 3, y + 1)).toBe(false); // one device pixel
+    expect(GUIDE_BASELINE).toBe("#ff00ff");
   });
 });

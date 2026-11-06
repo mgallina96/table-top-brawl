@@ -1358,3 +1358,20 @@ def test_a_figure_walks_in_the_play(tmp_path):
     assert not any("figures" in op.get("f", {}) for op in ops_of(patch, "map"))
     motion_end(s)
     assert map_node(s)["figures"][0][:2] == node_cell(s, R.position(by_name(fp.chars, "Wyrm")))
+
+
+# =========================================================================== guides and a fixed zoom (icon-preview)
+
+
+def test_guides_not_sent_when_off(data, loop):
+    """Scenario "Not sent when off": a map whose `guides` (and `fixed_zoom`) is false sends neither field; on, both
+    go as true."""
+    from fights.present import kit as K
+    from fights.web import tree as T
+
+    s = session(data, loop, 3)
+    n = node(s.resend(), MAP)
+    assert "guides" not in n and "fixed_zoom" not in n
+    ser = T.Serializer(s.program, {}, {})
+    on = T.find(ser.screen(s.presenter, K.Root(K.Map(text="", id="m", guides=True, fixed_zoom=True))), "m")
+    assert on["guides"] is True and on["fixed_zoom"] is True

@@ -455,6 +455,7 @@ class Input(Component):
     max_length: int = 0
     suggestions: tuple[str, ...] = ()
     valid_range: tuple[int, int] | None = None
+    invalid: bool = False  # the presenter's own check refuses the value (drawn invalid, as a failed validator)
 
     @property
     def suggestion(self) -> str:
@@ -463,8 +464,8 @@ class Input(Component):
 
     @property
     def valid(self) -> bool:
-        """Whether the value passes the field's range (always, without one)."""
-        return range_valid(self.value, self.valid_range)
+        """Whether the value passes the field's range (always, without one) and the presenter's check (`invalid`)."""
+        return not self.invalid and range_valid(self.value, self.valid_range)
 
     @property
     def checks_out(self) -> bool:
@@ -765,6 +766,8 @@ class Map(Component):
     (fights.engine.icons.load(): `[class, tag, attrs, dots]`), `baselines` their baselines (icons.baseline()). The
     text then draws those fighters' footprints as blank cells in their label's look (map_text(floor_flag=),
     glyph-icons).
+    `guides` (icon-preview): the client draws the cell grid and each figure's baseline over the map; `fixed_zoom`:
+    the client keeps `zoom` whatever the wheel does (the icon preview's zoom strip).
     """
 
     text: Text | str = ""
@@ -789,6 +792,8 @@ class Map(Component):
     figure_frames: tuple = ()  # the figures at each of `frames` (a host paints them with the frame)
     icons: dict | None = None  # {name: ((class, tag, attrs, dots), ...)}: the shapes of the icons `figures` name
     baselines: dict | None = None  # {name: its baseline in view box units}: the icons' (glyph-icons)
+    guides: bool = False  # icon-preview: the cell grid and each figure's baseline drawn over it (sent only when on)
+    fixed_zoom: bool = False  # icon-preview: `zoom` is the presenter's, the wheel never changes it (sent only when on)
 
     @property
     def focusable(self) -> bool:

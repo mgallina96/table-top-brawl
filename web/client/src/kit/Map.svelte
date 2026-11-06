@@ -8,10 +8,11 @@
   // and getting up on the client's clock too (lying.ts, web-lying-labels). Its `paths`, the move previews, are lines
   // over everything, drawn again when they change (paths.ts, web-path-lines). Its `figures`, the fighters with an
   // icon, are drawn as it over their footprint as a mosaic of characters in their cells' ink, standing on the bottom
-  // row's baseline, lying as their labels would (icons.ts, glyph-icons).
+  // row's baseline, lying as their labels would (icons.ts, glyph-icons). With `guides` (icon-preview) the cell grid
+  // and each figure's baseline are drawn on a canvas over it; with `fixed_zoom` the wheel never zooms it.
   import { untrack } from "svelte";
-  import { modifiers } from "../input";
-  import { CellGrid, FIGURE, MapCanvas } from "../grid";
+  import { modifiers, wheelMessage } from "../input";
+  import { CellGrid, FIGURE, MapCanvas, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
   import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
@@ -64,6 +65,8 @@
   const figureList = $derived((n.figures as FigureEntry[] | undefined) ?? []);
   const iconShapes = $derived((n.icons as Record<string, IconShape[]> | undefined) ?? {});
   const baselines = $derived((n.baselines as Record<string, number> | undefined) ?? {});
+  const guided = $derived(!!n.guides);
+  const fixedZoom = $derived(!!n.fixed_zoom);
 
   let inner: HTMLElement | undefined = $state();
   let canvasEl: HTMLCanvasElement | undefined = $state();
@@ -74,6 +77,7 @@
   let fogEl: HTMLCanvasElement | undefined = $state();
   let fog: FogLayer | null = null;
   let fireEl: HTMLCanvasElement | undefined = $state();
+  let guidesEl: HTMLCanvasElement | undefined = $state();
   let fire: FireLayer | null = null;
   const ground = new Ground();
   const lying = new Lying();
@@ -164,6 +168,20 @@
     el.style.top = `${canvasEl.offsetTop}px`;
   }
 
+  /** The guides' canvas over the map's: the cell grid and the figures' baselines, or nothing (icon-preview). */
+  function placeGuides(): void {
+    if (!guidesEl || !canvasEl || !canvas) return;
+    overlay(guidesEl, canvas.size);
+    const g = guidesEl.getContext("2d");
+    if (!g) return;
+    if (!guided) {
+      g.clearRect(0, 0, guidesEl.width, guidesEl.height);
+      return;
+    }
+    const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
+    drawGuides(g, canvas.place(), cols, grid.rows.length, figureList, canvas.ascent);
+  }
+
   /** The effects' canvas over the map's (its size and place), the flames told where the cells are. */
   function placeFire(): void {
     if (!fire || !fireEl || !canvasEl || !canvas) return;
@@ -199,6 +217,7 @@
       tilt(now);
       canvas!.drawAll(grid);
       placeFog();
+      placeGuides();
     });
   }
 
@@ -304,6 +323,12 @@
     untrack(repaint);
   });
 
+  // the guides: drawn again when they are turned on or off, or the figures move
+  $effect(() => {
+    void [guided, figureList, baselines];
+    untrack(placeGuides);
+  });
+
   // the fog: its density and colour, the fighters it thins round
   $effect(() => {
     void [fogData, living, layered];
@@ -356,16 +381,10 @@
 
   function wheel(ev: WheelEvent): void {
     if (!ev.deltaY && !ev.deltaX) return;
-    ev.preventDefault();
+    ev.preventDefault(); // ctrl+wheel (a trackpad's pinch comes as one): the map's zoom, never the page's
     ev.stopPropagation();
-    const [x, y] = at(ev);
-    const dy = (ev.deltaY || ev.deltaX) > 0 ? 1 : -1;
-    if (ev.ctrlKey || ev.metaKey) {
-      // ctrl+wheel (a trackpad's pinch comes as one): the map's zoom, not the page's
-      send({ type: "map", id: n.id, action: "zoom", x, y, dy });
-      return;
-    }
-    send({ type: "map", id: n.id, action: "wheel", x, y, dy, ...modifiers(ev), ...(ev.deltaX && !ev.deltaY ? { shift: true } : {}) });
+    const msg = wheelMessage(n.id as string, ev, at(ev), fixedZoom);
+    if (msg) send(msg);
   }
 </script>
 
@@ -402,4 +421,5 @@
   ></canvas>
   <canvas bind:this={fireEl} class="effects" aria-hidden="true" style="position: absolute; pointer-events: none; mix-blend-mode: screen"></canvas>
   <canvas bind:this={fogEl} class="fog" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
+  <canvas bind:this={guidesEl} class="guides" aria-hidden="true" style="position: absolute; pointer-events: none"></canvas>
 </Frame>

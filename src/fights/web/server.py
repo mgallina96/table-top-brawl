@@ -1,6 +1,7 @@
-"""The web server: a presenter program served to browser tabs over protocol v2 (`fights-web --replay`, `fight --web`).
+"""The web server: a presenter program served to browser tabs over protocol v2 (`fights-web`, `fight --web`).
 
     uv run fights-web --replay data/logs/<fight folder>        # a free port on 127.0.0.1, opens the browser
+    uv run fights-web --icons --creature dragon                # the icon preview (fights.web.iconlab)
     uv run fights-web --replay DIR --port 8765 --no-browser    # a fixed port, no browser
     uv run fights-web --replay DIR --lan                       # every interface, with a token in the address
     uv run fight --web                                         # the start menu (fight's flags, and the three above)
@@ -213,9 +214,19 @@ def add_serving(p: argparse.ArgumentParser) -> None:
 
 
 def parser() -> argparse.ArgumentParser:
-    """The command line of fights-web."""
-    p = argparse.ArgumentParser(prog="fights-web", description="A read-only replay of a fight folder in the browser.")
-    p.add_argument("--replay", required=True, metavar="DIR", help="the fight folder to replay (its fight.commands)")
+    """The command line of fights-web: `--replay DIR` or `--icons` (exclusive), the serving options, `--setting`."""
+    p = argparse.ArgumentParser(
+        prog="fights-web", description="A read-only replay of a fight folder, or the icon preview, in the browser."
+    )
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--replay", metavar="DIR", help="the fight folder to replay (its fight.commands)")
+    mode.add_argument("--icons", action="store_true", help="the icon preview: a fighter's icon as a fight draws it")
+    icons = p.add_argument_group("the icon preview (--icons)")
+    icons.add_argument("--map", metavar="NAME", help="the map (a name or a file; default: the setting's first)")
+    who = icons.add_mutually_exclusive_group()
+    who.add_argument("--fighter", metavar="NAME", help="a sheet (a name or a file)")
+    who.add_argument("--creature", metavar="ID", help="a common creature template")
+    icons.add_argument("--icon", metavar="PATH", help="an SVG file shown instead of the sheet's icon, watched")
     add_serving(p)
     SET.add_argument(p)
     return p
@@ -329,11 +340,13 @@ def serve_dm(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Serve the replay of `--replay DIR` until interrupted; returns the exit code."""
+    """Serve the replay of `--replay DIR`, or the icon preview (`--icons`), until interrupted; returns the exit code."""
     from fights.web.replay import ReplayData, ReplayProgram  # noqa: PLC0415  the replay draws with the fight screen's code
 
     p = parser()
     args = p.parse_args(argv)
+    if args.icons:
+        return serve_icons(p, args)
     folder = Path(args.replay)
     try:
         recorded = (folder / "fight.settings").is_file()
@@ -342,6 +355,18 @@ def main(argv: list[str] | None = None) -> int:
         p.error(str(e))
     data = ReplayData.load(folder)
     return serve(lambda: ReplayProgram(data), port=args.port, lan=args.lan, browser=not args.no_browser)
+
+
+def serve_icons(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """`fights-web --icons`: the icon preview of the setting's (`--setting`) fighter, map and icon file."""
+    from fights.web.iconlab import IconLabProgram, setup_from  # noqa: PLC0415  only when asked for
+
+    try:
+        SET.activate(SET.choose(args.setting))
+    except SystemExit as e:
+        p.error(str(e))
+    setup = setup_from(args, p.error)
+    return serve(lambda: IconLabProgram(setup), port=args.port, lan=args.lan, browser=not args.no_browser)
 
 
 def _open_when_up(server: uvicorn.Server, url: str) -> None:

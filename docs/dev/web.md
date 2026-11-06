@@ -11,7 +11,8 @@ and the `web-mapview` spec (the map on a canvas, `play`, the mouse on a map). Th
 - `src/fights/web/`: `host.py` (the web host: a `Session` per tab running a presenter `Program`, its context, the
   messages in, the trees and patches out), `tree.py` (a view as protocol v2's nodes, the patch between two trees, the
   footer's keys), `server.py` (Starlette on uvicorn: `GET /`, the bundle's files, `/ws`; `fights-web --replay` and
-  `fight --web`), `replay.py` (the replay viewer as a `ReplayProgram`), `spans.py` (Rich `Text` to spans and map
+  `fight --web`), `replay.py` (the replay viewer as a `ReplayProgram`), `iconlab.py` (the icon preview, `fights-web
+  --icons`), `spans.py` (Rich `Text` to spans and map
   cells), `watch.py` (table play), `theme.py` (a build-time tool), `theme.json` (its output), `static/` (the built
   client, committed).
 - `src/fights/present/style.py`: the few look constants both hosts share (`PANE_STYLE`, `PANE_FOCUS_BORDER`,
@@ -272,6 +273,32 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   shift depends on the ascent, so a zoom or a font change makes a new entry; the cache is cleared past 256). The
   raster is shifted, not the character grid: the characters stay on the cells, so a cell owns its characters
   exactly. The tests read a FIGURE cell's ink through inkHex(), which may lift a dark red on a dark floor.
+
+## The icon preview (icon-preview)
+
+- **A real state, not a drawing of its own.** `IconLab` builds a `FightState` on every control change (the map, one
+  fighter at the free fit nearest the middle, the states as the fight's own inputs: the actor, `auto`, a bleeding
+  condition, prone, a body at `died_at`) and draws it with `map_text(floor_flag=True)` and `ground_layers()`, so a
+  change to the fight's look shows in the preview with no code of its own to follow it. It always draws for a
+  layers client: a client without layers isn't a bundle the preview is for. The Hit and Crit buttons are
+  `build_animation()` of an `Outcome` whose actor and target are the fighter: the fight's own flash frames, sent as
+  `play` like a turn's.
+- **The watch is a timer, the drawing borrows the read.** WATCH every WATCH_S `stat()`s the file; a new
+  `(mtime_ns, size)` is read with `icons.parse_icon()` (for a setting's icon too: the file is what is edited). The
+  last good read is lent with `icons.lent()` while the view is drawn, so `has_figure()`, `ground_layers()`'s `icons`
+  and `baselines` all see it: a broken save keeps the last good figure (stale), and a path outside any setting draws
+  under its file's stem. A file missing at one look (an editor saving by rename) changes nothing; the next look sees
+  it back with a new stamp.
+- **A 4-cell size the engine hasn't got.** `vocab.FOOTPRINT` stops at 3 (huge); the size override's 4 is a reserved
+  size, `iconlab.BIG`, that `footprints()` adds to the table only while the state is built and drawn. Nothing else
+  sees it, and the engine's rules never do.
+- **`fixed_zoom` and `guides`** are `kit.Map` fields sent only when true. A fixed map's zoom is the presenter's: the
+  client's wheelMessage() drops the zoom modifier's wheel on it (the zoom strip's five maps). The guides are a canvas
+  of their own over the map's (`pointer-events: none`, like the fog's), drawn by drawGuides() in `grid.ts` from the
+  cells' place and baselineY() in `icons.ts` (the bottom row's top plus the ascent: where shiftOf() puts
+  `data-baseline`), so a patched cell never paints over them.
+- **Tests** (`tests/test_web_iconlab.py`): a session with no loop sets no timer, so a test fires WATCH by hand and
+  bumps the file's mtime on each save (os.utime()), whatever the clock's grain.
 
 ## The host
 
