@@ -437,6 +437,7 @@ def map_text(
         fallen=fallen,
         figure_cells=set() if floor_flag else None,
     )
+    tops: dict = {}  # a reversed figure's label cell: its style (_one_ink())
     for y in ys:
         if y != ys.start:
             out.append("\n")
@@ -451,9 +452,29 @@ def map_text(
             elif ctx.labels is not None and cell in ctx.labels and cell not in over:
                 style = label_style(style)
             elif ctx.figure_cells is not None and cell in ctx.figure_cells and cell not in over:
-                style = figure_style(style)
+                style = figure_style(_one_ink(ctx, cell, style, tops))
             out.append(text, style=style)
     return out
+
+
+def _one_ink(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict) -> str | Style:
+    """A reversed figure's cell `style` with its label cell's background: the figure's ink, one across the footprint.
+
+    Reversed, a cell's background is the ink the web client draws the figure in; the footprint's cells may differ (a
+    check of the floor, a light, a highlight), which would split the figure into differently inked cells. `tops`
+    caches each label cell's style.
+    """
+    s = Style.parse(style) if isinstance(style, str) else style
+    c = ctx.at.get(cell)
+    cells = ctx.feet.get(R.fid(c)) if c is not None and ctx.feet else None
+    if not s.reverse or not cells or cells[0] == cell:
+        return style
+    top = cells[0]
+    if top not in tops:
+        got = _cell_look(ctx, top)[1]
+        tops[top] = Style.parse(got) if isinstance(got, str) else got
+    back = tops[top].bgcolor
+    return s if back is None else s + Style(bgcolor=back)
 
 
 FLOOR_META = "floor"  # the style meta key of a bare floor cell (map_text(floor_flag=)): its glyph is floor texture

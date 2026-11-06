@@ -1225,7 +1225,7 @@ def footprint_styles(s: H.Session, *, actor: dict | None = None, frame: MD.Frame
 
 def test_the_active_fighter_reversed(tmp_path):
     """Scenario "The active fighter reversed": the huge fighter with an icon is the actor: all nine footprint cells
-    carry the label's style with `reverse` (and no 25% tint: their background is their own)."""
+    carry the label's style with `reverse` (and no 25% tint), all with the label cell's background: one ink."""
     s, wyrm = icon_fight(tmp_path)
     assert s.presenter.actor is not None and R.fid(s.presenter.actor) == R.fid(wyrm)
     own, acting = footprint_styles(s), footprint_styles(s, actor=wyrm)
@@ -1233,7 +1233,7 @@ def test_the_active_fighter_reversed(tmp_path):
     for cell in R.cells_of(wyrm):
         assert acting[cell].reverse and acting[cell].bold and not own[cell].reverse
         assert acting[cell].color.get_truecolor().hex == colour
-        assert acting[cell].bgcolor == own[cell].bgcolor
+        assert acting[cell].bgcolor == own[(4, 3)].bgcolor  # the label cell's: the figure's one ink
         assert acting[cell].meta.get(MD.FIGURE_META) and not acting[cell].meta.get(MD.LABEL_META)
     assert not acting[(12, 8)].reverse
 

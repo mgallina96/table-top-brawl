@@ -640,7 +640,8 @@ in the node's cells, `size` its cells per side, `key` the fighter id, `colour` t
 flag (64), with the look their label's cell would have: the label's style
 (the side colour faded by HP, dim when not standing, `reverse` for the actor, `underline` for a fighter the AI plays,
 the dead body's grey) and that cell's background (the bleeding, burning, poisoned or held marker, a hit or crit
-flash, the selection) applied to the whole footprint.
+flash, the selection) applied to the whole footprint; reversed (the actor), every footprint cell SHALL take the
+label cell's background, so the figure has one ink.
 
 The client SHALL draw each figure as a mosaic of terminal characters, 8 across a cell and 4 lines down it, the
 icon's view box mapped onto the whole footprint unscaled and moved vertically so the icon's baseline lands on the
@@ -671,7 +672,7 @@ no `figures`, and its cells, like the terminal's, SHALL hold the label and `▒`
 #### Scenario: The active fighter reversed
 
 - **WHEN** the huge fighter with an icon is the actor
-- **THEN** all nine footprint cells carry the label's style with `reverse`
+- **THEN** all nine footprint cells carry the label's style with `reverse` and the label cell's background
 
 #### Scenario: A hit flashes the whole footprint
 
