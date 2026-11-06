@@ -174,6 +174,19 @@ def test_shipped_icons_load(setting, monkeypatch):
             assert named[creature] == creature
 
 
+def test_the_dragons_wings_in_dots(monkeypatch):
+    """Scenario "The dragon's wings in dots": the base dragon has four shapes in dots (its two wings' body, shade
+    and line), the cyclops's club and the siege mech's missile pod one each; the drake none."""
+    from fights.engine import icons as I
+
+    use_setting(monkeypatch, paths.SHIPPED, "base")
+    dotted = {name: [i for i, shape in enumerate(I.load(name)) if shape[3]] for name in I.names()}
+    assert dotted["dragon"] == [0, 1, 4, 5]
+    assert len(dotted["cyclops"]) == 1 and len(dotted["siege_mech"]) == 1
+    assert dotted["drake"] == []
+    assert {n: I.baseline(n) for n in dotted} == {"dragon": 90, "siege_mech": 90, "drake": 85, "cyclops": 93}
+
+
 @pytest.mark.parametrize("path", kind_files(SET.default_id(paths.SHIPPED) or "", "campaigns"), ids=lambda p: p.stem)
 def test_every_shipped_campaign_loads(path):
     """A shipped campaign loads as the fight screen loads it (its steps' scenarios and sheets the setting's)."""

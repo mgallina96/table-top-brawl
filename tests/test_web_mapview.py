@@ -1170,7 +1170,8 @@ def footprint(s: H.Session, top: tuple[int, int], size: int) -> list[tuple[int, 
 def test_a_dragon_on_the_wire(tmp_path):
     """Scenario "A dragon on the wire": a huge fighter with "icon": "dragon" at map cell 4,3, the window from 2,1:
     `figures` holds [2, 2, 3, id, "dragon", colour], `icons` holds dragon's shapes, and the nine cells of the
-    footprint hold no label, no ▒ and no LABEL flag."""
+    footprint hold blank text, no ▒ and no LABEL flag, each in the label's style (glyph-icons: bold, in the label's
+    colour, reversed as the Wyrm acts, with the FIGURE flag)."""
     from fights.engine import icons as I
     from fights.web import spans as SP
 
@@ -1178,51 +1179,94 @@ def test_a_dragon_on_the_wire(tmp_path):
     n = map_node(s)
     colour = MD.figure_colour(wyrm, figure_look(s))
     assert n["figures"] == [[2, 2, 3, R.fid(wyrm), "dragon", colour]]
-    assert n["icons"] == {"dragon": [[c, t, a] for c, t, a in I.load("dragon")]}
-    label = MD.label_of("Wyrm", [c["name"] for c in s.presenter.chars])
+    assert n["icons"] == {"dragon": [[c, t, a, d] for c, t, a, d in I.load("dragon")]}
+    assert n["baselines"] == {"dragon": I.DEFAULT_BASELINE}  # the fixture icon names none
+    looks = set()
     for x, y in footprint(s, (4, 3), 3):
-        glyph, _fg, _bg, flags = n["cells"][y][x]
-        assert label not in glyph and MD.FOOT_GLYPH not in glyph
-        assert not flags & SP.LABEL
+        glyph, fg, bg, flags = n["cells"][y][x]
+        assert not glyph.strip() and MD.FOOT_GLYPH not in glyph
+        assert not flags & SP.LABEL and flags & SP.FIGURE and flags & SP.FLAG_BITS["b"]
+        assert colour in (fg, bg)
+        looks.add((colour == bg, flags))
+    assert len(looks) == 1  # the same look on all nine
 
 
 def test_an_icon_on_a_medium_fighter(tmp_path):
-    """Scenario "An icon on a medium fighter": `figures` holds them with size 1 and their cell holds no label."""
+    """Scenario "An icon on a medium fighter": `figures` holds them with size 1 and their cell holds no label, in the
+    label's style."""
+    from fights.web import spans as SP
+
     s, wyrm = icon_fight(tmp_path, size="medium")
     n = map_node(s)
     assert [f[:5] for f in n["figures"]] == [[2, 2, 1, R.fid(wyrm), "dragon"]]
     (x, y) = footprint(s, (4, 3), 1)[0]
-    assert MD.label_of("Wyrm", [c["name"] for c in s.presenter.chars]) not in n["cells"][y][x][0]
+    glyph, fg, bg, flags = n["cells"][y][x]
+    assert not glyph.strip() and flags & SP.FIGURE and flags & SP.FLAG_BITS["b"]
+    assert MD.figure_colour(wyrm, figure_look(s)) in (fg, bg)
 
 
-def test_the_active_fighter_tinted(tmp_path):
-    """Scenario "The active fighter tinted": the fighter with an icon is the actor: their footprint cells'
-    background is their colour at 25% over the cell's own."""
+def footprint_styles(s: H.Session, *, actor: dict | None = None, frame: MD.Frame | None = None) -> dict:
+    """{map cell: Style} of the window's cells as map_text(floor_flag=True) draws them for the fight `s`."""
     from rich.style import Style
 
-    s, wyrm = icon_fight(tmp_path)
     fp = s.presenter
-    assert fp.actor is not None and R.fid(fp.actor) == R.fid(wyrm)
     win = fp.maps["map"].window
-    look = figure_look(s)
+    text = MD.map_text(
+        fp.grid, fp.chars, sides=fp.sides, colors=fp.side_colors, actor=actor, window=win,
+        tileset=fp.tileset, floor_flag=True, frame=frame,
+    )  # fmt: skip
+    out = {}
+    for y, line in enumerate(text.split("\n")):
+        for x in range(win.cols):
+            style = _style_at(line, 2 * x)
+            out[(win.x0 + x, win.y0 + y)] = style if isinstance(style, Style) else Style.parse(str(style))
+    return out
 
-    def backs(actor) -> dict:
-        text = MD.map_text(
-            fp.grid, fp.chars, sides=fp.sides, colors=fp.side_colors, actor=actor, window=win,
-            tileset=fp.tileset, floor_flag=True,
-        )  # fmt: skip
-        out = {}
-        for y, line in enumerate(text.split("\n")):
-            for x in range(win.cols):
-                style = _style_at(line, 2 * x)
-                out[(win.x0 + x, win.y0 + y)] = Style.parse(str(style)).bgcolor.get_truecolor().hex
-        return out
 
-    own, tinted = backs(None), backs(wyrm)
-    colour = MD.figure_colour(wyrm, look)
+def test_the_active_fighter_reversed(tmp_path):
+    """Scenario "The active fighter reversed": the huge fighter with an icon is the actor: all nine footprint cells
+    carry the label's style with `reverse` (and no 25% tint: their background is their own)."""
+    s, wyrm = icon_fight(tmp_path)
+    assert s.presenter.actor is not None and R.fid(s.presenter.actor) == R.fid(wyrm)
+    own, acting = footprint_styles(s), footprint_styles(s, actor=wyrm)
+    colour = MD.figure_colour(wyrm, figure_look(s))
     for cell in R.cells_of(wyrm):
-        assert tinted[cell] == MD._mix(own[cell], colour, MD.FIGURE_TINT)
-    assert tinted[(12, 8)] == own[(12, 8)]
+        assert acting[cell].reverse and acting[cell].bold and not own[cell].reverse
+        assert acting[cell].color.get_truecolor().hex == colour
+        assert acting[cell].bgcolor == own[cell].bgcolor
+        assert acting[cell].meta.get(MD.FIGURE_META) and not acting[cell].meta.get(MD.LABEL_META)
+    assert not acting[(12, 8)].reverse
+
+
+def test_a_hit_flashes_the_whole_footprint(tmp_path):
+    """Scenario "A hit flashes the whole footprint": a hit's flash on the Wyrm's cell (their top-left, where the
+    motion puts it): all nine footprint cells have the flash's background; a cell beside them doesn't."""
+    s, wyrm = icon_fight(tmp_path)
+    styles = footprint_styles(s, frame=MD.Frame(MD.HIT_FLASH, flash={(4, 3): MD.CRIT_BG}))
+    for cell in R.cells_of(wyrm):
+        assert styles[cell].bgcolor.get_truecolor().hex == MD.CRIT_BG
+    assert styles[(7, 3)].bgcolor.get_truecolor().hex != MD.CRIT_BG
+
+
+def test_a_bleeding_figure(tmp_path):
+    """Scenario "A bleeding figure": the huge fighter with an icon bleeds: all nine footprint cells have BLEED_BG."""
+    s, wyrm = icon_fight(tmp_path)
+    R.st(wyrm)["conditions"]["bleeding"] = [3]
+    styles = footprint_styles(s)
+    for cell in R.cells_of(wyrm):
+        assert styles[cell].bgcolor.get_truecolor().hex == MD.BLEED_BG
+
+
+def test_a_body_with_an_icon_greyed(tmp_path):
+    """A body with an icon: its footprint's cells are blank in FIGURE_BODY_STYLE with the FIGURE flag."""
+    s, wyrm = icon_fight(tmp_path)
+    R.st(wyrm)["hp"] = -R.st(wyrm)["max_hp"]
+    R.st(wyrm)["died_at"] = [4, 3]
+    assert R.dead(wyrm)
+    styles = footprint_styles(s)
+    for cell in R.square((4, 3), 3):
+        assert styles[cell].dim and styles[cell].meta.get(MD.FIGURE_META)
+        assert styles[cell].color.get_truecolor().hex == MD.DEAD_COLOR
 
 
 def _style_at(line, offset: int):
