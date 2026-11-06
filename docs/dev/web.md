@@ -266,12 +266,12 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   (the cyclops's pupil is a `body` over a `cut`) into a raster the mosaic is read from.
 - **The mosaic (glyph-icons).** Why the ink is per cell: the server already resolves `reverse`, flashes and markers
   into each cell's fg/bg, so the client draws each cell's own mosaic characters in that cell's ink in
-  `MapCanvas.drawCell()` (`paintFigureCell()`), and every label effect comes free; only the rim (colour-blind) and a
+  MapCanvas.drawCell() (icons.ts, paintFigureCell()), and every label effect comes free; only the rim (colour-blind) and a
   lying figure (one ink: the top-left cell's) are an image the cells slice. A body uses a FIGURE cell's ink only when
-  no living figure covers that cell. `mosaicOf()` caches the marks per icon (its shapes' JSON), size and shift (the
+  no living figure covers that cell. mosaicOf() caches the marks per icon (its shapes' JSON), size and shift (the
   shift depends on the ascent, so a zoom or a font change makes a new entry; the cache is cleared past 256). The
   raster is shifted, not the character grid: the characters stay on the cells, so a cell owns its characters
-  exactly. The tests read a FIGURE cell's ink through `inkHex()`, which may lift a dark red on a dark floor.
+  exactly. The tests read a FIGURE cell's ink through inkHex(), which may lift a dark red on a dark floor.
 
 ## The host
 
