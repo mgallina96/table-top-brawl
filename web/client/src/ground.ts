@@ -527,9 +527,11 @@ export class Ground {
   private born = new Map<string, number[]>();
   private first = true;
   private scratch: HTMLCanvasElement | null = null;
-  private cache = new Map<string, Chars>(); // the settled clusters' characters, by their key
-  private images = new Map<string, Drawn>(); // the settled clusters' characters drawn, by their key and the place
-  private fresh = new Map<string, { at: number; chars: Chars }>(); // the young clusters', rastered at `at`
+  private cache = new Map<string, Inked[]>(); // the settled clusters' characters (a part's), by their key
+  private images = new Map<string, Drawn | null>(); // their drawing, by their key and the place (null: nothing)
+  private fresh = new Map<string, { at: number; marks: Inked[] }>(); // the young clusters', rastered at `at`
+  private youngBoxes: Box[] = []; // the young clusters' boxes the last compose drew
+  private wereYoung: Box[] = []; // and the one before
   style: MarkStyle = { opacity: 0.65, blood: "#6a0d0d", scorch: "#060403" };
 
   /**
@@ -577,6 +579,12 @@ export class Ground {
     return out;
   }
 
+  /** The boxes of cells the last compose may have drawn differently from the one before: its young clusters' and
+   * the previous one's (a cluster that settled, or a young one that went), for a repaint of those cells only. */
+  changed(): Box[] {
+    return [...this.wereYoung, ...this.youngBoxes];
+  }
+
   /** Whether there is anything to draw. */
   get empty(): boolean {
     return !this.placed.length || this.style.opacity <= 0;
@@ -606,54 +614,55 @@ export class Ground {
     const grid: Box = [Math.floor(-at.ox / at.w), Math.floor(-at.oy / at.h), Math.ceil((w - at.ox) / at.w) - 1, Math.ceil((h - at.oy) / at.h) - 1];
     const style = JSON.stringify(this.style);
     const where = `${at.w},${at.h},${at.ox},${at.oy}`;
-    const fresh = new Map<string, { at: number; chars: Chars }>();
+    const fresh = new Map<string, { at: number; marks: Inked[] }>();
+    this.wereYoung = this.youngBoxes;
+    this.youngBoxes = [];
     let any = false;
     for (let i = 0; i < this.placed.length; ) {
       const layer = this.placed[i].layer;
       const run: Placed[] = [];
       for (; i < this.placed.length && this.placed[i].layer === layer; i++) run.push(this.placed[i]);
       const scale = layer === "blood" ? BLOOD_OPACITY : 1;
-      const isYoung = (p: Placed) => (now - p.born) / 1000 < YOUNG_S;
-      for (const young of [false, true]) {
-        for (const [box, shapes] of clusters(run.filter((p) => isYoung(p) === young), grid)) {
-          const inBox = raised.filter(([c, r]) => c >= box[0] && c <= box[2] && r >= box[1] && r <= box[3]);
-          // where in the box, not where on the map: a pan keeps every cluster's characters (the box clipped
-          // differently by the window's edge changes its size, and so its key)
-          const [bx, by] = [box[0], box[1]];
-          const inside = shapes.map((p) => `${p.cells[0][0] - bx},${p.cells[0][1] - by}:${p.sig}`).join("|");
-          const key = `${style}|${box[2] - bx},${box[3] - by}|${inBox.map(([c, r]) => `${c - bx},${r - by}`).join(";")}|${inside}`;
-          if (young) {
-            let had = this.fresh.get(key);
-            if (!had || now - had.at >= YOUNG_FRAME_MS || now < had.at) had = { at: now, chars: this.raster(shapes, box, inBox, scale, now, make) };
-            fresh.set(key, had);
-            drawInked(u, had.chars.under, box[0], box[1], rect, this.style.opacity);
-            if (had.chars.over.length) {
-              o.globalCompositeOperation = "lighter";
-              drawInked(o, had.chars.over, box[0], box[1], rect, 1);
-              o.globalCompositeOperation = "source-over";
-              any = true;
+      const [underS, overS] = SETTLE[layer];
+      for (const part of ["under", "over"] as const) {
+        const g = part === "under" ? u : o;
+        const shapes = part === "under" ? run : run.filter((p) => p.over);
+        const settleS = part === "under" ? underS : overS;
+        const alpha = part === "under" ? this.style.opacity : 1;
+        const isYoung = (p: Placed) => (now - p.born) / 1000 < settleS;
+        for (const young of [false, true]) {
+          for (const [box, members] of clusters(shapes.filter((p) => isYoung(p) === young), grid)) {
+            const inBox = part === "under" ? raised.filter(([c, r]) => c >= box[0] && c <= box[2] && r >= box[1] && r <= box[3]) : [];
+            // where in the box, not where on the map: a pan keeps every cluster's characters (the box clipped
+            // differently by the window's edge changes its size, and so its key)
+            const [bx, by] = [box[0], box[1]];
+            const inside = members.map((p) => `${p.cells[0][0] - bx},${p.cells[0][1] - by}:${p.sig}`).join("|");
+            const key = `${part}|${style}|${box[2] - bx},${box[3] - by}|${inBox.map(([c, r]) => `${c - bx},${r - by}`).join(";")}|${inside}`;
+            if (part === "over") g.globalCompositeOperation = "lighter";
+            if (young) {
+              let had = this.fresh.get(key);
+              if (!had || now - had.at >= YOUNG_FRAME_MS || now < had.at) had = { at: now, marks: this.raster(members, box, inBox, part, scale, now, make, true) };
+              fresh.set(key, had);
+              this.youngBoxes.push(box);
+              drawInked(g, had.marks, box[0], box[1], rect, alpha);
+            } else {
+              let got = this.cache.get(key);
+              if (!got) {
+                got = this.raster(members, box, inBox, part, scale, now, make);
+                if (this.cache.size >= CACHE_MAX) this.cache.clear();
+                this.cache.set(key, got);
+              }
+              const placed = `${key}|${where}|${box}`; // the drawing is on the canvas's pixels: by where the box lies
+              let drawn = this.images.get(placed);
+              if (drawn === undefined) {
+                drawn = drawnOf(got, box, rect, alpha, part === "over", make);
+                if (this.images.size >= CACHE_MAX) this.images.clear();
+                this.images.set(placed, drawn);
+              }
+              if (drawn) g.drawImage(drawn.image, drawn.x, drawn.y);
             }
-            continue;
-          }
-          let got = this.cache.get(key);
-          if (!got) {
-            got = this.raster(shapes, box, inBox, scale, now, make);
-            if (this.cache.size >= CACHE_MAX) this.cache.clear();
-            this.cache.set(key, got);
-          }
-          const placed = `${key}|${where}|${box}`; // the drawing is on the canvas's pixels: by where the box lies
-          let drawn = this.images.get(placed);
-          if (!drawn) {
-            drawn = drawnOf(got, box, rect, this.style.opacity, make);
-            if (this.images.size >= CACHE_MAX) this.images.clear();
-            this.images.set(placed, drawn);
-          }
-          if (drawn.under) u.drawImage(drawn.under, drawn.x, drawn.y);
-          if (drawn.over) {
-            o.globalCompositeOperation = "lighter";
-            o.drawImage(drawn.over, drawn.x, drawn.y);
-            o.globalCompositeOperation = "source-over";
-            any = true;
+            g.globalCompositeOperation = "source-over";
+            if (part === "over") any = true;
           }
         }
       }
@@ -662,76 +671,64 @@ export class Ground {
     return any;
   }
 
-  /** The characters of `shapes` over `box` (cells) at `now`: the under-shapes (their alpha times `scale`, cut on
-   * `raised`) and the over-shapes. */
-  private raster(shapes: Placed[], box: Box, raised: [number, number][], scale: number, now: number, make: MakeCanvas): Chars {
-    const [W, H] = [(box[2] - box[0] + 1) * RX, (box[3] - box[1] + 1) * RY];
+  /** The characters of `shapes`' `part` over `box` (cells) at `now`: the under-shapes (their alpha times `scale`,
+   * cut on `raised`) or the over-shapes; `half`: at half the samples (a young cluster's, rastered every step). */
+  private raster(shapes: Placed[], box: Box, raised: [number, number][], part: "under" | "over", scale: number, now: number, make: MakeCanvas, half = false): Inked[] {
+    const [rx, ry] = half ? [RX / 2, RY / 2] : [RX, RY];
+    const [W, H] = [(box[2] - box[0] + 1) * rx, (box[3] - box[1] + 1) * ry];
     if (!this.scratch || this.scratch.width !== W || this.scratch.height !== H) this.scratch = make(W, H);
     const g = this.scratch.getContext("2d", { willReadFrequently: true }) as G;
     const age = (p: Placed) => (now - p.born) / 1000;
-    const begin = () => {
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = "source-over";
-      g.clearRect(0, 0, W, H);
-      g.setTransform(RX, 0, 0, RY, -box[0] * RX, -box[1] * RY);
-    };
-    begin();
-    for (const p of shapes) p.under(g, age(p));
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it
-    g.fillStyle = "#000";
-    for (const [col, row] of raised) g.fillRect(col, row, 1, 1);
-    g.globalCompositeOperation = "source-over";
     g.setTransform(1, 0, 0, 1, 0, 0);
-    const under = mosaicOfImage(g.getImageData(0, 0, W, H), scale);
-    let overs: Inked[] = [];
-    if (shapes.some((p) => p.over)) {
-      begin();
-      for (const p of shapes) p.over?.(g, age(p));
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, W, H);
+    g.setTransform(rx, 0, 0, ry, -box[0] * rx, -box[1] * ry);
+    if (part === "under") {
+      for (const p of shapes) p.under(g, age(p));
       g.globalAlpha = 1;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      overs = mosaicOfImage(g.getImageData(0, 0, W, H));
-    }
-    return { under, over: overs };
+      g.globalCompositeOperation = "destination-out"; // a mark under the bar is hidden by it
+      g.fillStyle = "#000";
+      for (const [col, row] of raised) g.fillRect(col, row, 1, 1);
+      g.globalCompositeOperation = "source-over";
+    } else for (const p of shapes) p.over?.(g, age(p));
+    g.globalAlpha = 1;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    return mosaicOfImage(g.getImageData(0, 0, W, H), part === "under" ? scale : 1, half);
   }
 }
 
 /** A box of cells: first column, first row, last column, last row. */
-type Box = [number, number, number, number];
-/** A cluster's characters: the under-image's and the over-image's. */
-interface Chars {
-  under: Inked[];
-  over: Inked[];
-}
-
-/** A settled cluster's characters drawn at a place: its images (null: nothing there) and where their corner goes. */
+export type Box = [number, number, number, number];
+/** A settled cluster's characters drawn at a place: its image and where its corner goes. */
 interface Drawn {
-  under: HTMLCanvasElement | null;
-  over: HTMLCanvasElement | null;
+  image: HTMLCanvasElement;
   x: number;
   y: number;
 }
 
 export const YOUNG_FRAME_MS = 80; // a young cluster is rastered again at most this often (the mosaic's arrival steps)
 
-/** `chars` over `box` drawn as drawInked() draws them onto the map, on images of the box's own pixels. */
-function drawnOf(chars: Chars, box: Box, rect: CellRect, opacity: number, make: MakeCanvas): Drawn {
+/** How long each layer's shapes change, in seconds: [their under-shapes, their over-shapes]. Blood dries for
+ * DRY_FROM_S + DRY_S and a pool's sheen grows for POOL_S; soot spreads for 0.35 s and its glow and sparks last
+ * GLOW_S. A shape past it is settled for that part: rastered once, cached, blitted. */
+export const SETTLE: Record<Layer, [number, number]> = { blood: [DRY_FROM_S + DRY_S, POOL_S], soot: [0.35, GLOW_S] };
+
+/** `marks` over `box` drawn as drawInked() draws them onto the map, on an image of the box's own pixels (null:
+ * nothing to draw); `lighter`: added, as the over-image is. */
+function drawnOf(marks: Inked[], box: Box, rect: CellRect, alpha: number, lighter: boolean, make: MakeCanvas): Drawn | null {
   const [x, y] = rect(box[0], box[1]);
   const [, , x1, y1] = rect(box[2], box[3]);
+  if (!marks.length || x1 <= x || y1 <= y) return null;
   const local: CellRect = (c, r) => {
     const [a, b, cc, d] = rect(c, r);
     return [a - x, b - y, cc - x, d - y];
   };
-  const image = (marks: Inked[], alpha: number, lighter: boolean) => {
-    if (!marks.length || x1 <= x || y1 <= y) return null;
-    const cv = make(x1 - x, y1 - y);
-    const g = cv.getContext("2d")!;
-    if (lighter) g.globalCompositeOperation = "lighter";
-    drawInked(g, marks, box[0], box[1], local, alpha);
-    return cv;
-  };
-  return { under: image(chars.under, opacity, false), over: image(chars.over, 1, true), x, y };
+  const image = make(x1 - x, y1 - y);
+  const g = image.getContext("2d")!;
+  if (lighter) g.globalCompositeOperation = "lighter";
+  drawInked(g, marks, box[0], box[1], local, alpha);
+  return { image, x, y };
 }
 
 export const REACH = 2; // a shape's box: its cells grown by this many cells (a spray's drops, a burst's streaks)

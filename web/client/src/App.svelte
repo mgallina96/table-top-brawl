@@ -3,7 +3,7 @@
   // screens the server sends as components (kit/), patch them, send keys (a focused field keeps its editing keys),
   // clicks by component, the window's size, and reconnect when the socket drops. Tooltips after half a second under
   // the mouse, the toast rack bottom right.
-  import { onMount, tick } from "svelte";
+  import { flushSync, onMount, tick } from "svelte";
   import { COPY_FAILED, pageClipboard, writeClipboard } from "./clipboard";
   import { parse } from "./colour";
   import { keyMessage } from "./input";
@@ -12,9 +12,9 @@
   import Text from "./kit/Text.svelte";
   import { maps } from "./maps";
   import { metrics, setSender } from "./net";
-  import { BAD_TOKEN, LAYERS, type ServerMessage } from "./protocol";
+  import { BAD_TOKEN, LAYERS, type Op, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
-  import { add, measure as timed } from "./perf";
+  import { add, measure as timed, perfOn } from "./perf";
   import { remeasure } from "./sizes";
   import { applyOps, setFocus, setView, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
@@ -139,7 +139,8 @@
       return;
     }
     const before = ui.focus;
-    timed("patch", () => applyOps(msg.ops));
+    if (perfOn) renderBySection(msg.ops);
+    else applyOps(msg.ops);
     const flushed = performance.now();
     if (msg.toasts) ui.toasts = msg.toasts;
     setFocus(msg.focus === undefined ? ui.focus : msg.focus);
@@ -149,6 +150,33 @@
     pointerMoved = false;
     tipAfterPatch();
     drawn("patch");
+  }
+
+  /** The section of the page op `op` changes (?perf): the nearest pane holding its node (its id), else the screen's
+   * top-level node holding it. */
+  function sectionOf(op: Op): string {
+    let box = ui.screens[op.s ?? 0]?.index.get(op.id) ?? null;
+    let top = op.id;
+    while (box) {
+      if (box.n.k === "Pane") return String(box.n.id || top);
+      if (box.parent && !box.parent.parent) top = String(box.n.id || top);
+      box = box.parent;
+    }
+    return top || "?";
+  }
+
+  /** A patch's ops applied section by section with ?perf, each rendered at once (flushSync), so its time is the
+   * section's: `patch` (the ops) and `render <section>` (Svelte's update of it). The page ends the same. */
+  function renderBySection(ops: Op[]): void {
+    const groups = new Map<string, Op[]>();
+    for (const op of ops) {
+      const k = sectionOf(op);
+      groups.set(k, [...(groups.get(k) ?? []), op]);
+    }
+    for (const [section, group] of groups) {
+      timed("patch", () => applyOps(group));
+      timed(`render ${section}`, () => flushSync());
+    }
   }
 
   function connect(): void {

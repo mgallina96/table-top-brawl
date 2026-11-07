@@ -3,7 +3,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, describe, expect, it } from "vitest";
 import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
-import { Ground, POOL_S, YOUNG_FRAME_MS, YOUNG_S, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
+import { Ground, POOL_S, SETTLE, YOUNG_FRAME_MS, YOUNG_S, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
 import type { Cell } from "../src/protocol";
 import groundSource from "../src/ground.ts?raw";
 import fogSource from "../src/fog.ts?raw";
@@ -412,6 +412,29 @@ describe("marks drawn as characters", () => {
       young.compose(make(COLS * CELL, ROWS * CELL), make(COLS * CELL, ROWS * CELL), place, [], rect, now, counting);
       expect(reads).toBeGreaterThan(0);
     }
+  });
+
+  it("A breath's stain settles before its sparks: past SETTLE, only the over-image is rastered", () => {
+    let reads = 0;
+    const counting: MakeCanvas = (w, h) => {
+      const c = make(w, h);
+      const ctx = c.getContext("2d")!;
+      const read = ctx.getImageData.bind(ctx);
+      ctx.getImageData = (...a: Parameters<typeof read>) => (reads++, read(...a));
+      return c;
+    };
+    const g = new Ground();
+    g.update([], STYLE, 0);
+    g.update([scorch(6, 6), scorch(7, 6, 98)].map((m) => [...m.slice(0, 6), 5, 6, 1] as GroundMark), STYLE, 1000);
+    const draw = (now: number) => g.compose(make(COLS * CELL, ROWS * CELL), make(COLS * CELL, ROWS * CELL), place, [], rect, now, counting);
+    reads = 0;
+    draw(1000 + 100); // spreading: the stain and the glow
+    expect(reads).toBe(2);
+    draw(1000 + SETTLE.soot[0] * 1000 + 1); // the stain settled (rastered once more, at full detail, then cached)
+    reads = 0;
+    draw(1000 + SETTLE.soot[0] * 1000 + 1 + YOUNG_FRAME_MS);
+    expect(reads).toBe(1); // only the sparks and the glow
+    expect(g.changed().length).toBeGreaterThan(0); // the cells to repaint: the young sparks' box
   });
 
   it("A fresh drop among settled marks: only the drop is rastered, at most every YOUNG_FRAME_MS, and a pan keeps the rest", () => {

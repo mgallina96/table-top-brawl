@@ -141,6 +141,26 @@
     measure("redraw", () => canvas!.drawAll(grid));
   }
 
+  /** The young marks' step at `now`: the layers composed again, and only the cells their clusters cover (this
+   * step's and the last's) painted again; the rest of the map shows what it did. */
+  function repaintMarks(now: number): void {
+    if (!canvas) return;
+    compose(now);
+    tilt(now);
+    const cols = grid.rows.reduce((most, row) => Math.max(most, row.length), 0);
+    const seen = new Set<number>();
+    const cells: CellPatch[] = [];
+    for (const [c0, r0, c1, r1] of ground.changed())
+      for (let r = Math.max(0, r0); r <= Math.min(grid.rows.length - 1, r1); r++)
+        for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
+          const k = r * cols + c;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          cells.push([c, r] as unknown as CellPatch);
+        }
+    measure("redraw", () => canvas!.drawCells(grid, cells));
+  }
+
   /** Something moves on its own at `now`: a young mark (its arrival) or a label turning. */
   function busy(now: number): boolean {
     return ground.young(now) || lying.moving(now);
@@ -155,9 +175,12 @@
     let painted = -Infinity;
     const tick = (now: number) => {
       if (gone) return;
-      if (lying.moving(now) || now - painted >= YOUNG_FRAME_MS) {
+      if (lying.moving(now)) {
         painted = now;
         repaint();
+      } else if (now - painted >= YOUNG_FRAME_MS) {
+        painted = now;
+        repaintMarks(now);
       }
       if (busy(performance.now())) requestAnimationFrame(tick);
       else {

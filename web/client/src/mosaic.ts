@@ -38,17 +38,17 @@ const hex2 = (v: number) =>
     .toString(16)
     .padStart(2, "0");
 
-/** Character (`col`, `row`)'s mark from the alpha `S` (`W` samples a line); null: nothing. */
-function pick(S: Float32Array, W: number, col: number, row: number): Mark | null {
+/** Character (`col`, `row`)'s mark from the alpha `S` (`W` samples a line, `sw` x `sh` a character); null: nothing. */
+function pick(S: Float32Array, W: number, col: number, row: number, sw: number, sh: number): Mark | null {
   const box = (x0: number, y0: number, w: number, h: number) => {
     let s = 0;
     for (let y = 0; y < h; y++) {
-      const k = (row * SH + y0 + y) * W + col * SW + x0;
+      const k = (row * sh + y0 + y) * W + col * sw + x0;
       for (let x = 0; x < w; x++) s += S[k + x];
     }
     return s / (w * h);
   };
-  const q = [0, 1, 2, 3].map((k) => box((k % 2) * (SW / 2), (k >> 1) * (SH / 2), SW / 2, SH / 2));
+  const q = [0, 1, 2, 3].map((k) => box((k % 2) * (sw / 2), (k >> 1) * (sh / 2), sw / 2, sh / 2));
   if (Math.max(...q) < FAINT) return null;
   if (q.every((v) => v > SOLID)) return { col, row, quads: [true, true, true, true], level: level((q[0] + q[1] + q[2] + q[3]) / 4), tone: 1 };
   if (q.every((v) => v > CLEAN || v < FAINT) && q.some((v) => v > CLEAN)) {
@@ -60,7 +60,7 @@ function pick(S: Float32Array, W: number, col: number, row: number): Mark | null
   let [sum, n] = [0, 0];
   for (let j = 0; j < 4; j++)
     for (let i = 0; i < 2; i++) {
-      const a = box(i * (SW / 2), j * (SH / 4), SW / 2, SH / 4);
+      const a = box(i * (sw / 2), j * (sh / 4), sw / 2, sh / 4);
       dots.push(a > DOT);
       if (a > DOT) [sum, n] = [sum + a, n + 1];
     }
@@ -68,31 +68,33 @@ function pick(S: Float32Array, W: number, col: number, row: number): Mark | null
 }
 
 /**
- * The mosaic of `img` (a whole number of characters, SW x SH samples each), its alpha scaled by `scale`: each
+ * The mosaic of `img` (a whole number of characters, SW x SH samples each, or with `half` SW/2 x SH/2: a raster
+ * drawn at half the size, a quarter of the work, for marks still arriving), its alpha scaled by `scale`: each
  * character's mark and ink, the empty characters skipped by a sparse scan before any sum.
  */
-export function mosaicOfImage(img: Image, scale = 1): Inked[] {
+export function mosaicOfImage(img: Image, scale = 1, half = false): Inked[] {
   const { width: W, height: H, data: d } = img;
+  const [sw, sh] = half ? [SW / 2, SH / 2] : [SW, SH];
   const S = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) S[i] = (d[i * 4 + 3] / 255) * scale;
   const out: Inked[] = [];
-  const [cols, lines] = [Math.floor(W / SW), Math.floor(H / SH)];
+  const [cols, lines] = [Math.floor(W / sw), Math.floor(H / sh)];
   for (let row = 0; row < lines; row++)
     for (let col = 0; col < cols; col++) {
       let any = false;
-      for (let y = 0; y < SH && !any; y += 2)
-        for (let x = 0; x < SW; x += 2)
-          if (S[(row * SH + y) * W + col * SW + x] > EMPTY) {
+      for (let y = 0; y < sh && !any; y += 2)
+        for (let x = 0; x < sw; x += 2)
+          if (S[(row * sh + y) * W + col * sw + x] > EMPTY) {
             any = true;
             break;
           }
       if (!any) continue;
-      const m = pick(S, W, col, row);
+      const m = pick(S, W, col, row, sw, sh);
       if (!m) continue;
       let [rr, gg, bb, ww] = [0, 0, 0, 0];
-      for (let y = 0; y < SH; y++)
-        for (let x = 0; x < SW; x++) {
-          const k = ((row * SH + y) * W + col * SW + x) * 4;
+      for (let y = 0; y < sh; y++)
+        for (let x = 0; x < sw; x++) {
+          const k = ((row * sh + y) * W + col * sw + x) * 4;
           const a = d[k + 3];
           rr += d[k] * a;
           gg += d[k + 1] * a;

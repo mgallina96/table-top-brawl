@@ -53,3 +53,16 @@ describe("a colour image's mosaic", () => {
     expect(Math.abs((n & 255) - 64)).toBeLessThanOrEqual(2);
   });
 });
+
+describe("the half-detail mosaic (a young mark's)", () => {
+  it("reads a raster drawn at half the size into the same characters for a solid square", () => {
+    const solid = (w: number, h: number) => {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) data.set([200, 20, 20, 255], i * 4);
+      return { width: w, height: h, data };
+    };
+    const full = mosaicOfImage(solid(SW * 2, SH * 2));
+    const half = mosaicOfImage(solid(SW, SH), 1, true);
+    expect(half.map((m) => [m.col, m.row, m.quads, m.level])).toEqual(full.map((m) => [m.col, m.row, m.quads, m.level]));
+  });
+});

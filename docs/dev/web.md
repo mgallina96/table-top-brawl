@@ -208,7 +208,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   settled cluster keeps its characters (a cache keyed by the style, the box's size, the raised cells and the shapes
   where they lie in it, with signatures from their first cell: a pan keeps them) and their drawing at the place (an
   image per cluster, keyed by where the box lies), both cleared past CACHE_MAX, so a repaint blits it. A young
-  cluster is rastered again at most every YOUNG_FRAME_MS (80 ms): the mosaic arrives in steps. The
+  cluster is rastered again at most every YOUNG_FRAME_MS (80 ms), at half the samples (4 x 8 a character): the
+  mosaic arrives in steps, slightly coarser until it settles. Young and settled are per part (SETTLE): a stain and
+  its over-image (glow, sparks, sheen) settle apart, so a breath's soot is rastered for its 0.35 s of spreading and
+  then only its sparks are, for GLOW_S (a cone's whole stain every step cost 50 ms). The map repaints only the
+  cells of `Ground.changed()` on a young step (this step's young boxes and the last's), not the whole map. The
   characters go on each cell's own rounded edges, as paintFigureCell() does. Pitfall: drawMarks() sets a block's
   alpha to its shade, so the layer's opacity scales only the braille dots; that is the prototype's look, the one the
   user picked (`openspec/changes/archive/2026-11-07-mosaic-effects/prototype/`), and the blood × 0.92 goes into the raster's alpha
@@ -422,7 +426,9 @@ the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
 episode that runs to TAIL_MS (1.5 s) past the motion and records every gap between display frames (over BUDGET_MS,
 20 ms, counts as dropped), the browser's long tasks, and the time of each piece of work wrapped in measure():
 `marks`, `paths`, `figures` (the map's layers), `redraw` (a whole map's cells), `cells` (a frame's or a patch's),
-`frame ops`, `flames`, `fog`, `patch` and `render` (a patch's ops and Svelte's update after them). The overlay in the
+`frame ops`, `flames`, `fog`, `patch` and `render <section>`: with `?perf` a patch's ops are applied by section
+(the nearest Pane holding each op's node, else its top-level node) and each flushed at once (flushSync), so
+Svelte's update is timed per section; `render` alone is what is left for the awaited tick. The overlay in the
 corner shows the newest episodes; a click copies them all as JSON (also in window.__fights and the console).
 Off, measure() only calls its function. It needs a visible tab with real display frames: the desktop app's hidden
 browser pane starves requestAnimationFrame, so an episode there never ends (nor does a motion's player).
