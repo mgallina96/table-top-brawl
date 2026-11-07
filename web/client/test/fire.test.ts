@@ -1,7 +1,7 @@
 // A fiery area's flames (web-fire-areas): drawn on a real canvas (@napi-rs/canvas, Skia) at chosen times, read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { describe, expect, it } from "vitest";
-import { cellHeat, FireLayer, FIRE_MS, GLOW_ALPHA, lasts, type FireEffect } from "../src/fire";
+import { cellHeat, FireLayer, FIRE_MS, FIRE_STEP_MS, GLOW_ALPHA, lasts, type FireEffect } from "../src/fire";
 import { ACROSS, DOT_R, DOWN } from "../src/icons";
 import type { CellRect, MakeCanvas } from "../src/ground";
 
@@ -113,6 +113,20 @@ describe("the flames of a fiery area", () => {
     const da = a.canvas.getContext("2d")!.getImageData(0, 0, a.canvas.width, a.canvas.height).data;
     const db = b.canvas.getContext("2d")!.getImageData(0, 0, b.canvas.width, b.canvas.height).data;
     expect(Array.prototype.every.call(da, (v: number, i: number) => v === db[i])).toBe(true);
+  });
+
+  it("draws a step at most every FIRE_STEP_MS: in between the canvas keeps the last one", () => {
+    const { f, canvas } = layer();
+    f.start([cone(5)], 0);
+    const pixels = () => Array.from(canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data);
+    f.draw(200);
+    const first = pixels();
+    const marks = f.mosaic;
+    expect(f.draw(200 + FIRE_STEP_MS / 2)).toBe(true); // still burning, nothing drawn again
+    expect(f.mosaic).toBe(marks);
+    expect(pixels()).toEqual(first);
+    f.draw(200 + FIRE_STEP_MS);
+    expect(f.mosaic).not.toBe(marks); // the next step
   });
 
   it("lights the fog over the burning cells", () => {

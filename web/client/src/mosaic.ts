@@ -6,7 +6,7 @@
 // alpha-weighted mean colour of its samples. The picker is the prototype's pick() and mosaicOfImage()
 // (openspec/changes/mosaic-effects/prototype/main.ts), the setting the user chose.
 import type { CellRect } from "./ground";
-import { ACROSS, DOWN, SH, SW, drawMarks, type Mark } from "./icons";
+import { ACROSS, DOT_R, DOWN, SH, SW, shaded, type Mark } from "./icons";
 
 export const RX = ACROSS * SW; // raster samples across a cell (64)
 export const RY = DOWN * SH; // and down it (64)
@@ -110,12 +110,44 @@ export function mosaicOfImage(img: Image, scale = 1): Inked[] {
  * `alpha` times their shade's.
  */
 export function drawInked(g: CanvasRenderingContext2D, marks: Inked[], c0: number, r0: number, rect: CellRect, alpha: number): void {
+  // drawMarks()'s geometry, batched: one path per ink and alpha, filled once (a fill per character, each setting
+  // its own colour and alpha, took 8 ms for a dragon's breath of 1,200 characters, on every frame)
+  const batches = new Map<string, { ink: string; alpha: number; marks: Inked[] }>();
   for (const m of marks) {
-    const [lc, lr] = [Math.floor(m.col / ACROSS), Math.floor(m.row / DOWN)];
-    const [x0, y0, x1, y1] = rect(c0 + lc, r0 + lr);
-    const [cw, lh] = [(x1 - x0) / ACROSS, (y1 - y0) / DOWN];
-    g.globalAlpha = alpha * (m.dots ? m.level : 1);
-    drawMarks(g, [m], x0 - lc * ACROSS * cw, y0 - lr * DOWN * lh, cw, lh, m.ink, 0);
+    const ink = shaded(m.ink, m.tone);
+    const a = m.quads ? m.level : alpha * m.level; // a block at its shade's alpha (as drawMarks()), a dot times `alpha`
+    const key = `${ink}|${a}`;
+    let b = batches.get(key);
+    if (!b) batches.set(key, (b = { ink, alpha: a, marks: [] }));
+    b.marks.push(m);
+  }
+  for (const b of batches.values()) {
+    g.beginPath();
+    for (const m of b.marks) {
+      const [lc, lr] = [Math.floor(m.col / ACROSS), Math.floor(m.row / DOWN)];
+      const [x0, y0, x1, y1] = rect(c0 + lc, r0 + lr);
+      const [cw, lh] = [(x1 - x0) / ACROSS, (y1 - y0) / DOWN];
+      const [mx, my] = [x0 + (m.col - lc * ACROSS) * cw, y0 + (m.row - lr * DOWN) * lh];
+      if (m.quads) {
+        m.quads.forEach((on, i) => {
+          if (!on) return;
+          const [qx, qy] = [mx + ((i % 2) * cw) / 2, my + ((i >> 1) * lh) / 2];
+          const [bx, by] = [Math.round(qx), Math.round(qy)];
+          g.rect(bx, by, Math.round(qx + cw / 2) - bx, Math.round(qy + lh / 2) - by);
+        });
+      } else if (m.dots) {
+        const dr = Math.min(cw / 2, lh / 4) * DOT_R;
+        m.dots.forEach((on, k) => {
+          if (!on) return;
+          const [cx, cy] = [mx + (((k % 2) + 0.5) * cw) / 2, my + (((k >> 1) + 0.5) * lh) / 4];
+          g.moveTo(cx + dr, cy);
+          g.arc(cx, cy, dr, 0, 2 * Math.PI);
+        });
+      }
+    }
+    g.globalAlpha = b.alpha;
+    g.fillStyle = b.ink;
+    g.fill();
   }
   g.globalAlpha = 1;
 }

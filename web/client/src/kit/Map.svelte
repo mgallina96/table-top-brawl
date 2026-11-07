@@ -15,7 +15,7 @@
   import { CellGrid, FIGURE, MapCanvas, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
-  import { Ground, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
+  import { Ground, YOUNG_FRAME_MS, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
   import { drawFigures, startCells, type FigureEntry, type IconShape } from "../icons";
@@ -145,15 +145,24 @@
     return ground.young(now) || lying.moving(now);
   }
 
-  /** Repaint on every display frame while something moves, then only on a change. */
+  /** Repaint while something moves, then only on a change: on every display frame while a label turns, else when
+   * a young mark's characters step (every YOUNG_FRAME_MS: a repaint of the whole map in between showed the same
+   * characters, and took the time a motion's frames needed). */
   function animate(): void {
     if (ticking || !busy(performance.now())) return;
     ticking = true;
-    const tick = () => {
+    let painted = -Infinity;
+    const tick = (now: number) => {
       if (gone) return;
-      repaint();
+      if (lying.moving(now) || now - painted >= YOUNG_FRAME_MS) {
+        painted = now;
+        repaint();
+      }
       if (busy(performance.now())) requestAnimationFrame(tick);
-      else ticking = false;
+      else {
+        ticking = false;
+        repaint(); // the marks as they rest
+      }
     };
     requestAnimationFrame(tick);
   }

@@ -221,7 +221,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   ones before the change shown (`Session.marks_before()`: the state before the newest entry that isn't a `say` or a
   `turn`; the replay viewer's entry before), so a mark made off-screen turns ago is there as it is when first scrolled
   to. The marks at a component's first draw are there from the start (born at -Infinity). While one is younger than
-  YOUNG_S (10 s) the component repaints on every display frame; `window.__fights.arrivals` counts the marks that
+  YOUNG_S (10 s) the component repaints when the young marks' characters step (YOUNG_FRAME_MS), on every display
+  frame only while a label turns: a whole repaint on every frame showed the same characters for ten seconds after
+  every hit, and took the display frames the next turn's motion needed; `window.__fights.arrivals` counts the marks that
   arrived.
 - **The fog** is `fog.ts`'s FogLayer on a second canvas absolutely placed over the map's (`pointer-events: none`),
   sized to it and clipped to the cells; it draws on display frames while there is fog and skips frames while
@@ -235,6 +237,10 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   the `kit.Map`'s `effects` (`at` the ms of the frames before, cells in the node's grid, one cell round the window
   kept) and the host puts them on the `play`. The TUI and an old client get neither the effects nor the hold: a hold
   for flames nobody draws only slowed the turn.
+- **The flames' steps.** A step of the flames (the tongues rastered, their characters picked and painted, the glow
+  blurred) costs about 20 ms at a dragon's breath's peak, so FireLayer.draw() draws one at most every FIRE_STEP_MS
+  (40 ms, unless another effect has caught) and leaves the canvas as it is in between. drawInked() batches the
+  characters by ink and alpha (one path and one fill each).
 - **The effects canvas** (`fire.ts`'s FireLayer) sits between the map's canvas and the fog's (`pointer-events: none`,
   `mix-blend-mode: screen`, so the additive flames light the map under them); it runs its own display-frame clock
   while an effect burns and is cleared when the last dies down. The player starts the effects at the first frame's

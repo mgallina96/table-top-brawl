@@ -27,6 +27,7 @@ export const STEP_MS = 70; // the front's delay a cell farther from the origin (
 export const TONGUES = 4; // tongues of flame a cell
 export const GLOW_ALPHA = 0.35; // the soft glow under the flames' characters: the raster at this much ...
 export const GLOW_BLUR = 0.15; // ... blurred by this much of a cell
+export const FIRE_STEP_MS = 40; // the flames are drawn again at most this often: the canvas keeps a step in between
 const SPRITE = 64; // the sprite's side in pixels
 const TAU = Math.PI * 2;
 
@@ -111,6 +112,7 @@ export class FireLayer {
   private raster: HTMLCanvasElement | null = null;
   /** The last frame's characters (the raster's top-left cell and its marks; null: none drawn), for the tests. */
   mosaic: { c0: number; r0: number; marks: Inked[] } | null = null;
+  private step: { at: number; lit: number } | null = null; // the step drawn last: when, and how many effects burnt
   private running = false;
   private place: Place = { w: 1, h: 1, ox: 0, oy: 0 };
   private rect: CellRect = (c, r) => [c, r, c + 1, r + 1];
@@ -147,6 +149,7 @@ export class FireLayer {
   /** The flames gone at once (a key cut the motion short): the canvas cleared. */
   drop(): void {
     this.burning = [];
+    this.step = null;
     this.clear();
   }
 
@@ -195,16 +198,25 @@ export class FireLayer {
    * One frame at `now` (ms): every burning cell's tongues, clipped to its effect's cells, rastered over the burning
    * cells' box at RX x RY samples a cell; then on the canvas, clipped to the burning cells, that raster scaled at
    * GLOW_ALPHA and blurred by GLOW_BLUR of a cell (the soft glow; unblurred where `filter` isn't supported), and its
-   * mosaic of characters added. Whether one still burns.
+   * mosaic of characters added. Whether one still burns. A step is drawn at most every FIRE_STEP_MS, unless another
+   * effect has caught since: in between the canvas keeps the last one (the raster and its characters cost a dozen
+   * milliseconds a step on a dragon's breath, too much for every display frame).
    */
   draw(now: number): boolean {
-    this.clear();
     this.burning = this.burning.filter((b) => now < b.start + lasts(b.effect));
+    if (!this.burning.length) {
+      this.clear();
+      this.mosaic = null;
+      this.step = null;
+      return false;
+    }
+    const lit = this.burning.filter((b) => now > b.start);
+    if (this.step && now >= this.step.at && now - this.step.at < FIRE_STEP_MS && lit.length === this.step.lit) return true;
+    this.step = { at: now, lit: lit.length };
+    this.clear();
     this.mosaic = null;
-    if (!this.burning.length) return false;
     const g = this.canvas.getContext("2d");
     if (!g) return true;
-    const lit = this.burning.filter((b) => now > b.start);
     const cells = lit.flatMap((b) => b.effect.cells);
     if (!cells.length) return true;
     const box = [Math.min(...cells.map((c) => c[0])), Math.min(...cells.map((c) => c[1])), Math.max(...cells.map((c) => c[0])), Math.max(...cells.map((c) => c[1]))];
