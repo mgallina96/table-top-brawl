@@ -231,7 +231,7 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   wall. The burning cells light the fog over them (FogLayer.glows). The tongues are rastered every frame (they move)
   over the burning cells' box at the mosaic's resolution; the canvas gets that raster scaled at GLOW_ALPHA, blurred
   by GLOW_BLUR of a cell (`filter`; none where it isn't supported), then its characters added, both clipped to the
-  cells. `FireLayer.mosaic` holds the last frame's characters for the tests.
+  cells. FireLayer's `mosaic` field holds the last frame's characters for the tests.
 - **Testing the shapes.** Vitest draws them on a real canvas, `@napi-rs/canvas` (a dev dependency, prebuilt Skia):
   `ground.ts` and `fog.ts` take a canvas maker (MakeCanvas), so the tests read pixels back.
 - **Lying labels (web-lying-labels).** `ground_layers()` also gives `lying`, `[col, row, key, side]` per fighter
