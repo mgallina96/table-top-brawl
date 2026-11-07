@@ -11,6 +11,7 @@ const STRIKE = 8;
 export const FLOOR = 16; // the glyph is bare floor texture: painted under the ground marks (web-ground-layers)
 export const LABEL = 32; // the glyph is a fighter's label or a body: a lying one turns; the mover's is over the paths
 export const FIGURE = 64; // a blank cell of a figure's footprint in its label's look: the figure is drawn in its ink
+export const TOP = 256; // a callout's cell: its background and glyph painted last, over every layer and figure
 export const SOLID = 128; // a living fighter stands on it: their background is opaque over the floor's marks and light
 const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE; // the flags a glyph's bitmap depends on
 
@@ -206,7 +207,7 @@ export interface GroundImages {
  * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); its slice of the
  * bodies' figures (creature-icons); on a SOLID cell (a living fighter's) its background again, opaque, so the
  * fighter stands over everything on the floor, the marks' light included; any other glyph; its slice of the
- * living figures; elsewhere its slice of the marks' light;
+ * living figures; elsewhere its slice of the marks' light; on a TOP cell (a callout's) its glyph waits for the end;
  * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
  * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
  * else). A figure's pass is its layer's slice (the rims, a lying figure) then the cell's own mosaic characters, in the
@@ -324,13 +325,20 @@ export class MapCanvas {
     }
     const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
-    if (!(flags & FLOOR) && !figure) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
+    const top = (flags & TOP) !== 0;
+    if (!(flags & FLOOR) && !figure && !top) this.drawLabel(x, x0, y0, x1, y1, cell, tilt);
     if (ground.figures) {
       slice(ground.figures.image);
       if (standing) this.paintFigure(standing, figure ? cell : null, x0, y0, x1, y1);
     }
     if (!solid) light();
     if (!under && ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
+    if (top) {
+      // a callout over everything: a figure under it (a dragon's footprint) would otherwise be drawn over its text
+      this.ctx.fillStyle = bg;
+      this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      this.drawGlyph(x, x0, y0, x1, y1, cell);
+    }
   }
 
   /** A cell's `parts` of the figures in `cell`'s ink (null: each figure's colour), with its underline if it has one. */

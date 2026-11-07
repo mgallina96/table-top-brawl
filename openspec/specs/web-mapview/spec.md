@@ -313,7 +313,8 @@ mosaic the same way, added over the map. The mosaic SHALL be the same characters
 living fighter stands on (their label's, every cell of their footprint) SHALL carry the SOLID flag (128), and the
 client SHALL paint its background again after the marks and before the fighter, opaque, with none of the marks'
 light: the layers are the floor, its marks, the fighter's background, the fighter, then the flames and the fog. A
-body's cell has no SOLID flag. A canvas not sized yet SHALL draw no marks (and not fail), and a
+body's cell has no SOLID flag. A callout's cells SHALL carry the TOP flag (256) and none of the figure's flags, and
+the client SHALL paint their background and glyph last, over the marks, the figures, the light and the paths. A canvas not sized yet SHALL draw no marks (and not fail), and a
 map drawn again from its node's cells SHALL show what its motion's frames left.
 
 - **The shapes:**
@@ -360,6 +361,12 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
 - **WHEN** a cell with flags LABEL and SOLID holds a `blood` mark and the marks' light covers it
 - **THEN** the cell's background is painted, then the marks' slice, then the background again, then the label, and
   the light isn't painted on it; a body's cell there gets the marks, its glyph, then the light, as before
+
+#### Scenario: A callout over a figure
+
+- **WHEN** a "hit" callout covers two cells of a living dragon's footprint
+- **THEN** those cells carry TOP and no FIGURE or SOLID, and the client paints their background and the callout's
+  text after the figure, the light and the paths; the footprint's other cells stay the figure's
 
 #### Scenario: Living fighters' cells are solid
 

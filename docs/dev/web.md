@@ -177,6 +177,9 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   air (the flames' and the fog's canvases), so a SOLID cell's background is painted again after the marks (and a
   body's slice) and it gets no light slice. Bodies and objects stay on the floor: the light still goes over them.
   The flag is per cell, so it follows a motion's frames with no client bookkeeping.
+- **The TOP flag** (256, `TOP_META`): a callout's cells (`callout_cells()`, map_text()'s `over`). They are painted
+  last, background and glyph, so a callout stays readable over a figure: without it the cell had no FIGURE flag and
+  the figure's slice was drawn over the text in the figure's own colour (a solid block on a reversed actor).
 - **A map node's `cells` follow the frames.** The player writes each frame's cells into the node (keepCells() in
   `store.svelte.ts`, as a `cells` op does), so the node holds what the server's held tree holds; a canvas drawn again
   from it (the box resized, a zoom) used to bring back the cells from before the motion. A canvas not sized yet composes no marks

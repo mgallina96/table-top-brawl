@@ -1321,6 +1321,18 @@ def test_a_figure_over_a_body(tmp_path):
     assert flags & SP.FIGURE and not flags & SP.LABEL
 
 
+def test_a_callout_over_a_figure(tmp_path):
+    """A callout over a living figure's footprint: its cells carry TOP_META (the client paints them over every layer,
+    the figure included) and none of the figure's metas; the footprint's other cells keep theirs."""
+    s, wyrm = icon_fight(tmp_path)
+    call = MD.Callout((5, 4), "hit", "bold #ff6b6b", "above", "target", (4, 3))
+    styles = footprint_styles(s, callouts=[call])
+    for cell in [(5, 4), (6, 4)]:
+        meta = styles[cell].meta
+        assert meta.get(MD.TOP_META) and not meta.get(MD.FIGURE_META) and not meta.get(MD.SOLID_META)
+    assert styles[(4, 4)].meta.get(MD.FIGURE_META) and not styles[(4, 4)].meta.get(MD.TOP_META)
+
+
 def test_a_body_with_an_icon_greyed(tmp_path):
     """A body with an icon: its footprint's cells are blank in FIGURE_BODY_STYLE with the FIGURE flag."""
     s, wyrm = icon_fight(tmp_path)

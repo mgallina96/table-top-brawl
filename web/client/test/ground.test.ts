@@ -2,7 +2,7 @@
 // The ground marks as shapes (web-ground-layers): drawn on a real canvas (@napi-rs/canvas, Skia) and read back.
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, describe, expect, it } from "vitest";
-import { FLOOR, MapCanvas, SOLID } from "../src/grid";
+import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
 import { Ground, POOL_S, YOUNG_S, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
 import type { Cell } from "../src/protocol";
 import groundSource from "../src/ground.ts?raw";
@@ -180,6 +180,20 @@ describe("the paint passes", () => {
     log.length = 0;
     mc.drawCell(2, 0, body); // a body, an object: on the floor, the light over them as before
     expect(log).toEqual(["fill", "marks", "glyph", "light"]);
+  });
+
+  it("A callout over a figure: a TOP cell's background and glyph painted after the figures, the light and the paths", () => {
+    const { log, ctx } = recorder();
+    (globalThis as { document?: unknown }).document = { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) };
+    const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
+    const mc = new MapCanvas(canvas);
+    mc.setup({ cw: 10, lh: 20, ascent: 15, dpr: 1, font: "Fira Code", fontSize: 16 }, 8, 4, [0, 0], "#000000");
+    const img = (tag: string) => ({ tag }) as unknown as CanvasImageSource;
+    mc.ground = { under: img("marks"), over: img("light"), paths: img("paths"), figures: { image: img("figures"), cells: new Map() } };
+    const callout: Cell = ["hi", "#ff6b6b", "#202020", 1 | TOP];
+    log.length = 0;
+    mc.drawCell(1, 0, callout);
+    expect(log).toEqual(["fill", "marks", "figures", "light", "paths", "fill", "glyph"]);
   });
 });
 

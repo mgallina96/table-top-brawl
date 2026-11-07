@@ -449,8 +449,9 @@ def map_text(
             if cell not in grid["cells"]:  # the row between two levels: nothing there
                 out.append(SEPARATOR * 2)
                 continue
-            if cell in over:
-                out.append(over[cell][0], style=over[cell][1])
+            if cell in over:  # a callout: over every layer, the figures' included (TOP_META)
+                text, style = over[cell]
+                out.append(text, style=top_style(style) if floor_flag else style)
                 continue
             text, style = _cell_look(ctx, cell)
             out.append(text, style=_flagged(ctx, cell, style, tops))
@@ -524,6 +525,15 @@ def figure_style(style: str | Style) -> Style:
     """`style` with FIGURE_META set (map_text(floor_flag=)'s blank cells of a figure's footprint, in its look)."""
     base = Style.parse(style) if isinstance(style, str) else style
     return base + Style(meta={FIGURE_META: 1})
+
+
+TOP_META = "top"  # the style meta key of a cell drawn over every layer, a callout's (map_text(floor_flag=))
+
+
+def top_style(style: str | Style) -> Style:
+    """`style` with TOP_META set (map_text(floor_flag=)'s callout cells: over the figures, the marks, the paths)."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={TOP_META: 1})
 
 
 SOLID_META = "solid"  # the style meta key of a cell a living fighter stands on (map_text(floor_flag=))
