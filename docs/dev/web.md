@@ -276,7 +276,7 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   level) is at rest at once; `living` holds the fighters of the level's rows whatever their column, so the in-grid
   check is what keeps a fighter who fell off-screen from falling again when panned to. MapCanvas's `tilts`
   (`"col,row"` to radians) turn a non-FLOOR glyph about the cell's centre, clipped to the cell; the map repaints those
-  cells on every display frame while `Lying.turning()` lists them. The terminal and a session without `layers` draw lying fighters as before.
+  cells on every display frame while Lying.turning() lists them. The terminal and a session without `layers` draw lying fighters as before.
 - **Move previews as lines (web-path-lines).** `ground_layers(paths=)` sends the board's previews as `paths`,
   `[{kind, cells}]` (`move`, `then`, `line`), each from its start cell; `Board.previews()` works them out once
   (`draw.Previews`), and `Previews.marks(arrow_only=)` gives the text a `layers` session draws: only a push's arrow,
