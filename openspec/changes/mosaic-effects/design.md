@@ -83,3 +83,16 @@ cells only.
 - [Pixel tests of the smooth shapes] → the existing scenarios still hold for the mosaic (identical twice, clear on
   the raised cell, darker with the scorch on top, the wedge), but their pixels move: they read the mosaic's cells
   now.
+
+## What changed in practice
+
+- **Clusters, not one box a run.** A run (consecutive marks of one layer) can be spread over the whole window (a drip
+  in one corner, a pool in the other), and its box would be most of the map, rastered every frame while one of its
+  marks is young. So a run is rastered by its clusters: its shapes whose boxes (cells grown by REACH, clipped to the
+  canvas's cells) overlap. Disjoint clusters cover disjoint cells, so the result is the run's; the cache is per cluster.
+- **The opacity on blocks.** As in the prototype the user picked, drawMarks() sets a block's alpha to its shade, so
+  the layer's `mark_style.opacity` scales the braille dots only and the blocks are drawn at their shade (the darker,
+  more solid look of `chosen-after.png`); blood's × 0.92 is applied to the raster's alpha, as the prototype's compose
+  did.
+- **The flames' glow is clipped to the cells** with the mosaic ("Only the area"): the prototype let the blur spill a
+  little past them.

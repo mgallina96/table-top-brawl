@@ -26,7 +26,8 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
 - **Deterministic:** the same mark SHALL be drawn the same way on every draw, reload and viewer.
 - **Stacking:** marks SHALL stack in list order, newest on top, and a run of marks of one kind SHALL be drawn as one
   layer, so overlapping shapes of that run merge.
-- **Opacity:** each layer SHALL be drawn at `mark_style.opacity` (blood × 0.92).
+- **Opacity:** each layer's braille dots SHALL be drawn at `mark_style.opacity` times their shade, its blocks at their
+  shade; blood's coverage is taken at × 0.92.
 - **Raised cells:** each layer SHALL be cut away on the `raised` cells.
 - **Zoom:** the shapes SHALL scale with the map's zoom.
 
