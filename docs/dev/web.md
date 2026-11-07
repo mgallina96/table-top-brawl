@@ -202,8 +202,13 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   The raster is RX x RY (64 x 64) samples a cell whatever the zoom, so the characters are the same at every zoom and
   the cache survives one. A run is rastered by clusters (its shapes whose boxes, cells grown by REACH and clipped to
   the canvas's cells, overlap), not over the window: a whole window at 64 samples a cell is millions of samples a
-  frame. A cluster with no mark younger than YOUNG_S keeps its characters (a cache keyed by the style, the box, the
-  raised cells in it and the marks' wire signature, cleared past CACHE_MAX); a young one is rastered every frame. The
+  frame. The settled marks (older than YOUNG_S) and the young ones are clustered apart, the young drawn after them:
+  clustered together, one fresh drop on a bloody floor made one big young cluster rastered on every display frame for
+  ten seconds (130 ms a compose on the lair: every animation lagged and the server's clock ended some unpainted). A
+  settled cluster keeps its characters (a cache keyed by the style, the box's size, the raised cells and the shapes
+  where they lie in it, with signatures from their first cell: a pan keeps them) and their drawing at the place (an
+  image per cluster, keyed by where the box lies), both cleared past CACHE_MAX, so a repaint blits it. A young
+  cluster is rastered again at most every YOUNG_FRAME_MS (80 ms): the mosaic arrives in steps. The
   characters go on each cell's own rounded edges, as paintFigureCell() does. Pitfall: drawMarks() sets a block's
   alpha to its shade, so the layer's opacity scales only the braille dots; that is the prototype's look, the one the
   user picked (`openspec/changes/archive/2026-11-07-mosaic-effects/prototype/`), and the blood × 0.92 goes into the raster's alpha

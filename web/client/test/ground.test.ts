@@ -3,7 +3,7 @@
 import { createCanvas } from "@napi-rs/canvas";
 import { afterEach, describe, expect, it } from "vitest";
 import { FLOOR, MapCanvas, SOLID, TOP } from "../src/grid";
-import { Ground, POOL_S, YOUNG_S, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
+import { Ground, POOL_S, YOUNG_FRAME_MS, YOUNG_S, type CellRect, type GroundMark, type MakeCanvas } from "../src/ground";
 import type { Cell } from "../src/protocol";
 import groundSource from "../src/ground.ts?raw";
 import fogSource from "../src/fog.ts?raw";
@@ -188,7 +188,7 @@ describe("the paint passes", () => {
     const canvas = { getContext: () => ctx, style: {}, width: 0, height: 0 } as unknown as HTMLCanvasElement;
     const mc = new MapCanvas(canvas);
     mc.setup({ cw: 10, lh: 20, ascent: 15, dpr: 1, font: "Fira Code", fontSize: 16 }, 8, 4, [0, 0], "#000000");
-    const img = (tag: string) => ({ tag }) as unknown as CanvasImageSource;
+    const img = (tag: string) => ({ tag }) as unknown as HTMLCanvasElement;
     mc.ground = { under: img("marks"), over: img("light"), paths: img("paths"), figures: { image: img("figures"), cells: new Map() } };
     const callout: Cell = ["hi", "#ff6b6b", "#202020", 1 | TOP];
     log.length = 0;
@@ -412,5 +412,40 @@ describe("marks drawn as characters", () => {
       young.compose(make(COLS * CELL, ROWS * CELL), make(COLS * CELL, ROWS * CELL), place, [], rect, now, counting);
       expect(reads).toBeGreaterThan(0);
     }
+  });
+
+  it("A fresh drop among settled marks: only the drop is rastered, at most every YOUNG_FRAME_MS, and a pan keeps the rest", () => {
+    let reads = 0;
+    const counting: MakeCanvas = (w, h) => {
+      const c = make(w, h);
+      const ctx = c.getContext("2d")!;
+      const read = ctx.getImageData.bind(ctx);
+      ctx.getImageData = (...a: Parameters<typeof read>) => (reads++, read(...a));
+      return c;
+    };
+    const old: GroundMark[] = [pool(5, 5, 1, 0), pool(7, 6, 2, 0), pool(9, 5, 3, 0), pool(6, 8, 4, 0)];
+    const drop: GroundMark = [6, 6, "drip", 77, 1, 0, -1, -1, 1];
+    const g = new Ground();
+    g.update(old, STYLE, 0);
+    const draw = (now: number) => g.compose(make(COLS * CELL, ROWS * CELL), make(COLS * CELL, ROWS * CELL), place, [], rect, now, counting);
+    draw(1000);
+    g.update([...old, drop], STYLE, 2000); // the drop lands in the middle of the settled pools
+    reads = 0;
+    draw(2000);
+    const youngReads = reads; // the drop's own cluster: its under-image (and its over-image, if it has one)
+    expect(youngReads).toBeGreaterThan(0);
+    expect(youngReads).toBeLessThanOrEqual(2);
+    reads = 0;
+    draw(2000 + YOUNG_FRAME_MS / 2); // within a step: nothing rastered
+    expect(reads).toBe(0);
+    draw(2000 + YOUNG_FRAME_MS);
+    expect(reads).toBe(youngReads);
+    const panned = (m: GroundMark): GroundMark => [m[0] + 1, ...m.slice(1)] as GroundMark;
+    const later = 2000 + YOUNG_S * 1000 + 1; // everything settled, then the window pans one cell
+    draw(later);
+    g.update([...old, drop].map(panned), STYLE, later);
+    reads = 0;
+    draw(later + 1);
+    expect(reads).toBe(0);
   });
 });
