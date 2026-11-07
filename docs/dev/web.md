@@ -172,6 +172,11 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   no content: the cells `_cell_look()` calls bare); `spans.cells()` turns it into flag 16. The client paints a cell in
   passes (MapCanvas.drawCell() in `grid.ts`): the background, a FLOOR glyph, the cell's slice of the marks' image, any other
   glyph, the slice of the light image (added, `lighter`). Patches and `play` frames paint the same way.
+- **The SOLID flag** (128, `SOLID_META`): a living fighter's cells (`ctx.at`: a label, a big one's other cells, a
+  figure's footprint). The user's layers are the floor, its marks, the fighter's background, the fighter, then the
+  air (the flames' and the fog's canvases), so a SOLID cell's background is painted again after the marks (and a
+  body's slice) and it gets no light slice. Bodies and objects stay on the floor: the light still goes over them.
+  The flag is per cell, so it follows a motion's frames with no client bookkeeping.
 - **A map node's `cells` follow the frames.** The player writes each frame's cells into the node (keepCells() in
   `store.svelte.ts`, as a `cells` op does), so the node holds what the server's held tree holds; a canvas drawn again
   from it (the box resized, a zoom) used to bring back the cells from before the motion. A canvas not sized yet composes no marks

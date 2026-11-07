@@ -189,7 +189,9 @@ destination stay clear on top. Fog is only drawn: it hides nobody, and it change
 
 In the browser (`fight --web`) the marks are drawn as shapes (drops, sprays, pools, charred bursts that flash as they
 land), made of characters as the creature figures are: shade and quadrant blocks where the stain is thick, braille dots
-on its soft edges and faint parts, each in the stain's colour, the same characters at every zoom. The fog drifts smoothly over the map, thinner round the fighters. A fiery area (a dragon's breath, a lobbed
+on its soft edges and faint parts, each in the stain's colour, the same characters at every zoom. The fighters stand
+over them: no stain or glow shows through a fighter's cells (a body lies among the stains as before), and only the
+flames and the fog pass over a fighter. The fog drifts smoothly over the map, thinner round the fighters. A fiery area (a dragon's breath, a lobbed
 firebomb) bursts into flames there, drawn in characters too over a faint soft glow: they start where the attack comes from (the dragon's mouth, the bottle's landing)
 and run out over the cells it caught, in the attack's direction, then die down and leave a scorch the shape of the
 area, darkest near where it started. The flames never cross a wall the area stopped at. The turn waits for them (a

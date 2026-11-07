@@ -392,10 +392,10 @@ def map_node(s: H.Session) -> dict:
 
 
 def looks(cells: list) -> list:
-    """Map cells without the FLOOR and LABEL flags (which Textual has no use for)."""
+    """Map cells without the FLOOR, LABEL and SOLID flags (which Textual has no use for)."""
     from fights.web import spans as SP
 
-    return [[[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL)] for g, fg, bg, flags in row] for row in cells]
+    return [[[g, fg, bg, flags & ~(SP.FLOOR | SP.LABEL | SP.SOLID)] for g, fg, bg, flags in row] for row in cells]
 
 
 def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
@@ -420,7 +420,8 @@ def test_layers_leave_the_marks_out_of_the_cells(tmp_path, monkeypatch):
 def test_the_fields(tmp_path):
     """Scenario "The fields": a `layers` session showing a drip at 4,3 with dir [1, 0], the window starting at map
     cell 2,1: `ground` holds [2, 2, "drip", seed, 1, 0, -1, -1, 0, ""] (not fresh: no turn made it) and the cell at column 2, row 2 holds no tint; bare
-    floor cells carry FLOOR, the fighters' don't."""
+    floor cells carry FLOOR, the fighters' don't; the living fighters' cells, and only theirs, carry SOLID (their
+    background is opaque over the floor's marks)."""
     from fights.web import spans as SP
 
     s = layered_fight(tmp_path)
@@ -448,6 +449,7 @@ def test_the_fields(tmp_path):
     assert all(not flags[c] & SP.FLOOR for c in living if c in flags)
     assert all(flags[c] & SP.LABEL for c in living if c in flags)  # a label: the one a lying fighter turns
     assert not any(f & SP.LABEL and f & SP.FLOOR for f in flags.values())
+    assert {c for c, f in flags.items() if f & SP.SOLID} == {c for c in living if c in flags}
 
 
 def test_an_old_client(tmp_path):

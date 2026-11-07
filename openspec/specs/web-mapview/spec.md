@@ -309,7 +309,11 @@ quadrants' mean coverage, a full or shade block (`█ ▓ ▒ ░`, alpha 1, 0.7
 quadrant is over half covered, a quadrant block on a clean edge (each quadrant over 0.62 or under 0.07), braille dots
 (2 x 4, a dot where its box is over 0.2 covered) anywhere else, and nothing where no quadrant reaches 0.07; each
 character in the mean colour of the shapes under it. The glow, the sparks and the sheen over the marks SHALL be a
-mosaic the same way, added over the map. The mosaic SHALL be the same characters at every zoom, scaled. A canvas not sized yet SHALL draw no marks (and not fail), and a
+mosaic the same way, added over the map. The mosaic SHALL be the same characters at every zoom, scaled. A cell a
+living fighter stands on (their label's, every cell of their footprint) SHALL carry the SOLID flag (128), and the
+client SHALL paint its background again after the marks and before the fighter, opaque, with none of the marks'
+light: the layers are the floor, its marks, the fighter's background, the fighter, then the flames and the fog. A
+body's cell has no SOLID flag. A canvas not sized yet SHALL draw no marks (and not fail), and a
 map drawn again from its node's cells SHALL show what its motion's frames left.
 
 - **The shapes:**
@@ -350,6 +354,17 @@ map drawn again from its node's cells SHALL show what its motion's frames left.
 
 - **WHEN** a cell with flag FLOOR and a cell holding a fighter's label each hold a `blood` mark
 - **THEN** the floor glyph is painted before the shape and the label after it
+
+#### Scenario: A fighter over the floor's marks
+
+- **WHEN** a cell with flags LABEL and SOLID holds a `blood` mark and the marks' light covers it
+- **THEN** the cell's background is painted, then the marks' slice, then the background again, then the label, and
+  the light isn't painted on it; a body's cell there gets the marks, its glyph, then the light, as before
+
+#### Scenario: Living fighters' cells are solid
+
+- **WHEN** a `layers` session shows a fight
+- **THEN** the map cells carrying SOLID are exactly the living fighters' cells in the window
 
 #### Scenario: Marks at the first draw
 

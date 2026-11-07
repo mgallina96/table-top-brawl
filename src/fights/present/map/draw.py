@@ -438,6 +438,7 @@ def map_text(
         feet=feet,
         fallen=fallen,
         figure_cells=set() if floor_flag else None,
+        solids=set() if floor_flag else None,
     )
     tops: dict = {}  # a reversed figure's label cell: its style (_one_ink())
     for y in ys:
@@ -448,14 +449,11 @@ def map_text(
             if cell not in grid["cells"]:  # the row between two levels: nothing there
                 out.append(SEPARATOR * 2)
                 continue
-            text, style = over[cell] if cell in over else _cell_look(ctx, cell)
-            if ctx.floors is not None and cell in ctx.floors and cell not in over:
-                style = floor_style(style)
-            elif ctx.labels is not None and cell in ctx.labels and cell not in over:
-                style = label_style(style)
-            elif ctx.figure_cells is not None and cell in ctx.figure_cells and cell not in over:
-                style = figure_style(_one_ink(ctx, cell, style, tops))
-            out.append(text, style=style)
+            if cell in over:
+                out.append(over[cell][0], style=over[cell][1])
+                continue
+            text, style = _cell_look(ctx, cell)
+            out.append(text, style=_flagged(ctx, cell, style, tops))
     return out
 
 
@@ -465,6 +463,19 @@ NO_PICKS = (frozenset(), frozenset(), None, frozenset(), frozenset(), frozenset(
 def _landing(cell: tuple[int, int] | None, foot: int) -> frozenset:
     """The cells map_text() highlights for a cursor, a destination or an away cell: the mover's footprint there."""
     return frozenset() if cell is None else frozenset(R.square(cell, max(1, foot)))
+
+
+def _flagged(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict) -> str | Style:
+    """`cell`'s style with the web client's metas (map_text(floor_flag=)): FLOOR, LABEL or FIGURE, and SOLID."""
+    if ctx.floors is not None and cell in ctx.floors:
+        style = floor_style(style)
+    elif ctx.labels is not None and cell in ctx.labels:
+        style = label_style(style)
+    elif ctx.figure_cells is not None and cell in ctx.figure_cells:
+        style = figure_style(_one_ink(ctx, cell, style, tops))
+    if ctx.solids is not None and cell in ctx.solids:
+        style = solid_style(style)
+    return style
 
 
 def _one_ink(ctx: _Cells, cell: tuple[int, int], style: str | Style, tops: dict) -> str | Style:
@@ -513,6 +524,15 @@ def figure_style(style: str | Style) -> Style:
     """`style` with FIGURE_META set (map_text(floor_flag=)'s blank cells of a figure's footprint, in its look)."""
     base = Style.parse(style) if isinstance(style, str) else style
     return base + Style(meta={FIGURE_META: 1})
+
+
+SOLID_META = "solid"  # the style meta key of a cell a living fighter stands on (map_text(floor_flag=))
+
+
+def solid_style(style: str | Style) -> Style:
+    """`style` with SOLID_META set (map_text(floor_flag=)'s cells a living fighter stands on: label, footprint)."""
+    base = Style.parse(style) if isinstance(style, str) else style
+    return base + Style(meta={SOLID_META: 1})
 
 
 def _feet(at: Mapping, figured: Collection[str], frame: Frame | None) -> dict[str, tuple]:
@@ -576,6 +596,7 @@ class _Cells(NamedTuple):
     feet: Mapping | None = None  # {id: a figure's footprint cells, the label's first} (_feet(), glyph-icons)
     fallen: Mapping | None = None  # {cell: the body drawn as its icon whose footprint holds it} (glyph-icons)
     figure_cells: set | None = None  # the cells drawn so far in a figure's look, while map_text(floor_flag=) asks
+    solids: set | None = None  # the cells drawn so far a living fighter stands on, while map_text(floor_flag=) asks
 
 
 FOOT_GLYPH = "▒"  # a big fighter's cells other than the top-left: a block in their colours
@@ -614,6 +635,8 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         ctx.labels.add(cell)  # a fighter's label, a body's: the web client may turn it (web-lying-labels)
     if ctx.figure_cells is not None and cell not in ctx.flying and figure_look:
         ctx.figure_cells.add(cell)  # blank in a figure's look: the web client draws the figure in its ink
+    if ctx.solids is not None and c is not None:
+        ctx.solids.add(cell)  # a living fighter's: the web client paints its background over the floor's marks
     if cell in ctx.flying:
         content = ctx.flying[cell]
     if ctx.leveled and content is None and not figure and (below := seen_below(cell, ctx.grid)) is not None:

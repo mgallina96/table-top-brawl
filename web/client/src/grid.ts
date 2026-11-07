@@ -11,6 +11,7 @@ const STRIKE = 8;
 export const FLOOR = 16; // the glyph is bare floor texture: painted under the ground marks (web-ground-layers)
 export const LABEL = 32; // the glyph is a fighter's label or a body: a lying one turns; the mover's is over the paths
 export const FIGURE = 64; // a blank cell of a figure's footprint in its label's look: the figure is drawn in its ink
+export const SOLID = 128; // a living fighter stands on it: their background is opaque over the floor's marks and light
 const LOOK = BOLD | ITALIC | UNDERLINE | STRIKE; // the flags a glyph's bitmap depends on
 
 // The block elements (U+2580..U+259F) as rectangles of a character's box (fractions: left, top, right, bottom,
@@ -203,7 +204,9 @@ export interface GroundImages {
 /** The canvas the map is drawn on: the frame (the window's characters and lines), cells placed with an offset.
  *
  * A cell is painted in passes: its background; a FLOOR glyph; its slice of the marks (`ground`); its slice of the
- * bodies' figures (creature-icons); any other glyph; its slice of the living figures; its slice of the marks' light;
+ * bodies' figures (creature-icons); on a SOLID cell (a living fighter's) its background again, opaque, so the
+ * fighter stands over everything on the floor, the marks' light included; any other glyph; its slice of the
+ * living figures; elsewhere its slice of the marks' light;
  * its slice of the paths' lines (on a LABEL cell in `pathStarts`, the mover's, or a cell of `underPaths`, the moving
  * figure's footprint, before its glyph and figure: the paths start under the active fighter and run over everything
  * else). A figure's pass is its layer's slice (the rims, a lying figure) then the cell's own mosaic characters, in the
@@ -301,11 +304,23 @@ export class MapCanvas {
     const at = `${x},${y}`;
     const figure = (flags & FIGURE) !== 0;
     const standing = ground.figures?.cells.get(at);
+    const solid = (flags & SOLID) !== 0;
+    const light = () => {
+      if (!ground.over) return;
+      this.ctx.globalCompositeOperation = "lighter";
+      slice(ground.over);
+      this.ctx.globalCompositeOperation = "source-over";
+    };
     if (ground.fallen) {
       slice(ground.fallen.image);
       const parts = ground.fallen.cells.get(at);
       // a body under a living figure's cell keeps its own colour: that cell's look is the living one's
       if (parts) this.paintFigure(parts, figure && !standing ? cell : null, x0, y0, x1, y1);
+    }
+    if (solid) {
+      // the floor's layers end here: a living fighter's background is opaque over the marks, their light, a body
+      this.ctx.fillStyle = bg;
+      this.ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
     const under = (label && this.pathStarts.has(at)) || this.underPaths.has(at); // the mover: the paths start under it
     if (under && ground.paths) slice(ground.paths);
@@ -314,11 +329,7 @@ export class MapCanvas {
       slice(ground.figures.image);
       if (standing) this.paintFigure(standing, figure ? cell : null, x0, y0, x1, y1);
     }
-    if (ground.over) {
-      this.ctx.globalCompositeOperation = "lighter";
-      slice(ground.over);
-      this.ctx.globalCompositeOperation = "source-over";
-    }
+    if (!solid) light();
     if (!under && ground.paths) slice(ground.paths); // over the light (added, it would wash out the lines' dark outline)
   }
 
