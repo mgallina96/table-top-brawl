@@ -2045,7 +2045,7 @@ def fighter_flash(frame: Frame | None, who: str | None) -> dict:
 
 def callout_frames(
     anim: list[Frame], specs: Sequence[tuple], actor: str | None = None, target: str | None = None
-) -> None:
+) -> list[tuple]:
     """Time the callouts (callout_specs()) with an Animation, in place.
 
     Time the callouts (callout_specs()) with an Animation, in place: the actor's from the first frame, the target's from
@@ -2055,9 +2055,14 @@ def callout_frames(
     the action would show the actor's name at its end before they walk there). With phases (build_animation()), the
     actor's starts with the action (not while walking into position), and a target's with no hit (a miss, a
     condition) once the action has landed (after a throw's flight), not at the end of a move after it.
+
+    The callouts are the action's own animation: with a move after the action, the action's last frame (its beat)
+    holds CALLOUT_HOLD and the move after it shows none (a trap's, at its end, aside), so nobody reads as acting while
+    they walk. Returns the callouts to hold over the real state after the last frame: all of them, or with a move
+    after the action only the traps'.
     """
     if not anim:
-        return
+        return list(specs)
     last = len(anim) - 1
     acts = [i for i, f in enumerate(anim) if f.phase == ACT]
     landed = [i for i in acts if not anim[i].glyphs]  # the action's frames once nothing flies
@@ -2074,6 +2079,14 @@ def callout_frames(
             return (s[0], tuple(f.fighters[fid]), *s[2:]) if fid is not None and fid in f.fighters else s
 
         anim[i] = f._replace(calls=tuple(placed(s) for s in specs if start[s[0]] <= i))
+    walk = [i for i, f in enumerate(anim) if f.phase == AFTER and not f.flash]  # the move after the action
+    if not walk or not specs or walk[0] == 0:
+        return list(specs)
+    beat = walk[0] - 1
+    anim[beat] = anim[beat]._replace(duration=max(anim[beat].duration, CALLOUT_HOLD))
+    for i in range(walk[0], len(anim)):
+        anim[i] = anim[i]._replace(calls=tuple(s for s in anim[i].calls if start[s[0]] >= walk[0]))
+    return [s for s in specs if start[s[0]] >= walk[0]]
 
 
 MARGIN = 2  # the cursor keeps this many cells between itself and the window's edges (while the map allows)

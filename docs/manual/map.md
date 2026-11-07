@@ -229,7 +229,9 @@ it. Any key or click finishes the animation at once and then
 does what it does. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
 
 Callouts are short labels after each turn: the action's name next to the actor, and what happened over the target
-("hit", "miss", "crit!", "down!", "out cold", "dead", a condition, "trap!"). `--callouts off` turns them off.
+("hit", "miss", "crit!", "down!", "out cold", "dead", a condition, "trap!"). They are the action's own moment: when
+the fighter moves on after the action, the callouts show with them still in place, go, and only then do they move.
+`--callouts off` turns them off.
 
 ## Tiles
 

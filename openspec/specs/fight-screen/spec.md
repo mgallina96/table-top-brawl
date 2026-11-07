@@ -1401,8 +1401,10 @@ condition the turn gave them, "crit!", "hit", "miss", plus "trap!" on each cell 
 cover the actor's or the target's own cell, SHALL show while the turn animates and `CALLOUT_HOLD` after (or until the
 next turn or a key), and SHALL carry no numbers. While the turn animates, the actor's label SHALL show from the action
 (not while they walk into position) and the target's from the hit (a miss or a condition from the action's moment,
-once a thrown object has landed); both SHALL follow the fighters where each frame draws them, ending where they ended. Dry runs SHALL
-show none.
+once a thrown object has landed); both SHALL follow the fighters where each frame draws them. The labels are the
+action's own animation: with a move after the action, the action's moment SHALL hold `CALLOUT_HOLD` with both labels
+shown and the fighter in place, and the move after it SHALL show none (a trap's label at its end aside), nor SHALL
+they be held after it. Dry runs SHALL show none.
 
 #### Scenario: A jab that lands
 
@@ -1418,8 +1420,8 @@ show none.
 #### Scenario: Act, then move
 
 - **WHEN** Aida jabs (a hit or a miss) and then steps away
-- **THEN** the hit's flash and fade (or the miss) and both labels show with her in place, held `ACT_BEAT`, then she
-  steps, her label going with her
+- **THEN** the hit's flash and fade (or the miss) and both labels show with her in place, held `CALLOUT_HOLD`, then
+  both labels go and she steps with none, and none is held after her step
 
 #### Scenario: A miss
 

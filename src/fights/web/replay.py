@@ -545,7 +545,7 @@ class Replay(Presenter):
         self.entry -= 1  # the shading the entry before showed: the frames keep it, so each changes the movers only
         self.frame_shade = self.shade(before, self.actor(before))
         self.entry += 1
-        callout_frames(anim, self.calls, out.actor, out.target)
+        self.calls = callout_frames(anim, self.calls, out.actor, out.target)  # a move after: shown before it
         m.play(anim)
 
     def turn_callouts(self, out: object, before: list, chars: list) -> list:
