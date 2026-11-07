@@ -198,7 +198,7 @@ a hash of `web/client/src/` (sorted POSIX paths, CRLF read as LF), and fails on 
   raised cells in it and the marks' wire signature, cleared past CACHE_MAX); a young one is rastered every frame. The
   characters go on each cell's own rounded edges, as paintFigureCell() does. Pitfall: drawMarks() sets a block's
   alpha to its shade, so the layer's opacity scales only the braille dots; that is the prototype's look, the one the
-  user picked (`openspec/changes/mosaic-effects/prototype/`), and the blood × 0.92 goes into the raster's alpha
+  user picked (`openspec/changes/archive/2026-11-07-mosaic-effects/prototype/`), and the blood × 0.92 goes into the raster's alpha
   instead.
 - **Arrivals** are keyed `kind:seed` (counted, for two copies): the seed hashes the map cell, so panning shifts every
   column and the window's place isn't needed. Only the window's marks are sent, so a `Ground` remembers every key it

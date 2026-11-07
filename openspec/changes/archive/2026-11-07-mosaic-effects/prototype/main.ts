@@ -1,10 +1,10 @@
-// Prototype (run: web/client/node_modules/.bin/vite --config openspec/changes/mosaic-effects/prototype/vite.config.mjs): the ground marks and the flames drawn as the creature figures are (a mosaic of block, shade and braille
+// Prototype (run: web/client/node_modules/.bin/vite --config openspec/changes/archive/2026-11-07-mosaic-effects/prototype/vite.config.mjs): the ground marks and the flames drawn as the creature figures are (a mosaic of block, shade and braille
 // characters, 8 across and 4 down a cell), next to today's smooth drawing. Uses the client's own ground.ts, fire.ts
 // and icons.ts: the shapes are drawn at the mosaic's raster resolution (8 x 16 samples a character), then each
 // character's mark is picked by icons.markOf() from the alpha, and drawn in the mean colour of its samples.
-import { Ground, type GroundMark, type MarkStyle, type Place } from "../../../../web/client/src/ground";
-import { FireLayer, FIRE_MS, type FireEffect } from "../../../../web/client/src/fire";
-import { ACROSS, DOWN, SW, SH, markOf, drawMarks, type Mark } from "../../../../web/client/src/icons";
+import { Ground, type GroundMark, type MarkStyle, type Place } from "../../../../../web/client/src/ground";
+import { FireLayer, FIRE_MS, type FireEffect } from "../../../../../web/client/src/fire";
+import { ACROSS, DOWN, SW, SH, markOf, drawMarks, type Mark } from "../../../../../web/client/src/icons";
 
 const COLS = 14;
 const ROWS = 8;

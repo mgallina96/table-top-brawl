@@ -17,4 +17,4 @@ const save = {
     });
   },
 };
-export default { root: here, plugins: [save], server: { port: 5199, strictPort: true, fs: { allow: [fileURLToPath(new URL("../../../..", import.meta.url))] } } };
+export default { root: here, plugins: [save], server: { port: 5199, strictPort: true, fs: { allow: [fileURLToPath(new URL("../../../../..", import.meta.url))] } } };
