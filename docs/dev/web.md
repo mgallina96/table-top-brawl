@@ -418,6 +418,15 @@ The client keeps window.__fights (`web/client/src/timing.ts`): `firstPaint`, `ke
 `views`, `patches`, `frames`. They are kept for measuring later, on demand; nothing asserts them (no benchmarks while
 the client is rebuilt). `?cols=&rows=` in the address fixes the size in cells.
 
+`?perf` in the address turns on the frame-time readout (`web/client/src/perf.ts`): each map `play` starts an
+episode that runs to TAIL_MS (1.5 s) past the motion and records every gap between display frames (over BUDGET_MS,
+20 ms, counts as dropped), the browser's long tasks, and the time of each piece of work wrapped in measure():
+`marks`, `paths`, `figures` (the map's layers), `redraw` (a whole map's cells), `cells` (a frame's or a patch's),
+`frame ops`, `flames`, `fog`, `patch` and `render` (a patch's ops and Svelte's update after them). The overlay in the
+corner shows the newest episodes; a click copies them all as JSON (also in window.__fights and the console).
+Off, measure() only calls its function. It needs a visible tab with real display frames: the desktop app's hidden
+browser pane starves requestAnimationFrame, so an episode there never ends (nor does a motion's player).
+
 ## What bit
 
 - Svelte 5 drops the whitespace at the start and end of an element's text: a padded label (" New ") goes as an

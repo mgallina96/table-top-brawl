@@ -3,6 +3,7 @@
 // burst's glow, moved on the client's own clock (no server messages) and paused while the tab is hidden. It takes no
 // mouse events (the map's canvas under it gets them). prefers-reduced-motion is never read: the user wants it moving.
 import type { Glow, MakeCanvas, Place } from "./ground";
+import { measure } from "./perf";
 
 /** A map node's `fog`: its density (0 to 1] and its colour `#rrggbb`. */
 export interface FogData {
@@ -114,7 +115,7 @@ export class FogLayer {
         this.running = false;
         return;
       }
-      if (!this.hidden()) this.draw(now);
+      if (!this.hidden()) measure("fog", () => this.draw(now));
       this.schedule(tick);
     };
     this.schedule(tick);

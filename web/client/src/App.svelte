@@ -14,6 +14,7 @@
   import { metrics, setSender } from "./net";
   import { BAD_TOKEN, LAYERS, type ServerMessage } from "./protocol";
   import { reveal, scrollerOf } from "./reveal";
+  import { add, measure as timed } from "./perf";
   import { remeasure } from "./sizes";
   import { applyOps, setFocus, setView, ui } from "./store.svelte";
   import type { Ink, Parent } from "./style";
@@ -138,10 +139,12 @@
       return;
     }
     const before = ui.focus;
-    applyOps(msg.ops);
+    timed("patch", () => applyOps(msg.ops));
+    const flushed = performance.now();
     if (msg.toasts) ui.toasts = msg.toasts;
     setFocus(msg.focus === undefined ? ui.focus : msg.focus);
     await tick();
+    add("render", performance.now() - flushed); // Svelte's update of the components the patch changed
     if (ui.focus !== before) showFocus();
     pointerMoved = false;
     tipAfterPatch();

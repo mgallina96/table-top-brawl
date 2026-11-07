@@ -19,6 +19,7 @@ export interface Timings {
   entry: number | null;
   frames: number[];
   arrivals: number;
+  perf?: unknown[]; // perf.ts's episodes, with `?perf` in the address
 }
 
 declare global {

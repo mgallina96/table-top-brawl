@@ -11,6 +11,7 @@
 import type { CellRect, Glow, MakeCanvas, Place } from "./ground";
 import { rng } from "./ground";
 import { RX, RY, drawInked, mosaicOfImage, type Inked } from "./mosaic";
+import { measure } from "./perf";
 
 /** A `play`'s fire effect: when it starts in the motion (ms), its origin, its cells and its aim (null: a burst). */
 export interface FireEffect {
@@ -137,7 +138,7 @@ export class FireLayer {
     if (this.running) return;
     this.running = true;
     const tick = (now: number) => {
-      if (!this.draw(now)) {
+      if (!measure("flames", () => this.draw(now))) {
         this.running = false;
         return;
       }

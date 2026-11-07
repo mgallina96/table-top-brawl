@@ -15,6 +15,7 @@
   import { CellGrid, FIGURE, MapCanvas, drawGuides } from "../grid";
   import { FogLayer, type FogData } from "../fog";
   import { FireLayer, type FireEffect } from "../fire";
+  import { measure, motionStarted } from "../perf";
   import { Ground, YOUNG_FRAME_MS, type GroundMark, type MakeCanvas, type MarkStyle } from "../ground";
   import { Lying, type LivingEntry, type LyingEntry } from "../lying";
   import { drawPaths, type PathColours, type PathEntry } from "../paths";
@@ -107,8 +108,8 @@
     }
     if (!under || !over || !lines || !fallen || !standing || under.width !== w || under.height !== h)
       [under, over, lines, fallen, standing] = [make(w, h), make(w, h), make(w, h), make(w, h), make(w, h)];
-    const lit = ground.compose(under, over, canvas.place(), raised, (c, r) => canvas!.cellRect(c, r), now, make);
-    const lined = drawPaths(lines, canvas.place(), pathList, pathColours);
+    const lit = measure("marks", () => ground.compose(under!, over!, canvas!.place(), raised, (c, r) => canvas!.cellRect(c, r), now, make));
+    const lined = measure("paths", () => drawPaths(lines!, canvas!.place(), pathList, pathColours));
     // the figures: a body's under the cells' glyphs, a living one's over them (a fighter standing on a dead dragon)
     const alive = new Set(living.map((e) => e[2]).filter((k) => k !== undefined));
     const turns = lying.keyAngles(now);
@@ -119,8 +120,8 @@
       const cell = grid.at(c, r);
       return cell && cell[3] & FIGURE ? inkHex(cell[1], cell[2]) : null;
     };
-    const drewDown = drawFigures(fallen, where, down, iconShapes, turns, inkAt, make);
-    const drewUp = drawFigures(standing, where, up, iconShapes, turns, inkAt, make);
+    const drewDown = measure("figures", () => drawFigures(fallen!, where, down, iconShapes, turns, inkAt, make));
+    const drewUp = measure("figures", () => drawFigures(standing!, where, up, iconShapes, turns, inkAt, make));
     canvas.ground = { under, over: lit ? over : null, paths: lined ? lines : null, fallen: drewDown, figures: drewUp };
     canvas.pathStarts = new Set(pathList.filter((p) => p.cells.length).map((p) => `${p.cells[0][0]},${p.cells[0][1]}`));
     canvas.underPaths = startCells(up, canvas.pathStarts);
@@ -137,7 +138,7 @@
     const now = performance.now();
     compose(now);
     tilt(now);
-    canvas.drawAll(grid);
+    measure("redraw", () => canvas!.drawAll(grid));
   }
 
   /** Something moves on its own at `now`: a young mark (its arrival) or a label turning. */
@@ -224,7 +225,7 @@
       const now = performance.now();
       compose(now);
       tilt(now);
-      canvas!.drawAll(grid);
+      measure("redraw", () => canvas!.drawAll(grid));
       placeFog();
       placeGuides();
     });
@@ -236,11 +237,11 @@
     player = new Player(
       (cells) => {
         keepCells(box, cells); // the node's cells follow the frames: drawn again from them (a resize), the same
-        canvas?.drawCells(grid, grid.apply(cells));
+        measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
       },
       (fn) => requestAnimationFrame(fn),
       framePainted,
-      applyOps,
+      (ops) => measure("frame ops", () => applyOps(ops)),
       (effects, start) => {
         placeFire();
         fire?.start(effects, start);
@@ -249,12 +250,15 @@
     );
     const mine = id;
     maps.set(mine, {
-      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[]) => player?.play(frames, after, layered ? (effects ?? []) : []),
+      play: (frames: PlayFrame[], after: CellPatch[], effects?: FireEffect[]) => {
+        motionStarted(`${mine}: ${frames.length} frames${effects?.length ? `, ${effects.length} fire` : ""}`, frames.reduce((s, f) => s + f.ms, 0));
+        player?.play(frames, after, layered ? (effects ?? []) : []);
+      },
       settle: () => player?.finish(),
     });
     box.onCells = (cells) => {
       player?.finish();
-      canvas?.drawCells(grid, grid.apply(cells));
+      measure("cells", () => canvas?.drawCells(grid, grid.apply(cells)));
     };
     return () => {
       if (maps.get(mine)?.settle) maps.delete(mine);
